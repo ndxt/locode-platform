@@ -5,11 +5,10 @@ import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.xml.XMLObject;
-import com.codefans.training.dictionary.DictionaryMapUtils;
-import com.codefans.training.framework.common.JsonResultUtils;
-import com.codefans.training.framework.common.ResponseData;
-import com.codefans.training.framework.common.ToResponseData;
 import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.framework.common.JsonResultUtils;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.ToResponseData;
 import org.apache.commons.codec.binary.Base64;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -126,7 +125,7 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
         }
 
         switch (wrapUpType) {
-            case MAP_DICT:{
+            /*case MAP_DICT:{
                 Object data = outputValue.getData();
                 if (data instanceof Collection) {
                     outputValue = ResponseData.makeErrorMessageWithData(
@@ -139,7 +138,7 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
 
                 }
             }
-            break;
+            break;*/
             case BASE64: {
                 outputValue = ResponseData.makeErrorMessageWithData(
                         Base64.encodeBase64String(JSON.toJSONString(outputValue.getData()).getBytes(StandardCharsets.UTF_8)),

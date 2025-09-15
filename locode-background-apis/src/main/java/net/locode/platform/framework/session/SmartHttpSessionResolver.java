@@ -1,9 +1,9 @@
 package net.locode.platform.framework.session;
 
 import com.centit.support.algorithm.CollectionsOpt;
-import com.codefans.training.framework.common.WebOptUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.session.web.http.CookieHttpSessionIdResolver;
 import org.springframework.session.web.http.DefaultCookieSerializer;

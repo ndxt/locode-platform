@@ -1,6 +1,6 @@
 package net.locode.platform.framework.auth;
 
-import com.codefans.training.dictionary.ConstValueRepo;
+import net.locode.platform.dicitionary.ConstValueRepo;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

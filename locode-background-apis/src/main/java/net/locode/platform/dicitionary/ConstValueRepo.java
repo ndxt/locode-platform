@@ -1,8 +1,6 @@
 package net.locode.platform.dicitionary;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.codefans.training.framework.common.DataDictionary;
-import com.codefans.training.framework.common.OptionItem;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;

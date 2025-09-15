@@ -1,6 +1,5 @@
 package net.locode.platform.config;
 
-import com.codefans.training.framework.controller.MvcConfigUtil;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -13,7 +12,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
  */
 @Configuration
 @EnableWebMvc
-@ComponentScan(basePackages = "com.codefans.training")
+@ComponentScan(basePackages = "net.locode.platform")
 public class SpringMvcApplicationConfig implements ApplicationContextAware {
 
     @Override

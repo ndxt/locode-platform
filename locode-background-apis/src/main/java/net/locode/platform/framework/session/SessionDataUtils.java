@@ -1,9 +1,9 @@
 package net.locode.platform.framework.session;
 
 import com.centit.support.common.ObjectException;
-import com.codefans.training.framework.common.ResponseData;
-import com.codefans.training.module.UserInfo;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.module.UserInfo;
 import org.springframework.session.FindByIndexNameSessionRepository;
 
 public abstract class SessionDataUtils {

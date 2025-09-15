@@ -2,11 +2,11 @@ package net.locode.platform.framework.auth;
 
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
-import com.codefans.training.dictionary.ConstValueRepo;
-import com.codefans.training.framework.common.ResponseData;
-import com.codefans.training.framework.session.SessionDataUtils;
-import com.codefans.training.module.UserInfo;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.module.UserInfo;
+import net.locode.platform.framework.session.SessionDataUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.Aspect;
@@ -23,7 +23,7 @@ public class CertificateFilterAspect {
     /**
      * 注册 注入点
      */
-    @Pointcut("@annotation(com.codefans.training.framework.auth.CertificateFilter)")
+    @Pointcut("@annotation(net.locode.platform.framework.auth.CertificateFilter)")
     public void certFilter(){}
 
     private String makeMessage(CertificateFilter filterInfo, String defaultMessage){

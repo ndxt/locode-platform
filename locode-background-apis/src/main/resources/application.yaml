@@ -1,0 +1,71 @@
+server:
+  port: 8080
+#  ssl:
+#    key-store: classpath:training.jks
+#    key-store-password: centit.1
+#    key-password: centit.1
+#    key-alias: training
+  servlet:
+    contextPath: /apis
+
+spring:
+  application:
+    name: locode
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 1000MB
+# keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
+# D:/Projects/RunData/demo_home
+training:
+  app:
+    home: /Users/codefan/projects/RunData/locode
+    builder: /usr/bin/g++
+    exeExtName: o
+    ojServerUrl: http://192.168.134.250:30275
+    ojCompiler: /usr/bin/g++
+  jdbc:
+    driver: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://cloud.centit.com:31496/education?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai
+    username: education
+    password: cipher:lQqCRjjuOBIYmxtOLzDKEw==
+    validationQuery: select 1
+  redis:
+    host: cloud.centit.com
+    port: 31729
+    password: 7SwNe2FC
+    database: 0
+  session:
+    cookieFist: false
+    cookiePath: /
+    addAccessToken: true
+  aliyunService:
+    accessKey: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
+    accessSecret: aescbc:QMncoAhumCckCKik3x0Fc+e51jfUNfSyOEoBhg/SaTY=
+  emailService:
+    smtpHost: mail.centit.com
+    smtpPort: 25
+    smtpUser: noreply@centit.com
+    smtpPassword: aescbc:l//dfUDWUHaWNL+LBhM1SA==
+  aiService:
+    serverUrl: https://cloud.centit.com/locode/api/llvm/chat/completions
+    authorization: aescbc:yxc6oviLUXbWgWqz4us9rA==
+    aiModel: qwq
+  paymentConfig:
+    alipay:
+      appId: YOUR_ALIPAY_APP_ID
+      privateKey: YOUR_ALIPAY_PRIVATE_KEY
+      publicKey: YOUR_ALIPAY_PUBLIC_KEY
+      gatewayUrl: https://openapi.alipay.com/gateway.do
+      charset: UTF-8
+      signType: RSA2
+      format: json
+      notifyUrl: https://www.codefans.cn/apis/order/payment/alipay/callback
+      returnUrl: https://www.codefans.cn/payment/result
+    wechat:
+      appId: YOUR_WECHAT_APP_ID
+      mchId: YOUR_WECHAT_MCH_ID
+      apiV3Key: YOUR_WECHAT_API_V3_KEY
+      privateKeyPath: classpath:cert/wechat_private_key.pem
+      merchantSerialNumber: YOUR_MERCHANT_SERIAL_NUMBER
+      notifyUrl: https://www.codefans.cn/apis/order/payment/wechat/callback
