@@ -1,7 +1,7 @@
 package net.locode.platform.framework.auth;
 
 import com.centit.support.security.Sha1Encoder;
-import net.locode.platform.framework.module.UserInfo;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 
 public abstract class PasswordEncoderUtils {

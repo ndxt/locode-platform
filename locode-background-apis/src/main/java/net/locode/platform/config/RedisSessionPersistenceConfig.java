@@ -2,9 +2,9 @@ package net.locode.platform.config;
 
 import com.alibaba.fastjson2.support.spring6.data.redis.GenericFastJsonRedisSerializer;
 import com.centit.support.security.SecurityOptUtils;
-import com.codefans.training.framework.session.CentitSessionRedisRepo;
-import com.codefans.training.framework.session.CentitSessionRepo;
-import com.codefans.training.framework.session.SmartHttpSessionResolver;
+import net.locode.platform.framework.session.CentitSessionRedisRepo;
+import net.locode.platform.framework.session.CentitSessionRepo;
+import net.locode.platform.framework.session.SmartHttpSessionResolver;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -18,7 +18,7 @@ import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.springframework.session.data.redis.config.annotation.web.http.EnableRedisIndexedHttpSession;
 
 /**
- * Created by zou_wy on 2017/6/14.
+ * Created by codefan@sina.com on 2017/6/14.
  */
 @Configuration
 @EnableRedisIndexedHttpSession(maxInactiveIntervalInSeconds = 7200)

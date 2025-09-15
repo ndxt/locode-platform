@@ -1,4 +1,4 @@
-package net.locode.platform.dicitionary;
+package net.locode.platform.framework.dicitionary;
 
 import org.apache.commons.lang3.StringUtils;
 

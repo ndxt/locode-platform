@@ -3,7 +3,7 @@ package net.locode.platform.framework.session;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.module.UserInfo;
+import net.locode.platform.system.po.UserInfo;
 import org.springframework.session.FindByIndexNameSessionRepository;
 
 public abstract class SessionDataUtils {

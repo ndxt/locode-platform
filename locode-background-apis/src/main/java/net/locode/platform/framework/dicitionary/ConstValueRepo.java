@@ -1,4 +1,4 @@
-package net.locode.platform.dicitionary;
+package net.locode.platform.framework.dicitionary;
 
 import com.alibaba.fastjson2.JSONObject;
 import org.apache.commons.lang3.StringUtils;

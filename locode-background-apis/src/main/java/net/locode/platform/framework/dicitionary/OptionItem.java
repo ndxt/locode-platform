@@ -1,4 +1,4 @@
-package net.locode.platform.dicitionary;
+package net.locode.platform.framework.dicitionary;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;

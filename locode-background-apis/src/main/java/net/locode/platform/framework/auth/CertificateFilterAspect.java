@@ -1,11 +1,10 @@
 package net.locode.platform.framework.auth;
 
-import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.module.UserInfo;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.aspectj.lang.JoinPoint;
@@ -57,12 +56,12 @@ public class CertificateFilterAspect {
         }
 
         if(ConstValueRepo.USER_TYPE_VIP.equals(filterInfo.userType())){
-            if(!StringUtils.equalsAny(userInfo.getUserType(), ConstValueRepo.USER_TYPE_NORMAL,
+           /* if(!StringUtils.equalsAny(userInfo.getUserType(), ConstValueRepo.USER_TYPE_NORMAL,
                     ConstValueRepo.USER_TYPE_PROFESSOR, ConstValueRepo.USER_TYPE_COACH) ||
                     userInfo.getVipPeriodDate()==null || DatetimeOpt.currentUtilDate().after(userInfo.getVipPeriodDate())){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                         makeMessage(filterInfo,"非VIP账号，或者用户VIP已过期！"));
-            }
+            }*/
         } else if(!filterInfo.userType().contains(userInfo.getUserType())){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     makeMessage(filterInfo,"用户没有对应的权限！"));
