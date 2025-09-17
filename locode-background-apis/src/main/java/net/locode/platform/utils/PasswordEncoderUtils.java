@@ -1,0 +1,62 @@
+package net.locode.platform.utils;
+
+import com.centit.support.security.SM3Util;
+import com.centit.support.security.Sha1Encoder;
+import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.codec.binary.Base64;
+import org.apache.commons.lang3.StringUtils;
+
+public abstract class PasswordEncoderUtils {
+
+    public static int checkPasswordStrength(String password, int minLength){
+        if(StringUtils.isBlank(password)){
+            return -1;
+        }
+        int passwrodLen = password.length();
+        int mathLength = passwrodLen>=minLength? 1 : -1;
+        int hasDigit = 0, hasLowLetter = 0, hasUpLetter = 0, hasOtherLetter = 0;
+        for(int i=0; i<passwrodLen; i++){
+            char c = password.charAt(i);
+            if(c>='0' && c<='9'){
+                hasDigit = 1;
+            } else if(c>='a' && c<='z'){
+                hasLowLetter = 1;
+            } else if(c>='A' && c<='Z'){
+                hasUpLetter = 1;
+            } else {
+                hasOtherLetter = 1;
+            }
+        }
+        return mathLength * (hasDigit + hasLowLetter + hasUpLetter + hasOtherLetter);
+    }
+
+    public static String encodePasswordUsShaCodeAsSalt(UserInfo userInfo, String password){
+        return Sha1Encoder.encodeBase64( userInfo.getUserCode() + password, true);
+    }
+
+    public static boolean checkPasswordUsShaCodeAsSalt(UserInfo userInfo, String password){
+        return StringUtils.equals(
+                userInfo.getUserPin(),
+                encodePasswordUsShaCodeAsSalt(userInfo, password));
+    }
+
+    public static String encodePasswordUsSM3(UserInfo userInfo, String password){
+         return new String(Base64.encodeBase64URLSafe(
+                SM3Util.hash(password.getBytes())));
+    }
+
+    public static boolean checkPasswordUsSM3(UserInfo userInfo, String password){
+        return StringUtils.equals(
+                userInfo.getUserPin(),
+                encodePasswordUsSM3(userInfo, password));
+    }
+
+    public static String encodePasswordUsBCrypt(UserInfo userInfo, String password){
+        String salt = BCrypt.gensalt("$2a", 10);
+        return BCrypt.hashpw(password, salt);
+    }
+
+    public static boolean checkPasswordUsBCrypt(UserInfo userInfo, String password){
+        return BCrypt.checkpw(password, userInfo.getUserPin());
+    }
+}

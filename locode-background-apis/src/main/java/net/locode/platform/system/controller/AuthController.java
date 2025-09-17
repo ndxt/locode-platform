@@ -1,0 +1,176 @@
+package net.locode.platform.system.controller;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.image.CaptchaImageUtil;
+import com.centit.support.security.SecurityOptUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.controller.WrapUpContentType;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.session.CentitSessionRepo;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.UserInfoManager;
+import net.locode.platform.utils.PasswordEncoderUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+import java.awt.image.RenderedImage;
+import java.util.Random;
+
+@Tag(name = "登录、权限、安全控制等接口", description = "框架中用户权限相关的接口，用户登录接口，第三方认证接口，安全接口")
+@Controller
+@RequestMapping("/auth")
+public class AuthController extends BaseController {
+
+    public static String AJAX_CHECK_CAPTCHA_RESULT = "ajaxCheckCaptchaResult";
+
+    @Autowired
+    protected CentitSessionRepo centitSessionRepo;
+
+    @Autowired
+    protected UserInfoManager userInfoManager;
+    /**
+     * 获取验证码
+     *
+     * @param request  request
+     * @param response response
+     * @return RenderedImage
+     */
+    @Operation(summary = "获取验证码", description = "获取验证码")
+    @RequestMapping(value = "/captcha", method = RequestMethod.GET)
+    @WrapUpResponseBody(contentType = WrapUpContentType.IMAGE)
+    public RenderedImage captchaImage(HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-cache");
+        String sType = request.getParameter("imageType");
+        request.getSession().setAttribute(AJAX_CHECK_CAPTCHA_RESULT, false);
+        if("formula".equals(sType)){
+            Random random = new Random();
+            int a = random.nextInt(100);
+            int b = random.nextInt(100);
+            boolean c = (random.nextInt(100) % 2) == 1;
+            String code, value;
+            if(c){
+                if(a<b){
+                    int d=a;
+                    a=b;
+                    b=d;
+                }
+                code = String.valueOf(a) + "-" + String.valueOf(b);
+                value = String.valueOf(a-b);
+            } else {
+                code = String.valueOf(a) + "+" + String.valueOf(b);
+                value = String.valueOf(a+b);
+            }
+            request.getSession().setAttribute(
+                    CaptchaImageUtil.SESSIONCHECKCODE, value);
+            return CaptchaImageUtil.generateCaptchaImage(code);
+        } else {
+            String checkCode = CaptchaImageUtil.getRandomString();
+            request.getSession().setAttribute(
+                    CaptchaImageUtil.SESSIONCHECKCODE, checkCode);
+            return CaptchaImageUtil.generateCaptchaImage(checkCode);
+        }
+    }
+
+    @Operation(summary = "校验验证码", description = "异步校验验证码，系统同时支持异步和同步校验验证码")
+    @PostMapping(value = "/checkcaptcha")
+    @WrapUpResponseBody
+    public ResponseData checkCaptchaImage(@RequestBody String checkcode, HttpServletRequest request) {
+
+        String sessionCode = StringBaseOpt.objectToString(
+                request.getSession().getAttribute(
+                        CaptchaImageUtil.SESSIONCHECKCODE));
+        Boolean checkResult = CaptchaImageUtil.checkcodeMatch(sessionCode, checkcode);
+
+        //清除临时验证码，避免多次重复验证
+        request.getSession().setAttribute(
+                CaptchaImageUtil.SESSIONCHECKCODE, CaptchaImageUtil.getRandomString(6));
+
+        request.getSession().setAttribute(AJAX_CHECK_CAPTCHA_RESULT,
+                checkResult);
+        return ResponseData.makeResponseData(checkResult);
+    }
+
+    /**
+     * 这个方法是个内部通讯的客户端程序使用的，客户端程序通过用户代码（注意不是用户名）和密码登录，这个密码建议随机生成
+     *
+     * @param request request
+     * @return ResponseData
+     */
+    @Operation(summary = "用户登录", description = "输入登录名、手机号或者邮箱 和 密码登录")
+    @RequestMapping(value = "/login", method = RequestMethod.POST)
+    @WrapUpResponseBody
+    public JSONObject login(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
+        boolean ajaxCheckResult = BooleanBaseOpt.castObjectToBoolean(
+                request.getSession().getAttribute(AJAX_CHECK_CAPTCHA_RESULT), false);
+        if(! ajaxCheckResult) {
+            String sessionCheckCode = StringBaseOpt.castObjectToString(
+                    request.getSession().getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
+            request.getSession().removeAttribute(CaptchaImageUtil.SESSIONCHECKCODE);
+            if (!CaptchaImageUtil.checkcodeMatch(sessionCheckCode, loginInfo.getCheckcode())) {
+                throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "验证码不正确！");
+            }
+        } else {
+            request.getSession().setAttribute(AJAX_CHECK_CAPTCHA_RESULT, false);
+        }
+        loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
+        loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
+        UserInfo userInfo = userInfoManager.fetchLoginUser(loginInfo.getUsername());
+        if(userInfo == null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
+        }
+        if(ConstValueRepo.DATA_VALID_STATUS_FLASE.equals(userInfo.getIsValid())){
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
+                    "该用户已被注销！");
+        }
+        if(!PasswordEncoderUtils.checkPasswordUsBCrypt(userInfo, loginInfo.getPassword())){
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
+                    "用户名和密码不匹配！");
+        }
+        userInfo.setLastAccessToken(request.getSession().getId());
+        centitSessionRepo.kickSessionByName(userInfo.getLoginName(), request.getSession().getId());
+        SessionDataUtils.setSessionUser(request, userInfo);
+        userInfoManager.saverUserAccessToken(userInfo.getUserCode(), userInfo.getLastAccessToken());
+        return userInfo.toJsonWithoutSensitive();
+    }
+
+    /**
+     * 这个方法是个内部通讯的客户端程序使用的，客户端程序通过用户代码（注意不是用户名）和密码登录，这个密码建议随机生成
+     *
+     * @param request request
+     * @return ResponseData
+     */
+    @Operation(summary = "用户登出", description = "用户登出、返回到首页")
+    @RequestMapping(value = "/logout", method = RequestMethod.POST)
+    @WrapUpResponseBody
+    public void logout(HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.getSessionUser(request);
+        SessionDataUtils.clearSessionData(request);
+        if(userInfo != null) {
+            userInfoManager.saverUserAccessToken(userInfo.getUserCode(), UuidOpt.randomString(32));
+        }
+    }
+
+    // 这个需要迁移到 环境接口中
+    @Operation(summary="系统心跳", description="系统心跳，有回复说明系统没有死机")
+    @RequestMapping(value ="/heartbeat",method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public ResponseData heartbeat() {
+        return ResponseData.makeErrorMessage(0,"Heartbeat is OK!");
+    }
+}
