@@ -170,7 +170,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
                     "请设置正确的用户类型！");
         }
         DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update USER_INFO set USER_TYPE= ?, INNER_DESC = ? where USER_CODE = ?",
+                "update F_USERINFO set USER_TYPE= ?, INNER_DESC = ? where USER_CODE = ?",
                 new Object[]{userType, innerDesc, userCode});
     }
 
@@ -182,14 +182,14 @@ public class UserInfoManagerImpl implements UserInfoManager {
                     "请传入正确的用户状态！");
         }
         DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update USER_INFO set USER_STATUS=? where USER_CODE=?",
+                "update F_USERINFO set IS_VALID = ? where USER_CODE=?",
                 new Object[]{userStatus, userCode});
     }
 
     @Override
     public void saverUserAccessToken(String userCode, String accessToken) {
         DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update USER_INFO set LAST_ACCESS_TOKEN=? where USER_CODE=?",
+                "update F_USERINFO set LAST_ACCESS_TOKEN=? where USER_CODE=?",
                 new Object[]{accessToken, userCode});
     }
 

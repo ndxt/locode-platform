@@ -143,7 +143,7 @@ public class AuthController extends BaseController {
                     "用户名和密码不匹配！");
         }
         userInfo.setLastAccessToken(request.getSession().getId());
-        centitSessionRepo.kickSessionByName(userInfo.getLoginName(), request.getSession().getId());
+        // centitSessionRepo.kickSessionByName(userInfo.getLoginName(), request.getSession().getId());
         SessionDataUtils.setSessionUser(request, userInfo);
         userInfoManager.saverUserAccessToken(userInfo.getUserCode(), userInfo.getLastAccessToken());
         return userInfo.toJsonWithoutSensitive();
