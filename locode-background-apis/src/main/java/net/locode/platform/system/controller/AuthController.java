@@ -1,9 +1,9 @@
 package net.locode.platform.system.controller;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.image.CaptchaImageUtil;
 import com.centit.support.security.SecurityOptUtils;
@@ -11,25 +11,25 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
-import net.locode.platform.framework.session.CentitSessionRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
 import net.locode.platform.utils.PasswordEncoderUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.*;
 
 import java.awt.image.RenderedImage;
+import java.util.List;
 import java.util.Random;
 
 @Tag(name = "登录、权限、安全控制等接口", description = "框架中用户权限相关的接口，用户登录接口，第三方认证接口，安全接口")
@@ -40,7 +40,10 @@ public class AuthController extends BaseController {
     public static String AJAX_CHECK_CAPTCHA_RESULT = "ajaxCheckCaptchaResult";
 
     @Autowired
-    protected CentitSessionRepo centitSessionRepo;
+    private ApplicationProperties applicationProperties;
+
+    @Autowired
+    protected UserAuthManager userAuthManager;
 
     @Autowired
     protected UserInfoManager userInfoManager;
@@ -88,7 +91,7 @@ public class AuthController extends BaseController {
     }
 
     @Operation(summary = "校验验证码", description = "异步校验验证码，系统同时支持异步和同步校验验证码")
-    @PostMapping(value = "/checkcaptcha")
+    @PostMapping(value = "/checkCaptcha")
     @WrapUpResponseBody
     public ResponseData checkCaptchaImage(@RequestBody String checkcode, HttpServletRequest request) {
 
@@ -130,23 +133,36 @@ public class AuthController extends BaseController {
         }
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
-        UserInfo userInfo = userInfoManager.fetchLoginUser(loginInfo.getUsername());
+
+        UserInfo userInfo = userAuthManager.fetchLoginUser(loginInfo.getUsername());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
         }
-        if(ConstValueRepo.DATA_VALID_STATUS_FLASE.equals(userInfo.getUserStatus())){
+        if(ConstValueRepo.DATA_VALID_STATUS_FALSE.equals(userInfo.getUserStatus())){
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                     "该用户已被注销！");
         }
-        if(!PasswordEncoderUtils.checkPasswordUsBCrypt(userInfo, loginInfo.getPassword())){
+        if(PasswordEncoderUtils.checkPasswordUsBCrypt(userInfo, loginInfo.getPassword())){
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                     "用户名和密码不匹配！");
         }
         //userInfo.setLastAccessToken(request.getSession().getId());
         // centitSessionRepo.kickSessionByName(userInfo.getLoginName(), request.getSession().getId());
         SessionDataUtils.setSessionUser(request, userInfo);
-        //userInfoManager.saverUserAccessToken(userInfo.getUserCode(), userInfo.getLastAccessToken());
+        //userInfoManager.saverUserAccessToken(userInfo.getUserCode(), userInfo.getAccessToken());
         return userInfo.toJsonWithoutSensitive();
+    }
+
+    @Operation(summary = "移动设备自动登录", description = "根据token自动登录")
+    @RequestMapping(value = "/autoLogin", method = RequestMethod.POST)
+    @WrapUpResponseBody
+    public UserInfo autoLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
+        UserInfo userInfo = userInfoManager.getUserById(loginInfo.getUserCode());
+        if(userInfo == null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
+        }
+
+        return userInfo;
     }
 
     /**
@@ -161,16 +177,46 @@ public class AuthController extends BaseController {
     public void logout(HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         SessionDataUtils.clearSessionData(request);
-        if(userInfo != null) {
-            userInfoManager.saverUserAccessToken(userInfo.getUserCode(), UuidOpt.randomString(32));
-        }
+
     }
 
     // 这个需要迁移到 环境接口中
-    @Operation(summary="系统心跳", description="系统心跳，有回复说明系统没有死机")
+    @Operation(summary="系统心跳, keep alive", description="系统心跳，有回复说明系统没有死机")
     @RequestMapping(value ="/heartbeat",method = RequestMethod.GET)
     @WrapUpResponseBody
     public ResponseData heartbeat() {
         return ResponseData.makeErrorMessage(0,"Heartbeat is OK!");
     }
+ //-----------------------------以下为登录用户session中信息----------------------------------------------------------
+    @Operation(summary = "获取当前用户信息", description = "session中的用户信息")
+    @RequestMapping(value = "/currentUser", method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public UserInfo currentSessionUser(HttpServletRequest request) {
+        return null;
+    }
+
+    @Operation(summary = "获取当前用户角色列表", description = "获取当前用户角色列表")
+    @RequestMapping(value = "/userRoles/{tenantCode}", method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public List<RoleInfo> currentUserRoles(@PathVariable String tenantCode, HttpServletRequest request) {
+
+        return null;
+    }
+
+    @Operation(summary = "获取当前用户权限列表", description = "获取当前用户权限列表")
+    @RequestMapping(value = "/userOptPowers/{tenantCode}", method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public JSONArray currentUserOptPowers(@PathVariable String tenantCode, HttpServletRequest request) {
+
+        return null;
+    }
+
+    @Operation(summary = "获取当前用户应用设置信息", description = "获取当前用户应用设置信息")
+    @RequestMapping(value = "/userAppSetting/{appId}", method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public JSONArray currentAppSetting(@PathVariable String appId, HttpServletRequest request) {
+
+        return null;
+    }
+
 }

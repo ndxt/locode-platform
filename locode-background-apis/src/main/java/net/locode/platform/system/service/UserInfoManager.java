@@ -27,15 +27,8 @@ public interface UserInfoManager {
 
     void changeUserStatus(String userCode, String userStatus);
 
-    void saverUserAccessToken(String userCode, String accessToken);
-
     List<UserInfo> queryUsers(Map<String, Object> filter, PageDesc pageDesc);
 
-    List<UserInfo> listAllNeedCacheUsers();
-
-    UserInfo fetchLoginUser(String userId);
-
-    boolean checkUserId(String userId);
 
     UserInfo getUserById(String userCode);
 }

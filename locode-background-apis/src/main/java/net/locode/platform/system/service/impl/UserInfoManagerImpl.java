@@ -1,7 +1,6 @@
 package net.locode.platform.system.service.impl;
 
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
-import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -25,14 +24,11 @@ import java.util.Map;
 @Service
 @Transactional
 public class UserInfoManagerImpl implements UserInfoManager {
-    //2026-12-31 之前全部免费， 2026年12月注册的有效期到1月底。
-    private static final Date trialPeriodEnd = DatetimeOpt.createUtilDate(2026,12,31);
 
     @Autowired
     protected UserInfoDao userInfoDao;
 
-
-    private void checkLoginName(String loginName) {
+    private static void checkLoginName(String loginName) {
         if(loginName.contains("@")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "登录名不能包含'@'这个特殊符号！");
@@ -99,7 +95,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         //userInfo.setPhoneNumber(null);
         //userInfo.setEmailNo(null);
         //"loginName", "phoneNumber", "emailNo",
-        userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FLASE);
+        userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
         userInfoDao.updateObject(new String[]{"lastAccessToken", "userStatus"}, userInfo);
     }
 
@@ -164,8 +160,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
     @Override
     public void changeUserType(String userCode, String innerDesc, String userType) {
         if(! StringUtils.equalsAny(userType,ConstValueRepo.USER_TYPE_NORMAL,
-                ConstValueRepo.USER_TYPE_MANAGER, ConstValueRepo.USER_TYPE_OPERATOR,
-                ConstValueRepo.USER_TYPE_PROFESSOR, ConstValueRepo.USER_TYPE_COACH)){
+                ConstValueRepo.USER_TYPE_THIRD_APP, ConstValueRepo.USER_TYPE_ROBOT)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "请设置正确的用户类型！");
         }
@@ -177,7 +172,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
     @Override
     public void changeUserStatus(String userCode, String userStatus) {
         if(! StringUtils.equalsAny(userStatus, ConstValueRepo.DATA_VALID_STATUS_TRUE,
-                ConstValueRepo.DATA_VALID_STATUS_FLASE)){
+                ConstValueRepo.DATA_VALID_STATUS_FALSE)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "请传入正确的用户状态！");
         }
@@ -187,41 +182,10 @@ public class UserInfoManagerImpl implements UserInfoManager {
     }
 
     @Override
-    public void saverUserAccessToken(String userCode, String accessToken) {
-        DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update F_USER_INFO set LAST_ACCESS_TOKEN=? where USER_CODE=?",
-                new Object[]{accessToken, userCode});
-    }
-
-    @Override
     public List<UserInfo> queryUsers(Map<String, Object> filter, PageDesc pageDesc) {
-        return userInfoDao.listObjectsByProperties(filter, pageDesc);
+        return userInfoDao.listUsersByProperties(filter, pageDesc);
     }
 
-    @Override
-    public List<UserInfo> listAllNeedCacheUsers(){
-        return userInfoDao.listObjects();
-    }
-
-    @Override
-    public UserInfo fetchLoginUser(String userId) {
-        if(userId.indexOf('@') >=0 ){//邮箱
-            return userInfoDao.getObjectByProperties(
-                    CollectionsOpt.createHashMap("emailNo", userId));
-        }
-        if(DataValidateUtils.isCellPhoneNumber(userId)){//手机
-            return userInfoDao.getObjectByProperties(
-                    CollectionsOpt.createHashMap("phoneNumber", userId));
-        }
-        return userInfoDao.getObjectByProperties(
-                CollectionsOpt.createHashMap("loginName", userId));
-    }
-
-    @Override
-    public boolean checkUserId(String userId){
-        UserInfo userInfo = fetchLoginUser(userId);
-        return userInfo == null;
-    }
 
     @Override
     public UserInfo getUserById(String userCode){

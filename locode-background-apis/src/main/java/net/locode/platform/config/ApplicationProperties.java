@@ -17,15 +17,12 @@ public class ApplicationProperties {
     private AliyunService aliyunService;
     private EmailService emailService;
     private AiService aiService;
-    private PaymentConfig paymentConfig;
+
 
     @Data
     public static class AppConfig{
         private String home;
-        private String builder;
-        private String exeExtName;
-        private String ojServerUrl;
-        private String ojCompiler;
+        private String pswEncryptType;
     }
 
     @Data
@@ -84,57 +81,4 @@ public class ApplicationProperties {
         private String aiModel;
     }
 
-    @Data
-    public static class PaymentConfig {
-        private AlipayConfig alipay;
-        private WechatConfig wechat;
-
-        @Data
-        public static class AlipayConfig {
-            private String appId;
-            private String privateKey;
-            private String publicKey;
-            private String gatewayUrl;
-            private String charset;
-            private String signType;
-            private String format;
-            private String notifyUrl;
-            private String returnUrl;
-
-            public String getGatewayUrl(){
-                if(gatewayUrl == null) return "https://openapi.alipay.com/gateway.do";
-                return gatewayUrl;
-            }
-
-            public String getCharset(){
-                if(charset == null) return "UTF-8";
-                return charset;
-            }
-
-            public String getSignType(){
-                if(signType == null) return "RSA2";
-                return signType;
-            }
-
-            public String getFormat(){
-                if(format == null) return "json";
-                return format;
-            }
-        }
-
-        @Data
-        public static class WechatConfig {
-            private String appId;
-            private String mchId;
-            private String apiV3Key;
-            private String privateKeyPath;
-            private String merchantSerialNumber;
-            private String notifyUrl;
-
-            public String getPrivateKeyPath(){
-                if(privateKeyPath == null) return "classpath:cert/wechat_private_key.pem";
-                return privateKeyPath;
-            }
-        }
-    }
 }

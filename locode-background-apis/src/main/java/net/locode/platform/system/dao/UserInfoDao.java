@@ -26,9 +26,11 @@ import java.util.Map;
 @Repository("userInfoDao")
 public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
 
-    @Value("${userinfo.cellphone.encrypt:none}")
+    private static final String PHONE_NUMBER_KEY = "phoneNumber";
+    private static final String NONE_ENCRYPT_TYPE = "none";
+
+    @Value("${strategy.userinfo.cellphone.encrypt:none}")
     protected String phoneEncryptType;
-    
 
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
@@ -57,17 +59,9 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
         return filterField;
     }
 
-    private static final String PHONE_NUMBER_KEY = "phoneNumber";
-    private static final String NONE_ENCRYPT_TYPE = "none";
 
-    public List<UserInfo> listObjects(Map<String, Object> filterMap) {
-        Map<String, Object> processedFilterMap = processFilterMap(filterMap);
-        List<UserInfo> list = super.listObjectsByProperties(processedFilterMap);
-        decryptPhoneInList(list);
-        return list;
-    }
 
-    public List<UserInfo> listObjectsByProperties(Map<String, Object> filterMap, PageDesc pageDesc) {
+    public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap, PageDesc pageDesc) {
         Map<String, Object> processedFilterMap = processFilterMap(filterMap);
         List<UserInfo> list = super.listObjectsByProperties(processedFilterMap, pageDesc);
         decryptPhoneInList(list);
@@ -131,7 +125,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     }
 
     @Transactional
-    public JSONArray listObjectsByUnit(Map<String, Object> filterMap, PageDesc pageDesc) {
+    public JSONArray listUsersByUnit(Map<String, Object> filterMap, PageDesc pageDesc) {
         String querySql = "SELECT a.* FROM F_USER_INFO a " +
             "JOIN " +
             "(SELECT * FROM f_user_unit WHERE 1=1 "
@@ -190,9 +184,9 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     }
 
     @Transactional
-    public UserInfo getUserByRegEmail(String regEmail) {
+    public UserInfo getUserByEmailNo(String regEmail) {
         if (StringUtils.isBlank(regEmail)) return null;
-        UserInfo userInfo = super.getObjectByProperties(CollectionsOpt.createHashMap("regEmail", regEmail));
+        UserInfo userInfo = super.getObjectByProperties(CollectionsOpt.createHashMap("emailNo", regEmail));
         if(userInfo == null) return null;
         userInfo.setPhoneNumber(SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber()));
         return userInfo;
@@ -206,15 +200,6 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             PhoneNumber = SecurityOptUtils.encodeSecurityString(PhoneNumber, phoneEncryptType);
         }
         UserInfo userInfo =super.getObjectByProperties(CollectionsOpt.createHashMap("phoneNumber", PhoneNumber));
-        if(userInfo == null) return null;
-        userInfo.setPhoneNumber(SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber()));
-        return userInfo;
-    }
-
-    @Transactional
-    public UserInfo getUserByTag(String userTag) {
-        if (StringUtils.isBlank(userTag)) return null;
-        UserInfo userInfo =super.getObjectByProperties(CollectionsOpt.createHashMap("userTag", userTag));
         if(userInfo == null) return null;
         userInfo.setPhoneNumber(SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber()));
         return userInfo;
@@ -239,7 +224,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     }
 
     @Transactional
-    public void deleteObjectById(String userCode) {
+    public void deleteUserById(String userCode) {
         super.deleteObjectById(userCode);
     }
 
@@ -334,7 +319,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     }
 
     @Transactional
-    public void updateUser(UserInfo userInfo) {
+    public void updateUserInfo(UserInfo userInfo) {
         if (!"none".equals(phoneEncryptType) && StringUtils.isNotBlank(userInfo.getPhoneNumber())) {
             String cellPhone = SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber());
             userInfo.setPhoneNumber(SecurityOptUtils.encodeSecurityString(cellPhone, phoneEncryptType));

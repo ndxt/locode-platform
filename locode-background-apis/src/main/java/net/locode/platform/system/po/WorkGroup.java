@@ -1,0 +1,48 @@
+package net.locode.platform.system.po;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import lombok.Data;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Date;
+
+@Data
+@Entity
+@Table(name = "f_work_group")
+@Schema(title = "用户组")
+public class WorkGroup implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @Column(name = "group_id")
+    @Schema(title = "组id", description = "组id")
+    private String groupId;
+
+    @Id
+    @Column(name = "user_code")
+    @Schema(title = "用户代码", description = "用户代码")
+    private String userCode;
+
+    @Column(name = "role_code")
+    @Schema(title = "角色", description = "角色")
+    private String roleCode;
+
+    @Column(name = "user_order")
+    @Schema(title = "排序号", description = "排序号")
+    private Long userOrder;
+
+    @Column(name = "auth_desc")
+    @Schema(title = "授权说明", description = "授权说明")
+    private String authDesc;
+
+    @Column(name = "creator")
+    @Schema(title = "创建人", description = "创建人")
+    private String creator;
+
+    @Column(name = "create_time")
+    @Schema(title = "创建时间", description = "创建时间")
+    private Date createTime;
+}

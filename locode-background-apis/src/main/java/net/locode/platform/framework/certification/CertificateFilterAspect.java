@@ -55,14 +55,7 @@ public class CertificateFilterAspect {
             return;
         }
 
-        if(ConstValueRepo.USER_TYPE_VIP.equals(filterInfo.userType())){
-           /* if(!StringUtils.equalsAny(userInfo.getUserType(), ConstValueRepo.USER_TYPE_NORMAL,
-                    ConstValueRepo.USER_TYPE_PROFESSOR, ConstValueRepo.USER_TYPE_COACH) ||
-                    userInfo.getVipPeriodDate()==null || DatetimeOpt.currentUtilDate().after(userInfo.getVipPeriodDate())){
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                        makeMessage(filterInfo,"非VIP账号，或者用户VIP已过期！"));
-            }*/
-        } else if(!filterInfo.userType().contains(userInfo.getUserType())){
+        if(!filterInfo.userType().contains(userInfo.getUserType())){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     makeMessage(filterInfo,"用户没有对应的权限！"));
         }

@@ -2,6 +2,7 @@ package net.locode.platform.utils;
 
 import com.centit.support.security.SM3Util;
 import com.centit.support.security.Sha1Encoder;
+import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
@@ -40,6 +41,17 @@ public abstract class PasswordEncoderUtils {
                 encodePasswordUsShaCodeAsSalt(userInfo, password));
     }
 
+    public static String encodePasswordUsSM3CodeAsSalt(UserInfo userInfo, String password){
+        return new String(Base64.encodeBase64URLSafe(
+                SM3Util.hash((userInfo.getUserCode() +  password).getBytes())));
+    }
+
+    public static boolean checkPasswordUsSM3CodeAsSalt(UserInfo userInfo, String password){
+        return StringUtils.equals(
+                userInfo.getUserPin(),
+                encodePasswordUsSM3CodeAsSalt(userInfo, password));
+    }
+
     public static String encodePasswordUsSM3(UserInfo userInfo, String password){
          return new String(Base64.encodeBase64URLSafe(
                 SM3Util.hash(password.getBytes())));
@@ -59,4 +71,19 @@ public abstract class PasswordEncoderUtils {
     public static boolean checkPasswordUsBCrypt(UserInfo userInfo, String password){
         return BCrypt.checkpw(password, userInfo.getUserPin());
     }
+
+    public static String encodePassword(UserInfo userInfo, String password, String pswEncryptType){
+        return switch (pswEncryptType) {
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3 -> encodePasswordUsSM3(userInfo, password);
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3_SALT -> encodePasswordUsSM3CodeAsSalt(userInfo, password);
+            case ConstValueRepo.PSW_ENCRYPT_TYPE_BCRYPT -> encodePasswordUsBCrypt(userInfo, password);
+            default -> encodePasswordUsShaCodeAsSalt(userInfo, password);
+        };
+    }
+    public static boolean checkPassword(UserInfo userInfo, String password, String pswEncryptType){
+        return StringUtils.equals(
+                userInfo.getUserPin(),
+                encodePassword(userInfo, password, pswEncryptType));
+    }
+
 }
