@@ -64,7 +64,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         "手机号已被别人注册，请重新输入您自己的手机号！");
             }
-            newUser.setRegCellPhone(userInfo.getPhoneNumber());
+            newUser.setPhoneNumber(userInfo.getPhoneNumber());
         }
 
         if("E".equals(userInfo.getVerifyChannel())) {
@@ -72,7 +72,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         "Email账号已被别人注册，请重新输入您的Email账号！");
             }
-            newUser.setRegEmail(userInfo.getEmailNo());
+            newUser.setEmailNo(userInfo.getEmailNo());
         }
 
         newUser.setUserCode(UuidOpt.getUuidAsString22());
@@ -81,7 +81,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         Date currentTime = DatetimeOpt.currentUtilDate();
 
         newUser.setPwdExpiredTime( DatetimeOpt.addMonths(currentTime, 6));
-        newUser.setIsValid(ConstValueRepo.DATA_VALID_STATUS_TRUE);
+        newUser.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
         userInfoDao.saveNewObject(newUser);
         return newUser;
     }
@@ -94,12 +94,12 @@ public class UserInfoManagerImpl implements UserInfoManager {
                     "找不到对应的用户！");
         }
 
-        userInfo.setLastAccessToken(UuidOpt.randomString(32));
+        //userInfo.setLastAccessToken(UuidOpt.randomString(32));
         //userInfo.setLoginName(null);
         //userInfo.setPhoneNumber(null);
         //userInfo.setEmailNo(null);
         //"loginName", "phoneNumber", "emailNo",
-        userInfo.setIsValid(ConstValueRepo.DATA_VALID_STATUS_FLASE);
+        userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FLASE);
         userInfoDao.updateObject(new String[]{"lastAccessToken", "userStatus"}, userInfo);
     }
 
@@ -129,7 +129,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode(userCode);
-        userInfo.setRegCellPhone(phoneNumber);
+        userInfo.setPhoneNumber(phoneNumber);
         userInfoDao.updateObject(new String[]{"phoneNumber"}, userInfo);
     }
 
@@ -141,7 +141,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode(userCode);
-        userInfo.setRegEmail(emailNo);
+        userInfo.setEmailNo(emailNo);
         userInfoDao.updateObject(new String[]{"emailNo"}, userInfo);
     }
 
@@ -170,7 +170,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
                     "请设置正确的用户类型！");
         }
         DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update F_USERINFO set USER_TYPE= ?, INNER_DESC = ? where USER_CODE = ?",
+                "update F_USER_INFO set USER_TYPE= ?, INNER_DESC = ? where USER_CODE = ?",
                 new Object[]{userType, innerDesc, userCode});
     }
 
@@ -182,14 +182,14 @@ public class UserInfoManagerImpl implements UserInfoManager {
                     "请传入正确的用户状态！");
         }
         DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update F_USERINFO set IS_VALID = ? where USER_CODE=?",
+                "update F_USER_INFO set IS_VALID = ? where USER_CODE=?",
                 new Object[]{userStatus, userCode});
     }
 
     @Override
     public void saverUserAccessToken(String userCode, String accessToken) {
         DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update F_USERINFO set LAST_ACCESS_TOKEN=? where USER_CODE=?",
+                "update F_USER_INFO set LAST_ACCESS_TOKEN=? where USER_CODE=?",
                 new Object[]{accessToken, userCode});
     }
 

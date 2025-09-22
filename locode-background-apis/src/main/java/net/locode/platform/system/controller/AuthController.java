@@ -134,7 +134,7 @@ public class AuthController extends BaseController {
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
         }
-        if(ConstValueRepo.DATA_VALID_STATUS_FLASE.equals(userInfo.getIsValid())){
+        if(ConstValueRepo.DATA_VALID_STATUS_FLASE.equals(userInfo.getUserStatus())){
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                     "该用户已被注销！");
         }
@@ -142,10 +142,10 @@ public class AuthController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                     "用户名和密码不匹配！");
         }
-        userInfo.setLastAccessToken(request.getSession().getId());
+        //userInfo.setLastAccessToken(request.getSession().getId());
         // centitSessionRepo.kickSessionByName(userInfo.getLoginName(), request.getSession().getId());
         SessionDataUtils.setSessionUser(request, userInfo);
-        userInfoManager.saverUserAccessToken(userInfo.getUserCode(), userInfo.getLastAccessToken());
+        //userInfoManager.saverUserAccessToken(userInfo.getUserCode(), userInfo.getLastAccessToken());
         return userInfo.toJsonWithoutSensitive();
     }
 
