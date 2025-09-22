@@ -122,7 +122,7 @@ public class AuthController extends BaseController {
             String sessionCheckCode = StringBaseOpt.castObjectToString(
                     request.getSession().getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
             request.getSession().removeAttribute(CaptchaImageUtil.SESSIONCHECKCODE);
-            if (!CaptchaImageUtil.checkcodeMatch(sessionCheckCode, loginInfo.getCheckcode())) {
+            if (!CaptchaImageUtil.checkcodeMatch(sessionCheckCode, loginInfo.getCheckCode())) {
                 throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "验证码不正确！");
             }
         } else {

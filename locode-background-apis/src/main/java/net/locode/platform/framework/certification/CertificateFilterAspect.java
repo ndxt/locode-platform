@@ -1,4 +1,4 @@
-package net.locode.platform.framework.auth;
+package net.locode.platform.framework.certification;
 
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,7 +22,7 @@ public class CertificateFilterAspect {
     /**
      * 注册 注入点
      */
-    @Pointcut("@annotation(net.locode.platform.framework.auth.CertificateFilter)")
+    @Pointcut("@annotation(net.locode.platform.framework.certification.CertificateFilter)")
     public void certFilter(){}
 
     private String makeMessage(CertificateFilter filterInfo, String defaultMessage){

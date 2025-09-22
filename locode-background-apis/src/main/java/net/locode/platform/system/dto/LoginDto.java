@@ -15,6 +15,7 @@ public class LoginDto implements Serializable {
 
     private String username;
     private String password;
-    private String checkcode;
-    private String newPassword;
+    private String checkCode;
+    private String accessToken;
+    private String loginSource;
 }

@@ -1,0 +1,43 @@
+package net.locode.platform.system.po;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import lombok.Data;
+import java.io.Serial;
+import java.io.Serializable;
+
+@Data
+@Entity
+@Table(name = "F_LOGIN_INFO")
+@Schema(title = "用户登录信息", description="用户登录信息")
+public class LoginInfo implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @Column(name = "USER_CODE")
+    @Schema(title = "用户ID")
+    private String userCode;
+
+    @Id
+    @Column(name = "LOGIN_SOURCE")
+    @Schema(title = "登录源", description = "网页、移动设备")
+    private String loginSource;
+
+    @Column(name = "LOGIN_TYPE")
+    @Schema(title = "登录方式")
+    private String loginType;
+
+    @Column(name = "LOGIN_TIME")
+    @Schema(title = "登录时间")
+    private String loginTime;
+
+    @Column(name = "ACCESS_TOKEN")
+    @Schema(title = "有效令牌")
+    private String accessToken;
+
+    @Column(name = "AUTH_LEVEL")
+    @Schema(title = "授权等级")
+    private Integer authLevel;
+}

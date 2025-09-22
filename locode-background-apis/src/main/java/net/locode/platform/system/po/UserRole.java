@@ -1,0 +1,40 @@
+package net.locode.platform.system.po;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import lombok.Data;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Date;
+
+@Data
+@Entity
+@Table(name = "F_USER_ROLE")
+@Schema(title = "用户角色设定")
+public class UserRole implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @Column(name = "USER_CODE")
+    @Schema(title = "用户代码")
+    private String userCode;
+
+    @Id
+    @Column(name = "ROLE_CODE")
+    @Schema(title = "角色代码")
+    private String roleCode;
+
+    @Column(name = "CHANGE_DESC")
+    @Schema(title = "授予说明", description = "更改说明")
+    private String changeDesc;
+
+    @Column(name = "CREATE_DATE")
+    @Schema(title = "创建时间")
+    private Date createDate;
+
+    @Column(name = "creator")
+    @Schema(title = "创建人")
+    private String creator;
+}

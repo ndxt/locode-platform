@@ -1,0 +1,67 @@
+package net.locode.platform.system.po;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import lombok.Data;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Date;
+
+@Data
+@Entity
+@Table(name = "F_USER_UNIT")
+@Schema(title = "用户所属机构", description="同一个人可能在多个部门担任不同的职位")
+public class UserUnit implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @Column(name = "USER_UNIT_ID")
+    @Schema(title = "用户机构编码")
+    private String userUnitId;
+
+    @Column(name = "UNIT_CODE")
+    @Schema(title = "机构代码")
+    private String unitCode;
+
+    @Column(name = "USER_CODE")
+    @Schema(title = "用户代码")
+    private String userCode;
+
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "顶级机构")
+    private String topUnit;
+
+    @Column(name = "USER_STATION")
+    @Schema(title = "岗位")
+    private String userStation;
+
+    @Column(name = "USER_RANK")
+    @Schema(title = "职务", description = "RANK 代码不是 0开头的可以进行授予")
+    private String userRank;
+
+    @Column(name = "POST_RANK")
+    @Schema(title = "职级")
+    private Integer postRank;
+
+    @Column(name = "REL_TYPE")
+    @Schema(title = "关联类型", description = "T：为主， F：兼职，I，O")
+    private String relType;
+
+    @Column(name = "USER_ORDER")
+    @Schema(title = "用户排序")
+    private Long userOrder;
+
+    @Column(name = "RANK_MEMO")
+    @Schema(title = "备注", description = "任职备注")
+    private String rankMemo;
+
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
+
+    @Column(name = "LAST_UPDATE_TIME")
+    @Schema(title = "更新时间")
+    private Date lastUpdateTime;
+}

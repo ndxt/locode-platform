@@ -57,7 +57,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
         return filterField;
     }
 
-    private static final String REG_CELL_PHONE_KEY = "phoneNumber";
+    private static final String PHONE_NUMBER_KEY = "phoneNumber";
     private static final String NONE_ENCRYPT_TYPE = "none";
 
     public List<UserInfo> listObjects(Map<String, Object> filterMap) {
@@ -76,15 +76,15 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
 
     private Map<String, Object> processFilterMap(Map<String, Object> filterMap) {
         Map<String, Object> newFilterMap = new HashMap<>(filterMap);
-        if (newFilterMap.containsKey(REG_CELL_PHONE_KEY) && !NONE_ENCRYPT_TYPE.equals(phoneEncryptType)) {
-            Object phoneObj = newFilterMap.get(REG_CELL_PHONE_KEY);
+        if (newFilterMap.containsKey(PHONE_NUMBER_KEY) && !NONE_ENCRYPT_TYPE.equals(phoneEncryptType)) {
+            Object phoneObj = newFilterMap.get(PHONE_NUMBER_KEY);
             if (phoneObj != null) {
                 String cellPhone = StringBaseOpt.castObjectToString(phoneObj);
                 if (StringUtils.isNotBlank(cellPhone)) {
                     try {
                         cellPhone = SecurityOptUtils.decodeSecurityString(cellPhone);
                         cellPhone = SecurityOptUtils.encodeSecurityString(cellPhone, phoneEncryptType);
-                        newFilterMap.put(REG_CELL_PHONE_KEY, cellPhone);
+                        newFilterMap.put(PHONE_NUMBER_KEY, cellPhone);
                     } catch (Exception e) {
                         // 记录日志或抛出自定义异常
                         throw new RuntimeException("手机号加解密失败", e);
@@ -119,9 +119,9 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
         }
         for (Object obj : list) {
             JSONObject userInfo = (JSONObject) obj;
-            if (userInfo != null && StringUtils.isNotBlank(userInfo.getString("PhoneNumber"))) {
+            if (userInfo != null && StringUtils.isNotBlank(userInfo.getString("phoneNumber"))) {
                 try {
-                    userInfo.put("PhoneNumber", SecurityOptUtils.decodeSecurityString(userInfo.getString("PhoneNumber")));
+                    userInfo.put("phoneNumber", SecurityOptUtils.decodeSecurityString(userInfo.getString("phoneNumber")));
                 } catch (Exception e) {
                     // 日志记录或抛出异常
                     throw new RuntimeException("手机号解密失败", e);
@@ -156,10 +156,10 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     @Transactional
     public JSONArray listUsersWithUnit(Map<String, Object> filterMap, PageDesc pageDesc) {
         String querySql = " SELECT A.USER_CODE, A.USER_TYPE, A.LOGIN_NAME, A.USER_NAME, A.USER_TAG," +
-            " A.ENGLISH_NAME, A.USER_DESC, A.TOP_UNIT, A.REG_EMAIL, A.REG_CELL_PHONE," +
-            " A.PRIMARY_UNIT, A.USER_WORD, A.USER_ORDER, B.USER_UNIT_ID, B.UNIT_CODE," +
+            " A.ENGLISH_NAME, A.USER_DESC, A.TOP_UNIT, A.EMAIL_NO, A.PHONE_NUMBER," +
+            " A.USER_WORD, A.USER_ORDER, B.USER_UNIT_ID, B.UNIT_CODE," +
             " B.USER_STATION, B.USER_RANK, C.UNIT_NAME " +
-            " FROM F_USER_INFO A JOIN f_user_unit B ON A.USER_CODE = B.USER_CODE " +
+            " FROM F_USER_INFO A JOIN F_USER_UNIT B ON A.USER_CODE = B.USER_CODE " +
             " LEFT JOIN f_unit_info C ON B.UNIT_CODE = C.UNIT_CODE " +
             " WHERE 1 = 1 [ :topUnit | AND B.TOP_UNIT = :topUnit ] " +
             " [:(like)userName | AND ( A.USER_NAME LIKE :userName OR A.LOGIN_NAME LIKE :userName)] " +
@@ -205,7 +205,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             PhoneNumber = SecurityOptUtils.decodeSecurityString(PhoneNumber);
             PhoneNumber = SecurityOptUtils.encodeSecurityString(PhoneNumber, phoneEncryptType);
         }
-        UserInfo userInfo =super.getObjectByProperties(CollectionsOpt.createHashMap("PhoneNumber", PhoneNumber));
+        UserInfo userInfo =super.getObjectByProperties(CollectionsOpt.createHashMap("phoneNumber", PhoneNumber));
         if(userInfo == null) return null;
         userInfo.setPhoneNumber(SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber()));
         return userInfo;
@@ -271,12 +271,12 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
         }
         if(StringUtils.isBlank(userCode)){
             String sql = "select count(*) as usersCount from F_USER_INFO t " +
-                    "where t.REG_CELL_PHONE = ?";
+                    "where t.PHONE_NUMBER = ?";
             return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, sql,
                     new Object[]{userCode, cellPhone}))>0;
         }
         String sql = "select count(*) as usersCount from F_USER_INFO t " +
-            "where t.USER_CODE <> ? and t.REG_CELL_PHONE = ?";
+            "where t.USER_CODE <> ? and t.PHONE_NUMBER = ?";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, sql,
             new Object[]{userCode, cellPhone}))>0;
     }
@@ -284,12 +284,12 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     public boolean isExistsEmailNo(String userCode, String email) {
         if(StringUtils.isBlank(userCode)){
             String sql = "select count(*) as usersCount from F_USER_INFO t " +
-                    "where t.REG_EMAIL = ?";
+                    "where t.EMAIL_NO = ?";
             return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, sql,
                     new Object[]{userCode, email}))>0;
         }
         String sql = "select count(*) as usersCount from F_USER_INFO t " +
-            "where t.USER_CODE <> ? and t.REG_EMAIL = ?";
+            "where t.USER_CODE <> ? and t.EMAIL_NO = ?";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, sql,
             new Object[]{userCode, email}))>0;
     }
@@ -307,10 +307,10 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
                 regPhone = SecurityOptUtils.decodeSecurityString(regPhone);
                 regPhone = SecurityOptUtils.encodeSecurityString(regPhone, phoneEncryptType);
             }
-            map.put("REG_CELL_PHONE", regPhone);
+            map.put("PHONE_NUMBER", regPhone);
         }
         if (StringUtils.isNotBlank(regEmail)) {
-            map.put("REG_EMAIL", regEmail);
+            map.put("EMAIL_NO", regEmail);
         }
         Object[] params = new String[map.size()];
         StringBuilder stringBuilder = new StringBuilder(" SELECT COUNT(1) AS USERS_COUNT FROM F_USER_INFO WHERE ");

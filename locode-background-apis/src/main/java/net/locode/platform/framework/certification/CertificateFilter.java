@@ -1,4 +1,4 @@
-package net.locode.platform.framework.auth;
+package net.locode.platform.framework.certification;
 
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 
