@@ -3,8 +3,8 @@ package net.locode.platform.framework.session;
 import com.centit.support.algorithm.DatetimeOpt;
 
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class CheckFailLogs {
 
@@ -23,7 +23,7 @@ public class CheckFailLogs {
     }
 
     private static final Map<String, CheckFailLog> failLogs =
-            new HashMap<>();
+            new ConcurrentHashMap<>();
 
     public static class CheckFailLog {
         private int tryTimes;
@@ -60,7 +60,6 @@ public class CheckFailLogs {
             return tryTimes >= maxTryTimes;
         }
     }
-
 
     public static void removeCheckFail(String userCode){
         if(maxTryTimes == -1) return;

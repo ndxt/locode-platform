@@ -113,6 +113,13 @@ public class UserAuthManagerImpl implements UserAuthManager {
         }
         loginInfo.setAccessToken(request.getSession().getId());
         loginInfo.setAuthLevel(1);
+        if(StringUtils.isBlank(loginUser.getTenantCode())) {
+            loginInfo.setTopUnit(loginUser.getTenantCode());
+        }
+        if(StringUtils.isBlank(loginUser.getAppId())) {
+            loginInfo.setAppId(loginUser.getAppId());
+        }
+        loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
         loginInfoDao.updateLoginInfo(loginInfo);
         // 保存 session 数据
         SessionDataUtils.setSessionUser(request, userInfo);
