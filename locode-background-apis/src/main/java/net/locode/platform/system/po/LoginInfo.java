@@ -45,4 +45,16 @@ public class LoginInfo implements Serializable {
     @Column(name = "AUTH_LEVEL")
     @Schema(title = "授权等级")
     private Integer authLevel;
+
+    @Column(name = "LOGIN_IP")
+    @Schema(title = "登录IP")
+    private String loginIp;
+
+    @Column(name = "APP_ID")
+    @Schema(title = "登录应用")
+    private String appId;
+
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "登录租户")
+    private String topUnit;
 }

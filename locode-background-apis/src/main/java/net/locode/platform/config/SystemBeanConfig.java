@@ -3,6 +3,9 @@ package net.locode.platform.config;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.security.SecurityOptUtils;
 import com.zaxxer.hikari.HikariDataSource;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.OperationLogWriter;
+import net.locode.platform.framework.logbook.TextOperationLogWriterImpl;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,9 +21,9 @@ import javax.sql.DataSource;
 
 @Configuration
 @EnableTransactionManagement(proxyTargetClass = true)//启用注解事物管理
-public class JdbcConfig {
+public class SystemBeanConfig {
 
-    protected Logger logger = LoggerFactory.getLogger(JdbcConfig.class);
+    protected Logger logger = LoggerFactory.getLogger(SystemBeanConfig.class);
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -48,6 +51,13 @@ public class JdbcConfig {
         return ds;
     }
 
+    @Bean
+    public OperationLogWriter operationLogWriter() {
+        TextOperationLogWriterImpl operationLogWriter =
+                new TextOperationLogWriterImpl(applicationProperties.getApp().getHome()+"/log");
+        OperationLogCenter.registerOperationLogWriter(operationLogWriter);
+        return operationLogWriter;
+    }
 
     @SuppressWarnings("SpringJavaAutowiringInspection")
     @Lazy

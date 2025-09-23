@@ -15,7 +15,6 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
     @Autowired
     private ApplicationProperties applicationProperties;
 
-
     @Override
     public void onApplicationEvent(@SuppressWarnings("NullableProblems") ContextRefreshedEvent event) {
         JSONOpt.fastjsonGlobalConfig();

@@ -5,6 +5,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.session.CheckFailLogs;
 import net.locode.platform.framework.session.SessionDataUtils;
@@ -89,6 +90,10 @@ public class UserAuthManagerImpl implements UserAuthManager {
             loginInfo.setAuthLevel(1);
         }
         loginInfo.setAccessToken(request.getSession().getId());
+        loginInfo.setTopUnit(StringUtils.isBlank(loginUser.getTenantCode())
+                ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTenantCode());
+        loginInfo.setAppId(loginUser.getAppId());
+        loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
         loginInfoDao.saveLoginInfo(loginInfo);
         // 保存 session 数据
         SessionDataUtils.setSessionUser(request, userInfo);
