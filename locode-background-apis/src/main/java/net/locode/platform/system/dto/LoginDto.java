@@ -22,7 +22,7 @@ public class LoginDto implements Serializable {
     private String checkCode;
     @Schema(name= "accessToken", title = "登录凭证")
     private String accessToken;
-    @Schema(name= "loginSource", title = "登录来源")
+    @Schema(name= "loginSource", title = "登录来源、设备ID")
     private String loginSource;
     @Schema(name= "tenantCode", title = "登录租户")
     private String tenantCode;

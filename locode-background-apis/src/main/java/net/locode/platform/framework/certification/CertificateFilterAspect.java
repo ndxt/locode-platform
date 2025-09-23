@@ -2,10 +2,10 @@ package net.locode.platform.framework.certification;
 
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.Aspect;

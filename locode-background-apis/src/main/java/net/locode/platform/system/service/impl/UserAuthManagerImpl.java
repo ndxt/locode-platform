@@ -1,17 +1,24 @@
 package net.locode.platform.system.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
+import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.session.CheckFailLogs;
+import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dao.LoginInfoDao;
+import net.locode.platform.system.dao.UserBindInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.po.LoginInfo;
+import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.utils.DataValidateUtils;
 import net.locode.platform.utils.PasswordEncoderUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +33,8 @@ public class UserAuthManagerImpl implements UserAuthManager {
     @Autowired
     protected LoginInfoDao loginInfoDao;
 
+    @Autowired
+    protected UserBindInfoDao userBindInfoDao;
     @Override
     public UserInfo fetchLoginUser(String userId) {
         if(userId.indexOf('@') >=0 ){//邮箱
@@ -41,7 +50,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
     }
 
     @Override
-    public UserInfo userLogin(LoginDto loginUser, String pswEncryptType){
+    public UserInfo userLogin(LoginDto loginUser, String pswEncryptType, HttpServletRequest request){
         UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
@@ -65,13 +74,51 @@ public class UserAuthManagerImpl implements UserAuthManager {
                     "用户名和密码不匹配！");
         }
         CheckFailLogs.removeCheckFail(userInfo.getUserCode());
+        // 记录登录信息
+        UserBindInfo userBindInfo = StringUtils.isBlank(loginUser.getLoginSource())? null :
+                userBindInfoDao.getBindInfoByID(userInfo.getUserCode(), loginUser.getLoginSource());
+        LoginInfo loginInfo = new LoginInfo();
+        loginInfo.setUserCode(userInfo.getUserCode());
+        loginInfo.setLoginSource(StringUtils.isBlank(loginUser.getLoginSource())?
+                ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE :loginUser.getLoginSource());
+        if(userBindInfo != null){
+            loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_DEVICE);
+            loginInfo.setAuthLevel(2);
+        }else{
+            loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_PWD);
+            loginInfo.setAuthLevel(1);
+        }
+        loginInfo.setAccessToken(request.getSession().getId());
+        loginInfoDao.saveLoginInfo(loginInfo);
         // 保存 session 数据
+        SessionDataUtils.setSessionUser(request, userInfo);
+        SessionDataUtils.setSessionLoginInfo(request, loginInfo);
         return userInfo;
     }
 
     @Override
-    public void userLogout(LoginDto loginUser){
+    public UserInfo userAutoLogin(LoginDto loginUser, HttpServletRequest request){
+        LoginInfo loginInfo = loginInfoDao.fetchLoginInfo(loginUser.getUserCode(), loginUser.getAccessToken());
+        if(loginInfo == null){
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "用户token失效，请重新登录！");
+        }
+        UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
+        if(userInfo == null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
+        }
+        loginInfo.setAccessToken(request.getSession().getId());
+        loginInfo.setAuthLevel(1);
+        loginInfoDao.updateLoginInfo(loginInfo);
+        // 保存 session 数据
+        SessionDataUtils.setSessionUser(request, userInfo);
+        SessionDataUtils.setSessionLoginInfo(request, loginInfo);
+        return userInfo;
+    }
 
+    @Override
+    public void userLogout(LoginInfo loginInfo){
+        loginInfo.setAccessToken("logout-"+ UuidOpt.randomString(8));
+        loginInfoDao.updateLoginInfo(loginInfo);
     }
 
 }

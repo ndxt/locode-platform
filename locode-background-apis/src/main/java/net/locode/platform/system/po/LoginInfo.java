@@ -1,10 +1,15 @@
 package net.locode.platform.system.po;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Data;
+
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Date;
 
 @Data
 @Entity
@@ -22,7 +27,7 @@ public class LoginInfo implements Serializable {
 
     @Id
     @Column(name = "LOGIN_SOURCE")
-    @Schema(title = "登录源", description = "网页、移动设备")
+    @Schema(title = "登录源", description = "网页WEB、移动设备 ID")
     private String loginSource;
 
     @Column(name = "LOGIN_TYPE")
@@ -31,7 +36,7 @@ public class LoginInfo implements Serializable {
 
     @Column(name = "LOGIN_TIME")
     @Schema(title = "登录时间")
-    private String loginTime;
+    private Date loginTime;
 
     @Column(name = "ACCESS_TOKEN")
     @Schema(title = "有效令牌")

@@ -18,6 +18,7 @@ import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
@@ -34,7 +35,6 @@ import java.util.Random;
 @Controller
 @RequestMapping("/auth")
 public class AuthController extends BaseController {
-
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -91,7 +91,6 @@ public class AuthController extends BaseController {
     @PostMapping(value = "/checkCaptcha")
     @WrapUpResponseBody
     public ResponseData checkCaptchaImage(@RequestBody String checkcode, HttpServletRequest request) {
-
         String sessionCode = StringBaseOpt.objectToString(
                 request.getSession().getAttribute(
                         CaptchaImageUtil.SESSIONCHECKCODE));
@@ -131,30 +130,21 @@ public class AuthController extends BaseController {
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
 
-        UserInfo userInfo = userAuthManager.userLogin(loginInfo, applicationProperties.getApp().getPswEncryptType());
-
-        //userInfo.setLastAccessToken(request.getSession().getId());
-        // centitSessionRepo.kickSessionByName(userInfo.getLoginName(), request.getSession().getId());
-        SessionDataUtils.setSessionUser(request, userInfo);
-        //userInfoManager.saverUserAccessToken(userInfo.getUserCode(), userInfo.getAccessToken());
+        UserInfo userInfo = userAuthManager.userLogin(loginInfo,
+                applicationProperties.getApp().getPswEncryptType(), request);
         return userInfo.toJsonWithoutSensitive();
     }
 
     @Operation(summary = "移动设备自动登录", description = "根据token自动登录")
     @RequestMapping(value = "/autoLogin", method = RequestMethod.POST)
     @WrapUpResponseBody
-    public UserInfo autoLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
-        UserInfo userInfo = userInfoManager.getUserById(loginInfo.getUserCode());
-        if(userInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
-        }
-
-        return userInfo;
+    public JSONObject autoLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
+        UserInfo userInfo = userAuthManager.userAutoLogin(loginInfo, request);
+        return userInfo.toJsonWithoutSensitive();
     }
 
     /**
      * 这个方法是个内部通讯的客户端程序使用的，客户端程序通过用户代码（注意不是用户名）和密码登录，这个密码建议随机生成
-     *
      * @param request request
      * @return ResponseData
      */
@@ -162,9 +152,11 @@ public class AuthController extends BaseController {
     @RequestMapping(value = "/logout", method = RequestMethod.POST)
     @WrapUpResponseBody
     public void logout(HttpServletRequest request) {
-        UserInfo userInfo = SessionDataUtils.getSessionUser(request);
+        LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
+        if(loginInfo != null) {
+            userAuthManager.userLogout(loginInfo);
+        }
         SessionDataUtils.clearSessionData(request);
-
     }
 
     // 这个需要迁移到 环境接口中
@@ -174,12 +166,14 @@ public class AuthController extends BaseController {
     public ResponseData heartbeat() {
         return ResponseData.makeErrorMessage(0,"Heartbeat is OK!");
     }
- //-----------------------------以下为登录用户session中信息----------------------------------------------------------
+
+    //-----------------------------以下为登录用户session中信息----------------------------------------------------------
     @Operation(summary = "获取当前用户信息", description = "session中的用户信息")
     @RequestMapping(value = "/currentUser", method = RequestMethod.GET)
     @WrapUpResponseBody
-    public UserInfo currentSessionUser(HttpServletRequest request) {
-        return null;
+    public JSONObject currentSessionUser(HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return userInfo.toJsonWithoutSensitive();
     }
 
     @Operation(summary = "获取当前用户角色列表", description = "获取当前用户角色列表")

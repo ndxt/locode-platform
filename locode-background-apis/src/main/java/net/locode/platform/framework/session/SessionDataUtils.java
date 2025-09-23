@@ -3,6 +3,7 @@ package net.locode.platform.framework.session;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.session.FindByIndexNameSessionRepository;
 
@@ -17,6 +18,10 @@ public abstract class SessionDataUtils {
 
     }
 
+    public static void setSessionLoginInfo(HttpServletRequest request, LoginInfo loginInfo){
+        request.getSession().setAttribute("loginInfo", loginInfo);
+    }
+
     public static UserInfo getSessionUser(HttpServletRequest request){
         if(request==null)
             return null;
@@ -27,14 +32,26 @@ public abstract class SessionDataUtils {
         return null;
     }
 
+    public static LoginInfo getSessionLoginInfo(HttpServletRequest request){
+        if(request==null)
+            return null;
+        Object loginObj = request.getSession().getAttribute("loginInfo");
+        if(loginObj instanceof LoginInfo loginInfo){
+            return loginInfo;
+        }
+        return null;
+    }
+
     public static void clearSessionData(HttpServletRequest request){
         if(request==null)
             return;
         request.getSession().removeAttribute("userInfo");
+        request.getSession().removeAttribute("loginInfo");
+        request.getSession().invalidate();
     }
 
     public static UserInfo assertGetSessionUser(HttpServletRequest request){
-        UserInfo userInfo =getSessionUser(request);
+        UserInfo userInfo = getSessionUser(request);
         if(userInfo == null){
             throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
                     "用户未登录！");

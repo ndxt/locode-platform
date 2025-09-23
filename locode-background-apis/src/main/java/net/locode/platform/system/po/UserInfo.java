@@ -1,11 +1,14 @@
 package net.locode.platform.system.po;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.security.DesensitizeOptUtils;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
@@ -158,22 +161,20 @@ public class UserInfo implements Serializable {
 
     public JSONObject toJsonWithoutSensitive(){
         JSONObject jsonObject = (JSONObject) JSON.toJSON(this);
-        for(String pm : new String[]{"userPin", "userPwd"}){
-            jsonObject.remove(pm);
-        }
+        jsonObject.remove("userPin");
         //"idCardNo","regCellPhone", "regEmail",
         String idCardNo = jsonObject.getString("idCardNo");
         if(StringUtils.isNotBlank(idCardNo)){
             jsonObject.put("idCardNo", DesensitizeOptUtils.idCardNum(idCardNo));
         }
-        String regCellPhone = jsonObject.getString("regCellPhone");
+        String regCellPhone = jsonObject.getString("phoneNumber");
         if(StringUtils.isNotBlank(regCellPhone)){
-            jsonObject.put("regCellPhone", DesensitizeOptUtils.phone(
+            jsonObject.put("phoneNumber", DesensitizeOptUtils.phone(
                     SecurityOptUtils.decodeSecurityString(regCellPhone)));
         }
-        String regEmail = jsonObject.getString("regEmail");
+        String regEmail = jsonObject.getString("emailNo");
         if(StringUtils.isNotBlank(regEmail)){
-            jsonObject.put("regEmail", DesensitizeOptUtils.email(regEmail));
+            jsonObject.put("emailNo", DesensitizeOptUtils.email(regEmail));
         }
         return jsonObject;
     }
