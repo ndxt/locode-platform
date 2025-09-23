@@ -45,7 +45,8 @@ public class RecordOperationLogAspect {
     @Before("logAspect() && @annotation(operationLog)")
     public  void doBefore(JoinPoint joinPoint, RecordOperationLog operationLog) {
         if(operationLog.timing()){
-            HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
+            HttpServletRequest request = ((ServletRequestAttributes)
+                    Objects.requireNonNull(RequestContextHolder.getRequestAttributes())).getRequest();
             request.setAttribute("_before_method_run", System.currentTimeMillis());
         }
     }
