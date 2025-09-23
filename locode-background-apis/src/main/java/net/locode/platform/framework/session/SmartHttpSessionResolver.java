@@ -18,11 +18,11 @@ import java.util.List;
  */
 public class SmartHttpSessionResolver implements HttpSessionIdResolver {
 
-    private CookieHttpSessionIdResolver browser;//= new CookieHttpSessionStrategy();
-    private HeaderHttpSessionIdResolver api; // = new HeaderHttpSessionStrategy();
+    private final CookieHttpSessionIdResolver browser;//= new CookieHttpSessionStrategy();
+    private final HeaderHttpSessionIdResolver api; // = new HeaderHttpSessionStrategy();
 
-    private boolean cookieFirst;
-    private boolean addAccessToken;
+    private final boolean cookieFirst;
+    private final boolean addAccessToken;
 
     public List<String> resolveAccessTokenSessionId(HttpServletRequest request) {
         if(addAccessToken) {
@@ -40,7 +40,7 @@ public class SmartHttpSessionResolver implements HttpSessionIdResolver {
         browser.setCookieSerializer(cookieSerializer);
         api = new HeaderHttpSessionIdResolver(WebOptUtils.SESSION_ID_TOKEN);
         this.cookieFirst = cookieFirst;
-        this.addAccessToken=addAccessToken;
+        this.addAccessToken = addAccessToken;
     }
 
     /**
@@ -54,18 +54,18 @@ public class SmartHttpSessionResolver implements HttpSessionIdResolver {
     public List<String> resolveSessionIds(HttpServletRequest request) {
         if(cookieFirst){
             List<String> sessionIds = browser.resolveSessionIds(request);
-            if(sessionIds!=null && sessionIds.size()>0)
+            if(sessionIds!=null && !sessionIds.isEmpty())
                 return sessionIds;
             sessionIds = api.resolveSessionIds(request);
-            if(sessionIds!=null && sessionIds.size()>0)
+            if(sessionIds!=null && !sessionIds.isEmpty())
                 return sessionIds;
             return resolveAccessTokenSessionId(request);
         }else {
             List<String> sessionIds = api.resolveSessionIds(request);
-            if(sessionIds!=null && sessionIds.size()>0)
+            if(sessionIds!=null && !sessionIds.isEmpty())
                 return sessionIds;
             sessionIds = resolveAccessTokenSessionId(request);
-            if(sessionIds!=null && sessionIds.size()>0)
+            if(sessionIds!=null && !sessionIds.isEmpty())
                 return sessionIds;
             return browser.resolveSessionIds(request);
         }

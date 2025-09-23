@@ -24,6 +24,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 @Aspect
 @Component
@@ -88,7 +89,7 @@ public class RecordOperationLogAspect {
     private static void writeOperationLog(JoinPoint joinPoint, RecordOperationLog operationLog, Object retObj, Throwable e ){
         Map<String, Object> map = getMethodDescription(joinPoint);
         HttpServletRequest request = ((ServletRequestAttributes)
-            RequestContextHolder.getRequestAttributes()).getRequest();
+                Objects.requireNonNull(RequestContextHolder.getRequestAttributes())).getRequest();
 
         Map<String, Object> params = BaseController.collectRequestParameters(request);
         String newValue;
