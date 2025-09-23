@@ -16,14 +16,12 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
-import net.locode.platform.utils.PasswordEncoderUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -37,7 +35,6 @@ import java.util.Random;
 @RequestMapping("/auth")
 public class AuthController extends BaseController {
 
-    public static String AJAX_CHECK_CAPTCHA_RESULT = "ajaxCheckCaptchaResult";
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -60,7 +57,7 @@ public class AuthController extends BaseController {
     public RenderedImage captchaImage(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-cache");
         String sType = request.getParameter("imageType");
-        request.getSession().setAttribute(AJAX_CHECK_CAPTCHA_RESULT, false);
+        request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
         if("formula".equals(sType)){
             Random random = new Random();
             int a = random.nextInt(100);
@@ -104,7 +101,7 @@ public class AuthController extends BaseController {
         request.getSession().setAttribute(
                 CaptchaImageUtil.SESSIONCHECKCODE, CaptchaImageUtil.getRandomString(6));
 
-        request.getSession().setAttribute(AJAX_CHECK_CAPTCHA_RESULT,
+        request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT,
                 checkResult);
         return ResponseData.makeResponseData(checkResult);
     }
@@ -120,7 +117,7 @@ public class AuthController extends BaseController {
     @WrapUpResponseBody
     public JSONObject login(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         boolean ajaxCheckResult = BooleanBaseOpt.castObjectToBoolean(
-                request.getSession().getAttribute(AJAX_CHECK_CAPTCHA_RESULT), false);
+                request.getSession().getAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT), false);
         if(! ajaxCheckResult) {
             String sessionCheckCode = StringBaseOpt.castObjectToString(
                     request.getSession().getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
@@ -129,23 +126,13 @@ public class AuthController extends BaseController {
                 throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "验证码不正确！");
             }
         } else {
-            request.getSession().setAttribute(AJAX_CHECK_CAPTCHA_RESULT, false);
+            request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
         }
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
 
-        UserInfo userInfo = userAuthManager.fetchLoginUser(loginInfo.getUsername());
-        if(userInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
-        }
-        if(ConstValueRepo.DATA_VALID_STATUS_FALSE.equals(userInfo.getUserStatus())){
-            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
-                    "该用户已被注销！");
-        }
-        if(PasswordEncoderUtils.checkPasswordUsBCrypt(userInfo, loginInfo.getPassword())){
-            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
-                    "用户名和密码不匹配！");
-        }
+        UserInfo userInfo = userAuthManager.userLogin(loginInfo, applicationProperties.getApp().getPswEncryptType());
+
         //userInfo.setLastAccessToken(request.getSession().getId());
         // centitSessionRepo.kickSessionByName(userInfo.getLoginName(), request.getSession().getId());
         SessionDataUtils.setSessionUser(request, userInfo);

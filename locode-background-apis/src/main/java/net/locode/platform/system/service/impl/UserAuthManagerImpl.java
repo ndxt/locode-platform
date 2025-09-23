@@ -4,6 +4,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.session.CheckFailLogs;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.LoginDto;
@@ -49,11 +50,21 @@ public class UserAuthManagerImpl implements UserAuthManager {
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                     "该用户已被注销！");
         }
-
+        if(CheckFailLogs.isLocked(userInfo.getUserCode())){
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
+                    "该用户因多次输入错误密码，已被锁定，请稍后再试！");
+        }
         if(!PasswordEncoderUtils.checkPassword(userInfo, loginUser.getPassword(), pswEncryptType)){
+            CheckFailLogs.plusCheckFail(userInfo.getUserCode());
+            int hasTryTimes = CheckFailLogs.getHasTriedTimes(userInfo.getUserCode());
+            if(hasTryTimes > 0){
+                throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
+                        "用户名和密码不匹配，这是第" + hasTryTimes + "尝试！");
+            }
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                     "用户名和密码不匹配！");
         }
+        CheckFailLogs.removeCheckFail(userInfo.getUserCode());
         // 保存 session 数据
         return userInfo;
     }

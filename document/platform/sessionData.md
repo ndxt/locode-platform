@@ -5,6 +5,10 @@
 session中的数据只用来缓存用户权限信息，用于权限过滤，并且在多个服务器中共享（如果有多个服务器的话）
 
 * userInfo ： 用户信息
+* loginInfo : 登录信息
+
+下面放在缓存中，和session用户关联的信息
+
 * tenantId ：租户信息
 * ----groupList ：用户组信息
 * ----roleList ：角色信息
