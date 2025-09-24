@@ -65,7 +65,7 @@ public abstract class BaseController {
     }
 
     public String getI18nMessage(String code, HttpServletRequest request, Object... args) {
-        String defaultMsg = args==null?"Message:" + code:
+        String defaultMsg = args==null? "Message:" + code:
                 "Message:" + code + " " + StringBaseOpt.castObjectToString(args);
         return messageSource.getMessage(code, args, defaultMsg, WebOptUtils.getCurrentLocale(request));
     }

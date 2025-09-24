@@ -1,6 +1,7 @@
 package net.locode.platform.system.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -75,6 +76,12 @@ public class UserAuthManagerImpl implements UserAuthManager {
                     "用户名和密码不匹配！");
         }
         CheckFailLogs.removeCheckFail(userInfo.getUserCode());
+
+        if(userInfo.getPwdExpiredTime() != null && userInfo.getPwdExpiredTime().before(DatetimeOpt.currentUtilDate())){
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
+                    "密码已过期，请重新设置密码！");
+        }
+
         // 记录登录信息
         UserBindInfo userBindInfo = StringUtils.isBlank(loginUser.getLoginSource())? null :
                 userBindInfoDao.getBindInfoByID(userInfo.getUserCode(), loginUser.getLoginSource());

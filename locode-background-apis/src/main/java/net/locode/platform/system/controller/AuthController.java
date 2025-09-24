@@ -149,7 +149,7 @@ public class AuthController extends BaseController {
                     request.getSession().getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
             request.getSession().removeAttribute(CaptchaImageUtil.SESSIONCHECKCODE);
             if (!CaptchaImageUtil.checkcodeMatch(sessionCheckCode, loginInfo.getCheckCode())) {
-                throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "验证码不正确！");
+                throw new ObjectException(701, getI18nMessage("error.701.invalid_check_code", request));
             }
         } else {
             request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
