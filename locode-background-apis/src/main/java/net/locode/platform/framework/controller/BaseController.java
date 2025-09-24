@@ -1,6 +1,7 @@
 package net.locode.platform.framework.controller;
 
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.QueryUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,8 +14,12 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.validation.BindException;
+import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.InitBinder;
@@ -33,7 +38,7 @@ import java.util.Map;
 @SuppressWarnings("unused")
 public abstract class BaseController {
 
-    public static final String OBJLIST = "objList";
+    public static final String OBJ_LIST = "objList";
     public static final String PAGE_DESC = "pageDesc";
 
     protected Logger logger = LoggerFactory.getLogger(BaseController.class);
@@ -42,9 +47,9 @@ public abstract class BaseController {
      */
     protected boolean logDebug = logger.isDebugEnabled();
 
-    /*public  String getOptId(){
-        return "NOT_DEFINED";
-    }*/
+    // 添加国际化支持
+    @Autowired
+    protected MessageSource messageSource;
     /**
      * 绑定所有字符串参数绑定，将Html字符转义 和日期参数转义
      *
@@ -59,6 +64,11 @@ public abstract class BaseController {
         binder.registerCustomEditor(java.sql.Timestamp.class, new SqlTimestampPropertiesEditor());
     }
 
+    public String getI18nMessage(String code, HttpServletRequest request, Object... args) {
+        String defaultMsg = args==null?"Message:" + code:
+                "Message:" + code + " " + StringBaseOpt.castObjectToString(args);
+        return messageSource.getMessage(code, args, defaultMsg, WebOptUtils.getCurrentLocale(request));
+    }
     /**
      * 前端统一异常处理，
      *
@@ -74,37 +84,50 @@ public abstract class BaseController {
             logger.error("未知错误，cause by " + request.getRequestURL().toString());
             return;
         }
-
-        if (ex instanceof ObjectException objex){
-            logger.error(ObjectException.extortExceptionTraceMessage(objex, 1) + ex.getMessage());
+        if (ex instanceof ObjectException){
+            logger.error("请求：" + request.getRequestURL().toString() + "发生错误：\r\n " + ex.getMessage());
+            ObjectException objex = (ObjectException) ex;
             if(WebOptUtils.exceptionNotAsHttpError &&
-                (objex.getExceptionCode() == ResponseData.ERROR_USER_NOT_LOGIN ||
-                objex.getExceptionCode() == ResponseData.ERROR_UNAUTHORIZED ) ){
-                JsonResultUtils.writeHttpErrorMessage(objex.getExceptionCode(),
-                    objex.getLocalizedMessage(), response);
-            }else {
+                    (objex.getExceptionCode() == ResponseData.ERROR_USER_NOT_LOGIN ||
+                            objex.getExceptionCode() == ResponseData.ERROR_UNAUTHORIZED ) ){
+                JsonResultUtils.writeHttpErrorMessage(ResponseData.ERROR_UNAUTHORIZED, //objex.getExceptionCode(),
+                        getI18nMessage(ResponseData.ERROR_NOT_LOGIN_MSG, request), response);
+            } else {
+                //String error500 =  messageSource.getMessage("error.500.unknown", null, WebOptUtils.getCurrentLocale(request));
                 ResponseMapData responseData =
-                    new ResponseMapData(objex.getExceptionCode(), ObjectException.extortExceptionOriginMessage(objex));
+                        new ResponseMapData(objex.getExceptionCode(),
+                                this.logDebug ? ObjectException.extortExceptionOriginMessage(objex) :
+                                        getI18nMessage("error.500.unknown", request));
                 if(this.logDebug) {
                     responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(objex));
-                }/* else {
+                } else {
+                    responseData.addResponseData("originMessage", ObjectException.extortExceptionOriginMessage(objex));
                     logger.error(ObjectException.extortExceptionTraceMessage(objex));
-                }*/
+                }
                 responseData.addResponseData("object", objex.getObjectData());
                 JsonResultUtils.writeResponseDataAsJson(responseData, response);
             }
             return;
         }
-        logger.error(ObjectException.extortExceptionMessage(ex));
-        if(ex instanceof BindException bindingResult){
-            ResponseMapData responseData = new ResponseMapData(ResponseData.ERROR_BAD_REQUEST);
-            StringBuilder errMsg = new StringBuilder();
+        logger.error("请求：" + request.getRequestURL().toString() + "发生错误：\r\n "
+                + ObjectException.extortExceptionMessage(ex));
+        BindingResult bindingResult = null;
+        if(ex instanceof BindException){
+            bindingResult =((BindException)ex).getBindingResult();
+        }else if(ex instanceof MethodArgumentNotValidException){
+            bindingResult =((MethodArgumentNotValidException)ex).getBindingResult();
+        }
+        if(bindingResult!=null){
+            // 输入对象属性验证错误
+            ResponseMapData responseData = new ResponseMapData(ResponseData.ERROR_FIELD_INPUT_NOT_VALID);
+            StringBuilder errMsg = new StringBuilder(
+                    getI18nMessage("error.701.input_not_valid", request));
 
             if (bindingResult.hasErrors()) {
                 for (FieldError fieldError : bindingResult.getFieldErrors()) {
                     responseData.addResponseData(fieldError.getField(), fieldError.getDefaultMessage());
-                    errMsg.append(fieldError.getField()).append("：")
-                        .append(fieldError.getDefaultMessage()).append("；");
+                    errMsg.append("\r\n").append(fieldError.getField()).append("：")
+                            .append(fieldError.getDefaultMessage()).append("；");
                 }
             }
             responseData.setMessage(errMsg.toString());
@@ -113,10 +136,13 @@ public abstract class BaseController {
         }
         // 如果是非绑定错误，需要显示抛出异常帮助前台调试错误
         ResponseMapData responseData =
-            new ResponseMapData(ResponseData.ERROR_INTERNAL_SERVER_ERROR, ObjectException.extortExceptionOriginMessage(ex));
+                new ResponseMapData(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
+                        this.logDebug ? ObjectException.extortExceptionOriginMessage(ex) :
+                                getI18nMessage("error.500.unknown", request));
         if(this.logDebug) {
             responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(ex));
         }
+        logger.error("捕获到异常：" +  ObjectException.extortExceptionMessage(ex, 10));
         JsonResultUtils.writeResponseDataAsJson(responseData, response);
     }
 

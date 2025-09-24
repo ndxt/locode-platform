@@ -90,8 +90,8 @@ public class UserAuthManagerImpl implements UserAuthManager {
             loginInfo.setAuthLevel(1);
         }
         loginInfo.setAccessToken(request.getSession().getId());
-        loginInfo.setTopUnit(StringUtils.isBlank(loginUser.getTenantCode())
-                ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTenantCode());
+        loginInfo.setTopUnit(StringUtils.isBlank(loginUser.getTopUnit())
+                ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit());
         loginInfo.setAppId(loginUser.getAppId());
         loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
         loginInfoDao.saveLoginInfo(loginInfo);
@@ -113,8 +113,8 @@ public class UserAuthManagerImpl implements UserAuthManager {
         }
         loginInfo.setAccessToken(request.getSession().getId());
         loginInfo.setAuthLevel(1);
-        if(StringUtils.isBlank(loginUser.getTenantCode())) {
-            loginInfo.setTopUnit(loginUser.getTenantCode());
+        if(StringUtils.isBlank(loginUser.getTopUnit())) {
+            loginInfo.setTopUnit(loginUser.getTopUnit());
         }
         if(StringUtils.isBlank(loginUser.getAppId())) {
             loginInfo.setAppId(loginUser.getAppId());

@@ -4,10 +4,7 @@ import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.context.ContextLoaderListener;
-import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.i18n.SessionLocaleResolver;
 
 import java.io.IOException;
@@ -20,14 +17,6 @@ import java.util.Locale;
  * date 2014年10月24日
  */
 public abstract class WebOptUtils {
-    public static final String LOCAL_LANGUAGE_LABLE = "LOCAL_LANG";
-    public static final String CURRENT_USER_CODE_TAG   = "cnt-current-user-code";
-    public static final String CURRENT_TOP_UNIT_TAG   = "cnt-current-top-unit";
-    public static final String CURRENT_UNIT_CODE_TAG   = "cnt-current-uint-code";
-    public static final String CURRENT_STATION_ID_TAG   = "cnt-current-station-id";
-    public static final String CORRELATION_ID = "cnt-correlation-id";
-    public static final String AUTHORIZATION_TOKEN  = "Authorization";
-    public static final String SESSION_ID_TOKEN     = "x-auth-token";
 
     //不使用http的状态码来标识错误状态
     public static boolean exceptionNotAsHttpError = true;
@@ -43,7 +32,6 @@ public abstract class WebOptUtils {
             || BooleanBaseOpt.castObjectToBoolean(
                 request.getParameter("ajax"), false);
     }
-
 
     public static String getRequestAddr(HttpServletRequest request) {
         String sHostIp = request.getHeader("X-Forwarded-For");
@@ -72,20 +60,18 @@ public abstract class WebOptUtils {
             "mqqbrowser", "opera mini", "mobi");
     }
 
-    public static String getLocalLangParameter(HttpServletRequest request) {
-        if(request==null)
-            return null;
-        String lang = request.getParameter(LOCAL_LANGUAGE_LABLE);
-        if(StringUtils.isNotBlank(lang)){
-            if("en".equals(lang))
-                lang="en_US";
-            else if("zh".equals(lang))
-                lang="zh_CN";
-            return lang;
+    private static Locale fetchLocaleFromRequest(HttpServletRequest request) {
+        Locale local = request.getLocale();
+        if(local == null) {
+            Object localeName = request.getSession().getAttribute(SessionLocaleResolver.LOCALE_SESSION_ATTRIBUTE_NAME);
+            if (localeName instanceof Locale) {
+                local = (Locale) localeName;
+            } else if (null != localeName) {
+                local = new Locale(localeName.toString());
+            }
         }
-        return null;
+        return local;
     }
-
     /**
      * 获取请求端希望的语言，策略是
      *     1，首先看请求中有没有通过 LOCAL_LANGUAGE_LABLE="LOCAL_LANG" 参数指定语言
@@ -99,18 +85,7 @@ public abstract class WebOptUtils {
     public static String getCurrentLang(HttpServletRequest request) {
         if(request==null)
             return "zh_CN";
-        Object obj = request.getParameter(LOCAL_LANGUAGE_LABLE);
-        if(obj!=null)
-            return String.valueOf(obj);
-
-        Locale local = null;
-        Object localeName = request.getSession().getAttribute(SessionLocaleResolver.LOCALE_SESSION_ATTRIBUTE_NAME);
-        if (localeName instanceof Locale) {
-             local = (Locale) localeName;
-        } else if (null != localeName){
-            local = new Locale(localeName.toString());
-        }
-
+        Locale local = fetchLocaleFromRequest(request);
         if(local!=null){
             return local.getLanguage() +"_"+local.getCountry();
         }
@@ -124,36 +99,22 @@ public abstract class WebOptUtils {
                 return StringUtils.lowerCase(langs[0])
                         +"_"+StringUtils.upperCase(langs[1]);
         }
-
         return "zh_CN";
     }
 
-    public static void setCurrentLang(HttpSession session ,String localLang){
-        if(StringUtils.isBlank(localLang))
-            return;
-
-        String [] langs = localLang.split("_");
-        if(langs.length<1)
-            return;
-        if(langs.length>1){
-            session.setAttribute(SessionLocaleResolver.LOCALE_SESSION_ATTRIBUTE_NAME,
-                    new Locale(langs[0],langs[1]));
-        }else{
-            session.setAttribute(SessionLocaleResolver.LOCALE_SESSION_ATTRIBUTE_NAME,
-                    new Locale(langs[0]));
+    public static Locale getCurrentLocale(HttpServletRequest request) {
+        if(request==null)
+            return Locale.SIMPLIFIED_CHINESE; // createConstant("zh", "CN")
+        Locale local = fetchLocaleFromRequest(request);
+        if(local!=null){
+            return local;
         }
-    }
-
-    public static void setCurrentLang(HttpServletRequest request,String localLang){
-        setCurrentLang(request.getSession(),localLang);
-    }
-
-    public static <T> T getWebAppContextBean(String beanName, Class<T> clazz ) {
-        WebApplicationContext ctx = ContextLoaderListener.getCurrentWebApplicationContext();
-        if(ctx == null) {
-            return null;
+        String localLang = request.getHeader("Accept-Language");
+        if(StringUtils.isNotBlank(localLang)){
+            if(localLang.length()>4)
+                return new Locale(localLang.substring(0, 2), localLang.substring(3, 5));
         }
-        return ctx.getBean(beanName, clazz);
+        return Locale.SIMPLIFIED_CHINESE;
     }
 
     public static String getRequestBody(HttpServletRequest request) {

@@ -29,6 +29,10 @@ public class TenantInfo implements Serializable {
     @Schema(title = "租户名称")
     private String tenantName;
 
+    @Column(name = "tenant_route")
+    @Schema(title = "租户路由")
+    private String tenantRoute;
+
     @Column(name = "own_user")
     @Schema(title = "租户所有人")
     private String ownUser;

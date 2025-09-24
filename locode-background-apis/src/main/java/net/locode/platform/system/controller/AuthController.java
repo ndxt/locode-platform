@@ -3,11 +3,15 @@ package net.locode.platform.system.controller;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.image.CaptchaImageUtil;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -28,6 +32,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.awt.image.RenderedImage;
+import java.util.Date;
 import java.util.List;
 import java.util.Random;
 
@@ -105,6 +110,28 @@ public class AuthController extends BaseController {
         return ResponseData.makeResponseData(checkResult);
     }
 
+    @Operation(summary = "针对移动端的滑动验证",
+            description = "针对移动端的滑动验证")
+    @RequestMapping(value = "/beginSlide", method = RequestMethod.POST)
+    @Parameter( name = "dateEnc", description = "加密格式的时间", required = true )
+    @WrapUpResponseBody
+    public String beginSlide(HttpServletRequest request, HttpServletResponse response,
+                             @RequestBody String dateEnc) {
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader(SessionDataUtils.SESSION_ID_TOKEN, request.getSession().getId());
+        Date submitTime = DatetimeOpt.castObjectToDate(SecurityOptUtils.decodeSecurityString(dateEnc));
+        if(submitTime != null && DateTimeSpan.calcDateTimeSpanAsAbs(submitTime, DatetimeOpt.currentUtilDate())
+                .compareTo( DateTimeSpan.MINUTE_MILLISECONDS * 5) < 0){
+            String randomStr =  UuidOpt.randomString(12);
+
+            request.getSession().setAttribute(
+                    SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
+            request.getSession().setAttribute(
+                    CaptchaImageUtil.SESSIONCHECKCODE, randomStr);
+            return randomStr;
+        }
+        throw new ObjectException(611, getI18nMessage("error.611.bad_slide_time", request));
+    }
     /**
      * 这个方法是个内部通讯的客户端程序使用的，客户端程序通过用户代码（注意不是用户名）和密码登录，这个密码建议随机生成
      *

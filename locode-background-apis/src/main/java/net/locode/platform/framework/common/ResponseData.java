@@ -117,6 +117,7 @@ public interface ResponseData extends Serializable {
      * 302   （临时移动）  服务器目前从不同位置的网页响应请求，但请求者应继续使用原有位置来进行以后的请求。
      */
     int ERROR_USER_NOT_LOGIN=302;
+    String ERROR_NOT_LOGIN_MSG="error.302.user_not_login";
     int HTTP_SEE_OTHER=303;
     int HTTP_NOT_MODIFIED=304;
     int HTTP_USE_PROXY=305;
@@ -265,6 +266,7 @@ public interface ResponseData extends Serializable {
      *  8xx 业务系统自定义错误
      */
     int ERROR_OPERATION=800;
+    int ERROR_DUPLICATE_OPERATION = 801;
 
     String RES_CODE_FILED="code";
     String RES_MSG_FILED="message";

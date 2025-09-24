@@ -12,20 +12,20 @@ public class LoginDto implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
-    @Schema(name= "userCode", title = "用户代码")
+    @Schema(name= "userCode", title = "用户代码，自动登录是使用")
     private String userCode;
     @Schema(name= "username", title = "loginName、emailNo、phoneNumber")
     private String username;
     @Schema(name= "password", title = "密码")
     private String password;
-    @Schema(name= "checkCode", title = "验证码")
+    @Schema(name= "checkCode", title = "验证码，同步验证时需要")
     private String checkCode;
-    @Schema(name= "accessToken", title = "登录凭证")
+    @Schema(name= "accessToken", title = "登录凭证，自动登录是使用")
     private String accessToken;
     @Schema(name= "loginSource", title = "登录来源、设备ID")
     private String loginSource;
-    @Schema(name= "tenantCode", title = "登录租户")
-    private String tenantCode;
-    @Schema(name= "appId", title = "登录应用")
+    @Schema(name= "topUnit", title = "登录租户，非必填")
+    private String topUnit;
+    @Schema(name= "appId", title = "登录应用，非必填")
     private String appId;
 }

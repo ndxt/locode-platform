@@ -3,7 +3,6 @@ package net.locode.platform.framework.session;
 import com.centit.support.algorithm.CollectionsOpt;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.session.web.http.CookieHttpSessionIdResolver;
 import org.springframework.session.web.http.DefaultCookieSerializer;
@@ -26,7 +25,7 @@ public class SmartHttpSessionResolver implements HttpSessionIdResolver {
 
     public List<String> resolveAccessTokenSessionId(HttpServletRequest request) {
         if(addAccessToken) {
-            String sessionId = request.getParameter(WebOptUtils.SESSION_ID_TOKEN);
+            String sessionId = request.getParameter(SessionDataUtils.SESSION_ID_TOKEN);
             if(StringUtils.isNotBlank(sessionId))
                 return CollectionsOpt.createList(sessionId);
         }
@@ -38,7 +37,7 @@ public class SmartHttpSessionResolver implements HttpSessionIdResolver {
         cookieSerializer.setCookiePath(cookiePath);
         browser = new CookieHttpSessionIdResolver();
         browser.setCookieSerializer(cookieSerializer);
-        api = new HeaderHttpSessionIdResolver(WebOptUtils.SESSION_ID_TOKEN);
+        api = new HeaderHttpSessionIdResolver(SessionDataUtils.SESSION_ID_TOKEN);
         this.cookieFirst = cookieFirst;
         this.addAccessToken = addAccessToken;
     }
