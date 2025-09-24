@@ -1,5 +1,6 @@
 package net.locode.platform.application.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -30,25 +31,9 @@ public class UserAppSetUp implements Serializable {
     @Schema(title = "业务系统ID")
     private String appId;
 
-    @Column(name = "CURRENT_UNIT")
-    @Schema(title = "当前机构")
-    private String currentUnit;
-
-    @Column(name = "CURRENT_RANK")
-    @Schema(title = "当前角色")
-    private String currentRank;
-
-    @Column(name = "CURRENT_STATION")
-    @Schema(title = "当前岗位")
-    private String currentStation;
-
-    @Column(name = "CURRENT_USER_UNIT_ID")
-    @Schema(title = "当前用户机构")
-    private String currentUserUnitId;
-
     @Column(name = "user_set_up")
-    @Schema(title = "用户设置")
-    private String userSetUp;
+    @Schema(title = "用户设置", description = "JSON对象")
+    private JSONObject userSetUp;
 
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间")

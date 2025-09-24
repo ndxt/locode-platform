@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(ApplicationProperties.PREFIX)
 @Data
 public class ApplicationProperties {
-    public static final String PREFIX = "training";
+    public static final String PREFIX = "framework";
 
     private AppConfig app;
     private JdbcConfig jdbc;

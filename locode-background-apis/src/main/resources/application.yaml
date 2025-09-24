@@ -17,7 +17,7 @@ spring:
       max-request-size: 1000MB
 # keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
 # D:/Projects/RunData/demo_home
-training:
+framework:
   app:
     home: /Users/codefan/projects/RunData/locode
     builder: /usr/bin/g++
@@ -51,21 +51,3 @@ training:
     serverUrl: https://cloud.centit.com/locode/api/llvm/chat/completions
     authorization: aescbc:yxc6oviLUXbWgWqz4us9rA==
     aiModel: qwq
-  paymentConfig:
-    alipay:
-      appId: YOUR_ALIPAY_APP_ID
-      privateKey: YOUR_ALIPAY_PRIVATE_KEY
-      publicKey: YOUR_ALIPAY_PUBLIC_KEY
-      gatewayUrl: https://openapi.alipay.com/gateway.do
-      charset: UTF-8
-      signType: RSA2
-      format: json
-      notifyUrl: https://www.codefans.cn/apis/order/payment/alipay/callback
-      returnUrl: https://www.codefans.cn/payment/result
-    wechat:
-      appId: YOUR_WECHAT_APP_ID
-      mchId: YOUR_WECHAT_MCH_ID
-      apiV3Key: YOUR_WECHAT_API_V3_KEY
-      privateKeyPath: classpath:cert/wechat_private_key.pem
-      merchantSerialNumber: YOUR_MERCHANT_SERIAL_NUMBER
-      notifyUrl: https://www.codefans.cn/apis/order/payment/wechat/callback
