@@ -34,6 +34,10 @@ public class WorkGroup implements Serializable {
     @Schema(title = "角色", description = "角色")
     private String roleCode;
 
+    @Column(name = "AUTH_PARAMS")
+    @Schema(title = "授权参数", description = "角色作用范围")
+    private String authParams;
+
     @Column(name = "user_order")
     @Schema(title = "排序号", description = "排序号")
     private Long userOrder;

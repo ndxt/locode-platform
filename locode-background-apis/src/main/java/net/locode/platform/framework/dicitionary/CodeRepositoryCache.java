@@ -9,11 +9,11 @@ import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.system.service.CachedDataSupplier;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -25,11 +25,6 @@ import java.util.List;
  */
 public abstract class CodeRepositoryCache {
 
-    /**
-     * 短期缓存，就把失效时间设定为 5 秒
-     */
-    public final static long CACHE_KEEP_FRESH = 5L;
-
     private CodeRepositoryCache()
     {
         throw new IllegalAccessError("Utility class");
@@ -37,15 +32,10 @@ public abstract class CodeRepositoryCache {
 
     private static final Logger logger = LoggerFactory.getLogger(CodeRepositoryCache.class);
 
-    public interface EvictCacheExtOpt{
-        void evictCache(String cacheName, String mapKey);
-        void evictCache(String cacheName);
-        void evictAllCache();
-    }
+    public static CachedDataSupplier cachedDataSupplier;
 
-    private static EvictCacheExtOpt evictCacheExtOpt = null;
-    public static void setEvictCacheExtOpt(EvictCacheExtOpt evictCacheExtOpt) {
-        CodeRepositoryCache.evictCacheExtOpt = evictCacheExtOpt;
+    public static void setCachedDataSupplier(CachedDataSupplier cachedDataSupplier) {
+        CodeRepositoryCache.cachedDataSupplier = cachedDataSupplier;
     }
 
     /**
@@ -55,7 +45,6 @@ public abstract class CodeRepositoryCache {
     public static void setAllCacheFreshPeriod(long periodSeconds){
         CodeRepositoryCache.userInfoRepo.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.unitInfoRepo.setFreshPeriod(periodSeconds);
-        CodeRepositoryCache.userUnitsMap.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.unitUsersMap.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.dictionaryRepo.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.roleUsersRepo.setFreshPeriod(periodSeconds);
@@ -84,12 +73,11 @@ public abstract class CodeRepositoryCache {
                     CodeRepositoryCache.unitUsersMap.evictCache();
                 }
                 break;
-            case "UserUnit":
-                CodeRepositoryCache.userUnitRepo.evictCache();
+            case "RoleUser":
                 if(StringUtils.isNotBlank(mapKey)){
-                    CodeRepositoryCache.userUnitsMap.evictIdentifiedCache(mapKey);
+                    CodeRepositoryCache.roleUsersRepo.evictIdentifiedCache(mapKey);
                 }else{
-                    CodeRepositoryCache.userUnitsMap.evictCache();
+                    CodeRepositoryCache.roleUsersRepo.evictCache();
                 }
                 break;
             case "DataDictionary":
@@ -104,94 +92,61 @@ public abstract class CodeRepositoryCache {
 
     public static void evictCache(String cacheName, String mapKey){
         CodeRepositoryCache.innerEvictCache(cacheName, mapKey);
-        if(CodeRepositoryCache.evictCacheExtOpt != null){
-            CodeRepositoryCache.evictCacheExtOpt.evictCache(cacheName, mapKey);
-        }
     }
 
     public static void evictCache(String cacheName){
         CodeRepositoryCache.innerEvictCache(cacheName, null);
-
-        if(CodeRepositoryCache.evictCacheExtOpt != null){
-            CodeRepositoryCache.evictCacheExtOpt.evictCache(cacheName);
-        }
-    }
-
-    public static void refreshAsyncCache(){
-        //CodeRepositoryCache.userInfoRepo.asyncRefreshData();
-        //CodeRepositoryCache.unitInfoRepo.asyncRefreshData();
-        //CodeRepositoryCache.userUnitRepo.asyncRefreshData();
     }
 
     public static void evictAllCache(){
         CodeRepositoryCache.userInfoRepo.evictCache();
         CodeRepositoryCache.unitInfoRepo.evictCache();
-        //CodeRepositoryCache.catalogRepo.evictCache();
-        CodeRepositoryCache.userUnitRepo.evictCache();
+        CodeRepositoryCache.roleUsersRepo.evictCache();
+        CodeRepositoryCache.unitUsersMap.evictCache();
         CodeRepositoryCache.dictionaryRepo.evictCache();
-        if(CodeRepositoryCache.evictCacheExtOpt != null){
-            CodeRepositoryCache.evictCacheExtOpt.evictAllCache();
-        }
     }
 
     /**
      * 缓存用户信息, 按照租户隔离
      */
     public static CachedMap<String, ListAppendMap<UserInfo>> userInfoRepo =
-        new CachedMap<>( (topUnit) -> null,
+        new CachedMap<>( (topUnit) -> new ListAppendMap<>(
+                CodeRepositoryCache.cachedDataSupplier.listAllUsersByTenant(topUnit), UserInfo::getUserCode),
             ICachedObject.DEFAULT_REFRESH_PERIOD);
-
     /**
      * 缓存机构信息, 按照租户隔离
      */
     public static CachedMap<String, ListAppendMap<UnitInfo>> unitInfoRepo =
         new CachedMap<>((topUnit)->{
-            List<UnitInfo> allunits = new ArrayList<>();
-            CollectionsOpt.sortAsTree(allunits,
-                ( p,  c) -> StringUtils.equals(p.getUnitCode(),c.getParentUnit()) );
-
-            return new ListAppendMap<>((List<UnitInfo>) allunits, (ui)-> ui.getUnitCode());
+            List<UnitInfo> allUnits = CodeRepositoryCache.cachedDataSupplier.listAllUnitsByTenant(topUnit);
+            CollectionsOpt.sortAsTree(allUnits,
+                ( p,  c) -> StringUtils.equals(p.getUnitCode(),c.getParentUnit()));
+            return new ListAppendMap<>(allUnits, UnitInfo::getUnitCode);
          }, ICachedObject.DEFAULT_REFRESH_PERIOD);
 
-    /**
-     * 用户机构缓存
-     */
-    public static CachedMap<String, List<UserUnit>> userUnitRepo =
-        new CachedMap<>((topUnit) -> null,
-            ICachedObject.DEFAULT_REFRESH_PERIOD);
-
-     /**
-     * 用户机构缓存
-     */
-    public static CachedMap<String, CachedMap<String, List<UserUnit>>> userUnitsMap =
-         new CachedMap<>((topUnit)->
-             new CachedMap<>((userCode)-> null,
-                ICachedObject.DEFAULT_REFRESH_PERIOD, 300),
-             ICachedObject.NOT_REFRESH_PERIOD);
     /**
      * 机构用户缓存
      */
     public static CachedMap<String, List<UserUnit>> unitUsersMap=
         new CachedMap<>(
-            (unitCode)->null,
+            (unitCode)-> CodeRepositoryCache.cachedDataSupplier.listAllUsersByUnit(unitCode),
             ICachedObject.DEFAULT_REFRESH_PERIOD, 100);
-
-
-    public static CachedMap<String, ListAppendMap<DataDictionary>> dictionaryRepo =
-        new CachedMap<>((sCatalog)->null,
-            ICachedObject.DEFAULT_REFRESH_PERIOD);
 
     /**
      * 权限相关缓存
      */
-
-
     public static CachedMap<String, CachedMap<String, List<UserRole>>> roleUsersRepo =
-        new CachedMap<>((topUnit)->
-            new CachedMap<>((sRoleCode)-> null,
-                ICachedObject.DEFAULT_REFRESH_PERIOD),
-            ICachedObject.NOT_REFRESH_PERIOD);
+            new CachedMap<>((topUnit)->
+                    new CachedMap<>( (sRoleCode)-> CodeRepositoryCache.cachedDataSupplier.listRoleUsersByTenant(topUnit, sRoleCode),
+                            ICachedObject.DEFAULT_REFRESH_PERIOD),
+                    ICachedObject.NOT_REFRESH_PERIOD);
+    /**
+     * 数据字典相关缓存
+     */
+    public static CachedMap<String, ListAppendMap<DataDictionary>> dictionaryRepo =
+        new CachedMap<>((sCatalog)-> new ListAppendMap<>(
+                CodeRepositoryCache.cachedDataSupplier.listDataDictionaries(sCatalog), DataDictionary::getDataCode),
+            ICachedObject.DEFAULT_REFRESH_PERIOD);
 
- 
 }
 

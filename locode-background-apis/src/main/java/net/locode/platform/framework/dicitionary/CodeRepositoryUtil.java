@@ -29,14 +29,14 @@ public abstract class CodeRepositoryUtil {
         return extendedCodeRepo.containsKey(dataCatalog);
     }
 
-    public static void registeExtendedCodeRepo(String catalog, Map<String, String> repo){
+    public static void registerExtendedCodeRepo(String catalog, Map<String, String> repo){
         CachedObject<Map<String, String>> cachedObject =
-            new CachedObject<>(()-> repo, CachedObject.NOT_REFRESH_PERIOD * 1000);
+            new CachedObject<>(()-> repo, CachedObject.NOT_REFRESH_PERIOD * 600);//50年不更新
         cachedObject.setFreshData(repo);
         extendedCodeRepo.put(catalog, cachedObject);
     }
 
-    public static void registeExtendedCodeRepo(String catalog, CachedObject<Map<String, String>> repo){
+    public static void registerExtendedCodeRepo(String catalog, CachedObject<Map<String, String>> repo){
         extendedCodeRepo.put(catalog, repo);
     }
 

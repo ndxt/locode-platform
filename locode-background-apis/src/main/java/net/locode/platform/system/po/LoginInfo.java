@@ -39,11 +39,11 @@ public class LoginInfo implements Serializable {
     private Date loginTime;
 
     @Column(name = "ACCESS_TOKEN")
-    @Schema(title = "有效令牌")
+    @Schema(title = "有效令牌，autoLogin时使用")
     private String accessToken;
 
     @Column(name = "AUTH_LEVEL")
-    @Schema(title = "授权等级")
+    @Schema(title = "授权等级：1 用户名密码认证，2，绑定设备认证，3，物理key认证，4，生物特征认证")
     private Integer authLevel;
 
     @Column(name = "LOGIN_IP")

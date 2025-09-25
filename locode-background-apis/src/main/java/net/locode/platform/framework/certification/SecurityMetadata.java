@@ -1,11 +1,17 @@
 package net.locode.platform.framework.certification;
 
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.ICachedObject;
+import com.centit.support.common.LeftRightPair;
+import net.locode.platform.framework.dicitionary.CodeRepositoryCache;
+import net.locode.platform.system.po.UserRole;
+import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.service.CachedDataSupplier;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -15,9 +21,15 @@ import java.util.concurrent.ConcurrentMap;
  */
 public class SecurityMetadata {
 
+    public static CachedDataSupplier cachedDataSupplier;
+
+    public static void setCachedDataSupplier(CachedDataSupplier cachedDataSupplier) {
+        CodeRepositoryCache.cachedDataSupplier = cachedDataSupplier;
+    }
 
     private final static CachedMap<String, List<String>> apiSecurityMetadata
-            = new CachedMap<>(SecurityMetadata::fetchApiRoles, ICachedObject.DEFAULT_REFRESH_PERIOD);
+            = new CachedMap<>( (apiId) -> CodeRepositoryCache.cachedDataSupplier.listRoleCodesByApiId(apiId),
+            ICachedObject.DEFAULT_REFRESH_PERIOD);
 
     private final static ConcurrentMap<String, CachedMap<String, UserPowerInfo>> userRolesRepo
             = new ConcurrentHashMap<>();
@@ -40,7 +52,7 @@ public class SecurityMetadata {
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
-        return userPowerInfo.userGroupRoles().get(groupId);
+        return userPowerInfo.userGroupRoles().get(groupId).getLeft();
     }
 
     public static void releaseUserRoles(String userCode){
@@ -48,10 +60,18 @@ public class SecurityMetadata {
     }
 
     public static UserPowerInfo fetchUserRoles(String userCode, String topUnit){
-        return new UserPowerInfo(new ArrayList<>(), new HashMap<>());
+        List<UserRole> roles = SecurityMetadata.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode);
+        List<WorkGroup> groups = SecurityMetadata.cachedDataSupplier.listUserGroupsByTenant(topUnit, userCode);
+        Map<String, LeftRightPair<String, String>> userGroupRoles = new HashMap<>();
+        if(groups != null){
+            for(WorkGroup group : groups){
+                userGroupRoles.put(group.getGroupId(),
+                        LeftRightPair.of(group.getRoleCode(), group.getAuthParams()));
+            }
+        }
+        return new UserPowerInfo(CollectionsOpt.extraListProperties(roles, UserRole::getRoleCode),
+                userGroupRoles);
     }
 
-    public static List<String> fetchApiRoles(String apiId){
-        return new ArrayList<>();
-    }
+
 }
