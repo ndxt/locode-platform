@@ -1,19 +1,14 @@
 package net.locode.platform.framework.dicitionary;
 
 import com.centit.support.common.CachedObject;
+import net.locode.platform.system.po.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * cp标签实现类，并可以通过静态方法直接调用系统缓存
- *
- * @author codefan@sina.com
- * 2015-11-3
- */
-@SuppressWarnings("unused")
 public abstract class CodeRepositoryUtil {
 
     private CodeRepositoryUtil(){
@@ -39,6 +34,66 @@ public abstract class CodeRepositoryUtil {
     public static void registerExtendedCodeRepo(String catalog, CachedObject<Map<String, String>> repo){
         extendedCodeRepo.put(catalog, repo);
     }
-
+    
+    // 添加 SystemUserUnitFilterCalcContext 类中使用到的接口声明
+    public static List<UserInfo> listAllUsers(String topUnit) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static List<UnitInfo> listAllUnits(String topUnit) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static List<UnitInfo> listSubUnits(String topUnit, String unitCode) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static UnitInfo getUnitInfoByCode(String topUnit, String unitCode) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static List<UserUnit> listAllUserUnits(String topUnit) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static List<UserUnit> listUnitUsers(String unitCode) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static List<UserUnit> listUserUnits(String topUnit, String userCode) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static List<UserRole> listUserRoles(String topUnit, String userCode) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static List<UserRole> listRoleUsers(String topUnit, String roleCode) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static List<RoleInfo> listAllRole(String topUnit) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static Map<String, String> getLabelValueMap(String dataCatalog) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
+    
+    public static UserInfo getUserInfoByCode(String topUnit, String userCode) {
+        // TODO: 实现具体逻辑
+        return null;
+    }
 
 }

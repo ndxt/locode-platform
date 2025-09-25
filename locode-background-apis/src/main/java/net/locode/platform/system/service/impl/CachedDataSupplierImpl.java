@@ -37,7 +37,6 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
     @Autowired
     private DataDictionaryDao dataDictionaryDao;
 
-
     @Override
     public List<UserInfo> listAllUsersByTenant(String topUnit) {
         return List.of();

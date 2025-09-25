@@ -16,6 +16,7 @@ import java.util.Date;
 @Table(name = "F_USER_UNIT")
 @Schema(title = "用户所属机构", description="同一个人可能在多个部门担任不同的职位")
 public class UserUnit implements Serializable {
+    public static final String MAX_XZ_RANK = "ZZZZZZZZZ";
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -47,7 +48,7 @@ public class UserUnit implements Serializable {
 
     @Column(name = "POST_RANK")
     @Schema(title = "职级")
-    private Integer postRank;
+    private String postRank;
 
     @Column(name = "REL_TYPE")
     @Schema(title = "关联类型", description = "T：为主， F：兼职，I，O")
