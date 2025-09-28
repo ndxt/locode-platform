@@ -5,7 +5,6 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.StringRegularOpt;
-
 import net.locode.platform.framework.userunitengine.UserUnitVariableTranslate;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowVariable;
@@ -17,7 +16,7 @@ import java.util.*;
 
 public class FlowVariableTranslate implements UserUnitVariableTranslate {
 
-    private Map<String/*varName*/, Map<String/*token*/, Object>> innerVariable;
+    private final Map<String/*varName*/, Map<String/*token*/, Object>> innerVariable;
 
     private UserUnitVariableTranslate flowVarTrans;
     private List<FlowVariable> flowVariables;

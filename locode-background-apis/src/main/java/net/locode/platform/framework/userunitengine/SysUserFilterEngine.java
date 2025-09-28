@@ -372,7 +372,6 @@ public abstract class SysUserFilterEngine {
 
     /**
      * (rolesExp) | S(singleExp) | SimpleExp
-     *
      * @param ecc
      * @return
      */
