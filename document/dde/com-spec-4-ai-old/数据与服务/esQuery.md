@@ -1,7 +1,12 @@
 ## 读取Es
 
 ### 接口参数描述
-
+/**
+* 读取关系数据库，在指定的数据库中执行sql查询语句，并将查询结果作为数据集返回。
+* @param {string} *indexType - 数据库ID
+* @param {string} *querySQL - 查询语句 SQL，格式可以是 “参数驱动的SQL”
+  function esQuery({databaseName, sql}) {}
+  */
 ### 示例json 
 ```json 
 {
