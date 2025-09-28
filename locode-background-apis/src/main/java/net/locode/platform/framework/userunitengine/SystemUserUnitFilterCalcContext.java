@@ -96,7 +96,7 @@ public class SystemUserUnitFilterCalcContext
     public Map<String, String> listAllSystemRole() {
         List<RoleInfo> roles = CodeRepositoryUtil.listAllRole(this.getTopUnit());
         Map<String, String> roleMap = new HashMap<>();
-        if(roles!=null){
+        if(roles != null){
             for(RoleInfo r: roles){
                 roleMap.put(r.getRoleCode(), r.getRoleName());
             }

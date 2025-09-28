@@ -1,10 +1,9 @@
 package net.locode.platform.resource.po;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Data;
 
 import java.io.Serial;
@@ -61,4 +60,30 @@ public class DataDictionary implements Serializable {
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "最后修改时间")
     private Date lastUpdateTime;
+
+
+    @Transient
+    private JSONObject jsonData;
+    public String getLocalDataValue(String lang) {
+        if(dataValue==null)
+            return null;
+        if(jsonData==null){
+            if(this.dataValue.startsWith("{") && this.dataValue.endsWith("}"))
+                jsonData= JSON.parseObject(dataValue);
+            else
+                return dataValue;
+        }
+        String sRet=null;
+        if(jsonData!=null){
+            if(lang==null) {
+                sRet = jsonData.getString("zh_CN");
+            } else {
+                sRet =jsonData.getString(lang);
+                if(sRet==null) {
+                    sRet = jsonData.getString("zh_CN");
+                }
+            }
+        }
+        return sRet;
+    }
 }

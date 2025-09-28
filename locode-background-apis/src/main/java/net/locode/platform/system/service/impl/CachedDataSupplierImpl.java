@@ -36,41 +36,57 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
 
     @Override
     public List<UserInfo> listAllUsersByTenant(String topUnit) {
-        return userInfoDao.listUsersByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
+        List<UserInfo> userInfos = userInfoDao.listUsersByProperties(
+                CollectionsOpt.createHashMap("topUnit", topUnit));
+        if(userInfos == null) return List.of();
+        return userInfos;
     }
 
     @Override
     public List<UnitInfo> listAllUnitsByTenant(String topUnit) {
-        return unitInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
+        List<UnitInfo> unitInfos = unitInfoDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("topUnit", topUnit));
+        if(unitInfos == null) return List.of();
+        return unitInfos;
     }
 
     @Override
     public List<UserUnit> listAllUsersByUnit(String unitCode) {
-        return userUnitDao.listUnitUsersByUnitCode(unitCode);
+        List<UserUnit> userUnits= userUnitDao.listUnitUsersByUnitCode(unitCode);
+        if(userUnits == null) return List.of();
+        return userUnits;
     }
 
     @Override
     public List<DataDictionary> listDataDictionaries(String catalogCode) {
-        return dataDictionaryDao.listObjectsByProperties(
+        List<DataDictionary> dictionaries = dataDictionaryDao.listObjectsByProperties(
                 CollectionsOpt.createHashMap("catalogCode", catalogCode));
+        if(dictionaries == null) return List.of();
+        return dictionaries;
     }
 
     @Override
     public List<UserRole> listRoleUsersByTenant(String topUnit, String roleCode) {
-        return userRoleDao.listObjectsByProperties(CollectionsOpt.createHashMap(
+        List<UserRole> userRoles = userRoleDao.listObjectsByProperties(CollectionsOpt.createHashMap(
                 "topUnit", topUnit, "roleCode", roleCode));
+        if(userRoles == null) return List.of();
+        return userRoles;
     }
 
     @Override
     public List<UserRole> listUserRolesByTenant(String topUnit, String userCode) {
-        return userRoleDao.listObjectsByProperties(CollectionsOpt.createHashMap(
+        List<UserRole> userRoles = userRoleDao.listObjectsByProperties(CollectionsOpt.createHashMap(
                 "topUnit", topUnit, "userCode", userCode));
+        if(userRoles == null) return List.of();
+        return userRoles;
     }
 
     @Override
     public List<WorkGroup> listUserGroupsByTenant(String topUnit, String userCode) {
-        return workGroupDao.listObjectsByProperties(CollectionsOpt.createHashMap(
+        List<WorkGroup>  workGroups = workGroupDao.listObjectsByProperties(CollectionsOpt.createHashMap(
                 "topUnit", topUnit, "userCode", userCode));
+        if(workGroups == null) return List.of();
+        return workGroups;
     }
 
     @Override
