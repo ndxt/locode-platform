@@ -30,13 +30,17 @@ public class UserRole implements Serializable {
     @Schema(title = "角色代码")
     private String roleCode;
 
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "所属租户")
+    private String topUnit;
+
     @Column(name = "CHANGE_DESC")
     @Schema(title = "授予说明", description = "更改说明")
     private String changeDesc;
 
-    @Column(name = "CREATE_DATE")
+    @Column(name = "CREATE_TIME")
     @Schema(title = "创建时间")
-    private Date createDate;
+    private Date createTime;
 
     @Column(name = "creator")
     @Schema(title = "创建人")

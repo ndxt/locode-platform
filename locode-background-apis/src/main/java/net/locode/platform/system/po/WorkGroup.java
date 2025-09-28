@@ -30,6 +30,10 @@ public class WorkGroup implements Serializable {
     @Schema(title = "用户代码", description = "用户代码")
     private String userCode;
 
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "所属租户")
+    private String topUnit;
+
     @Column(name = "role_code")
     @Schema(title = "角色", description = "角色")
     private String roleCode;

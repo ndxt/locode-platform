@@ -78,19 +78,17 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
         newUser.setPwdExpiredTime( DatetimeOpt.addMonths(currentTime, 6));
         newUser.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
-        userInfoDao.saveNewObject(newUser);
+        userInfoDao.saveUserInfo(newUser);
         return newUser;
     }
 
     @Override
     public void blankOut(String userCode) {
-        UserInfo userInfo = userInfoDao.getObjectById(userCode);
+        UserInfo userInfo = userInfoDao.getUserByCode(userCode);
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "找不到对应的用户！");
         }
-
-        //userInfo.setLastAccessToken(UuidOpt.randomString(32));
         //userInfo.setLoginName(null);
         //userInfo.setPhoneNumber(null);
         //userInfo.setEmailNo(null);
@@ -101,7 +99,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
     @Override
     public void updateUserInfo(UserInfo userInfo) {
-        userInfoDao.updateObject( userInfo);
+        userInfoDao.updateUserInfo(userInfo);
     }
 
     @Override
@@ -158,18 +156,6 @@ public class UserInfoManagerImpl implements UserInfoManager {
     }
 
     @Override
-    public void changeUserType(String userCode, String innerDesc, String userType) {
-        if(! StringUtils.equalsAny(userType,ConstValueRepo.USER_TYPE_NORMAL,
-                ConstValueRepo.USER_TYPE_THIRD_APP, ConstValueRepo.USER_TYPE_ROBOT)){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "请设置正确的用户类型！");
-        }
-        DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update F_USER_INFO set USER_TYPE= ?, INNER_DESC = ? where USER_CODE = ?",
-                new Object[]{userType, innerDesc, userCode});
-    }
-
-    @Override
     public void changeUserStatus(String userCode, String userStatus) {
         if(! StringUtils.equalsAny(userStatus, ConstValueRepo.DATA_VALID_STATUS_TRUE,
                 ConstValueRepo.DATA_VALID_STATUS_FALSE)){
@@ -177,7 +163,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
                     "请传入正确的用户状态！");
         }
         DatabaseOptUtils.doExecuteSql(userInfoDao,
-                "update F_USER_INFO set IS_VALID = ? where USER_CODE=?",
+                "update F_USER_INFO set USER_STATUS = ? where USER_CODE = ?",
                 new Object[]{userStatus, userCode});
     }
 
@@ -188,7 +174,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
 
     @Override
-    public UserInfo getUserById(String userCode){
-        return userInfoDao.getObjectById(userCode);
+    public UserInfo getUserByCode(String userCode){
+        return userInfoDao.getUserByCode(userCode);
     }
 }

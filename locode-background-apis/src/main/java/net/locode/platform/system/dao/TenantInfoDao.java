@@ -28,9 +28,9 @@ public class TenantInfoDao extends BaseDaoImpl<TenantInfo,String> {
      */
     public JSONArray listTenantInfoWithOwnUserName(Map<String,Object> filterMap,PageDesc pageDesc){
         String sql = " SELECT A.TOP_UNIT, A.UNIT_NAME, A.OWN_USER, B.USER_NAME " +
-            " FROM F_TENANT_INFO A JOIN  F_USERINFO B ON A.OWN_USER = B.USER_CODE " +
+            " FROM F_TENANT_INFO A JOIN  F_USER_INFO B ON A.OWN_USER = B.USER_CODE " +
             " WHERE   A.IS_AVAILABLE = 'T' [ :(like)unitName | AND A.UNIT_NAME like :unitName ] " +
-            "[ :otherTenant | AND A.top_unit not in ( SELECT DISTINCT b_1.TOP_UNIT FROM f_userunit a_1 join f_unitinfo b_1  on a_1.TOP_UNIT = b_1.TOP_UNIT WHERE a_1.USER_CODE = :userCode  ) ] order by A.UNIT_NAME ";
+            "[ :otherTenant | AND A.top_unit not in ( SELECT DISTINCT b_1.TOP_UNIT FROM F_USER_UNIT a_1 join F_UNIT_INFO b_1  on a_1.TOP_UNIT = b_1.TOP_UNIT WHERE a_1.USER_CODE = :userCode  ) ] order by A.UNIT_NAME ";
         QueryAndNamedParams qap = QueryUtils.translateQuery(sql, filterMap);
         if (StringUtils.isNotBlank(StringBaseOpt.objectToString(filterMap.get("otherTenant")))){
             qap.addParam("userCode",StringBaseOpt.objectToString(filterMap.get("userCode")));
@@ -48,7 +48,7 @@ public class TenantInfoDao extends BaseDaoImpl<TenantInfo,String> {
         String sql = " SELECT " +
             "DISTINCT " +
             "A.TOP_UNIT, A.UNIT_NAME,A.SOURCE_URL,A.OWN_USER,a.pic_id,a.logo_file_id " +
-            "FROM F_TENANT_INFO A  JOIN F_USERUNIT B ON A.TOP_UNIT = B.TOP_UNIT WHERE A.IS_AVAILABLE = 'T'   AND B.USER_CODE = :userCode " ;
+            "FROM F_TENANT_INFO A  JOIN F_USER_UNIT B ON A.TOP_UNIT = B.TOP_UNIT WHERE A.IS_AVAILABLE = 'T'   AND B.USER_CODE = :userCode " ;
         return getJdbcTemplate().execute((ConnectionCallback<List<TenantInfo>>) conn ->OrmDaoUtils.queryObjectsByNamedParamsSql(conn, sql ,
             filterMap, TenantInfo.class));
     }

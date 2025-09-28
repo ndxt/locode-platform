@@ -289,9 +289,8 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
         }
 
         FlowVariable v = findFlowVariable(varName);
-        /*if(v !=null)
+        if(v !=null)
             return CollectionsOpt.cloneSet(v.getVarList());
-       */
         if(flowWorkTeam !=null ){
             List<String> users = findFlowTeam(varName);
             if (users != null && !users.isEmpty())
@@ -323,11 +322,10 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
         }
 
         FlowVariable v = findFlowVariable(varName);
-        /*
+
         if(v !=null) {
             return CollectionsOpt.cloneSet(v.getVarList());
         }
-        */
 
         if(flowOrganizes !=null){
             List<String> listUnits = flowOrganizes.get(varName);

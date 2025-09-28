@@ -10,8 +10,6 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.PageDesc;
-import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryUtils;
 import com.centit.support.security.SecurityOptUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -59,18 +57,9 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
         return filterField;
     }
 
-
-
-    public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap, PageDesc pageDesc) {
-        Map<String, Object> processedFilterMap = processFilterMap(filterMap);
-        List<UserInfo> list = super.listObjectsByProperties(processedFilterMap, pageDesc);
-        decryptPhoneInList(list);
-        return list;
-    }
-
     private Map<String, Object> processFilterMap(Map<String, Object> filterMap) {
         Map<String, Object> newFilterMap = new HashMap<>(filterMap);
-        if (newFilterMap.containsKey(PHONE_NUMBER_KEY) && !NONE_ENCRYPT_TYPE.equals(phoneEncryptType)) {
+        if (newFilterMap.containsKey(PHONE_NUMBER_KEY) && ! NONE_ENCRYPT_TYPE.equals(phoneEncryptType)) {
             Object phoneObj = newFilterMap.get(PHONE_NUMBER_KEY);
             if (phoneObj != null) {
                 String cellPhone = StringBaseOpt.castObjectToString(phoneObj);
@@ -90,6 +79,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
         return newFilterMap;
     }
 
+
     private void decryptPhoneInList(List<UserInfo> list) {
         if (list == null || list.isEmpty() || NONE_ENCRYPT_TYPE.equals(phoneEncryptType)) {
             return;
@@ -105,7 +95,6 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             }
         }
     }
-
 
     private void decryptPhoneInList(JSONArray list) {
         if (list == null || list.isEmpty() || NONE_ENCRYPT_TYPE.equals(phoneEncryptType)) {
@@ -124,45 +113,36 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
         }
     }
 
-    @Transactional
-    public JSONArray listUsersByUnit(Map<String, Object> filterMap, PageDesc pageDesc) {
-        String querySql = "SELECT a.* FROM F_USER_INFO a " +
-            "JOIN " +
-            "(SELECT * FROM f_user_unit WHERE 1=1 "
-            + "[:queryByUnit | AND unit_code=:queryByUnit] [:topUnit | AND top_unit=:topUnit] [ :relType | AND REL_TYPE = :relType ] ) b " +
-            "ON a.USER_CODE=b.user_code " +
-            "where 1=1 [:(like)userName | and (User_Name LIKE :userName OR LOGIN_NAME LIKE :userName)]" +
-            "ORDER BY b.user_order";
-        QueryAndNamedParams qap = QueryUtils.translateQuery(querySql, filterMap);
-        JSONArray list = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams(), pageDesc);
+    public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap, PageDesc pageDesc) {
+        Map<String, Object> processedFilterMap = processFilterMap(filterMap);
+        List<UserInfo> list = super.listObjectsByProperties(processedFilterMap, pageDesc);
         decryptPhoneInList(list);
         return list;
     }
 
-    /**
-     * 根据 topUnit，userName，queryByUnit 查询用户信息
-     * 用户信息包括用户基本信息，用户所属单位code和名称
-     *
-     * @param filterMap 过滤条件
-     * @param pageDesc  PageDesc
-     * @return JSONArray
-     */
-    @Transactional
-    public JSONArray listUsersWithUnit(Map<String, Object> filterMap, PageDesc pageDesc) {
-        String querySql = " SELECT A.USER_CODE, A.USER_TYPE, A.LOGIN_NAME, A.USER_NAME, A.USER_TAG," +
-            " A.ENGLISH_NAME, A.USER_DESC, A.TOP_UNIT, A.EMAIL_NO, A.PHONE_NUMBER," +
-            " A.USER_WORD, A.USER_ORDER, B.USER_UNIT_ID, B.UNIT_CODE," +
-            " B.USER_STATION, B.USER_RANK, C.UNIT_NAME " +
-            " FROM F_USER_INFO A JOIN F_USER_UNIT B ON A.USER_CODE = B.USER_CODE " +
-            " LEFT JOIN f_unit_info C ON B.UNIT_CODE = C.UNIT_CODE " +
-            " WHERE 1 = 1 [ :topUnit | AND B.TOP_UNIT = :topUnit ] " +
-            " [:(like)userName | AND ( A.USER_NAME LIKE :userName OR A.LOGIN_NAME LIKE :userName)] " +
-            " [:queryByUnit | AND B.UNIT_CODE = :queryByUnit ] " +
-            " ORDER BY A.USER_ORDER ";
-        QueryAndNamedParams qap = QueryUtils.translateQuery(querySql, filterMap);
-        JSONArray list = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this, qap.getQuery(), qap.getParams(), pageDesc);
+    public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap) {
+        Map<String, Object> processedFilterMap = processFilterMap(filterMap);
+        List<UserInfo> list = super.listObjectsByProperties(processedFilterMap);
         decryptPhoneInList(list);
         return list;
+    }
+
+    @Transactional
+    public void updateUserInfo(UserInfo userInfo) {
+        if (!"none".equals(phoneEncryptType) && StringUtils.isNotBlank(userInfo.getPhoneNumber())) {
+            String cellPhone = SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber());
+            userInfo.setPhoneNumber(SecurityOptUtils.encodeSecurityString(cellPhone, phoneEncryptType));
+        }
+        super.updateObject(userInfo);
+    }
+
+    @Transactional
+    public void saveUserInfo(UserInfo userInfo) {
+        if (!"none".equals(phoneEncryptType) && StringUtils.isNotBlank(userInfo.getPhoneNumber())) {
+            String cellPhone = SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber());
+            userInfo.setPhoneNumber(SecurityOptUtils.encodeSecurityString(cellPhone, phoneEncryptType));
+        }
+        super.saveNewObject(userInfo);
     }
 
     @Transactional
@@ -226,14 +206,6 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     @Transactional
     public void deleteUserById(String userCode) {
         super.deleteObjectById(userCode);
-    }
-
-    public List<UserInfo> listUsersByRoleCode(String roleCode) {
-        List<UserInfo> userInfos = super.listObjectsByProperties(
-            CollectionsOpt.createHashMap("roleCode", roleCode,
-                "currentDateTime", DatetimeOpt.currentUtilDate()));
-        decryptPhoneInList(userInfos);
-        return userInfos;
     }
 
     public boolean isExistsLoginName(String userCode, String loginName) {
@@ -312,27 +284,6 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             this, stringBuilder.toString(), params));
     }
 
-    public void saveUserLoginInfo(UserInfo userInfo) {
-        /*DatabaseOptUtils.doExecuteSql(this,
-            "update F_USER_INFO set ACTIVE_TIME=? , LAST_ACCESS_TOKEN = ? where USER_CODE = ?",
-            new Object[]{userInfo.getActiveTime(), userInfo.getLastAccessToken(), userInfo.getUserCode()});*/
-    }
 
-    @Transactional
-    public void updateUserInfo(UserInfo userInfo) {
-        if (!"none".equals(phoneEncryptType) && StringUtils.isNotBlank(userInfo.getPhoneNumber())) {
-            String cellPhone = SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber());
-            userInfo.setPhoneNumber(SecurityOptUtils.encodeSecurityString(cellPhone, phoneEncryptType));
-        }
-        super.updateObject(userInfo);
-    }
 
-    @Transactional
-    public void saveUserInfo(UserInfo userInfo) {
-        if (!"none".equals(phoneEncryptType) && StringUtils.isNotBlank(userInfo.getPhoneNumber())) {
-            String cellPhone = SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber());
-            userInfo.setPhoneNumber(SecurityOptUtils.encodeSecurityString(cellPhone, phoneEncryptType));
-        }
-        super.saveNewObject(userInfo);
-    }
 }

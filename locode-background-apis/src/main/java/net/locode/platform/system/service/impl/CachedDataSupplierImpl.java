@@ -1,6 +1,6 @@
 package net.locode.platform.system.service.impl;
 
-import net.locode.platform.resource.dao.DataCatalogDao;
+import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.dao.*;
@@ -32,44 +32,45 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
     private WorkGroupDao workGroupDao;
 
     @Autowired
-    private DataCatalogDao dataCatalogDao;
-
-    @Autowired
     private DataDictionaryDao dataDictionaryDao;
 
     @Override
     public List<UserInfo> listAllUsersByTenant(String topUnit) {
-        return List.of();
+        return userInfoDao.listUsersByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
     }
 
     @Override
     public List<UnitInfo> listAllUnitsByTenant(String topUnit) {
-        return List.of();
+        return unitInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
     }
 
     @Override
     public List<UserUnit> listAllUsersByUnit(String unitCode) {
-        return List.of();
+        return userUnitDao.listUnitUsersByUnitCode(unitCode);
     }
 
     @Override
     public List<DataDictionary> listDataDictionaries(String catalogCode) {
-        return List.of();
+        return dataDictionaryDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("catalogCode", catalogCode));
     }
 
     @Override
     public List<UserRole> listRoleUsersByTenant(String topUnit, String roleCode) {
-        return List.of();
+        return userRoleDao.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "topUnit", topUnit, "roleCode", roleCode));
     }
 
     @Override
     public List<UserRole> listUserRolesByTenant(String topUnit, String userCode) {
-        return List.of();
+        return userRoleDao.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "topUnit", topUnit, "userCode", userCode));
     }
 
     @Override
     public List<WorkGroup> listUserGroupsByTenant(String topUnit, String userCode) {
-        return List.of();
+        return workGroupDao.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "topUnit", topUnit, "userCode", userCode));
     }
 
     @Override

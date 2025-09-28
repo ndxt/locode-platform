@@ -1,11 +1,15 @@
 package net.locode.platform.workflow.po;
 
+import com.centit.support.algorithm.StringBaseOpt;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
+
+import java.util.ArrayList;
+import java.util.List;
 
 
 /**
@@ -45,8 +49,14 @@ public class FlowVariable implements java.io.Serializable {
     public static String FLOW_VARIABLE_TYPE_COLLECTION = "E";
     public static String FLOW_VARIABLE_TYPE_SINGLE = "S";
 
-
-
+    public List<String> getVarList() {
+        if (FLOW_VARIABLE_TYPE_COLLECTION.equals(varType)) {
+            return StringBaseOpt.objectToStringList(this.varValue);
+        }
+        List<String> sVS = new ArrayList<>();
+        sVS.add(varValue);
+        return sVS;
+    }
 
     public void copy(FlowVariable other) {
         this.setFlowInstId(other.getFlowInstId());

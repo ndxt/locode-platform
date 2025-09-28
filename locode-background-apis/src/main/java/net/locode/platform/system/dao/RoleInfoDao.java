@@ -34,8 +34,8 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
         filterField.put("ownerCode", "UNIT_CODE = :ownerCode");
 
         filterField.put("roleNameEq", "ROLE_NAME = :roleNameEq");
-        filterField.put("(date)createDateBeg", "CREATE_DATE>= :createDateBeg");
-        filterField.put("(nextday)createDateEnd", "CREATE_DATE< :createDateEnd");
+        filterField.put("(date)createDateBeg", "CREATE_TIME>= :createDateBeg");
+        filterField.put("(nextday)createDateEnd", "CREATE_TIME< :createDateEnd");
 
         filterField.put("unitRole", "(ROLE_TYPE='D' and UNIT_CODE = :unitRole)");
         filterField.put("subSystemRole", "(ROLE_TYPE='S' and OS_ID = :subSystemRole)");
@@ -117,7 +117,7 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
      * @return List RoleInfo
      */
     public List<RoleInfo> listRoleInfoByOptCode(String optCode) {
-        String sql = " SELECT B.ROLE_CODE, B.ROLE_NAME, B.ROLE_TYPE, B.UNIT_CODE, B.ROLE_DESC, B.UPDATE_DATE, B.CREATE_DATE, B.CREATOR, B.UPDATOR " +
+        String sql = " SELECT B.ROLE_CODE, B.ROLE_NAME, B.ROLE_TYPE, B.UNIT_CODE, B.ROLE_DESC, B.LAST_UPDATE_TIME, B.CREATE_TIME, B.CREATOR, B.UPDATOR " +
             " FROM F_ROLEPOWER A JOIN F_ROLEINFO B ON A.ROLE_CODE = B.ROLE_CODE " +
             "WHERE A.OPT_CODE = ?  ";
        return getJdbcTemplate().execute(

@@ -23,12 +23,9 @@ public interface UserInfoManager {
 
     void changeUserPassword(String userCode, String password);
 
-    void changeUserType(String userCode, String innerDesc, String userType);
-
     void changeUserStatus(String userCode, String userStatus);
 
     List<UserInfo> queryUsers(Map<String, Object> filter, PageDesc pageDesc);
 
-
-    UserInfo getUserById(String userCode);
+    UserInfo getUserByCode(String userCode);
 }

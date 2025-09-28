@@ -5,13 +5,13 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.orm.OrmDaoUtils;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryAndParams;
 import com.centit.support.database.utils.QueryUtils;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -36,59 +36,46 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         filterField.put("unitName", CodeBook.LIKE_HQL_ID);
         filterField.put("topUnit", CodeBook.EQUAL_HQL_ID);
         filterField.put("relType", CodeBook.EQUAL_HQL_ID);
-        filterField.put("(like)userName", "user_code in (select us.USER_CODE from f_userinfo us where" +
+        filterField.put("(like)userName", "user_code in (select us.USER_CODE from F_USER_INFO us where" +
                 " us.USER_NAME like :userName)");
-        filterField.put("isValid", "user_code in (select us.USER_CODE from f_userinfo us where " +
+        filterField.put("isValid", "user_code in (select us.USER_CODE from F_USER_INFO us where " +
                 "us.IS_VALID = :isValid)");
-        filterField.put("userType", "user_code in (select us.USER_CODE from f_userinfo us where " +
+        filterField.put("userType", "user_code in (select us.USER_CODE from F_USER_INFO us where " +
             "us.user_type = :userType)");
-        filterField.put("(STARTWITH)unitPath","UNIT_CODE IN (select UNIT_CODE from f_unitinfo where UNIT_PATH like :unitPath)]");
+        filterField.put("(STARTWITH)unitPath","UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]");
         filterField.put(CodeBook.SELF_ORDER_BY, "userOrder asc");
         return filterField;
     }
-
-    public List<UserUnit> listObjectsAll(Map<String, Object> filterMap) {
-        return listObjectsByProperties(filterMap);
-    }
-
-    public UserUnit getObjectById(String userUnitId) {
-        return super.getObjectById(userUnitId);
-    }
-
-    /**
-     * 更新
-     *
-     * @param userUnit 用户机构
-     */
-    public void updateUserUnit(UserUnit userUnit) {
-        super.updateObject(userUnit);
-    }
-
+    
+    @SuppressWarnings("unchecked")
     @Transactional
-    public void deleteObjectById(String userUnitId) {
-        super.deleteObjectById(userUnitId);
-    }
+    public List<UserInfo> listUnitUsers(String unitCode) {
+        String sql = "select a.* " +
+                "from F_USER_INFO a join F_USER_UNIT b on(a.USER_CODE=b.USER_CODE) " +
+                "where b.UNIT_CODE =?";
 
-    @Transactional
-    public void deleteObjectForceById(String id) {
-        super.deleteObjectForceById(id);
+        return getJdbcTemplate().execute(
+                (ConnectionCallback<List<UserInfo>>) conn ->
+                        OrmDaoUtils.queryObjectsByParamsSql(conn, sql ,
+                                new Object[]{unitCode}, UserInfo.class));
     }
+    
 
     @Transactional
     public List<UserUnit> listUserUnitsByUserCode(String userId) {
-        List<UserUnit> ls = listObjectsByProperties(CollectionsOpt.createHashMap("userCode", userId));
+        return listObjectsByProperties(CollectionsOpt.createHashMap("userCode", userId));
         /*
          * for (FUserunit usun : ls) {
          * usun.setUnitname(CodeRepositoryUtil.getValue
          * ("unitCode",usun.getId().getUnitcode() )); }
          */
-        return ls;
     }
 
+    //TODO 重命名
     @Transactional
     public List<UserUnit> listUserUnitsByUserCode(String unitCode, String userCode) {
         String sql = "select a.* " +
-            "from F_USERUNIT a join F_UNITINFO b on (a.UNIT_CODE = b.UNIT_CODE) " +
+            "from F_USER_UNIT a join F_UNIT_INFO b on (a.UNIT_CODE = b.UNIT_CODE) " +
             "where a.USER_CODE =? and b.TOP_UNIT = ?";
         return getJdbcTemplate().execute(
             (ConnectionCallback<List<UserUnit>>) conn ->
@@ -96,11 +83,11 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
                     new Object[]{userCode, unitCode}, UserUnit.class));
     }
 
+    //TODO 重命名
     @Transactional
     public List<UserUnit> listObjectByUserUnit(String userCode, String unitCode){
-        List<UserUnit> ls = listObjectsByProperties(CollectionsOpt.createHashMap(
+        return listObjectsByProperties(CollectionsOpt.createHashMap(
                 "userCode", userCode,"unitCode",unitCode));
-        return ls;
     }
 
     @Transactional
@@ -170,20 +157,16 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         return ls;
     }
 
-    public String getNextKey() {
-        return UuidOpt.getUuidAsString22();
-    }
-
 
     public List<UserUnit> querySubUserUnits(Map<String, Object> filterDescMap, PageDesc pageDesc) {
 
-        String sql = "select count(*) FROM F_USERUNIT WHERE 1=1 " +
-            "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from f_unitinfo where UNIT_PATH like :unitPath)]"+
-            "[:(like)userName | and USER_CODE in (select USER_CODE from f_userinfo where USER_NAME like :userName or LOGIN_NAME like :userName)]" +
-            "[:isValid | and USER_CODE in (select us.USER_CODE from f_userinfo us where us.IS_VALID = :isValid)]"+
+        String sql = "select count(*) FROM F_USER_UNIT WHERE 1=1 " +
+            "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]"+
+            "[:(like)userName | and USER_CODE in (select USER_CODE from F_USER_INFO where USER_NAME like :userName or LOGIN_NAME like :userName)]" +
+            "[:isValid | and USER_CODE in (select us.USER_CODE from F_USER_INFO us where us.IS_VALID = :isValid)]"+
             "[:userCode | and USER_CODE = :userCode]"+
             "[:relType | and rel_type = :relType]"+
-            "[:unitIsValid | and UNIT_CODE IN (select UNIT_CODE from f_unitinfo where IS_VALID = :unitIsValid)]";
+            "[:unitIsValid | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where IS_VALID = :unitIsValid)]";
 
         QueryAndNamedParams qap = QueryUtils.translateQuery(sql, filterDescMap);
         Integer rowCount = jdbcTemplate.execute(
@@ -192,14 +175,14 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         pageDesc.setTotalRows(rowCount);
 
         sql = "select USER_UNIT_ID, UNIT_CODE, USER_CODE, REL_TYPE, USER_STATION, USER_RANK, RANK_MEMO, USER_ORDER, " +
-          "UPDATE_DATE, CREATE_DATE, CREATOR, UPDATOR " +
-          "FROM F_USERUNIT WHERE 1=1 " +
-          "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from f_unitinfo where UNIT_PATH like :unitPath)]"+
-          "[:(like)userName | and USER_CODE in (select USER_CODE from f_userinfo where USER_NAME like :userName or LOGIN_NAME like :userName)]" +
-          "[:isValid | and USER_CODE in (select us.USER_CODE from f_userinfo us where us.IS_VALID = :isValid)]"+
+          "LAST_UPDATE_TIME, CREATE_TIME, CREATOR, UPDATOR " +
+          "FROM F_USER_UNIT WHERE 1=1 " +
+          "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]"+
+          "[:(like)userName | and USER_CODE in (select USER_CODE from F_USER_INFO where USER_NAME like :userName or LOGIN_NAME like :userName)]" +
+          "[:isValid | and USER_CODE in (select us.USER_CODE from F_USER_INFO us where us.IS_VALID = :isValid)]"+
           "[:userCode | and USER_CODE = :userCode]"+
             "[:relType | and rel_type = :relType]"+
-          "[:unitIsValid | and UNIT_CODE IN (select UNIT_CODE from f_unitinfo where IS_VALID = :unitIsValid)]";
+          "[:unitIsValid | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where IS_VALID = :unitIsValid)]";
 
 
         String selfOrderBy = GeneralJsonObjectDao.fetchSelfOrderSql(sql, filterDescMap);
@@ -223,7 +206,7 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
      * @return 用户个数
      */
     public int countUserByTopUnit(String topUnit) {
-        String sql = " SELECT COUNT(DISTINCT USER_CODE) COUNT FROM F_USERUNIT A JOIN F_UNITINFO B ON ( A.UNIT_CODE = B.UNIT_CODE )  " +
+        String sql = " SELECT COUNT(DISTINCT USER_CODE) COUNT FROM F_USER_UNIT A JOIN F_UNIT_INFO B ON ( A.UNIT_CODE = B.UNIT_CODE )  " +
             "WHERE 1=1 [ :topUnit | AND B.TOP_UNIT = :topUnit ] ";
         Map<String, Object> params  = StringUtils.isBlank(topUnit)? new HashMap<>():CollectionsOpt.createHashMap("topUnit",topUnit);
         QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, params));

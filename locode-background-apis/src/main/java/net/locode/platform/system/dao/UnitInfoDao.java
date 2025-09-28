@@ -9,7 +9,6 @@ import com.centit.support.database.orm.OrmDaoUtils;
 import com.centit.support.database.utils.QueryAndParams;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.system.po.UnitInfo;
-import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,39 +28,18 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
     @Override
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>(10);
-        filterField.put("unitCode", CodeBook.EQUAL_HQL_ID);
         filterField.put("unitName", CodeBook.LIKE_HQL_ID);
-        filterField.put("isValid", CodeBook.EQUAL_HQL_ID);
-        filterField.put("UNITTAG", CodeBook.EQUAL_HQL_ID);
-        filterField.put("unitWord", CodeBook.EQUAL_HQL_ID);
-        filterField.put("parentUnit", CodeBook.EQUAL_HQL_ID);
         filterField.put("NP_TOPUnit", "(parentUnit is null or parentUnit='0' or parentUnit='')");
-        filterField.put("depNo", CodeBook.EQUAL_HQL_ID);
         filterField.put(CodeBook.SELF_ORDER_BY, " UNIT_ORDER, UNIT_CODE ");
         filterField.put("(STARTWITH)unitPath", CodeBook.LIKE_HQL_ID);
-        filterField.put("topUnit", CodeBook.EQUAL_HQL_ID);
         return filterField;
     }
 
-
-    @SuppressWarnings("unchecked")
-    @Transactional
-    public List<UserInfo> listUnitUsers(String unitCode) {
-        String sql = "select a.* " +
-                "from F_USERINFO a join F_USERUNIT b on(a.USER_CODE=b.USER_CODE) " +
-                "where b.UNIT_CODE =?";
-
-        return getJdbcTemplate().execute(
-                (ConnectionCallback<List<UserInfo>>) conn ->
-                        OrmDaoUtils.queryObjectsByParamsSql(conn, sql ,
-                                new Object[]{unitCode}, UserInfo.class));
-    }
-
-
+    
     @Transactional
     public List<UnitInfo> listUserTopUnits(String userCode){
         String sql = "select a.* " +
-                "from F_UNITINFO a join F_USERUNIT b on (a.UNIT_CODE = b.UNIT_CODE) " +
+                "from F_UNIT_INFO a join F_USER_UNIT b on (a.UNIT_CODE = b.UNIT_CODE) " +
                 "where b.USER_CODE =? and CONCAT('/',a.UNIT_CODE) = a.UNIT_PATH";
         return getJdbcTemplate().execute(
                 (ConnectionCallback<List<UnitInfo>>) conn ->
@@ -71,7 +49,7 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
 
     @Transactional
     public List<UnitInfo> listAllTopUnits() {
-        String sql = "select a.* from F_UNITINFO a where CONCAT('/',a.UNIT_CODE) = a.UNIT_PATH";
+        String sql = "select a.* from F_UNIT_INFO a where CONCAT('/',a.UNIT_CODE) = a.UNIT_PATH";
         return getJdbcTemplate().execute(
                 (ConnectionCallback<List<UnitInfo>>) conn ->
                         OrmDaoUtils.queryObjectsByParamsSql(conn, sql, null, UnitInfo.class));
@@ -81,8 +59,8 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
     public UnitInfo getUnitByName(String name) {
         String sql = "select u.UNIT_CODE, u.PARENT_UNIT, u.UNIT_TYPE, u.IS_VALID, u.UNIT_NAME, u.ENGLISH_NAME," +
                 " u.UNIT_SHORT_NAME, u.UNIT_WORD, u.UNIT_TAG, u.UNIT_DESC, u.UNIT_ORDER, u.UNIT_GRADE," +
-                " u.DEP_NO, u.UNIT_PATH, u.UNIT_MANAGER, u.CREATE_DATE, u.CREATOR, u.UPDATOR, u.UPDATE_DATE " +
-                "from F_UNITINFO u " +
+                " u.DEP_NO, u.UNIT_PATH, u.UNIT_MANAGER, u.CREATE_TIME, u.CREATOR, u.UPDATOR, u.LAST_UPDATE_TIME " +
+                "from F_UNIT_INFO u " +
                 "where u.UNIT_NAME = ? or u.UNIT_SHORT_NAME = ?";
         //+ " order by UNIT_ORDER asc";
         List<UnitInfo> unitInfos = getJdbcTemplate().execute(
@@ -114,23 +92,9 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
     }
 
     @Transactional
-    public List<UnitInfo> listSubUnitsByUnitPaht(String unitPath){
+    public List<UnitInfo> listSubUnitsByUnitPath(String unitPath){
         if(StringUtils.isBlank(unitPath)) return null;
         return listObjectsByProperties(CollectionsOpt.createHashMap("unitPath", unitPath+"/%" ));
-    }
-
-    public List<String> getAllParentUnit(){
-        return this.getJdbcTemplate().queryForList(
-                "select distinct t.parent_unit from f_unitinfo t ", String.class);
-    }
-
-    public UnitInfo getObjectById(String unitCode) {
-        return super.getObjectById(unitCode);
-    }
-
-    @Transactional
-    public void deleteObjectById(String unitCode) {
-        super.deleteObjectById(unitCode);
     }
 
     /**
@@ -141,7 +105,7 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
      * @return UnitInfo 机构信息
      */
     public boolean isUniqueName(String unitName, String parentCode, String unitCode) {
-        String sql = "select count(*) as hasSameNameUnit from F_UNITINFO u " +
+        String sql = "select count(*) as hasSameNameUnit from F_UNIT_INFO u " +
                 "where  u.UNIT_NAME = :unitName and" +
                 " u.PARENT_UNIT = :parentUnit [ :unitCode | and u.UNIT_CODE <> :unitCode ]";
         Map<String, Object> filerMap = CollectionsOpt.createHashMap("unitName", unitName, "parentUnit", parentCode, "unitCode", unitCode);
@@ -159,18 +123,11 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
      */
     public Integer isExistsUnitByParentAndOrder(String parentUnit, long unitOrder) {
         String sql = "select count(*) as existUnit " +
-                "from F_UNITINFO u " +
+                "from F_UNIT_INFO u " +
                 "where u.UNIT_ORDER = :unitOrder and u.PARENT_UNIT = :parentUnit ";
         Object object = DatabaseOptUtils.getScalarObjectQuery(this, sql, CollectionsOpt.createHashMap(
                 "unitOrder", unitOrder, "parentUnit", parentUnit));
-
-
         return NumberBaseOpt.castObjectToInteger(object);
-    }
-
-    @Transactional
-    public void updateUnit(UnitInfo unitInfo){
-        super.updateObject(unitInfo);
     }
 
     /**
@@ -179,7 +136,7 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
      * @return 机构个数
      */
     public int countUnitByTopUnit(String topUnit) {
-        String sql = " SELECT COUNT(1) COUNT FROM F_UNITINFO WHERE 1=1 AND IS_VALID = 'T'  [  :topUnit | AND TOP_UNIT = :topUnit ] ";
+        String sql = " SELECT COUNT(1) COUNT FROM F_UNIT_INFO WHERE 1=1 AND IS_VALID = 'T'  [  :topUnit | AND TOP_UNIT = :topUnit ] ";
         Map<String, Object> params  = StringUtils.isBlank(topUnit)? new HashMap<>():CollectionsOpt.createHashMap("topUnit",topUnit);
         QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, params));
         logger.info("sql: {},参数：{}",queryAndParams.getQuery(),topUnit);
