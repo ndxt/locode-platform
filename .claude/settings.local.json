@@ -1,10 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "Bash(done)",
-      "Bash(do echo \"=== $file ===\")",
-      "Bash(chmod:*)",
-      "Bash(./batch_merge.sh:*)"
+      "Bash(python:*)"
     ],
     "deny": [],
     "ask": []
