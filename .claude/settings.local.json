@@ -1,7 +1,10 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git checkout:*)"
+      "Bash(done)",
+      "Bash(do echo \"=== $file ===\")",
+      "Bash(chmod:*)",
+      "Bash(./batch_merge.sh:*)"
     ],
     "deny": [],
     "ask": []
