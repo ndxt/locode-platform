@@ -1,12 +1,13 @@
 package net.locode.platform.framework.userunitengine;
 
-
 import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
-import net.locode.platform.system.po.*;
+import net.locode.platform.system.po.UnitInfo;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserRole;
+import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -93,25 +94,15 @@ public class SystemUserUnitFilterCalcContext
     }
 
     @Override
-    public Map<String, String> listAllSystemRole() {
-        List<RoleInfo> roles = CodeRepositoryUtil.listAllRole(this.getTopUnit());
-        Map<String, String> roleMap = new HashMap<>();
-        if(roles != null){
-            for(RoleInfo r: roles){
-                roleMap.put(r.getRoleCode(), r.getRoleName());
-            }
-        }
-        return roleMap;
-    }
-
-    @Override
     public Map<String, String> listAllStation() {
-        return CodeRepositoryUtil.getLabelValueMap(ConstValueRepo.DATA_CATALOG_STATION);
+        return CodeRepositoryUtil.getLabelValueMap(ConstValueRepo.DATA_CATALOG_STATION,
+            getTopUnit(), getLocalLang(), false);
     }
 
     @Override
     public Map<String, String> listAllRank() {
-        return CodeRepositoryUtil.getLabelValueMap(ConstValueRepo.DATA_CATALOG_RANK);
+        return CodeRepositoryUtil.getLabelValueMap(ConstValueRepo.DATA_CATALOG_RANK,
+                getTopUnit(), getLocalLang(), false);
     }
 
     @Override

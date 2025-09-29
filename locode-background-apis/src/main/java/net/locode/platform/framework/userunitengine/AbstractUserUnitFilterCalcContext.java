@@ -2,6 +2,7 @@ package net.locode.platform.framework.userunitengine;
 
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.compiler.Lexer;
+import lombok.Setter;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
@@ -17,7 +18,10 @@ public abstract class AbstractUserUnitFilterCalcContext implements UserUnitFilte
     protected boolean hasError;
     protected String lastErrMsg;
     protected UserUnitVariableTranslate varTrans;
+    @Setter
     protected String topUnit;
+    @Setter
+    protected String localLang;
 
     public AbstractUserUnitFilterCalcContext(String topUnit) {
         this.lexer = new Lexer();
@@ -62,9 +66,14 @@ public abstract class AbstractUserUnitFilterCalcContext implements UserUnitFilte
         return topUnit;
     }
 
-    public void setTopUnit(String topUnit) {
-        this.topUnit = topUnit;
+    @Override
+    public String getLocalLang() {
+        if(StringUtils.isBlank(localLang)){
+            return ConstValueRepo.LOCAL_LANG_ZH_CN;
+        }
+        return localLang;
     }
+
 
     @Override
     public void setLastErrMsg(String lastErrMsg) {

@@ -13,6 +13,8 @@ public interface UserUnitFilterCalcContext {
 
     String getTopUnit();
 
+    String getLocalLang();
+
     void setVarTrans(UserUnitVariableTranslate varTrans);
 
     UserUnitVariableTranslate getVarTrans();
@@ -93,8 +95,6 @@ public interface UserUnitFilterCalcContext {
     List<UserRole> listRoleUsers(String roleCode);
 
     //-----------------通用的常量---------------------
-    // 系统角色
-    Map<String, String> listAllSystemRole();
     // 岗位
     Map<String, String> listAllStation();
 

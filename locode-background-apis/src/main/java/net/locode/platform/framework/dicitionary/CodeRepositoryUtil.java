@@ -6,14 +6,15 @@ import com.centit.support.common.CachedObject;
 import com.centit.support.common.ListAppendMap;
 import com.centit.support.compiler.Lexer;
 import net.locode.platform.resource.po.DataDictionary;
-import net.locode.platform.system.po.*;
+import net.locode.platform.system.po.UnitInfo;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserRole;
+import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class CodeRepositoryUtil {
@@ -49,10 +50,33 @@ public abstract class CodeRepositoryUtil {
     public static List<UnitInfo> listAllUnits(String topUnit) {
         return CodeRepositoryCache.unitInfoRepo.getCachedValue(topUnit).getListData();
     }
-    
+
+    private static List<UnitInfo> fetchSubUnits(List<UnitInfo> allUnits,
+                                                String parentUnitCode) {
+        if(allUnits==null)
+            return null;
+        List<UnitInfo> units = new ArrayList<>();
+        if(StringUtils.isBlank(parentUnitCode)){
+            for (UnitInfo uc : allUnits) {
+                if (StringUtils.isBlank(uc.getParentUnit()) &&
+                        ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(uc.getUnitStatus())) {
+                    units.add(uc);
+                }
+            }
+        } else {
+            for (UnitInfo uc : allUnits) {
+                if (parentUnitCode.equals(uc.getParentUnit()) &&
+                        ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(uc.getUnitStatus())) {
+                    units.add(uc);
+                }
+            }
+        }
+        return units;
+    }
     public static List<UnitInfo> listSubUnits(String topUnit, String unitCode) {
-        // TODO: 实现具体逻辑
-        return List.of();
+        List<UnitInfo> units = CodeRepositoryCache.unitInfoRepo
+                .getCachedValue(topUnit).getListData();
+        return fetchSubUnits(units, unitCode);
     }
     
     public static UnitInfo getUnitInfoByCode(String topUnit, String unitCode) {
@@ -65,8 +89,7 @@ public abstract class CodeRepositoryUtil {
     }
     
     public static List<UserUnit> listUnitUsers(String unitCode) {
-        // TODO: 实现具体逻辑
-        return List.of();
+        return CodeRepositoryCache.unitUsersMap.getCachedValue(unitCode);
     }
     
     public static List<UserUnit> listUserUnits(String topUnit, String userCode) {
@@ -75,23 +98,73 @@ public abstract class CodeRepositoryUtil {
     }
     
     public static List<UserRole> listUserRoles(String topUnit, String userCode) {
-        // TODO: 实现具体逻辑
-        return List.of();
+        return CodeRepositoryCache.userRolesRepo.getCachedValue(topUnit).getCachedValue(userCode);
     }
     
     public static List<UserRole> listRoleUsers(String topUnit, String roleCode) {
-        // TODO: 实现具体逻辑
-        return List.of();
+        return CodeRepositoryCache.roleUsersRepo.getCachedValue(topUnit).getCachedValue(roleCode);
     }
-    
-    public static List<RoleInfo> listAllRole(String topUnit) {
-        // TODO: 实现具体逻辑
-        return  null;
-    }
-    
-    public static Map<String, String> getLabelValueMap(String dataCatalog) {
-        // TODO: 实现具体逻辑
-        return null;
+
+    public static Map<String,String> getLabelValueMap(String sCatalog, String topUnit, String localLang, boolean allItem) {
+        Map<String,String> lbvs = new HashMap<>();
+        if(sCatalog.startsWith("userInfo.")){
+            for (UserInfo value : listAllUsers(topUnit)) {
+                if (allItem || ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(value.getUserStatus())) {
+                    lbvs.put(value.getUserCode(),
+                            StringBaseOpt.castObjectToString(
+                                    ReflectionOpt.getFieldValue(value, sCatalog.substring(9))));
+                }
+            }
+            return lbvs;
+        }
+
+        if(sCatalog.startsWith("unitInfo.")){
+            for (UnitInfo value : listAllUnits(topUnit)) {
+                if (allItem || ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(value.getUnitStatus())) {
+                    lbvs.put(value.getUnitCode(),
+                            StringBaseOpt.castObjectToString(
+                                    ReflectionOpt.getFieldValue(value, sCatalog.substring(9))));
+                }
+            }
+            return lbvs;
+        }
+
+        switch (sCatalog) {
+            case "userCode": {
+                for (UserInfo value : listAllUsers(topUnit)) {
+                    if (allItem || ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(value.getUserStatus())) {
+                        lbvs.put(value.getUserCode(), value.getUserName());
+                    }
+                }
+                return lbvs;
+            }
+
+            case "unitCode": {
+                for (UnitInfo value : listAllUnits(topUnit)) {
+                    if (allItem || ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(value.getUnitStatus())) {
+                        lbvs.put(value.getUnitCode(), value.getUnitName());
+                    }
+                }
+                return lbvs;
+            }
+
+            default:
+                CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.get(sCatalog);
+                if(extendRepo != null){
+                    return extendRepo.getCachedTarget();
+                }
+                sCatalog = transformTenantInitCatalog(sCatalog, topUnit);
+                List<DataDictionary> dcMap = getDictionary(sCatalog);
+                if (dcMap != null) {
+                    for (DataDictionary value : dcMap) {
+                        if (allItem || (value.getDataTag() != null && !"D".equals(value.getDataTag()))) {
+                            lbvs.put(value.getDataCode(), value.getLocalDataValue(localLang));
+                        }
+                    }
+
+                }
+                return lbvs;
+        }
     }
     
     public static UserInfo getUserInfoByCode(String topUnit, String userCode) {
@@ -219,21 +292,7 @@ public abstract class CodeRepositoryUtil {
                         return defaultValue;
                     return ui.getUnitName();
                 }
-
-                case "roleCode": {
-                    List<RoleInfo> roleInfos = listAllRole(topUnit);
-                    if (roleInfos == null) {
-                        return defaultValue;
-                    }
-                    for (RoleInfo roleInfo : roleInfos) {
-                        if(StringUtils.equals(sKey, roleInfo.getRoleCode())){
-                            return roleInfo.getRoleName();
-                        }
-                    }
-                    return defaultValue;
-                }
-
-
+                
                 default:
                     CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.get(sCatalog);
                     if(extendRepo != null){
@@ -258,30 +317,19 @@ public abstract class CodeRepositoryUtil {
 
     /**
      * 转换租户初始化字典catalog
-     *
      * @param sCatalog 需要被转换的catalog
      * @param topUnit  租户机构
-     * @return
+     * @return String 转换后的数据字典代码 catalog
      */
     private static String transformTenantInitCatalog(String sCatalog, String topUnit) {
-        switch (sCatalog) {
-            case ConstValueRepo.DATA_CATALOG_UESR_TYPE:
-                sCatalog = topUnit + ConstValueRepo.DATA_CATALOG_UESR_TYPE_SUFFIX;
-                break;
-            case ConstValueRepo.DATA_CATALOG_UNIT_TYPE:
-                sCatalog = topUnit + ConstValueRepo.DATA_CATALOG_UNIT_TYPE_SUFFIX;
-                break;
-            case ConstValueRepo.DATA_CATALOG_RANK:
-                sCatalog = topUnit + ConstValueRepo.DATA_CATALOG_RANK_SUFFIX;
-                break;
-            case ConstValueRepo.DATA_CATALOG_STATION:
-                sCatalog = topUnit + ConstValueRepo.DATA_CATALOG_STATION_SUFFIX;
-                break;
-            case ConstValueRepo.DATA_CATALOG_POSTRANK:
-                sCatalog = topUnit + ConstValueRepo.DATA_CATALOG_POSTRANK_SUFFIX;
-                break;
-        }
-        return sCatalog;
+        return switch (sCatalog) {
+            case ConstValueRepo.DATA_CATALOG_UESR_TYPE -> topUnit + ConstValueRepo.DATA_CATALOG_UESR_TYPE_SUFFIX;
+            case ConstValueRepo.DATA_CATALOG_UNIT_TYPE -> topUnit + ConstValueRepo.DATA_CATALOG_UNIT_TYPE_SUFFIX;
+            case ConstValueRepo.DATA_CATALOG_RANK -> topUnit + ConstValueRepo.DATA_CATALOG_RANK_SUFFIX;
+            case ConstValueRepo.DATA_CATALOG_STATION -> topUnit + ConstValueRepo.DATA_CATALOG_STATION_SUFFIX;
+            case ConstValueRepo.DATA_CATALOG_POSTRANK -> topUnit + ConstValueRepo.DATA_CATALOG_POSTRANK_SUFFIX;
+            default -> sCatalog;
+        };
     }
 
     /**
@@ -378,7 +426,6 @@ public abstract class CodeRepositoryUtil {
         StringBuilder sb = new StringBuilder();
         Lexer lex = new Lexer();
         lex.setFormula(sExpression);
-
         while (true) {
             String aWord = lex.getAString();
             if (StringUtils.isBlank(aWord)) {
@@ -387,7 +434,6 @@ public abstract class CodeRepositoryUtil {
             aWord = getValue(sCatalog, aWord);
             sb.append(aWord);
         }
-
         return sb.toString();
     }
     public static String transExpression(String sCatalog, String sExpression, String topUnit, String localLang) {

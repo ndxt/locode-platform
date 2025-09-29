@@ -4,6 +4,7 @@ public abstract class ConstValueRepo {
 
     public static final String DATA_VALID_STATUS_TRUE = "T";
     public static final String DATA_VALID_STATUS_FALSE = "F";
+    public static final String LOCAL_LANG_ZH_CN = "zh_CN";
 
     public static final String USER_TYPE_NORMAL = "U";
     public static final String USER_TYPE_THIRD_APP = "T";

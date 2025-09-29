@@ -48,6 +48,7 @@ public abstract class CodeRepositoryCache {
         CodeRepositoryCache.unitUsersMap.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.dictionaryRepo.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.roleUsersRepo.setFreshPeriod(periodSeconds);
+        CodeRepositoryCache.userRolesRepo.setFreshPeriod(periodSeconds);
     }
 
     private static void innerEvictCache(String cacheName, String mapKey){
@@ -80,6 +81,14 @@ public abstract class CodeRepositoryCache {
                     CodeRepositoryCache.roleUsersRepo.evictCache();
                 }
                 break;
+            case "UserRole":
+                if(StringUtils.isNotBlank(mapKey)){
+                    CodeRepositoryCache.userRolesRepo.evictIdentifiedCache(mapKey);
+                }else{
+                    CodeRepositoryCache.userRolesRepo.evictCache();
+                }
+                break;
+
             case "DataDictionary":
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.dictionaryRepo.evictIdentifiedCache(mapKey);;
@@ -102,6 +111,7 @@ public abstract class CodeRepositoryCache {
         CodeRepositoryCache.userInfoRepo.evictCache();
         CodeRepositoryCache.unitInfoRepo.evictCache();
         CodeRepositoryCache.roleUsersRepo.evictCache();
+        CodeRepositoryCache.userRolesRepo.evictCache();
         CodeRepositoryCache.unitUsersMap.evictCache();
         CodeRepositoryCache.dictionaryRepo.evictCache();
     }
@@ -138,6 +148,12 @@ public abstract class CodeRepositoryCache {
     public static CachedMap<String, CachedMap<String, List<UserRole>>> roleUsersRepo =
             new CachedMap<>((topUnit)->
                     new CachedMap<>( (sRoleCode)-> CodeRepositoryCache.cachedDataSupplier.listRoleUsersByTenant(topUnit, sRoleCode),
+                            ICachedObject.DEFAULT_REFRESH_PERIOD),
+                    ICachedObject.NOT_REFRESH_PERIOD);
+
+    public static CachedMap<String, CachedMap<String, List<UserRole>>> userRolesRepo =
+            new CachedMap<>((topUnit)->
+                    new CachedMap<>( (userCode)-> CodeRepositoryCache.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode),
                             ICachedObject.DEFAULT_REFRESH_PERIOD),
                     ICachedObject.NOT_REFRESH_PERIOD);
     /**
