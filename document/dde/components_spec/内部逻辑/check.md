@@ -1,0 +1,114 @@
+## 校验
+
+### 功能说明
+
+### 示例json 
+
+### 旧版json 
+```json 
+{
+	"id":"checkhtn3JLa3",
+	"type":"check",
+	"x":200,
+	"y":1500,
+	"properties":{
+		"id":"checkhtn3JLa3",
+		"type":"check",
+		"typeName":"校验",
+		"isSource":false,
+		"isBranch":false,
+		"processName":"校验",
+		"exceptionAsError":true,
+		"checkRuleResultField":"__check_rule_result",
+		"checkRuleResultMsgField":"__check_rule_result_msg",
+		"checkRuleMsg":[
+			"",
+			"checkRuleResultField",
+			"checkRuleResultMsgField"
+		],
+		"source":"__request_body",
+		"checkType":"length",
+		"config":[
+			{
+				"checkField":"columnName",
+				"checkType":{
+					"label":"值不能为空",
+					"value":"C59wRaGzSTKG6mO56Qp_HA",
+					"key":"C59wRaGzSTKG6mO56Qp_HA",
+					"option":{
+						"ruleId":"C59wRaGzSTKG6mO56Qp_HA",
+						"topUnit":"DxxkJ664",
+						"ruleType":"sc",
+						"ruleName":"值不能为空",
+						"ruleFormula":"isEmpty(checkValue)",
+						"ruleParamSum":1,
+						"ruleParamDesc":{
+							
+						},
+						"faultMessage":"{checkValue}不能为空！",
+						"ruleDesc":"",
+						"topUnitName":"南大先腾",
+						"ruleTypeText":"字符串校验",
+						"value":"C59wRaGzSTKG6mO56Qp_HA",
+						"label":"值不能为空"
+					},
+					"originLabel":"值不能为空"
+				},
+				"checkParams":[
+					
+				]
+			},
+			{
+				"checkField":"cloumn2",
+				"checkType":{
+					"label":"字符串长度范围",
+					"value":"length",
+					"key":"length",
+					"option":{
+						"ruleId":"length",
+						"topUnit":"system",
+						"ruleType":"sc",
+						"ruleName":"字符串长度范围",
+						"ruleFormula":"strlen(checkValue) >  param1 and strlen( checkValue) <  param2",
+						"ruleParamSum":2,
+						"ruleParamDesc":{
+							"param1":{
+								"name":"最小长度",
+								"type":"integer"
+							},
+							"param2":{
+								"name":"最大长度",
+								"type":"integer"
+							}
+						},
+						"faultMessage":"字符串{checkValue}的长度要介于{param1}和{param2}之间",
+						"ruleDesc":"",
+						"topUnitName":"system",
+						"ruleTypeText":"字符串校验",
+						"value":"length",
+						"label":"字符串长度范围"
+					},
+					"originLabel":"字符串长度范围"
+				},
+				"checkParams":[
+					{
+						"label":"param1",
+						"name":"最小长度",
+						"value":"5"
+					},
+					{
+						"label":"param2",
+						"name":"最大长度",
+						"value":"6"
+					}
+				]
+			}
+		]
+	},
+	"text":{
+		"x":200,
+		"y":1500,
+		"value":"校验"
+	}
+}
+```

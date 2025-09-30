@@ -42,13 +42,15 @@ public class GenerateSpec4AI {
 
             String specAi = "## " + nodeName +
                     "\n\n" +
-                    "### 接口参数描述\n" +
+                    "### 功能说明\n" +
                     "\n" +
                     "### 示例json \n" +
+                    "\n" +
+                    "### 旧版json \n" +
                     "```json \n" +
                     node.toJSONString(JSONWriter.Feature.PrettyFormat) + "\n```\n";
 
-            FileIOOpt.writeStringToFile(specAi, "/Users/codefan/projects/centit/locode/document/dde/com-spec-4-ai-old/"
+            FileIOOpt.writeStringToFile(specAi, "/Users/codefan/projects/centit/locode/document/dde/components_spec/"
                    +  comCatalog.getString(nodeId) +"/" + nodeId + ".md");
 
         }
