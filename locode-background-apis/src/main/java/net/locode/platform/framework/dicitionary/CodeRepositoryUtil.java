@@ -172,6 +172,20 @@ public abstract class CodeRepositoryUtil {
     }
 
     /**
+     * 根据用户代码获取用户名称
+     *
+     * @param userCode 用户代码
+     * @return 用户名称
+     */
+    public static String getUserName(String topUnit, String userCode) {
+        UserInfo userInfo = getUserInfoByCode(topUnit, userCode);
+        if (userInfo == null) {
+            return "";
+        }
+        return userInfo.getUserName();
+    }
+
+    /**
      * 获取字典条目
      *
      * @param sCatalog 字典类别代码

@@ -1,4 +1,4 @@
-package net.locode.platform.runtime;
+package net.locode.platform.runtime.controller;
 
 import net.locode.platform.framework.controller.BaseController;
 

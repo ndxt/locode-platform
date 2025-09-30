@@ -40,7 +40,7 @@
           "extends": {
             "id": "ad260b69-05b7-4fd0-a63d-de3a30c86067",
             "type": "T-node",
-            "x": 484,
+            "x": 525,
             "y": -272
           }
         },
@@ -54,8 +54,8 @@
           "extends": {
             "id": "24b21806-86ca-4891-873d-2a48ba02a7eb",
             "type": "T-node",
-            "x": 487,
-            "y": 208
+            "x": 553,
+            "y": 32
           }
         },
         {
@@ -206,7 +206,7 @@
             "sourceNodeId": "ad260b69-05b7-4fd0-a63d-de3a30c86067",
             "targetNodeId": "376e06ce-22e0-4567-834d-b0fdfbc71292",
             "startPoint": {
-              "x": 634,
+              "x": 675,
               "y": -272
             },
             "endPoint": {
@@ -239,15 +239,15 @@
             },
             "pointsList": [
               {
-                "x": 634,
+                "x": 675,
                 "y": -272
               },
               {
-                "x": 754.5,
+                "x": 775,
                 "y": -272
               },
               {
-                "x": 754.5,
+                "x": 775,
                 "y": -277
               },
               {
@@ -3352,6 +3352,264 @@
         "moduleId": "WmIXVtxqThO_gufmvKXqHw",
         "moduleName": "模块与接口"
       }
+    },
+    {
+      "tables": [
+        {
+          "info": {
+            "tableId": "SY8m2uFaQ2KM5ZU2TEXfVg",
+            "tableName": "f_dev_task_info",
+            "tableLabelName": "研发任务信息"
+          },
+          "extends": {
+            "id": "d555121b-a3c6-44bd-a128-f0468640a355",
+            "type": "T-node",
+            "x": 25,
+            "y": -76
+          }
+        },
+        {
+          "info": {
+            "tableId": "paIB0ZcnTV6NFshmXuUuCw",
+            "tableName": "f_dev_task_log",
+            "tableLabelName": "开发工作日志表"
+          },
+          "extends": {
+            "id": "6d06a43a-dbed-4d4b-bd0c-578772c46e50",
+            "type": "T-node",
+            "x": 30,
+            "y": 231
+          }
+        },
+        {
+          "info": {
+            "tableId": "N5kCcZiHQ4mVXvtCeXVSnw",
+            "tableName": "f_work_calendar",
+            "tableLabelName": "工作日历",
+            "tableComment": "工作日历 设置"
+          },
+          "extends": {
+            "id": "feb93ffb-c860-4230-b73b-6ed5d73747e5",
+            "type": "T-node",
+            "x": -543,
+            "y": -66
+          }
+        },
+        {
+          "info": {
+            "tableId": "8K9tem2HSv6lr19RU7zW0A",
+            "tableName": "f_opt_flow_no_pool",
+            "tableLabelName": "业务流水号编码池"
+          },
+          "extends": {
+            "id": "f4db31a1-605d-47ad-b6ed-886f1668fd57",
+            "type": "T-node",
+            "x": 35,
+            "y": -363
+          }
+        },
+        {
+          "info": {
+            "tableId": "VyMxY042SQeOu_2R0oUskA",
+            "tableName": "f_opt_flow_no_info",
+            "tableLabelName": "业务编码信息表"
+          },
+          "extends": {
+            "id": "f163d3fb-d184-47d8-8a7b-92e343697421",
+            "type": "T-node",
+            "x": -552,
+            "y": -374
+          }
+        },
+        {
+          "info": {
+            "tableId": "g-QSH2HMTpGuirKbd3Douw",
+            "tableName": "f_system_notify",
+            "tableLabelName": "系统通知信息"
+          },
+          "extends": {
+            "id": "cab66a8e-1948-4545-929c-f28e73c2c9d3",
+            "type": "T-node",
+            "x": -536,
+            "y": 222
+          }
+        }
+      ],
+      "views": [],
+      "relations": [
+        {
+          "info": {
+            "relationsName": "f_opt_flow_no_pool - f_opt_flow_no_info",
+            "parentTable": "f_opt_flow_no_pool",
+            "chileTable": "f_opt_flow_no_info",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "Owner_Code",
+                "childColumn": "Owner_Code",
+                "key": 1
+              },
+              {
+                "index": 2,
+                "parentColumn": "Code_Code",
+                "childColumn": "Code_Code",
+                "key": 2
+              },
+              {
+                "index": 3,
+                "parentColumn": "Code_Date",
+                "childColumn": "Code_Date",
+                "key": 3
+              }
+            ]
+          },
+          "extends": {
+            "id": "586d1f36-a703-453d-b7b3-153523eecd26",
+            "type": "polyline",
+            "sourceNodeId": "f4db31a1-605d-47ad-b6ed-886f1668fd57",
+            "targetNodeId": "f163d3fb-d184-47d8-8a7b-92e343697421",
+            "startPoint": {
+              "x": -115,
+              "y": -363
+            },
+            "endPoint": {
+              "x": -402,
+              "y": -374
+            },
+            "properties": {
+              "parentId": "8K9tem2HSv6lr19RU7zW0A",
+              "parentTable": "f_opt_flow_no_pool",
+              "chileId": "VyMxY042SQeOu_2R0oUskA",
+              "chileTable": "f_opt_flow_no_info",
+              "relationsName": "f_opt_flow_no_pool - f_opt_flow_no_info",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "Owner_Code",
+                  "childColumn": "Owner_Code",
+                  "key": 1
+                },
+                {
+                  "index": 2,
+                  "parentColumn": "Code_Code",
+                  "childColumn": "Code_Code",
+                  "key": 2
+                },
+                {
+                  "index": 3,
+                  "parentColumn": "Code_Date",
+                  "childColumn": "Code_Date",
+                  "key": 3
+                }
+              ],
+              "id": "586d1f36-a703-453d-b7b3-153523eecd26",
+              "tableType": "R",
+              "projectName": "乐扣平台AI版"
+            },
+            "text": {
+              "x": -258.5,
+              "y": -374,
+              "value": "f_opt_flow_no_pool - f_opt_flow_no_info"
+            },
+            "pointsList": [
+              {
+                "x": -115,
+                "y": -363
+              },
+              {
+                "x": -258.5,
+                "y": -363
+              },
+              {
+                "x": -258.5,
+                "y": -374
+              },
+              {
+                "x": -402,
+                "y": -374
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "f_dev_task_log - f_dev_task_info",
+            "parentTable": "f_dev_task_log",
+            "chileTable": "f_dev_task_info",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "TASK_ID",
+                "childColumn": "TASK_ID",
+                "key": 1
+              }
+            ]
+          },
+          "extends": {
+            "id": "7912d539-b25f-4612-8e0b-3ee95ea830e3",
+            "type": "polyline",
+            "sourceNodeId": "6d06a43a-dbed-4d4b-bd0c-578772c46e50",
+            "targetNodeId": "d555121b-a3c6-44bd-a128-f0468640a355",
+            "startPoint": {
+              "x": 30,
+              "y": 146
+            },
+            "endPoint": {
+              "x": 25,
+              "y": 9
+            },
+            "properties": {
+              "parentId": "paIB0ZcnTV6NFshmXuUuCw",
+              "parentTable": "f_dev_task_log",
+              "chileId": "SY8m2uFaQ2KM5ZU2TEXfVg",
+              "chileTable": "f_dev_task_info",
+              "relationsName": "f_dev_task_log - f_dev_task_info",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "TASK_ID",
+                  "childColumn": "TASK_ID",
+                  "key": 1
+                }
+              ],
+              "id": "7912d539-b25f-4612-8e0b-3ee95ea830e3",
+              "tableType": "R",
+              "projectName": "乐扣平台AI版"
+            },
+            "text": {
+              "x": 30,
+              "y": 111.75,
+              "value": "f_dev_task_log - f_dev_task_info"
+            },
+            "pointsList": [
+              {
+                "x": 30,
+                "y": 146
+              },
+              {
+                "x": 30,
+                "y": 77.5
+              },
+              {
+                "x": 25,
+                "y": 77.5
+              },
+              {
+                "x": 25,
+                "y": 9
+              }
+            ]
+          }
+        }
+      ],
+      "moduleInfo": {
+        "moduleId": "Z84QaEM_RSekpGKjTgOSNg",
+        "moduleName": "其他杂项模块"
+      }
     }
   ],
   "tables": [
@@ -5166,6 +5424,87 @@
     {
       "columns": [
         {
+          "columnName": "Owner_Code",
+          "columnType": "varchar(80)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 80,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "属主编码"
+        },
+        {
+          "columnName": "Code_Code",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "编码代码"
+        },
+        {
+          "columnName": "Code_Date",
+          "columnType": "Date",
+          "fieldType": "date",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 0,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "编码基础日期"
+        },
+        {
+          "columnName": "Cur_No",
+          "columnType": "BIGINT",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 6,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "缓存序号"
+        },
+        {
+          "columnName": "Create_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "创建时间"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "8K9tem2HSv6lr19RU7zW0A",
+        "tableType": "T",
+        "tableName": "f_opt_flow_no_pool",
+        "tableLabelName": "业务流水号编码池"
+      }
+    },
+    {
+      "columns": [
+        {
           "columnComment": "文档ID",
           "columnName": "DOC_ID",
           "columnType": "varchar(32)",
@@ -5567,6 +5906,100 @@
         "tableName": "F_COMPILE_PROBLEMS",
         "tableLabelName": "编译问题列",
         "tableComment": "页面、API、工作流编译错误"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "APP_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "业务系统ID",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnName": "resource_id",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "资源代码",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2
+        },
+        {
+          "index": 3,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 3,
+          "fieldLabelName": "归属租户",
+          "columnName": "top_unit",
+          "mandatory": true,
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnComment": "分配时间",
+          "columnName": "allot_time",
+          "columnType": "DATETIME",
+          "fieldLabelName": "分配时间",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4
+        },
+        {
+          "columnComment": "分配人",
+          "columnName": "allot_user",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "分配人",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5
+        },
+        {
+          "columnComment": "是否为默认关系数据库",
+          "columnName": "as_default",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "是否为默认关系数据库",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "cZCdtLpqTl29ps8rS7hD0Q",
+        "tableType": "T",
+        "tableName": "f_application_resources",
+        "tableLabelName": "应用资源授权表"
       }
     },
     {
@@ -6732,6 +7165,200 @@
         "tableType": "T",
         "tableName": "f_flow_org_define",
         "tableLabelName": "流程组织定义"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnComment": "通知ID",
+          "columnName": "NOTIFY_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "通知ID",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnComment": "用户代码",
+          "columnName": "USER_CODE",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "接收用户代码",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2
+        },
+        {
+          "index": 3,
+          "fieldType": "string",
+          "maxLength": 2,
+          "key": 3,
+          "fieldLabelName": "发送类别",
+          "columnName": "SEND_TYPE",
+          "columnComment": "WEB、APP_PUSH、IM、",
+          "columnType": "varchar(2)"
+        },
+        {
+          "index": 4,
+          "fieldType": "string",
+          "maxLength": 1,
+          "key": 4,
+          "fieldLabelName": "发送状态",
+          "columnName": "SEND_STATUS",
+          "columnType": "varchar(1)"
+        },
+        {
+          "columnComment": "发送时间",
+          "columnName": "NOTICE_TIME",
+          "columnType": "Date",
+          "fieldLabelName": "发送时间",
+          "fieldType": "date",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5
+        },
+        {
+          "columnComment": "主题",
+          "columnName": "NOTIFY_SUBJECT",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "主题",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6
+        },
+        {
+          "columnComment": "正文",
+          "columnName": "NOTIFY_CONTENT",
+          "columnType": "varchar(2000)",
+          "fieldLabelName": "正文",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 2000,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7
+        },
+        {
+          "index": 8,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 8,
+          "fieldLabelName": "所属租户",
+          "columnName": "top_unit",
+          "mandatory": true,
+          "columnType": "varchar(32)"
+        },
+        {
+          "index": 9,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 9,
+          "fieldLabelName": "所属应用",
+          "columnName": "app_id",
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnComment": "关联业务类别",
+          "columnName": "module_id",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "关联业务类别",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10
+        },
+        {
+          "index": 11,
+          "fieldType": "string",
+          "maxLength": 200,
+          "key": 11,
+          "fieldLabelName": "关联业务主键",
+          "columnName": "rel_opt_tag",
+          "columnComment": "复合主键用json",
+          "columnType": "varchar(200)"
+        },
+        {
+          "columnComment": "通知类别",
+          "columnName": "NOTIFY_TYPE",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "通知类别",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 12,
+          "index": 12
+        },
+        {
+          "columnComment": "阅读状态",
+          "columnName": "READ_STATUS",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "阅读状态",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 13,
+          "index": 13
+        },
+        {
+          "columnComment": "阅读时间",
+          "columnName": "READING_TIME",
+          "columnType": "Date",
+          "fieldLabelName": "阅读时间",
+          "fieldType": "date",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 14,
+          "index": 14
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "g-QSH2HMTpGuirKbd3Douw",
+        "tableType": "T",
+        "tableName": "f_system_notify",
+        "tableLabelName": "系统通知信息"
       }
     },
     {
@@ -9504,6 +10131,91 @@
     {
       "columns": [
         {
+          "columnComment": "YYYYMMDD",
+          "columnName": "Work_Day",
+          "columnType": "varchar(8)",
+          "fieldLabelName": "工作日期",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 8,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnComment": "A:工作日放假，B:周末调休成工作时间 C 正常上班 D正常休假",
+          "columnName": "Day_Type",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "A:工作日放假，B:周末调休成工作时间 C 正常上班 D正常休假",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2
+        },
+        {
+          "columnName": "Work_Time_Type",
+          "columnType": "varchar(20)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 20,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "工作时间范围类别",
+          "columnComment": "用于工厂，暂时未启用"
+        },
+        {
+          "columnName": "Work_Day_Desc",
+          "columnType": "varchar(255)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 255,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "工作日描述"
+        },
+        {
+          "columnName": "TOP_UNIT",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "所属租户"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "N5kCcZiHQ4mVXvtCeXVSnw",
+        "tableType": "T",
+        "tableName": "f_work_calendar",
+        "tableLabelName": "工作日历",
+        "tableComment": "工作日历 设置"
+      }
+    },
+    {
+      "columns": [
+        {
           "columnName": "TEMPLATE_ID",
           "columnType": "varchar(32)",
           "fieldType": "string",
@@ -10311,6 +11023,152 @@
     {
       "columns": [
         {
+          "columnComment": "任务日志编号",
+          "columnName": "LOG_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "任务日志编号",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnComment": "任务编号",
+          "columnName": "TASK_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "任务编号",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2
+        },
+        {
+          "columnComment": "日志内容",
+          "columnName": "LOG_CONTENT",
+          "columnType": "LONGTEXT",
+          "fieldLabelName": "日志内容",
+          "fieldType": "text",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3
+        },
+        {
+          "columnComment": "日志类型 日志类型，M:备注，R:日志",
+          "columnName": "LOG_TYPE",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "日志类型 日志类型，M:备注，R:日志",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4
+        },
+        {
+          "columnComment": "记录时间",
+          "columnName": "LOG_TIME",
+          "columnType": "DATETIME",
+          "fieldLabelName": "记录时间",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5
+        },
+        {
+          "columnComment": "操作机构",
+          "columnName": "TOP_UNIT",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "所属租户",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6
+        },
+        {
+          "columnComment": "操作用户",
+          "columnName": "USER_CODE",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "操作用户",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7
+        },
+        {
+          "columnComment": "实际 工作量，小時",
+          "columnName": "WORKLOAD",
+          "columnType": "BIGINT",
+          "fieldLabelName": "实际 工作量，小時",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8
+        },
+        {
+          "columnComment": "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id",
+          "columnName": "APP_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "paIB0ZcnTV6NFshmXuUuCw",
+        "tableType": "T",
+        "tableName": "f_dev_task_log",
+        "tableLabelName": "开发工作日志表"
+      }
+    },
+    {
+      "columns": [
+        {
           "columnName": "APP_ID",
           "columnType": "varchar(32)",
           "fieldLabelName": "业务系统ID",
@@ -10412,18 +11270,38 @@
           "fieldType": "string",
           "maxLength": "32",
           "key": 9,
+          "columnName": "SRC_LIBRARY_ID",
+          "fieldLabelName": "项目文档库ID",
+          "columnComment": "文件服务器中的库ID，存放项目的文档和静态资源\n项目的附件 不放在这个库中，附件直接放在和项目ID一致的 文件库中",
+          "columnType": "varchar(32)"
+        },
+        {
+          "index": 10,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 10,
           "columnName": "LOGO_FILE_ID",
           "fieldLabelName": "LOGO文件",
           "columnType": "varchar(32)"
         },
         {
-          "index": 10,
+          "index": 11,
           "fieldType": "text",
           "maxLength": "32",
-          "key": 10,
+          "key": 11,
           "fieldLabelName": "应用设置",
           "columnComment": "对应page_flow",
           "columnName": "APP_SET_UP",
+          "columnType": "LONGTEXT"
+        },
+        {
+          "index": 12,
+          "fieldType": "text",
+          "maxLength": "32",
+          "key": 12,
+          "fieldLabelName": "应用导出关系信息",
+          "columnComment": "用于应用导出, 包括：数据字典、规则 等，不包括 服务资源",
+          "columnName": "Export_config",
           "columnType": "LONGTEXT"
         },
         {
@@ -10437,8 +11315,8 @@
           "maxLength": 32,
           "primaryKey": false,
           "scale": 0,
-          "key": 11,
-          "index": 11
+          "key": 13,
+          "index": 13
         },
         {
           "columnName": "CREATE_TIME",
@@ -10451,14 +11329,14 @@
           "maxLength": 7,
           "primaryKey": false,
           "scale": 0,
-          "key": 12,
-          "index": 12
+          "key": 14,
+          "index": 14
         },
         {
-          "index": 13,
+          "index": 15,
           "fieldType": "string",
           "maxLength": "32",
-          "key": 13,
+          "key": 15,
           "fieldLabelName": "最后修改人",
           "columnName": "LAST_UPDATOR",
           "columnType": "varchar(32)"
@@ -10474,8 +11352,8 @@
           "maxLength": 7,
           "primaryKey": false,
           "scale": 0,
-          "key": 14,
-          "index": 14
+          "key": 16,
+          "index": 16
         }
       ],
       "indexes": [],
@@ -10937,6 +11815,272 @@
         "tableType": "T",
         "tableName": "F_table_define",
         "tableLabelName": "表结构设计"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnComment": "任务编号",
+          "columnName": "TASK_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "任务编号",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnComment": "任务标题",
+          "columnName": "TASK_TITLE",
+          "columnType": "varchar(100)",
+          "fieldLabelName": "任务标题",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2
+        },
+        {
+          "columnComment": "任务内容",
+          "columnName": "TASK_CONTENT",
+          "columnType": "LONGTEXT",
+          "fieldLabelName": "任务内容",
+          "fieldType": "text",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3
+        },
+        {
+          "columnComment": "任务分配人",
+          "columnName": "TASK_OFFICER",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "任务分配人",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4
+        },
+        {
+          "columnComment": "任务报告人",
+          "columnName": "TASK_REPORTER",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "任务报告人",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5
+        },
+        {
+          "columnComment": "分配时间",
+          "columnName": "ASSIGN_TIME",
+          "columnType": "DATETIME",
+          "fieldLabelName": "分配时间",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6
+        },
+        {
+          "columnComment": "工作实际使用时间，单位分钟",
+          "columnName": "WORKLOAD",
+          "columnType": "BIGINT",
+          "fieldLabelName": "工作实际使用时间，单位分钟",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7
+        },
+        {
+          "columnComment": "最后期限",
+          "columnName": "DEADLINE_TIME",
+          "columnType": "DATETIME",
+          "fieldLabelName": "最后期限",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8
+        },
+        {
+          "columnComment": "操作机构",
+          "columnName": "TOP_UNIT",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "所属租户",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9
+        },
+        {
+          "columnComment": "操作用户",
+          "columnName": "USER_CODE",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "操作用户",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10
+        },
+        {
+          "columnComment": "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id",
+          "columnName": "APP_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 11,
+          "index": 11
+        },
+        {
+          "columnComment": "业务模块:对应工作流中的流程代码，考勤系统中的功能",
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(64)",
+          "fieldLabelName": "业务模块:对应工作流中的流程代码，考勤系统中的功能",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 64,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 12,
+          "index": 12
+        },
+        {
+          "columnComment": "操作方法:对应工作流中的节点",
+          "columnName": "OPT_METHOD",
+          "columnType": "varchar(64)",
+          "fieldLabelName": "操作方法:对应工作流中的节点",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 64,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 13,
+          "index": 13
+        },
+        {
+          "columnComment": "任务状态 A:未开始 B:处理中 C:已完成 D:已关闭",
+          "columnName": "TASK_STATE",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "任务状态 A:未开始 B:处理中 C:已完成 D:已关闭",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 14,
+          "index": 14
+        },
+        {
+          "columnComment": "评估 工作量，单位分钟",
+          "columnName": "ESTIMATE_WORKLOAD",
+          "columnType": "BIGINT",
+          "fieldLabelName": "评估 工作量，单位分钟",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 15,
+          "index": 15
+        },
+        {
+          "columnComment": "任务类别 A:任务 B:问题",
+          "columnName": "TASK_CLASS",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "任务类别 A:任务 B:问题",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 16,
+          "index": 16
+        },
+        {
+          "columnComment": "优先级 A:细微 B:次要 C:一般 D:严重 E:致命",
+          "columnName": "TASK_PRIORITY",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "优先级 A:细微 B:次要 C:一般 D:严重 E:致命",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 17,
+          "index": 17
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "SY8m2uFaQ2KM5ZU2TEXfVg",
+        "tableType": "T",
+        "tableName": "f_dev_task_info",
+        "tableLabelName": "研发任务信息"
       }
     },
     {
@@ -11507,6 +12651,101 @@
         "tableType": "T",
         "tableName": "F_MODULE_INFO",
         "tableLabelName": "业务模块"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "Owner_Code",
+          "columnType": "varchar(80)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 80,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "属主代码"
+        },
+        {
+          "columnName": "Code_Code",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "编码代码"
+        },
+        {
+          "columnName": "Code_Date",
+          "columnType": "Date",
+          "fieldType": "date",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 0,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "编码基础日期"
+        },
+        {
+          "columnName": "Cur_No",
+          "columnType": "BIGINT",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 6,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "当前序号"
+        },
+        {
+          "columnName": "Last_Code_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "最后编码日期"
+        },
+        {
+          "columnName": "Create_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "创建时间"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "VyMxY042SQeOu_2R0oUskA",
+        "tableType": "T",
+        "tableName": "f_opt_flow_no_info",
+        "tableLabelName": "业务编码信息表"
       }
     },
     {
