@@ -5,6 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
@@ -30,6 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserAuthManagerImpl implements UserAuthManager {
 
     @Autowired
+    private ApplicationProperties applicationProperties;
+
+    @Autowired
     protected UserInfoDao userInfoDao;
 
     @Autowired
@@ -52,7 +56,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
     }
 
     @Override
-    public UserInfo userLogin(LoginDto loginUser, String pswEncryptType, HttpServletRequest request){
+    public UserInfo userLogin(LoginDto loginUser, HttpServletRequest request){
         UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
@@ -65,7 +69,9 @@ public class UserAuthManagerImpl implements UserAuthManager {
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                     "该用户因多次输入错误密码，已被锁定，请稍后再试！");
         }
-        if(!PasswordEncoderUtils.checkPassword(userInfo, loginUser.getPassword(), pswEncryptType)){
+        if(!PasswordEncoderUtils.checkPassword(userInfo, loginUser.getPassword(),
+                applicationProperties.getApp().getPswEncryptType())){
+
             CheckFailLogs.plusCheckFail(userInfo.getUserCode());
             int hasTryTimes = CheckFailLogs.getHasTriedTimes(userInfo.getUserCode());
             if(hasTryTimes > 0){

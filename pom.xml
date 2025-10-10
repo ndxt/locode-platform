@@ -16,6 +16,7 @@
     <packaging>pom</packaging>
     <modules>
         <module>locode-background-apis</module>
+        <module>locode-platform-adaptor</module>
     </modules>
 
     <properties>

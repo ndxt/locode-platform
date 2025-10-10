@@ -157,8 +157,7 @@ public class AuthController extends BaseController {
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
 
-        UserInfo userInfo = userAuthManager.userLogin(loginInfo,
-                applicationProperties.getApp().getPswEncryptType(), request);
+        UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);
         return userInfo.toJsonWithoutSensitive();
     }
 

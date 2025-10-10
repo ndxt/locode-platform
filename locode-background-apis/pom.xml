@@ -18,6 +18,11 @@
     </properties>
     <dependencies>
         <!--SpringWeb依赖：包含了SpringMVC、Tomcat服务器-->
+        <dependency>
+            <groupId>net.locode</groupId>
+            <artifactId>locode-platform-adaptor</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
