@@ -65,7 +65,7 @@ public class CertificateFilterAspect {
         }
         String topUnit = filterInfo.topUnit();
         String userGroupRole;
-        if(!ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)){
+        if(!ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)){ // system 常量，这个是平台管理员
             topUnit = attainCallArgs(joinPoint, topUnit);
         }
         switch (filterInfo.groupRole()){
@@ -99,7 +99,15 @@ public class CertificateFilterAspect {
                     return;
                 }
                 break;
-            case ConstValueRepo.GROUP_ROLE_NORMAL_MEMBER:
+
+            case ConstValueRepo.GROUP_ROLE_TENANT_MEMBER:
+                userGroupRole = SecurityMetadata.getUserGroupRole(userInfo.getUserCode(), topUnit, topUnit);
+                if(StringUtils.isNotBlank(userGroupRole)){
+                    return;
+                }
+                break;
+
+            case ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER:
                 userGroupRole = SecurityMetadata.getUserGroupRole(userInfo.getUserCode(), topUnit,
                         attainCallArgs(joinPoint, filterInfo.projectId()));
                 if(StringUtils.isNotBlank(userGroupRole)){

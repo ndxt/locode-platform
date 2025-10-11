@@ -19,7 +19,7 @@ public class TestCertificateAopController extends BaseController {
     @Operation(summary = "新建私有题库，数据结构同课件")
     @PostMapping("/{userId}/{userName}")
     @WrapUpResponseBody
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_NORMAL_MEMBER)
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER)
     public JSONObject testAOP(@RequestBody UserInfo currentUser,
                               @PathVariable String userId, @PathVariable String userName,
                               @BindParam String optType) {
