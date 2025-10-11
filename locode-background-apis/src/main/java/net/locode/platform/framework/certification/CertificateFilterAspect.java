@@ -31,8 +31,10 @@ public class CertificateFilterAspect {
     @Pointcut("@annotation(net.locode.platform.framework.certification.CertificateFilter)")
     public void certFilter(){}
 
-    private String makeMessage(CertificateFilter filterInfo, String defaultMessage){
-        return StringUtils.isBlank(filterInfo.message()) ? defaultMessage : filterInfo.message();
+    private String makeMessage(String topUnit, CertificateFilter filterInfo){
+        if(StringUtils.isNotBlank(filterInfo.message()))
+            return filterInfo.message();
+        return "用户在租户："+topUnit+"下，用户没有"+filterInfo.groupRole()+"权限！ ";
     }
 
     /**
@@ -46,19 +48,17 @@ public class CertificateFilterAspect {
         if(StringUtils.isBlank(filterInfo.groupRole())){
             return;
         }
-
         //在切面方法中获取HttpServletRequest
         ServletRequestAttributes servletRequestAttributes = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes());
         if(servletRequestAttributes == null){
-            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
-                    makeMessage(filterInfo,"用户没有登录，找不到用户信息！"));
+            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN, "用户没有登录，找不到用户信息！");
         }
         HttpServletRequest request = servletRequestAttributes.getRequest();
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         if(userInfo == null){
-            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
-                    makeMessage(filterInfo,"用户没有登录，找不到用户信息！"));
+            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN, "用户没有登录，找不到用户信息！");
         }
+
         // 验证用户角色，所以角色都可以放行
         if(ConstValueRepo.GROUP_ROLE_LOGGED_IN_USER.equals(filterInfo.groupRole())){
             return;
@@ -116,7 +116,7 @@ public class CertificateFilterAspect {
                 break;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                makeMessage(filterInfo,"用户没有对应的权限！"));
+                makeMessage(topUnit, filterInfo));
     }
 
     private static String attainCallArgs(JoinPoint joinPoint, String paramName){
