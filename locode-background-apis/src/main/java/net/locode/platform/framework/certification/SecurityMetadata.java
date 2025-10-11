@@ -55,6 +55,14 @@ public class SecurityMetadata {
         return userPowerInfo.userGroupRoles().get(groupId).getLeft();
     }
 
+    public static String getUserGroupRoleParameter(String userCode, String topUnit, String groupId){
+        CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
+        if(cachedMap==null) return null;
+        UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
+        if(userPowerInfo==null) return null;
+        return userPowerInfo.userGroupRoles().get(groupId).getRight();
+    }
+
     public static void releaseUserRoles(String userCode){
         userRolesRepo.remove(userCode);
     }

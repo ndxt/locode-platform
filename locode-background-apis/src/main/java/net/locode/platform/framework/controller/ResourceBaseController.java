@@ -1,10 +1,8 @@
-package net.locode.platform.system.controller;
+package net.locode.platform.framework.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.framework.controller.BaseController;
-import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.utils.ResourceLock;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,7 +20,6 @@ public abstract class ResourceBaseController extends BaseController {
         ResourceLock.lockResource(topUnit, resourceId, currentUserCode);
         return "用户：" + currentUserCode + "成功的锁定了资源" + resourceId;
     }
-
 
     @Operation(summary =  "释放资源", description = "释放资源")
     @Parameter(name = "resourceId", description = "资源ID（页面ID，工作流id，API id", required = true)

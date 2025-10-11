@@ -15,9 +15,21 @@ public @interface CertificateFilter {
      *
      * @return 身份要求
      */
-    String userType() default ConstValueRepo.USER_TYPE_ANY;
+    String groupRole() default ConstValueRepo.GROUP_ROLE_LOGGED_IN_USER;
+
     /**
-     *
+     * 顶级机构，租户ID，system 或者 应用表达式， 从接口的参数列表中获取
+     * @return 顶级机构，租户ID，
+     */
+    String topUnit() default "";
+
+    /**
+     * 项目ID 引用表达式： 从接口的参数列表中获取
+     * @return 项目ID
+     */
+    String projectId() default "";
+
+    /**
      * @return 返回提示内容表达式，理论上这个不能为空
      */
     String message() default "";

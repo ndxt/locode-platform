@@ -55,17 +55,20 @@ public abstract class ConstValueRepo {
     //在多租户系统中用户职级字典为 租户代码+这个后缀
     public static final String DATA_CATALOG_POSTRANK_SUFFIX = "-PR";
 
-    public static String ROLE_CODE_PUBLIC = "public";
-    public static String ROLE_CODE_ANONYMOUS = "anonymous";
-    public static String ROLE_CODE_FORBIDDEN = "forbidden";
+    public static final String ROLE_CODE_PUBLIC = "public";
+    public static final String ROLE_CODE_ANONYMOUS = "anonymous";
+    public static final String ROLE_CODE_FORBIDDEN = "forbidden";
 
-    public static String GROUP_ROLE_TENANT_OWNER = "tenantOwner"; //租户拥有者
-    public static String GROUP_ROLE_TENANT_ADMIN = "tenantAdmin"; //租户管理员
-    public static String GROUP_ROLE_ORGANIZE_ADMIN = "orgAdmin"; //组织管理员
-    public static String GROUP_ROLE_RESOURCE_ADMIN = "resourceAdmin"; //资源管理员
+    public static final String GROUP_ROLE_TENANT_OWNER = "tenantOwner"; //租户拥有者
+    public static final String GROUP_ROLE_TENANT_ADMIN = "tenantAdmin"; //租户管理员
 
-    public static String GROUP_ROLE_PROJECT_MANAGER = "manager";//项目管理员
-    public static String GROUP_ROLE_PROJECT_DEVELOP = "developer"; //项目开发人员
-    public static String GROUP_ROLE_NORMAL_MEMBER= "member"; //普通成员
+    public static final String GROUP_ROLE_ORGANIZE_ADMIN = "orgAdmin"; //组织管理员
+    public static final String GROUP_ROLE_RESOURCE_ADMIN = "resourceAdmin"; //资源管理员
+
+    public static final String GROUP_ROLE_PROJECT_MANAGER = "manager";//项目管理员
+    public static final String GROUP_ROLE_PROJECT_DEVELOP = "developer"; //项目开发人员
+    public static final String GROUP_ROLE_NORMAL_MEMBER = "member"; //普通成员
+    public static final String GROUP_ROLE_LOGGED_IN_USER = "logged"; //已登录用户
+
 }
 

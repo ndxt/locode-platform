@@ -26,9 +26,9 @@ framework:
     ojCompiler: /usr/bin/g++
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://cloud.centit.com:31496/education?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai
-    username: education
-    password: cipher:lQqCRjjuOBIYmxtOLzDKEw==
+    url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai
+    username: locode2
+    password: aescbc:AAQwy91LIyHoAdU2PwMs8A==
     validationQuery: select 1
   redis:
     host: cloud.centit.com
