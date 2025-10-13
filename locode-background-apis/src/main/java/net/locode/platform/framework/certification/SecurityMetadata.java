@@ -47,20 +47,24 @@ public class SecurityMetadata {
         return userPowerInfo.userRoles();
     }
 
-    public static String getUserGroupRole(String userCode, String topUnit, String groupId){
+    public static LeftRightPair<String, String> getUserGroupRole(String userCode, String topUnit, String groupId){
         CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
-        return userPowerInfo.userGroupRoles().get(groupId).getLeft();
+        return userPowerInfo.userGroupRoles().get(groupId);
+    }
+
+    public static String getUserGroupRoleCode(String userCode, String topUnit, String groupId){
+        LeftRightPair<String, String> roleInfo = getUserGroupRole(userCode, topUnit, groupId);
+        if(roleInfo==null) return null;
+        return roleInfo.getLeft();
     }
 
     public static String getUserGroupRoleParameter(String userCode, String topUnit, String groupId){
-        CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
-        if(cachedMap==null) return null;
-        UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
-        if(userPowerInfo==null) return null;
-        return userPowerInfo.userGroupRoles().get(groupId).getRight();
+        LeftRightPair<String, String> roleInfo = getUserGroupRole(userCode, topUnit, groupId);
+        if(roleInfo==null) return null;
+        return roleInfo.getRight();
     }
 
     public static void releaseUserRoles(String userCode){
