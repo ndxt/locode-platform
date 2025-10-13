@@ -22,6 +22,7 @@ import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.dto.VerifyCodeDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -225,5 +226,12 @@ public class AuthController extends BaseController {
 
         return null;
     }
+    //------------验证码------------------------------------------------------------------------------------------------
 
+    @Operation(summary = "发送验证码 - 在用户注册 和修改 手机号、email账号时使用")
+    @PostMapping(value = "/sendVerifyCode")
+    @WrapUpResponseBody
+    public ResponseData sendVerifyCode(@RequestBody VerifyCodeDto verifyCode, HttpServletRequest request) {
+        return null;
+    }
 }

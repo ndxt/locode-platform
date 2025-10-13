@@ -11,10 +11,15 @@ import net.locode.platform.system.po.UserInfo;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "教练工作室", description = "专门给老师（userType='C')准备的功能")
+/**
+ * 用户组册、新建用户、用户信息修改、用户敏感（密码、手机号、邮箱）修改、 用户申请加入租户、用户注销
+ * 新建机构、修改机构、删除机构、机构下添加用户、邀请用户加入机构
+ * @author codefan@sina.com
+ */
+@Tag(name = "组织架构管理接口", description = "用于用户、机构和用户与机构关系管理")
 @Controller
-@RequestMapping("/aop")
-public class TestCertificateAopController extends BaseController {
+@RequestMapping("/org")
+public class OrganizeController extends BaseController {
 
     @Operation(summary = "新建私有题库，数据结构同课件")
     @PostMapping("/{userId}/{userName}")
