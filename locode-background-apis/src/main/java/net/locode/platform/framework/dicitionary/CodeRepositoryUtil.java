@@ -46,7 +46,7 @@ public abstract class CodeRepositoryUtil {
     public static List<UserInfo> listAllUsers(String topUnit) {
         return CodeRepositoryCache.userInfoRepo.getCachedValue(topUnit).getListData();
     }
-    
+
     public static List<UnitInfo> listAllUnits(String topUnit) {
         return CodeRepositoryCache.unitInfoRepo.getCachedValue(topUnit).getListData();
     }
@@ -78,29 +78,28 @@ public abstract class CodeRepositoryUtil {
                 .getCachedValue(topUnit).getListData();
         return fetchSubUnits(units, unitCode);
     }
-    
+
     public static UnitInfo getUnitInfoByCode(String topUnit, String unitCode) {
         return CodeRepositoryCache.unitInfoRepo.getCachedValue(topUnit).getAppendMap().get(unitCode);
     }
-    
+
     public static List<UserUnit> listAllUserUnits(String topUnit) {
         // TODO: 实现具体逻辑
         return List.of();
     }
-    
+
     public static List<UserUnit> listUnitUsers(String unitCode) {
         return CodeRepositoryCache.unitUsersMap.getCachedValue(unitCode);
     }
-    
+
     public static List<UserUnit> listUserUnits(String topUnit, String userCode) {
-        // TODO: 实现具体逻辑
-        return List.of();
+        return CodeRepositoryCache.userUnitsMap.getCachedValue(topUnit).getCachedValue(userCode);
     }
-    
+
     public static List<UserRole> listUserRoles(String topUnit, String userCode) {
         return CodeRepositoryCache.userRolesRepo.getCachedValue(topUnit).getCachedValue(userCode);
     }
-    
+
     public static List<UserRole> listRoleUsers(String topUnit, String roleCode) {
         return CodeRepositoryCache.roleUsersRepo.getCachedValue(topUnit).getCachedValue(roleCode);
     }
@@ -166,7 +165,7 @@ public abstract class CodeRepositoryUtil {
                 return lbvs;
         }
     }
-    
+
     public static UserInfo getUserInfoByCode(String topUnit, String userCode) {
         return CodeRepositoryCache.userInfoRepo.getCachedValue(topUnit).getAppendMap().get(userCode);
     }
@@ -243,7 +242,7 @@ public abstract class CodeRepositoryUtil {
      * @param sKey     字典代码
      * @return  数据字典对应的值
      */
-    public static String getValue(String sCatalog, String sKey) { 
+    public static String getValue(String sCatalog, String sKey) {
         return getValue(sCatalog, sKey, ConstValueRepo.NO_TENANT_TOP_UNIT , "zh_CN" , sKey );
     }
     /**
@@ -306,7 +305,7 @@ public abstract class CodeRepositoryUtil {
                         return defaultValue;
                     return ui.getUnitName();
                 }
-                
+
                 default:
                     CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.get(sCatalog);
                     if(extendRepo != null){

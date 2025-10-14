@@ -74,6 +74,13 @@ public abstract class CodeRepositoryCache {
                     CodeRepositoryCache.unitUsersMap.evictCache();
                 }
                 break;
+            case "UserUnit":
+                if(StringUtils.isNotBlank(mapKey)){
+                    CodeRepositoryCache.userUnitsMap.evictIdentifiedCache(mapKey);
+                }else{
+                    CodeRepositoryCache.userUnitsMap.evictCache();
+                }
+                break;
             case "RoleUser":
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.roleUsersRepo.evictIdentifiedCache(mapKey);
@@ -113,6 +120,7 @@ public abstract class CodeRepositoryCache {
         CodeRepositoryCache.roleUsersRepo.evictCache();
         CodeRepositoryCache.userRolesRepo.evictCache();
         CodeRepositoryCache.unitUsersMap.evictCache();
+        CodeRepositoryCache.userUnitsMap.evictCache();
         CodeRepositoryCache.dictionaryRepo.evictCache();
     }
 
@@ -142,6 +150,14 @@ public abstract class CodeRepositoryCache {
             (unitCode)-> CodeRepositoryCache.cachedDataSupplier.listAllUsersByUnit(unitCode),
             ICachedObject.DEFAULT_REFRESH_PERIOD, 100);
 
+    /**
+     * 用户机构缓存
+     */
+    public static CachedMap<String, CachedMap<String, List<UserUnit>>> userUnitsMap =
+            new CachedMap<>((topUnit)->
+                    new CachedMap<>((userCode)-> CodeRepositoryCache.cachedDataSupplier.listUserUnits(topUnit, userCode),
+                            ICachedObject.DEFAULT_REFRESH_PERIOD, 300),
+                    ICachedObject.NOT_REFRESH_PERIOD);
     /**
      * 权限相关缓存
      */

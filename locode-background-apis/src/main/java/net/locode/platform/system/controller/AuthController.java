@@ -37,6 +37,10 @@ import java.util.Date;
 import java.util.List;
 import java.util.Random;
 
+/**
+ * @author codefan@sina.com
+ * 用户认证接口，和用户session数据获取接口
+ */
 @Tag(name = "登录、权限、安全控制等接口", description = "框架中用户权限相关的接口，用户登录接口，第三方认证接口，安全接口")
 @Controller
 @RequestMapping("/auth")
@@ -204,28 +208,21 @@ public class AuthController extends BaseController {
     }
 
     @Operation(summary = "获取当前用户角色列表", description = "获取当前用户角色列表")
-    @RequestMapping(value = "/userRoles/{tenantCode}", method = RequestMethod.GET)
+    @RequestMapping(value = "/userRoles/{topUnit}", method = RequestMethod.GET)
     @WrapUpResponseBody
-    public List<RoleInfo> currentUserRoles(@PathVariable String tenantCode, HttpServletRequest request) {
+    public List<RoleInfo> currentUserRoles(@PathVariable String topUnit, HttpServletRequest request) {
 
         return null;
     }
 
     @Operation(summary = "获取当前用户权限列表", description = "获取当前用户权限列表")
-    @RequestMapping(value = "/userOptPowers/{tenantCode}", method = RequestMethod.GET)
+    @RequestMapping(value = "/userOptPowers/{topUnit}", method = RequestMethod.GET)
     @WrapUpResponseBody
-    public JSONArray currentUserOptPowers(@PathVariable String tenantCode, HttpServletRequest request) {
+    public JSONArray currentUserOptPowers(@PathVariable String topUnit, HttpServletRequest request) {
 
         return null;
     }
 
-    @Operation(summary = "获取当前用户应用设置信息", description = "获取当前用户应用设置信息")
-    @RequestMapping(value = "/userAppSetting/{appId}", method = RequestMethod.GET)
-    @WrapUpResponseBody
-    public JSONArray currentAppSetting(@PathVariable String appId, HttpServletRequest request) {
-
-        return null;
-    }
     //------------验证码------------------------------------------------------------------------------------------------
 
     @Operation(summary = "发送验证码 - 在用户注册 和修改 手机号、email账号时使用")

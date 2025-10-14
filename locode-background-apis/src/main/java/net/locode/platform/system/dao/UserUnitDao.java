@@ -46,48 +46,19 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         filterField.put(CodeBook.SELF_ORDER_BY, "userOrder asc");
         return filterField;
     }
-    
-    @SuppressWarnings("unchecked")
-    @Transactional
-    public List<UserInfo> listUnitUsers(String unitCode) {
-        String sql = "select a.* " +
-                "from F_USER_INFO a join F_USER_UNIT b on(a.USER_CODE=b.USER_CODE) " +
-                "where b.UNIT_CODE =?";
 
-        return getJdbcTemplate().execute(
-                (ConnectionCallback<List<UserInfo>>) conn ->
-                        OrmDaoUtils.queryObjectsByParamsSql(conn, sql ,
-                                new Object[]{unitCode}, UserInfo.class));
-    }
-    
 
     @Transactional
-    public List<UserUnit> listUserUnitsByUserCode(String userId) {
-        return listObjectsByProperties(CollectionsOpt.createHashMap("userCode", userId));
-        /*
-         * for (FUserunit usun : ls) {
-         * usun.setUnitname(CodeRepositoryUtil.getValue
-         * ("unitCode",usun.getId().getUnitcode() )); }
-         */
+    public List<UserUnit> listUnitUsersByUnitCode(String unitCode) {
+        return listObjectsByProperties(CollectionsOpt.createHashMap("unitCode", unitCode));
     }
 
-    //TODO 重命名
-    @Transactional
-    public List<UserUnit> listUserUnitsByUserCode(String unitCode, String userCode) {
-        String sql = "select a.* " +
-            "from F_USER_UNIT a join F_UNIT_INFO b on (a.UNIT_CODE = b.UNIT_CODE) " +
-            "where a.USER_CODE =? and b.TOP_UNIT = ?";
-        return getJdbcTemplate().execute(
-            (ConnectionCallback<List<UserUnit>>) conn ->
-                OrmDaoUtils.queryObjectsByParamsSql(conn, sql ,
-                    new Object[]{userCode, unitCode}, UserUnit.class));
-    }
 
-    //TODO 重命名
     @Transactional
-    public List<UserUnit> listObjectByUserUnit(String userCode, String unitCode){
-        return listObjectsByProperties(CollectionsOpt.createHashMap(
-                "userCode", userCode,"unitCode",unitCode));
+    public List<UserUnit> listUserUnits(String topUnit, String userCode) {
+        return listObjectsByProperties(CollectionsOpt.createHashMap("topUnit", topUnit,
+                "userCode", userCode));
+
     }
 
     @Transactional
@@ -102,59 +73,6 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         Map<String, Object> map = new HashMap<>();
         map.put("unitCode", unitCode);
         super.deleteObjectsByProperties(map);
-    }
-
-    @Transactional
-    public UserUnit getPrimaryUnitByUserId(String userId, String topUnit) {
-        List<UserUnit> list = null;
-        if (StringUtils.isBlank(topUnit)) {
-            list = super.listObjectsByProperties(CollectionsOpt.createHashMap(
-                "userCode", userId, "relType", "T"));
-        } else {
-            list = super.listObjectsByProperties(CollectionsOpt.createHashMap(
-                "userCode", userId, "relType", "T", "topUnit", topUnit));
-        }
-        if (list != null && list.size() > 0) {
-            return list.get(0);
-        } else {
-            return null;
-        }
-    }
-
-    @Transactional
-    public List<UserUnit> listUnitUsersByUnitCode(String unitCode) {
-        return listObjectsByProperties(CollectionsOpt.createHashMap("unitCode", unitCode));
-    }
-
-    /**
-     * unitcode不为null就是某个处室的某个角色，为NULL就是所有处室的某个角色
-     *
-     * @param roleType roleType
-     * @param roleCode roleCode
-     * @param unitCode unitCode
-     * @return List
-     */
-
-    @Transactional
-    public List<UserUnit> listUserUnitsByRoleAndUnit(String roleType,
-                                                   String roleCode, String unitCode) {
-        List<UserUnit> ls = null;
-        if (unitCode != null && !"".equals(unitCode)) {
-            if ("gw".equals(roleType)) {
-              ls = listObjectsByProperties(CollectionsOpt.createHashMap(
-                "unitCode", unitCode, "userStation", roleCode));
-            } else if ("xz".equals(roleType)) {
-              ls = listObjectsByProperties(CollectionsOpt.createHashMap(
-                "unitCode", unitCode, "userRank", roleCode));
-            }
-        } else {
-            if ("gw".equals(roleType)) {
-              ls = listObjectsByProperties(CollectionsOpt.createHashMap("userStation", roleCode));
-            } else if ("xz".equals(roleType)) {
-              ls = listObjectsByProperties(CollectionsOpt.createHashMap("userRank", roleCode));
-            }
-        }
-        return ls;
     }
 
 

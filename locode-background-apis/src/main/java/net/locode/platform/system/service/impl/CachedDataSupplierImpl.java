@@ -58,6 +58,13 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
     }
 
     @Override
+    public List<UserUnit> listUserUnits(String topUnit, String userCode){
+        List<UserUnit> userUnits= userUnitDao.listUserUnits(topUnit, userCode);
+        if(userUnits == null) return List.of();
+        return userUnits;
+    }
+
+    @Override
     public List<DataDictionary> listDataDictionaries(String catalogCode) {
         List<DataDictionary> dictionaries = dataDictionaryDao.listObjectsByProperties(
                 CollectionsOpt.createHashMap("catalogCode", catalogCode));

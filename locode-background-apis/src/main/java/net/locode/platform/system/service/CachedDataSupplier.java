@@ -26,12 +26,21 @@ public interface CachedDataSupplier {
 
 
     /**
-     * 根据用户代码获得 用户所有的机构信息
+     * 根据机构代码获得 用户所有的用户信息
      *
      * @param unitCode  机构代码
      * @return List 机构下的所有用户关系信息
      */
     List<UserUnit> listAllUsersByUnit(String unitCode);
+
+    /**
+     * 根据用户代码获得 用户所有的机构信息
+     *
+     * @param topUnit  租户代码
+     * @param userCode  用户代码
+     * @return List 用户在租户下的所有机构信息
+     */
+    List<UserUnit> listUserUnits(String topUnit, String userCode);
 
     /**
      * 获取所有数据字典类别信息
