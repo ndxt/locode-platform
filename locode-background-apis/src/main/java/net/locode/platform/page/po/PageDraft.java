@@ -1,0 +1,75 @@
+package net.locode.platform.page.po;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import lombok.Data;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Date;
+
+@Data
+@Entity
+@Table(name = "f_page_draft")
+@Schema(title = "页面定义草稿")
+public class PageDraft implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @Column(name = "page_id")
+    @Schema(title = "页面id", description = "页面id")
+    private String pageId;
+
+    @Column(name = "page_Name")
+    @Schema(title = "页面名称", description = "页面名称")
+    private String pageName;
+
+    @Column(name = "module_ID")
+    @Schema(title = "所属业务ID", description = "所属业务ID")
+    private String moduleId;
+
+    @Column(name = "APP_id")
+    @Schema(title = "应用id", description = "应用id")
+    private String appId;
+
+    @Column(name = "Model_Comment")
+    @Schema(title = "注释", description = "注释")
+    private String modelComment;
+
+    @Column(name = "APP_PAGE_DEFINITION")
+    @Schema(title = "移动页面json", description = "移动页面json")
+    private String appPageDefinition;
+
+    @Column(name = "PAGE_DEFINITION")
+    @Schema(title = "页面定义json", description = "页面定义json")
+    private String pageDefinition;
+
+    @Column(name = "DATA_STRUCTURE")
+    @Schema(title = "数据结构", description = "数据结构")
+    private String dataStructure;
+
+    @Column(name = "publish_date")
+    @Schema(title = "发布时间", description = "发布时间")
+    private Date publishDate;
+
+    @Column(name = "PAGE_TAG")
+    @Schema(title = "页面标签", description = "页面标签")
+    private String pageTag;
+
+    @Column(name = "IS_DELETED")
+    @Schema(title = "是否逻辑删除，T：禁用，F：启用（默认）", description = "是否逻辑删除，T：禁用，F：启用（默认）")
+    private String isDeleted;
+
+    @Column(name = "SOURCE_ID")
+    @Schema(title = "源追溯ID", description = "源追溯ID")
+    private String sourceId;
+
+    @Column(name = "updator")
+    @Schema(title = "更新人", description = "更新人")
+    private String updator;
+
+    @Column(name = "last_update_time")
+    @Schema(title = "最后更新时间", description = "最后更新时间")
+    private Date lastUpdateTime;
+}
