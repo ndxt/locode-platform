@@ -1,19 +1,26 @@
 package net.locode.platform.system.controller;
 
+import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * @author codefan@sina.com
@@ -36,5 +43,78 @@ public class GroupController extends BaseController {
                                                   HttpServletRequest request, PageDesc pageDesc) {
         return null;
     }
+
+    private void checkUserCanManagerGroup(String userCode,String topUnit, String groupId) {
+        LeftRightPair<String, String> roleAndParams = SecurityMetadata.getUserGroupRole(
+                userCode, topUnit, groupId);
+        if(roleAndParams==null) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "权限不足：用户不是对应的工作组成员！");
+        }
+        if(StringUtils.equalsAny( roleAndParams.getLeft(),
+                ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER,
+                // ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
+                ConstValueRepo.GROUP_ROLE_TENANT_OWNER,
+                ConstValueRepo.GROUP_ROLE_TENANT_ADMIN) ) {
+            return;
+        }
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "权限不足！");
+    }
+
+    @PostMapping
+    @Operation(summary = "新增工作组成员")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限
+    public void createGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        checkUserCanManagerGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
+
+        workGroup.setCreator(currentUser.getUserCode());
+    }
+
+    /**
+     * 更新 项目库授权信息
+     * @param workGroup {@link WorkGroup}
+     */
+    @PutMapping
+    @Operation(summary =  "更新单个工作组成员")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限
+    public void updateGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        checkUserCanManagerGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
+
+    }
+
+    @PostMapping
+    @Operation(summary = "转移项目组组长/项目经理")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限
+    public void leaderHandOver(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        String roleCode = SecurityMetadata.getUserGroupRoleCode(
+                currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
+
+        if(!ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(roleCode)){
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "权限不足：用户不是对应的工作组组长！");
+        }
+        workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
+        workGroup.setCreator(currentUser.getUserCode());
+        // 业务逻辑写入到 service 层ß
+
+    }
+
+    /*
+     * 删除单个  项目库授权信息
+     */
+    @DeleteMapping(value = "/{groupId}/{userCode}")
+    @Operation(summary = "删除单个工作组成员")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限
+    public void deleteGroupMember(@PathVariable String groupId, @PathVariable String userCode,
+                                  String topUnit, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        checkUserCanManagerGroup(currentUser.getUserCode(), topUnit, groupId);
+    }
+
 
 }

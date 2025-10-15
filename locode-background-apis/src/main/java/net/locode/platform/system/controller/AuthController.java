@@ -26,8 +26,8 @@ import net.locode.platform.system.dto.VerifyCodeDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.UserAuthManager;
-import net.locode.platform.system.service.UserInfoManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -53,7 +53,7 @@ public class AuthController extends BaseController {
     protected UserAuthManager userAuthManager;
 
     @Autowired
-    protected UserInfoManager userInfoManager;
+    protected CodeVerifyManager codeVerifyManager;
     /**
      * 获取验证码
      *
@@ -177,7 +177,6 @@ public class AuthController extends BaseController {
     /**
      * 这个方法是个内部通讯的客户端程序使用的，客户端程序通过用户代码（注意不是用户名）和密码登录，这个密码建议随机生成
      * @param request request
-     * @return ResponseData
      */
     @Operation(summary = "用户登出", description = "用户登出、返回到首页")
     @RequestMapping(value = "/logout", method = RequestMethod.POST)
@@ -207,6 +206,13 @@ public class AuthController extends BaseController {
         return userInfo.toJsonWithoutSensitive();
     }
 
+    @Operation(summary = "获取当前用户登录信息", description = "session中的用户登录信息")
+    @RequestMapping(value = "/loginInfo", method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public LoginInfo currentSessionLoginInfo(HttpServletRequest request) {
+        return SessionDataUtils.getSessionLoginInfo(request);
+    }
+
     @Operation(summary = "获取当前用户角色列表", description = "获取当前用户角色列表")
     @RequestMapping(value = "/userRoles/{topUnit}", method = RequestMethod.GET)
     @WrapUpResponseBody
@@ -229,6 +235,18 @@ public class AuthController extends BaseController {
     @PostMapping(value = "/sendVerifyCode")
     @WrapUpResponseBody
     public ResponseData sendVerifyCode(@RequestBody VerifyCodeDto verifyCode, HttpServletRequest request) {
-        return null;
+        String sessionCode = StringBaseOpt.objectToString(
+                request.getSession().getAttribute(
+                        CaptchaImageUtil.SESSIONCHECKCODE));
+        request.getSession().setAttribute(
+                CaptchaImageUtil.SESSIONCHECKCODE, CaptchaImageUtil.getRandomString(6));
+        boolean checkResult = CaptchaImageUtil.checkcodeMatch(sessionCode, verifyCode.getCaptchaCode());
+        if(!checkResult){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "请输入正确的验证码！");
+        }
+        return codeVerifyManager.sendVerifyCode(verifyCode, SessionDataUtils.getSessionUser(request));
     }
+
+
 }

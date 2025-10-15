@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.session.FindByIndexNameSessionRepository;
 
 public abstract class SessionDataUtils {
@@ -66,4 +67,11 @@ public abstract class SessionDataUtils {
         return userInfo.getUserCode();
     }
 
+    public static void assertCurrentUser(String userCode, HttpServletRequest request){
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        if(!StringUtils.equals(currentUser.getUserCode(), userCode)){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "用户只能操作自己的账户！");
+        }
+    }
 }

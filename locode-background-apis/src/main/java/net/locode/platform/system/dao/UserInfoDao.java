@@ -284,6 +284,4 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             this, stringBuilder.toString(), params));
     }
 
-
-
 }

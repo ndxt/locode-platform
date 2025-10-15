@@ -179,5 +179,6 @@ public class UserInfo implements Serializable {
         return jsonObject;
     }
 
+
 }
 

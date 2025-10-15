@@ -7,7 +7,6 @@ server:
 #    key-alias: training
   servlet:
     contextPath: /apis
-
 spring:
   application:
     name: locode
@@ -20,10 +19,7 @@ spring:
 framework:
   app:
     home: /Users/codefan/projects/RunData/locode
-    builder: /usr/bin/g++
-    exeExtName: o
-    ojServerUrl: http://192.168.134.250:30275
-    ojCompiler: /usr/bin/g++
+    pswEncryptType: Sha1_SALT
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai
@@ -39,9 +35,20 @@ framework:
     cookieFist: false
     cookiePath: /
     addAccessToken: true
+  encrypt:
+    userinfo :
+      algorithm: AES/none
+      key: aescbc:QMncoAhumCckCKik3x0Fc+e51jfUNfSyOEoBhg/SaTY=
+      fields:
+        - phoneNumber
+        - idCardNo
   aliyunService:
     accessKey: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
     accessSecret: aescbc:QMncoAhumCckCKik3x0Fc+e51jfUNfSyOEoBhg/SaTY=
+    smsSignature: 南大先腾
+    smsTemplate:
+      register: SMS_489795028
+      validate: SMS_489850036
   emailService:
     smtpHost: mail.centit.com
     smtpPort: 25

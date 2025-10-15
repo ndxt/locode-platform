@@ -17,7 +17,7 @@ public class ApplicationProperties {
     private AliyunService aliyunService;
     private EmailService emailService;
     private AiService aiService;
-
+    private EncryptConfig encrypt;
 
     @Data
     public static class AppConfig{
@@ -56,9 +56,29 @@ public class ApplicationProperties {
     }
 
     @Data
+    public static class UserInfoEncryptConfig{
+        private String algorithm;
+        private String key;
+        private String[] fields;
+    }
+
+    @Data
+    public static class EncryptConfig{
+        private UserInfoEncryptConfig userinfo;
+    }
+
+    @Data
+    public static class SMSTemplate{
+        private String register;
+        private String validate;
+    }
+
+    @Data
     public static class AliyunService{
         private String accessKey;
         private String accessSecret;
+        private String smsSignature;
+        private SMSTemplate smsTemplate;
     }
 
     @Data

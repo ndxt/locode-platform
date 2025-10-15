@@ -18,6 +18,8 @@ public class LoginDto implements Serializable {
     private String username;
     @Schema(name= "password", title = "密码，密码验证时需要")
     private String password;
+    @Schema(name= "newPassword", title = "新密码，用于修改密码")
+    private String newPassword;
     @Schema(name= "checkCode", title = "验证码，同步验证时需要")
     private String checkCode;
     @Schema(name= "accessToken", title = "登录凭证，自动登录是使用")

@@ -192,7 +192,7 @@ public abstract class CodeRepositoryUtil {
      * @return 字典条目
      */
     public static DataDictionary getDataPiece(String sCatalog, String sKey, String topUnit) {
-        if (!ConstValueRepo.NO_TENANT_TOP_UNIT.equals(topUnit) && StringUtils.isNotBlank(topUnit)) {
+        if (!ConstValueRepo.ANY_TENANT_TOP_UNIT.equals(topUnit) && StringUtils.isNotBlank(topUnit)) {
             sCatalog = transformTenantInitCatalog(sCatalog, topUnit);
         }
         Map<String, DataDictionary> dcMap =
@@ -243,7 +243,7 @@ public abstract class CodeRepositoryUtil {
      * @return  数据字典对应的值
      */
     public static String getValue(String sCatalog, String sKey) {
-        return getValue(sCatalog, sKey, ConstValueRepo.NO_TENANT_TOP_UNIT , "zh_CN" , sKey );
+        return getValue(sCatalog, sKey, ConstValueRepo.ANY_TENANT_TOP_UNIT, "zh_CN" , sKey );
     }
     /**
      * 获取数据字典对应的值，
@@ -353,7 +353,7 @@ public abstract class CodeRepositoryUtil {
      * @return 部门编码映射key值
      */
     public static String getCode(String sCatalog, String sValue) {
-        return getCode(sCatalog, sValue, ConstValueRepo.NO_TENANT_TOP_UNIT , "zh_CN", sValue);
+        return getCode(sCatalog, sValue, ConstValueRepo.ANY_TENANT_TOP_UNIT, "zh_CN", sValue);
     }
 
     public static String getCode(String sCatalog, String sValue, String topUnit, String localLang, String defaultValue) {

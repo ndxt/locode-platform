@@ -1,6 +1,7 @@
 package net.locode.platform.system.service.impl;
 
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -177,4 +178,5 @@ public class UserInfoManagerImpl implements UserInfoManager {
     public UserInfo getUserByCode(String userCode){
         return userInfoDao.getUserByCode(userCode);
     }
+
 }

@@ -61,7 +61,7 @@ public abstract class AbstractUserUnitFilterCalcContext implements UserUnitFilte
     @Override
     public String getTopUnit() {
         if(StringUtils.isBlank(topUnit)){
-            return ConstValueRepo.NO_TENANT_TOP_UNIT;
+            return ConstValueRepo.ANY_TENANT_TOP_UNIT;
         }
         return topUnit;
     }

@@ -21,7 +21,7 @@ public @interface CertificateFilter {
      * 顶级机构，租户ID，system 或者 应用表达式， 从接口的参数列表中获取
      * @return 顶级机构，租户ID，
      */
-    String topUnit();
+    String topUnit() default ConstValueRepo.ANY_TENANT_TOP_UNIT;
 
     /**
      * 项目ID 引用表达式： 从接口的参数列表中获取

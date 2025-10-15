@@ -14,4 +14,5 @@ public interface UserAuthManager {
 
     void userLogout(LoginInfo loginInfo);
 
+    boolean checkUserId(String userId);
 }

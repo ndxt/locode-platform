@@ -63,7 +63,14 @@ public class CertificateFilterAspect {
         }
 
         String topUnit = filterInfo.topUnit();
-        String userGroupRole;
+        if(ConstValueRepo.ANY_TENANT_TOP_UNIT.equals(topUnit)){
+            if(ConstValueRepo.GROUP_ROLE_LOGGED_IN_USER.equals(filterInfo.groupRole())){
+                return;
+            }
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "权限注解配置错误！");
+        }
+
         if(!ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)){ // system 常量，这个是平台管理员
             topUnit = attainCallArgs(joinPoint, topUnit);
         }
@@ -79,6 +86,7 @@ public class CertificateFilterAspect {
             }
             return;
         }
+        String userGroupRole;
         switch (filterInfo.groupRole()){
             case ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN:
             case ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN:

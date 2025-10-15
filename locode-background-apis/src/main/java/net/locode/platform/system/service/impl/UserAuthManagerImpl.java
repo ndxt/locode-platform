@@ -56,6 +56,12 @@ public class UserAuthManagerImpl implements UserAuthManager {
     }
 
     @Override
+    public boolean checkUserId(String userId){
+        UserInfo userInfo = fetchLoginUser(userId);
+        return userInfo == null;
+    }
+
+    @Override
     public UserInfo userLogin(LoginDto loginUser, HttpServletRequest request){
         UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
         if(userInfo == null){
