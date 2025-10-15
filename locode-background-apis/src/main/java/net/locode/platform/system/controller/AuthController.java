@@ -248,5 +248,4 @@ public class AuthController extends BaseController {
         return codeVerifyManager.sendVerifyCode(verifyCode, SessionDataUtils.getSessionUser(request));
     }
 
-
 }

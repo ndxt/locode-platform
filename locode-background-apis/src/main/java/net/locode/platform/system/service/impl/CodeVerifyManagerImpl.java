@@ -7,17 +7,12 @@ import com.aliyun.dysmsapi20170525.models.SendSmsResponseBody;
 import com.aliyun.teaopenapi.models.Config;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.image.CaptchaImageUtil;
 import com.centit.support.security.SecurityOptUtils;
-import io.swagger.v3.oas.annotations.Operation;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dao.VerifyCodeDao;
 import net.locode.platform.system.dto.UserInfoDto;
@@ -31,8 +26,6 @@ import org.apache.commons.mail.MultiPartEmail;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 
 @Service
 @Transactional
@@ -99,9 +92,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         return verifyCode != null && verifyCode.getRandCode().equals(code) &&
                 verifyCode.getSendTime().after(DatetimeOpt.addMinutes(DatetimeOpt.currentUtilDate(), -10));
     }
-
-    @Override
-    public ResponseData sendRegisterSmsCode(String mobile, String code) {
+    private ResponseData sendRegisterSmsCode(String mobile, String code) {
         try {
             String str =  this.sendSmsCode(mobile, code, applicationProperties.getAliyunService().getSmsSignature(),
                     applicationProperties.getAliyunService().getSmsTemplate().getRegister());
@@ -114,8 +105,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         }
     }
 
-    @Override
-    public ResponseData sendConfirmationSmsCode(String mobile, String code) {
+    private ResponseData sendConfirmationSmsCode(String mobile, String code) {
         try {
             String str = this.sendSmsCode(mobile, code, applicationProperties.getAliyunService().getSmsSignature(),
                     applicationProperties.getAliyunService().getSmsTemplate().getValidate());
@@ -177,14 +167,12 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED, str);
     }
 
-    @Override
-    public ResponseData sendRegisterEmailCode(String email, String code) {
-        return sendEmailVerificationCode(email, code, "编程爱好者用户注册验证码");
+    private ResponseData sendRegisterEmailCode(String email, String code) {
+        return sendEmailVerificationCode(email, code, "乐扣研发平台用户注册验证码");
     }
 
-    @Override
-    public ResponseData sendConfirmationEmailCode(String email, String code) {
-        return sendEmailVerificationCode(email, code, "编程爱好者身份确认验证码");
+    private ResponseData sendConfirmationEmailCode(String email, String code) {
+        return sendEmailVerificationCode(email, code, "乐扣研发平台身份确认验证码");
     }
 
     private void checkCurrentSession(String userCode, UserInfo currentUser) {
@@ -201,7 +189,6 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
 
     @Override
     public ResponseData sendVerifyCode(VerifyCodeDto verifyCode,  UserInfo currentUser) {
-
         if("V".equals(verifyCode.getVerifyType())){ // 验证用户合法性
             //检查用户
             checkCurrentSession(verifyCode.getUserCode(), currentUser);

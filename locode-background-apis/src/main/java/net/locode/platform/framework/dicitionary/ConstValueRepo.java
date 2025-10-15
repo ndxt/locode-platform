@@ -6,15 +6,13 @@ public abstract class ConstValueRepo {
     public static final String DATA_VALID_STATUS_FALSE = "F";
     public static final String LOCAL_LANG_ZH_CN = "zh_CN";
 
-    public static final String USER_TYPE_NORMAL = "U";
-    public static final String USER_TYPE_THIRD_APP = "T";
-    public static final String USER_TYPE_ROBOT = "R";
-    public static final String USER_TYPE_ANY = "A";
+    public static final String USER_TYPE_SELF_REGISTER = "R"; // 用户自行注册的，不可以更改用户信息
+    public static final String USER_TYPE_ADMIN_CREATE = "M"; // 管理员创建的，可以更新用户信息
+    public static final String USER_TYPE_ANY = "A";// 虚拟类别，代表 R&M
 
     public static final String PSW_ENCRYPT_TYPE_SM3 = "SM3";
     public static final String PSW_ENCRYPT_TYPE_BCRYPT = "BCrypt";
-    //DEFAULT
-    public static final String PSW_ENCRYPT_TYPE_SHA1_SALT = "Sha1_SALT";
+    public static final String PSW_ENCRYPT_TYPE_SHA1_SALT = "Sha1_SALT"; //DEFAULT
     public static final String PSW_ENCRYPT_TYPE_SM3_SALT = "SM3_SALT";
 
     public static final String USER_LOGIN_DEFAULT_SOURCE = "web";

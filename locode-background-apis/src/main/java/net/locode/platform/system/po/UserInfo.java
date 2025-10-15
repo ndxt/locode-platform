@@ -43,7 +43,7 @@ public class UserInfo implements Serializable {
     private String englishName;
 
     @Column(name = "USER_TYPE")
-    @Schema(title = "用户类别")
+    @Schema(title = "用户类别：管理员创建用户账号 M，用户自行注册账号 R")
     private String userType;
 
     @Column(name = "USER_STATUS")

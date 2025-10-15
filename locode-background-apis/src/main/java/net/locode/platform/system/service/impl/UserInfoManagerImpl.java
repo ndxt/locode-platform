@@ -1,7 +1,6 @@
 package net.locode.platform.system.service.impl;
 
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
-import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -74,7 +73,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
         newUser.setUserCode(UuidOpt.getUuidAsString22());
         newUser.setUserPin(PasswordEncoderUtils.encodePasswordUsBCrypt(newUser, userInfo.getPassword()));
-        newUser.setUserType(ConstValueRepo.USER_TYPE_NORMAL);
+        newUser.setUserType(ConstValueRepo.USER_TYPE_SELF_REGISTER);
         Date currentTime = DatetimeOpt.currentUtilDate();
 
         newUser.setPwdExpiredTime( DatetimeOpt.addMonths(currentTime, 6));
@@ -89,6 +88,10 @@ public class UserInfoManagerImpl implements UserInfoManager {
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "找不到对应的用户！");
+        }
+        if(! ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "用户不是自行组册的，不能注销！");
         }
         //userInfo.setLoginName(null);
         //userInfo.setPhoneNumber(null);

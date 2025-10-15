@@ -11,11 +11,4 @@ public interface CodeVerifyManager {
 
     void checkVerifyCode(UserInfoDto userInfo, boolean useDBInfo);
 
-    ResponseData sendRegisterSmsCode(String mobile, String code);
-
-    ResponseData sendConfirmationSmsCode(String mobile, String code);
-
-    ResponseData sendRegisterEmailCode(String email, String code);
-
-    ResponseData sendConfirmationEmailCode(String email, String code);
 }
