@@ -39,6 +39,45 @@ API可以看作后台的一个接口或者业务执行方法。
   }
 }
 ```
+### 流转边配置信息json
+
+```json
+{
+  "id": "edge30PjwxIc",
+  "type": "PlineEdge",
+  "step": "23",
+  "sourceNodeId": "start",
+  "targetNodeId": "databasetbFqHazY",
+  "expression" : "流转条件bool表达式，在分支后有效",
+  "text": {
+    "x": 200,
+    "y": 159,
+    "linkName": "连线"
+  },
+  "startPoint": {
+    "x": 200,
+    "y": 121
+  },
+  "endPoint": {
+    "x": 200,
+    "y": 159
+  },
+  "pointsList": [ 
+    {
+      "x": 200,
+      "y": 151
+    },
+    {
+      "x": 200,
+      "y": 129
+    },
+    {
+      "x": 200,
+      "y": 159
+    }
+  ]
+},
+```
 
 ### 旧版json
 

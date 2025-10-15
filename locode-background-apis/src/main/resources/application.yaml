@@ -37,7 +37,7 @@ framework:
     addAccessToken: true
   encrypt:
     userinfo :
-      algorithm: AES/none
+      algorithm: none
       key: aescbc:QMncoAhumCckCKik3x0Fc+e51jfUNfSyOEoBhg/SaTY=
       fields:
         - phoneNumber

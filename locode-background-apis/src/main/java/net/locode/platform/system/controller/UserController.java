@@ -222,7 +222,7 @@ public class UserController extends BaseController {
     @Parameter(name = "includeAll", description = "是否包括已经退出的团队", required = false)
     @GetMapping(value = "/listTeam")
     @WrapUpResponseBody
-    public JSONArray listUserTeam(HttpServletRequest request, String includeAll) {
+    public JSONArray listUserTenant(HttpServletRequest request, String includeAll) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         boolean isIncludeAll = BooleanBaseOpt.castObjectToBoolean(includeAll, false);
         return null;
@@ -231,7 +231,7 @@ public class UserController extends BaseController {
     @Operation(summary = "加入租户", description = "输入租户ID：topUnit，和申请理由")
     @PostMapping(value = "/joinTeam")
     @WrapUpResponseBody
-    public void joinTeam(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+    public void joinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
 
     }
@@ -239,7 +239,7 @@ public class UserController extends BaseController {
     @Operation(summary = "退出租户", description = "租户编号")
     @PutMapping(value = "/exitTeam")
     @WrapUpResponseBody
-    public void exitTeam(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+    public void exitTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
     }
 

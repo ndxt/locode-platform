@@ -27,7 +27,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     private static final String PHONE_NUMBER_KEY = "phoneNumber";
     private static final String NONE_ENCRYPT_TYPE = "none";
 
-    @Value("${strategy.userinfo.cellphone.encrypt:none}")
+    @Value("${framework.encrypt.userinfo.algorithm:none}")
     protected String phoneEncryptType;
 
     public Map<String, String> getFilterField() {
