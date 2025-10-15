@@ -31,44 +31,44 @@ public abstract class PasswordEncoderUtils {
         return mathLength * (hasDigit + hasLowLetter + hasUpLetter + hasOtherLetter);
     }
 
-    public static String encodePasswordUsShaCodeAsSalt(UserInfo userInfo, String password){
+    private static String encodePasswordUsShaCodeAsSalt(UserInfo userInfo, String password){
         return Sha1Encoder.encodeBase64( userInfo.getUserCode() + password, true);
     }
 
-    public static boolean checkPasswordUsShaCodeAsSalt(UserInfo userInfo, String password){
+    private static boolean checkPasswordUsShaCodeAsSalt(UserInfo userInfo, String password){
         return StringUtils.equals(
                 userInfo.getUserPin(),
                 encodePasswordUsShaCodeAsSalt(userInfo, password));
     }
 
-    public static String encodePasswordUsSM3CodeAsSalt(UserInfo userInfo, String password){
+    private static String encodePasswordUsSM3CodeAsSalt(UserInfo userInfo, String password){
         return new String(Base64.encodeBase64URLSafe(
                 SM3Util.hash((userInfo.getUserCode() +  password).getBytes())));
     }
 
-    public static boolean checkPasswordUsSM3CodeAsSalt(UserInfo userInfo, String password){
+    private static boolean checkPasswordUsSM3CodeAsSalt(UserInfo userInfo, String password){
         return StringUtils.equals(
                 userInfo.getUserPin(),
                 encodePasswordUsSM3CodeAsSalt(userInfo, password));
     }
 
-    public static String encodePasswordUsSM3(UserInfo userInfo, String password){
+    private static String encodePasswordUsSM3(UserInfo userInfo, String password){
          return new String(Base64.encodeBase64URLSafe(
                 SM3Util.hash(password.getBytes())));
     }
 
-    public static boolean checkPasswordUsSM3(UserInfo userInfo, String password){
+    private static boolean checkPasswordUsSM3(UserInfo userInfo, String password){
         return StringUtils.equals(
                 userInfo.getUserPin(),
                 encodePasswordUsSM3(userInfo, password));
     }
 
-    public static String encodePasswordUsBCrypt(UserInfo userInfo, String password){
+    private static String encodePasswordUsBCrypt(UserInfo userInfo, String password){
         String salt = BCrypt.gensalt("$2a", 10);
         return BCrypt.hashpw(password, salt);
     }
 
-    public static boolean checkPasswordUsBCrypt(UserInfo userInfo, String password){
+    private static boolean checkPasswordUsBCrypt(UserInfo userInfo, String password){
         return BCrypt.checkpw(password, userInfo.getUserPin());
     }
 

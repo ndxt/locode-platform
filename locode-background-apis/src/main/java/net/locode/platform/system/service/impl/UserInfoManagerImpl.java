@@ -5,8 +5,10 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserInfoManager;
@@ -24,6 +26,9 @@ import java.util.Map;
 @Service
 @Transactional
 public class UserInfoManagerImpl implements UserInfoManager {
+
+    @Autowired
+    private ApplicationProperties applicationProperties;
 
     @Autowired
     protected UserInfoDao userInfoDao;
@@ -72,7 +77,8 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
 
         newUser.setUserCode(UuidOpt.getUuidAsString22());
-        newUser.setUserPin(PasswordEncoderUtils.encodePasswordUsBCrypt(newUser, userInfo.getPassword()));
+        newUser.setUserPin(PasswordEncoderUtils.encodePassword( newUser, userInfo.getPassword(),
+                applicationProperties.getApp().getPswEncryptType()));
         newUser.setUserType(ConstValueRepo.USER_TYPE_SELF_REGISTER);
         Date currentTime = DatetimeOpt.currentUtilDate();
 
@@ -144,18 +150,23 @@ public class UserInfoManagerImpl implements UserInfoManager {
     }
 
     @Override
-    public void changeUserPassword(String userCode, String password) {
-        if(StringUtils.isBlank(password)){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "数据校验不通过，请检查用户密码是否填写正确！");
-        }
-        UserInfo userInfo = userInfoDao.getObjectById(userCode);
+    public void changeUserPassword(LoginDto loginDto, boolean checkOldPassword) {
+        UserInfo userInfo = userInfoDao.getUserByCode(loginDto.getUserCode());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "找不到对应的用户！");
         }
-        userInfo.setUserPin(PasswordEncoderUtils
-                .encodePasswordUsBCrypt(userInfo, password));
+        if(checkOldPassword  && !PasswordEncoderUtils.checkPassword(userInfo, loginDto.getPassword(),
+                applicationProperties.getApp().getPswEncryptType())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "用户名和密码不匹配！");
+        }
+
+        if (PasswordEncoderUtils.checkPasswordStrength(loginDto.getNewPassword(), 6 ) < 3) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
+        }
+        userInfo.setUserPin(PasswordEncoderUtils.encodePassword(userInfo, loginDto.getNewPassword(),
+                        applicationProperties.getApp().getPswEncryptType()));
         userInfoDao.updateObject(new String[]{"userPin"}, userInfo);
     }
 
@@ -175,7 +186,6 @@ public class UserInfoManagerImpl implements UserInfoManager {
     public List<UserInfo> queryUsers(Map<String, Object> filter, PageDesc pageDesc) {
         return userInfoDao.listUsersByProperties(filter, pageDesc);
     }
-
 
     @Override
     public UserInfo getUserByCode(String userCode){

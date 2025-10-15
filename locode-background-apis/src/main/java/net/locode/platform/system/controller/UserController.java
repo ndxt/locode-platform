@@ -71,9 +71,7 @@ public class UserController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "密码强度太低，请输入符合要求的密码！");
         }
         codeVerifyManager.checkVerifyCode(userInfo, false);
-        UserInfo newUser = userInfoManager.registerUser(userInfo);
-        //operationManager.newUserNotifies(newUser);
-        return newUser;
+        return userInfoManager.registerUser(userInfo);
     }
 
     @Operation(summary = "查询用户", description = "通过自定义参数查询")
@@ -93,18 +91,9 @@ public class UserController extends BaseController {
     public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
         loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
-
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        /* 业务逻辑转移到manager层
-        UserInfo dbUser = userInfoManager.getUserById(currentUser.getUserCode());
-        if(!PasswordEncoderUtils.checkPassword(dbUser, loginDto.getPassword())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户名和密码不匹配！");
-        }
-        if (PasswordEncoderUtils.checkPasswordStrength(loginDto.getNewPassword(), 6 ) < 3) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
-        }*/
-        userInfoManager.changeUserPassword(currentUser.getUserCode(), loginDto.getNewPassword());
+        loginDto.setUserCode(currentUser.getUserCode());
+        userInfoManager.changeUserPassword(loginDto, true);
     }
 
     @Operation(summary = "后台修改用户登录密码", description = "后台管理员修改用户密码")
@@ -122,7 +111,8 @@ public class UserController extends BaseController {
         if(dbUser == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
         }
-        userInfoManager.changeUserPassword(dbUser.getUserCode(), loginDto.getNewPassword());
+        loginDto.setUserCode(dbUser.getUserCode());
+        userInfoManager.changeUserPassword(loginDto, false);
     }
 
     @Operation(summary = "修改用户信息", description = "修改用户名、性别、生日等等")
@@ -136,7 +126,6 @@ public class UserController extends BaseController {
         currentUser.copyNotNullProperties(userInfo);
         SessionDataUtils.setSessionUser(request, currentUser);
     }
-
 
     @Operation(summary = "修改用户状态")
     @PutMapping("/changeUserStatus")
@@ -203,8 +192,10 @@ public class UserController extends BaseController {
         }
         userInfoDto.setUserCode(userInfo.getUserCode());
         codeVerifyManager.checkVerifyCode(userInfoDto, false);
-        userInfoManager.changeUserPassword(userInfo.getUserCode(),
-                SecurityOptUtils.decodeSecurityString(userInfoDto.getPassword()));
+        LoginDto loginDto = new LoginDto();
+        loginDto.setUserCode(userInfo.getUserCode());
+        loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(userInfoDto.getNewPassword()));
+        userInfoManager.changeUserPassword(loginDto, false);
     }
 
     @Operation(summary = "用户注销账户")

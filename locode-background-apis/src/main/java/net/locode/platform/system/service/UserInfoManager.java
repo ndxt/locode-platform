@@ -1,6 +1,7 @@
 package net.locode.platform.system.service;
 
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
 
@@ -21,7 +22,7 @@ public interface UserInfoManager {
 
     void changeEmailNo(String userCode, String emailNo);
 
-    void changeUserPassword(String userCode, String password);
+    void changeUserPassword(LoginDto loginDto, boolean checkOldPassword);
 
     void changeUserStatus(String userCode, String userStatus);
 
