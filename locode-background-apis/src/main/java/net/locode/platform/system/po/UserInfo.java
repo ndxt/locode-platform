@@ -114,6 +114,25 @@ public class UserInfo implements Serializable {
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
 
+
+    public void copyNormalInfo(UserInfo userInfo){
+        if(StringUtils.isNotBlank(userInfo.getUserSex())){
+            this.setUserSex(userInfo.getUserSex());
+        }
+        if(StringUtils.isNotBlank(userInfo.getUserName())){
+            this.setUserName(userInfo.getUserName());
+        }
+        if(userInfo.getUserBirthday()!=null){
+            this.setUserBirthday(userInfo.getUserBirthday());
+        }
+        if(userInfo.getIdCardNo()!=null){
+            this.setIdCardNo(userInfo.getIdCardNo());
+        }
+        if(userInfo.getAvatarImage()!=null){
+            this.setAvatarImage(userInfo.getAvatarImage());
+        }
+    }
+
     public void copyNotNullProperties(UserInfo other) {
         if (other.getUserCode() != null)
             this.userCode = other.getUserCode();

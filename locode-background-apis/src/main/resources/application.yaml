@@ -20,6 +20,7 @@ framework:
   app:
     home: /Users/codefan/projects/RunData/locode
     pswEncryptType: Sha1_SALT
+    pswValidityPeriod: 180
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai

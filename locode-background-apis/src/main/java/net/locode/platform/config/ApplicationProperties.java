@@ -23,6 +23,7 @@ public class ApplicationProperties {
     public static class AppConfig{
         private String home;
         private String pswEncryptType;
+        private Integer pswValidityPeriod;
     }
 
     @Data

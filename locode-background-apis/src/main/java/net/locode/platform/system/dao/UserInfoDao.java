@@ -122,9 +122,9 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
 
     public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap) {
         Map<String, Object> processedFilterMap = processFilterMap(filterMap);
-        List<UserInfo> list = super.listObjectsByProperties(processedFilterMap);
-        decryptPhoneInList(list);
-        return list;
+        return super.listObjectsByProperties(processedFilterMap);
+        // decryptPhoneInList(list);
+        //return list;
     }
 
     @Transactional

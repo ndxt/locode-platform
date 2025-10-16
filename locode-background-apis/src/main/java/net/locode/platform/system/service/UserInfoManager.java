@@ -21,8 +21,12 @@ public interface UserInfoManager {
     void changePhoneNumber(String userCode, String phoneNumber);
 
     void changeEmailNo(String userCode, String emailNo);
-
-    void changeUserPassword(LoginDto loginDto, boolean checkOldPassword);
+    /**
+     * 修改密码
+     * @param loginDto 登录信息
+     * @param changType 1:用户修改， 2:后台修改 3：找回密码
+     */
+    void changeUserPassword(LoginDto loginDto, int changType);
 
     void changeUserStatus(String userCode, String userStatus);
 

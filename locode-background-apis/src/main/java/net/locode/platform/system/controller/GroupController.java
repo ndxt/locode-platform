@@ -1,12 +1,12 @@
 package net.locode.platform.system.controller;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -17,10 +17,13 @@ import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.service.WorkGroupManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * @author codefan@sina.com
@@ -33,15 +36,16 @@ import org.springframework.web.bind.annotation.*;
 public class GroupController extends BaseController {
 
     @Autowired
-    private ApplicationProperties applicationProperties;
+    private WorkGroupManager workGroupManager;
+
 
     @GetMapping(value = "/{groupId}")
     @Operation(summary = "查询工作组成员")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
-    public PageQueryResult<WorkGroup> listMembers(String groupId, String topUnit,
-                                                  HttpServletRequest request, PageDesc pageDesc) {
-        return null;
+    public PageQueryResult<WorkGroup> listMembers(String groupId, String topUnit, PageDesc pageDesc) {
+        List<WorkGroup> members = workGroupManager.listMembers(groupId, pageDesc);
+        return PageQueryResult.createResult(members, pageDesc);
     }
 
     private void checkUserCanManagerGroup(String userCode,String topUnit, String groupId) {
@@ -69,6 +73,8 @@ public class GroupController extends BaseController {
         checkUserCanManagerGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
 
         workGroup.setCreator(currentUser.getUserCode());
+        workGroup.setCreateTime(DatetimeOpt.currentUtilDate());
+        workGroupManager.createGroupMember(workGroup);
     }
 
     /**
@@ -82,7 +88,7 @@ public class GroupController extends BaseController {
     public void updateGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         checkUserCanManagerGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
-
+        workGroupManager.updateGroupMember(workGroup);
     }
 
     @PostMapping
@@ -99,8 +105,9 @@ public class GroupController extends BaseController {
         }
         workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
         workGroup.setCreator(currentUser.getUserCode());
-        // 业务逻辑写入到 service 层ß
-
+        // 业务逻辑写入到 service 层
+        workGroupManager.leaderHandOver(workGroup, currentUser.getUserCode(),
+                ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
     }
 
     /*
@@ -114,7 +121,7 @@ public class GroupController extends BaseController {
                                   String topUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         checkUserCanManagerGroup(currentUser.getUserCode(), topUnit, groupId);
+        workGroupManager.deleteGroupMember(groupId, userCode);
     }
-
 
 }

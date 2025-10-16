@@ -149,14 +149,19 @@ public class UserInfoManagerImpl implements UserInfoManager {
         userInfoDao.updateObject(new String[]{"emailNo"}, userInfo);
     }
 
+    /**
+     * 修改密码
+     * @param loginDto 登录信息
+     * @param changType 1:用户修改， 2:后台修改 3：找回密码
+     */
     @Override
-    public void changeUserPassword(LoginDto loginDto, boolean checkOldPassword) {
+    public void changeUserPassword(LoginDto loginDto, int changType) {
         UserInfo userInfo = userInfoDao.getUserByCode(loginDto.getUserCode());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "找不到对应的用户！");
         }
-        if(checkOldPassword  && !PasswordEncoderUtils.checkPassword(userInfo, loginDto.getPassword(),
+        if(changType == 1  && !PasswordEncoderUtils.checkPassword(userInfo, loginDto.getPassword(),
                 applicationProperties.getApp().getPswEncryptType())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "用户名和密码不匹配！");
@@ -167,7 +172,14 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
         userInfo.setUserPin(PasswordEncoderUtils.encodePassword(userInfo, loginDto.getNewPassword(),
                         applicationProperties.getApp().getPswEncryptType()));
-        userInfoDao.updateObject(new String[]{"userPin"}, userInfo);
+        if(changType == 2) {
+            userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(), -1));
+        } else {
+            userInfo.setPwdExpiredTime(DatetimeOpt.addMonths(DatetimeOpt.currentUtilDate(),
+                    applicationProperties.getApp().getPswValidityPeriod()));
+        }
+        userInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        userInfoDao.updateObject(new String[]{"userPin","pwdExpiredTime","lastUpdateTime"}, userInfo);
     }
 
     @Override
