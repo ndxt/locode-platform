@@ -1,5 +1,6 @@
 package net.locode.platform.system.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.WorkGroup;
@@ -15,6 +16,13 @@ public interface TenantManager {
      * @return 租户列表
      */
     List<TenantInfo> listTenants(Map<String, Object> filterMap, PageDesc pageDesc);
+
+    /**
+     * 获取用户租户类别
+     * @param userCode 过滤条件
+     * @return 租户数量
+     */
+    JSONArray listUserTenants(String userCode);
 
     /**
      * 新建租户
@@ -61,4 +69,6 @@ public interface TenantManager {
      * @param tenantInfo 租户信息，包括资源配置信息
      */
     void configureResources(TenantInfo tenantInfo);
+
+    void removeUserFromTenant(String topUnt, String userCode);
 }

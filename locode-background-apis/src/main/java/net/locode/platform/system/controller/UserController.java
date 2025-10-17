@@ -1,15 +1,14 @@
 package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.centit.support.algorithm.BooleanBaseOpt;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
@@ -21,6 +20,7 @@ import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.CodeVerifyManager;
+import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
 import net.locode.platform.utils.PasswordEncoderUtils;
@@ -42,7 +42,7 @@ import java.util.Map;
 public class UserController extends BaseController {
 
     @Autowired
-    private ApplicationProperties applicationProperties;
+    private TenantManager tenantManager;
 
     @Autowired
     protected UserAuthManager userAuthManager;
@@ -195,7 +195,7 @@ public class UserController extends BaseController {
     @Operation(summary = "查询用户", description = "通过自定义参数查询")
     @GetMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit")
+    @CertificateFilter(topUnit = "topUnit") //topUnit 必须有供权限判断
     public PageQueryResult<UserInfo> list(PageDesc pageDesc, String topUnit, HttpServletRequest request) {
         Map<String, Object> filters = BaseController.collectRequestParameters(request);
         List<UserInfo> users = userInfoManager.queryUsers(filters, pageDesc);
@@ -203,31 +203,61 @@ public class UserController extends BaseController {
     }
 
     @Operation(summary = "修改用户状态")
-    @PutMapping("/changeUserStatus")
+    @PutMapping("/changeStatus")
     @WrapUpResponseBody
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN) // 需要添加数据范围
-    public void changeUserStatus(@RequestBody UserInfo userInfo) {
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "topUnit") // 需要添加数据范围
+    public void changeUserStatus(@RequestBody UserInfo userInfo, String topUnit) { //topUnit 必须有供上面的权限判断
+        //检查用户类别， 检查用户所在的租户
         userInfoManager.changeUserStatus(userInfo.getUserCode(), userInfo.getUserStatus());
     }
 
-    //TODO 管理用户接口列表
+    @Operation(summary = "创建用户", description = "创建用户")
+    @PostMapping(value = "/create")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "userAndUnitInfo.topUnit")
+    public UserInfo createUser(@RequestBody JSONObject userAndUnitInfo, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        UserInfo userInfo = userAndUnitInfo.toJavaObject(UserInfo.class);
+        UserUnit userUnit = userAndUnitInfo.toJavaObject(UserUnit.class);
+        userInfo.setCreator(currentUser.getUserCode());
+        userInfo.setCreateTime(DatetimeOpt.currentUtilDate());
+        userUnit.setLastUpdator(currentUser.getUserCode());
+        userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
 
-    // 创建用户
+        return userInfoManager.createUser(userInfo, userUnit);
+    }
 
-    // 删除用户
+    /**
+     * 查询用户信息
+     */
+    @Operation(summary = "查询用户信息", description = "根据用户代码查询用户详细信息")
+    @GetMapping(value = "/get/{userCode}")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit")
+    public UserInfo getUserInfo(@PathVariable String userCode, String topUnit) {
+        return userInfoManager.getUserByCode(userCode);
+    }
 
-    // 移出租户
+    /**
+     * 从租户中删除或者移出租户，根据用户类型判断
+     */
+    @Operation(summary = "从租户中删除或移出租户", description = "根据用户类型判断是删除还是移出租户")
+    @DeleteMapping(value = "/remove/{topUnit}/{userCode}")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "topUnit")
+    public void removeUserFromTenant( @PathVariable String topUnit, @PathVariable String userCode) {
+        tenantManager.removeUserFromTenant(topUnit, userCode);
+    }
 
 
     // ---- 申请加入租户 ----
-    @Operation(summary = "查询用户所在租户", description = "根据状态查询，默认不显示已经退出的团队")
-    @Parameter(name = "includeAll", description = "是否包括已经退出的团队", required = false)
+    @Operation(summary = "查询用户所在租户", description = "查询用户所在租户")
     @GetMapping(value = "/listTeam")
     @WrapUpResponseBody
-    public JSONArray listUserTenant(HttpServletRequest request, String includeAll) {
+    @CertificateFilter
+    public JSONArray listUserTenant(HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        boolean isIncludeAll = BooleanBaseOpt.castObjectToBoolean(includeAll, false);
-        return null;
+        return tenantManager.listUserTenants(userInfo.getUserCode());
     }
 
     @Operation(summary = "加入租户", description = "输入租户ID：topUnit，和申请理由")

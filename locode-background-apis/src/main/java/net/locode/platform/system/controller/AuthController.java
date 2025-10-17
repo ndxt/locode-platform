@@ -159,9 +159,9 @@ public class AuthController extends BaseController {
         } else {
             request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
         }
+        // 记录日志 - 登录
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
-
         UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);
         return userInfo.toJsonWithoutSensitive();
     }

@@ -5,11 +5,11 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.orm.OrmDaoUtils;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryAndParams;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,29 +62,23 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
     }
 
     @Transactional
-    public void deleteUserUnitByUser(String userCode) {
-        Map<String, Object> map = new HashMap<>();
-        map.put("userCode", userCode);
-        super.deleteObjectsByProperties(map);
+    public void deleteUserUnitByUser(String topUnit, String userCode) {
+        super.deleteObjectsByProperties(CollectionsOpt.createHashMap("topUnit", topUnit,
+                "userCode", userCode));
     }
 
     @Transactional
     public void deleteUserUnitByUnit(String unitCode) {
-        Map<String, Object> map = new HashMap<>();
-        map.put("unitCode", unitCode);
-        super.deleteObjectsByProperties(map);
+        super.deleteObjectsByProperties(CollectionsOpt.createHashMap("unitCode", unitCode));
     }
 
-
     public List<UserUnit> querySubUserUnits(Map<String, Object> filterDescMap, PageDesc pageDesc) {
-
         String sql = "select count(*) FROM F_USER_UNIT WHERE 1=1 " +
             "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]"+
             "[:(like)userName | and USER_CODE in (select USER_CODE from F_USER_INFO where USER_NAME like :userName or LOGIN_NAME like :userName)]" +
-            "[:isValid | and USER_CODE in (select us.USER_CODE from F_USER_INFO us where us.IS_VALID = :isValid)]"+
+            "[:isValid | and USER_CODE in (select us.USER_CODE from F_USER_INFO us where us.USER_STATUS = :isValid)]"+
             "[:userCode | and USER_CODE = :userCode]"+
-            "[:relType | and rel_type = :relType]"+
-            "[:unitIsValid | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where IS_VALID = :unitIsValid)]";
+            "[:relType | and rel_type = :relType]";
 
         QueryAndNamedParams qap = QueryUtils.translateQuery(sql, filterDescMap);
         Integer rowCount = jdbcTemplate.execute(
@@ -92,15 +87,13 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         pageDesc.setTotalRows(rowCount);
 
         sql = "select USER_UNIT_ID, UNIT_CODE, USER_CODE, REL_TYPE, USER_STATION, USER_RANK, RANK_MEMO, USER_ORDER, " +
-          "LAST_UPDATE_TIME, CREATE_TIME, CREATOR, UPDATOR " +
-          "FROM F_USER_UNIT WHERE 1=1 " +
-          "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]"+
-          "[:(like)userName | and USER_CODE in (select USER_CODE from F_USER_INFO where USER_NAME like :userName or LOGIN_NAME like :userName)]" +
-          "[:isValid | and USER_CODE in (select us.USER_CODE from F_USER_INFO us where us.IS_VALID = :isValid)]"+
-          "[:userCode | and USER_CODE = :userCode]"+
-            "[:relType | and rel_type = :relType]"+
-          "[:unitIsValid | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where IS_VALID = :unitIsValid)]";
-
+            "LAST_UPDATE_TIME, CREATE_TIME, CREATOR, UPDATOR " +
+            "FROM F_USER_UNIT WHERE 1=1 " +
+            "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]"+
+            "[:(like)userName | and USER_CODE in (select USER_CODE from F_USER_INFO where USER_NAME like :userName or LOGIN_NAME like :userName)]" +
+            "[:isValid | and USER_CODE in (select us.USER_CODE from F_USER_INFO us where us.USER_STATUS = :isValid)]"+
+            "[:userCode | and USER_CODE = :userCode]"+
+            "[:relType | and rel_type = :relType]";
 
         String selfOrderBy = GeneralJsonObjectDao.fetchSelfOrderSql(sql, filterDescMap);
         if (StringUtils.isNotBlank(selfOrderBy)) {
@@ -123,12 +116,24 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
      * @return 用户个数
      */
     public int countUserByTopUnit(String topUnit) {
-        String sql = " SELECT COUNT(DISTINCT USER_CODE) COUNT FROM F_USER_UNIT A JOIN F_UNIT_INFO B ON ( A.UNIT_CODE = B.UNIT_CODE )  " +
-            "WHERE 1=1 [ :topUnit | AND B.TOP_UNIT = :topUnit ] ";
-        Map<String, Object> params  = StringUtils.isBlank(topUnit)? new HashMap<>():CollectionsOpt.createHashMap("topUnit",topUnit);
-        QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, params));
-        logger.info("sql: {},参数：{}",queryAndParams.getQuery(),topUnit);
-        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, queryAndParams.getQuery(),queryAndParams.getParams()));
+        String sql = " SELECT COUNT(DISTINCT USER_CODE) USER_COUNTS FROM F_USER_UNIT A WHERE A.TOP_UNIT = :topUnit ";
+        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
+                this, sql, new Object[]{topUnit}));
+    }
+
+    public List<String> listUserTenantCodes(String userCode) {
+        String sql = " SELECT DISTINCT TOP_UNIT FROM F_USER_UNIT WHERE USER_CODE = :userCode ";
+        List<Object[]> objects =DatabaseOptUtils.listObjectsBySql(this, sql, new Object[]{userCode});
+        List<String> topUnits = new ArrayList<>();
+        if(objects != null && !objects.isEmpty()){
+            for (Object[] obj : objects){
+                String topUnit = StringBaseOpt.castObjectToString(obj[0]);
+                if(StringUtils.isNotBlank(topUnit)) {
+                    topUnits.add(topUnit);
+                }
+            }
+        }
+        return topUnits;
     }
 
 }

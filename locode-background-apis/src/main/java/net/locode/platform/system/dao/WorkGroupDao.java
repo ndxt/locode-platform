@@ -47,4 +47,9 @@ public class WorkGroupDao extends BaseDaoImpl<WorkGroup, JSONObject> {
                 CollectionsOpt.createHashMap("groupId", groupId,
                         "userCode", userCode));
     }
+    public void deleteUserFromTenant(String topUnit, String userCode) {
+        this.deleteObjectById(
+                CollectionsOpt.createHashMap("topUnit", topUnit,
+                        "userCode", userCode));
+    }
 }

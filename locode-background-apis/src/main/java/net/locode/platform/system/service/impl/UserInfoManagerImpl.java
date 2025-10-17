@@ -8,9 +8,11 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.UserInfoManager;
 import net.locode.platform.utils.DataValidateUtils;
 import net.locode.platform.utils.PasswordEncoderUtils;
@@ -19,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -33,6 +34,8 @@ public class UserInfoManagerImpl implements UserInfoManager {
     @Autowired
     protected UserInfoDao userInfoDao;
 
+    @Autowired
+    protected UserUnitDao userUnitDao;
     private static void checkLoginName(String loginName) {
         if(loginName.contains("@")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -80,13 +83,34 @@ public class UserInfoManagerImpl implements UserInfoManager {
         newUser.setUserPin(PasswordEncoderUtils.encodePassword( newUser, userInfo.getPassword(),
                 applicationProperties.getApp().getPswEncryptType()));
         newUser.setUserType(ConstValueRepo.USER_TYPE_SELF_REGISTER);
-        Date currentTime = DatetimeOpt.currentUtilDate();
-
-        newUser.setPwdExpiredTime( DatetimeOpt.addMonths(currentTime, 6));
+        newUser.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
+                applicationProperties.getApp().getPswValidityPeriod()));
         newUser.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
         userInfoDao.saveUserInfo(newUser);
         return newUser;
     }
+
+    @Override
+    public UserInfo createUser(UserInfo userInfo, UserUnit userUnit) {
+
+        userInfo.setUserCode(UuidOpt.getUuidAsString22());
+        userInfo.setUserPin("用户根据email或者phone找回密码");
+        userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
+        userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
+                applicationProperties.getApp().getPswValidityPeriod()));
+        userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
+
+        userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
+                applicationProperties.getApp().getPswValidityPeriod()));
+
+        userInfoDao.saveUserInfo(userInfo);
+        userUnit.setUserUnitId(UuidOpt.getUuidAsString22()) ;
+        userUnit.setUserCode(userInfo.getUserCode());
+
+        userUnitDao.saveNewObject(userUnit);
+        return userInfo;
+    }
+
 
     @Override
     public void blankOut(String userCode) {
@@ -175,7 +199,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         if(changType == 2) {
             userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(), -1));
         } else {
-            userInfo.setPwdExpiredTime(DatetimeOpt.addMonths(DatetimeOpt.currentUtilDate(),
+            userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
                     applicationProperties.getApp().getPswValidityPeriod()));
         }
         userInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
@@ -184,6 +208,11 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
     @Override
     public void changeUserStatus(String userCode, String userStatus) {
+        UserInfo userInfo = userInfoDao.getUserByCode(userCode);
+        if(userInfo == null || ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "用户不存在，或者自行组册的用户不能删除！");
+        }
         if(! StringUtils.equalsAny(userStatus, ConstValueRepo.DATA_VALID_STATUS_TRUE,
                 ConstValueRepo.DATA_VALID_STATUS_FALSE)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -203,5 +232,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
     public UserInfo getUserByCode(String userCode){
         return userInfoDao.getUserByCode(userCode);
     }
+
+
 
 }

@@ -9,6 +9,7 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserUnit;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
@@ -61,6 +62,16 @@ public class OrganizeController extends BaseController {
     // 邀请用户加入机构
 
     // 删除机构人员
+    /**
+     * 删除用户机构关联信息 userUnit
+     */
+    @Operation(summary = "删除用户机构关联信息", description = "删除指定用户的机构关联信息")
+    @PostMapping(value = "/delete/userUnit")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "userUnit.topUnit")
+    public void deleteUserUnit(@RequestBody UserUnit userUnit) {
+        // TODO 实现删除用户机构关联信息的逻辑
+    }
 
     // 审核加入的用户 - 注册用户加入租户审核
 }

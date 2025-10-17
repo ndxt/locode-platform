@@ -4,6 +4,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserUnit;
 
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,8 @@ import java.util.Map;
 public interface UserInfoManager {
 
     UserInfo registerUser(UserInfoDto userInfo);
+
+    UserInfo createUser(UserInfo userInfo, UserUnit userUnit);
 
     void blankOut(String userCode);
 
@@ -33,4 +36,6 @@ public interface UserInfoManager {
     List<UserInfo> queryUsers(Map<String, Object> filter, PageDesc pageDesc);
 
     UserInfo getUserByCode(String userCode);
+
+
 }

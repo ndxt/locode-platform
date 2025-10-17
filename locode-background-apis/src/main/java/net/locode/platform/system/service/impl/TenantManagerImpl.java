@@ -1,12 +1,17 @@
 package net.locode.platform.system.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.system.dao.TenantInfoDao;
+import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.TenantInfo;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,10 +34,21 @@ public class TenantManagerImpl implements TenantManager {
     @Autowired
     private WorkGroupDao workGroupDao;
 
+    @Autowired
+    protected UserInfoDao userInfoDao;
+
+    @Autowired
+    protected UserUnitDao userUnitDao;
+
     @Override
     public List<TenantInfo> listTenants(Map<String, Object> filterMap, PageDesc pageDesc) {
         // 查询所有租户信息，支持分页
         return tenantInfoDao.listObjectsByProperties(filterMap, pageDesc);
+    }
+
+    @Override
+    public JSONArray listUserTenants(String userCode) {
+        return tenantInfoDao.listUserTenants(userCode);
     }
 
     @Override
@@ -142,5 +158,27 @@ public class TenantManagerImpl implements TenantManager {
                 "userNumberLimit","unitNumberLimit","databaseNumberLimit","appNumberLimit",
                         "fileSpaceLimit","dataSpaceLimit", "useLimitTime"},
                 tenantInfo );
+    }
+
+    @Override
+    public void removeUserFromTenant(String topUnt, String userCode) {
+        UserInfo userInfo = userInfoDao.getUserByCode(userCode);
+        if(userInfo == null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,"用户不存在");
+        }
+        WorkGroup workGroup = workGroupDao.getMember(topUnt, userCode);
+        if(workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "不能移出租户归属人！");
+        }
+        userUnitDao.deleteUserUnitByUser(topUnt, userCode);
+        workGroupDao.deleteUserFromTenant(topUnt, userCode);
+        //TODO 删除所有角色
+
+        if(ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())) return;
+        List<String> userTenants = userUnitDao.listUserTenantCodes(userCode);
+        if(userTenants.isEmpty()){
+            userInfoDao.deleteObject(userInfo);
+        }
     }
 }
