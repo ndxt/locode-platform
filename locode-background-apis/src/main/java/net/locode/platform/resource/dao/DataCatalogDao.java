@@ -30,28 +30,13 @@ public class DataCatalogDao extends BaseDaoImpl<DataCatalog, String>{
     }
 
     @Transactional
-    public DataCatalog getObjectById(String catalogCode) {
+    public DataCatalog getCatalog(String catalogCode) {
         return super.getObjectById(catalogCode);
     }
 
     @Transactional
-    public void deleteObjectById(String catalogCode) {
+    public void deleteCatalog(String catalogCode) {
         super.deleteObjectById(catalogCode);
-    }
-
-    @Transactional
-    public List<DataCatalog> listFixCatalog() {
-        return listObjectsByProperties(CollectionsOpt.createHashMap("catalogStyle","F"));
-    }
-
-    @Transactional
-    public List<DataCatalog> listUserCatalog() {
-        return listObjectsByProperties(CollectionsOpt.createHashMap("catalogStyle","U"));
-    }
-
-    @Transactional
-    public List<DataCatalog> listSysCatalog() {
-        return listObjectsByProperties(CollectionsOpt.createHashMap("catalogStyle","S"));
     }
 
     @Transactional
@@ -60,7 +45,7 @@ public class DataCatalogDao extends BaseDaoImpl<DataCatalog, String>{
     }
 
     @Transactional
-    public List<DataCatalog> listDataCatalogByUnit(String topUnit){
+    public List<DataCatalog> listCatalogByTenant(String topUnit){
         return super.listObjectsByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
     }
 }
