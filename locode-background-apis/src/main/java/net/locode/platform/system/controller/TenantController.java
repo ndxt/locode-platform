@@ -1,35 +1,154 @@
 package net.locode.platform.system.controller;
 
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.PageDesc;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
-import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.RequestMapping;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.TenantInfo;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.service.TenantManager;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * 新建租户、租户资源配置、租户管理员、租户成员
  * @author codefan@sina.com
  */
 @Tag(name = "租户管理接口", description = "新建租户、租户资源配置、租户管理员、租户成员")
-@Controller
+@RestController
 @RequestMapping("/tenant")
 public class TenantController extends BaseController {
 
-    //TODO 租户管理接口
-    // 查询租户列表
+    @Autowired
+    private TenantManager tenantManager;
 
-    // 新建租户
+    /**
+     * 查询租户列表
+     */
+    @Operation(summary = "查询租户列表")
+    @GetMapping("/list")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
+    public PageQueryResult<TenantInfo> listTenants(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        List<TenantInfo> tenants = tenantManager.listTenants(filterMap, pageDesc);
+        return PageQueryResult.createResult(tenants, pageDesc);
+    }
 
-    // 设置租户管理员
+    /**
+     * 新建租户
+     */
+    @Operation(summary = "新建租户")
+    @PostMapping("/")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
+    public void createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
+        if(StringUtils.isBlank(tenantInfo.getTopUnit())){
+            tenantInfo.setTopUnit(UuidOpt.getUuidAsString22());
+        }else{
+            if(tenantManager.getTenant(tenantInfo.getTopUnit()) != null){
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "租户机构代码已经存在!");
+            }
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        tenantInfo.setCreator(currentUser.getUserCode());
+        tenantInfo.setCreateTime(DatetimeOpt.currentUtilDate());
+        tenantInfo.setTenantStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
+        tenantManager.createTenant(tenantInfo);
+    }
 
-    // 修改租户管理员信息
+    /**
+     * 设置租户管理员
+     */
+    @Operation(summary = "设置租户管理员")
+    @PostMapping("/admin")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "workGroup.topUnit")
+    public void setTenantAdmin(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        workGroup.setCreator(currentUser.getUserCode());
+        workGroup.setCreateTime(DatetimeOpt.currentUtilDate());
+        tenantManager.setTenantAdmin(workGroup);
+    }
 
-    // 删除租户管理员
 
-    // 转让租户
+    /**
+     * 删除租户管理员
+     */
+    @Operation(summary = "删除租户管理员")
+    @DeleteMapping("/admin/{topUnit}/{userCode}")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "topUnit")
+    public void deleteTenantAdmin(
+            @Parameter(description = "租户机构代码") @PathVariable String topUnit,
+            @Parameter(description = "用户代码") @PathVariable String userCode) {
+        tenantManager.deleteTenantAdmin(topUnit, userCode);
+    }
 
-    // 注销租户
+    /**
+     * 转让租户
+     */
+    @Operation(summary = "转让租户, WorkGroup中只需要两个属性 topUnit：租户代码，userCode：新的所有人")
+    @PostMapping("/transferOwner")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_OWNER, topUnit = "workGroup.topUnit")
+    public void transferTenant(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        tenantManager.transferTenant(workGroup.getTopUnit(), currentUser.getUserCode(), workGroup.getUserCode());
+    }
 
-    // 查询租户
+    /**
+     * 注销租户
+     */
+    @Operation(summary = "注销租户")
+    @PostMapping("/blankOut")
+    @WrapUpResponseBody
+    public void deregisterTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        TenantInfo dbTenant = tenantManager.getTenant(tenantInfo.getTopUnit());
+        if(!StringUtils.equals(dbTenant.getOwnUser(), currentUser.getUserCode())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "只有租户的所有者才能注销租户!");
+        }
+        tenantManager.deregisterTenant(tenantInfo.getTopUnit());
+    }
 
-    // 给租户配置资源
+    /**
+     * 查询特定租户
+     */
+    @Operation(summary = "查询特定租户")
+    @GetMapping("/{topUnit}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public TenantInfo getTenant(
+            @Parameter(description = "租户机构代码") @PathVariable String topUnit) {
+        return tenantManager.getTenant(topUnit);
+    }
+
+    /**
+     * 给租户配置资源
+     */
+    @Operation(summary = "给租户配置资源")
+    @PostMapping("/configResources")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
+    public void configureResources(@RequestBody TenantInfo tenantInfo) {
+        tenantManager.configureResources(tenantInfo);
+    }
 }

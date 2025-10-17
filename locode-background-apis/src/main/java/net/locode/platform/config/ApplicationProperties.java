@@ -18,7 +18,7 @@ public class ApplicationProperties {
     private EmailService emailService;
     private AiService aiService;
     private EncryptConfig encrypt;
-
+    private DefaultValues defaultValues;
     @Data
     public static class AppConfig{
         private String home;
@@ -57,7 +57,7 @@ public class ApplicationProperties {
     }
 
     @Data
-    public static class UserInfoEncryptConfig{
+    public static class ObjectEncryptConfig{
         private String algorithm;
         private String key;
         private String[] fields;
@@ -65,7 +65,7 @@ public class ApplicationProperties {
 
     @Data
     public static class EncryptConfig{
-        private UserInfoEncryptConfig userinfo;
+        private ObjectEncryptConfig userinfo;
     }
 
     @Data
@@ -100,6 +100,21 @@ public class ApplicationProperties {
         private String serverUrl;
         private String authorization;
         private String aiModel;
+    }
+
+    @Data
+    public static class TenantDefaultValue{
+        private Integer useLimitDays;
+        private Long databaseNumberLimit;
+        private Long appNumberLimit;
+        private Long fileSpaceLimit;
+        private Long dataSpaceLimit;
+        private Long userNumberLimit;
+        private Long unitNumberLimit;
+    }
+    @Data
+    public static class DefaultValues{
+        private TenantDefaultValue tenant;
     }
 
 }

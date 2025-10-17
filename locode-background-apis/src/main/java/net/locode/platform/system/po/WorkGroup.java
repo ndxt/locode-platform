@@ -44,7 +44,7 @@ public class WorkGroup implements Serializable {
 
     @Column(name = "user_order")
     @Schema(title = "排序号", description = "排序号")
-    private Long userOrder;
+    private Integer userOrder;
 
     @Column(name = "auth_desc")
     @Schema(title = "授权说明", description = "授权说明")

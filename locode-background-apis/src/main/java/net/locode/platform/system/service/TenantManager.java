@@ -1,0 +1,64 @@
+package net.locode.platform.system.service;
+
+import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.system.po.TenantInfo;
+import net.locode.platform.system.po.WorkGroup;
+
+import java.util.List;
+import java.util.Map;
+
+public interface TenantManager {
+
+    /**
+     * 查询租户列表
+     * @param pageDesc 分页信息
+     * @return 租户列表
+     */
+    List<TenantInfo> listTenants(Map<String, Object> filterMap, PageDesc pageDesc);
+
+    /**
+     * 新建租户
+     * @param tenantInfo 租户信息
+     */
+    void createTenant(TenantInfo tenantInfo);
+
+    /**
+     * 设置租户管理员
+     * @param workGroup 租户管理人员
+     */
+    void setTenantAdmin(WorkGroup workGroup);
+
+    /**
+     * 删除租户管理员
+     * @param topUnit 租户代码
+     * @param userCode 用户代码
+     */
+    void deleteTenantAdmin(String topUnit, String userCode);
+
+    /**
+     * 转让租户
+     * @param topUnit 租户代码
+     * @param ownerUser 租户所有者用户代码
+     * @param newOwnerUser 新所有者用户代码
+     */
+    void transferTenant(String topUnit, String ownerUser, String newOwnerUser);
+
+    /**
+     * 注销租户
+     * @param topUnit 租户代码
+     */
+    void deregisterTenant(String topUnit);
+
+    /**
+     * 查询特定租户
+     * @param topUnit 租户代码
+     * @return 租户信息
+     */
+    TenantInfo getTenant(String topUnit);
+
+    /**
+     * 给租户配置资源
+     * @param tenantInfo 租户信息，包括资源配置信息
+     */
+    void configureResources(TenantInfo tenantInfo);
+}

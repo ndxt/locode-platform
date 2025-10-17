@@ -2,7 +2,10 @@ package net.locode.platform.system.dao;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.system.po.WorkGroup;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
 
@@ -17,4 +20,31 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class WorkGroupDao extends BaseDaoImpl<WorkGroup, JSONObject> {
 
+    public WorkGroup getMember(String groupId, String userCode) {
+        return this.getObjectById(
+                CollectionsOpt.createHashMap("groupId", groupId,
+                        "userCode", userCode));
+    }
+    public void leaderHandOver(WorkGroup workGroup, String grantor, String replaceRole) {
+        WorkGroup grantorMember = getMember(workGroup.getGroupId(), grantor);
+        if(grantorMember==null) return;
+        workGroup.setRoleCode(grantorMember.getRoleCode());
+        workGroup.setAuthParams(grantorMember.getAuthParams());
+        workGroup.setCreator(grantor);
+        workGroup.setCreateTime(DatetimeOpt.currentUtilDate());
+        this.mergeObject(workGroup);
+
+        if(StringUtils.isBlank(replaceRole)){
+            this.deleteObject(grantorMember);
+        }else {
+            grantorMember.setRoleCode(replaceRole);
+            this.updateObject(grantorMember);
+        }
+    }
+
+    public void deleteMember(String groupId, String userCode) {
+        this.deleteObjectById(
+                CollectionsOpt.createHashMap("groupId", groupId,
+                        "userCode", userCode));
+    }
 }

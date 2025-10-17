@@ -59,3 +59,12 @@ framework:
     serverUrl: https://cloud.centit.com/locode/api/llvm/chat/completions
     authorization: aescbc:yxc6oviLUXbWgWqz4us9rA==
     aiModel: qwq
+  defaultValues:
+    tenant:
+      useLimitDays: 30
+      databaseNumberLimit: 2
+      userNumberLimit: 5
+      unitNumberLimit: 5
+      dataSpaceLimit : 5
+      appNumberLimit: 5
+      fileSpaceLimit: 5
