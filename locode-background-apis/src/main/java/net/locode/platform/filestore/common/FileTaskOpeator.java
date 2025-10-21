@@ -1,6 +1,7 @@
 package net.locode.platform.filestore.common;
 
-import com.centit.fileserver.po.FileInfo;
+
+
 
 import java.util.Map;
 /**

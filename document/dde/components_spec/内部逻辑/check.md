@@ -7,7 +7,7 @@
 ### 旧版json 
 ```json 
 {
-	"id":"checkhtn3JLa3",
+	"id":"htn3JLa3",
 	"type":"check",
 	"x":200,
 	"y":1500,

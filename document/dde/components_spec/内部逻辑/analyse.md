@@ -11,20 +11,18 @@
   "id":"VKRRQwV5",
   "type":"crossCalc",
   "name":"跨行计算",
-  "commonParams":  {
-     "exceptionAsError":true
-  },
-  "calcParams": {
+  "exceptionAsError":true,
+  "callParams": {
      "data" : {
        "source": "sfrpU65L"
      },
      "group": ["field1","field2"],
      "sort": [{"field":"field1", "order":"desc"},
               {"field":"field2", "order":"desc"}],
-     "calc": [
+     "calcFields": [
        {
          "columnName":"appendColumn",
-         "cName":"同比递增",
+         "labelName":"同比递增",
          "expression":"fileld - filed_1"
        }
      ]
@@ -32,7 +30,7 @@
   "layout":{
     "position": {
       "x": 200,
-      "y": 4500,
+      "y": 2500,
       "width": 200,
       "height": 200
     },

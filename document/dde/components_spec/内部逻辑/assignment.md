@@ -2,7 +2,39 @@
 
 ### 功能说明
 
-### 示例json 
+### 示例json
+
+```json 
+{
+  "id": "hdRyyxhE",
+  "type": "assignment",
+  "name": "赋值",
+  "exceptionAsError": true,
+  "callParams": {
+    "target": {
+      "source": "tbFqHazY"
+    },
+    "assignType": "append",
+    "data": {
+      "source": "sfrpU65L"
+    },
+    "formula": "formula-value"
+  },
+  "layout": {
+    "position": {
+      "x": 200,
+      "y": 2700,
+      "width": 200,
+      "height": 200
+    },
+    "label": {
+      "x": 200,
+      "y": 2700,
+      "text": "赋值"
+    }
+  }
+}
+```
 
 ### 旧版json 
 ```json 
