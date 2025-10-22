@@ -33,18 +33,20 @@ public class DefaultFileStore implements FileStore {
         return fileRoot+fileStoreUrl;
     }
 
+    private static String charToHex(char ch) {
+        return Integer.toHexString((int) ch);
+    }
     /**
      *
      * @param fileInfo 文件信息
-     * @param fileSize long 文件的大小 不再使用
      * @return 文件的实际存储路径
      */
     @Override
-    public String matchFileStoreUrl(FileInfo fileInfo, long fileSize) {
+    public String matchFileStoreUrl(FileInfo fileInfo) {
         String fileMd5 = fileInfo.getFileMd5();
-        String pathname = String.valueOf(fileMd5.charAt(0))
-                + File.separatorChar + fileMd5.charAt(1)
-                + File.separatorChar + fileMd5.charAt(2);
+        String pathname = charToHex(fileMd5.charAt(0))
+                + File.separatorChar + charToHex(fileMd5.charAt(1))
+                + File.separatorChar + charToHex(fileMd5.charAt(2));
         FileSystemOpt.createDirect(calcFilePath(pathname));
         return pathname + File.separatorChar + fileMd5  + ".dat";
     }
@@ -52,7 +54,7 @@ public class DefaultFileStore implements FileStore {
     @Override
     public String saveFile(FileInfo fileInfo, long fileSize, InputStream is)
             throws IOException {
-        String fileStroeUrl = matchFileStoreUrl(fileInfo, fileSize);
+        String fileStroeUrl = matchFileStoreUrl(fileInfo);
         String filePath = calcFilePath(fileStroeUrl);
         FileSystemOpt.createDirect(new File(filePath).getParent());
         FileIOOpt.writeInputStreamToFile(is, filePath);
@@ -66,7 +68,7 @@ public class DefaultFileStore implements FileStore {
 
     @Override
     public String saveFile(String sourFilePath, FileInfo fileInfo, long fileSize) throws IOException {
-        String filePath = matchFileStoreUrl(fileInfo, fileSize);
+        String filePath = matchFileStoreUrl(fileInfo);
         FileSystemOpt.createDirect(new File(calcFilePath(filePath)).getParent());
         FileSystemOpt.fileCopy(sourFilePath, calcFilePath(filePath));
         return filePath;

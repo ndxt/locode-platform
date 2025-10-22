@@ -45,10 +45,9 @@ public interface FileStore {
      * 获取文件的存储路径 url，通过这个路径 fileStroe可以获得这个文件
      * 如果不存在返回null checkFile返回为true则这个肯定存在
      * @param fileInfo 文件信息
-     * @param fileSize long 文件的大小
      * @return 如果不存在返回null checkFile返回为true则这个肯定存在
      */
-    String matchFileStoreUrl(FileInfo fileInfo, long fileSize);
+    String matchFileStoreUrl(FileInfo fileInfo);
 
 
     /**

@@ -1,14 +1,5 @@
 package net.locode.platform.file.utils;
 
-import com.centit.fileserver.common.FileTaskInfo;
-import com.centit.fileserver.common.FileTaskOpeator;
-import com.centit.fileserver.po.FileInfo;
-import com.centit.fileserver.po.FileStoreInfo;
-import com.centit.fileserver.pretreat.AbstractOfficeToPdf;
-import com.centit.fileserver.pretreat.FilePretreatUtils;
-import com.centit.fileserver.service.FileInfoManager;
-import com.centit.fileserver.service.FileStoreInfoManager;
-import com.centit.fileserver.utils.SystemTempFileUtils;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
