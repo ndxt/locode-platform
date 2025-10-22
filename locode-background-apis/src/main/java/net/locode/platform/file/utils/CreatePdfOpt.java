@@ -1,4 +1,4 @@
-package net.locode.platform.filestore.utils;
+package net.locode.platform.file.utils;
 
 import com.centit.fileserver.common.FileTaskInfo;
 import com.centit.fileserver.common.FileTaskOpeator;

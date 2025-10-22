@@ -1,28 +1,9 @@
-package net.locode.platform.filestore.controller;
+package net.locode.platform.file.controller;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.fileserver.common.FileStore;
-import com.centit.fileserver.dao.FileFolderInfoDao;
-import com.centit.fileserver.po.FileFolderInfo;
-import com.centit.fileserver.po.FileInfo;
-import com.centit.fileserver.po.FileStoreInfo;
-import com.centit.fileserver.service.FileInfoManager;
-import com.centit.fileserver.service.FileStoreInfoManager;
-import com.centit.fileserver.service.FileUploadAuthorizedManager;
-import com.centit.fileserver.task.DocumentIndexOpt;
-import com.centit.fileserver.task.FileOptTaskExecutor;
-import com.centit.fileserver.utils.FileIOUtils;
-import com.centit.fileserver.utils.FileServerConstant;
-import com.centit.fileserver.utils.SystemTempFileUtils;
-import com.centit.fileserver.utils.UploadDownloadUtils;
-import com.centit.framework.common.JsonResultUtils;
-import com.centit.framework.common.WebOptUtils;
-import com.centit.framework.components.OperationLogCenter;
-import com.centit.framework.core.controller.BaseController;
-import com.centit.framework.core.controller.WrapUpResponseBody;
-import com.centit.framework.model.basedata.OperationLog;
+
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
@@ -31,13 +12,10 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
-import org.apache.commons.fileupload.FileItem;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import net.locode.platform.framework.controller.BaseController;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
-import org.apache.commons.lang3.tuple.Triple;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,22 +27,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.MultipartResolver;
-import org.springframework.web.multipart.commons.CommonsMultipartFile;
-import org.springframework.web.multipart.commons.CommonsMultipartResolver;
 import org.springframework.web.multipart.support.StandardServletMultipartResolver;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Date;
-import java.util.List;
 import java.util.Map;
 
 @Controller
 @RequestMapping("/upload")
-@Api(value = "文件断点上传，并且保存文件信息接口", tags = "文件断点上传，并且保存文件信息接口")
+@Tag(name = "文件断点上传，并且保存文件信息接口", description = "文件断点上传，并且保存文件信息接口")
 public class UploadController extends BaseController {
     public static final String UPLOAD_FILE_TOKEN_NAME = "uploadToken";
     protected Logger logger = LoggerFactory.getLogger(UploadController.class);

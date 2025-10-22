@@ -1,4 +1,4 @@
-package net.locode.platform.filestore.utils;
+package net.locode.platform.file.utils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.WebOptUtils;

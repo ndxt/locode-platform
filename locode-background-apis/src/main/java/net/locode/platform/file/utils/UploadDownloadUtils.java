@@ -1,4 +1,4 @@
-package net.locode.platform.filestore.utils;
+package net.locode.platform.file.utils;
 
 import com.alibaba.fastjson2.JSONObject;
 
@@ -11,14 +11,13 @@ import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
 
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.filestore.common.FileBaseInfo;
-import net.locode.platform.filestore.common.FileStore;
 import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.tomcat.util.http.fileupload.FileUploadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.multipart.MultipartFile;
@@ -31,7 +30,6 @@ import org.springframework.web.multipart.support.StandardServletMultipartResolve
 import java.io.*;
 import java.net.SocketException;
 import java.net.URLEncoder;
-import java.util.List;
 import java.util.Map;
 
 /**

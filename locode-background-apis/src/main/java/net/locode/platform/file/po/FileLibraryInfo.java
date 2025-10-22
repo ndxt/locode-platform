@@ -1,5 +1,4 @@
-package net.locode.platform.filestore.common;
-
+package net.locode.platform.file.po;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -10,7 +9,7 @@ import java.util.Date;
 @Data
 @Entity
 @Table(name = "F_file_library_info")
-@Schema(title = "文件库信息", description="一个应用对应两个 文件库 1，开发资源， 2，应用附件")
+@Schema(title = "文件库信息", description="一个应用对应一个 文件库  1，开发资源， 2，应用附件")
 public class FileLibraryInfo implements Serializable {
 
     @Serial
@@ -64,20 +63,4 @@ public class FileLibraryInfo implements Serializable {
     @Column(name = "update_time")
     @Schema(title = "修改时间", description = "修改时间")
     private Date updateTime;
-
-    public void copyNotNull(FileLibraryInfo fileLibrary) {
-        if (fileLibrary.getLibraryId() != null) {
-            libraryId = fileLibrary.getLibraryId();
-        }
-        if (fileLibrary.getLibraryName() != null) {
-            libraryName = fileLibrary.getLibraryName();
-        }
-        if (fileLibrary.getLibraryType() != null) {
-            libraryType = fileLibrary.getLibraryType();
-        }
-        if (fileLibrary.getCreateUser() != null) {
-            createUser = fileLibrary.getCreateUser();
-        }
-    }
-
 }

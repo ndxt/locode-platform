@@ -1,22 +1,6 @@
-package net.locode.platform.filestore.controller;
+package net.locode.platform.file.controller;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.fileserver.common.FileStore;
-import com.centit.fileserver.po.FileInfo;
-import com.centit.fileserver.po.FileStoreInfo;
-import com.centit.fileserver.service.FileAccessLogManager;
-import com.centit.fileserver.service.FileInfoManager;
-import com.centit.fileserver.service.FileLibraryInfoManager;
-import com.centit.fileserver.service.FileStoreInfoManager;
-import com.centit.fileserver.task.CreatePdfOpt;
-import com.centit.fileserver.utils.FileIOUtils;
-import com.centit.fileserver.utils.FileServerConstant;
-import com.centit.fileserver.utils.SystemTempFileUtils;
-import com.centit.fileserver.utils.UploadDownloadUtils;
-import com.centit.framework.common.JsonResultUtils;
-import com.centit.framework.common.ResponseData;
-import com.centit.framework.common.WebOptUtils;
-import com.centit.framework.core.controller.BaseController;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileSystemOpt;
@@ -25,8 +9,8 @@ import com.centit.support.office.Watermark4Pdf;
 import com.centit.support.security.FileEncryptUtils;
 import com.centit.support.security.Md5Encoder;
 import com.centit.support.security.SecurityOptUtils;
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import net.locode.platform.framework.controller.BaseController;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.tika.detect.AutoDetectReader;
 import org.slf4j.Logger;
@@ -38,8 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 import java.io.*;
 import java.net.URLEncoder;
 import java.nio.file.Files;
@@ -51,7 +33,7 @@ import java.util.zip.ZipOutputStream;
  */
 @Controller
 @RequestMapping("/download")
-@Api(value = "文件下载", tags = "文件下载")
+@Tag(name = "文件下载", description = "文件下载")
 public class DownloadController extends BaseController {
     private static final Logger logger = LoggerFactory.getLogger(DownloadController.class);
     @Autowired

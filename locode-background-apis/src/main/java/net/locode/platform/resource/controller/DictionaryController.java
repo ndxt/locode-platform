@@ -16,7 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import net.locode.platform.config.ApplicationProperties;
-import net.locode.platform.filestore.utils.UploadDownloadUtils;
+import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
