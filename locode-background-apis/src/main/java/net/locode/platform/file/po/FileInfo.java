@@ -1,4 +1,5 @@
 package net.locode.platform.file.po;
+
 import com.centit.support.file.FileType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
@@ -31,9 +32,17 @@ public class FileInfo implements Serializable {
     @Schema(title = "原始文件名称", description = "原始文件名称")
     private String fileName;
 
+    @Column(name = "library_id")
+    @Schema(title = "库id", description = "库id")
+    private String libraryId;
+
     @Column(name = "folder_id")
     @Schema(title = "文件夹id", description = "文件夹id")
     private String folderId;
+
+    @Column(name = "file_catalog")
+    @Schema(title = "A:应用B:组件C:运行", description = "A:应用B:组件C:运行")
+    private String fileCatalog;
 
     @Column(name = "file_type")
     @Schema(title = "文件后缀名", description = "文件后缀名")
@@ -47,17 +56,21 @@ public class FileInfo implements Serializable {
     @Schema(title = "C : 正在上传  N : 正常 Z:空文件 F:文件上传失败", description = "C : 正在上传  N : 正常 Z:空文件 F:文件上传失败")
     private String fileState;
 
+    @Column(name = "file_size")
+    @Schema(title = "文件大小")
+    private Long fileSize;
+
     @Column(name = "download_times")
     @Schema(title = "下载次数")
     private Long downloadTimes;
 
-    @Column(name = "opt_id")
-    @Schema(title = "模块，或者表", description = "模块，或者表")
-    private String optId;
+    @Column(name = "app_id")
+    @Schema(title = "关联应用ID")
+    private String appId;
 
-    @Column(name = "opt_method")
-    @Schema(title = "方法，或者字段", description = "方法，或者字段")
-    private String optMethod;
+    @Column(name = "module_id")
+    @Schema(title = "模块，或者表", description = "模块，或者表")
+    private String moduleId;
 
     @Column(name = "opt_tag")
     @Schema(title = "一般用于关联到业务主体", description = "一般用于关联到业务主体")
@@ -70,14 +83,6 @@ public class FileInfo implements Serializable {
     @Column(name = "create_time")
     @Schema(title = "创建时间")
     private Date createTime;
-
-    @Column(name = "index_state")
-    @Schema(title = "N ：不需要索引 S：等待索引 I：已索引 F:索引失败", description = "N ：不需要索引 S：等待索引 I：已索引 F:索引失败")
-    private String indexState;
-
-    @Column(name = "encrypt_type")
-    @Schema(title = "N : 没有加密   Z：zipFile    D:DES加密", description = "N : 没有加密   Z：zipFile    D:DES加密")
-    private String encryptType;
 
     @Column(name = "file_owner")
     @Schema(title = "文件属主")
@@ -98,27 +103,6 @@ public class FileInfo implements Serializable {
     @Column(name = "attached_type")
     @Schema(title = "附属文件类别：N :   没有  T：缩略图  P： pdf只读文件", description = "附属文件类别：N :   没有  T：缩略图  P： pdf只读文件")
     private String attachedType;
-
-    @Column(name = "auth_code")
-    @Schema(title = "验证码", description = "验证码")
-    private String authCode;
-
-    @Column(name = "parent_folder")
-    @Schema(title = "所属文件夹id", description = "所属文件夹id")
-    private String parentFolder;
-
-    @Column(name = "library_id")
-    @Schema(title = "库id", description = "库id")
-    private String libraryId;
-
-    @Column(name = "app_id")
-    @Schema(title = "关联应用ID")
-    private String appId;
-
-    @Column(name = "file_catalog")
-    @Schema(title = "A:应用B:组件C:运行", description = "A:应用B:组件C:运行")
-    private String fileCatalog;
-
 
     public void setFileName(String fileName) {
         this.fileName = fileName;
@@ -160,6 +144,7 @@ public class FileInfo implements Serializable {
         if (StringUtils.isNotBlank(other.getFileType())) {
             this.fileType = other.getFileType();
         }
+        this.fileSize = other.getFileSize();
         /**
          * C : 正在上传  N : 正常 Z:空文件 F:文件上传失败  D:已删除
          */
@@ -174,12 +159,10 @@ public class FileInfo implements Serializable {
         if (StringUtils.isNotBlank(other.getAppId())) {
             this.appId = other.getAppId();
         }
-        if (StringUtils.isNotBlank(other.getOptId())) {
-            this.optId = other.getOptId();
+        if (StringUtils.isNotBlank(other.getModuleId())) {
+            this.moduleId = other.getModuleId();
         }
-        if (StringUtils.isNotBlank(other.getOptMethod())) {
-            this.optMethod = other.getOptMethod();
-        }
+
         if (StringUtils.isNotBlank(other.getOptTag())) {
             this.optTag = other.getOptTag();
         }
@@ -197,9 +180,7 @@ public class FileInfo implements Serializable {
         if (StringUtils.isNotBlank(other.getFileUnit())) {
             this.fileUnit = other.getFileUnit();
         }
-        if (StringUtils.isNotBlank(other.getParentFolder())) {
-            this.parentFolder = other.getParentFolder();
-        }
+
         if (StringUtils.isNotBlank(other.getLibraryId())) {
             this.libraryId = other.getLibraryId();
         }

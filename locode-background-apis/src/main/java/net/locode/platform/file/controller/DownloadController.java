@@ -10,6 +10,8 @@ import com.centit.support.security.FileEncryptUtils;
 import com.centit.support.security.Md5Encoder;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.service.FileStore;
 import net.locode.platform.framework.controller.BaseController;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.tika.detect.AutoDetectReader;
@@ -38,26 +40,19 @@ import java.util.zip.ZipOutputStream;
 public class DownloadController extends BaseController {
     private static final Logger logger = LoggerFactory.getLogger(DownloadController.class);
     @Autowired
-    private FileInfoManager fileInfoManager;
+    private FileManager fileManager;
+
     @Autowired
-    private FileStoreInfoManager fileStoreInfoManager;
-    @Autowired
-    private FileLibraryInfoManager fileLibraryInfoManager;
-    @Autowired
-    private FileAccessLogManager fileAccessLogManager;
-    @Autowired
-    protected FileStore fileStore;
-    @Autowired
-    protected CreatePdfOpt createPdfOpt;
+    protected FileStore defalutFileStore;
 
     @RequestMapping(value = "/downloadwithauth/{fileId}", method = RequestMethod.GET)
     @ApiOperation(value = "根据权限下载文件，可以传入authCode分享码")
     public void downloadWithAuthByFileId(@PathVariable("fileId") String fileId, HttpServletRequest request,
                                          HttpServletResponse response) throws IOException {
-        FileInfo fileInfo = fileInfoManager.getObjectById(fileId);
+        FileInfo fileInfo = fileManager.getObjectById(fileId);
         FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
-        downloadFile(fileStore, fileInfo, fileStoreInfo, request, response);
-        fileInfoManager.writeDownloadFileLog(fileInfo, request);
+        downloadFile(defalutFileStore, fileInfo, fileStoreInfo, request, response);
+        fileManager.writeDownloadFileLog(fileInfo, request);
     }
 
     @RequestMapping(value = "/preview/{fileId}", method = RequestMethod.GET)
@@ -66,7 +61,7 @@ public class DownloadController extends BaseController {
                             HttpServletResponse response){
         // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
         response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileInfoManager.getObjectById(fileId);
+        FileInfo fileInfo = fileManager.getObjectById(fileId);
         String closeAuth = request.getParameter("closeAuth");
         if (noAuth(request, response, fileInfo, closeAuth)) {
             return;
@@ -86,12 +81,12 @@ public class DownloadController extends BaseController {
                 String charset = null;
                 if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(),
                     "txt", "csv")) {
-                    try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
+                    try(InputStream is = FileIOUtils.getFileStream(defalutFileStore, fileStoreInfo)) {
                         if(is!=null)
                             charset = new AutoDetectReader(is).getCharset().name();
                     }
                 }
-                try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
+                try(InputStream is = FileIOUtils.getFileStream(defalutFileStore, fileStoreInfo)) {
                     UploadDownloadUtils.downFileRange(request, response, is,
                         fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
                 }
@@ -100,7 +95,7 @@ public class DownloadController extends BaseController {
                 FileStoreInfo attachedFileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getAttachedFileMd5());
 
                 if (attachedFileStoreInfo != null && attachedFileStoreInfo.getFileSize() > 0) {
-                    try(InputStream is = FileIOUtils.getFileStream(fileStore, attachedFileStoreInfo)) {
+                    try(InputStream is = FileIOUtils.getFileStream(defalutFileStore, attachedFileStoreInfo)) {
                         UploadDownloadUtils.downFileRange(request, response, is,
                             attachedFileStoreInfo.getFileSize(),
                             FileType.truncateFileExtName(fileInfo.getFileName())
@@ -110,11 +105,11 @@ public class DownloadController extends BaseController {
                     canView = true;
                 } else {
                     canView = FileIOUtils.reGetPdf(fileId, request, response, fileInfo,
-                        fileStore, createPdfOpt, fileInfoManager, fileStoreInfoManager);
+                            defalutFileStore, createPdfOpt, fileManager, fileStoreInfoManager);
                 }
             } else {
                 canView = FileIOUtils.reGetPdf(fileId, request, response, fileInfo,
-                    fileStore, createPdfOpt, fileInfoManager, fileStoreInfoManager);
+                        defalutFileStore, createPdfOpt, fileManager, fileStoreInfoManager);
             }
             if (!canView) {
                 FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
@@ -123,14 +118,14 @@ public class DownloadController extends BaseController {
                     UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
                     return ;
                 }
-                try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
+                try(InputStream is = FileIOUtils.getFileStream(defalutFileStore, fileStoreInfo)) {
                 UploadDownloadUtils.downFileRange(request, response, is,
                     fileStoreInfo.getFileSize(),
                     fileInfo.getFileName(),
                     "inline", null);
                 }
             }
-            fileInfoManager.writeDownloadFileLog(fileInfo, request);
+            fileManager.writeDownloadFileLog(fileInfo, request);
         } catch (Exception e) {
             JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
         }
@@ -145,7 +140,7 @@ public class DownloadController extends BaseController {
         response.setHeader("Cache-Control", "public, max-age=604800");
         JSONObject jsonObj = JSONObject.parseObject(jsonStr);
         String fileId = jsonObj.getString("fileId");
-        FileInfo fileInfo = fileInfoManager.getObjectById(fileId);
+        FileInfo fileInfo = fileManager.getObjectById(fileId);
         String closeAuth = request.getParameter("closeAuth");
         if (noAuth(request, response, fileInfo, closeAuth)) {
             return;
@@ -160,13 +155,13 @@ public class DownloadController extends BaseController {
                     return ;
                 }
                 if("pdf".equals(fileInfo.getFileType())) {
-                    pdfFileStream = FileIOUtils.getFileStream(fileStore, fileStoreInfo);
+                    pdfFileStream = FileIOUtils.getFileStream(defalutFileStore, fileStoreInfo);
                 } else {
                     if (StringUtils.isNotBlank(fileInfo.getAttachedFileMd5())) {
                         FileStoreInfo attachedFileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getAttachedFileMd5());
-                        pdfFileStream = FileIOUtils.getFileStream(fileStore, attachedFileStoreInfo);
+                        pdfFileStream = FileIOUtils.getFileStream(defalutFileStore, attachedFileStoreInfo);
                     } else {
-                        pdfFileStream = FileIOUtils.createPdfStream(fileId,  fileInfo, fileStoreInfo , fileStore,  createPdfOpt, fileStoreInfoManager);
+                        pdfFileStream = FileIOUtils.createPdfStream(fileId,  fileInfo, fileStoreInfo , defalutFileStore,  createPdfOpt, fileStoreInfoManager);
                     }
                 }
                 if(pdfFileStream != null){
@@ -207,7 +202,7 @@ public class DownloadController extends BaseController {
                                HttpServletResponse response) throws IOException {
         // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
         response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileInfoManager.getObjectById(fileId);
+        FileInfo fileInfo = fileManager.getObjectById(fileId);
         if (null != fileInfo) {
             String at = fileInfo.getAttachedType();
             if (StringUtils.isBlank(at) || "N".equals(at)) {
@@ -220,8 +215,8 @@ public class DownloadController extends BaseController {
 
             FileStoreInfo attachedFileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getAttachedFileMd5());
             UploadDownloadUtils.downFileRange(request, response,
-                fileStore.loadFileStream(attachedFileStoreInfo.getFileStorePath()),
-                fileStore.getFileSize(attachedFileStoreInfo.getFileStorePath()), fileName, request.getParameter("downloadType"), null);
+                defalutFileStore.loadFileStream(attachedFileStoreInfo.getFileStorePath()),
+                defalutFileStore.getFileSize(attachedFileStoreInfo.getFileStorePath()), fileName, request.getParameter("downloadType"), null);
         } else {
             JsonResultUtils.writeHttpErrorMessage(FileServerConstant.ERROR_FILE_NOT_EXIST,
                 getI18nMessage("error.404.file_not_found", request, fileId), response);
@@ -244,7 +239,7 @@ public class DownloadController extends BaseController {
                                  HttpServletResponse response) throws IOException {
         // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
         response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileInfoManager.getObjectById(fileId);
+        FileInfo fileInfo = fileManager.getObjectById(fileId);
         String fileName = request.getParameter("fileName");
         if(!StringUtils.isBlank(fileName)){
             fileInfo.setFileName(fileName);
@@ -258,8 +253,8 @@ public class DownloadController extends BaseController {
                 getI18nMessage("error.404.file_not_found", request, fileId));
         }
         FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
-        downloadFile(fileStore, fileInfo, fileStoreInfo, request, response);
-        fileInfoManager.writeDownloadFileLog(fileInfo, request);
+        downloadFile(defalutFileStore, fileInfo, fileStoreInfo, request, response);
+        fileManager.writeDownloadFileLog(fileInfo, request);
     }
     /**
      * 批量下载文件
@@ -288,12 +283,12 @@ public class DownloadController extends BaseController {
         boolean singleNotZip = BooleanBaseOpt.castObjectToBoolean(request.getParameter("singleNotZip"), false);
         // 如果只下载一个文件则 不压缩
         if (fileIds.length == 1 && singleNotZip) {
-            FileInfo fileInfo = fileInfoManager.getObjectById(fileIds[0]);
+            FileInfo fileInfo = fileManager.getObjectById(fileIds[0]);
             FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
             fileSize = fileStoreInfo.getFileSize();
             String filePath = fileStoreInfo.getFileStorePath();
             fileName = fileInfo.getFileName();
-            inputStream = fileStore.loadFileStream(filePath);
+            inputStream = defalutFileStore.loadFileStream(filePath);
         } else {
             StringBuilder fileIdSb = new StringBuilder();
             Arrays.sort(fileIds, String::compareTo);
@@ -311,7 +306,7 @@ public class DownloadController extends BaseController {
                 String[] fileNames = new String[len];
                 int j = 0;
                 for (int i = 0; i < len; i++) {
-                    FileInfo si = fileInfoManager.getObjectById(fileIds[i]);
+                    FileInfo si = fileManager.getObjectById(fileIds[i]);
                     FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(si.getFileMd5());
                     if (si != null) {
                         fileUrls[j] = fileStoreInfo.getFileStorePath();
@@ -413,7 +408,7 @@ public class DownloadController extends BaseController {
             String basedir = "";
 
             for (int i = 0; i < len; i++) {
-                try (InputStream fis = fileStore.loadFileStream(fileUrls[i])) {
+                try (InputStream fis = defalutFileStore.loadFileStream(fileUrls[i])) {
                     String fileName = fileNames[i];
                     int n=0;
                     for(int j=0; j<i; j++){

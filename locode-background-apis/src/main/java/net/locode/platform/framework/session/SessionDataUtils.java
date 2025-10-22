@@ -62,6 +62,14 @@ public abstract class SessionDataUtils {
         return userInfo;
     }
 
+    public static String getSessionUserCode(HttpServletRequest request){
+        UserInfo userInfo = getSessionUser(request);
+        if(userInfo == null){
+            return null;
+        }
+        return userInfo.getUserCode();
+    }
+
     public static String assertGetSessionUserCode(HttpServletRequest request){
         UserInfo userInfo = assertGetSessionUser(request);
         return userInfo.getUserCode();

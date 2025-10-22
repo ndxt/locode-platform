@@ -10,21 +10,20 @@ import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
 
+import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.service.FileStore;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.session.SessionDataUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
-import org.apache.commons.fileupload.FileItem;
-import org.apache.commons.fileupload.FileUploadException;
-import org.apache.commons.fileupload.disk.DiskFileItemFactory;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
-
-import org.apache.tomcat.util.http.fileupload.FileUploadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.multipart.MultipartFile;
@@ -50,7 +49,7 @@ public abstract class UploadDownloadUtils {
     private static final Logger logger = LoggerFactory.getLogger(UploadDownloadUtils.class);
 
     //FIX： 这个地方逻辑好想不正确
-    public static JSONObject checkFileRange(FileInfo fileInfo, long size) {
+    public static JSONObject checkFileRange(FileStore fileStore, FileInfo fileInfo, long size) {
         JSONObject jsonObject;
         String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), size);
         if (fileStore.checkFile(fileStore.matchFileStoreUrl(fileInfo, size))) {//如果文件已经存在则完成秒传，无需再传
@@ -65,82 +64,22 @@ public abstract class UploadDownloadUtils {
         return jsonObject;
     }
 
-    public static Pair<String, InputStream> fetchInputStreamFromRequest(HttpServletRequest request, boolean useCommonsReolver) throws IOException {
+    public static Pair<String, InputStream> fetchInputStreamFromRequest(HttpServletRequest request) throws IOException {
         String fileName = WebOptUtils.getRequestFirstOneParameter(request, "name", "fileName");
-        boolean isMultipart = ServletFileUpload.isMultipartContent(request);
+        boolean isMultipart = ServletUtils.isMultipartContent(request);
         if (!isMultipart) {
             return new ImmutablePair<>(fileName, request.getInputStream());
         }
 
-        MultipartResolver resolver = useCommonsReolver ?
-            new CommonsMultipartResolver(request.getSession().getServletContext()) :
-            new StandardServletMultipartResolver();
+        MultipartResolver resolver  = new StandardServletMultipartResolver();
         MultipartHttpServletRequest multiRequest = resolver.resolveMultipart(request);
         Map<String, MultipartFile> map = multiRequest.getFileMap();
         InputStream fis = null;
-        if (useCommonsReolver) {
-            for (Map.Entry<String, MultipartFile> entry : map.entrySet()) {
-                CommonsMultipartFile cMultipartFile = (CommonsMultipartFile) entry.getValue();
-                FileItem fi = cMultipartFile.getFileItem();
-                if (!fi.isFormField()) {
-                    fileName = fi.getName();
-                    fis = fi.getInputStream();
-                    if (fis != null) {
-                        break;
-                    }
-                }
-            }
-        } else {
-            for (Map.Entry<String, MultipartFile> entry : map.entrySet()) {
-                MultipartFile cMultipartFile = entry.getValue();
-                fileName = cMultipartFile.getResource().getFilename();
-                fis = cMultipartFile.getInputStream();
-            }
-        }
-        return new ImmutablePair<>(fileName, fis);
-    }
 
-    public static Pair<String, InputStream> fetchInputStreamFromMultipartResolver(HttpServletRequest request) throws IOException {
-        return fetchInputStreamFromRequest(request, true);
-    }
-
-    //Springboot无法使用CommonsMultipartResolver，换成StandardServletMultipartResolver
-    public static Pair<String, InputStream> fetchInputStreamFromStandardResolver(HttpServletRequest request) throws IOException {
-        return fetchInputStreamFromRequest(request, false);
-    }
-
-    @Deprecated
-    public static Pair<String, InputStream> fetchInputStreamFromRequest(HttpServletRequest request)
-        throws IOException, FileUploadException {
-
-        boolean isMultipart = ServletFileUpload.isMultipartContent(request);
-        if (!isMultipart) {
-            String fileName = request.getParameter("name");
-            if (StringUtils.isBlank(fileName)) {
-                fileName = request.getParameter("fileName");
-            }
-            return new ImmutablePair<>(fileName, request.getInputStream());
-        }
-
-        String fileName = null;
-        ServletFileUpload servletFileUpload = new ServletFileUpload(new DiskFileItemFactory());
-        List<FileItem> fileItems = servletFileUpload.parseRequest(request);
-        InputStream fis = null;
-        for (FileItem fi : fileItems) {
-            if (!fi.isFormField()) {
-                fileName = fi.getName();
-                fis = fi.getInputStream();
-                if (fis != null) {
-                    break;
-                }
-            }
-        }
-
-        if (StringUtils.isBlank(fileName)) {
-            fileName = request.getParameter("name");
-        }
-        if (StringUtils.isBlank(fileName)) {
-            fileName = request.getParameter("fileName");
+        for (Map.Entry<String, MultipartFile> entry : map.entrySet()) {
+            MultipartFile cMultipartFile = entry.getValue();
+            fileName = cMultipartFile.getResource().getFilename();
+            fis = cMultipartFile.getInputStream();
         }
 
         return new ImmutablePair<>(fileName, fis);
@@ -175,7 +114,7 @@ public abstract class UploadDownloadUtils {
     }
 
     private static void innerDownFileRange(HttpServletResponse response,
-                                     InputStream inputStream, FileRangeInfo fr) throws IOException {
+                                           InputStream inputStream, FileRangeInfo fr) throws IOException {
         long pos = fr.getRangeStart();
         BufferedInputStream bis = (inputStream instanceof BufferedInputStream)?
             (BufferedInputStream) inputStream : new BufferedInputStream(inputStream, 64 * 1024);
@@ -441,12 +380,9 @@ public abstract class UploadDownloadUtils {
             .getRequestFirstOneParameter(request, "token", "fileMd5"));
         fileInfo.setFileName(WebOptUtils
             .getRequestFirstOneParameter(request,"name", "fileName"));
-        fileInfo.setOptId(request.getParameter("optId"));
-        fileInfo.setFileOwner(WebOptUtils.getCurrentUserCode(request));
-        String fileUnit = request.getParameter("fileUnit");
-        if (StringUtils.isBlank(fileUnit)) {
-            fileUnit = WebOptUtils.getCurrentTopUnit(request);
-        }
+        fileInfo.setAppId(request.getParameter("appId"));
+        fileInfo.setFileOwner(SessionDataUtils.getSessionUserCode(request));
+        String fileUnit = WebOptUtils.getRequestFirstOneParameter(request,"topUnit","fileUnit");
         fileInfo.setFileUnit(fileUnit);
         Long fileSize = NumberBaseOpt.parseLong(
             WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1l);
