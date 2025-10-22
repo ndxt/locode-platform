@@ -16,4 +16,30 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @Tag(name = "文件库、文件目录维护", description = "文件库、文件目录维护")
 public class FileController extends BaseController {
     private static final Logger logger = LoggerFactory.getLogger(FileController.class);
+
+    //创建库接口
+
+    //修改库接口
+
+    //删除库接口
+
+    //查询库列表接口
+
+    //查询单个库接口
+
+    //增加目录接口
+
+    //修改目录接口
+
+    //删除目录接口
+
+    //查询目录类别接口
+
+    //查询目录中文件接口
+
+    //查询文件信息接口
+
+    //修改文件信息接口
+
+    //删除文件接口
 }

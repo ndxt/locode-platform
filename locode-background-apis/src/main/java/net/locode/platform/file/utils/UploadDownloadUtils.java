@@ -11,12 +11,19 @@ import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
 
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
+
+import org.apache.commons.fileupload.FileItem;
+import org.apache.commons.fileupload.FileUploadException;
+import org.apache.commons.fileupload.disk.DiskFileItemFactory;
+import org.apache.commons.fileupload.servlet.ServletFileUpload;
+
 import org.apache.tomcat.util.http.fileupload.FileUploadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +50,7 @@ public abstract class UploadDownloadUtils {
     private static final Logger logger = LoggerFactory.getLogger(UploadDownloadUtils.class);
 
     //FIX： 这个地方逻辑好想不正确
-    public static JSONObject checkFileRange(FileStore fileStore, FileBaseInfo fileInfo, long size) {
+    public static JSONObject checkFileRange(FileInfo fileInfo, long size) {
         JSONObject jsonObject;
         String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), size);
         if (fileStore.checkFile(fileStore.matchFileStoreUrl(fileInfo, size))) {//如果文件已经存在则完成秒传，无需再传

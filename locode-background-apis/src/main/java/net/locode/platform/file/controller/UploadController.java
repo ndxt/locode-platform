@@ -35,6 +35,10 @@ import java.io.InputStream;
 import java.util.Date;
 import java.util.Map;
 
+/**
+ * 上传文件接口
+ * @author codefan@sina.com
+ */
 @Controller
 @RequestMapping("/upload")
 @Tag(name = "文件断点上传，并且保存文件信息接口", description = "文件断点上传，并且保存文件信息接口")

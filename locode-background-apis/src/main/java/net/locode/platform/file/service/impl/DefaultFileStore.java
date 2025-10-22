@@ -1,27 +1,22 @@
-package net.locode.platform.file.utils;
+package net.locode.platform.file.service.impl;
 
-import com.centit.fileserver.common.FileBaseInfo;
-import com.centit.fileserver.common.FileStore;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileSystemOpt;
+import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.service.FileStore;
+import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-public class OsFileStore implements FileStore {
+@Service("defaultFileStore")
+public class DefaultFileStore implements FileStore {
 
     private String fileRoot;
-
-    public OsFileStore(){
-
-    }
-
-    public OsFileStore(String fileRoot){
-        setFileRoot(fileRoot);
-    }
+    
 
     public void setFileRoot(String fileRoot){
         if(fileRoot.endsWith("/") || fileRoot.endsWith("\\")) {
@@ -45,18 +40,18 @@ public class OsFileStore implements FileStore {
      * @return 文件的实际存储路径
      */
     @Override
-    public String matchFileStoreUrl(FileBaseInfo fileInfo, long fileSize) {
+    public String matchFileStoreUrl(FileInfo fileInfo, long fileSize) {
         String fileMd5 = fileInfo.getFileMd5();
         String pathname = String.valueOf(fileMd5.charAt(0))
-            + File.separatorChar + fileMd5.charAt(1)
-            + File.separatorChar + fileMd5.charAt(2);
+                + File.separatorChar + fileMd5.charAt(1)
+                + File.separatorChar + fileMd5.charAt(2);
         FileSystemOpt.createDirect(calcFilePath(pathname));
         return pathname + File.separatorChar + fileMd5  + ".dat";
     }
 
     @Override
-    public String saveFile(FileBaseInfo fileInfo, long fileSize, InputStream is)
-        throws IOException {
+    public String saveFile(FileInfo fileInfo, long fileSize, InputStream is)
+            throws IOException {
         String fileStroeUrl = matchFileStoreUrl(fileInfo, fileSize);
         String filePath = calcFilePath(fileStroeUrl);
         FileSystemOpt.createDirect(new File(filePath).getParent());
@@ -70,7 +65,7 @@ public class OsFileStore implements FileStore {
     }
 
     @Override
-    public String saveFile(String sourFilePath, FileBaseInfo fileInfo, long fileSize) throws IOException {
+    public String saveFile(String sourFilePath, FileInfo fileInfo, long fileSize) throws IOException {
         String filePath = matchFileStoreUrl(fileInfo, fileSize);
         FileSystemOpt.createDirect(new File(calcFilePath(filePath)).getParent());
         FileSystemOpt.fileCopy(sourFilePath, calcFilePath(filePath));
