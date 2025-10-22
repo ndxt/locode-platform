@@ -47,19 +47,30 @@ import java.util.Map;
 public abstract class UploadDownloadUtils {
 
     private static final Logger logger = LoggerFactory.getLogger(UploadDownloadUtils.class);
+    /** the file has delete for break point upload */
+    public static final int ERROR_FILE_FORBIDDEN = 403;
+    public static final int ERROR_FILE_NOT_EXIST = 404;
+
+    /** args error: the data block start position error */
+    public static final int ERROR_FILE_RANGE_START = 420;
+    public static final int ERROR_FILE_RANGE_ERROR = 421;
+    public static final int ERROR_FILE_PRETREAT = 422;
+    public static final int ERROR_FILE_ENCRYPT = 423;
+    public static final int ERROR_FILE_SIZE_ERROR = 424;
+    public static final int ERROR_FILE_MD5_ERROR = 425;
 
     //FIX： 这个地方逻辑好想不正确
-    public static JSONObject checkFileRange(FileStore fileStore, FileInfo fileInfo, long size) {
+    public static JSONObject checkFileRange(FileStore fileStore, FileInfo fileInfo) {
         JSONObject jsonObject;
-        String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), size);
-        if (fileStore.checkFile(fileStore.matchFileStoreUrl(fileInfo, size))) {//如果文件已经存在则完成秒传，无需再传
-            jsonObject = UploadDownloadUtils.makeRangeCheckJson(size, fileInfo.getFileMd5(), true);
+        String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5());
+        if (fileStore.checkFile(fileStore.matchFileStoreUrl(fileInfo))) {//如果文件已经存在则完成秒传，无需再传
+            jsonObject = UploadDownloadUtils.makeRangeCheckJson(fileInfo.getFileSize(), fileInfo.getFileMd5(), true);
         } else {
             long tempFileSize = 0l;
             if (new File(tempFilePath).exists()) {//先查看临时目录是否存在文件
                 tempFileSize = SystemTempFileUtils.checkTempFileSize(tempFilePath);
             }
-            jsonObject = UploadDownloadUtils.makeRangeCheckJson(tempFileSize, fileInfo.getFileMd5(), tempFileSize == size);
+            jsonObject = UploadDownloadUtils.makeRangeCheckJson(tempFileSize, fileInfo.getFileMd5(), tempFileSize == fileInfo.getFileSize());
         }
         return jsonObject;
     }
@@ -249,8 +260,8 @@ public abstract class UploadDownloadUtils {
             if (tempFileSize != range.getRangeStart()) {
                 throw new ObjectException(CollectionsOpt.createHashMap(
                     "start", tempFileSize, "fileSize", tempFileSize, "fileMd5", token),
-                    FileServerConstant.ERROR_FILE_RANGE_START,
-                    "Code: " + FileServerConstant.ERROR_FILE_RANGE_START + " RANGE格式错误或者越界。"+
+                    ERROR_FILE_RANGE_START,
+                    "Code: " + ERROR_FILE_RANGE_START + " RANGE格式错误或者越界。"+
                   "Range:"+range.getRangeStart() + " savedSize:"+ tempFileSize + " fileSize:" + size);
                 //return -1l;
             }
@@ -262,8 +273,8 @@ public abstract class UploadDownloadUtils {
                 if (length != range.getPartSize()) {
                     throw new ObjectException(CollectionsOpt.createHashMap(
                         "start", tempFileSize, "fileSize", tempFileSize, "fileMd5", token),
-                        FileServerConstant.ERROR_FILE_RANGE_START,
-                        "Code: " + FileServerConstant.ERROR_FILE_RANGE_START + " RANGE格式错误或者越界。"+
+                        ERROR_FILE_RANGE_START,
+                        "Code: " + ERROR_FILE_RANGE_START + " RANGE格式错误或者越界。"+
                             "Range:"+range.getRangeStart() + " uploadSize:"+ range.getPartSize()
                              + "receivedSize" + length + " fileSize:" + size);
                     //return -1l;
@@ -283,8 +294,8 @@ public abstract class UploadDownloadUtils {
                 //completedStoreFile(fs, token, size, fileInfo.getLeft(), response);
             } else {
                 FileSystemOpt.deleteFile(tempFilePath);
-                throw new ObjectException(FileServerConstant.ERROR_FILE_MD5_ERROR,
-                    "Code: " + FileServerConstant.ERROR_FILE_MD5_ERROR + " 文件MD5计算错误。");
+                throw new ObjectException(ERROR_FILE_MD5_ERROR,
+                    "Code: " + ERROR_FILE_MD5_ERROR + " 文件MD5计算错误。");
                 //return -1;
             }
         }

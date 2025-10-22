@@ -13,6 +13,8 @@ import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.service.FileStore;
 import net.locode.platform.framework.controller.BaseController;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
@@ -65,21 +67,7 @@ public class UploadController extends BaseController {
     private FileTaskQueue fileOptTaskQueue;*/
 
     @Autowired
-    protected FileInfoManager fileInfoManager;
-
-    @Autowired
-    private FileStoreInfoManager fileStoreInfoManager;
-
-    @Autowired
-    private FileUploadAuthorizedManager fileUploadAuthorizedManager;
-
-    @Autowired
-    FileOptTaskExecutor fileOptTaskExecutor;
-    @Autowired
-    FileFolderInfoDao fileFolderInfoDao;
-
-    @Autowired
-    DocumentIndexOpt documentIndexOpt;
+    protected FileManager fileInfoManager;
 
     /**
      * 判断文件是否存在，如果文件已经存在可以实现秒传
@@ -133,18 +121,6 @@ public class UploadController extends BaseController {
         Long fileSize = NumberBaseOpt.parseLong(
             WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1l);
         return UploadDownloadUtils.checkFileRange(fileStore, fileInfo, fileSize);
-    }
-
-    @RequestMapping(value = "/indexSyncFile", method = RequestMethod.POST)
-    @ApiOperation(value = "处理未转储文件")
-    @WrapUpResponseBody
-    public JSONArray addSaveFileOpt(HttpServletRequest request) {
-        JSONArray jsonArray = fileInfoManager.listStoredFiles(CollectionsOpt.createHashMap("isTemp", "D"), null);
-        for (Object o : jsonArray) {
-            FileInfo fileInfo = JSON.to(FileInfo.class , o);
-            documentIndexOpt.doFileIndex(fileInfo, fileInfo.getFileSize());
-        }
-        return jsonArray;
     }
 
     /**
@@ -257,7 +233,7 @@ public class UploadController extends BaseController {
      */
     @ApiOperation(value = "文件整体上传结构，适用于IE8")
     @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.POST)
-    @RequestMapping(value = {"/file", "/upload"}, method = RequestMethod.POST)
+    @RequestMapping(value = "/file", method = RequestMethod.POST)
     public void uploadFile(HttpServletRequest request, HttpServletResponse response)
         throws IOException {
         if (checkUploadToken && uploadIsForbidden(request, response)) {
@@ -405,15 +381,6 @@ public class UploadController extends BaseController {
         }
     }
 
-    private static Map<String, Object> fetchPretreatInfoFromRequest(HttpServletRequest request) {
-        Map<String, Object> pretreatInfo = collectRequestParameters(request);
-        pretreatInfo.put("fileMd5",
-            WebOptUtils.getRequestFirstOneParameter(request, "fileMd5", "token"));
-        Long fileSize = NumberBaseOpt.parseLong(
-            WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1l);
-        pretreatInfo.put("fileSize", fileSize);
-        return pretreatInfo;
-    }
 
     private InputStream fetchISFromStandardResolver(HttpServletRequest request, FileInfo fileInfo, Map<String, Object> pretreatInfo) throws IOException {
         MultipartResolver resolver = new StandardServletMultipartResolver();

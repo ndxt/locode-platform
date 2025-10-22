@@ -4,11 +4,12 @@ import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
 import lombok.SneakyThrows;
+import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.service.FileManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
 import java.io.IOException;
@@ -19,20 +20,13 @@ import java.util.Map;
  * 添加pdf副本
  */
 @Service
-@Transactional
-public class CreatePdfOpt extends FileStoreOpt implements FileTaskOpeator {
+public class CreatePdfOpt  {
 
     private static final Logger logger = LoggerFactory.getLogger(CreatePdfOpt.class);
 
-    @Override
-    public String getOpeatorName() {
-        return "pdf";
-    }
 
     @Autowired
-    private FileInfoManager fileInfoManager;
-    @Autowired
-    private FileStoreInfoManager fileStoreInfoManager;
+    private FileManager fileInfoManager;
 
     public void doPdfOpt(FileInfo fileInfo, long fileSize) {
         FileInfo pdfFileInfo = new FileInfo();

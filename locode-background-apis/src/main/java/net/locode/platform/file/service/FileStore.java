@@ -16,22 +16,21 @@ public interface FileStore {
      * 保存文件
      * @param is InputStream
      * @param fileInfo 文件信息
-     * @param fileSize long
      * @return 文件的存储路径
      * @throws IOException io异常
      */
-    String saveFile(FileInfo fileInfo, long fileSize, InputStream is)
+    String saveFile(FileInfo fileInfo, InputStream is)
             throws IOException;
 
     /**
      * 保存文件
      * @param sourFilePath 临时文件路径，这个应该是操作系统的路径
      * @param fileInfo 文件信息
-     * @param fileSize long
+     * @param keepSourceFile bool true 保留，false 删除
      * @return 文件的存储路径 fileStoreUrl
      * @throws IOException io异常
      */
-    String saveFile(String sourFilePath, FileInfo fileInfo, long fileSize)
+    String saveFile(String sourFilePath, FileInfo fileInfo, boolean keepSourceFile)
             throws IOException;
 
     /**

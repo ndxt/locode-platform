@@ -11,6 +11,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 
 @Service("defaultFileStore")
 public class DefaultFileStore implements FileStore {
@@ -26,11 +29,11 @@ public class DefaultFileStore implements FileStore {
         }
     }
 
-    public String calcFilePath(String fileStoreUrl) {
+    private String calcFilePath(String fileStoreUrl) {
         if (fileStoreUrl.startsWith("/") || fileStoreUrl.indexOf(':')>0) {
             return fileStoreUrl;
         }
-        return fileRoot+fileStoreUrl;
+        return fileRoot + fileStoreUrl;
     }
 
     private static String charToHex(char ch) {
@@ -52,10 +55,10 @@ public class DefaultFileStore implements FileStore {
     }
 
     @Override
-    public String saveFile(FileInfo fileInfo, long fileSize, InputStream is)
+    public String saveFile(FileInfo fileInfo, InputStream is)
             throws IOException {
-        String fileStroeUrl = matchFileStoreUrl(fileInfo);
-        String filePath = calcFilePath(fileStroeUrl);
+        String fileStoreUrl = matchFileStoreUrl(fileInfo);
+        String filePath = calcFilePath(fileStoreUrl);
         FileSystemOpt.createDirect(new File(filePath).getParent());
         FileIOOpt.writeInputStreamToFile(is, filePath);
 
@@ -63,14 +66,18 @@ public class DefaultFileStore implements FileStore {
             FileSystemOpt.deleteFile(filePath);
             throw new IOException("文件MD5校验出错："+fileMd5);
         }*/
-        return fileStroeUrl;
+        return fileStoreUrl;
     }
 
     @Override
-    public String saveFile(String sourFilePath, FileInfo fileInfo, long fileSize) throws IOException {
-        String filePath = matchFileStoreUrl(fileInfo);
-        FileSystemOpt.createDirect(new File(calcFilePath(filePath)).getParent());
-        FileSystemOpt.fileCopy(sourFilePath, calcFilePath(filePath));
+    public String saveFile(String sourFilePath, FileInfo fileInfo, boolean keepSourceFile) throws IOException {
+        String filePath = calcFilePath(matchFileStoreUrl(fileInfo));
+        FileSystemOpt.createDirect(new File(filePath).getParent());
+        if(keepSourceFile) {
+            FileSystemOpt.fileCopy(sourFilePath, filePath);
+        }else{
+            Files.move(Paths.get(sourFilePath),  Paths.get(filePath), StandardCopyOption.REPLACE_EXISTING);
+        }
         return filePath;
     }
 

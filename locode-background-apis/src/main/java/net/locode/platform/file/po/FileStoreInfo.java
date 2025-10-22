@@ -34,7 +34,7 @@ public class FileStoreInfo implements Serializable {
 
     @Column(name = "is_temp")
     @Schema(title = "是否临时文件", description = "是否临时文件")
-    private String isTemp;
+    private Boolean isTemp;
 
     @Column(name = "create_time")
     @Schema(title = "创建时间", description = "创建时间")
