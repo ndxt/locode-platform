@@ -1,19 +1,25 @@
 package net.locode.platform.file.utils;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.Data;
 import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Data
 public class FileRangeInfo implements Serializable {
-
-    private static final long serialVersionUID = 1L;
     public static final long FILE_BLOCK_SIZE = 10 * 1024 * 1024;
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private long rangeStart;
+    /*rangeStart+FILE_BLOCK_SIZE>fileSize?
+                    fileSize:
+                    rangeStart+FILE_BLOCK_SIZE;*/
     private long rangeEnd;
     private long fileSize;
 
@@ -51,14 +57,14 @@ public class FileRangeInfo implements Serializable {
         return null;//new FileRangeInfo(0, -1, -1);
     }
 
-    public FileRangeInfo(){
-        this(0,-1,-1);
-    }
-
     public FileRangeInfo(long from, long to, long size){
         this.rangeStart = from;
         this.rangeEnd = to;
         this.fileSize = size;
+    }
+
+    public FileRangeInfo(){
+        this(0,-1,-1);
     }
 
     @Override
@@ -74,34 +80,8 @@ public class FileRangeInfo implements Serializable {
                 + "/" + (fileSize<=0?"": String.valueOf(fileSize));
     }
 
-    public long getRangeStart() {
-        return rangeStart;
-    }
-
-    public void setRangeStart(long rangeStart) {
-        this.rangeStart = rangeStart;
-    }
-
-    public long getRangeEnd() {
-        return rangeEnd;
-        /*rangeStart+FILE_BLOCK_SIZE>fileSize?
-                    fileSize:
-                    rangeStart+FILE_BLOCK_SIZE;*/
-    }
-
-    public long getFileSize() {
-        return fileSize;
-    }
-
     public long getPartSize() {
         return rangeEnd - rangeStart + 1;
     }
 
-    public void setFileSize(long fileSize) {
-        this.fileSize = fileSize;
-    }
-
-    public void setRangeEnd(long rangeEnd) {
-        this.rangeEnd = rangeEnd;
-    }
 }

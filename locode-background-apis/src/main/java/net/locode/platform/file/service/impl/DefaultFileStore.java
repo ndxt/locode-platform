@@ -15,11 +15,11 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 
-@Service("defaultFileStore")
+@Service("fileStore")
 public class DefaultFileStore implements FileStore {
 
     private String fileRoot;
-    
+
 
     public void setFileRoot(String fileRoot){
         if(fileRoot.endsWith("/") || fileRoot.endsWith("\\")) {

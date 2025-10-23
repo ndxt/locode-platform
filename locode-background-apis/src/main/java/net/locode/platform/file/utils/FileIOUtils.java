@@ -33,7 +33,7 @@ public abstract class FileIOUtils {
                                    FileStoreInfoManager fileStoreInfoManager) throws IOException {
         boolean canView = false;
         if (AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType())) {
-            FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
+            FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
             FileTaskInfo addPdfTaskInfo = new FileTaskInfo(createPdfOpt.getOpeatorName());
             addPdfTaskInfo.setFileId(fileId);
             addPdfTaskInfo.setFileSize(fileStoreInfo.getFileSize());
@@ -41,7 +41,7 @@ public abstract class FileIOUtils {
             FileInfo newFileInfo = fileInfoManager.getObjectById(fileId);
             if (StringUtils.isNotBlank(newFileInfo.getAttachedFileMd5())) {
                 FileStoreInfo attachedFileStoreInfo =
-                    fileStoreInfoManager.getObjectById(newFileInfo.getAttachedFileMd5());
+                    fileManager.getFileStoreInfoById(newFileInfo.getAttachedFileMd5());
                 if (attachedFileStoreInfo != null) {
                     canView = true;
                     try(InputStream is = FileIOUtils.getFileStream(fileStore, attachedFileStoreInfo)) {
@@ -68,7 +68,7 @@ public abstract class FileIOUtils {
         createPdfOpt.doPdfOpt(fileInfo, fileStoreInfo.getFileSize());
         if (StringUtils.isNotBlank(fileInfo.getAttachedFileMd5())) {
             FileStoreInfo attachedFileStoreInfo =
-                fileStoreInfoManager.getObjectById(fileInfo.getAttachedFileMd5());
+                fileManager.getFileStoreInfoById(fileInfo.getAttachedFileMd5());
             return  FileIOUtils.getFileStream(fileStore, attachedFileStoreInfo);
         }
         return null;

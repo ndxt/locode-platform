@@ -34,7 +34,7 @@ public class CreatePdfOpt  {
         try {
             String originalTempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), fileSize);
             if(!new File(originalTempFilePath).exists()){
-                FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
+                FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
                 if(fileStoreInfo!=null) {
                     InputStream inputStream = fileStore.loadFileStream(fileStoreInfo.getFileStorePath());
                     FileSystemOpt.createFile(inputStream, originalTempFilePath);

@@ -3,16 +3,25 @@ package net.locode.platform.file.controller;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
-import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
 import com.centit.support.office.Watermark4Pdf;
-import com.centit.support.security.FileEncryptUtils;
 import com.centit.support.security.Md5Encoder;
-import com.centit.support.security.SecurityOptUtils;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
+import net.locode.platform.file.utils.FileIOUtils;
+import net.locode.platform.file.utils.SystemTempFileUtils;
+import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.common.JsonResultUtils;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.tika.detect.AutoDetectReader;
 import org.slf4j.Logger;
@@ -32,7 +41,8 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * 下周文件，预览文件接口
- * @author zhf
+ * 下载文件、预览文件、批量下载文件、下载文件夹
+ * @author codefan@sina.com
  */
 @Controller
 @RequestMapping("/download")
@@ -43,35 +53,42 @@ public class DownloadController extends BaseController {
     private FileManager fileManager;
 
     @Autowired
-    protected FileStore defalutFileStore;
+    protected FileStore fileStore;
 
-    @RequestMapping(value = "/downloadwithauth/{fileId}", method = RequestMethod.GET)
-    @ApiOperation(value = "根据权限下载文件，可以传入authCode分享码")
-    public void downloadWithAuthByFileId(@PathVariable("fileId") String fileId, HttpServletRequest request,
+    @RequestMapping(value = "/file/{fileId}", method = RequestMethod.GET)
+    @Operation(summary = "根据权限下载文件，可以传入authCode分享码")
+    public void downloadFile(@PathVariable("fileId") String fileId, HttpServletRequest request,
                                          HttpServletResponse response) throws IOException {
-        FileInfo fileInfo = fileManager.getObjectById(fileId);
-        FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
-        downloadFile(defalutFileStore, fileInfo, fileStoreInfo, request, response);
-        fileManager.writeDownloadFileLog(fileInfo, request);
+        FileInfo fileInfo = fileManager.getFileInfoById(fileId);
+        if(fileInfo == null){
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, "找不到对应的文件");
+        }
+        UserInfo userInfo = SessionDataUtils.getSessionUser(request);
+        boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
+        FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
+        downloadFile(fileInfo, fileStoreInfo, request, response);
+        if(writeLog && userInfo!=null) {
+            fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
+        }
     }
 
     @RequestMapping(value = "/preview/{fileId}", method = RequestMethod.GET)
-    @ApiOperation(value = "根据权限预览文件，可以传入authCode分享码")
+    @Operation(summary = "根据权限预览文件，可以传入authCode分享码")
     public void previewFile(@PathVariable("fileId") String fileId, HttpServletRequest request,
                             HttpServletResponse response){
         // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
         response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileManager.getObjectById(fileId);
-        String closeAuth = request.getParameter("closeAuth");
-        if (noAuth(request, response, fileInfo, closeAuth)) {
-            return;
+        FileInfo fileInfo = fileManager.getFileInfoById(fileId);
+        if(fileInfo == null){
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, "找不到对应的文件");
         }
-
+        UserInfo userInfo = SessionDataUtils.getSessionUser(request);
+        boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
         boolean canView = false;
         try {
             if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(),
-                "txt",/* "html", "htm",*/ "csv", "pdf", "xml") && StringUtils.isBlank(fileInfo.getAttachedFileMd5())) {
-                FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
+                "txt",/* "html", "htm",*/ "csv", "pdf", "xml") && StringUtils.isBlank(fileInfo.getPreviewFileMd5())) {
+                FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
 
                 if(fileStoreInfo.getFileSize() == 0){
                     UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
@@ -81,181 +98,59 @@ public class DownloadController extends BaseController {
                 String charset = null;
                 if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(),
                     "txt", "csv")) {
-                    try(InputStream is = FileIOUtils.getFileStream(defalutFileStore, fileStoreInfo)) {
+                    try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
                         if(is!=null)
                             charset = new AutoDetectReader(is).getCharset().name();
                     }
                 }
-                try(InputStream is = FileIOUtils.getFileStream(defalutFileStore, fileStoreInfo)) {
+                try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
                     UploadDownloadUtils.downFileRange(request, response, is,
                         fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
                 }
                 canView = true;
-            } else if (StringUtils.isNotBlank(fileInfo.getAttachedFileMd5())) {
-                FileStoreInfo attachedFileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getAttachedFileMd5());
+            } else if (StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())) {
+                FileStoreInfo attachedFileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getPreviewFileMd5());
 
                 if (attachedFileStoreInfo != null && attachedFileStoreInfo.getFileSize() > 0) {
-                    try(InputStream is = FileIOUtils.getFileStream(defalutFileStore, attachedFileStoreInfo)) {
+                    try(InputStream is = FileIOUtils.getFileStream(fileStore, attachedFileStoreInfo)) {
                         UploadDownloadUtils.downFileRange(request, response, is,
                             attachedFileStoreInfo.getFileSize(),
                             FileType.truncateFileExtName(fileInfo.getFileName())
-                                + "." + fileInfo.getAttachedType(),
+                                + "." + fileInfo.getPreviewType(),
                             "inline", null);
                     }
                     canView = true;
                 } else {
                     canView = FileIOUtils.reGetPdf(fileId, request, response, fileInfo,
-                            defalutFileStore, createPdfOpt, fileManager, fileStoreInfoManager);
+                            fileStore, createPdfOpt, fileManager);
                 }
             } else {
                 canView = FileIOUtils.reGetPdf(fileId, request, response, fileInfo,
-                        defalutFileStore, createPdfOpt, fileManager, fileStoreInfoManager);
+                        fileStore, createPdfOpt, fileManager);
             }
             if (!canView) {
-                FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
+                FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
 
                 if(fileStoreInfo.getFileSize() == 0){
                     UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
                     return ;
                 }
-                try(InputStream is = FileIOUtils.getFileStream(defalutFileStore, fileStoreInfo)) {
+                try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
                 UploadDownloadUtils.downFileRange(request, response, is,
                     fileStoreInfo.getFileSize(),
                     fileInfo.getFileName(),
                     "inline", null);
                 }
             }
-            fileManager.writeDownloadFileLog(fileInfo, request);
+            if(writeLog && userInfo!=null) {
+                fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
+            }
         } catch (Exception e) {
             JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
         }
     }
 
 
-    @RequestMapping(value = "/viewPdf", method = RequestMethod.POST)
-    @ApiOperation(value = "添加水印并浏览")
-    public void previewPdfWithWaterMark(@RequestBody String jsonStr, HttpServletRequest request,
-                                        HttpServletResponse response){
-        // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
-        response.setHeader("Cache-Control", "public, max-age=604800");
-        JSONObject jsonObj = JSONObject.parseObject(jsonStr);
-        String fileId = jsonObj.getString("fileId");
-        FileInfo fileInfo = fileManager.getObjectById(fileId);
-        String closeAuth = request.getParameter("closeAuth");
-        if (noAuth(request, response, fileInfo, closeAuth)) {
-            return;
-        }
-        try {
-            if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(), "pdf", "docx", "xlsx")) {
-                InputStream pdfFileStream = null;
-                FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
-
-                if(fileStoreInfo.getFileSize() == 0){
-                    UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
-                    return ;
-                }
-                if("pdf".equals(fileInfo.getFileType())) {
-                    pdfFileStream = FileIOUtils.getFileStream(defalutFileStore, fileStoreInfo);
-                } else {
-                    if (StringUtils.isNotBlank(fileInfo.getAttachedFileMd5())) {
-                        FileStoreInfo attachedFileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getAttachedFileMd5());
-                        pdfFileStream = FileIOUtils.getFileStream(defalutFileStore, attachedFileStoreInfo);
-                    } else {
-                        pdfFileStream = FileIOUtils.createPdfStream(fileId,  fileInfo, fileStoreInfo , defalutFileStore,  createPdfOpt, fileStoreInfoManager);
-                    }
-                }
-                if(pdfFileStream != null){
-                    String waterMarkStr= StringBaseOpt.castObjectToString(jsonObj.get("watermark"),"");
-                    float opacity= NumberBaseOpt.castObjectToFloat(jsonObj.get("opacity"),0.4f);
-                    float rotation= NumberBaseOpt.castObjectToFloat(jsonObj.get("rotation"),45f);
-                    float frontSize= NumberBaseOpt.castObjectToFloat(jsonObj.get("frontSize"),60f);
-                    boolean isRepeat= BooleanBaseOpt.castObjectToBoolean(jsonObj.get("isRepeat"),false);
-                    String fileName = FileType.truncateFileExtName(fileInfo.getFileName())+ ".pdf";
-                    response.setContentType(FileType.getFileMimeType(fileName));
-                    response.setHeader("Content-Disposition", "inline; filename="
-                            + URLEncoder.encode(fileName, "UTF-8"));
-                    Watermark4Pdf.addWatermark4Pdf(pdfFileStream, response.getOutputStream(), waterMarkStr, opacity, rotation, frontSize, isRepeat);
-                    pdfFileStream.close();
-                    return ;
-                }
-            }
-            JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_NOT_FOUND,
-                getI18nMessage("error.404.file_cannot_be_converted_to_pdf", request),
-                response);
-        } catch (Exception e) {
-            JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
-        }
-    }
-
-    /**
-     * 根据文件的id下载附属文件
-     * 这个需要权限 控制 用于内部服务之间文件传输
-     *
-     * @param fileId   文件ID
-     * @param request  HttpServletRequest
-     * @param response HttpServletResponse
-     * @throws IOException 异常
-     */
-    @RequestMapping(value = "/pattach/{fileId}", method = RequestMethod.GET)
-    @ApiOperation(value = "根据文件的id下载附属文件")
-    public void downloadAttach(@PathVariable("fileId") String fileId, HttpServletRequest request,
-                               HttpServletResponse response) throws IOException {
-        // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
-        response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileManager.getObjectById(fileId);
-        if (null != fileInfo) {
-            String at = fileInfo.getAttachedType();
-            if (StringUtils.isBlank(at) || "N".equals(at)) {
-                JsonResultUtils.writeHttpErrorMessage(
-                    FileServerConstant.ERROR_FILE_NOT_EXIST,
-                    getI18nMessage("error.404.file_not_found", request, fileId + ": attached"), response);
-                return;
-            }
-            String fileName = FileType.truncateFileExtName(fileInfo.getFileName()) + "." + at;
-
-            FileStoreInfo attachedFileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getAttachedFileMd5());
-            UploadDownloadUtils.downFileRange(request, response,
-                defalutFileStore.loadFileStream(attachedFileStoreInfo.getFileStorePath()),
-                defalutFileStore.getFileSize(attachedFileStoreInfo.getFileStorePath()), fileName, request.getParameter("downloadType"), null);
-        } else {
-            JsonResultUtils.writeHttpErrorMessage(FileServerConstant.ERROR_FILE_NOT_EXIST,
-                getI18nMessage("error.404.file_not_found", request, fileId), response);
-        }
-    }
-    // 文件目录 = 配置目录 + file.getFileStorePath()
-
-    /**
-     * 根据文件的id下载文件
-     * 这个需要权限 控制 用于内部服务之间文件传输
-     *
-     * @param fileId   文件ID
-     * @param request  HttpServletRequest
-     * @param response HttpServletResponse
-     * @throws IOException IOException
-     */
-    @RequestMapping(value = "/pfile/{fileId:.*}", method = RequestMethod.GET)
-    @ApiOperation(value = "根据文件的id下载文件")
-    public void downloadByFileId(@PathVariable("fileId") String fileId, HttpServletRequest request,
-                                 HttpServletResponse response) throws IOException {
-        // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
-        response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileManager.getObjectById(fileId);
-        String fileName = request.getParameter("fileName");
-        if(!StringUtils.isBlank(fileName)){
-            fileInfo.setFileName(fileName);
-        }
-        if(GeneralAlgorithm.isEmpty(fileInfo)){
-            throw new ObjectException(ObjectException.BLANK_EXCEPTION,
-                getI18nMessage("error.404.file_not_found", request, fileId));
-        }
-        if(StringUtils.isBlank(fileInfo.getFileMd5())){
-            throw new ObjectException(ObjectException.BLANK_EXCEPTION,
-                getI18nMessage("error.404.file_not_found", request, fileId));
-        }
-        FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
-        downloadFile(defalutFileStore, fileInfo, fileStoreInfo, request, response);
-        fileManager.writeDownloadFileLog(fileInfo, request);
-    }
     /**
      * 批量下载文件
      *
@@ -265,8 +160,8 @@ public class DownloadController extends BaseController {
      * @param response HttpServletResponse
      * @throws IOException 异常
      */
-    @RequestMapping(value = "/batchdownload", method = RequestMethod.GET)
-    @ApiOperation(value = "批量下载文件，返回压缩文件")
+    @RequestMapping(value = "/batch", method = RequestMethod.GET)
+    @Operation(summary = "批量下载文件，返回压缩文件")
     public void batchDownloadFile(String[] fileIds,
                                   String fileName,
                                   HttpServletRequest request,
@@ -283,12 +178,12 @@ public class DownloadController extends BaseController {
         boolean singleNotZip = BooleanBaseOpt.castObjectToBoolean(request.getParameter("singleNotZip"), false);
         // 如果只下载一个文件则 不压缩
         if (fileIds.length == 1 && singleNotZip) {
-            FileInfo fileInfo = fileManager.getObjectById(fileIds[0]);
-            FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
+            FileInfo fileInfo = fileManager.getFileInfoById(fileIds[0]);
+            FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
             fileSize = fileStoreInfo.getFileSize();
             String filePath = fileStoreInfo.getFileStorePath();
             fileName = fileInfo.getFileName();
-            inputStream = defalutFileStore.loadFileStream(filePath);
+            inputStream = fileStore.loadFileStream(filePath);
         } else {
             StringBuilder fileIdSb = new StringBuilder();
             Arrays.sort(fileIds, String::compareTo);
@@ -306,8 +201,8 @@ public class DownloadController extends BaseController {
                 String[] fileNames = new String[len];
                 int j = 0;
                 for (int i = 0; i < len; i++) {
-                    FileInfo si = fileManager.getObjectById(fileIds[i]);
-                    FileStoreInfo fileStoreInfo = fileStoreInfoManager.getObjectById(si.getFileMd5());
+                    FileInfo si = fileManager.getFileInfoById(fileIds[i]);
+                    FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(si.getFileMd5());
                     if (si != null) {
                         fileUrls[j] = fileStoreInfo.getFileStorePath();
                         fileNames[j] = si.getFileName();
@@ -332,72 +227,36 @@ public class DownloadController extends BaseController {
             fileSize, fileName, request.getParameter("downloadType"), null);
     }
 
-    private void downloadFile(FileStore fileStore, FileInfo fileInfo, FileStoreInfo fileStoreInfo,
+    @RequestMapping(value = "/folder/{folderId}", method = RequestMethod.GET)
+    @Operation(summary = "批量下载文件，返回压缩文件")
+    public void downloadFolderAsZip(@PathVariable("folderId") String folderId,
+                                  HttpServletRequest request,
+                                  HttpServletResponse response) throws IOException {
+
+    }
+
+    private void downloadFile(FileInfo fileInfo, FileStoreInfo fileStoreInfo,
                                      HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (null != fileInfo && fileStoreInfo != null) {
             if(fileStoreInfo.getFileSize() == 0){
                 UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
                 return ;
             }
-            //对加密的进行特殊处理，ZIP加密的无需处理
-            if (StringUtils.equalsAnyIgnoreCase(fileInfo.getEncryptType(), "A","S","M","G")) {
-                String password = SecurityOptUtils.decodeSecurityString(request.getParameter("password"));
-                String tmpFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), fileStoreInfo.getFileSize());
-                File tmpFile = new File(tmpFilePath);
-                if (!fileStoreInfo.isTemp()) { //fileStore.checkFile(fileStoreInfo.getFileMd5(), fileStoreInfo.getFileSize()) ){// !fileStoreInfo.isTemp()){
-                    try (InputStream downFile = FileIOUtils.getFileStream(fileStore, fileStoreInfo);
-                         OutputStream diminationFile = new FileOutputStream(tmpFile)) {
-                        FileEncryptUtils.decrypt(downFile, diminationFile, FileInfo.mapEncryptType(fileInfo.getEncryptType()) , password);
-                    } catch (Exception e) {
-                        logger.error(e.getMessage(), e);
-                        JsonResultUtils.writeErrorMessageJson(
-                            FileServerConstant.ERROR_FILE_ENCRYPT,
-                            getI18nMessage("error.423.cannt_encrypt_file", request, e.getMessage()),
-                            response);
-                        return;
-                    }
-                }
-                try (InputStream inputStream = new FileInputStream(tmpFile)) {
-                    UploadDownloadUtils.downFileRange(request, response,
-                        inputStream, tmpFile.length(), fileInfo.getFileName(), request.getParameter("downloadType"), null);
-                }
 
-                FileSystemOpt.deleteFile(tmpFile);
-            } else {
-                try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
-                    UploadDownloadUtils.downFileRange(request, response, is,
-                        fileStoreInfo.getFileSize(), fileInfo.getFileName(), request.getParameter("downloadType"), null);
-                } catch (Exception e) {
-                    logger.error(e.getMessage());
-                    JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
-                }
+            try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
+                UploadDownloadUtils.downFileRange(request, response, is,
+                    fileStoreInfo.getFileSize(), fileInfo.getFileName(), request.getParameter("downloadType"), null);
+            } catch (Exception e) {
+                logger.error(e.getMessage());
+                JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
             }
         } else {
             JsonResultUtils.writeHttpErrorMessage(
-                FileServerConstant.ERROR_FILE_NOT_EXIST,
+                    UploadDownloadUtils.ERROR_FILE_NOT_EXIST,
                 getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
         }
     }
 
-    private boolean noAuth(HttpServletRequest request, HttpServletResponse response, FileInfo fileInfo, String closeAuth) {
-        if(StringUtils.isNotBlank(closeAuth)){ //BooleanBaseOpt.castObjectToBoolean(closeAuth, false)
-            return false;
-        }
-        String userCode = WebOptUtils.getCurrentUserCode(request);
-        String topUnit = WebOptUtils.getCurrentTopUnit(request);
-        if(StringUtils.isBlank(userCode)){
-            userCode = request.getParameter("userCode");
-        }
-
-        if (!fileLibraryInfoManager.checkAuth(topUnit, fileInfo, userCode, request.getParameter("authCode"))) {
-            JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FORBIDDEN,
-                getI18nMessage("error.403.download_file_forbidden", request,
-                    userCode, WebOptUtils.getCurrentUnitCode(request), request.getParameter("authCode")),
-                response);
-            return true;
-        }
-        return false;
-    }
     private void compressFiles(String zipFilePathName, String[] fileUrls, String[] fileNames, int len) {
         try {
             File zipFile = new File(zipFilePathName);
@@ -408,7 +267,7 @@ public class DownloadController extends BaseController {
             String basedir = "";
 
             for (int i = 0; i < len; i++) {
-                try (InputStream fis = defalutFileStore.loadFileStream(fileUrls[i])) {
+                try (InputStream fis = fileStore.loadFileStream(fileUrls[i])) {
                     String fileName = fileNames[i];
                     int n=0;
                     for(int j=0; j<i; j++){

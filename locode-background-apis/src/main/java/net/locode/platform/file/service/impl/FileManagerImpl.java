@@ -1,11 +1,189 @@
 package net.locode.platform.file.service.impl;
 
+import com.centit.support.common.ObjectException;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.file.dao.FileFolderInfoDao;
+import net.locode.platform.file.dao.FileInfoDao;
+import net.locode.platform.file.dao.FileLibraryInfoDao;
+import net.locode.platform.file.dao.FileStoreInfoDao;
+import net.locode.platform.file.po.FileFolderInfo;
+import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.po.FileLibraryInfo;
+import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserUnit;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service("fileManager")
 @Transactional
 public class FileManagerImpl implements FileManager {
+    @Autowired
+    private FileLibraryInfoDao fileLibraryInfoDao;
 
+    @Autowired
+    private FileInfoDao fileInfoDao;
+
+    @Autowired
+    private FileStoreInfoDao fileStoreInfoDao;
+
+    @Autowired
+    private FileFolderInfoDao fileFolderInfoDao;
+
+    public FileInfo getFileInfoById(String fileId){
+        return fileInfoDao.getObjectById(fileId);
+    }
+
+    @Override
+    public FileStoreInfo getFileStoreInfoById(String fileMd5) {
+        return fileStoreInfoDao.getObjectById(fileMd5);
+    }
+
+    @Override
+    public FileLibraryInfo getFileLibraryInfoById(String libraryId) {
+        return fileLibraryInfoDao.getObjectById(libraryId);
+    }
+
+    /**
+     * 文件夹有读写权限
+     * @param userInfo 用户信息 可能为 null
+     * @param folderId 文件目录id
+     * @param powerType  R，读权限，W，写权限
+     * @return 是否有权限
+     */
+    @Override
+    public boolean checkWebAccessFolderPower(UserInfo userInfo, String folderId, String powerType){
+        FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(folderId);
+        if(folderInfo == null){
+            return false;
+        }
+        String power = "R".equals(powerType) ? folderInfo.getReadPower() : folderInfo.getWritePower();
+        //power  A ： anonymous， 这个只限于 项目静态文件/资源文件的读取，一般位于 项目的 static目录下
+        //       G ： global 这个只要用户登录就可以访问
+        //       T ： tenant 这个要求是相同租户的用户才能访问
+        //       W ： workgroup 这个要求在同一个工作组下的用户才能访问，比如项目的开发人员
+        //       U ： unit 用户属于 fileUnit 这个机构才可以访问
+        //       O ： owner 这个要求是文件夹的所有者 才可以访问
+        //       P ： private 这个只能通过平台组件操作，不能直接通过文件服务器接口获得。项目
+        if ("A".equals(power)){
+            return true;
+        }
+        if (userInfo == null){
+            return false;
+        }
+        if ("G".equals(power) /*|| StringUtils.equals(userInfo.getUserCode(), folderInfo.getCreator())*/){
+            return true;
+        }
+        FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
+        if(libraryInfo == null){
+            return false;
+        }
+        // O : owner
+        if (StringUtils.equals(userInfo.getUserCode(), libraryInfo.getOwnUser())){
+            return true;
+        }
+
+        if("T".equals(power) || "U".equals(power)){
+            List<UserUnit> uus = CodeRepositoryUtil.listUserUnits(libraryInfo.getTopUnit(), userInfo.getUserCode());
+            if( uus==null || uus.isEmpty()) return false;
+            if ("T".equals(power)) return true;
+            for(UserUnit uu : uus){
+                if(StringUtils.equals(uu.getUnitCode(), libraryInfo.getOwnUnit())){
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if("W".equals(power)){
+            return StringUtils.isNotBlank(SecurityMetadata.getUserGroupRoleCode(
+                    userInfo.getUserCode(), libraryInfo.getTopUnit(), libraryInfo.getLibraryId()));
+
+        }
+        return false;
+    }
+
+    /**
+     * 现有的文件 只能是 读权限
+     * @param userInfo 用户信息 可能为 null
+     * @param fileInfo 文件目id
+     * @return 是否需要写日志
+     */
+    @Override
+    public boolean checkWebAccessFilePower(UserInfo userInfo, FileInfo fileInfo ){
+
+        FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(fileInfo.getFolderId());
+        if(folderInfo == null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件数据有误，找不到对应的文件夹");
+        }
+        //对文件的读取权限，取对应的文件夹的读权限
+        String power = folderInfo.getReadPower();
+        if ("A".equals(power)){
+            return false; // 不需要写日志
+        }
+        if (userInfo == null){
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
+        }
+        if ("G".equals(power) || StringUtils.equals(userInfo.getUserCode(), fileInfo.getFileOwner())){
+            return true;
+        }
+        FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
+        if(libraryInfo == null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件数据有误，找不到对应的文件库");
+        }
+        // O : owner
+        if (StringUtils.equals(userInfo.getUserCode(), libraryInfo.getOwnUser())){
+            return true;
+        }
+
+        if("T".equals(power) || "U".equals(power)){
+            List<UserUnit> uus = CodeRepositoryUtil.listUserUnits(libraryInfo.getTopUnit(), userInfo.getUserCode());
+            if( uus==null || uus.isEmpty()) {
+                throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
+            }
+            if ("T".equals(power)) return true;
+            for(UserUnit uu : uus){
+                if(StringUtils.equals(uu.getUnitCode(), fileInfo.getFileUnit())){
+                    return true;
+                }
+            }
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
+        }
+
+        if("W".equals(power)){
+            if(StringUtils.isNotBlank(SecurityMetadata.getUserGroupRoleCode(
+                    userInfo.getUserCode(), libraryInfo.getTopUnit(), fileInfo.getAppId())))
+                return true;
+
+        }
+        throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
+    }
+
+    @Override
+    public  void writeDownloadFileLog(FileInfo fileInfo, UserInfo userInfo, HttpServletRequest request) {
+        fileInfo.addDownloadTimes();
+        fileInfoDao.updateObject(new String[]{"downloadTimes"} , fileInfo);
+        //这个不可能为null
+        FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(fileInfo.getLibraryId());
+        OperationLogCenter.log(OperationLog.create()
+                .operation("downloadFile")
+                .user(userInfo.getUserCode())
+                .unit(fileInfo.getLibraryId())
+                .topUnit(libraryInfo==null?"any":libraryInfo.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .method("下载").tag(fileInfo.getFileId())
+                .content(fileInfo.getFileName()).newObject(fileInfo));
+
+    }
 }

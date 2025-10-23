@@ -1,7 +1,6 @@
 package net.locode.platform.file.utils;
 
 import com.alibaba.fastjson2.JSONObject;
-
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.ObjectException;
@@ -9,7 +8,6 @@ import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
-
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -23,19 +21,17 @@ import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.MultipartResolver;
-
 import org.springframework.web.multipart.support.StandardServletMultipartResolver;
-
 
 import java.io.*;
 import java.net.SocketException;
 import java.net.URLEncoder;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -58,7 +54,24 @@ public abstract class UploadDownloadUtils {
     public static final int ERROR_FILE_ENCRYPT = 423;
     public static final int ERROR_FILE_SIZE_ERROR = 424;
     public static final int ERROR_FILE_MD5_ERROR = 425;
+    private static final String POST_METHOD = "POST";
 
+    public static final String MULTIPART = "multipart/";
+
+    public static boolean isMultipartContent(
+            HttpServletRequest request) {
+        if (!POST_METHOD.equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        String contentType = request.getContentType();
+        if (contentType == null) {
+            return false;
+        }
+        if (contentType.toLowerCase(Locale.ENGLISH).startsWith(MULTIPART)) {
+            return true;
+        }
+        return false;
+    }
     //FIX： 这个地方逻辑好想不正确
     public static JSONObject checkFileRange(FileStore fileStore, FileInfo fileInfo) {
         JSONObject jsonObject;
@@ -77,7 +90,7 @@ public abstract class UploadDownloadUtils {
 
     public static Pair<String, InputStream> fetchInputStreamFromRequest(HttpServletRequest request) throws IOException {
         String fileName = WebOptUtils.getRequestFirstOneParameter(request, "name", "fileName");
-        boolean isMultipart = ServletUtils.isMultipartContent(request);
+        boolean isMultipart = isMultipartContent(request);
         if (!isMultipart) {
             return new ImmutablePair<>(fileName, request.getInputStream());
         }

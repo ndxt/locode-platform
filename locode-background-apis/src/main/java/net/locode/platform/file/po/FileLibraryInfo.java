@@ -1,7 +1,12 @@
 package net.locode.platform.file.po;
+
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Data;
+
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
@@ -28,9 +33,13 @@ public class FileLibraryInfo implements Serializable {
     @Schema(title = "类别(个人、组织、项目)", description = "类别(个人、组织、项目)")
     private String libraryType;
 
-    @Column(name = "create_user")
+    @Column(name = "top_unit")
+    @Schema(title = "所属租户", description = "是否可以上传文件")
+    private String topUnit;
+
+    @Column(name = "creator")
     @Schema(title = "创建人", description = "创建人")
-    private String createUser;
+    private String creator;
 
     @Column(name = "create_time")
     @Schema(title = "创建时间", description = "创建时间")
@@ -44,23 +53,11 @@ public class FileLibraryInfo implements Serializable {
     @Schema(title = "所属人员", description = "所属人员")
     private String ownUser;
 
-    @Column(name = "is_create_folder")
-    @Schema(title = "是否可以创建子目录", description = "是否可以创建子目录")
-    private String isCreateFolder;
-
-    @Column(name = "is_upload")
-    @Schema(title = "是否可以上传文件", description = "是否可以上传文件")
-    private String isUpload;
-
-    @Column(name = "auth_code")
-    @Schema(title = "验证码", description = "验证码")
-    private String authCode;
-
-    @Column(name = "update_user")
+    @Column(name = "last_updator")
     @Schema(title = "修改人", description = "修改人")
-    private String updateUser;
+    private String lastUpdator;
 
-    @Column(name = "update_time")
+    @Column(name = "last_update_time")
     @Schema(title = "修改时间", description = "修改时间")
-    private Date updateTime;
+    private Date lastUpdateTime;
 }

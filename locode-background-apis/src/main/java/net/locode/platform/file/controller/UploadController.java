@@ -1,9 +1,7 @@
 package net.locode.platform.file.controller;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
@@ -63,11 +61,8 @@ public class UploadController extends BaseController {
     @Autowired
     protected FileStore fileStore;
 
-   /* @Autowired
-    private FileTaskQueue fileOptTaskQueue;*/
-
     @Autowired
-    protected FileManager fileInfoManager;
+    protected FileManager fileManager;
 
     /**
      * 判断文件是否存在，如果文件已经存在可以实现秒传
@@ -75,7 +70,7 @@ public class UploadController extends BaseController {
      * @param request fileStoreUrl token size
      * @return 是否存在
      */
-    @ApiOperation(value = "检查文件是否存在")
+    @Operation(summary = "检查文件是否存在")
     @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400,
         allowedHeaders = "*", methods = RequestMethod.GET)
     @RequestMapping(value = "/exists", method = RequestMethod.GET)
@@ -89,11 +84,11 @@ public class UploadController extends BaseController {
 
         String fileId = request.getParameter("fileId");
         if (StringUtils.isNotBlank(fileId)) {
-            FileInfo fileInfo = fileInfoManager.getObjectById(fileId);
+            FileInfo fileInfo = fileManager.getObjectById(fileId);
             if (fileInfo == null) {
                 return false;
             }
-            FileStoreInfo storeInfo = fileStoreInfoManager.getObjectById(fileInfo.getFileMd5());
+            FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
             if (storeInfo == null) {
                 return false;
             }
@@ -112,7 +107,7 @@ public class UploadController extends BaseController {
      * @param request token size
      * @return 文件信息
      */
-    @ApiOperation(value = "检查续传点，如果signal为continue请续传，如果为secondpass表示文件已存在需要调用秒传接口")
+    @Operation(summary = "检查续传点，如果signal为continue请续传，如果为secondpass表示文件已存在需要调用秒传接口")
     @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.GET)
     @RequestMapping(value = "/range", method = {RequestMethod.GET})
     @WrapUpResponseBody
@@ -132,7 +127,7 @@ public class UploadController extends BaseController {
      * @param response HttpServletResponse
      * @throws IOException IOException
      */
-    @ApiOperation(value = "文件秒传接口，需要post文件基本信息和预处理信息")
+    @Operation(summary = "文件秒传接口，需要post文件基本信息和预处理信息")
     @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.POST)
     @RequestMapping(value = "/secondpass", method = RequestMethod.POST)
     public void secondPass(String token,
@@ -181,7 +176,7 @@ public class UploadController extends BaseController {
      * @param response HttpServletResponse
      * @throws IOException IOException
      */
-    @ApiOperation(value = "断点续传接口")
+    @Operation(summary = "断点续传接口")
     @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.POST)
     @RequestMapping(value = "/range", method = {RequestMethod.POST})
     public void uploadFileRange(
@@ -231,7 +226,7 @@ public class UploadController extends BaseController {
      * @param response HttpServletResponse
      * @throws IOException IOException
      */
-    @ApiOperation(value = "文件整体上传结构，适用于IE8")
+    @Operation(summary = "文件整体上传结构，适用于IE8")
     @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.POST)
     @RequestMapping(value = "/file", method = RequestMethod.POST)
     public void uploadFile(HttpServletRequest request, HttpServletResponse response)
@@ -460,7 +455,7 @@ public class UploadController extends BaseController {
         if (StringUtils.isBlank(fileInfo.getFileId())) {
             fileInfo.setFileId(UuidOpt.getUuidAsString());
         } else {
-            FileInfo dbFile = fileInfoManager.getObjectById(fileInfo.getFileId());
+            FileInfo dbFile = fileManager.getObjectById(fileInfo.getFileId());
             isUpdateFile = dbFile!=null;
         }
         if(StringUtils.isBlank(fileInfo.getOsId())) {
@@ -477,15 +472,15 @@ public class UploadController extends BaseController {
         boolean needSave = false;
         String fileId = fileInfo.getFileId();
         if(! isUpdateFile){
-            FileInfo dbFile = fileInfoManager.getDuplicateFile(fileInfo);
+            FileInfo dbFile = fileManager.getDuplicateFile(fileInfo);
             if (dbFile == null) {
-                fileInfoManager.saveNewFile(fileInfo);
+                fileManager.saveNewFile(fileInfo);
                 needSave = true;
             } else {
                 fileId = dbFile.getFileId();
             }
         } else {
-            fileInfoManager.updateObject(fileInfo);
+            fileManager.updateObject(fileInfo);
             needSave = true;
         }
 

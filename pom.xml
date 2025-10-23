@@ -17,6 +17,8 @@
     <modules>
         <module>locode-background-apis</module>
         <module>locode-platform-adaptor</module>
+        <module>locode-timed-task-agent</module>
+        <module>locode-file-backup</module>
     </modules>
 
     <properties>

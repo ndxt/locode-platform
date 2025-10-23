@@ -2,7 +2,10 @@ package net.locode.platform.file.po;
 
 import com.centit.support.file.FileType;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
@@ -92,17 +95,13 @@ public class FileInfo implements Serializable {
     @Schema(title = "文件所属机构")
     private String fileUnit;
 
-    @Column(name = "attached_store_path")
-    @Schema(title = "附属文件存储路径")
-    private String attachedStorePath;
+    @Column(name = "preview_file_md5")
+    @Schema(title = "预览文件MD5")
+    private String previewFileMd5;
 
-    @Column(name = "attached_file_md5")
-    @Schema(title = "附属文件MD5")
-    private String attachedFileMd5;
-
-    @Column(name = "attached_type")
-    @Schema(title = "附属文件类别：N :   没有  T：缩略图  P： pdf只读文件", description = "附属文件类别：N :   没有  T：缩略图  P： pdf只读文件")
-    private String attachedType;
+    @Column(name = "preview_type")
+    @Schema(title = "预览文件类别：pdf ： pdf只读文件", description = "pdf只读文件")
+    private String previewType;
 
     public void setFileName(String fileName) {
         this.fileName = fileName;
@@ -114,15 +113,13 @@ public class FileInfo implements Serializable {
         }
     }
 
-    public Long addDownloadTimes() {
+    public void addDownloadTimes() {
         if (this.downloadTimes == null) {
             downloadTimes = 1L;
         } else {
             downloadTimes += 1;
         }
-        return downloadTimes;
     }
-
 
     public void copyNotNullProperty(FileInfo other) {
         if (StringUtils.isNotBlank(other.getFileMd5())) {
@@ -156,7 +153,7 @@ public class FileInfo implements Serializable {
         }
         //this.indexState = other.getIndexState();
         //this.downloadTimes = other.getDownloadTimes();
-        if (StringUtils.isNotBlank(other.getAppId())) {
+        if (StringUtils.isNotBlank(other.getModuleId())) {
             this.appId = other.getAppId();
         }
         if (StringUtils.isNotBlank(other.getModuleId())) {
