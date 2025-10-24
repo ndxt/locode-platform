@@ -14,4 +14,5 @@ public class ApplicationController  extends BaseController {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+
 }
