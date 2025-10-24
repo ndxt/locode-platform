@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
@@ -46,6 +47,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Date;
 import java.util.Map;
+
 
 /**
  * 上传文件接口
@@ -427,7 +429,7 @@ public class UploadController extends BaseController {
     fetchUploadFormFromRequest(HttpServletRequest request) throws IOException {
         FileInfo fileInfo = fetchFileInfoFromRequest(request);
         Map<String, Object> pretreatInfo = fetchPretreatInfoFromRequest(request);
-        boolean isMultipart = ServletFileUpload.isMultipartContent(request);
+        boolean isMultipart = isMultipartContent(request);
         if (!isMultipart) {
             return new ImmutableTriple<>(fileInfo, pretreatInfo, request.getInputStream());
         }

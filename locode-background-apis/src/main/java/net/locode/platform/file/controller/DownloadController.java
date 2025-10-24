@@ -1,11 +1,13 @@
 package net.locode.platform.file.controller;
 
 import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.algorithm.ZipCompressor;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
+import com.centit.support.security.Md5Encoder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipOutputStream;
 
@@ -200,10 +203,20 @@ public class DownloadController extends BaseController {
                     fileSize, fileName, request.getParameter("downloadType"), null);
             return;
         }
-
-        String tempFilePath = SystemTempFileUtils.getTempFilePath(UuidOpt.getUuidAsString32(), 1024);
-        compressFiles(tempFilePath, fileIds);
+        StringBuilder fileIdSb = new StringBuilder();
+        Arrays.sort(fileIds, String::compareTo);
+        for (String fid : fileIds) {
+            fileIdSb.append(fid);
+        }
+        // 用所有的fileid（排序）的md5 作为文件名保存在临时目录中
+        // 如果临时目录中已经有对应的文件直接下载，如果没有 打包下载
+        String fileId = Md5Encoder.encode(fileIdSb.toString());
+        String tempFilePath = SystemTempFileUtils.getTempFilePath(fileId, 1024);
         File file = new File(tempFilePath);
+        if (!file.exists()) { // 用于断点续传
+            compressFiles(tempFilePath, fileIds);
+        }
+
         long fileSize = file.length();
         InputStream inputStream = Files.newInputStream(file.toPath());
 
@@ -211,7 +224,7 @@ public class DownloadController extends BaseController {
             inputStream,
             fileSize, fileName, request.getParameter("downloadType"), null);
 
-        FileSystemOpt.deleteFile(file);
+        //FileSystemOpt.deleteFile(file);
     }
 
     @RequestMapping(value = "/folder/{folderId}", method = RequestMethod.GET)
@@ -219,7 +232,7 @@ public class DownloadController extends BaseController {
     public void downloadFolderAsZip(@PathVariable("folderId") String folderId, String fileName,
                                   HttpServletRequest request,
                                   HttpServletResponse response) throws IOException {
-        String tempFilePath = SystemTempFileUtils.getTempFilePath(UuidOpt.getUuidAsString32(), 1024);
+
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
             JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -230,16 +243,19 @@ public class DownloadController extends BaseController {
         if(StringUtils.isBlank(fileName)){
             fileName = folderInfo.getFolderName() + ".zip";
         }
-        compressFolderFiles(tempFilePath, folderInfo);
+        String tempFilePath = SystemTempFileUtils.getTempFilePath(folderInfo.getFolderId(),
+                Integer.parseInt(DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(), "yyMMdd")));
         File file = new File(tempFilePath);
+        if (!file.exists()) {  // 用于断点续传 ，同一天内多次下载可能会 下载不到最新的文件，现在过程夸日可能会报错。
+            compressFolderFiles(tempFilePath, folderInfo);
+        }
         long fileSize = file.length();
         InputStream inputStream = Files.newInputStream(file.toPath());
 
         UploadDownloadUtils.downFileRange(request, response,
                 inputStream,
                 fileSize, fileName, request.getParameter("downloadType"), null);
-
-        FileSystemOpt.deleteFile(file);
+        //FileSystemOpt.deleteFile(file);
     }
 
     private void compressFile(FileInfo fileInfo, ZipOutputStream out, String basedir, String[] fileNames, int len) {

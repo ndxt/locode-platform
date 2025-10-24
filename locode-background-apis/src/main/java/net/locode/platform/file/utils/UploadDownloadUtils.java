@@ -243,14 +243,6 @@ public abstract class UploadDownloadUtils {
         innerDownFileRange(response, inputStream, fr);
     }
 
-    private static long checkTempFileSize(String filePath) {
-        File f = new File(filePath);
-        if (!f.exists()) {
-            return 0;
-        }
-        return f.length();
-    }
-
     /**
      * @param tempFilePath    需要保存的临时文件路径
      * @param token           String
@@ -265,8 +257,7 @@ public abstract class UploadDownloadUtils {
                                    InputStream fileInputStream, String token,
                                    long size, HttpServletRequest request)
         throws IOException, ObjectException {
-
-        long tempFileSize = checkTempFileSize(tempFilePath);
+        long tempFileSize = SystemTempFileUtils.checkTempFileSize(tempFilePath);
         FileRangeInfo range = FileRangeInfo.parseRange(request);
         if (tempFileSize < size) {//文件还没有传输完成
             // 必须要抛出异常或者返回非200响应前台才能捕捉
