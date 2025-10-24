@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -165,10 +166,8 @@ public class DownloadController extends BaseController {
         }
     }
 
-
     /**
      * 批量下载文件
-     *
      * @param fileIds  批量下载文件列表
      * @param fileName 文件名
      * @param request  HttpServletRequest
@@ -216,7 +215,7 @@ public class DownloadController extends BaseController {
     }
 
     @RequestMapping(value = "/folder/{folderId}", method = RequestMethod.GET)
-    @Operation(summary = "批量下载文件，返回压缩文件")
+    @Operation(summary = "下载文件夹中所有的文件，返回压缩文件")
     public void downloadFolderAsZip(@PathVariable("folderId") String folderId, String fileName,
                                   HttpServletRequest request,
                                   HttpServletResponse response) throws IOException {
@@ -243,15 +242,54 @@ public class DownloadController extends BaseController {
         FileSystemOpt.deleteFile(file);
     }
 
+    private void compressFile(FileInfo fileInfo, ZipOutputStream out, String basedir, String[] fileNames, int len) {
+        FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
+        if (storeInfo != null) {
+            try (InputStream fis = fileStore.loadFileStream(storeInfo)) {
+                String fileName = fileInfo.getFileName();
+                int n = 0;
+                for (int j = 0; j < len; j++) {
+                    if (StringUtils.equalsAnyIgnoreCase(fileName, fileNames[j]))
+                        n++;
+                }
+                fileNames[len] = fileName;
+                // 文件名重复，压缩会报错
+                if (n > 0) {
+                    fileName = fileName + "(" + n + "-" + UuidOpt.randomString(4) + ")";
+                }
+                ZipCompressor.compressFile(fis, fileName, out, basedir);
+            } catch (Exception e) {
+                logger.info("压缩获取文件出错！");
+            }
+        }
+    }
+
+    /* 压缩一个目录 */
+    private void compressFolder(FileFolderInfo folderInfo, ZipOutputStream out, String basedir) {
+        List<FileInfo> files = fileManager.listFilesByFolderId(folderInfo.getFolderId());
+        if(files !=null && !files.isEmpty()) {
+            String [] fileNames = new String[files.size()+1];
+            int len=0;
+            for (FileInfo fileInfo : files) {
+                compressFile(fileInfo, out, basedir, fileNames, len);
+                len++;
+            }
+        }
+        List<FileFolderInfo> folders = fileManager.listSubFoldersByFolderId(folderInfo.getFolderId());
+        if(folders != null && !folders.isEmpty()) {
+            for (FileFolderInfo folder : folders) {
+                compressFolder(folder, out, basedir + folder.getFolderName()+"/");
+            }
+        }
+    }
     private void compressFolderFiles(String zipFilePathName, FileFolderInfo folderInfo) {
         try {
             File zipFile = new File(zipFilePathName);
             FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
-
             ZipOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
             // new ZipOutputStream(cos);
             String basedir = "";
-
+            compressFolder(folderInfo, out, basedir);
             out.close();
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -262,7 +300,6 @@ public class DownloadController extends BaseController {
         try {
             File zipFile = new File(zipFilePathName);
             FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
-
             ZipOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
             // new ZipOutputStream(cos);
             String basedir = "";
@@ -271,26 +308,8 @@ public class DownloadController extends BaseController {
             for (String fileId : fileIds) {
                 FileInfo fileInfo = fileManager.getFileInfoById(fileId);
                 if(fileInfo != null) {
-                    FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-                    if (storeInfo != null) {
-                        try (InputStream fis = fileStore.loadFileStream(storeInfo)) {
-                            String fileName = fileInfo.getFileName();
-                            int n = 0;
-                            for (int j = 0; j < len; j++) {
-                                if (StringUtils.equalsAnyIgnoreCase(fileName, fileNames[j]))
-                                    n++;
-                            }
-                            fileNames[len] = fileName;
-                            len++;
-                            // 文件名重复，压缩会报错
-                            if (n > 0) {
-                                fileName = fileName + "(" + n + "-" + UuidOpt.randomString(4) + ")";
-                            }
-                            ZipCompressor.compressFile(fis, fileName, out, basedir);
-                        } catch (Exception e) {
-                            logger.info("压缩获取文件出错！");
-                        }
-                    }
+                    compressFile(fileInfo, out, basedir, fileNames, len);
+                    len++;
                 }
             }
             out.close();

@@ -7,13 +7,17 @@ import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.system.po.UserInfo;
 
+import java.util.List;
+
 public interface FileManager {
     FileInfo getFileInfoById(String fileId);
+    List<FileInfo> listFilesByFolderId(String folderId);
     void saveFileInfo(FileInfo fileInfo);
     void updateFileInfo(FileInfo fileInfo);
     FileStoreInfo getFileStoreInfoById(String fileMd5);
     void saveFileStoreInfo(FileStoreInfo fileStoreInfo);
     FileFolderInfo getFileFolderInfoById(String folderId);
+    List<FileFolderInfo> listSubFoldersByFolderId(String folderId);
     void saveFileFolderInfo(FileFolderInfo fileFolderInfo);
     FileLibraryInfo getFileLibraryInfoById(String libraryId);
     void saveFileLibraryInfo(FileLibraryInfo fileLibraryInfo);

@@ -1,5 +1,6 @@
 package net.locode.platform.file.service.impl;
 
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.file.dao.FileFolderInfoDao;
@@ -46,6 +47,11 @@ public class FileManagerImpl implements FileManager {
     }
 
     @Override
+    public List<FileInfo> listFilesByFolderId(String folderId) {
+        return fileInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap("folderId", folderId));
+    }
+
+    @Override
     public void saveFileInfo(FileInfo fileInfo) {
         fileInfoDao.saveNewObject(fileInfo);
     }
@@ -68,6 +74,11 @@ public class FileManagerImpl implements FileManager {
     @Override
     public FileFolderInfo getFileFolderInfoById(String folderId) {
         return fileFolderInfoDao.getObjectById(folderId);
+    }
+
+    @Override
+    public List<FileFolderInfo> listSubFoldersByFolderId(String folderId) {
+        return fileFolderInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap("parentFolder", folderId));
     }
 
     @Override

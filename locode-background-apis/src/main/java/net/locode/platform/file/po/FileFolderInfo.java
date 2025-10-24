@@ -38,10 +38,6 @@ public class FileFolderInfo implements Serializable {
     @Schema(title = "上级文件夹", description = "上级文件夹")
     private String parentFolder;
 
-    @Column(name = "folder_path")
-    @Schema(title = "文件夹路径", description = "文件夹路径")
-    private String folderPath;
-
     @Column(name = "read_power")
     @Schema(title = "读文件权限", description = "读文件权限")
     private String readPower;
