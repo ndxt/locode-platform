@@ -22,6 +22,9 @@ public class ApplicationProperties {
     @Data
     public static class AppConfig{
         private String home;
+        private String tempDir;
+        private String fileDir;
+        private String fileDbDir;
         private String pswEncryptType;
         private Integer pswValidityPeriod;
     }

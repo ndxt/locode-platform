@@ -19,6 +19,9 @@ spring:
 framework:
   app:
     home: /Users/codefan/projects/RunData/locode
+    tempDir: /Users/codefan/projects/RunData/locode/temp
+    fileDir: /Users/codefan/projects/RunData/locode/files
+    fileDbDir: /Users/codefan/projects/RunData/locode/dbs
     pswEncryptType: Sha1_SALT
     pswValidityPeriod: 180
   jdbc:

@@ -76,7 +76,7 @@ public abstract class UploadDownloadUtils {
     public static JSONObject checkFileRange(FileStore fileStore, FileInfo fileInfo) {
         JSONObject jsonObject;
         String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5());
-        if (fileStore.checkFile(fileStore.matchFileStoreUrl(fileInfo))) {//如果文件已经存在则完成秒传，无需再传
+        if (fileStore.checkFile(fileInfo.getFileMd5())) {//如果文件已经存在则完成秒传，无需再传
             jsonObject = UploadDownloadUtils.makeRangeCheckJson(fileInfo.getFileSize(), fileInfo.getFileMd5(), true);
         } else {
             long tempFileSize = 0l;

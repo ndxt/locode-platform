@@ -35,7 +35,7 @@ public class FileStoreInfo implements Serializable {
 
     @Column(name = "file_reference_count")
     @Schema(title = "文件引用次数", description = "文件引用次数")
-    private Long fileReferenceCount;
+    private Integer fileReferenceCount;
 
     @Column(name = "is_temp")
     @Schema(title = "是否临时文件", description = "是否临时文件")
@@ -44,4 +44,9 @@ public class FileStoreInfo implements Serializable {
     @Column(name = "create_time")
     @Schema(title = "创建时间", description = "创建时间")
     private Date createTime;
+
+    public FileStoreInfo() {
+        fileReferenceCount = 1;
+        isTemp = false;
+    }
 }

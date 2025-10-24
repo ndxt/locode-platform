@@ -1,20 +1,21 @@
 package net.locode.platform.file.controller;
 
-import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.*;
+import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.algorithm.ZipCompressor;
 import com.centit.support.common.ObjectException;
+import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
-import com.centit.support.office.Watermark4Pdf;
-import com.centit.support.security.Md5Encoder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
-import net.locode.platform.file.utils.FileIOUtils;
+import net.locode.platform.file.utils.AbstractOfficeToPdf;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.common.JsonResultUtils;
@@ -29,14 +30,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.*;
-import java.net.URLEncoder;
 import java.nio.file.Files;
-import java.util.Arrays;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -66,7 +64,25 @@ public class DownloadController extends BaseController {
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
         FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-        downloadFile(fileInfo, fileStoreInfo, request, response);
+
+        if (fileStoreInfo != null) {
+            if(fileStoreInfo.getFileSize() == 0){
+                UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
+                return ;
+            }
+            try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
+                UploadDownloadUtils.downFileRange(request, response, is,
+                        fileStoreInfo.getFileSize(), fileInfo.getFileName(), request.getParameter("downloadType"), null);
+
+            } catch (Exception e) {
+                logger.error(e.getMessage());
+                JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
+            }
+        } else {
+            JsonResultUtils.writeHttpErrorMessage(
+                    UploadDownloadUtils.ERROR_FILE_NOT_EXIST,
+                    getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
+        }
         if(writeLog && userInfo!=null) {
             fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
         }
@@ -84,10 +100,12 @@ public class DownloadController extends BaseController {
         }
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
-        boolean canView = false;
+        boolean haveReturnViewFile = false;
         try {
-            if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(),
-                "txt",/* "html", "htm",*/ "csv", "pdf", "xml") && StringUtils.isBlank(fileInfo.getPreviewFileMd5())) {
+            if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(), // 可以预览的文件格式
+                "txt", "html", "htm", "csv", "pdf", "xml","jpg", "png", "jpeg",
+                   "mpga" ,"mid" , "mp3", "mp4","mpg", "flv", "h261", "h263", "h264", "mov"
+                        ) && StringUtils.isBlank(fileInfo.getPreviewFileMd5())) {
                 FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
 
                 if(fileStoreInfo.getFileSize() == 0){
@@ -98,44 +116,41 @@ public class DownloadController extends BaseController {
                 String charset = null;
                 if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(),
                     "txt", "csv")) {
-                    try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
+                    try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
                         if(is!=null)
                             charset = new AutoDetectReader(is).getCharset().name();
                     }
                 }
-                try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
+                try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
                     UploadDownloadUtils.downFileRange(request, response, is,
                         fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
                 }
-                canView = true;
-            } else if (StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())) {
+                haveReturnViewFile = true;
+            } else if (StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())) { // 可以转换到pdf的文件
                 FileStoreInfo attachedFileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getPreviewFileMd5());
-
                 if (attachedFileStoreInfo != null && attachedFileStoreInfo.getFileSize() > 0) {
-                    try(InputStream is = FileIOUtils.getFileStream(fileStore, attachedFileStoreInfo)) {
+                    try(InputStream is = fileStore.loadFileStream(attachedFileStoreInfo)) {
                         UploadDownloadUtils.downFileRange(request, response, is,
                             attachedFileStoreInfo.getFileSize(),
                             FileType.truncateFileExtName(fileInfo.getFileName())
                                 + "." + fileInfo.getPreviewType(),
                             "inline", null);
                     }
-                    canView = true;
+                    haveReturnViewFile = true;
                 } else {
-                    canView = FileIOUtils.reGetPdf(fileId, request, response, fileInfo,
-                            fileStore, createPdfOpt, fileManager);
+                    haveReturnViewFile = createPdfFile(fileInfo, request, response);
                 }
             } else {
-                canView = FileIOUtils.reGetPdf(fileId, request, response, fileInfo,
-                        fileStore, createPdfOpt, fileManager);
+                haveReturnViewFile = createPdfFile(fileInfo, request, response);
             }
-            if (!canView) {
+            if (!haveReturnViewFile) {
                 FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
 
                 if(fileStoreInfo.getFileSize() == 0){
                     UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
                     return ;
                 }
-                try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
+                try(InputStream is =fileStore.loadFileStream(fileStoreInfo)) {
                 UploadDownloadUtils.downFileRange(request, response, is,
                     fileStoreInfo.getFileSize(),
                     fileInfo.getFileName(),
@@ -173,91 +188,62 @@ public class DownloadController extends BaseController {
             return;
         }
 
-        InputStream inputStream = null;
-        long fileSize;
         boolean singleNotZip = BooleanBaseOpt.castObjectToBoolean(request.getParameter("singleNotZip"), false);
         // 如果只下载一个文件则 不压缩
         if (fileIds.length == 1 && singleNotZip) {
             FileInfo fileInfo = fileManager.getFileInfoById(fileIds[0]);
             FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-            fileSize = fileStoreInfo.getFileSize();
-            String filePath = fileStoreInfo.getFileStorePath();
+            long fileSize = fileStoreInfo.getFileSize();
             fileName = fileInfo.getFileName();
-            inputStream = fileStore.loadFileStream(filePath);
-        } else {
-            StringBuilder fileIdSb = new StringBuilder();
-            Arrays.sort(fileIds, String::compareTo);
-            for (String fid : fileIds) {
-                fileIdSb.append(fid);
-            }
-            // 用所有的fileid（排序）的md5 作为文件名保存在临时目录中
-            // 如果临时目录中已经有对应的文件直接下载，如果没有 打包下载
-            String fileId = Md5Encoder.encode(fileIdSb.toString());
-            String tempFilePath = SystemTempFileUtils.getTempFilePath(fileId, 1024);
-            File file = new File(tempFilePath);
-            if (!file.exists()) {
-                int len = fileIds.length;
-                String[] fileUrls = new String[len];
-                String[] fileNames = new String[len];
-                int j = 0;
-                for (int i = 0; i < len; i++) {
-                    FileInfo si = fileManager.getFileInfoById(fileIds[i]);
-                    FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(si.getFileMd5());
-                    if (si != null) {
-                        fileUrls[j] = fileStoreInfo.getFileStorePath();
-                        fileNames[j] = si.getFileName();
-                        j++;
-                    }
-                }
-                if (j == 0) {
-                    JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        getI18nMessage("error.701.field_is_blank", request, "fileIds"),
-                        response);
-                    return;
-                }
-                compressFiles(tempFilePath, fileUrls, fileNames, j);
-            }
-            file = new File(tempFilePath);
-            fileSize = file.length();
-            inputStream = Files.newInputStream(file.toPath());
+            InputStream inputStream = fileStore.loadFileStream(fileStoreInfo);
+            UploadDownloadUtils.downFileRange(request, response,
+                    inputStream,
+                    fileSize, fileName, request.getParameter("downloadType"), null);
+            return;
         }
+
+        String tempFilePath = SystemTempFileUtils.getTempFilePath(UuidOpt.getUuidAsString32(), 1024);
+        compressFiles(tempFilePath, fileIds);
+        File file = new File(tempFilePath);
+        long fileSize = file.length();
+        InputStream inputStream = Files.newInputStream(file.toPath());
 
         UploadDownloadUtils.downFileRange(request, response,
             inputStream,
             fileSize, fileName, request.getParameter("downloadType"), null);
+
+        FileSystemOpt.deleteFile(file);
     }
 
     @RequestMapping(value = "/folder/{folderId}", method = RequestMethod.GET)
     @Operation(summary = "批量下载文件，返回压缩文件")
-    public void downloadFolderAsZip(@PathVariable("folderId") String folderId,
+    public void downloadFolderAsZip(@PathVariable("folderId") String folderId, String fileName,
                                   HttpServletRequest request,
                                   HttpServletResponse response) throws IOException {
-
-    }
-
-    private void downloadFile(FileInfo fileInfo, FileStoreInfo fileStoreInfo,
-                                     HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (null != fileInfo && fileStoreInfo != null) {
-            if(fileStoreInfo.getFileSize() == 0){
-                UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
-                return ;
-            }
-
-            try(InputStream is = FileIOUtils.getFileStream(fileStore, fileStoreInfo)) {
-                UploadDownloadUtils.downFileRange(request, response, is,
-                    fileStoreInfo.getFileSize(), fileInfo.getFileName(), request.getParameter("downloadType"), null);
-            } catch (Exception e) {
-                logger.error(e.getMessage());
-                JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
-            }
-        } else {
-            JsonResultUtils.writeHttpErrorMessage(
-                    UploadDownloadUtils.ERROR_FILE_NOT_EXIST,
-                getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
+        String tempFilePath = SystemTempFileUtils.getTempFilePath(UuidOpt.getUuidAsString32(), 1024);
+        FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(folderId);
+        if(folderInfo == null){
+            JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    getI18nMessage("error.701.field_is_blank", request, "folderId"),
+                    response);
+            return;
         }
+        if(StringUtils.isBlank(fileName)){
+            fileName = folderInfo.getFolderName() + ".zip";
+        }
+        compressFolderFiles(tempFilePath, folderInfo);
+        File file = new File(tempFilePath);
+        long fileSize = file.length();
+        InputStream inputStream = Files.newInputStream(file.toPath());
+
+        UploadDownloadUtils.downFileRange(request, response,
+                inputStream,
+                fileSize, fileName, request.getParameter("downloadType"), null);
+
+        FileSystemOpt.deleteFile(file);
     }
 
-    private void compressFiles(String zipFilePathName, String[] fileUrls, String[] fileNames, int len) {
+    private void compressFolderFiles(String zipFilePathName, FileFolderInfo folderInfo) {
         try {
             File zipFile = new File(zipFilePathName);
             FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
@@ -266,25 +252,77 @@ public class DownloadController extends BaseController {
             // new ZipOutputStream(cos);
             String basedir = "";
 
-            for (int i = 0; i < len; i++) {
-                try (InputStream fis = fileStore.loadFileStream(fileUrls[i])) {
-                    String fileName = fileNames[i];
-                    int n=0;
-                    for(int j=0; j<i; j++){
-                        if(StringUtils.equalsAnyIgnoreCase(fileName, fileNames[j]))
-                            n++;
+            out.close();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private void compressFiles(String zipFilePathName, String[] fileIds) {
+        try {
+            File zipFile = new File(zipFilePathName);
+            FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
+
+            ZipOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
+            // new ZipOutputStream(cos);
+            String basedir = "";
+            String [] fileNames = new String[fileIds.length + 1];
+            int len=0;
+            for (String fileId : fileIds) {
+                FileInfo fileInfo = fileManager.getFileInfoById(fileId);
+                if(fileInfo != null) {
+                    FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
+                    if (storeInfo != null) {
+                        try (InputStream fis = fileStore.loadFileStream(storeInfo)) {
+                            String fileName = fileInfo.getFileName();
+                            int n = 0;
+                            for (int j = 0; j < len; j++) {
+                                if (StringUtils.equalsAnyIgnoreCase(fileName, fileNames[j]))
+                                    n++;
+                            }
+                            fileNames[len] = fileName;
+                            len++;
+                            // 文件名重复，压缩会报错
+                            if (n > 0) {
+                                fileName = fileName + "(" + n + "-" + UuidOpt.randomString(4) + ")";
+                            }
+                            ZipCompressor.compressFile(fis, fileName, out, basedir);
+                        } catch (Exception e) {
+                            logger.info("压缩获取文件出错！");
+                        }
                     }
-                    if(n>0){
-                        fileName = fileName +"("+n+")";
-                    }
-                    ZipCompressor.compressFile(fis, fileName, out, basedir);
-                } catch (Exception e) {
-                    logger.info("获取文件" + fileUrls[i] + "出错！");
                 }
             }
             out.close();
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    public boolean createPdfFile(FileInfo fileInfo, HttpServletRequest request,  HttpServletResponse response) {
+        try {
+            FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
+            File originalTempFile = fileStore.getFile(fileStoreInfo);
+            String pdfTmpFile = SystemTempFileUtils.getTempDirectory() + fileInfo.getFileMd5() + "1.pdf";
+            if (AbstractOfficeToPdf.office2Pdf(fileInfo.getFileType(), originalTempFile.getPath(), pdfTmpFile)) {
+                FileStoreInfo pdfFileInfo = fileStore.saveFile(pdfTmpFile, false);
+                fileInfo.setPreviewFileMd5(pdfFileInfo.getFileMd5());
+                fileInfo.setPreviewType("pdf");
+                fileManager.updateFileInfo(fileInfo);
+                fileManager.saveFileStoreInfo(pdfFileInfo);
+                try(InputStream is = fileStore.loadFileStream(pdfFileInfo)) {
+                    UploadDownloadUtils.downFileRange(request, response, is,
+                            pdfFileInfo.getFileSize(),
+                            FileType.truncateFileExtName(fileInfo.getFileName())
+                                    + ".pdf",// + newFileInfo.getAttachedType(),
+                            "inline", null);
+                }
+                return true;
+            }
+            return false;
+        } catch (IOException e) {
+            logger.error("生成PDF文件出错！" + e.getMessage());
+        }
+        return false;
     }
 }

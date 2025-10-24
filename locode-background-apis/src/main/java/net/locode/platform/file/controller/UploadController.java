@@ -10,12 +10,24 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
+import net.locode.platform.file.utils.SystemTempFileUtils;
+import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.common.JsonResultUtils;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
+import org.apache.commons.lang3.tuple.Triple;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +76,11 @@ public class UploadController extends BaseController {
     @Autowired
     protected FileManager fileManager;
 
+    public static boolean hasSensitiveExtName(String fileName){
+        return StringUtils.endsWithAny(fileName.trim().toLowerCase(),
+                ".js", ".jsp",".jspx", ".asp", ".php", ".exe", ".html", ".htm",
+                ".py", ".py3", ".sh", ".vbs", ".wsh");
+    }
     /**
      * 判断文件是否存在，如果文件已经存在可以实现秒传
      *

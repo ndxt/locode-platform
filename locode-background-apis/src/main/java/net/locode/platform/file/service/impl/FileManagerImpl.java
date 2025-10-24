@@ -46,13 +46,43 @@ public class FileManagerImpl implements FileManager {
     }
 
     @Override
+    public void saveFileInfo(FileInfo fileInfo) {
+        fileInfoDao.saveNewObject(fileInfo);
+    }
+
+    @Override
+    public void updateFileInfo(FileInfo fileInfo) {
+        fileInfoDao.updateObject(fileInfo);
+    }
+
+    @Override
     public FileStoreInfo getFileStoreInfoById(String fileMd5) {
         return fileStoreInfoDao.getObjectById(fileMd5);
     }
 
     @Override
+    public void saveFileStoreInfo(FileStoreInfo fileStoreInfo) {
+        fileStoreInfoDao.mergeObject(fileStoreInfo);
+    }
+
+    @Override
+    public FileFolderInfo getFileFolderInfoById(String folderId) {
+        return fileFolderInfoDao.getObjectById(folderId);
+    }
+
+    @Override
+    public void saveFileFolderInfo(FileFolderInfo fileFolderInfo) {
+        fileFolderInfoDao.saveNewObject(fileFolderInfo);
+    }
+
+    @Override
     public FileLibraryInfo getFileLibraryInfoById(String libraryId) {
         return fileLibraryInfoDao.getObjectById(libraryId);
+    }
+
+    @Override
+    public void saveFileLibraryInfo(FileLibraryInfo fileLibraryInfo) {
+        fileLibraryInfoDao.saveNewObject(fileLibraryInfo);
     }
 
     /**
@@ -69,10 +99,10 @@ public class FileManagerImpl implements FileManager {
             return false;
         }
         String power = "R".equals(powerType) ? folderInfo.getReadPower() : folderInfo.getWritePower();
-        //power  A ： anonymous， 这个只限于 项目静态文件/资源文件的读取，一般位于 项目的 static目录下
+        //power  A ： anonymous， 这个只限于 项目静态文件/资源文件的读取，一般位于 项目的 static目录下 ::  静态资源文档，图标、图片
         //       G ： global 这个只要用户登录就可以访问
-        //       T ： tenant 这个要求是相同租户的用户才能访问
-        //       W ： workgroup 这个要求在同一个工作组下的用户才能访问，比如项目的开发人员
+        //       T ： tenant 这个要求是相同租户的用户才能访问 :: 默认值
+        //       W ： workgroup 这个要求在同一个工作组下的用户才能访问，比如项目的开发人员 :: 研发文档
         //       U ： unit 用户属于 fileUnit 这个机构才可以访问
         //       O ： owner 这个要求是文件夹的所有者 才可以访问
         //       P ： private 这个只能通过平台组件操作，不能直接通过文件服务器接口获得。项目
@@ -179,7 +209,8 @@ public class FileManagerImpl implements FileManager {
         OperationLogCenter.log(OperationLog.create()
                 .operation("downloadFile")
                 .user(userInfo.getUserCode())
-                .unit(fileInfo.getLibraryId())
+                .application(fileInfo.getLibraryId())
+                .unit(fileInfo.getFileUnit())
                 .topUnit(libraryInfo==null?"any":libraryInfo.getTopUnit())
                 .loginIp(WebOptUtils.getRequestAddr(request))
                 .method("下载").tag(fileInfo.getFileId())

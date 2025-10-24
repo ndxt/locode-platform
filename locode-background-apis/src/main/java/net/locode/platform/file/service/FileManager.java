@@ -1,6 +1,7 @@
 package net.locode.platform.file.service;
 
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
@@ -8,11 +9,14 @@ import net.locode.platform.system.po.UserInfo;
 
 public interface FileManager {
     FileInfo getFileInfoById(String fileId);
-
+    void saveFileInfo(FileInfo fileInfo);
+    void updateFileInfo(FileInfo fileInfo);
     FileStoreInfo getFileStoreInfoById(String fileMd5);
-
+    void saveFileStoreInfo(FileStoreInfo fileStoreInfo);
+    FileFolderInfo getFileFolderInfoById(String folderId);
+    void saveFileFolderInfo(FileFolderInfo fileFolderInfo);
     FileLibraryInfo getFileLibraryInfoById(String libraryId);
-
+    void saveFileLibraryInfo(FileLibraryInfo fileLibraryInfo);
     boolean checkWebAccessFolderPower(UserInfo userInfo, String folderId, String powerType);
 
     boolean checkWebAccessFilePower(UserInfo userInfo, FileInfo fileInfo);
