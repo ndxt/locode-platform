@@ -16,13 +16,15 @@ public interface FileManager {
     void updateFileInfo(FileInfo fileInfo);
     FileStoreInfo getFileStoreInfoById(String fileMd5);
     void saveFileStoreInfo(FileStoreInfo fileStoreInfo);
+    void increaseFileStoreReference(FileStoreInfo fileStoreInfo);
     FileFolderInfo getFileFolderInfoById(String folderId);
     List<FileFolderInfo> listSubFoldersByFolderId(String folderId);
     void saveFileFolderInfo(FileFolderInfo fileFolderInfo);
     FileLibraryInfo getFileLibraryInfoById(String libraryId);
     void saveFileLibraryInfo(FileLibraryInfo fileLibraryInfo);
-    boolean checkWebAccessFolderPower(UserInfo userInfo, String folderId, String powerType);
-
+    boolean checkWebAccessFolderPower(UserInfo userInfo, FileFolderInfo folderInfo, String powerType);
+    FileFolderInfo getExistFolderByPath(FileLibraryInfo libraryInfo,  String folderPath);
+    FileFolderInfo getFolderByPathNoExistCreate(FileLibraryInfo libraryInfo, String folderPath);
     boolean checkWebAccessFilePower(UserInfo userInfo, FileInfo fileInfo);
 
     void writeDownloadFileLog(FileInfo fileInfo, UserInfo userInfo, HttpServletRequest request);

@@ -12,7 +12,6 @@ import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.service.FileStore;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
@@ -71,21 +70,6 @@ public abstract class UploadDownloadUtils {
             return true;
         }
         return false;
-    }
-    //FIX： 这个地方逻辑好想不正确
-    public static JSONObject checkFileRange(FileStore fileStore, FileInfo fileInfo) {
-        JSONObject jsonObject;
-        String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5());
-        if (fileStore.checkFile(fileInfo.getFileMd5())) {//如果文件已经存在则完成秒传，无需再传
-            jsonObject = UploadDownloadUtils.makeRangeCheckJson(fileInfo.getFileSize(), fileInfo.getFileMd5(), true);
-        } else {
-            long tempFileSize = 0l;
-            if (new File(tempFilePath).exists()) {//先查看临时目录是否存在文件
-                tempFileSize = SystemTempFileUtils.checkTempFileSize(tempFilePath);
-            }
-            jsonObject = UploadDownloadUtils.makeRangeCheckJson(tempFileSize, fileInfo.getFileMd5(), tempFileSize == fileInfo.getFileSize());
-        }
-        return jsonObject;
     }
 
     public static Pair<String, InputStream> fetchInputStreamFromRequest(HttpServletRequest request) throws IOException {
@@ -267,7 +251,7 @@ public abstract class UploadDownloadUtils {
                     ERROR_FILE_RANGE_START,
                     "Code: " + ERROR_FILE_RANGE_START + " RANGE格式错误或者越界。"+
                   "Range:"+range.getRangeStart() + " savedSize:"+ tempFileSize + " fileSize:" + size);
-                //return -1l;
+                //return -1L;
             }
 
             // 必须要抛出异常或者返回非200响应前台才能捕捉
@@ -281,7 +265,7 @@ public abstract class UploadDownloadUtils {
                         "Code: " + ERROR_FILE_RANGE_START + " RANGE格式错误或者越界。"+
                             "Range:"+range.getRangeStart() + " uploadSize:"+ range.getPartSize()
                              + "receivedSize" + length + " fileSize:" + size);
-                    //return -1l;
+                    //return -1L;
                 }
             }
             tempFileSize = range.getRangeStart() + range.getPartSize();
@@ -400,7 +384,7 @@ public abstract class UploadDownloadUtils {
         String fileUnit = WebOptUtils.getRequestFirstOneParameter(request,"topUnit","fileUnit");
         fileInfo.setFileUnit(fileUnit);
         Long fileSize = NumberBaseOpt.parseLong(
-            WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1l);
+            WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1L);
         fileInfo.setFileSize(fileSize);
         return fileInfo;
     }

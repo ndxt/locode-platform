@@ -5,7 +5,6 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.algorithm.ZipCompressor;
 import com.centit.support.common.ObjectException;
-import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
 import com.centit.support.security.Md5Encoder;
 import io.swagger.v3.oas.annotations.Operation;
@@ -189,11 +188,12 @@ public class DownloadController extends BaseController {
                 response);
             return;
         }
-
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         boolean singleNotZip = BooleanBaseOpt.castObjectToBoolean(request.getParameter("singleNotZip"), false);
         // 如果只下载一个文件则 不压缩
         if (fileIds.length == 1 && singleNotZip) {
             FileInfo fileInfo = fileManager.getFileInfoById(fileIds[0]);
+            boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
             FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
             long fileSize = fileStoreInfo.getFileSize();
             fileName = fileInfo.getFileName();
@@ -201,11 +201,16 @@ public class DownloadController extends BaseController {
             UploadDownloadUtils.downFileRange(request, response,
                     inputStream,
                     fileSize, fileName, request.getParameter("downloadType"), null);
+            if(writeLog && userInfo!=null) {
+                fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
+            }
             return;
         }
         StringBuilder fileIdSb = new StringBuilder();
         Arrays.sort(fileIds, String::compareTo);
-        for (String fid : fileIds) {
+        for (String fid : fileIds) { // 检查权限
+            FileInfo fileInfo = fileManager.getFileInfoById(fid);
+            fileManager.checkWebAccessFilePower(userInfo, fileInfo);
             fileIdSb.append(fid);
         }
         // 用所有的fileid（排序）的md5 作为文件名保存在临时目录中
@@ -223,7 +228,6 @@ public class DownloadController extends BaseController {
         UploadDownloadUtils.downFileRange(request, response,
             inputStream,
             fileSize, fileName, request.getParameter("downloadType"), null);
-
         //FileSystemOpt.deleteFile(file);
     }
 
@@ -232,13 +236,19 @@ public class DownloadController extends BaseController {
     public void downloadFolderAsZip(@PathVariable("folderId") String folderId, String fileName,
                                   HttpServletRequest request,
                                   HttpServletResponse response) throws IOException {
-
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
             JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     getI18nMessage("error.701.field_is_blank", request, "folderId"),
                     response);
             return;
+        }
+
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "R")){
+            JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FORBIDDEN,
+                    "用户没有权限下载文件夹中的文件",
+                    response);
         }
         if(StringUtils.isBlank(fileName)){
             fileName = folderInfo.getFolderName() + ".zip";

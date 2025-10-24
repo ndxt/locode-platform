@@ -1,11 +1,10 @@
 package net.locode.platform.file.po;
 
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import com.centit.support.file.FileType;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
@@ -25,6 +24,7 @@ public class FileInfo implements Serializable {
     @Id
     @Column(name = "file_id")
     @Schema(title = "文件ID")
+    @ValueGenerator(strategy = GeneratorType.UUID)
     private String fileId;
 
     @Column(name = "file_md5")
@@ -103,6 +103,9 @@ public class FileInfo implements Serializable {
     @Schema(title = "预览文件类别：pdf ： pdf只读文件", description = "pdf只读文件")
     private String previewType;
 
+    @Transient
+    private String fileDirectory;
+
     public void setFileName(String fileName) {
         this.fileName = fileName;
         if (StringUtils.isNotBlank(fileName)) {
@@ -111,6 +114,11 @@ public class FileInfo implements Serializable {
                 fileType = fileExtName;
             }
         }
+    }
+
+    public FileInfo(){
+        downloadTimes = 1L;
+        fileState = "N";
     }
 
     public void addDownloadTimes() {
