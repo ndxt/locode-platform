@@ -1,5 +1,6 @@
 package net.locode.platform.system.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.po.DataDictionary;
@@ -81,10 +82,9 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
     }
 
     @Override
-    public List<UserRole> listUserRolesByTenant(String topUnit, String userCode) {
-        List<UserRole> userRoles = userRoleDao.listObjectsByProperties(CollectionsOpt.createHashMap(
-                "topUnit", topUnit, "userCode", userCode));
-        if(userRoles == null) return List.of();
+    public JSONArray listUserRolesByTenant(String topUnit, String userCode) {
+        JSONArray userRoles = userRoleDao.listUserRoles(topUnit, userCode);
+        if(userRoles == null) return new JSONArray();
         return userRoles;
     }
 

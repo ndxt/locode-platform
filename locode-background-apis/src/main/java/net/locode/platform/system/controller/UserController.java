@@ -234,7 +234,7 @@ public class UserController extends BaseController {
     @GetMapping(value = "/get/{userCode}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
-    public UserInfo getUserInfo(@PathVariable String userCode, String topUnit) {
+    public UserInfo getUserInfo(@PathVariable String topUnit, String userCode) {
         return userInfoManager.getUserByCode(userCode);
     }
 

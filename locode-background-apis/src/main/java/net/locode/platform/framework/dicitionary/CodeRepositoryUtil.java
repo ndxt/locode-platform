@@ -96,10 +96,6 @@ public abstract class CodeRepositoryUtil {
         return CodeRepositoryCache.userUnitsMap.getCachedValue(topUnit).getCachedValue(userCode);
     }
 
-    public static List<UserRole> listUserRoles(String topUnit, String userCode) {
-        return CodeRepositoryCache.userRolesRepo.getCachedValue(topUnit).getCachedValue(userCode);
-    }
-
     public static List<UserRole> listRoleUsers(String topUnit, String roleCode) {
         return CodeRepositoryCache.roleUsersRepo.getCachedValue(topUnit).getCachedValue(roleCode);
     }

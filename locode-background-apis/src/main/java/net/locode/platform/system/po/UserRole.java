@@ -1,5 +1,6 @@
 package net.locode.platform.system.po;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -45,4 +46,14 @@ public class UserRole implements Serializable {
     @Column(name = "creator")
     @Schema(title = "创建人")
     private String creator;
+
+    public UserRole(){
+
+    }
+    public UserRole(String userCode, String roleCode, String topUnit){
+        this.userCode = userCode;
+        this.roleCode = roleCode;
+        this.topUnit = topUnit;
+        this.createTime = DatetimeOpt.currentUtilDate();
+    }
 }

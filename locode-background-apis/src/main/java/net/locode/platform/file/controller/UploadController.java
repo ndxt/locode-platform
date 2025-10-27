@@ -175,11 +175,16 @@ public class UploadController extends BaseController {
         }
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
 
+        String retMsg = "秒传文件成功";
+        if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
+            fileInfo.setFileName(fileInfo.getFileName()+".rn");
+            retMsg = "秒传文件成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
+        }
         fileManager.saveFileInfo(fileInfo);
         fileManager.increaseFileStoreReference(storeInfo);
         return UploadDownloadUtils.makeRangeUploadCompleteJson(
                 fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                "秒传文件成功");
+                retMsg);
     }
 
     /**
@@ -205,19 +210,23 @@ public class UploadController extends BaseController {
         }
         // 判断权限
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
+        String retMsg = "文件上传成功";
+        if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
+            fileInfo.setFileName(fileInfo.getFileName()+".rn");
+            retMsg = "文件上传成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
+        }
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo != null) { // 文件已存在
             fileManager.saveFileInfo(fileInfo);
             fileManager.increaseFileStoreReference(storeInfo);
             return UploadDownloadUtils.makeRangeUploadCompleteJson(
                     fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                    "文件上传成功");
+                    retMsg);
         }
 
         String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), fileInfo.getFileSize());
-
-        long uploadSize = UploadDownloadUtils.uploadRange(tempFilePath, formData.getRight(), fileInfo.getFileMd5(), fileInfo.getFileSize(), request);
-
+        long uploadSize = UploadDownloadUtils.uploadRange(tempFilePath, formData.getRight(),
+                fileInfo.getFileMd5(), fileInfo.getFileSize(), request);
         OperationLogCenter.log(OperationLog.create().operation("uploadFile")
             .unit(formData.getLeft().getLibraryId())
             .topUnit(libraryInfo.getTopUnit())
@@ -231,12 +240,12 @@ public class UploadController extends BaseController {
             fileManager.saveFileInfo(fileInfo);
             storeInfo = fileStore.saveFile(fileInfo.getFileMd5(), tempFilePath, false);
             fileManager.saveFileStoreInfo(storeInfo);
-
             return UploadDownloadUtils.makeRangeUploadCompleteJson(
                     fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                    "文件上传成功");
+                    retMsg);
         } else {
-            return UploadDownloadUtils.makeRangeUploadJson(uploadSize, fileInfo.getFileMd5(), fileInfo.getFileMd5() + "_" + fileInfo.getFileSize());
+            return UploadDownloadUtils.makeRangeUploadJson(uploadSize, fileInfo.getFileMd5(),
+                    fileInfo.getFileMd5() + "_" + fileInfo.getFileSize());
         }
     }
 
@@ -279,14 +288,19 @@ public class UploadController extends BaseController {
         }
         // 判断权限
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
-
+        String retMsg = "文件上传成功";
+        if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
+            fileInfo.setFileName(fileInfo.getFileName()+".rn");
+            retMsg = "文件上传成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
+        }
         fileManager.saveFileInfo(fileInfo);
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo != null) { // 文件已存在
             fileManager.increaseFileStoreReference(storeInfo);
+
             return UploadDownloadUtils.makeRangeUploadCompleteJson(
                     fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                    "文件上传成功");
+                    retMsg);
         }
 
         OperationLogCenter.log(OperationLog.create().operation("uploadFile")
@@ -302,7 +316,7 @@ public class UploadController extends BaseController {
         fileManager.saveFileStoreInfo(storeInfo);
         return UploadDownloadUtils.makeRangeUploadCompleteJson(
                 fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                "文件上传成功");
+                retMsg);
 
 
     }

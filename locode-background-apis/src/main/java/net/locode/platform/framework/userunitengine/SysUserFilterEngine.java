@@ -480,7 +480,7 @@ public abstract class SysUserFilterEngine {
         return "T";
     }
 
-    public static Set<String> calcAllLeaderByUser(String userCode, String topUnit){
+    public static Set<String> calcAllLeaderByUser(String topUnit, String userCode){
         UserUnitFilterCalcContext ecc = new SystemUserUnitFilterCalcContext(topUnit);
         UserInfo userInfo = ecc.getUserInfoByCode(userCode);
         if(userInfo==null){
@@ -498,7 +498,7 @@ public abstract class SysUserFilterEngine {
         return sUsers;
     }
 
-    public static Set<String> calcUnitLeaderByUser(String userCode, String topUnit, String unitCode){
+    public static Set<String> calcUnitLeaderByUser(String topUnit, String userCode, String unitCode){
         UserUnitFilterCalcContext ecc = new SystemUserUnitFilterCalcContext(topUnit);
         ecc.addUserParam("self",userCode);
         ecc.addUserParam("unit",unitCode);

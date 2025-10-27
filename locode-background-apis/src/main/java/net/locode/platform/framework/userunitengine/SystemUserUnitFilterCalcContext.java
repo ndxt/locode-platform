@@ -1,5 +1,6 @@
 package net.locode.platform.framework.userunitengine;
 
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.system.po.UnitInfo;
@@ -8,6 +9,7 @@ import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -85,7 +87,13 @@ public class SystemUserUnitFilterCalcContext
 
     @Override
     public List<UserRole> listUserRoles(String userCode) {
-        return CodeRepositoryUtil.listUserRoles(this.getTopUnit(), userCode);
+        List<String> userRoles = SecurityMetadata.getUserRolesByTopUnit(this.getTopUnit(), userCode);
+        if(userRoles==null) return List.of();
+        List<UserRole> lsUserRole = new ArrayList<>(userRoles.size());
+        for(String ur : userRoles){
+            lsUserRole.add(new UserRole(userCode, ur, this.getTopUnit()));
+        }
+        return lsUserRole;
     }
 
     @Override

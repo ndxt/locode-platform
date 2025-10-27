@@ -1,5 +1,6 @@
 package net.locode.platform.system.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.po.*;
 
@@ -67,7 +68,7 @@ public interface CachedDataSupplier {
      * @param userCode 用户代码
      * @return List 用户所有菜单功能
      */
-    List<UserRole> listUserRolesByTenant(String topUnit, String userCode);
+    JSONArray listUserRolesByTenant(String topUnit, String userCode);
 
     /**
      * 获取租户下用户所有角色， 用于权限判断

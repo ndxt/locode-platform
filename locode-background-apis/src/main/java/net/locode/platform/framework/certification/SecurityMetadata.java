@@ -1,17 +1,15 @@
 package net.locode.platform.framework.certification;
 
-import com.centit.support.algorithm.CollectionsOpt;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.ICachedObject;
 import com.centit.support.common.LeftRightPair;
 import net.locode.platform.framework.dicitionary.CodeRepositoryCache;
-import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.CachedDataSupplier;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -39,7 +37,7 @@ public class SecurityMetadata {
                 ICachedObject.DEFAULT_REFRESH_PERIOD));
     }
 
-    public static List<String> getUserRolesByTopUnit(String userCode, String topUnit){
+    public static List<String> getUserRolesByTopUnit(String topUnit, String userCode){
         CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
@@ -47,7 +45,15 @@ public class SecurityMetadata {
         return userPowerInfo.userRoles();
     }
 
-    public static LeftRightPair<String, String> getUserGroupRole(String userCode, String topUnit, String groupId){
+    public static Set<String> getUserAppsByTopUnit(String topUnit, String userCode){
+        CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
+        if(cachedMap==null) return null;
+        UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
+        if(userPowerInfo==null) return null;
+        return userPowerInfo.applications();
+    }
+    
+    public static LeftRightPair<String, String> getUserGroupRole(String topUnit, String userCode, String groupId){
         CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
@@ -55,14 +61,14 @@ public class SecurityMetadata {
         return userPowerInfo.userGroupRoles().get(groupId);
     }
 
-    public static String getUserGroupRoleCode(String userCode, String topUnit, String groupId){
-        LeftRightPair<String, String> roleInfo = getUserGroupRole(userCode, topUnit, groupId);
+    public static String getUserGroupRoleCode(String topUnit, String userCode, String groupId){
+        LeftRightPair<String, String> roleInfo = getUserGroupRole(topUnit, userCode, groupId);
         if(roleInfo==null) return null;
         return roleInfo.getLeft();
     }
 
-    public static String getUserGroupRoleParameter(String userCode, String topUnit, String groupId){
-        LeftRightPair<String, String> roleInfo = getUserGroupRole(userCode, topUnit, groupId);
+    public static String getUserGroupRoleParameter(String topUnit, String userCode, String groupId){
+        LeftRightPair<String, String> roleInfo = getUserGroupRole(topUnit, userCode, groupId);
         if(roleInfo==null) return null;
         return roleInfo.getRight();
     }
@@ -71,8 +77,8 @@ public class SecurityMetadata {
         userRolesRepo.remove(userCode);
     }
 
-    public static UserPowerInfo fetchUserRoles(String userCode, String topUnit){
-        List<UserRole> roles = SecurityMetadata.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode);
+    public static UserPowerInfo fetchUserRoles(String topUnit, String userCode){
+        JSONArray roles = SecurityMetadata.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode);
         List<WorkGroup> groups = SecurityMetadata.cachedDataSupplier.listUserGroupsByTenant(topUnit, userCode);
         Map<String, LeftRightPair<String, String>> userGroupRoles = new HashMap<>();
         if(groups != null){
@@ -81,8 +87,18 @@ public class SecurityMetadata {
                         LeftRightPair.of(group.getRoleCode(), group.getAuthParams()));
             }
         }
-        return new UserPowerInfo(CollectionsOpt.extraListProperties(roles, UserRole::getRoleCode),
-                userGroupRoles);
+        List<String> userRoles = new ArrayList<>();
+        Set<String> applications = new HashSet<>();
+        for(Object role : roles){
+            if(role instanceof JSONObject jsonRole) {
+                userRoles.add(jsonRole.getString("roleCode"));
+                if("S".equals(jsonRole.getString("roleType"))) {
+                    applications.add(jsonRole.getString("appId"));
+                }
+            }
+        }
+        userRoles.sort(String::compareTo);
+        return new UserPowerInfo(userRoles, applications, userGroupRoles);
     }
 
 }

@@ -50,7 +50,7 @@ public class GroupController extends BaseController {
 
     private void checkUserCanManagerGroup(String userCode,String topUnit, String groupId) {
         LeftRightPair<String, String> roleAndParams = SecurityMetadata.getUserGroupRole(
-                userCode, topUnit, groupId);
+                topUnit, userCode, groupId);
         if(roleAndParams==null) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "权限不足：用户不是对应的工作组成员！");
         }

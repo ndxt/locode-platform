@@ -5,14 +5,8 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.file.dao.FileFolderInfoDao;
-import net.locode.platform.file.dao.FileInfoDao;
-import net.locode.platform.file.dao.FileLibraryInfoDao;
-import net.locode.platform.file.dao.FileStoreInfoDao;
-import net.locode.platform.file.po.FileFolderInfo;
-import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.po.FileLibraryInfo;
-import net.locode.platform.file.po.FileStoreInfo;
+import net.locode.platform.file.dao.*;
+import net.locode.platform.file.po.*;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -43,6 +37,9 @@ public class FileManagerImpl implements FileManager {
 
     @Autowired
     private FileFolderInfoDao fileFolderInfoDao;
+
+    @Autowired
+    private FileDownloadAuthDao fileDownloadAuthDao;
 
     public FileInfo getFileInfoById(String fileId){
         return fileInfoDao.getObjectById(fileId);
@@ -249,6 +246,14 @@ public class FileManagerImpl implements FileManager {
         if ("G".equals(power) || StringUtils.equals(userInfo.getUserCode(), fileInfo.getFileOwner())){
             return true;
         }
+
+        FileDownloadAuth auth = fileDownloadAuthDao.getObjectById(CollectionsOpt.createHashMap(
+                "fileId", fileInfo.getFileId(),"userCode", userInfo.getUserCode()));
+        if(auth != null && DatetimeOpt.currentUtilDate().before(DatetimeOpt.addDays(auth.getAuthTime(), 30))){
+            // 存在下载权限； 并且在30天内
+            return false; // 不需要写日志
+        }
+
         FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
         if(libraryInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件数据有误，找不到对应的文件库");

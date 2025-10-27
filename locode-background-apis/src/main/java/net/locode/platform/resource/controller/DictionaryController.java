@@ -6,6 +6,7 @@ import com.centit.support.common.JavaBeanMetaData;
 import com.centit.support.common.ObjectException;
 import com.centit.support.common.ParamName;
 import com.centit.support.database.utils.PageDesc;
+import com.centit.support.report.ExcelImportUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -28,7 +29,6 @@ import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.service.DictionaryManager;
-import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,15 +94,15 @@ public class DictionaryController extends BaseController {
      * @param catalogCode catalogCode
      * @return result
      */
-    @Operation(summary = "根据数据字典类别代码查询字典是否不存在", description = "根据数据字典类别代码查询字典是否不存在。")
+    @Operation(summary = "根据数据字典类别代码查询字典是否存在", description = "根据数据字典类别代码查询字典是否存在。")
     @Parameter(
             name = "catalogCode",  required = true
     )
-    @RequestMapping(value = "/notexists/{catalogCode}", method = {RequestMethod.GET})
+    @RequestMapping(value = "/exists/{catalogCode}", method = {RequestMethod.GET})
     @WrapUpResponseBody(contentType = WrapUpContentType.RAW)
-    public boolean isNotExistsCatalogCode(@PathVariable String catalogCode) {
+    public boolean isExistsCatalogCode(@PathVariable String catalogCode) {
         DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
-        return null == dbDataCatalog;
+        return null != dbDataCatalog;
     }
 
 
@@ -171,7 +171,7 @@ public class DictionaryController extends BaseController {
     }
 
     @Operation(summary = "获取字典的详细信息", description = "根据字典类别代码获取字典的详细信息")
-    @RequestMapping(value = "/editDictionary/{catalogCode}", method = {RequestMethod.GET})
+    @RequestMapping(value = "/dictionary/{catalogCode}", method = {RequestMethod.GET})
     @WrapUpResponseBody
     public ResponseData getDataDictionaryDetail(
             @Parameter(description = "数据字典的类别代码", required = true) @PathVariable String catalogCode,
@@ -190,36 +190,6 @@ public class DictionaryController extends BaseController {
         return resData;
     }
 
-    @Operation(
-        summary = "更新某个字典目录里的字典明细",
-        description = "更新某个字典目录里的字典明细",
-        requestBody = @RequestBody(
-            description = "字典明细的对象信息",
-            required = true,
-            content = @Content(schema = @Schema(implementation = DataDictionary.class))
-        )
-    )
-    @RequestMapping(value = "/dictionaryPiece/{catalogCode}/{dataCode}", method = {RequestMethod.PUT})
-    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}更新数据字典",
-            tag = "{catalogCode}:{dataCode}")
-    @WrapUpResponseBody
-    public DataDictionary editDictionary(
-            @Parameter(description = "数据字典的类别代码", required = true) @ParamName("catalogCode") @PathVariable String catalogCode,
-            @Parameter(description = "数据字典的明细代码", required = true) @PathVariable String dataCode,
-            @Valid DataDictionary dataDictionary,
-            HttpServletRequest request) {
-
-        DataDictionary dbDataDictionary = dictionaryManager.getDataDictionaryPiece(catalogCode,  dataCode);
-        DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
-        dataDictionary.setDataCode(dataCode);
-        dataDictionary.setCatalogCode(catalogCode);
-        dataDictionary.setDataValue(StringEscapeUtils.unescapeHtml4(dataDictionary.getDataValue()));
-        dataDictionary.setDataDesc(StringEscapeUtils.unescapeHtml4(dataDictionary.getDataDesc()));
-        BeanUtils.copyProperties(dataDictionary, dbDataDictionary, "id", "dataStyle");
-        dictionaryManager.saveDataDictionaryPiece(dbDataDictionary);
-        return dbDataDictionary;
-    }
-
     /**
      * 删除字典目录
      *
@@ -235,7 +205,7 @@ public class DictionaryController extends BaseController {
     public ResponseData deleteCatalog(
             @Parameter(description = "数据字典目录代码", required = true) @ParamName("catalogCode") @PathVariable String catalogCode,
             HttpServletRequest request) {
-        DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
+        //DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
         dictionaryManager.deleteDataDictionary(catalogCode);
         return ResponseData.successResponse;
 
@@ -249,7 +219,7 @@ public class DictionaryController extends BaseController {
                                            HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         try {
-            InputStream fileInfo = UploadDownloadUtils.fetchInputStreamFromMultipartResolver(request).getRight();
+            InputStream fileInfo = UploadDownloadUtils.fetchInputStreamFromRequest(request).getRight();
             List<Map<String, Object>> excelList = ExcelImportUtil.loadMapFromExcelSheet(fileInfo, 0);
             List<DataDictionary> object = new ArrayList<>();
             JavaBeanMetaData javaBeanMetaData = JavaBeanMetaData.createBeanMetaDataFromType(DataDictionary.class);
@@ -266,7 +236,7 @@ public class DictionaryController extends BaseController {
                 return null;
             }
             //dataCatalog.getDataDictionaries().addAll(object);
-            //dictionaryManager.saveCatalogIncludeDataPiece(dataCatalog);
+            dictionaryManager.saveDataDictionaryPiece(catalogCode, object);
             return dataCatalog;
         } catch (ObjectException | IllegalAccessException | InstantiationException e) {
             JsonResultUtils.writeMessageJson(e.getMessage(), response);
@@ -284,6 +254,5 @@ public class DictionaryController extends BaseController {
         //InputStream inputStream = ExcelExportUtil.generateExcelStream(data, DataDictionary.class);
         //UploadDownloadUtils.downloadFile(inputStream, catalogCode+"数据字典明细.xlsx", request, response);
     }
-
     // 同步接口
 }

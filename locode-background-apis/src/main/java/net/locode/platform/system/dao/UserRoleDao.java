@@ -1,8 +1,10 @@
 package net.locode.platform.system.dao;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.system.po.UserRole;
 import org.springframework.stereotype.Repository;
@@ -22,8 +24,11 @@ public class UserRoleDao extends BaseDaoImpl<UserRole, JSONObject> {
     }
 
     @Transactional
-    public List<UserRole> listUserRoles(String userCode) {
-        return super.listObjectsByProperties(CollectionsOpt.createHashMap("userCode",userCode));
+    public JSONArray listUserRoles(String topUnit, String userCode) {
+        String sql = "select a.user_code, a.role_code, b.role_type, b.app_id" +
+                " from f_user_role a join f_role_info b on a.role_code=b.role_code " +
+                "where a.user_code = ? and a.top_unit= ?";
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, new Object[]{userCode, topUnit});
     }
 
     @Transactional
