@@ -58,7 +58,6 @@ public class UploadController extends BaseController {
     public static final String UPLOAD_FILE_TOKEN_NAME = "uploadToken";
     protected Logger logger = LoggerFactory.getLogger(UploadController.class);
 
-
     @Autowired
     protected FileStore fileStore;
 
@@ -317,8 +316,6 @@ public class UploadController extends BaseController {
         return UploadDownloadUtils.makeRangeUploadCompleteJson(
                 fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
                 retMsg);
-
-
     }
 
     private FileInfo fetchFileInfoFromRequest(HttpServletRequest request) {

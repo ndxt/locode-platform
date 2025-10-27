@@ -181,7 +181,7 @@
 ## 依赖项
 - Centit元数据服务(SourceInfoMetadata)
 - 数据源连接线程持有者(AbstractSourceConnectThreadHolder)
-- 数据源信息实体(SourceInfo)
+- 数据源信息实体(ResourceInfo)
 
 ## 相关操作
 - RunSqlOperation: SQL执行操作
