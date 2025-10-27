@@ -993,8 +993,8 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     }
 
     private List<DictionaryMapColumn> fetchDictionaryMapColumns(MetaTable tableInfo) {
-        if (tableInfo.getColumns() == null || tableInfo.getColumns().size() == 0) {
-            return null;
+        if (tableInfo.getColumns() == null || tableInfo.getColumns().isEmpty()) {
+            return List.of();
         }
         List<DictionaryMapColumn> dictionaryMapColumns = new ArrayList<>(4);
         for (MetaColumn mc : tableInfo.getColumns()) {

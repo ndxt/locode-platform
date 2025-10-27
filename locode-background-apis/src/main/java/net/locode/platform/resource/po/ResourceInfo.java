@@ -7,6 +7,7 @@ import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -83,12 +84,25 @@ public class ResourceInfo implements IDatabaseInfo, Serializable {
         result = 37 * result +
             (this.resourceId == null ? 0 : this.resourceId.hashCode());
         result = 37 * result +
-            (this.username == null ? 0 : this.getUsername().hashCode());
+            (this.username == null ? 0 : this.username.hashCode());
         result = 37 * result +
             (this.password == null ? 0 : this.password.hashCode());
-        result = 37 * result +
-            (this.extProps == null ? 0 : this.extProps.hashCode());
         return result;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj)
+            return true;
+        if (obj == null)
+            return false;
+        if(obj instanceof ResourceInfo o){
+            return StringUtils.equals(this.resourceUrl, o.resourceUrl) &&
+                StringUtils.equals(this.resourceId, o.resourceId) &&
+                StringUtils.equals(this.username, o.username) &&
+                StringUtils.equals(this.password, o.password);
+        }
+        return false;
     }
 
     @Override
