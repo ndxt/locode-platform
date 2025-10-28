@@ -12,7 +12,7 @@
 // ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 // OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-package net.locode.platform.utils;
+package net.locode.platform.framework.utils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

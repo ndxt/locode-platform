@@ -150,6 +150,9 @@ public class NodeInstance implements Serializable {
     @Schema(title = "暂停时间")
     private Date pauseTime;
 
+    @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = NodeInfo.class)
+    @JoinColumn(name = "nodeId")
+    private NodeInfo node;
 
     //非持久化属性
     @Transient
@@ -172,6 +175,14 @@ public class NodeInstance implements Serializable {
         this.timerStatus = "F";
         this.taskAssigned = "D";
         this.runToken = NodeInstance.RUN_TOKEN_GLOBAL;
+        // this.node = new NodeInfo();
+    }
+
+    public String getNodeCode() {
+        if (this.node == null) {
+            return null;
+        }
+        return this.node.getNodeCode();
     }
 
     public boolean checkIsInRunning() {

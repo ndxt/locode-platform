@@ -1,4 +1,4 @@
-package net.locode.platform.utils;
+package net.locode.platform.framework.utils;
 
 import com.centit.support.security.SM3Util;
 import com.centit.support.security.Sha1Encoder;

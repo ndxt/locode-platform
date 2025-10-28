@@ -1,4 +1,4 @@
-package net.locode.platform.utils;
+package net.locode.platform.framework.utils;
 
 public abstract class DataValidateUtils {
 

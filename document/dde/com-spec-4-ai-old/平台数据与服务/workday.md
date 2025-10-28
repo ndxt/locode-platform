@@ -46,7 +46,7 @@
 提供工作日相关的计算功能，包括判断是否为工作日、计算工作日数量、计算假期数量、计算工作截止日期等。该操作基于组织机构的工作日历配置，支持复杂的业务日期计算需求。
 
 ## 技术实现
-- 集成Centit OA工作日管理服务(WorkDayManager)
+- 集成Centit OA工作日管理服务(WorkCalendarManager)
 - 支持基于机构的工作日历配置
 - 使用DateTimeSpan进行时间跨度计算
 - 支持多种日期计算模式
@@ -242,8 +242,8 @@ true
 - **时间跨度异常**: timeLimit格式不正确
 
 ## 依赖项
-- Centit OA工作日管理服务(WorkDayManager)
-- 工作日实体(WorkDay)
+- Centit OA工作日管理服务(WorkCalendarManager)
+- 工作日实体(WorkCalendar)
 - 日期时间跨度工具(DateTimeSpan)
 - 数据集操作工具(DataSetOptUtil)
 

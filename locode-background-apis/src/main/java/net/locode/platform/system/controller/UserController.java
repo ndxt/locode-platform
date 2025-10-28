@@ -23,7 +23,7 @@ import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
-import net.locode.platform.utils.PasswordEncoderUtils;
+import net.locode.platform.framework.utils.PasswordEncoderUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;

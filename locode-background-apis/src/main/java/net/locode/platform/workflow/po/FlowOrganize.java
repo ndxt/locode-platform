@@ -9,9 +9,9 @@ import java.util.Date;
 
 @Data
 @Entity
-@Table(name = "f_flow_organization")
+@Table(name = "f_flow_organize")
 @Schema(title = "流程实例机构组织")
-public class FlowOrganization implements Serializable {
+public class FlowOrganize implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;

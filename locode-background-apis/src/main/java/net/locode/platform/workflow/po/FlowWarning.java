@@ -11,10 +11,22 @@ import java.util.Date;
 @Entity
 @Table(name = "f_flow_runtime_warning")
 @Schema(title = "流程运行时预警信息", description="流程运行时预警信息")
-public class FlowRuntimeWarning implements Serializable {
+public class FlowWarning implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    /**
+     * 计时状态 N 为未开始（只用于阶段） F 不计是 、T 计时 、P 暂停 、 W 已预警 、 E 已逾期处理、 S 同步节点
+     */
+    //不计时 F、 计时 T(有期限)、暂停P 忽略(无期限)
+    public static final String TIMER_STATUS_NOT_BEGIN = "N";
+    public static final String TIMER_STATUS_NO_LIMIT = "F";
+    public static final String TIMER_STATUS_RUN = "T";
+    public static final String TIMER_STATUS_SUSPEND = "P";
+    public static final String TIMER_STATUS_WARN = "W";
+    public static final String TIMER_STATUS_EXCEED = "E";
+    public static final String TIMER_STATUS_SYNC = "S";
 
     @Id
     @Column(name = "WARNING_ID")

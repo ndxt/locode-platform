@@ -50,13 +50,13 @@ public class FlowInstance implements Serializable {
     @Schema(title = "创建时间")
     private Date createTime;
 
-    @Column(name = "last_update_user")
+    @Column(name = "last_updator")
     @Schema(title = "更新人", description = "从8位修改为32位")
     private String lastUpdateUser;
 
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间")
-    private String lastUpdateTime;
+    private Date lastUpdateTime;
 
     /**
      * 流程状态

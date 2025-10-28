@@ -1,4 +1,4 @@
-package net.locode.platform.utils;
+package net.locode.platform.framework.utils;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
