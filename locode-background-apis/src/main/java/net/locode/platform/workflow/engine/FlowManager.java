@@ -1,13 +1,17 @@
-package net.locode.platform.workflow.service;
+package net.locode.platform.workflow.engine;
 
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.dto.TaskMove;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowStage;
 import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.po.RoleRelegate;
 
 import java.util.Date;
 import java.util.List;
@@ -31,14 +35,6 @@ public interface FlowManager {
      * @return
      */
     JSONArray listFlowInstance(Map<String, Object> filterMap, PageDesc pageDesc);
-
-    /**
-     * 根据 示例flowOptTag获得实例
-     * @param flowOptTag
-     * @return
-     */
-    //FlowInstance getFlowInstance(String flowOptTag );
-
 
     /**
      * 根据 示例ID获得实例
@@ -77,18 +73,18 @@ public interface FlowManager {
     /**
      * 暂停一个流程    P 暂停 挂起
      *
-     * @param flowInstId     流程实例id
+     * @param flowInstId  流程实例id
      * @param managerUser 管理人员代码
-     * @param admindesc      管理原因
+     * @param admindesc   管理原因
      */
     int suspendInstance(String flowInstId, UserInfo managerUser, String admindesc);
 
     /**
      * 激活一个 挂起的或者无效的流程  N 正常
      *
-     * @param flowInstId     流程实例id
+     * @param flowInstId  流程实例id
      * @param managerUser 管理人员代码
-     * @param admindesc      管理原因
+     * @param admindesc   管理原因
      */
     int activizeInstance(String flowInstId, UserInfo managerUser, String admindesc);
 
@@ -121,10 +117,10 @@ public interface FlowManager {
     /**
      * 设置流程期限
      *
-     * @param flowInstId     流程实例编号
-     * @param timeLimit      新的流程期限 5D3h
+     * @param flowInstId  流程实例编号
+     * @param timeLimit   新的流程期限 5D3h
      * @param managerUser 管理人员代码
-     * @param admindesc      流程期限更改原因说明
+     * @param admindesc   流程期限更改原因说明
      * @return
      */
     long resetFlowTimelimt(String flowInstId, String timeLimit, UserInfo managerUser, String admindesc);
@@ -215,7 +211,7 @@ public interface FlowManager {
     /**
      * 从这个节点重新运行该流程，包括已经结束的流程
      *
-     * @param nodeInstId     节点实例id
+     * @param nodeInstId  节点实例id
      * @param managerUser 管理人员代码
      * @return 新的节点实例
      */
@@ -246,8 +242,8 @@ public interface FlowManager {
     /**
      * 设置流程期限
      *
-     * @param nodeInstId     流程节点实例编号
-     * @param timeLimit      新的流程期限 5D3h
+     * @param nodeInstId  流程节点实例编号
+     * @param timeLimit   新的流程期限 5D3h
      * @param managerUser 管理人员代码
      * @return
      */
@@ -268,10 +264,10 @@ public interface FlowManager {
     /**
      * 设置流程期限
      *
-     * @param flowInstId     流程实例编号
-     * @param timeLimit      新的流程期限 5D3h
+     * @param flowInstId  流程实例编号
+     * @param timeLimit   新的流程期限 5D3h
      * @param managerUser 管理人员代码
-     * @param admindesc      流程期限更改原因说明
+     * @param admindesc   流程期限更改原因说明
      * @return
      */
     long resetStageTimelimt(String flowInstId, String stageId,
@@ -297,8 +293,8 @@ public interface FlowManager {
     /**
      * 获取节点实例的操作日志列表
      *
-     * @param flowInstId     流程实例id
-     * @param topUnit 归宿租户
+     * @param flowInstId 流程实例id
+     * @param topUnit    归宿租户
      * @return List<WfActionLog>
      */
     List<? extends OperationLog> listFlowActionLogs(String flowInstId, String topUnit);
@@ -372,7 +368,8 @@ public interface FlowManager {
 
     /**
      * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     * @param topUnit  所属租户
+     *
+     * @param topUnit      所属租户
      * @param fromUserCode 任务属主
      * @param toUserCode   新的属主
      * @param moveDesc     迁移描述
@@ -381,9 +378,11 @@ public interface FlowManager {
      */
     int moveUserTaskTo(String topUnit, String fromUserCode, String toUserCode,
                        UserInfo managerUser, String moveDesc);
+
     /**
      * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     * @param osId  所属租户
+     *
+     * @param osId         所属租户
      * @param fromUserCode 任务属主
      * @param toUserCode   新的属主
      * @param moveDesc     迁移描述
@@ -409,23 +408,24 @@ public interface FlowManager {
     /**
      * 将 fromUserCode 所有任务 迁移 给 toUserCode
      *
-     * @param params  过滤条件
+     * @param params       过滤条件
      * @param fromUserCode 任务属主
      * @param toUserCode   新的属主
      * @param moveDesc     迁移描述
      * @param managerUser  操作人员
      */
-    void moveUserTaskTo(Map<String, Object> params,String fromUserCode, String toUserCode,UserInfo managerUser, String moveDesc);
+    void moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc);
 
     void updateFlow(FlowInstance flowInstance);
 
     int changeTaskAssignScheme(TaskMove taskMove, UserInfo managerUser);
+
     /**
      * 流程拉回到首节点
      *
      * @param flowInstId
      * @param managerUser
-     * @param force           是否强制，否的话 需要判断流程最后提交人是否是自己
+     * @param force       是否强制，否的话 需要判断流程最后提交人是否是自己
      */
     NodeInstance reStartFlow(String flowInstId, UserInfo managerUser, Boolean force);
 
@@ -440,13 +440,13 @@ public interface FlowManager {
      */
     JSONArray listFlowInstGroup(Map<String, Object> filterMap, PageDesc pageDesc);
 
-    /**
+    /*
      * 根据ID获得流程分组
      *
-     * @param flowInstGroupId
-     * @return
+     * param flowInstGroupId
+     * return
      */
-    FlowInstanceGroup getFlowInstanceGroup(String flowInstGroupId);
+    //FlowInstanceGroup getFlowInstanceGroup(String flowInstGroupId);
 
     void updateFlowInstOptInfoAndUser(String flowInstId, String flowOptName, String flowOptTag,
                                       String userCode, String unitCode);
@@ -471,7 +471,13 @@ public interface FlowManager {
      */
     List<NodeInstance> listNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc);
 
-    ResponseData dubboNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc);
+    /**
+     * 获取节点实例统计信息
+     * @param searchColumn
+     * @param pageDesc
+     * @return
+     */
+    ResponseData statNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc);
 
     /**
      * 强制修改流程状态以及相关节点实例状态
@@ -499,12 +505,16 @@ public interface FlowManager {
      */
     void deleteFlowInstByIds(List<String> flowInstIds);
 
-    /** 流程定义时 必须用 nodeCode 进行节点标注
+    /**
+     * 流程定义时 必须用 nodeCode 进行节点标注
      * 将正在执行中的流程从一个版本迁移到另一个版本（只能在同一个流程的不通版本间迁移）
-     * @param flowCode 流程代码
+     *
+     * @param flowCode   流程代码
      * @param newVersion 新的版本 如果 <=0 则替换为 最新版本
      * @param oldVersion 旧的版本， 如果 <=0 则将所有的版本 都迁移过过来
      * @return 返回迁移的流程实例数量
      */
     void upgradeFlowVersion(String flowCode, long newVersion, long oldVersion,
                             String topUnit, UserInfo managerUser);
+
+}

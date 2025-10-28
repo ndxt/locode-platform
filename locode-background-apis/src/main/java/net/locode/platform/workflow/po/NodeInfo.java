@@ -125,9 +125,13 @@ public class NodeInfo implements Serializable {
     @Schema(title = "所属业务模块")
     private String moduleId;
 
-    @Column(name = "OPT_METHOD")
-    @Schema(title = "操作方法")
-    private String optMethod;
+
+    /**
+     * 业务页面代码 关联到 API接口ID
+     **/
+    @Schema(title = "业务页面代码 API接口ID")
+    @Column(name = "OPT_CODE")
+    private String optCode;
 
     @Column(name = "OPT_PARAM")
     @Schema(title = "操作参数")
@@ -336,7 +340,7 @@ public class NodeInfo implements Serializable {
 
         this.appId = other.getAppId();
         this.moduleId = other.getModuleId();
-        this.optMethod = other.getOptMethod();
+        this.optCode = other.getOptCode();
         this.optParam = other.getOptParam();
         this.subFlowCode = other.getSubFlowCode();
         this.roleType = other.getRoleType();
@@ -375,8 +379,8 @@ public class NodeInfo implements Serializable {
             this.moduleId = other.getModuleId();
         if (other.getOptParam() != null)
             this.optParam = other.getOptParam();
-        if (other.getOptMethod() != null)
-            this.optMethod = other.getOptMethod();
+        if (other.getOptCode() != null)
+            this.optCode = other.getOptCode();
         if (other.getSubFlowCode() != null)
             this.subFlowCode = other.getSubFlowCode();
         if (other.getRoleType() != null)
@@ -423,7 +427,7 @@ public class NodeInfo implements Serializable {
         this.optType =  null;
         this.appId =  null;
         this.moduleId =  null;
-        this.optMethod = null;
+        this.optCode = null;
         this.optParam =  null;
         this.subFlowCode = null;
         this.roleType = null;

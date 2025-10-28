@@ -1,10 +1,12 @@
-package net.locode.platform.workflow.engine;
+package net.locode.platform.workflow.commons;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.*;
 
@@ -17,22 +19,10 @@ import java.util.*;
  *                                       Map<Long, Set<String>> nodeUnits, Map<Long, Set<String>> nodeOptUsers
  */
 @Data
-public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
+public class FlowOptParamOptions implements Serializable {
+
+    @Serial
     private static final long serialVersionUID = 1L;
-
-    @Schema(title = "流程名称")
-    private String flowOptName;
-    /**
-     * 流程代码
-     */
-    @Schema(title = "流程节点实例ID，这个变量是必须的", requiredMode = Schema.RequiredMode.REQUIRED)
-    private String nodeInstId;
-
-    /**
-     * 授权用户，在作为被授权人时需要
-     */
-    @Schema(title ="授权用户，在作为被授权人时需要")
-    private String grantorCode;
 
     /**
      * 提交（操作）用户
@@ -102,40 +92,31 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
     private Locale clientLocale;
 
     private String loginIp;
-    private SubmitOptOptions() {
+    private FlowOptParamOptions() {
         this.lockOptUser = false;
     }
 
-    public static SubmitOptOptions create(){
-        return new SubmitOptOptions();
+    public static FlowOptParamOptions create(){
+        return new FlowOptParamOptions();
     }
 
-    public SubmitOptOptions nodeInst(String nodeInstId){
-        this.nodeInstId = nodeInstId;
-        return this;
-    }
-
-    public SubmitOptOptions grantor(String grantorCode){
-        this.grantorCode = grantorCode;
-        return this;
-    }
-
-    public SubmitOptOptions user(String userCode){
+    public FlowOptParamOptions user(String userCode){
         this.userCode = userCode;
         return this;
     }
 
-    public SubmitOptOptions unit(String unitCode){
+    public FlowOptParamOptions unit(String unitCode){
         this.unitCode = unitCode;
         return this;
     }
 
-    public SubmitOptOptions tenant(String topUnit){
+    public FlowOptParamOptions tenant(String topUnit){
         this.topUnit = topUnit;
         return this;
     }
 
-    public SubmitOptOptions addVariable(String name, String value){
+
+    public FlowOptParamOptions addVariable(String name, String value){
         if(this.variables == null){
             this.variables = new HashMap<>();
         }
@@ -143,7 +124,7 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions addGlobalVariable(String name, String value){
+    public FlowOptParamOptions addGlobalVariable(String name, String value){
         if(this.globalVariables == null){
             this.globalVariables = new HashMap<>();
         }
@@ -151,7 +132,7 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions addFlowRoleUsers(String role, List<String> users){
+    public FlowOptParamOptions addFlowRoleUsers(String role, List<String> users){
         if(this.flowRoleUsers == null){
             this.flowRoleUsers = new HashMap<>();
         }
@@ -159,7 +140,7 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions addFlowRoleUser(String role, String user){
+    public FlowOptParamOptions addFlowRoleUser(String role, String user){
         if(this.flowRoleUsers == null){
             this.flowRoleUsers = new HashMap<>();
         }
@@ -172,7 +153,7 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions addFlowOrganizes(String role, List<String> units){
+    public FlowOptParamOptions addFlowOrganizes(String role, List<String> units){
         if(this.flowOrganizes == null){
             this.flowOrganizes = new HashMap<>();
         }
@@ -180,7 +161,7 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions addFlowOrganize(String role, String unitCode){
+    public FlowOptParamOptions addFlowOrganize(String role, String unitCode){
         if(this.flowOrganizes == null){
             this.flowOrganizes = new HashMap<>();
         }
@@ -193,7 +174,7 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions setNextNodeUnit(String nextNode, String unitCode){
+    public FlowOptParamOptions setNextNodeUnit(String nextNode, String unitCode){
         if(this.nodeUnits == null){
             this.nodeUnits = new HashMap<>();
         }
@@ -201,7 +182,7 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions setNextNodeUsers(String nextNode, String ... userCodes){
+    public FlowOptParamOptions setNextNodeUsers(String nextNode, String ... userCodes){
         if(this.nodeOptUsers == null){
             this.nodeOptUsers = new HashMap<>();
         }
@@ -209,12 +190,12 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions lockOptUser(boolean lockFirstOpt){
+    public FlowOptParamOptions lockOptUser(boolean lockFirstOpt){
         this.lockOptUser = lockFirstOpt;
         return this;
     }
 
-    public SubmitOptOptions workUser(String workUserCode){
+    public FlowOptParamOptions workUser(String workUserCode){
         if(StringUtils.isNotBlank(workUserCode)) {
             this.lockOptUser = true;
             this.workUserCode = workUserCode;
@@ -222,25 +203,7 @@ public class SubmitOptOptions implements FlowOptParamOptions, Serializable {
         return this;
     }
 
-    public SubmitOptOptions copy(FlowOptParamOptions options){
-        this.setVariables(CollectionsOpt.cloneHashMap(options.getVariables()));
-        this.setFlowRoleUsers(CollectionsOpt.cloneHashMap(options.getFlowRoleUsers()));
-        this.setGlobalVariables(CollectionsOpt.cloneHashMap(options.getGlobalVariables()));
-        this.setNodeUnits(CollectionsOpt.cloneHashMap(options.getNodeUnits()));
-        this.setNodeOptUsers(CollectionsOpt.cloneHashMap(options.getNodeOptUsers()));
-        this.setFlowOrganizes(CollectionsOpt.cloneHashMap(options.getFlowOrganizes()));
-        this.setClientLocale(options.getClientLocale());
-        this.user(options.getUserCode())
-            .unit(options.getUnitCode());
-        this.setLoginIp(options.getLoginIp());
-        return this;
-    }
-
-    public SubmitOptOptions duplicate(){
-        SubmitOptOptions newObj = new SubmitOptOptions();
-        newObj.copy(this);
-        return newObj.workUser(this.workUserCode)
-            .lockOptUser(this.lockOptUser)
-            .nodeInst(this.nodeInstId).grantor(this.grantorCode);
+    public FlowOptParamOptions duplicate(){
+        return SerializationUtils.clone(this);
     }
 }
