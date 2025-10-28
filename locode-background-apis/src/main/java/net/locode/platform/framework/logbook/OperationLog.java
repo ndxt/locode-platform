@@ -89,11 +89,11 @@ public class OperationLog implements java.io.Serializable {
     /**
      * 所属业务id
      */
-    private String osId;//application id
+    private String appId;//application id
     /**
-     * 操作业务编号
+     * 业务模块编号
      */
-    private String optId;
+    private String moduleId;
     /**
      * 业务操作方法
      */
@@ -150,13 +150,13 @@ public class OperationLog implements java.io.Serializable {
         return this;
     }
 
-    public OperationLog application(String osId){
-        this.osId = osId;
+    public OperationLog application(String appId){
+        this.appId = appId;
         return this;
     }
 
-    public OperationLog operation(String soptid){
-        this.optId = soptid;
+    public OperationLog module(String moduleId){
+        this.moduleId = moduleId;
         return this;
     }
 
@@ -170,8 +170,8 @@ public class OperationLog implements java.io.Serializable {
         return this;
     }
 
-    public OperationLog time(Date opttime){
-        this.optTime = opttime;
+    public OperationLog time(Date optTime){
+        this.optTime = optTime;
         return this;
     }
 

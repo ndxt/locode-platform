@@ -1,42 +1,46 @@
 package net.locode.platform.workflow.po;
 
 import com.centit.support.algorithm.StringBaseOpt;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-
-/**
- * create by scaffold
- *
- * @author codefan@hotmail.com
- */
 @Data
 @Entity
-@Table(name = "WF_FLOW_VARIABLE")
-public class FlowVariable implements java.io.Serializable {
+@Table(name = "f_flow_variable_instance")
+@Schema(title = "流程变量实例")
+public class FlowVariable implements Serializable {
+
+    @Serial
     private static final long serialVersionUID = 1L;
 
-    @Column(name = "FLOW_INST_ID")
     @Id
+    @Column(name = "FLOW_INST_ID")
+    @Schema(title = "流程实例ID")
     private String flowInstId;
 
-    @Column(name = "RUN_TOKEN")
+    @Id
+    @Column(name = "Run_Token")
+    @Schema(title = "运行令牌")
     private String runToken;
+
     @Column(name = "VAR_NAME")
+    @Schema(title = "变量名")
     private String varName;
 
+    @Id
     @Column(name = "VAR_VALUE")
+    @Schema(title = "变量值")
     private String varValue;
 
-    @Column(name = "VAR_TYPE")
-    //E:集合 S:单个字符串
+    @Column(name = "Var_Type")
+    @Schema(title = "变量类型")
     private String varType;
 
     // Constructors

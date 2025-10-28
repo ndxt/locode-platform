@@ -1,30 +1,25 @@
 package net.locode.platform.workflow.po;
-
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.NotNull;
 import lombok.Data;
-import net.locode.platform.framework.dicitionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.io.Serial;
+import java.io.Serializable;
 import java.util.*;
 
-/**
- * create by scaffold
- *
- * @author codefan@hotmail.com
- */
-@Entity
 @Data
-@Table(name = "WF_FLOW_INSTANCE")
-public class FlowInstance implements java.io.Serializable {
+@Entity
+@Table(name = "f_flow_instance")
+@Schema(title = "流程实例")
+public class FlowInstance implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -32,75 +27,36 @@ public class FlowInstance implements java.io.Serializable {
     @Id
     @Column(name = "FLOW_INST_ID")
     @ValueGenerator(strategy = GeneratorType.UUID22)
+    @Schema(title = "流程实例代码")
     private String flowInstId;
 
-    /**
-     * 流程分组id 可以为空
-     **/
-    @Column(name = "FLOW_GROUP_ID")
-    private String flowGroupId;
-
-    /**
-     * 框架解析 不到ManyToOne的属性 这儿单独 设置
-     */
-    @Column(name = "VERSION")
-    @NotNull
-    private Long version;
+    @Column(name = "flow_version")
+    @Schema(title = "版本")
+    private Long flowVersion;
 
     @Column(name = "FLOW_CODE")
-    @NotNull
-    @DictionaryMap(value = "flowCode", fieldName = "flowName")
+    @Schema(title = "流程代码")
     private String flowCode;
 
-    @Column(name = "TOP_UNIT")
-    private String topUnit;
-
-    /**租户信息
-     * 等同于 wf_opt_info中的 APPLICATION_ID
-     */
-    @Column(name = "OS_ID")
-    private String osId;
-
-    @Column(name = "OPT_ID")
-    private String optId;
-
-    /**
-     * varchar(800)
-     */
-    @Column(name = "FLOW_OPT_NAME")
+    @Column(name = "FLOW_Opt_Name")
+    @Schema(title = "流程业务名称-标题")
     private String flowOptName;
 
-    /**
-     * varchar(200)
-     */
-    @Column(name = "FLOW_OPT_TAG")
+    @Column(name = "FLOW_Opt_Tag")
+    @Schema(title = "流程业务主键")
     private String flowOptTag;
 
     @Column(name = "CREATE_TIME")
-    @OrderBy(value = "DESC")
-    @JSONField(format = "yyyy-MM-dd HH:mm:ss")
+    @Schema(title = "创建时间")
     private Date createTime;
 
-    /**
-     * 计时状态 F 不计是 、T 计时 、P 暂停 、 W 已预警 、 E 已逾期处理
-     */
-    @Column(name = "TIMER_STATUS")
-    private String timerStatus;
-    /**
-     * 预警时间
-     */
-    @Column(name = "warning_time")
-    private Date warningTime;
-    /**
-     * 截止时间
-     */
-    @Column(name = "deadline_time")
-    private Date deadlineTime;
-    /**
-     * 暂停时间 isTimer=='P' 有效
-     */
-    @Column(name = "pause_time")
-    private Date pauseTime;
+    @Column(name = "last_update_user")
+    @Schema(title = "更新人", description = "从8位修改为32位")
+    private String lastUpdateUser;
+
+    @Column(name = "last_update_time")
+    @Schema(title = "最后更新时间")
+    private String lastUpdateTime;
 
     /**
      * 流程状态
@@ -111,34 +67,60 @@ public class FlowInstance implements java.io.Serializable {
     public static final String FLOW_STATE_FORCE = "F";
     public static final String FLOW_STATE_PAUSE = "P";
     @Column(name = "INST_STATE")
+    @Schema(title = "实例状态")
     private String instState;
 
     @Column(name = "IS_SUB_INST")
+    @Schema(title = "是否是子实例")
     private Boolean isSubInst;
 
-    /**
-     * 作为子流程时，其父流程 ID
-     */
     @Column(name = "PRE_INST_ID")
+    @Schema(title = "父实例代码")
     private String preInstId;
-    /**
-     * 作为子流程时，其父节点 ID
-     */
+
     @Column(name = "PRE_NODE_INST_ID")
+    @Schema(title = "父实例节点代码")
     private String preNodeInstId;
 
     @Column(name = "UNIT_CODE")
-    @DictionaryMap(value = "unitCode", fieldName = "unitName")
+    @Schema(title = "所属机构代码")
     private String unitCode;
 
     @Column(name = "USER_CODE")
-    @DictionaryMap(value = "userCode", fieldName = "userName")
+    @Schema(title = "用户代码-发起人")
     private String userCode;
 
-    @Column(name = "LAST_UPDATE_TIME")
-    private Date lastUpdateTime;
-    @Column(name = "LAST_UPDATE_USER")
-    private String lastUpdateUser;
+    @Column(name = "FLOW_GROUP_ID")
+    @Schema(title = "流程分组id - 保留")
+    private String flowGroupId;
+
+    @Column(name = "APP_ID")
+    @Schema(title = "应用ID")
+    private String appId;
+
+    @Column(name = "MODULE_ID")
+    @Schema(title = "模块ID")
+    private String moduleId;
+
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "租户代码")
+    private String topUnit;
+
+    @Column(name = "TIMER_STATUS")
+    @Schema(title = "计时状态")
+    private String timerStatus;
+
+    @Column(name = "warning_time")
+    @Schema(title = "预警时间")
+    private Date warningTime;
+
+    @Column(name = "deadline_time")
+    @Schema(title = "最后期限时间")
+    private Date deadlineTime;
+
+    @Column(name = "pause_time")
+    @Schema(title = "计时暂停时间")
+    private Date pauseTime;
 
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = NodeInstance.class)
     @JoinColumn(name = "flowInstId")
@@ -593,7 +575,7 @@ public class FlowInstance implements java.io.Serializable {
 
     public void copy(FlowInstance other) {
         this.setFlowInstId(other.getFlowInstId());
-        this.setVersion(other.getVersion());
+        this.setFlowVersion(other.getFlowVersion());
         this.setFlowCode(other.getFlowCode());
         this.flowOptName = other.getFlowOptName();
         this.flowOptTag = other.getFlowOptTag();
@@ -605,8 +587,8 @@ public class FlowInstance implements java.io.Serializable {
 
         this.setUnitCode(other.getUnitCode());
         this.userCode = other.getUserCode();
-        this.osId = other.getOsId();
-        this.optId = other.getOptId();
+        this.appId = other.getAppId();
+        this.moduleId = other.getModuleId();
         this.timerStatus = other.getTimerStatus();
         this.deadlineTime = other.getDeadlineTime();
         this.pauseTime = other.getPauseTime();
@@ -618,18 +600,18 @@ public class FlowInstance implements java.io.Serializable {
     public void copyNotNullProperty(FlowInstance other) {
         if (other.getFlowInstId() != null)
             this.setFlowInstId(other.getFlowInstId());
-        if (other.getVersion() != null)
-            this.setVersion(other.getVersion());
+        if (other.getFlowVersion() != null)
+            this.setFlowVersion(other.getFlowVersion());
         if (other.getFlowCode() != null)
             this.setFlowCode(other.getFlowCode());
         if (other.getFlowOptName() != null)
             this.flowOptName = other.getFlowOptName();
         if (other.getFlowOptTag() != null)
             this.flowOptTag = other.getFlowOptTag();
-        if (other.getOsId() != null)
-            this.osId = other.getOsId();
-        if (other.getOptId() != null)
-            this.optId = other.getOptId();
+        if (other.getAppId() != null)
+            this.appId = other.getAppId();
+        if (other.getModuleId() != null)
+            this.moduleId = other.getModuleId();
         if (other.getCreateTime() != null)
             this.createTime = other.getCreateTime();
         if (other.getInstState() != null)
@@ -659,7 +641,7 @@ public class FlowInstance implements java.io.Serializable {
 
     public void clearProperties() {
         //this.wfinstid= null;
-        this.setVersion(null);
+        this.setFlowVersion(null);
         this.setFlowCode(null);
         this.flowOptName = null;
         this.flowOptTag = null;

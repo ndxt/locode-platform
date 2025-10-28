@@ -24,34 +24,34 @@ public class FlowWorkTeam implements java.io.Serializable {
     /**flowInstId 或者 flowGroupId */
     @Id
     @Column(name = "FLOW_INST_ID")
-   // @ApiModelProperty(value = "流程实例id",required = true)
+   // @Schema(title = "流程实例id",required = true)
     private String flowInstId;
 
     @DictionaryMap(value="userCode", fieldName="userName")
     @Column(name = "USER_CODE")
-   // @ApiModelProperty(value = "用户编号",required = true)
+   // @Schema(title = "用户编号",required = true)
     private String userCode;
 
     @Column(name = "ROLE_CODE")
-   // @ApiModelProperty(value = "办件角色编码",required = true)
+   // @Schema(title = "办件角色编码",required = true)
     private String roleCode;
 
 
 
     @Column(name = "RUN_TOKEN")
-   // @ApiModelProperty(value = "运行令牌")
+   // @Schema(title = "运行令牌")
     private String runToken;
 
     @Column(name = "AUTH_DESC")
-   // @ApiModelProperty(value = "办件角色描述")
+   // @Schema(title = "办件角色描述")
     private String  authDesc;
 
     @Column(name = "AUTH_TIME")
-   // @ApiModelProperty(value = "设置时间")
+   // @Schema(title = "设置时间")
     private Date  authTime;
 
     @Column(name = "USER_ORDER")
-   // @ApiModelProperty(value = "角色排序")
+   // @Schema(title = "角色排序")
     private Long userOrder;
 
     public void copy(FlowWorkTeam other){

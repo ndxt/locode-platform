@@ -166,7 +166,7 @@ public class RecordOperationLogAspect {
                 //.unit(WebOptUtils.getCurrentUnitCode(request))
                 //.topUnit(WebOptUtils.getCurrentTopUnit(request))
                 //.correlation(WebOptUtils.getCorrelationId(request))
-                .operation(optId).tag(optTag).method(optMethod)
+                .module(optId).tag(optTag).method(optMethod)
                 .application(osId)
                 .content(optContent).newObject(newValue)
                 .oldObject(oldValue).loginIp(loginIp));

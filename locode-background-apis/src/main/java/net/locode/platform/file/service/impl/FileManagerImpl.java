@@ -293,7 +293,7 @@ public class FileManagerImpl implements FileManager {
         //这个不可能为null
         FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(fileInfo.getLibraryId());
         OperationLogCenter.log(OperationLog.create()
-                .operation("downloadFile")
+                .module("downloadFile")
                 .user(userInfo.getUserCode())
                 .application(fileInfo.getLibraryId())
                 .unit(fileInfo.getFileUnit())

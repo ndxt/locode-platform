@@ -226,7 +226,7 @@ public class UploadController extends BaseController {
         String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), fileInfo.getFileSize());
         long uploadSize = UploadDownloadUtils.uploadRange(tempFilePath, formData.getRight(),
                 fileInfo.getFileMd5(), fileInfo.getFileSize(), request);
-        OperationLogCenter.log(OperationLog.create().operation("uploadFile")
+        OperationLogCenter.log(OperationLog.create().module("uploadFile")
             .unit(formData.getLeft().getLibraryId())
             .topUnit(libraryInfo.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
@@ -302,7 +302,7 @@ public class UploadController extends BaseController {
                     retMsg);
         }
 
-        OperationLogCenter.log(OperationLog.create().operation("uploadFile")
+        OperationLogCenter.log(OperationLog.create().module("uploadFile")
                 .unit(formData.getLeft().getLibraryId())
                 .topUnit(libraryInfo.getTopUnit())
                 .loginIp(WebOptUtils.getRequestAddr(request))

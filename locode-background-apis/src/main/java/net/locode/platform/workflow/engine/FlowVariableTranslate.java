@@ -1,6 +1,5 @@
 package net.locode.platform.workflow.engine;
 
-
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
