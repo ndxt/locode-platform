@@ -7,14 +7,19 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
+import net.locode.platform.framework.notification.NoticeMessage;
+import net.locode.platform.framework.notification.NotificationCenter;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.engine.FlowEngine;
 import net.locode.platform.workflow.engine.FlowOptParamOptions;
 import net.locode.platform.workflow.engine.FlowScriptRunTime;
 import net.locode.platform.workflow.engine.FlowVariableTranslate;
+import net.locode.platform.workflow.po.FlowEventInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.FlowEventService;
 import net.locode.platform.workflow.service.FlowManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -81,13 +86,10 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
         return params;
     }
 
-    private CentitUserDetails createUserDetails(String userCode, String loginIp){
-        CentitUserDetails userDetails = new CentitUserDetails();
+    private UserInfo createUserDetails(String userCode, String loginIp){
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode(userCode);
-        userDetails.setUserInfo(userInfo);
-        userDetails.setLoginIp(loginIp);
-        return userDetails;
+        return userInfo;
     }
     /**
      * 运行流程脚本，流程脚本包括以下几个函数
@@ -415,7 +417,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                     return null;
                 }
                 notificationCenter.sendMessage("system", StringBaseOpt.objectToStringList(params.get(0)),
-                    NoticeMessage.create().topUnit(flowInst.getTopUnit()).operation("workflow").method("submit").subject(
+                    NoticeMessage.create().topUnit(flowInst.getTopUnit()).module("workflow").method("submit").subject(
                         StringBaseOpt.castObjectToString(params.get(1)))
                         .content(
                             Pretreatment.mapTemplateString(StringBaseOpt.castObjectToString(params.get(2)), varTrans)));

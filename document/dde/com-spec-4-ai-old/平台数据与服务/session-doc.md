@@ -1,4 +1,4 @@
-平台中有两个地方涉及到session数据，一个是api接口中应用的__session_data 还有一个是 数据范围权限表达式中可以引用的数据， 它们两个有点差别。 ## __session_data数据结构 api接口中的__session_data就是一个CentitUserDetails结构体。用一个CentitUserDetails的实例来表示它的格式： ```
+平台中有两个地方涉及到session数据，一个是api接口中应用的__session_data 还有一个是 数据范围权限表达式中可以引用的数据， 它们两个有点差别。 ## __session_data数据结构 api接口中的__session_data就是一个UserInfo结构体。用一个UserInfo的实例来表示它的格式： ```
 {
 	userCode : "U0001",
 	userInfo : {

@@ -1,6 +1,6 @@
 package net.locode.platform.workflow.po;
 
-
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -9,6 +9,8 @@ import lombok.Data;
 import net.locode.platform.framework.dicitionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Date;
 
 /**
@@ -17,42 +19,44 @@ import java.util.Date;
  */
 @Data
 @Entity
-@Table(name="WF_TEAM")
-public class FlowWorkTeam implements java.io.Serializable {
-    private static final long serialVersionUID =  1L;
+@Table(name = "f_flow_work_team")
+@Schema(title = "流程办件角色成员", description="wf_team")
+public class FlowWorkTeam implements Serializable {
 
-    /**flowInstId 或者 flowGroupId */
+    @Serial
+    private static final long serialVersionUID = 1L;
+
     @Id
     @Column(name = "FLOW_INST_ID")
-   // @Schema(title = "流程实例id",required = true)
+    @Schema(title = "流程实例ID")
     private String flowInstId;
 
-    @DictionaryMap(value="userCode", fieldName="userName")
-    @Column(name = "USER_CODE")
-   // @Schema(title = "用户编号",required = true)
-    private String userCode;
-
+    @Id
     @Column(name = "ROLE_CODE")
-   // @Schema(title = "办件角色编码",required = true)
+    @Schema(title = "角色代码")
     private String roleCode;
 
-
+    @Id
+    @Column(name = "USER_CODE")
+    @Schema(title = "用户代码")
+    @DictionaryMap(value="userCode", fieldName="userName")
+    private String userCode;
 
     @Column(name = "RUN_TOKEN")
-   // @Schema(title = "运行令牌")
+    @Schema(title = "运行令牌")
     private String runToken;
 
+    @Column(name = "USER_ORDER")
+    @Schema(title = "用户顺序")
+    private Long userOrder;
+
     @Column(name = "AUTH_DESC")
-   // @Schema(title = "办件角色描述")
-    private String  authDesc;
+    @Schema(title = "授权描述")
+    private String authDesc;
 
     @Column(name = "AUTH_TIME")
-   // @Schema(title = "设置时间")
-    private Date  authTime;
-
-    @Column(name = "USER_ORDER")
-   // @Schema(title = "角色排序")
-    private Long userOrder;
+    @Schema(title = "授权时间")
+    private Date authTime;
 
     public void copy(FlowWorkTeam other){
         this.setFlowInstId(other.getFlowInstId());

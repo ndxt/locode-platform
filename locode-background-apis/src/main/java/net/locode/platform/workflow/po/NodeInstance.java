@@ -1,73 +1,53 @@
 package net.locode.platform.workflow.po;
 
-
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 import net.locode.platform.framework.dicitionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 
-/**
- * create by scaffold
- *
- * @author codefan@hotmail.com
- */
 @Data
 @Entity
-@Table(name = "WF_NODE_INSTANCE")
-public class NodeInstance implements java.io.Serializable {
+@Table(name = "f_flow_node_instance")
+@Schema(title = "流程节点实例")
+public class NodeInstance implements Serializable {
+
+    @Serial
     private static final long serialVersionUID = 1L;
 
     @Id
     @Column(name = "NODE_INST_ID")
     @ValueGenerator(strategy = GeneratorType.UUID22)
+    @Schema(title = "节点实例ID")
     private String nodeInstId;
-    /**
-     * 流程实例ID
-     */
+
     @Column(name = "FLOW_INST_ID")
+    @Schema(title = "流程实例ID")
     private String flowInstId;
 
     @Column(name = "NODE_ID")
+    @Schema(title = "节点ID")
     private String nodeId;
 
     @Column(name = "CREATE_TIME")
+    @Schema(title = "创建时间按")
     @ValueGenerator(strategy = GeneratorType.FUNCTION, value = "today()")
     private Date createTime;
 
-    @Column(name = "LAST_UPDATE_TIME")
-    private Date lastUpdateTime;
+    @Column(name = "START_TIME")
+    @Schema(title = "开始时间")
+    private Date startTime;
 
     @Column(name = "PREV_NODE_INST_ID")
+    @Schema(title = "前一个节点实例ID")
     private String prevNodeInstId;
-
-    /**
-     * 计时状态 F 不计是 、T 计时 、P 暂停 、 W 已预警 、 E 已逾期处理
-     */
-    @Column(name = "TIMER_STATUS")
-    private String timerStatus;
-    /**
-     * 预警时间
-     */
-    @Column(name = "warning_time")
-    private Date warningTime;
-    /**
-     * 截止时间
-     */
-    @Column(name = "deadline_time")
-    private Date deadlineTime;
-    /**
-     * 暂停时间 isTimer=='P' 有效
-     */
-    @Column(name = "pause_time")
-    private Date pauseTime;
-
-    @Column(name = "STAGE_CODE")
-    private String stageCode;
 
     public static final String NODE_STATE_NORMAL = "N";
     public static final String NODE_STATE_ROLLBACK = "B";
@@ -83,14 +63,40 @@ public class NodeInstance implements java.io.Serializable {
      * T 同步节点，等待消息触发
      */
     @Column(name = "NODE_STATE")
+    @Schema(title = "节点状态")
     private String nodeState;
+
     @Column(name = "SUB_FLOW_INST_ID")
+    @Schema(title = "子流程实例ID")
     private String subFlowInstId;
+
     @Column(name = "UNIT_CODE")
+    @Schema(title = "机构代码")
     private String unitCode;
 
-    @Column(name = "TRANS_PATH")
-    private String transPath;
+    @Column(name = "STAGE_CODE")
+    @Schema(title = "阶段代码")
+    private String stageCode;
+
+    /**
+     * xz 行政角色  gw 岗位角色 bj 办件角色  en 工作流引擎
+     */
+    @Column(name = "ROLE_TYPE")
+    @Schema(title = "角色类别")
+    private String roleType;
+
+    @Column(name = "ROLE_CODE")
+    @Schema(title = "角色代码")
+    private String roleCode;
+
+    @Column(name = "USER_CODE")
+    @Schema(title = "用户代码-执行人")
+    @DictionaryMap(value = "userCode", fieldName = "userName")
+    private String userCode;
+
+    @Column(name = "NODE_PARAM")
+    @Schema(title = "节点参数")
+    private String nodeParam;
 
     // D：通过 岗位角色 自动匹配 S：静态待办（usercode) 只有一人， 根据设定
     //静态分配可以根据 人员数量 不同自动转换为 P 抢先机制 T 多人操作 或者 流转到 人工分配节点 A artificial
@@ -101,33 +107,49 @@ public class NodeInstance implements java.io.Serializable {
     public static final String TASK_ASSIGN_TYPE_DYNAMIC = "D";
 
     @Column(name = "TASK_ASSIGNED")
+    @Schema(title = "任务分配类别")
     private String taskAssigned;
 
     public static final String RUN_TOKEN_GLOBAL = "T";
     public static final String RUN_TOKEN_ISOLATED = "R";
     public static final String RUN_TOKEN_INSERT = "L";
-
-    @Column(name = "RUN_TOKEN")
     //令牌： T * 表示正常运行的节点  R * 表示游离节点  L * 表示临时插入的节点
+    @Column(name = "Run_Token")
+    @Schema(title = "运行令牌")
     private String runToken;
-    @Column(name = "LAST_UPDATE_USER")
-    private String lastUpdateUser;
+
     @Column(name = "GRANTOR")
+    @Schema(title = "委托人")
     private String grantor;
 
-    @DictionaryMap(value = "userCode", fieldName = "userName")
-    @Column(name = "USER_CODE")
-    private String userCode;
-    /**
-     * 节点参数，又业务填写，并且通过业务url返回给业务系统
-     * 可以作为业务相关表的主键
-     */
-    @Column(name = "NODE_PARAM")
-    private String nodeParam;
+    @Column(name = "last_update_user")
+    @Schema(title = "最后更新人")
+    private String lastUpdateUser;
 
-    /*@OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = ActionTask.class)
-    @JoinColumn(name = "nodeInstId")
-    private Set<ActionTask> wfActionTasks = null;*/
+    @Column(name = "last_update_time")
+    @Schema(title = "最后更新时间")
+    private Date lastUpdateTime;
+
+    @Column(name = "TRANS_PATH")
+    @Schema(title = "流转路径")
+    private String transPath;
+
+    @Column(name = "TIMER_STATUS")
+    @Schema(title = "计时状态")
+    private String timerStatus;
+
+    @Column(name = "warning_time")
+    @Schema(title = "预警时间")
+    private Date warningTime;
+
+    @Column(name = "deadline_time")
+    @Schema(title = "最后期限")
+    private Date deadlineTime;
+
+    @Column(name = "pause_time")
+    @Schema(title = "暂停时间")
+    private Date pauseTime;
+
 
     //非持久化属性
     @Transient
@@ -136,14 +158,6 @@ public class NodeInstance implements java.io.Serializable {
     private String flowOptName;
     @Transient
     private String flowOptTag;
-    /**
-     * xz 行政角色  gw 岗位角色 bj 办件角色  en 工作流引擎
-     */
-    @Column(name = "ROLE_TYPE")
-    private String roleType;
-
-    @Column(name = "ROLE_CODE")
-    private String roleCode;
 
     @Transient
     //yes:可以回收；no：不可以回收
@@ -159,8 +173,6 @@ public class NodeInstance implements java.io.Serializable {
         this.taskAssigned = "D";
         this.runToken = NodeInstance.RUN_TOKEN_GLOBAL;
     }
-
-
 
     public boolean checkIsInRunning() {
         return StringUtils.equalsAny(this.nodeState,

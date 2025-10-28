@@ -30,11 +30,11 @@ public class FlowVariable implements Serializable {
     @Schema(title = "运行令牌")
     private String runToken;
 
+    @Id
     @Column(name = "VAR_NAME")
     @Schema(title = "变量名")
     private String varName;
 
-    @Id
     @Column(name = "VAR_VALUE")
     @Schema(title = "变量值")
     private String varValue;
