@@ -44,7 +44,7 @@ public class FlowStageDao extends BaseDaoImpl<FlowStage, JSONObject> {
 
     @Transactional
     public List<FlowStage> listWarningStageInstance() {
-        return this.listObjectsByFilter(" join WF_FLOW_INSTANCE b on (a.FLOW_INST_ID=b.FLOW_INST_ID)" +
+        return this.listObjectsByFilter(" join f_flow_instance b on (a.FLOW_INST_ID=b.FLOW_INST_ID)" +
                 " where b.inst_State='N' and a.warning_time < ? and a.TIMER_STATUS='T'",
             new Object[]{DatetimeOpt.currentUtilDate()}, "a");
     }

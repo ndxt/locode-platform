@@ -40,69 +40,69 @@ import java.util.Map;
 public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
 
     private final static String flowInstStateSqlMySql = "select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name " +
-        "from wf_node_instance cc join wf_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
+        "from f_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join WF_NODE bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
     private final static String flowInstStateSqlPG = "select aa.FLOW_INST_ID, string_agg(DISTINCT bb.Node_Name) as node_name " +
-        "from wf_node_instance cc join wf_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
+        "from f_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join WF_NODE bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
     private final static String flowInstStateSqlOracle12c = "select aa.FLOW_INST_ID, " +
         "listagg(to_char(bb.Node_Name),',') within group (order by cc.last_update_time) as node_name " +
-        "from wf_node_instance cc join wf_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
+        "from f_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join WF_NODE bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID";
 
     private final static String flowInstStateSqlChinese = "select aa.FLOW_INST_ID, wm_concat(DISTINCT bb.Node_Name) as node_name " +
-        "from wf_node_instance cc join wf_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
+        "from f_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join WF_NODE bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
-    private final static String userCompleteTaskBaseSqlPart1= "select t.FLOW_INST_ID, t.FLOW_CODE, t.VERSION, t.FLOW_OPT_NAME, " +
+    private final static String userCompleteTaskBaseSqlPart1= "select t.FLOW_INST_ID, t.FLOW_CODE, t.FLOW_VERSION, t.FLOW_OPT_NAME, " +
         "t.FLOW_OPT_TAG, t.UNIT_CODE, t.USER_CODE, " +
         "t.CREATE_TIME, t.deadline_time as node_Expire_Time, " +
         "n.NODE_NAME, t.LAST_UPDATE_TIME, t.INST_STATE, " +
-        "t.LAST_UPDATE_USER, t.USER_CODE as CREATOR_CODE, t.OS_ID, t.MODULE_ID as MODEL_ID, f.MODULE_ID " +
-        " from wf_flow_instance t join F_FLOW_DEFINE f on f.FLOW_CODE=t.FLOW_CODE and f.VERSION=t.VERSION" +
+        "t.LAST_UPDATE_USER, t.USER_CODE as CREATOR_CODE, t.APP_ID, t.MODULE_ID as MODEL_ID, f.MODULE_ID " +
+        " from f_flow_instance t join F_FLOW_DEFINE f on f.FLOW_CODE=t.FLOW_CODE and f.FLOW_VERSION=t.FLOW_VERSION" +
         " left join ";//  ("+flowInstStateSql+") n " +
 
     private final static String userCompleteTaskBaseSqlPart2 = "n on n.FLOW_INST_ID=t.FLOW_INST_ID " +
-        " where t.flow_inst_id in  (select w.flow_inst_id from wf_node_instance w join wf_node n " +
+        " where t.flow_inst_id in  (select w.flow_inst_id from f_node_instance w join wf_node n " +
         " on n.node_id=w.node_id where w.NODE_STATE in ('C', 'F', 'P') [ :userCode| and w.last_update_user=:userCode] " +
         " [ :nodeCode| and n.node_code = :nodeCode] [ :nodeCodes | and n.node_code in (:nodeCodes)]  )" +
         " [ :(like)flowOptName| and t.flow_Opt_Name like :flowOptName] " +
         " [ :(like)flowName| and f.flow_Name like :flowName] " +
         " [ :topUnit| and t.TOP_UNIT = :topUnit]" +
-        " [ :osId| and t.os_id = :osId] " +
+        " [ :appId| and t.os_id = :appId] " +
         " [ :modelId| and t.MODULE_ID = :modelId] " +
         " [ :moduleId| and f.MODULE_ID = :moduleId] " +
-        " [ :osIds| and t.os_id in (:osIds)] " +
+        " [ :appIds| and t.os_id in (:appIds)] " +
         " [ :(like)nodeName| and n.node_Name like :nodeName] " +
         " order by t.last_update_time desc ";
 
-    private final static String allAboutNodeTask = "select a.FLOW_INST_ID, a.FLOW_CODE, a.VERSION, a.FLOW_OPT_NAME," +
+    private final static String allAboutNodeTask = "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME," +
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, b.TASK_ASSIGNED, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
         "c.OPT_CODE, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.LAST_UPDATE_USER," +
-        "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.OS_ID, a.USER_CODE as CREATOR_CODE, " +
+        "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APP_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token " +
-        "from wf_node_instance b join wf_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+        "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
         "join WF_NODE c on (b.NODE_ID = c.NODE_ID) " +
         "where b.NODE_INST_ID = ?";
 
-    private final static String userStaticTaskBaseSql = "select a.FLOW_INST_ID, a.FLOW_CODE, a.VERSION, a.FLOW_OPT_NAME," +
+    private final static String userStaticTaskBaseSql = "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME," +
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE,c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
         "c.OPT_CODE, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.LAST_UPDATE_USER," +
-        "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.OS_ID, a.USER_CODE as CREATOR_CODE, " +
+        "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APP_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
-        "from wf_node_instance b join wf_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+        "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
             "join WF_NODE c on (b.NODE_ID = c.NODE_ID) " +
         // (b.task_assigned = 'S' or b.task_assigned = 'P' or b.task_assigned = 'T')
         "where b.node_state = 'N' and a.inst_state = 'N' and b.task_assigned = 'S' [ :flowInstId| and b.FLOW_INST_ID = :flowInstId]" +
@@ -116,11 +116,11 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :unitCode| and (b.UNIT_CODE is null or b.UNIT_CODE = :unitCode)]" +
         "[ :(DATETIME)beginTime| and b.CREATE_TIME >= :beginTime]" +
         "[ :(DATETIME)endTime| and b.CREATE_TIME <= :endTime]" +
-        "[ :osId| and a.OS_ID = :osId]" +
+        "[ :appId| and a.APP_ID = :appId]" +
         "[ :moduleId| and c.MODULE_ID = :moduleId]" +
         "[ :(splitforin)modelId| and a.MODULE_ID in (:modelId)] " +
         "[ :optCode| and c.OPT_CODE = :optCode]" +
-        "[ :(splitforin)osIds_in| and a.OS_ID  in (:osIds_in)]" +
+        "[ :(splitforin)appIds_in| and a.APP_ID  in (:appIds_in)]" +
         "[ :nodeInstId| and b.NODE_INST_ID = :nodeInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
         "[ :stageCode| and c.STAGE_CODE = :stageCode]" +
@@ -132,15 +132,15 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :notNodeCode| and c.NODE_CODE <> :notNodeCode]" +
         "[ :(splitforin)notNodeCode_in| and c.NODE_CODE not in (:notNodeCode_in)]";
 
-    private final static String userGrantorTaskBaseSql = "select a.FLOW_INST_ID, a.FLOW_CODE, a.VERSION, a.FLOW_OPT_NAME," +
+    private final static String userGrantorTaskBaseSql = "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME," +
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE,g.GRANTEE as USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, '权限委托' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE,c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
         "c.OPT_CODE,c.EXPIRE_OPT,c.STAGE_CODE, g.GRANTOR, b.LAST_UPDATE_USER," +
-        "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.OS_ID, a.USER_CODE as CREATOR_CODE, " +
+        "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APP_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
-        "from wf_node_instance b join wf_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+        "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
         "join WF_NODE c on (b.NODE_ID = c.NODE_ID) " +
         "join f_role_relegate g on ( g.GRANTOR = b.user_code and " +
             " ( (g.MODULE_ID is not null and g.MODULE_ID = a.MODULE_ID) or " + // 按业务委托 或者 按角色委托
@@ -158,11 +158,11 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :unitCode| and (b.UNIT_CODE is null or b.UNIT_CODE = :unitCode)]" +
         "[ :(DATETIME)beginTime| and b.CREATE_TIME >= :beginTime]" +
         "[ :(DATETIME)endTime| and b.CREATE_TIME <= :endTime]" +
-        "[ :osId| and a.OS_ID = :osId]" +
+        "[ :appId| and a.APP_ID = :appId]" +
         "[ :moduleId| and c.MODULE_ID = :moduleId]" +
         "[ :(splitforin)modelId| and a.MODULE_ID in (:modelId)] " +
         "[ :optCode| and c.OPT_CODE = :optCode]" +
-        "[ :(splitforin)osIds_in| and a.OS_ID  in (:osIds_in)]" +
+        "[ :(splitforin)appIds_in| and a.APP_ID  in (:appIds_in)]" +
         "[ :nodeInstId| and b.NODE_INST_ID = :nodeInstId]" +
         "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
         "[ :stageCode| and c.STAGE_CODE = :stageCode]" +
@@ -175,15 +175,15 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "[ :(splitforin)notNodeCode_in| and c.NODE_CODE not in (:notNodeCode_in)]";
 
     private final static String userDynamicTaskSqlPart1 =
-        "select a.FLOW_INST_ID, a.FLOW_CODE, a.VERSION, a.FLOW_OPT_NAME," +
+        "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME," +
             "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE,b.USER_CODE, b.ROLE_TYPE," +
             "b.ROLE_CODE, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
             "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time," +
             "c.OPT_CODE, c.EXPIRE_OPT,c.STAGE_CODE,b.GRANTOR,b.LAST_UPDATE_USER," +
-            "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.OS_ID, " +
+            "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APP_ID, " +
             "a.USER_CODE as CREATOR_CODE, b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
             "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
-            "from wf_node_instance b join wf_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+            "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
             "join WF_NODE c on (b.NODE_ID = c.NODE_ID) " +
             "where b.node_state = 'N' and a.inst_state = 'N' and b.task_assigned = 'D' " ;
             // " and c.role_type='GW' 目前只有这个
@@ -198,11 +198,11 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "[ :(DATETIME)beginTime| and b.CREATE_TIME >= :beginTime]" +
             "[ :(DATETIME)endTime| and b.CREATE_TIME <= :endTime]" +
             "[ :topUnit| and a.TOP_UNIT = :topUnit]" +
-            "[ :osId| and a.OS_ID = :osId]" +
+            "[ :appId| and a.APP_ID = :appId]" +
             "[ :moduleId| and c.MODULE_ID = :moduleId]" +
             "[ :(splitforin)modelId| and a.MODULE_ID in (:modelId)] " +
             "[ :optCode| and c.OPT_CODE = :optCode]" +
-            "[ :(splitforin)osIds_in| and a.OS_ID  in (:osIds_in)]" +
+            "[ :(splitforin)appIds_in| and a.APP_ID  in (:appIds_in)]" +
             "[ :nodeInstId| and b.NODE_INST_ID = :nodeInstId]" +
             "[ :flowCode| and a.FLOW_CODE = :flowCode]" +
             "[ :stageCode| and c.STAGE_CODE = :stageCode]" +
@@ -214,22 +214,22 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "[ :notNodeCode| and c.NODE_CODE <> :notNodeCode]" +
             "[ :(splitforin)notNodeCode_in| and c.NODE_CODE not in (:notNodeCode_in)]";
 
-    private final static String unitTaskBaseSql = "select a.FLOW_INST_ID, a.FLOW_CODE, a.VERSION, a.FLOW_OPT_NAME," +
+    private final static String unitTaskBaseSql = "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME," +
         "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
         "b.ROLE_CODE, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE,c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
         "c.OPT_CODE, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.LAST_UPDATE_USER," +
-        "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.OS_ID, a.USER_CODE as CREATOR_CODE, " +
+        "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APP_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
-        "from wf_node_instance b join wf_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+        "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
         "join WF_NODE c on (b.NODE_ID = c.NODE_ID) " +
         "where b.node_state = 'N' and a.inst_state = 'N' "+
          "[ :(splitforin)unitCode| and b.unit_code in ( :unitCode )]" +
         "[ :(DATETIME)beginTime| and b.CREATE_TIME >= :beginTime]" +
         "[ :(DATETIME)endTime| and b.CREATE_TIME <= :endTime]" +
         "[ :topUnit| and a.TOP_UNIT = :topUnit]" +
-        "[ :osId| and a.OS_ID = :osId]"+
+        "[ :appId| and a.APP_ID = :appId]"+
         "[ :moduleId| and c.MODULE_ID = :moduleId]" +
         "[ :(splitforin)modelId| and a.MODULE_ID in (:modelId)] " +
         "[ :optCode| and c.OPT_CODE = :optCode]" +
@@ -306,7 +306,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         if(StringUtils.isBlank(selfOrderBy)){
             selfOrderBy= StringBaseOpt.objectToString(filterMap.get("orderBy"));
         }
-        // wf_node_instance b   wf_flow_instance a o join WF_NODE c
+        // f_node_instance b   f_flow_instance a o join WF_NODE c
         TableMapInfo tabA = JpaMetadata.fetchTableMapInfo(FlowInstance.class);
         TableMapInfo tabB = JpaMetadata.fetchTableMapInfo(NodeInstance.class);
         TableMapInfo tabC = JpaMetadata.fetchTableMapInfo(NodeInfo.class);

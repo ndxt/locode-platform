@@ -32,7 +32,7 @@ public class FlowVariableDefineDao extends BaseDaoImpl<FlowVariableDefine, Strin
     public List<FlowVariableDefine> listOptVariableByFlowCode(String flowCode, long version) {
         String sql = "left join F_FLOW_DEFINE define " +
             "on var.MODULE_ID = define.MODULE_ID " +
-            "where define.FLOW_CODE = ? and define.VERSION= ?";
+            "where define.FLOW_CODE = ? and define.FLOW_VERSION= ?";
         return this.listObjectsByFilter(sql, new Object[]{flowCode, version}, "var");
     }
 
