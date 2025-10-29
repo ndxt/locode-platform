@@ -44,10 +44,22 @@ public class FlowVariable implements Serializable {
     private String varType;
 
     // Constructors
-    /**
-     * default constructor
-     */
     public FlowVariable() {
+    }
+
+    /**
+     * @param flowInstId 流程节点
+     * @param runToken 令牌
+     * @param varName 变量名
+     * @param varValue 值
+     * @param varType    E:集合 S:单个字符串
+     */
+    public FlowVariable(String flowInstId, String runToken, String varName, String varValue, String varType) {
+        this.flowInstId = flowInstId;
+        this.runToken = runToken;
+        this.varName = varName;
+        this.varValue = varValue;
+        this.varType = varType;
     }
 
     public static String FLOW_VARIABLE_TYPE_COLLECTION = "E";

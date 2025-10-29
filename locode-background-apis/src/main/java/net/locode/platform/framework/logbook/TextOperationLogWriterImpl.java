@@ -47,12 +47,12 @@ public class TextOperationLogWriterImpl implements OperationLogWriter{
     }
 
     @Override
-    public List<OperationLog> listOptLog(String optId, Map<String, Object> filterMap, int startPos, int maxRows) {
+    public List<OperationLog> listOptLog(String moduleId, Map<String, Object> filterMap, int startPos, int maxRows) {
         return List.of();
     }
 
     @Override
-    public int countOptLog(String optId, Map<String, Object> filter) {
+    public int countOptLog(String moduleId, Map<String, Object> filter) {
         return 0;
     }
 

@@ -7,6 +7,7 @@ import lombok.Data;
 import net.locode.platform.framework.dicitionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.Serial;
 import java.util.Date;
 import java.util.Map;
 
@@ -16,6 +17,8 @@ import java.util.Map;
  */
 @Data
 public class UserTask implements java.io.Serializable {
+
+    @Serial
     private static final long serialVersionUID =  1L;
     private String nodeInstId;
 
@@ -33,7 +36,7 @@ public class UserTask implements java.io.Serializable {
 
     @DictionaryMap(value="flowCode", fieldName="flowName")
     private String flowCode;
-    private String version;
+    private String flowVersion;
     private String nodeCode;
     private String nodeName;
     private String nodeType;
@@ -44,11 +47,11 @@ public class UserTask implements java.io.Serializable {
     private String nodeOptType;
     private String stageCode;
     private String instState;
-    private String osId;
+    private String appId;
 
     private String modelId;
 
-    private String optId;
+    private String moduleId;
     private String optCode;
     private String optParam;
 
@@ -83,8 +86,8 @@ public class UserTask implements java.io.Serializable {
 
     public String getNodeOptUrl(){
         Map<String, Object> urlParams =
-            CollectionsOpt.createHashMap("osId", this.getOsId(),
-                "optId", this.getOptId(),
+            CollectionsOpt.createHashMap("appId", this.getAppId(),
+                "moduleId", this.getModuleId(),
                 "optCode", this.getOptCode(),
                 "optParam", this.getOptParam(),
                 "flowInstId", this.getFlowInstId(),
@@ -110,7 +113,7 @@ public class UserTask implements java.io.Serializable {
         this.flowOptName = other.getFlowOptName();
         this.flowOptTag = other.getFlowOptTag();
         this.flowCode = other.getFlowCode();
-        this.version  = other.getVersion();
+        this.flowVersion  = other.getFlowVersion();
         this.nodeCode = other.getNodeCode();
         this.nodeName = other.getNodeName();
         this.nodeType = other.getNodeType();
@@ -128,8 +131,8 @@ public class UserTask implements java.io.Serializable {
         this.roleType = other.getRoleType();
         this.roleCode = other.getRoleCode();
         this.instState = other.getInstState();
-        this.osId = other.getOsId();
-        this.optId = other.getOptId();
+        this.appId = other.getAppId();
+        this.moduleId = other.getModuleId();
         this.stageCode = other.getStageCode();
 
         this.creatorCode = other.getCreatorCode();

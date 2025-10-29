@@ -5,9 +5,13 @@ import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+import org.apache.commons.lang3.StringUtils;
+
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
 @Data
 @Entity
@@ -41,6 +45,12 @@ public class FlowInfo implements Serializable {
     @Schema(title = "流程发布时间")
     private Date flowPublishTime;
 
+    // A 草稿 B 正常 C 过期 D 禁用  E 已发布
+    public static final String FLOW_STATE_DRAFT = "A";
+    public static final String FLOW_STATE_NORMAL = "B";
+    public static final String FLOW_STATE_INVALID = "C";
+    public static final String FLOW_STATE_FORBIDDEN = "D";
+    public static final String FLOW_STATE_PUBLISHED = "E";
     @Column(name = "FLOW_STATE")
     @Schema(title = "流程状态")
     private String flowState;
@@ -88,4 +98,230 @@ public class FlowInfo implements Serializable {
     @Column(name = "SOURCE_ID")
     @Schema(title = "源头追踪ID-用于备份")
     private String sourceId;
+
+    @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = NodeInfo.class)
+    @JoinColumns({
+            @JoinColumn(name = "flowCode"),
+            @JoinColumn(name = "version")
+    })
+    private List<NodeInfo> nodeList;// new ArrayList<WfNode>();
+
+    @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = FlowTransition.class)
+    @JoinColumns({
+            @JoinColumn(name = "flowCode", referencedColumnName = "flowCode"),
+            @JoinColumn(name = "version", referencedColumnName = "version")
+    })
+    private List<FlowTransition> transList;// new ArrayList<WfTransition>();
+
+
+    public List<NodeInfo> getNodeList() {
+        if (this.nodeList == null)
+            this.nodeList = new ArrayList<>();
+        return this.nodeList;
+    }
+
+    public List<NodeInfo> listNodesByNodeCode(String nodeCode) {
+        List<NodeInfo> nodes = new ArrayList<>();
+        if (nodeCode == null || nodeList == null)
+            return nodes;
+        for (NodeInfo node : nodeList) {
+            if (nodeCode.equals(node.getNodeCode()))
+                nodes.add(node);
+        }
+        return nodes;
+    }
+
+
+    public NodeInfo getFlowNodeById(String nodeId) {
+        if (this.nodeList == null)
+            return null;
+        for (NodeInfo nd : nodeList)
+            if (nd.getNodeId().equals(nodeId))
+                return nd;
+        return null;
+    }
+
+    public void setNodeList(List<NodeInfo> wfNodes) {
+        if (wfNodes == null || wfNodes.size() == 0) {
+            this.nodeList = wfNodes;
+            return;
+        }
+        for (NodeInfo nodeInfo : wfNodes) {
+            addFlowNode(nodeInfo);
+        }
+        this.nodeList = wfNodes;
+    }
+
+    public void addFlowNode(NodeInfo wfNode) {
+        if (this.nodeList == null)
+            this.nodeList = new ArrayList<>();
+        //wfNode.setFlowDefine(this);
+        wfNode.setFlowCode(this.getFlowCode());
+        wfNode.setFlowVersion(this.getFlowVersion());
+        this.nodeList.add(wfNode);
+    }
+
+    public void removeFlowNode(NodeInfo wfNode) {
+        if (this.nodeList == null)
+            return;
+        this.nodeList.remove(wfNode);
+    }
+
+    public NodeInfo newFlowNode() {
+        NodeInfo res = new NodeInfo();
+        res.setFlowDefine(this);
+        return res;
+    }
+
+    public NodeInfo getFirstNode() {
+        if (this.nodeList == null)
+            return null;
+        if (StringUtils.isNotBlank(this.getFirstNodeId())) {
+            NodeInfo node = getFlowNodeById(this.getFirstNodeId());
+            if (node != null) {
+                return node;
+            }
+        }
+        //这段代码为了兼容老的版本
+        for (NodeInfo node : nodeList) {
+            if (NodeInfo.NODE_TYPE_FIRST.equals(node.getNodeType()))
+                return node;
+        }
+        return null;
+    }
+
+    public List<FlowTransition> getTransList() {
+        if (this.transList == null)
+            this.transList = new ArrayList<>();
+        return this.transList;
+    }
+
+    public void addFlowTransition(FlowTransition wfTransition) {
+        if (this.transList == null)
+            this.transList = new ArrayList<>();
+        //wfTransition.setFlowDefine(this);
+        wfTransition.setFlowCode(this.getFlowCode());
+        wfTransition.setFlowVersion(this.getFlowVersion());
+        this.transList.add(wfTransition);
+    }
+
+    public void removeFlowTransition(FlowTransition wfTransition) {
+        if (this.transList == null)
+            return;
+        this.transList.remove(wfTransition);
+    }
+
+    public FlowTransition newFlowTransition() {
+        FlowTransition res = new FlowTransition();
+        res.setFlowDefine(this);
+        return res;
+    }
+
+    public void copy(FlowInfo other) {
+        this.setFlowVersion(other.getFlowVersion());
+        this.setFlowCode(other.getFlowCode());
+
+        this.flowName = other.getFlowName();
+        this.flowClass = other.getFlowClass();
+        this.flowState = other.getFlowState();
+        this.flowDesc = other.getFlowDesc();
+        this.flowJsonDesc = other.getFlowJsonDesc();
+        this.flowPublishTime = other.getFlowPublishTime();
+        this.firstNodeId = other.getFirstNodeId();
+        this.appId = other.getAppId();
+        this.moduleId = other.getModuleId();
+        this.timeLimit = other.getTimeLimit();
+        this.expireOpt = other.getExpireOpt();
+        this.atPublishDate = other.getAtPublishDate();
+        //this.replaceFlowStages(other.getFlowStages());
+    }
+
+    public void copyNotNullProperty(FlowInfo other) {
+
+        if (other.getFlowVersion() != null)
+            this.setFlowVersion(other.getFlowVersion());
+        if (other.getFlowCode() != null)
+            this.setFlowCode(other.getFlowCode());
+        if (other.getFlowName() != null)
+            this.flowName = other.getFlowName();
+        if (other.getFlowClass() != null)
+            this.flowClass = other.getFlowClass();
+        if (other.getFlowState() != null)
+            this.flowState = other.getFlowState();
+        if (other.getFlowDesc() != null)
+            this.flowDesc = other.getFlowDesc();
+        if (other.getFlowJsonDesc() != null)
+            this.flowJsonDesc = other.getFlowJsonDesc();
+        if (other.getFlowPublishTime() != null)
+            this.flowPublishTime = other.getFlowPublishTime();
+        if (other.getFirstNodeId() != null)
+            this.firstNodeId = other.getFirstNodeId();
+        if (other.getAppId() != null)
+            this.appId = other.getAppId();
+        if (other.getModuleId() != null)
+            this.moduleId = other.getModuleId();
+        if (other.getTimeLimit() != null)
+            this.timeLimit = other.getTimeLimit();
+        if (other.getExpireOpt() != null)
+            this.expireOpt = other.getExpireOpt();
+        if (other.getAtPublishDate() != null)
+            this.atPublishDate = other.getAtPublishDate();
+        if (other.getWarningParam()!=null)
+            this.warningParam=other.getWarningParam();
+        /*if(other.getFlowStages() !=null)
+            this.replaceFlowStages(other.getFlowStages());*/
+    }
+
+    public void ifNullCopyProperty(FlowInfo other) {
+        if (this.getFlowVersion() == null)
+            this.setFlowVersion(other.getFlowVersion());
+        if (this.getFlowCode() == null)
+            this.setFlowCode(other.getFlowCode());
+        if (this.getFlowName() == null)
+            this.flowName = other.getFlowName();
+        if (this.getFlowClass() == null)
+            this.flowClass = other.getFlowClass();
+        if (this.getFlowState() == null)
+            this.flowState = other.getFlowState();
+        if (this.getFlowDesc() == null)
+            this.flowDesc = other.getFlowDesc();
+        if (this.getFlowJsonDesc() == null)
+            this.flowJsonDesc = other.getFlowJsonDesc();
+        if (this.getFlowPublishTime() == null)
+            this.flowPublishTime = other.getFlowPublishTime();
+        if (this.getFirstNodeId() == null)
+            this.firstNodeId = other.getFirstNodeId();
+        if (this.getAppId() == null)
+            this.appId = other.getAppId();
+        if (this.getModuleId() == null)
+            this.moduleId = other.getModuleId();
+        if (this.getTimeLimit() == null)
+            this.timeLimit = other.getTimeLimit();
+        if (this.getExpireOpt() == null)
+            this.expireOpt = other.getExpireOpt();
+        if (this.getAtPublishDate() == null)
+            this.atPublishDate = other.getAtPublishDate();
+        if (this.getWarningParam()==null)
+            this.warningParam=other.getWarningParam();
+        /*if(null==this.getFlowStages())
+            this.replaceFlowStages(other.getFlowStages());*/
+    }
+
+    public void clearProperties() {
+        this.setFlowVersion(null);
+        this.setFlowCode(null);
+        this.flowName = null;
+        this.flowClass = null;
+        this.flowState = null;
+        this.flowDesc = null;
+        this.flowJsonDesc = null;
+        this.flowPublishTime = null;
+        this.appId = null;
+        this.moduleId = null;
+        this.firstNodeId = null;
+        this.timeLimit = null;
+        this.expireOpt = null;
+        this.atPublishDate = null;
+        this.warningParam=null;
+    }
 }

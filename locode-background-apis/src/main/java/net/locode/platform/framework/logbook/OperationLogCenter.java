@@ -59,18 +59,18 @@ public abstract class OperationLogCenter {
     private OperationLogCenter() {
     }
 
-    public static void addOptLogWhiteList(String optId){
+    public static void addOptLogWhiteList(String moduleId){
         if(includeOpts==null){
             includeOpts = new HashSet<>(16);
         }
-        includeOpts.add(optId);
+        includeOpts.add(moduleId);
     }
 
-    public static void addOptLogBlackList(String optId){
+    public static void addOptLogBlackList(String moduleId){
         if(excludeOpts==null){
             excludeOpts = new HashSet<>(16);
         }
-        excludeOpts.add(optId);
+        excludeOpts.add(moduleId);
     }
     /**
      * 个用户设置自己的日志写入器
@@ -83,8 +83,8 @@ public abstract class OperationLogCenter {
 
     public static void log(OperationLog optLog) {
         if((optLog != null) &&
-            (includeOpts==null || includeOpts.isEmpty() || includeOpts.contains(optLog.getOptId())) &&
-            (excludeOpts==null || excludeOpts.isEmpty() || !excludeOpts.contains(optLog.getOptId())) ){
+            (includeOpts==null || includeOpts.isEmpty() || includeOpts.contains(optLog.getModuleId())) &&
+            (excludeOpts==null || excludeOpts.isEmpty() || !excludeOpts.contains(optLog.getModuleId())) ){
             try {
                 waitingForWriteLogs.add(optLog);
             } catch (Exception e) {

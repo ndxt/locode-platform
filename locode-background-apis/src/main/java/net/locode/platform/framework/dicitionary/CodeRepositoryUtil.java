@@ -234,7 +234,7 @@ public abstract class CodeRepositoryUtil {
      *
      * @param sCatalog 数据字典类别，或者系统内置的类别
      *         userCode 用户信息 unitCode机构信息
-     *         roleCode 角色信息 optId 业务信息
+     *         roleCode 角色信息 moduleId 业务信息
      * @param sKey     字典代码
      * @return  数据字典对应的值
      */

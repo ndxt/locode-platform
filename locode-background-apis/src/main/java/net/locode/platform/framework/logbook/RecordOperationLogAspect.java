@@ -122,14 +122,14 @@ public class RecordOperationLogAspect {
         }
 
         Object targetController = joinPoint.getTarget();
-        String osId = request.getParameter("appId");
-        String optId =operationLog.operation();
-        if(StringUtils.isBlank(optId)){
-            optId = request.getParameter("optId");
+        String appId = request.getParameter("appId");
+        String moduleId =operationLog.operation();
+        if(StringUtils.isBlank(moduleId)){
+            moduleId = request.getParameter("moduleId");
         }
-        if(StringUtils.isBlank(optId)){
-            optId = StringBaseOpt.castObjectToString(
-                ReflectionOpt.getFieldValue(targetController,"optId"),"UNKNOWN");
+        if(StringUtils.isBlank(moduleId)){
+            moduleId = StringBaseOpt.castObjectToString(
+                ReflectionOpt.getFieldValue(targetController,"moduleId"),"UNKNOWN");
         }
 
         String optMethod =StringUtils.isBlank(operationLog.method())?
@@ -166,8 +166,8 @@ public class RecordOperationLogAspect {
                 //.unit(WebOptUtils.getCurrentUnitCode(request))
                 //.topUnit(WebOptUtils.getCurrentTopUnit(request))
                 //.correlation(WebOptUtils.getCorrelationId(request))
-                .module(optId).tag(optTag).method(optMethod)
-                .application(osId)
+                .module(moduleId).tag(optTag).method(optMethod)
+                .application(appId)
                 .content(optContent).newObject(newValue)
                 .oldObject(oldValue).loginIp(loginIp));
     }

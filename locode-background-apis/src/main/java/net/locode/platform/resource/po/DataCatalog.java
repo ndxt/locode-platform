@@ -59,7 +59,7 @@ public class DataCatalog implements Serializable {
 
     @Column(name = "OPT_ID")
     @Schema(title = "业务分类", description = "业务分类，使用数据字典DICTIONARY-TYPE中数据")
-    private String optId;
+    private String moduleId;
 
     @Column(name = "CREATE_TIME")
     @Schema(title = "创建时间")

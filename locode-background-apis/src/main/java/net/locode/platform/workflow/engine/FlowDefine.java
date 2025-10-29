@@ -2,10 +2,9 @@ package net.locode.platform.workflow.engine;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
-import com.centit.workflow.po.FlowInfo;
-import com.centit.workflow.po.FlowStage;
-import com.centit.workflow.po.NodeInfo;
-import com.centit.workflow.po.OptTeamRole;
+import net.locode.platform.workflow.po.FlowInfo;
+import net.locode.platform.workflow.po.FlowRoleDefine;
+import net.locode.platform.workflow.po.NodeInfo;
 
 import java.util.List;
 import java.util.Map;
@@ -101,24 +100,24 @@ public interface FlowDefine {
 
     /**
      * 根据已知的流程业务，查询对应的定义流程
-     * @param optId 业务id
+     * @param moduleId 业务id
      * @return 流程列表
      */
-    JSONArray listFlowsByOptId(String optId);
+    JSONArray listFlowsByOptId(String moduleId);
 
     /**
      * 根据已知的应用id，查询对应的定义流程
-     * @param osId 应用id
+     * @param appId 应用id
      * @return 流程列表
      */
-    JSONArray listFlowByOsId(String osId);
+    JSONArray listFlowByOsId(String appId);
 
     /**
      * 根据已知的流程业务，查询对应的定义流程(包含通用模块的流程)
-     * @param optId
+     * @param moduleId
      * @return
      */
-    JSONArray listAllFlowsByOptId(String topUnit, String optId);
+    JSONArray listAllFlowsByOptId(String topUnit, String moduleId);
 
     /**
      * 获取某一流程某一版本号中存在的所有机构表达式
@@ -164,10 +163,11 @@ public interface FlowDefine {
      * @return 内置的流程结构表达式
      */
     Map<String, String> listInsideUnitExp();
+
     /**
      * 列举所有的子流程
      */
-    Map<String, String> listAllSubFlow(String osId);
+    Map<String, String> listAllSubFlow(String appId);
 
     /**
      * 获取流程最新的版本好
@@ -191,7 +191,7 @@ public interface FlowDefine {
      * @param roleCode 办件角色代码
      * @return 流程的办件角色
      */
-    OptTeamRole getFlowItemRole(String flowCode, Long version, String roleCode);
+    FlowRoleDefine getFlowItemRole(String flowCode, Long version, String roleCode);
     /**
      * 获取流程阶段信息
      * @param flowCode 流程代码和名称对应表
@@ -218,32 +218,32 @@ public interface FlowDefine {
 
     /**
      * 获取流程业务中存在的所有办件角色
-     * @param optId 流程业务id
+     * @param moduleId 流程业务id
      * @return 流程的办件角色列表
      */
-    Map<String, String> listOptItemRoles(String optId);
+    Map<String, String> listOptItemRoles(String moduleId);
 
     /**
      * 获取流程业务中的某个办件角色
-     * @param optId 流程业务id
+     * @param moduleId 流程业务id
      * @param roleCode 办件角色代码
      * @return 流程的办件角色
      */
-    OptTeamRole getOptItemRole(String optId, String roleCode);
+    FlowRoleDefine getOptItemRole(String moduleId, String roleCode);
 
     /**
      * 根据流程业务id获取业务变量信息
-     * @param optId 流程业务id
+     * @param moduleId 流程业务id
      * @return
      */
-    Map<String, String> listOptVariableDefines(String optId);
+    Map<String, String> listOptVariableDefines(String moduleId);
 
     /**
      * 根据流程业务id获取业务变量默认值
-     * @param optId 流程业务id
+     * @param moduleId 流程业务id
      * @return
      */
-    Map<String, String> listOptDefaultVariables(String optId);
+    Map<String, String> listOptDefaultVariables(String moduleId);
 
     /**
      * 根据流程阶段id删除流程阶段
@@ -251,12 +251,12 @@ public interface FlowDefine {
      */
     void deleteFlowStageById(String stageId);
 
-    /**
+    /*
      * 保存流程阶段
      * @param flowStage
      */
-    void saveFlowStage(FlowStage flowStage);
-    int[] batchUpdateOptId(String optId, List<String> flowCodes);
+   // void saveFlowStage(FlowStage flowStage);
+    int[] batchUpdateOptId(String moduleId, List<String> flowCodes);
 
     /**
      * 复制流程草稿或版本为一个新的流程
@@ -274,6 +274,6 @@ public interface FlowDefine {
     /**
      * 清空回收站
      */
-    void clearRecycle(String osId);
+    void clearRecycle(String appId);
 
 }

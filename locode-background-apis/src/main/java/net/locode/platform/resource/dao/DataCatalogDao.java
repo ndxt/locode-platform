@@ -21,10 +21,10 @@ public class DataCatalogDao extends BaseDaoImpl<DataCatalog, String>{
         filterField.put("catalogName", CodeBook.LIKE_HQL_ID);
         filterField.put("catalogStyle", CodeBook.EQUAL_HQL_ID);
         filterField.put("catalogType", CodeBook.EQUAL_HQL_ID);
-        filterField.put("optId", CodeBook.EQUAL_HQL_ID);
+        filterField.put("moduleId", CodeBook.EQUAL_HQL_ID);
         filterField.put("topUnit", CodeBook.EQUAL_HQL_ID);
-        filterField.put("osId",
-            "CATALOG_CODE in (select dictionary_id from m_application_dictionary where os_id = :osId)");
+        filterField.put("appId",
+            "CATALOG_CODE in (select dictionary_id from m_application_dictionary where os_id = :appId)");
 
         return filterField;
     }

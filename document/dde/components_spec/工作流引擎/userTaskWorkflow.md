@@ -86,12 +86,12 @@
 				"fieldValue":""
 			},
 			{
-				"fieldName":"osId",
+				"fieldName":"appId",
 				"fieldDesc":"应用主键",
 				"fieldValue":""
 			},
 			{
-				"fieldName":"optId",
+				"fieldName":"moduleId",
 				"fieldDesc":"菜单主键",
 				"fieldValue":""
 			},

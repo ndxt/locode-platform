@@ -19,7 +19,7 @@
 		"isBranch":false,
 		"processName":"查询日志",
 		"exceptionAsError":true,
-		"optId":"业务ID",
+		"moduleId":"业务ID",
 		"optTag":"业务标识",
 		"userCode":"操作用户",
 		"optMethod":"操作方法",

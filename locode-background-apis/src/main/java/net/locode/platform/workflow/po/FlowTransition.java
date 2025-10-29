@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.po;
 
+import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -62,6 +63,53 @@ public class FlowTransition implements Serializable {
     @Column(name = "can_ignore")
     @Schema(title = "是否可以忽略")
     private Boolean canIgnore;
+
+    @JSONField(serialize=false)
+    @Transient
+    private FlowInfo flowDefine;
+
+    // Constructors
+    /** default constructor */
+    public FlowTransition() {
+        this.canIgnore= true;
+        this.limitType = NodeInfo.TIME_LIMIT_TYPE_IGNORE;
+    }
+
+    public void copy(FlowTransition other){
+        //this.setTransId(other.getTransId());
+        this.setFlowDefine(other.getFlowDefine());
+        this.transName = other.getTransName();
+        this.transDesc = other.getTransDesc();
+        this.startNodeId = other.getStartNodeId();
+        this.endNodeId = other.getEndNodeId();
+        this.transCondition = other.getTransCondition();
+        this.limitType = other.getLimitType();
+        this.timeLimit = other.getTimeLimit();
+        this.canIgnore= other.getCanIgnore();
+    }
+
+    public void copyNotNullProperty(FlowTransition other){
+        /*if( other.getTransId() != null)
+            this.setTransId(other.getTransId());*/
+        if( other.getFlowDefine() != null)
+            this.setFlowDefine(other.getFlowDefine());
+        if( other.getTransName() != null)
+            this.transName = other.getTransName();
+        if( other.getTransDesc() != null)
+            this.transDesc = other.getTransDesc();
+        if( other.getStartNodeId() != null)
+            this.startNodeId = other.getStartNodeId();
+        if( other.getEndNodeId() != null)
+            this.endNodeId = other.getEndNodeId();
+        if( other.getTransCondition() != null)
+            this.transCondition = other.getTransCondition();
+        if( other.getLimitType() != null)
+            this.limitType= other.getLimitType();
+        if( other.getTimeLimit() != null)
+            this.limitType= other.getTimeLimit();
+        if( other.getCanIgnore() != null)
+            this.canIgnore= other.getCanIgnore();
+    }
 
 
 }

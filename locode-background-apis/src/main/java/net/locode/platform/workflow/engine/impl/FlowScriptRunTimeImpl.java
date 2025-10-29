@@ -20,7 +20,7 @@ import net.locode.platform.workflow.engine.utils.FlowOptUtils;
 import net.locode.platform.workflow.po.FlowEventInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.engine.FlowEventService;
+import net.locode.platform.workflow.engine.FlowEventManager;
 import net.locode.platform.workflow.engine.FlowManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,7 +53,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
     private NotificationCenter notificationCenter;
 
     @Autowired
-    private FlowEventService flowEventService;
+    private FlowEventManager flowEventService;
 
     private boolean beginFunction(VariableFormula formula){
         String currWord = formula.skipAWord();

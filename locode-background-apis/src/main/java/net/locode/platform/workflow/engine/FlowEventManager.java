@@ -4,7 +4,7 @@ import net.locode.platform.workflow.po.FlowEventInfo;
 
 import java.util.List;
 
-public interface FlowEventService {
+public interface FlowEventManager {
     //获取 所有需要处理的事件
     List<FlowEventInfo> listEventForOpt(int maxRows);
 

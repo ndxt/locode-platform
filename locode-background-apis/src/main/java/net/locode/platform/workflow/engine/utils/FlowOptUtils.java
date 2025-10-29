@@ -8,8 +8,16 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
+import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
+import net.locode.platform.system.po.UnitInfo;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserRole;
+import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
+import net.locode.platform.workflow.dao.FlowVariableDao;
+import net.locode.platform.workflow.engine.FlowEngine;
 import net.locode.platform.workflow.engine.FlowVariableTranslate;
 import net.locode.platform.workflow.po.*;
 import org.apache.commons.lang3.StringUtils;
@@ -323,7 +331,7 @@ public abstract class FlowOptUtils {
         }
         // 加载变量的默认值
         List<FlowVariable> defaultVariables = flowVariableDao.listFlowDefaultVariables(
-            flowInstance.getFlowInstId(), flowInstance.getFlowCode(), flowInstance.getVersion());
+            flowInstance.getFlowInstId(), flowInstance.getFlowCode(), flowInstance.getFlowVersion());
         if(defaultVariables != null && !defaultVariables.isEmpty()){
             flowVariables.addAll(defaultVariables);
         }
