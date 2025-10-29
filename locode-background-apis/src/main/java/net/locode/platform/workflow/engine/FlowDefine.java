@@ -192,13 +192,13 @@ public interface FlowDefine {
      * @return 流程的办件角色
      */
     FlowRoleDefine getFlowItemRole(String flowCode, Long version, String roleCode);
+
     /**
      * 获取流程阶段信息
-     * @param flowCode 流程代码和名称对应表
-     * @param version 版本 0 草稿 -1 最新版本
+     * @param moduleId 流程业务id
      * @return 流程阶段
      */
-    Map<String, String> listFlowStages(String flowCode, Long version);
+    Map<String, String> listFlowStages(String moduleId);
 
     /**
      * 根据流程代码获取流程变量信息
@@ -245,18 +245,6 @@ public interface FlowDefine {
      */
     Map<String, String> listOptDefaultVariables(String moduleId);
 
-    /**
-     * 根据流程阶段id删除流程阶段
-     * @param stageId
-     */
-    void deleteFlowStageById(String stageId);
-
-    /*
-     * 保存流程阶段
-     * @param flowStage
-     */
-   // void saveFlowStage(FlowStage flowStage);
-    int[] batchUpdateOptId(String moduleId, List<String> flowCodes);
 
     /**
      * 复制流程草稿或版本为一个新的流程

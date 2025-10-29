@@ -53,7 +53,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
     private NotificationCenter notificationCenter;
 
     @Autowired
-    private FlowEventManager flowEventService;
+    private FlowEventManager flowEventManager;
 
     private boolean beginFunction(VariableFormula formula){
         String currWord = formula.skipAWord();
@@ -383,7 +383,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 if(params.size()>1) {
                     eventInfo.setEventParam(StringBaseOpt.castObjectToString(params.get(1)));
                 }
-                flowEventService.saveNewEvent(eventInfo);
+                flowEventManager.saveNewEvent(eventInfo);
 
                 break;
             }
@@ -404,7 +404,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
                 if(params.size()>1) {
                     eventInfo.setEventParam(StringBaseOpt.castObjectToString(params.get(1)));
                 }
-                flowEventService.saveNewEvent(eventInfo);
+                flowEventManager.saveNewEvent(eventInfo);
 
                 break;
             }
