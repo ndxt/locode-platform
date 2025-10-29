@@ -15,43 +15,43 @@ public interface FlowModuleManager {
      * @param pageDesc 分页参数
      * @return 角色定义列表
      */
-    List<FlowRoleDefine> listOptTeamRolesByFilter(Map<String, Object> filter, PageDesc pageDesc);
+    List<FlowRoleDefine> listFlowRoleDefinesByFilter(Map<String, Object> filter, PageDesc pageDesc);
 
     /**
      * 根据主键id获取角色定义
      * @param roleId 主键id
      * @return
      */
-    FlowRoleDefine getOptTeamRoleById(String roleId);
+    FlowRoleDefine getFlowRoleDefineById(String roleId);
 
     /**
      * 新增角色定义
      * @param optTeamRole 角色定义
      */
-    void saveOptTeamRole(FlowRoleDefine optTeamRole);
+    void saveFlowRoleDefine(FlowRoleDefine optTeamRole);
     /**
      * 批量改变角色菜单
-     * @param optId 菜单id
+     * @param moduleId 菜单id
      * @param optTeamRoleIds 角色id集合
      */
-    int[] batchUpdateTeamByOptId(String optId, List<String> optTeamRoleIds);
+    int[] batchUpdateTeamByModuleId(String moduleId, List<String> optTeamRoleIds);
     /**
      * 批量改变变量菜单
-     * @param optId 菜单id
+     * @param moduleId 菜单id
      * @param optVariableIds 变量id集合
      */
-    int[] batchUpdateVariableByOptId(String optId, List<String> optVariableIds);
+    int[] batchUpdateVariableByModuleId(String moduleId, List<String> optVariableIds);
     /**
      * 更新角色定义
      * @param optTeamRole 角色定义
      */
-    void updateOptTeamRole(FlowRoleDefine optTeamRole);
+    void updateFlowRoleDefine(FlowRoleDefine optTeamRole);
 
     /**
      * 根据角色定义id删除角色定义
      * @param roleId 角色定义id
      */
-    void deleteOptTeamRoleById(String roleId);
+    void deleteFlowRoleDefineById(String roleId);
 
     /**
      * 根据过滤条件查询相关变量定义列表

@@ -37,9 +37,9 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
     }
 
     @Transactional
-    public ApplicationInfo getApplicationInfoByRelOpt(String relOptId){
-        if(StringUtils.isBlank(relOptId)) return null;
-        return super.getObjectByProperties(CollectionsOpt.createHashMap("relOptId", relOptId));
+    public ApplicationInfo getApplicationInfoByRelOpt(String relModuleId){
+        if(StringUtils.isBlank(relModuleId)) return null;
+        return super.getObjectByProperties(CollectionsOpt.createHashMap("relModuleId", relModuleId));
     }
 
     public int countApplicationInfoByTopUnit(String topUnit) {

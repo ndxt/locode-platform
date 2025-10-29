@@ -103,7 +103,7 @@ public interface FlowDefine {
      * @param moduleId 业务id
      * @return 流程列表
      */
-    JSONArray listFlowsByOptId(String moduleId);
+    JSONArray listFlowsByModuleId(String moduleId);
 
     /**
      * 根据已知的应用id，查询对应的定义流程
@@ -117,7 +117,7 @@ public interface FlowDefine {
      * @param moduleId
      * @return
      */
-    JSONArray listAllFlowsByOptId(String topUnit, String moduleId);
+    JSONArray listAllFlowsByModuleId(String topUnit, String moduleId);
 
     /**
      * 获取某一流程某一版本号中存在的所有机构表达式

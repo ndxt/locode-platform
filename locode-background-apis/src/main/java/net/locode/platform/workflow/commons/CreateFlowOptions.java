@@ -22,10 +22,10 @@ public class CreateFlowOptions implements  Serializable {
     private String flowCode;
 
     /**
-     * 业务的OptId 或者 自定义表单得模板id
+     * 业务的ModuleId 或者 自定义表单得模板id
      */
-    @Schema(title = "业务的OptId 或者 自定义表单得模板id")
-    private String modelId;
+    @Schema(title = "业务的ModuleId 或者 自定义表单得模板id")
+    private String moduleId;
 
     /**
      * 流程版本号 如果=0 表示用最新版本，
@@ -109,8 +109,8 @@ public class CreateFlowOptions implements  Serializable {
         return this;
     }
 
-    public CreateFlowOptions model(String modelId){
-        this.modelId = modelId;
+    public CreateFlowOptions module(String moduleId){
+        this.moduleId = moduleId;
         return this;
     }
 

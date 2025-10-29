@@ -55,6 +55,7 @@ public class FlowWarning implements Serializable {
 
     @Column(name = "WARNING_TIME")
     @Schema(title = "预警时间")
+    @OrderBy("DESC")
     private Date warningTime;
 
     @Column(name = "SEND_USERS")

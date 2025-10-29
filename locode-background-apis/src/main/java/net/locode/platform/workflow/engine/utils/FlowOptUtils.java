@@ -331,7 +331,7 @@ public abstract class FlowOptUtils {
         }
         // 加载变量的默认值
         List<FlowVariable> defaultVariables = flowVariableDao.listFlowDefaultVariables(
-            flowInstance.getFlowInstId(), flowInstance.getFlowCode(), flowInstance.getFlowVersion());
+            flowInstance.getFlowInstId(), flowInstance.getModuleId());
         if(defaultVariables != null && !defaultVariables.isEmpty()){
             flowVariables.addAll(defaultVariables);
         }
