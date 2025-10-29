@@ -115,6 +115,7 @@ public class ApplicationProperties {
         private Long userNumberLimit;
         private Long unitNumberLimit;
     }
+
     @Data
     public static class DefaultValues{
         private TenantDefaultValue tenant;

@@ -4,6 +4,9 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.StringRegularOpt;
+import com.centit.support.compiler.VariableTranslate;
+import lombok.Getter;
+import lombok.Setter;
 import net.locode.platform.framework.userunitengine.UserUnitVariableTranslate;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowVariable;
@@ -17,14 +20,20 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
 
     private final Map<String/*varName*/, Map<String/*token*/, Object>> innerVariable;
 
-    private UserUnitVariableTranslate flowVarTrans;
+    @Setter @Getter
+    private VariableTranslate flowVarTrans;
+    @Setter
     private List<FlowVariable> flowVariables;
+    @Setter
     private Map<String,List<String>> flowOrganizes;
+    @Setter
     private List<FlowWorkTeam> flowWorkTeam;
     private Map<String,Set<String>> nodeUnits;
     private Map<String,Set<String>> nodeUsers;
     //可能为 Null
+    @Setter
     private NodeInstance nodeInst;
+    @Setter
     private FlowInstance flowInst;
 
     public List<FlowWorkTeam> listTeamUserByRole(String roleCode){
@@ -113,27 +122,6 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
         return sValue;
     }
 
-    public void setNodeInst(NodeInstance nodeInst) {
-        this.nodeInst = nodeInst;
-    }
-
-    public void setFlowVarTrans(UserUnitVariableTranslate flowVarTrans) {
-        if(flowVarTrans != this) {
-            this.flowVarTrans = flowVarTrans;
-        }
-    }
-
-    public void setFlowVariables(List<FlowVariable> flowVariables) {
-        this.flowVariables = flowVariables;
-    }
-
-    public void setFlowOrganizes(Map<String,List<String>> flowOrganizes) {
-        this.flowOrganizes = flowOrganizes;
-    }
-
-    public void setFlowWorkTeam(List<FlowWorkTeam> flowWorkTeam) {
-        this.flowWorkTeam = flowWorkTeam;
-    }
 
     private FlowVariable findFlowVariable(String varName){
         if(flowVariables==null || flowVariables.isEmpty())
@@ -258,19 +246,34 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
             return unitset;
         /**
          * 系统内置变量
-         * flowunit 流程机构
-         * flowuser 流程创建用户
-         * nodeunit 节点机构
-         */
-        if("flowuser".equalsIgnoreCase(varName))
+         * flowUnit 流程机构
+         * flowUser 流程创建用户
+         * nodeUnit 节点机构
+         * nodeUser 节点(操作）用户
+         * */
+        if("flowUser".equalsIgnoreCase(varName))
             return flowInst.getUserCode();
-        else if("flowunit".equalsIgnoreCase(varName))
+        else if("flowUnit".equalsIgnoreCase(varName))
             return flowInst.getUnitCode();
-        else if(nodeInst != null && "nodeunit".equalsIgnoreCase(varName))
+        else if(nodeInst != null && "nodeUnit".equalsIgnoreCase(varName))
             return nodeInst.getUnitCode();
-        else if(nodeInst != null && "nodeuser".equalsIgnoreCase(varName))
+        else if(nodeInst != null && "nodeUser".equalsIgnoreCase(varName))
             return nodeInst.getUserCode();
         return null;
+    }
+
+    private Set<String> castObjectToSet(Object obj){
+        if(obj == null)
+            return null;
+        if(obj instanceof Collection<?>  objects) {
+            Set<String> strings = new HashSet<>();
+            for(Object o : objects){
+                strings.add(StringBaseOpt.objectToString(o));
+            }
+            return strings;
+        }
+        String str = StringBaseOpt.objectToString(obj);
+        return CollectionsOpt.createHashSet(str);
     }
 
     public Set<String> getUsersVariable(String varName){
@@ -281,7 +284,7 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
         }
 
         if(flowVarTrans !=null){
-            sUsers =  flowVarTrans.getUsersVariable(varName);
+            sUsers =  castObjectToSet(flowVarTrans.getVarValue(varName));
             if(sUsers!=null && !sUsers.isEmpty() ) {
                 return sUsers;
             }
@@ -296,9 +299,9 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
                 return new HashSet<>(users);
         }
 
-        if("flowuser".equalsIgnoreCase(varName))
+        if("flowUser".equalsIgnoreCase(varName))
             return CollectionsOpt.createHashSet(flowInst.getUserCode());
-        else  if(nodeInst != null && "nodeuser".equalsIgnoreCase(varName))
+        else  if(nodeInst != null && "nodeUser".equalsIgnoreCase(varName))
             return CollectionsOpt.createHashSet(nodeInst.getUserCode());
 
         return nodeUsers.get(varName);
@@ -315,7 +318,7 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
             return sUnits;
         }
         if(flowVarTrans !=null){
-            sUnits =  flowVarTrans.getUnitsVariable(varName);
+            sUnits =  castObjectToSet(flowVarTrans.getVarValue(varName));
             if(sUnits!=null && !sUnits.isEmpty())
                 return sUnits;
         }
@@ -332,45 +335,12 @@ public class FlowVariableTranslate implements UserUnitVariableTranslate {
                 return new HashSet<>(listUnits);
         }
 
-        if("flowunit".equalsIgnoreCase(varName))
+        if("flowUnit".equalsIgnoreCase(varName))
             return CollectionsOpt.createHashSet(flowInst.getUnitCode());
-        else if(nodeInst != null && "nodeunit".equalsIgnoreCase(varName))
+        else if(nodeInst != null && "nodeUnit".equalsIgnoreCase(varName))
             return CollectionsOpt.createHashSet(nodeInst.getUnitCode());
 
         return nodeUnits.get(varName);
     }
 
-    public UserUnitVariableTranslate getFlowVarTrans() {
-        return flowVarTrans;
-    }
-/*
-    public Map<String, Object> calcScript(String script){
-        int nPos = script.indexOf(':');
-        if(nPos<1) return null;
-        String [] varNames = script.substring(0, nPos).split(",");
-        if(*//*varNames==null || *//*varNames.length<1){
-            return null;
-        }
-
-        VariableFormula formula = new VariableFormula();
-        formula.setFormula(script.substring(nPos+1));
-        formula.setTrans(this);
-        Map<String, Object> retMap = new HashMap<>(varNames.length*3/2+1);
-        int i=0;
-        while(i<varNames.length) {
-            Object retObj = formula.calcFormula();
-            String varName =  StringUtils.isBlank(varNames[i]) ? "_arg"+i : varNames[i].trim();
-            retMap.put(varName, retObj);
-            if(retObj!=null){
-                this.setInnerVariable(varName,NodeInstance.RUN_TOKEN_GLOBAL, retObj);
-            } else {
-                this.removeInnerVariable(varName,NodeInstance.RUN_TOKEN_GLOBAL);
-                this.removeFLowVariable(varName);
-            }
-            String s = formula.skipAWord();
-            if(!",".equals(s)) break;
-            i++;
-        }
-        return retMap;
-    }*/
 }

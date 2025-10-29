@@ -15,7 +15,7 @@ import java.io.Serializable;
  *                                       Map<Long, Set<String>> nodeUnits, Map<Long, Set<String>> nodeOptUsers
  */
 @Data
-public class SubmitOptOptions implements Serializable {
+public class SubmitOptOptions extends FlowOptParamOptions implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -57,8 +57,4 @@ public class SubmitOptOptions implements Serializable {
         return this;
     }
 
-    public SubmitOptOptions options(FlowOptParamOptions optOptions) {
-        this.optOptions = optOptions;
-        return this;
-    }
 }

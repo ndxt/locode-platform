@@ -79,6 +79,10 @@ public class FlowInfo implements Serializable {
     @Schema(title = "定时发布时间")
     private Date atPublishDate;
 
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "所属租户")
+    private String topUnit;
+
     @Column(name = "APP_ID")
     @Schema(title = "关联应用")
     private String appId;
@@ -220,9 +224,9 @@ public class FlowInfo implements Serializable {
     public void copy(FlowInfo other) {
         this.setFlowVersion(other.getFlowVersion());
         this.setFlowCode(other.getFlowCode());
-
         this.flowName = other.getFlowName();
         this.flowClass = other.getFlowClass();
+        this.topUnit = other.getTopUnit();
         this.flowState = other.getFlowState();
         this.flowDesc = other.getFlowDesc();
         this.flowJsonDesc = other.getFlowJsonDesc();

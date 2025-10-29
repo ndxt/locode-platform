@@ -11,7 +11,7 @@ import java.io.Serializable;
  * @author codefan
  */
 @Data
-public class CreateFlowOptions implements  Serializable {
+public class CreateFlowOptions extends FlowOptParamOptions implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
@@ -134,8 +134,5 @@ public class CreateFlowOptions implements  Serializable {
         return this;
     }
 
-    public CreateFlowOptions options(FlowOptParamOptions optOptions) {
-        this.optOptions = optOptions;
-        return this;
-    }
+
 }

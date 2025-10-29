@@ -89,9 +89,12 @@ public class FlowOptParamOptions implements Serializable {
     @Schema(title = "指定后续节点操作人员")
     private Map<String, Set<String>> nodeOptUsers;
 
+    @Schema(title = "本地语言")
     private Locale clientLocale;
 
+    @Schema(title = "用户登录地址")
     private String loginIp;
+
     private FlowOptParamOptions() {
         this.lockOptUser = false;
     }
@@ -200,6 +203,20 @@ public class FlowOptParamOptions implements Serializable {
             this.lockOptUser = true;
             this.workUserCode = workUserCode;
         }
+        return this;
+    }
+
+    public FlowOptParamOptions copy(FlowOptParamOptions options){
+        this.setVariables(CollectionsOpt.cloneHashMap(options.getVariables()));
+        this.setFlowRoleUsers(CollectionsOpt.cloneHashMap(options.getFlowRoleUsers()));
+        this.setGlobalVariables(CollectionsOpt.cloneHashMap(options.getGlobalVariables()));
+        this.setNodeUnits(CollectionsOpt.cloneHashMap(options.getNodeUnits()));
+        this.setNodeOptUsers(CollectionsOpt.cloneHashMap(options.getNodeOptUsers()));
+        this.setFlowOrganizes(CollectionsOpt.cloneHashMap(options.getFlowOrganizes()));
+        this.setLoginIp(options.getLoginIp());
+        this.setClientLocale(options.getClientLocale());
+        this.setUserCode(options.getUserCode());
+        this.setUnitCode(options.getUnitCode());
         return this;
     }
 
