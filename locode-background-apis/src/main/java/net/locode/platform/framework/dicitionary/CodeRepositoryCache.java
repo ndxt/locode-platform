@@ -14,7 +14,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 系统数据缓存
@@ -38,6 +41,58 @@ public abstract class CodeRepositoryCache {
         CodeRepositoryCache.cachedDataSupplier = cachedDataSupplier;
     }
 
+    public static class UserUnitCache  {
+        private Map<String, List<UserUnit>> userUnits;
+        private Map<String, List<UserUnit>>  unitUsers;
+        private List<UserUnit> allUserUnits;
+
+        public UserUnitCache(List<UserUnit> allUserUnits) {
+            this.userUnits =  null;
+            this.unitUsers = null;
+            setUserUnits(allUserUnits);
+        }
+        public void setUserUnits(List<UserUnit> allUserUnits) {
+            this.allUserUnits = allUserUnits;
+            if(userUnits == null){
+                this.userUnits = new HashMap<>();
+            }else{
+                this.userUnits.clear();
+            }
+            if(unitUsers == null){
+                this.unitUsers = new HashMap<>();
+            }else{
+                this.unitUsers.clear();
+            }
+            if(allUserUnits == null) return;
+            for(UserUnit userUnit : allUserUnits){
+
+                if(userUnits.containsKey(userUnit.getUserCode())){
+                    userUnits.get(userUnit.getUserCode()).add(userUnit);
+                }else{
+                    List<UserUnit> userUnits = new ArrayList<>();
+                    userUnits.add(userUnit);
+                    this.userUnits.put(userUnit.getUserCode(), userUnits);
+                }
+                if(unitUsers.containsKey(userUnit.getUnitCode())){
+                    unitUsers.get(userUnit.getUnitCode()).add(userUnit);
+                }else{
+                    List<UserUnit> unitUsers = new ArrayList<>();
+                    unitUsers.add(userUnit);
+                    this.unitUsers.put(userUnit.getUnitCode(), unitUsers);
+                }
+            }
+        }
+        public List<UserUnit> getUserUnits(String userCode){
+            return userUnits.get(userCode);
+        }
+        public List<UserUnit> getUnitUsers(String unitCode){
+            return unitUsers.get(unitCode);
+        }
+
+        public List<UserUnit> getAllUserUnits(){
+            return allUserUnits;
+        }
+    }
     /**
      * 设置所有的缓存刷新时间 单位秒
      * @param periodSeconds 缓存刷新时间 单位秒
@@ -45,7 +100,7 @@ public abstract class CodeRepositoryCache {
     public static void setAllCacheFreshPeriod(long periodSeconds){
         CodeRepositoryCache.userInfoRepo.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.unitInfoRepo.setFreshPeriod(periodSeconds);
-        CodeRepositoryCache.unitUsersMap.setFreshPeriod(periodSeconds);
+        CodeRepositoryCache.userUnitsMap.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.dictionaryRepo.setFreshPeriod(periodSeconds);
         CodeRepositoryCache.roleUsersRepo.setFreshPeriod(periodSeconds);
     }
@@ -66,13 +121,6 @@ public abstract class CodeRepositoryCache {
                     CodeRepositoryCache.unitInfoRepo.evictCache();
                 }
                 break;
-            case "UnitUser":
-                if(StringUtils.isNotBlank(mapKey)){
-                    CodeRepositoryCache.unitUsersMap.evictIdentifiedCache(mapKey);
-                }else{
-                    CodeRepositoryCache.unitUsersMap.evictCache();
-                }
-                break;
             case "UserUnit":
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.userUnitsMap.evictIdentifiedCache(mapKey);
@@ -80,6 +128,7 @@ public abstract class CodeRepositoryCache {
                     CodeRepositoryCache.userUnitsMap.evictCache();
                 }
                 break;
+
             case "RoleUser":
                 if(StringUtils.isNotBlank(mapKey)){
                     CodeRepositoryCache.roleUsersRepo.evictIdentifiedCache(mapKey);
@@ -109,7 +158,6 @@ public abstract class CodeRepositoryCache {
         CodeRepositoryCache.userInfoRepo.evictCache();
         CodeRepositoryCache.unitInfoRepo.evictCache();
         CodeRepositoryCache.roleUsersRepo.evictCache();
-        CodeRepositoryCache.unitUsersMap.evictCache();
         CodeRepositoryCache.userUnitsMap.evictCache();
         CodeRepositoryCache.dictionaryRepo.evictCache();
     }
@@ -132,22 +180,15 @@ public abstract class CodeRepositoryCache {
             return new ListAppendMap<>(allUnits, UnitInfo::getUnitCode);
          }, ICachedObject.DEFAULT_REFRESH_PERIOD);
 
-    /**
-     * 机构用户缓存
-     */
-    public static CachedMap<String, List<UserUnit>> unitUsersMap=
-        new CachedMap<>(
-            (unitCode)-> CodeRepositoryCache.cachedDataSupplier.listAllUsersByUnit(unitCode),
-            ICachedObject.DEFAULT_REFRESH_PERIOD, 100);
+
 
     /**
      * 用户机构缓存
      */
-    public static CachedMap<String, CachedMap<String, List<UserUnit>>> userUnitsMap =
-            new CachedMap<>((topUnit)->
-                    new CachedMap<>((userCode)-> CodeRepositoryCache.cachedDataSupplier.listUserUnits(topUnit, userCode),
-                            ICachedObject.DEFAULT_REFRESH_PERIOD, 300),
+    public static CachedMap<String, UserUnitCache> userUnitsMap =
+            new CachedMap<>((topUnit)-> new UserUnitCache(CodeRepositoryCache.cachedDataSupplier.listUserUnitsByTenant(topUnit)),
                     ICachedObject.NOT_REFRESH_PERIOD);
+
     /**
      * 权限相关缓存
      */

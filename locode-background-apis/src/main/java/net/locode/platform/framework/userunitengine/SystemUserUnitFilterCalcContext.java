@@ -77,7 +77,7 @@ public class SystemUserUnitFilterCalcContext
 
     @Override
     public List<UserUnit> listUnitUsers(String unitCode) {
-        return CodeRepositoryUtil.listUnitUsers(unitCode);
+        return CodeRepositoryUtil.listUnitUsers(this.getTopUnit(), unitCode);
     }
 
     @Override

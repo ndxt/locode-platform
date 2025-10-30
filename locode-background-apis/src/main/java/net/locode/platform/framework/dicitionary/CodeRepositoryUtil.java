@@ -84,16 +84,15 @@ public abstract class CodeRepositoryUtil {
     }
 
     public static List<UserUnit> listAllUserUnits(String topUnit) {
-        // TODO: 实现具体逻辑
-        return List.of();
+        return CodeRepositoryCache.userUnitsMap.getCachedValue(topUnit).getAllUserUnits();
     }
 
-    public static List<UserUnit> listUnitUsers(String unitCode) {
-        return CodeRepositoryCache.unitUsersMap.getCachedValue(unitCode);
+    public static List<UserUnit> listUnitUsers(String topUnit, String unitCode) {
+        return CodeRepositoryCache.userUnitsMap.getCachedValue(topUnit).getUnitUsers(unitCode);
     }
 
     public static List<UserUnit> listUserUnits(String topUnit, String userCode) {
-        return CodeRepositoryCache.userUnitsMap.getCachedValue(topUnit).getCachedValue(userCode);
+        return CodeRepositoryCache.userUnitsMap.getCachedValue(topUnit).getUserUnits(userCode);
     }
 
     public static List<UserRole> listRoleUsers(String topUnit, String roleCode) {

@@ -19,8 +19,6 @@ public interface CachedDataSupplier {
      * 获取当前租户的所有机构
      *
      * @param topUnit 租户代码，对应F_UNIT_INFO表中最顶层的机构代码
-     *                如果 topUnit = 'all' 返回所有机构
-     *                通过 unitpath来过滤
      * @return List 所有机构
      */
     List<UnitInfo> listAllUnitsByTenant(String topUnit);
@@ -29,19 +27,10 @@ public interface CachedDataSupplier {
     /**
      * 根据机构代码获得 用户所有的用户信息
      *
-     * @param unitCode  机构代码
+     * @param topUnit  租户代码，
      * @return List 机构下的所有用户关系信息
      */
-    List<UserUnit> listAllUsersByUnit(String unitCode);
-
-    /**
-     * 根据用户代码获得 用户所有的机构信息
-     *
-     * @param topUnit  租户代码
-     * @param userCode  用户代码
-     * @return List 用户在租户下的所有机构信息
-     */
-    List<UserUnit> listUserUnits(String topUnit, String userCode);
+    List<UserUnit> listUserUnitsByTenant(String topUnit);
 
     /**
      * 获取所有数据字典类别信息

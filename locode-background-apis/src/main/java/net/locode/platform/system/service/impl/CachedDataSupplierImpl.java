@@ -37,6 +37,7 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
 
     @Override
     public List<UserInfo> listAllUsersByTenant(String topUnit) {
+        /* TODO 这个可能需要优化效率 */
         List<UserInfo> userInfos = userInfoDao.listUsersByProperties(
                 CollectionsOpt.createHashMap("topUnit", topUnit));
         if(userInfos == null) return List.of();
@@ -52,18 +53,12 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
     }
 
     @Override
-    public List<UserUnit> listAllUsersByUnit(String unitCode) {
-        List<UserUnit> userUnits= userUnitDao.listUnitUsersByUnitCode(unitCode);
+    public List<UserUnit> listUserUnitsByTenant(String topUnit) {
+        List<UserUnit> userUnits= userUnitDao.listUserUnitsByTenant(topUnit);
         if(userUnits == null) return List.of();
         return userUnits;
     }
 
-    @Override
-    public List<UserUnit> listUserUnits(String topUnit, String userCode){
-        List<UserUnit> userUnits= userUnitDao.listUserUnits(topUnit, userCode);
-        if(userUnits == null) return List.of();
-        return userUnits;
-    }
 
     @Override
     public List<DataDictionary> listDataDictionaries(String catalogCode) {
