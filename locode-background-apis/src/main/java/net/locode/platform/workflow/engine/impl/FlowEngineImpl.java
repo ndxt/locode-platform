@@ -72,8 +72,6 @@ public class FlowEngineImpl implements FlowEngine {
     @Autowired
     private FlowInfoDao flowInfoDao;
     @Autowired
-    private FlowManager flowManager;
-    @Autowired
     private FlowWorkTeamDao flowTeamDao;
     @Autowired
     private RoleFormulaDao roleFormulaDao;
@@ -1646,94 +1644,203 @@ public class FlowEngineImpl implements FlowEngine {
         return nextNodeInst;
     }
 
-    private Set<NodeInfo> viewRouterNextNodeInside(
-            FlowInstance flowInst,
-            NodeInstance preNodeInst,
-            NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
-        Set<NodeInfo> nextNodes = new HashSet<>();
-        Set<FlowTransition> trans = selectTransitions(flowInst,
-                preNodeInst, preNodeInst.getRunToken(), currNode, options, varTrans);
-
-        for (FlowTransition tran : trans) {
-            NodeInfo tempNode = flowNodeDao.getObjectById(tran.getEndNodeId());
-            if (NodeInfo.NODE_TYPE_OPT.equals(tempNode.getNodeType())) {
-                nextNodes.add(tempNode);
-            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(tempNode.getNodeType())) {
-                nextNodes.addAll(
-                        viewRouterNextNodeInside(flowInst,
-                                preNodeInst, tempNode, options, varTrans));
-            }
-        }
-        return nextNodes;
-    }
-
+    /**
+     * 目前只能提交直接向下流转的节点，暂不支持分支节点，也不支持下一个节点是汇聚类型的流转,机构自动继承上个节点的机构 强行流转无法自动运行
+     * 机构和权限表达式，所以新的节点可能没有人能够对其进行操作，必需要配合任务管理来指定到具体的人
+     */
     @Override
-    public Set<NodeInfo> viewNextNode(SubmitOptOptions options) {
-        //根据上级节点实例编号获取节点所在父流程实例信息
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
-        if (nodeInst == null) {
-            logger.error("找不到节点实例：" + options.getNodeInstId());
+    public String forceCommit(String nodeInstId, UserInfo managerUser) {
+
+        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
+        if (nodeInst == null)
             return null;
+
+        Date updateTime = DatetimeOpt.currentUtilDate();
+        List<FlowTransition> transList = flowTransitionDao.getNodeTrans(nodeInst
+                .getNodeId());
+        if (transList == null || transList.isEmpty()) {
+            //if(nodeInst.getRunToken().startsWith("R")){
+            //log.info("游离节点:" + nodeInstId);
+            //将节点的状态设置为已完成
+            nodeInst.setLastUpdateTime(updateTime);
+            nodeInst.setLastUpdateUser(managerUser.getUserCode());
+
+
+            nodeInst.setNodeState(NodeInstance.NODE_STATE_FORCE);
+            nodeInstanceDao.updateObject(nodeInst);
+
+            FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+            OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
+                    managerUser.getUserCode(), nodeInst, "强制提交节点:" + nodeInstId, null);
+            wfactlog.time(updateTime)
+                    .application(flowInst.getAppId()).module(flowInst.getModuleId())
+                    .method("updateNodeState");//.loginIp(managerUser.getLoginIp());
+            OperationLogCenter.log(wfactlog);
+            return nodeInst.getRunToken().startsWith("R") ? "" : null;
         }
-        FlowInstance flowInst = flowManager.getFlowInstance(nodeInst.getFlowInstId());
-        if (flowInst == null) {
-            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
+
+        if (transList.size() != 1) {
+            return null;//正常流程节点都只有一个出口，这个其实无需判断
+        }
+
+        FlowTransition trans = transList.get(0);
+        String nextCode = transList.get(0).getEndNodeId();
+        NodeInfo nextNode = flowNodeDao.getObjectById(nextCode);
+        if (nextNode == null) {
             return null;
         }
 
-        NodeInfo currNode = flowNodeDao.getObjectById(nodeInst.getNodeId());
-        Set<NodeInfo> nextNodes = new HashSet<>();
-        NodeInfo nextNode = selectNextNodeByNodeId(currNode.getNodeId());
-        if (nextNode != null) {
-            if (NodeInfo.NODE_TYPE_OPT.equals(nextNode.getNodeType())) {
-                nextNodes.add(nextNode);
-            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nextNode.getNodeType())) {
-                FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                        nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
-                // 分支节点的条件
-                VariableTranslate varTrans = new ObjectTranslate(
-                        CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
-                flowVarTrans.setFlowVarTrans(varTrans);
-                nextNodes = viewRouterNextNodeInside(flowInst, nodeInst, nextNode, options, flowVarTrans);
-            }
+        if (!NodeInfo.NODE_TYPE_OPT.equals(nextNode.getNodeType())) {
+            return null;//只有正常的节点才能提交
         }
-        return nextNodes;
-    }
+        SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
+        submitOptOptions.nodeInst(nodeInstId).user(nodeInst.getUserCode())
+                .unit(nodeInst.getUnitCode());
+        List<String> nextNodeInstId = submitOpt(submitOptOptions);
 
-    @Override
-    public Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
-        if (nodeInst == null) {
-            logger.error("找不到节点实例：" + options.getNodeInstId());
-            return null;
-        }
+        //创建节点提交日志 S:提交节点
+        nodeInst.setNodeState(NodeInstance.NODE_STATE_FORCE);
+        nodeInstanceDao.updateObject(nodeInst);
+
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if (flowInst == null) {
-            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
-            return null;
-        }
+        OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
+                managerUser.getUserCode(), nodeInst, "强制提交节点:" + nodeInstId, null);
+        wfactlog.time(updateTime)
+                .application(flowInst.getAppId()).module(flowInst.getModuleId())
+                .method("updateNodeState");//.loginIp(managerUser.getLoginIp());
+        OperationLogCenter.log(wfactlog);
 
-        //判断是否为 结束节点 A:开始 B:首节点 C:一般 D:分支 E:汇聚 F结束
-        NodeInfo nextNode = flowNodeDao.getObjectById(nextNodeId);
-        //判断是否为子流程 A:一般 B:抢先机制 C:多人操作 S:子流程
-        if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
-            FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                    nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
-            VariableTranslate varTrans = new ObjectTranslate(
-                    CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
-            flowVarTrans.setFlowVarTrans(varTrans);
-
-            LeftRightPair<Set<String>, Set<String>> unitAndUser =
-                    calcNodeUnitAndOperator(flowInst, nodeInst, nodeInst.getRunToken(),
-                            nextNode, SubmitOptOptions.create().user(options.getUserCode()).unit(options.getUnitCode()),
-                            flowVarTrans);
-
-            return unitAndUser.getRight();
-        }
-
-        return new HashSet<>();
+        return StringBaseOpt.castObjectToString(nextNodeInstId);
     }
 
+    @Override
+    public NodeInstance reStartFlow(String flowInstId, UserInfo managerUser, Boolean force) {
+        FlowInstance flowInstance = flowInstanceDao.getObjectWithReferences(flowInstId);
+        //如果不是强行拉回，需要判断是否流程最后提交人是自己
+        if (!force) {
+            if (!managerUser.getUserCode().equals(flowInstance.getLastUpdateUser())) {
+                return null;
+            }
+        }
+        NodeInstance startNodeInst = this.resetFlowToThisNode(flowInstance.fetchFirstNodeInstance().getNodeInstId(),
+                managerUser);
+        //退回首节点之后，删除流程变量
+        deleteFlowVariable(flowInstId, "", "");
+        return startNodeInst;
+    }
+
+
+    /**
+     * 从这个节点重新运行该流程，包括已经结束的流程
+     */
+    @Override
+    public NodeInstance resetFlowToThisNode(String nodeInstId, UserInfo managerUser) {
+
+        NodeInstance thisNode = nodeInstanceDao.getObjectWithReferences(nodeInstId);
+        if (thisNode == null) {
+            return null;
+        }
+//      return -1;//d大小于
+        FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(thisNode.getFlowInstId());
+        if (flowInst == null) {
+            return null;
+        }
+//      return -2;//d大小于
+        // 当前节点状态必需不能为正常，如果是正常则没有必要重置
+        if ("N".equals(thisNode.getNodeState())) {
+            //先将流程实例的状态变为正常
+            flowInst.setInstState("N");
+            flowInstanceDao.updateObject(flowInst);
+            return null;
+//            return -6;
+        }
+        NodeInfo nodedef = flowNodeDao.getObjectById(thisNode.getNodeId());
+        if (NodeInfo.NODE_TYPE_START.equals(nodedef.getNodeType())
+                || NodeInfo.NODE_TYPE_END.equals(nodedef.getNodeType())) {
+            // 不能设定到开始或者结束节点
+            return null;
+//            return -5;//大小于
+        }
+
+        for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
+            if (("N".equals(nodeInst.getNodeState())
+                    || "W".equals(nodeInst.getNodeState()))
+                    && (nodeInst.getNodeId().equals(thisNode.getNodeId()))
+                    && nodeInst.getRunToken().equals(thisNode.getRunToken())) {
+                // 已经有一个正在运行的相同节点实例，不能重置到该节点
+//                return -6;//大小于
+                return null;
+
+            }
+        }
+
+        flowInst.setInstState("N");
+        // 将所有的下层正常节点都设置为 B 已回退
+        String thisToken = thisNode.getRunToken();
+        Date updateTime = DatetimeOpt.currentUtilDate();
+        String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
+        //String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
+        for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
+            String currToken = nodeInst.getRunToken();
+            if ("N,W".contains(nodeInst.getNodeState())
+                    && currToken != null
+                    && thisToken != null
+                    && (currToken.equals(thisToken)
+                    || currToken.startsWith(thisToken + '.')
+                    || thisToken.startsWith(currToken + '.')
+                    || currToken.startsWith(thisToken + '.' + NodeInstance.RUN_TOKEN_ISOLATED))
+            ) {
+                if (NodeInstance.NODE_STATE_WAITE_SUBPROCESS.equals(nodeInst.getNodeState())
+                        && StringUtils.isNotBlank(nodeInst.getSubFlowInstId())) { // 结束子流程
+                    FlowInstance subFlowInst = flowInstanceDao
+                            .getObjectById(nodeInst.getSubFlowInstId());
+                    if (subFlowInst != null) {
+                        subFlowInst.setLastUpdateUser(updateUser);
+                        FlowOptUtils.endInstance(subFlowInst, FlowInstance.FLOW_STATE_FORCE,
+                                updateUser, flowInstanceDao);
+                        flowInstanceDao.updateObject(subFlowInst);
+                        //更新子流程下的所有消息为已办
+                        //FlowOptUtils.sendFinishMsg(subFlowInst.getFlowInstId(), managerUser.getUserCode());
+                    }
+                }
+                nodeInst.setNodeState(NodeInstance.NODE_STATE_ROLLBACK);
+                // 设置最后更新时间和更新人
+                nodeInst.setLastUpdateUser(updateUser);
+                nodeInst.setLastUpdateTime(updateTime);
+                nodeInstanceDao.updateObject(nodeInst);
+                //更新消息为已办
+                // FlowOptUtils.sendMsg(nodeInst.getNodeInstId(), null, managerUser.getUserCode());
+            }
+        }
+        /* thisNode.setNodeState(NodeInstance.NODE_STATE_ROLLBACK);
+        // 设置最后更新时间和更新人
+        thisNode.setLastUpdateUser(managerUser.getUserCode());
+        thisNode.setLastUpdateTime(updateTime);
+        nodeInstanceDao.updateObject(thisNode);
+        */
+        // 创建新节点
+        String lastNodeInstId = UuidOpt.getUuidAsString22();
+//        String lastNodeInstId = nodeInstanceDao.getNextNodeInstId();
+        NodeInstance nextNodeInst = flowInst.newNodeInstance();
+        nextNodeInst.copyNotNullProperty(thisNode);
+        nextNodeInst.setNodeInstId(lastNodeInstId);
+        nextNodeInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
+        nextNodeInst.setTaskAssigned(thisNode.getTaskAssigned());
+        nextNodeInst.setLastUpdateUser(updateUser);
+        nextNodeInst.setLastUpdateTime(updateTime);
+        nextNodeInst.setCreateTime(updateTime);
+
+        flowInst.addNodeInstance(nextNodeInst);
+        flowInstanceDao.updateObject(flowInst);
+        nodeInstanceDao.saveNewObject(nextNodeInst);
+        //FlowOptUtils.sendMsg("", nextNodeInsts, managerUser.getUserCode());
+        OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
+                        updateUser, nextNodeInst, "重新运行节点：" + nodeInstId, nodedef)
+                .application(flowInst.getAppId()).module(flowInst.getModuleId())
+                .method("updateNodeInfo");//.loginIp(loginIp);
+        OperationLogCenter.log(managerAct);
+        return nextNodeInst;
+    }
 
     private String checkTaskGrantor(NodeInstance nodeInst, String userCode) {
         if (StringUtils.equals(userCode, nodeInst.getUserCode())) {

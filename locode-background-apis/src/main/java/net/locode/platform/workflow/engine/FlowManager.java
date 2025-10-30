@@ -1,21 +1,19 @@
 package net.locode.platform.workflow.engine;
 
-
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.dto.TaskMove;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowStage;
-import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.po.RoleRelegate;
+import net.locode.platform.workflow.po.*;
 
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 流程管理业务接口类
@@ -174,12 +172,6 @@ public interface FlowManager {
     void updateNodeState(String nodeInstId, String newState, UserInfo managerUser);
 
     /**
-     * 强制流转到下一结点，这个好像不好搞，主要是无法获得业务数据，只能提交没有分支的节点
-     */
-    String forceCommit(String nodeInstId, UserInfo managerUser);
-
-
-    /**
      * 查询某人暂定计时的节点
      *
      * @param userCode
@@ -207,15 +199,6 @@ public interface FlowManager {
 
 
     //----------流程分支管理-------------------------------
-
-    /**
-     * 从这个节点重新运行该流程，包括已经结束的流程
-     *
-     * @param nodeInstId  节点实例id
-     * @param managerUser 管理人员代码
-     * @return 新的节点实例
-     */
-    NodeInstance resetFlowToThisNode(String nodeInstId, UserInfo managerUser);
 
     /**
      * 强制一个并行分支的节点为游离状态，在提交其他并行分支前调用
@@ -259,7 +242,6 @@ public interface FlowManager {
      * @return
      */
     List<FlowStage> listStageInstByFlowInstId(String flowInstId);
-
 
     /**
      * 设置流程期限
@@ -420,15 +402,6 @@ public interface FlowManager {
 
     int changeTaskAssignScheme(TaskMove taskMove, UserInfo managerUser);
 
-    /**
-     * 流程拉回到首节点
-     *
-     * @param flowInstId
-     * @param managerUser
-     * @param force       是否强制，否的话 需要判断流程最后提交人是否是自己
-     */
-    NodeInstance reStartFlow(String flowInstId, UserInfo managerUser, Boolean force);
-
     List<JSONObject> getListRoleRelegateByGrantor(String grantor);
 
     /**
@@ -516,5 +489,25 @@ public interface FlowManager {
      */
     void upgradeFlowVersion(String flowCode, long newVersion, long oldVersion,
                             String topUnit, UserInfo managerUser);
+
+    //--------------------查看流转信息-----------------------------------
+
+    /**
+     * 预判下一步节点的节点编号
+     *
+     * @param options
+     * @return 节点信息列表
+     */
+    Set<NodeInfo> viewNextNode(SubmitOptOptions options);
+
+    /**
+     * 查看下一节点可以操作的人员类表
+     *
+     * @param nextNodeId 下一个节点编号
+     * @param options
+     * @return 用户代码
+     */
+    Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options);
+
 
 }

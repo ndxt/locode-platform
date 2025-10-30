@@ -35,26 +35,32 @@ public interface FlowEngine {
      */
     List<String> submitOpt(SubmitOptOptions options);
 
-    //--------------------查看流转信息-----------------------------------
+    /**
+     * 强制流转到下一结点，这个好像不好搞，主要是无法获得业务数据，只能提交没有分支的节点
+     * 目前只能提交直接向下流转的节点，暂不支持分支节点，也不支持下一个节点是汇聚类型的流转,机构自动继承上个节点的机构 强行流转无法自动运行
+     * 机构和权限表达式，所以新的节点可能没有人能够对其进行操作，必需要配合任务管理来指定到具体的人
+     * @param nodeInstId 当前节点实例编号
+     * @param managerUser 管理人员代码
+     * @return 节点实例ID
+     */
+    String forceCommit(String nodeInstId, UserInfo managerUser);
 
     /**
-     * 预判下一步节点的节点编号
-     *
-     * @param options
-     * @return 节点信息列表
+     * 流程拉回到首节点
+     * @param flowInstId 流程实例id
+     * @param managerUser 管理人员代码
+     * @param force           是否强制，否的话 需要判断流程最后提交人是否是自己
      */
-    Set<NodeInfo> viewNextNode(SubmitOptOptions options);
+    NodeInstance reStartFlow(String flowInstId, UserInfo managerUser, Boolean force);
 
     /**
-     * 查看下一节点可以操作的人员类表
+     * 从这个节点重新运行该流程，包括已经结束的流程
      *
-     * @param nextNodeId 下一个节点编号
-     * @param options
-     * @return 用户代码
+     * @param nodeInstId     节点实例id
+     * @param managerUser 管理人员代码
+     * @return 新的节点实例
      */
-    Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options);
-
-
+    NodeInstance resetFlowToThisNode(String nodeInstId, UserInfo managerUser);
     //-------------------------用户待办接口---------------------------------------
     //任务类表查看
 
@@ -617,4 +623,5 @@ public interface FlowEngine {
      * @param u 办件角色
      */
     void updateFlowWorkTeam(FlowWorkTeam u);
+
 }
