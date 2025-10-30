@@ -4,20 +4,17 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
-import com.centit.support.algorithm.*;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.DateTimeSpan;
-import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
-import com.centit.support.compiler.ObjectTranslate;
-import com.centit.support.compiler.VariableTranslate;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLogWriter;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.engine.FlowManager;
-import net.locode.platform.workflow.engine.FlowVariableTranslate;
 import net.locode.platform.workflow.engine.utils.FlowOptUtils;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.FlowTransition;
@@ -36,7 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.Serializable;
 import java.util.*;
-
 
 /**
  * 流程管理业务实现类
@@ -332,7 +328,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * @param state      N 正常/  C 完成/ P 暂停  挂起  / F 因为流程强行结束二结束 /
      * @param managerUser   操作用户
      */
-    private int updateInstanceState(String flowInstId, String state, CentitUserDetails managerUser,
+    private int updateInstanceState(String flowInstId, String state, UserInfo managerUser,
                                     String admindesc) {
 
         FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(flowInstId);
@@ -399,7 +395,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
 
     public long updateNodeInstState(String nodeInstId, String newState,
-                                    CentitUserDetails managerUser) {
+                                    UserInfo managerUser) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
             return 0;
@@ -444,13 +440,13 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
 
     @Override
-    public long suspendNodeInstance(String nodeInstId, CentitUserDetails managerUser) {
+    public long suspendNodeInstance(String nodeInstId, UserInfo managerUser) {
         // FlowOptUtils.sendMsg(nodeInstId, null, managerUser.getUserCode());
         return updateNodeInstState(nodeInstId, "P", managerUser);
     }
 
     @Override
-    public long activizeNodeInstance(String nodeInstId, CentitUserDetails managerUser) {
+    public long activizeNodeInstance(String nodeInstId, UserInfo managerUser) {
         return updateNodeInstState(nodeInstId, NodeInstance.NODE_STATE_NORMAL, managerUser);
     }
 
@@ -461,7 +457,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * @param newState
      */
     @Override
-    public void updateNodeState(String nodeInstId, String newState, CentitUserDetails managerUser) {
+    public void updateNodeState(String nodeInstId, String newState, UserInfo managerUser) {
         updateNodeInstState(nodeInstId, newState, managerUser);
     }
 
@@ -475,7 +471,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      */
     @Override
     public long resetNodeTimelimt(String nodeInstId, String timeLimit,
-                                  CentitUserDetails managerUser, String topUnit) {
+                                  UserInfo managerUser, String topUnit) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
             return 0;
@@ -504,37 +500,6 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
 
     @Override
-    public FlowInstance getFlowInstance(String flowInstId) {
-        FlowInstance flowInstance = flowInstanceDao.getObjectWithReferences(flowInstId);
-        /**
-         * 初始化节点信息
-         */
-        if (flowInstance != null) {
-            initNodeInstances(flowInstance);
-        }
-        return flowInstance;
-    }
-
-    /**
-     * 初始化节点信息
-     *
-     * @param flowInstance
-     */
-    public void initNodeInstances(FlowInstance flowInstance) {
-        if (flowInstance.getFlowNodeInstances() != null) {
-            for (NodeInstance nodeInstance : flowInstance.getFlowNodeInstances()) {
-                NodeInfo node = flowNodeDao.getObjectById(nodeInstance.getNodeId());
-                if (node != null) {
-                    nodeInstance.setNodeName(node.getNodeName());
-                }
-                nodeInstance.setFlowOptName(flowInstance.getFlowOptName());
-                nodeInstance.setFlowOptTag(flowInstance.getFlowOptTag());
-            }
-        }
-    }
-
-
-    @Override
     public JSONArray listFlowInstance(Map<String, Object> filterMap,
                                       PageDesc pageDesc) {
         return flowInstanceDao.listObjectsByPropertiesAsJson(filterMap,
@@ -549,7 +514,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      */
     @Override
     @Transactional
-    public int stopInstance(String flowInstId, CentitUserDetails managerUser,
+    public int stopInstance(String flowInstId, UserInfo managerUser,
                             String admindesc) {
 
         FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
@@ -597,7 +562,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * 挂起一个流程，同时将其所有的活动节点也挂起
      */
     @Override
-    public int suspendInstance(String flowInstId, CentitUserDetails managerUser,
+    public int suspendInstance(String flowInstId, UserInfo managerUser,
                                String admindesc) {
         return updateInstanceState(flowInstId, "P", managerUser, admindesc);
     }
@@ -606,13 +571,13 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * 激活一个 挂起的或者无效的流程
      */
     @Override
-    public int activizeInstance(String flowInstId, CentitUserDetails managerUser,
+    public int activizeInstance(String flowInstId, UserInfo managerUser,
                                 String admindesc) {
         return updateInstanceState(flowInstId, "N", managerUser, admindesc);
     }
 
     @Override
-    public void updateFlowInstUnit(String flowInstId, String unitCode, CentitUserDetails managerUser) {
+    public void updateFlowInstUnit(String flowInstId, String unitCode, UserInfo managerUser) {
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null) {
             return;
@@ -629,7 +594,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
 
     @Override
-    public void updateNodeInstUnit(String nodeInstId, String unitCode, CentitUserDetails managerUser) {
+    public void updateNodeInstUnit(String nodeInstId, String unitCode, UserInfo managerUser) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
             return;
@@ -648,7 +613,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * 更改节点的角色信息
      */
     @Override
-    public void updateNodeRoleInfo(String nodeInstId, String roleType, String roleCode, CentitUserDetails managerUser) {
+    public void updateNodeRoleInfo(String nodeInstId, String roleType, String roleCode, UserInfo managerUser) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
             return;
@@ -678,7 +643,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      */
     @Override
     public long resetFlowTimelimt(String flowInstId, String timeLimit,
-                                  CentitUserDetails managerUser, String admindesc) {
+                                  UserInfo managerUser, String admindesc) {
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null) {
             return 0;
@@ -706,7 +671,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
 
     @Override
-    public String forceDissociateRuning(String nodeInstId, CentitUserDetails managerUser) {
+    public String forceDissociateRuning(String nodeInstId, UserInfo managerUser) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null || (!"N".equals(nodeInst.getNodeState())))
             return null;//大小于
@@ -800,7 +765,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * isTimer T 计时、 F 不计时 H仅环节计时 、暂停P
      */
     @Override
-    public int suspendNodeInstTimer(String nodeInstId, CentitUserDetails managerUser) {
+    public int suspendNodeInstTimer(String nodeInstId, UserInfo managerUser) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null)
             return -1;
@@ -825,7 +790,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * 不计时 H仅环节计时
      */
     @Override
-    public int activizeNodeInstTimer(String nodeInstId, CentitUserDetails managerUser) {
+    public int activizeNodeInstTimer(String nodeInstId, UserInfo managerUser) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null)
             return 0;
@@ -856,7 +821,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * isTimer 不计时 F、计时T(有期限)、暂停P 忽略(无期限) F
      */
     @Override
-    public int suspendFlowInstTimer(String flowInstId, CentitUserDetails managerUser) {
+    public int suspendFlowInstTimer(String flowInstId, UserInfo managerUser) {
 
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         Date today = DatetimeOpt.currentUtilDate();
@@ -878,7 +843,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * isTimer 不计时N、计时T(有期限)、暂停P 忽略(无期限) F
      */
     @Override
-    public int activizeFlowInstTimer(String flowInstId, CentitUserDetails managerUser) {
+    public int activizeFlowInstTimer(String flowInstId, UserInfo managerUser) {
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null)
             return 0;
@@ -927,7 +892,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
     @Override
     public long resetStageTimelimt(String flowInstId, String stageId, String timeLimit,
-                                   CentitUserDetails managerUser, String admindesc) {
+                                   UserInfo managerUser, String admindesc) {
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null)
             return 0;
@@ -958,7 +923,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
     @Override
     public int moveUserTaskTo(String topUnit, String fromUserCode, String toUserCode,
-                              CentitUserDetails managerUser, String moveDesc) {
+                              UserInfo managerUser, String moveDesc) {
         /**
          *  1, 查出 所有的 fromUserCode 的待办， 可能在 wf_node_instance 也可能在 actiontask 表中
          *      但是不包括 委托的
@@ -975,7 +940,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         return 0;
     }
     @Override
-    public void moveUserTaskTo(Map<String, Object> params,String fromUserCode, String toUserCode,CentitUserDetails managerUser, String moveDesc){
+    public void moveUserTaskTo(Map<String, Object> params,String fromUserCode, String toUserCode,UserInfo managerUser, String moveDesc){
         params.put("taskAssigned", "S");
         params.put("userCode", fromUserCode);
         params.put("nodeState", "N");
@@ -987,7 +952,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
     @Override
     public int moveUserTaskToByOs(String osId, String fromUserCode, String toUserCode,
-                                  CentitUserDetails managerUser, String moveDesc) {
+                                  UserInfo managerUser, String moveDesc) {
         Map<String, Object> filterMap = new HashMap<>();
         filterMap.put("taskAssigned", "S");
         filterMap.put("userCode", fromUserCode);
@@ -999,7 +964,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
 
     private void innerMoveUserTaskTo(List<NodeInstance> nodeInstIds, String fromUserCode, String toUserCode,
-                                CentitUserDetails managerUser, String moveDesc) {
+                                UserInfo managerUser, String moveDesc) {
         if (nodeInstIds != null && !nodeInstIds.isEmpty()) {
             List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdateUser");
             for (NodeInstance nodeInstance : nodeInstIds) {
@@ -1035,7 +1000,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      */
     @Override
     public int moveUserTaskTo(List<String> nodeInstIds, String fromUserCode, String toUserCode,
-                              CentitUserDetails managerUser, String moveDesc) {
+                              UserInfo managerUser, String moveDesc) {
         List<NodeInstance> nodeInstanceList = new ArrayList<NodeInstance>();
         for (String id : nodeInstIds) {
             NodeInstance nodeInstance = nodeInstanceDao.getObjectById(id);
@@ -1047,7 +1012,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
 
     @Override
-    public int changeTaskAssignScheme(TaskMove taskMove, CentitUserDetails managerUser){
+    public int changeTaskAssignScheme(TaskMove taskMove, UserInfo managerUser){
         List<NodeInstance> nodeInstanceList = new ArrayList<NodeInstance>();
         if (taskMove.getNodeInstIds() == null || taskMove.getNodeInstIds().isEmpty()) {
             return 0;
@@ -1097,7 +1062,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      */
     @Override
     public int assignNodeTask(String nodeInstId, String userCode,
-                              CentitUserDetails managerUser, String authDesc) {
+                              UserInfo managerUser, String authDesc) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null)
             return -1;
@@ -1229,10 +1194,6 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         flowInstanceDao.updateFlowInstOptInfoAndUser(flowInstId, flowOptName, flowOptTag, userCode, unitCode);
     }
 
-    @Override
-    public NodeInstance getFirstNodeInst(String flowInstId) {
-        return this.getFlowInstance(flowInstId).fetchFirstNodeInstance();
-    }
 
     @Override
     public boolean deleteFlowInstById(String flowInstId, String userCode) {
@@ -1299,15 +1260,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         return roleRelegates;
     }
 
-    @Override
-    public JSONArray listFlowInstGroup(Map<String, Object> filterMap, PageDesc pageDesc) {
-        return flowInstanceGroupDao.listObjectsByPropertiesAsJson(filterMap, pageDesc);
-    }
 
-    @Override
-    public FlowInstanceGroup getFlowInstanceGroup(String flowInstGroupId) {
-        return flowInstanceGroupDao.getObjectById(flowInstGroupId);
-    }
 
     /**
      * 获取节点实例列表
@@ -1377,7 +1330,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
      * @param desc           描述
      */
     @Override
-    public void updateFlowState(String flowInstId, CentitUserDetails managerUser, String instState, String desc) {
+    public void updateFlowState(String flowInstId, UserInfo managerUser, String instState, String desc) {
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null) {
             return;
@@ -1520,7 +1473,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     @Override
     @Transactional
     public void upgradeFlowVersion(String flowCode, long newVersion, long oldVersion,
-                                   String topUnit, CentitUserDetails managerUser) {
+                                   String topUnit, UserInfo managerUser) {
 
         if (newVersion <= 0) {
             newVersion = flowDefDao.getLastVersion(flowCode);
@@ -1543,94 +1496,6 @@ public class FlowManagerImpl implements FlowManager, Serializable {
             .method("updateFlowVersion").loginIp(managerUser.getLoginIp());
         managerAct.application(flowInfo.getOsId());
         OperationLogCenter.log(managerAct);
-    }
-
-    private Set<NodeInfo> viewRouterNextNodeInside(
-            FlowInstance flowInst,
-            NodeInstance preNodeInst,
-            NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
-        Set<NodeInfo> nextNodes = new HashSet<>();
-        Set<FlowTransition> trans = selectTransitions(flowInst,
-                preNodeInst, preNodeInst.getRunToken(), currNode, options, varTrans);
-
-        for (FlowTransition tran : trans) {
-            NodeInfo tempNode = flowNodeDao.getObjectById(tran.getEndNodeId());
-            if (NodeInfo.NODE_TYPE_OPT.equals(tempNode.getNodeType())) {
-                nextNodes.add(tempNode);
-            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(tempNode.getNodeType())) {
-                nextNodes.addAll(
-                        viewRouterNextNodeInside(flowInst,
-                                preNodeInst, tempNode, options, varTrans));
-            }
-        }
-        return nextNodes;
-    }
-
-    @Override
-    public Set<NodeInfo> viewNextNode(SubmitOptOptions options) {
-        //根据上级节点实例编号获取节点所在父流程实例信息
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
-        if (nodeInst == null) {
-            logger.error("找不到节点实例：" + options.getNodeInstId());
-            return null;
-        }
-        FlowInstance flowInst = this.getFlowInstance(nodeInst.getFlowInstId());
-        if (flowInst == null) {
-            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
-            return null;
-        }
-
-        NodeInfo currNode = flowNodeDao.getObjectById(nodeInst.getNodeId());
-        Set<NodeInfo> nextNodes = new HashSet<>();
-        NodeInfo nextNode = selectNextNodeByNodeId(currNode.getNodeId());
-        if (nextNode != null) {
-            if (NodeInfo.NODE_TYPE_OPT.equals(nextNode.getNodeType())) {
-                nextNodes.add(nextNode);
-            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nextNode.getNodeType())) {
-                FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                        nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
-                // 分支节点的条件
-                VariableTranslate varTrans = new ObjectTranslate(
-                        CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
-                flowVarTrans.setFlowVarTrans(varTrans);
-                nextNodes = viewRouterNextNodeInside(flowInst, nodeInst, nextNode, options, flowVarTrans);
-            }
-        }
-        return nextNodes;
-    }
-
-    @Override
-    public Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
-        if (nodeInst == null) {
-            logger.error("找不到节点实例：" + options.getNodeInstId());
-            return null;
-        }
-        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
-        if (flowInst == null) {
-            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
-            return null;
-        }
-
-        //判断是否为 结束节点 A:开始 B:首节点 C:一般 D:分支 E:汇聚 F结束
-        NodeInfo nextNode = flowNodeDao.getObjectById(nextNodeId);
-        //判断是否为子流程 A:一般 B:抢先机制 C:多人操作 S:子流程
-        if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
-            FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                    nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
-            VariableTranslate varTrans = new ObjectTranslate(
-                    CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
-            flowVarTrans.setFlowVarTrans(varTrans);
-
-            LeftRightPair<Set<String>, Set<String>> unitAndUser =
-                    calcNodeUnitAndOperator(flowInst, nodeInst, nodeInst.getRunToken(),
-                            nextNode, SubmitOptOptions.create().user(options.getUserCode()).unit(options.getUnitCode()),
-                            flowVarTrans);
-
-            return unitAndUser.getRight();
-        }
-
-        return new HashSet<>();
     }
 
 }

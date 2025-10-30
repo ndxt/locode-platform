@@ -61,6 +61,25 @@ public interface FlowEngine {
      * @return 新的节点实例
      */
     NodeInstance resetFlowToThisNode(String nodeInstId, UserInfo managerUser);
+
+    //--------------------查看流转信息-----------------------------------
+
+    /**
+     * 预判下一步节点的节点编号
+     *
+     * @param options
+     * @return 节点信息列表
+     */
+    Set<NodeInfo> viewNextNode(SubmitOptOptions options);
+
+    /**
+     * 查看下一节点可以操作的人员类表
+     *
+     * @param nextNodeId 下一个节点编号
+     * @param options
+     * @return 用户代码
+     */
+    Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options);
     //-------------------------用户待办接口---------------------------------------
     //任务类表查看
 

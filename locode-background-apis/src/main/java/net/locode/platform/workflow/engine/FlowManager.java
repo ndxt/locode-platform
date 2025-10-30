@@ -6,14 +6,15 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.dto.TaskMove;
-import net.locode.platform.workflow.po.*;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.FlowStage;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.po.RoleRelegate;
 
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 流程管理业务接口类
@@ -33,14 +34,6 @@ public interface FlowManager {
      * @return
      */
     JSONArray listFlowInstance(Map<String, Object> filterMap, PageDesc pageDesc);
-
-    /**
-     * 根据 示例ID获得实例
-     *
-     * @param flowInstId 流程 实例id
-     * @return 流程实例信息
-     */
-    FlowInstance getFlowInstance(String flowInstId);
 
     /**
      * 查看工作流程实例状态或进度
@@ -424,8 +417,6 @@ public interface FlowManager {
     void updateFlowInstOptInfoAndUser(String flowInstId, String flowOptName, String flowOptTag,
                                       String userCode, String unitCode);
 
-    NodeInstance getFirstNodeInst(String flowInstId);
-
     /**
      * 删除流程实例数据
      *
@@ -489,25 +480,6 @@ public interface FlowManager {
      */
     void upgradeFlowVersion(String flowCode, long newVersion, long oldVersion,
                             String topUnit, UserInfo managerUser);
-
-    //--------------------查看流转信息-----------------------------------
-
-    /**
-     * 预判下一步节点的节点编号
-     *
-     * @param options
-     * @return 节点信息列表
-     */
-    Set<NodeInfo> viewNextNode(SubmitOptOptions options);
-
-    /**
-     * 查看下一节点可以操作的人员类表
-     *
-     * @param nextNodeId 下一个节点编号
-     * @param options
-     * @return 用户代码
-     */
-    Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options);
 
 
 }

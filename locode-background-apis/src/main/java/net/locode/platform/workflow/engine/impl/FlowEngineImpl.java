@@ -29,7 +29,10 @@ import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.commons.*;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.UserTask;
-import net.locode.platform.workflow.engine.*;
+import net.locode.platform.workflow.engine.FlowEngine;
+import net.locode.platform.workflow.engine.FlowEventManager;
+import net.locode.platform.workflow.engine.FlowScriptRunTime;
+import net.locode.platform.workflow.engine.FlowVariableTranslate;
 import net.locode.platform.workflow.engine.utils.FlowOptUtils;
 import net.locode.platform.workflow.engine.utils.UserUnitCalcEngine;
 import net.locode.platform.workflow.po.*;
@@ -1840,6 +1843,112 @@ public class FlowEngineImpl implements FlowEngine {
                 .method("updateNodeInfo");//.loginIp(loginIp);
         OperationLogCenter.log(managerAct);
         return nextNodeInst;
+    }
+
+
+    private Set<NodeInfo> viewRouterNextNodeInside(
+            FlowInstance flowInst,
+            NodeInstance preNodeInst,
+            NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
+        Set<NodeInfo> nextNodes = new HashSet<>();
+        Set<FlowTransition> trans = selectTransitions(flowInst,
+                preNodeInst, preNodeInst.getRunToken(), currNode, options, varTrans);
+
+        for (FlowTransition tran : trans) {
+            NodeInfo tempNode = flowNodeDao.getObjectById(tran.getEndNodeId());
+            if (NodeInfo.NODE_TYPE_OPT.equals(tempNode.getNodeType())) {
+                nextNodes.add(tempNode);
+            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(tempNode.getNodeType())) {
+                nextNodes.addAll(
+                        viewRouterNextNodeInside(flowInst,
+                                preNodeInst, tempNode, options, varTrans));
+            }
+        }
+        return nextNodes;
+    }
+
+    private FlowInstance getFlowInstanceWithNodeInfo(String flowInstId) {
+        FlowInstance flowInstance = flowInstanceDao.getObjectWithReferences(flowInstId);
+        if (flowInstance != null) {
+            if (flowInstance.getFlowNodeInstances() != null) {
+                for (NodeInstance nodeInstance : flowInstance.getFlowNodeInstances()) {
+                    NodeInfo node = flowNodeDao.getObjectById(nodeInstance.getNodeId());
+                    if (node != null) {
+                        nodeInstance.setNodeName(node.getNodeName());
+                    }
+                    nodeInstance.setFlowOptName(flowInstance.getFlowOptName());
+                    nodeInstance.setFlowOptTag(flowInstance.getFlowOptTag());
+                }
+            }
+        }
+        return flowInstance;
+    }
+
+    @Override
+    public Set<NodeInfo> viewNextNode(SubmitOptOptions options) {
+        //根据上级节点实例编号获取节点所在父流程实例信息
+        NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
+        if (nodeInst == null) {
+            logger.error("找不到节点实例：" + options.getNodeInstId());
+            return null;
+        }
+        FlowInstance flowInst = getFlowInstanceWithNodeInfo(nodeInst.getFlowInstId());
+        if (flowInst == null) {
+            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
+            return null;
+        }
+
+        NodeInfo currNode = flowNodeDao.getObjectById(nodeInst.getNodeId());
+        Set<NodeInfo> nextNodes = new HashSet<>();
+        NodeInfo nextNode = selectNextNodeByNodeId(currNode.getNodeId());
+        if (nextNode != null) {
+            if (NodeInfo.NODE_TYPE_OPT.equals(nextNode.getNodeType())) {
+                nextNodes.add(nextNode);
+            } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nextNode.getNodeType())) {
+                FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
+                        nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
+                // 分支节点的条件
+                VariableTranslate varTrans = new ObjectTranslate(
+                        CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
+                flowVarTrans.setFlowVarTrans(varTrans);
+                nextNodes = viewRouterNextNodeInside(flowInst, nodeInst, nextNode, options, flowVarTrans);
+            }
+        }
+        return nextNodes;
+    }
+
+    @Override
+    public Set<String> viewNextNodeOperator(String nextNodeId, SubmitOptOptions options) {
+        NodeInstance nodeInst = nodeInstanceDao.getObjectById(options.getNodeInstId());
+        if (nodeInst == null) {
+            logger.error("找不到节点实例：" + options.getNodeInstId());
+            return null;
+        }
+        FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if (flowInst == null) {
+            logger.error("找不到流程实例：" + nodeInst.getFlowInstId());
+            return null;
+        }
+
+        //判断是否为 结束节点 A:开始 B:首节点 C:一般 D:分支 E:汇聚 F结束
+        NodeInfo nextNode = flowNodeDao.getObjectById(nextNodeId);
+        //判断是否为子流程 A:一般 B:抢先机制 C:多人操作 S:子流程
+        if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
+            FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
+                    nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
+            VariableTranslate varTrans = new ObjectTranslate(
+                    CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
+            flowVarTrans.setFlowVarTrans(varTrans);
+
+            LeftRightPair<Set<String>, Set<String>> unitAndUser =
+                    calcNodeUnitAndOperator(flowInst, nodeInst, nodeInst.getRunToken(),
+                            nextNode, SubmitOptOptions.create().user(options.getUserCode()).unit(options.getUnitCode()),
+                            flowVarTrans);
+
+            return unitAndUser.getRight();
+        }
+
+        return new HashSet<>();
     }
 
     private String checkTaskGrantor(NodeInstance nodeInst, String userCode) {
