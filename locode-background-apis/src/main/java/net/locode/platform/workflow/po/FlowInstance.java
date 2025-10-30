@@ -209,7 +209,6 @@ public class FlowInstance implements Serializable {
         return this.flowNodeInstances;
     }
 
-
     public void addNodeInstance(NodeInstance wfNodeInstance) {
         if (this.flowNodeInstances == null)
             this.flowNodeInstances = new ArrayList<>();

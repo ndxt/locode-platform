@@ -14,7 +14,11 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.notification.NotificationCenter;
+import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
+import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
+import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.dao.RoleFormulaDao;
+import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
@@ -24,6 +28,7 @@ import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.engine.*;
 import net.locode.platform.workflow.engine.utils.FlowOptUtils;
+import net.locode.platform.workflow.engine.utils.UserUnitCalcEngine;
 import net.locode.platform.workflow.po.*;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -391,8 +396,7 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
     @Override
-    public FlowStage getStageInstByNodeInstId(String nodeInstId) {
-
+    public FlowStage getFlowStageByNodeInstId(String nodeInstId) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null) {
             return null;
@@ -401,11 +405,12 @@ public class FlowEngineImpl implements FlowEngine {
         if (flowInst == null) {
             return null;
         }
-        NodeInfo nodeinfo = flowNodeDao.getObjectById(nodeInst.getNodeId());
-        if (nodeinfo == null) {
+        flowInstanceDao.fetchObjectReference(flowInst, "flowStages");
+        NodeInfo nodeInfo = flowNodeDao.getObjectById(nodeInst.getNodeId());
+        if (nodeInfo == null) {
             return null;
         }
-        return flowInst.getStageInstanceByCode(nodeinfo.getStageCode());
+        return flowInst.getFlowStageByCode(nodeInfo.getStageCode());
     }
 
     private void endFlowInstance(FlowInstance flowInst, FlowInfo flowInfo, NodeInfo endNode,
@@ -442,7 +447,7 @@ public class FlowEngineImpl implements FlowEngine {
                                                                 FlowOptParamOptions options,
                                                                 FlowVariableTranslate varTrans) {
 
-        UserUnitFilterCalcContext context = userUnitFilterFactory.createCalcContext(options.getTopUnit());
+        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(options.getTopUnit());
         context.setVarTrans(varTrans);
         //构建内置变量
         NodeInstance oldNodeInst = flowInst.findLastCompletedNodeInst(nextOptNode.getNodeId(), preNodeInst);
@@ -459,12 +464,6 @@ public class FlowEngineImpl implements FlowEngine {
         }
         // C 参数指定的，就是提交的人和机构
         String currUnitCode = options.getUnitCode();
-        if (options.getUnitCode() == null && options.getUserCode() != null) {
-            UserInfo ui = context.getUserInfoByCode(options.getUserCode());
-            if (ui != null) {
-                currUnitCode = ui.getPrimaryUnit();
-            }
-        }
         context.addUnitParam("C", currUnitCode);
         context.addUserParam("C", StringUtils.isBlank(options.getUserCode()) ? preNodeInst.getUserCode() : options.getUserCode());
         // F 流程的 用户 和 机构
@@ -539,7 +538,7 @@ public class FlowEngineImpl implements FlowEngine {
             //如果节点的角色类别为 权限引擎则要调用权限引擎来分配角色
             //根据权限表达式创建任务列表
             optUsers = UserUnitCalcEngine.calcOperators(context, roleFormula);
-            if (optUsers == null || optUsers.size() == 0) {
+            if (optUsers == null || optUsers.isEmpty()) {
                 logger.debug("权限引擎没有识别出符合表达式的操作人员：" + roleFormula + "，flow_inst_id:" + flowInst.getFlowInstId()
                         + ",node_inst_id:" + nextOptNode.getNodeId() + "；自动运行节点忽略这个信息。");
             }
@@ -764,13 +763,8 @@ public class FlowEngineImpl implements FlowEngine {
                                     nextRouterNode.getNodeId()));
                 } else {
                     int nRn = 1;
-                    UserUnitFilterCalcContext context = userUnitFilterFactory.createCalcContext(options.getTopUnit());
-                    String unitCode;
-                    if(StringUtils.isNotBlank(options.getUserCode())){
-                        unitCode = context.getUserInfoByCode(options.getUserCode()).getPrimaryUnit();
-                    }else{
-                        unitCode=options.getUnitCode();
-                    }
+                    //UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(options.getTopUnit());
+                    String unitCode = options.getUnitCode();
                     for (String uc : optUsers) {
                         // 持久变量，供后续节点使用
                         this.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
@@ -781,7 +775,7 @@ public class FlowEngineImpl implements FlowEngine {
                         resNodes.addAll(submitToNextNode(
                                 nextNode, nodeToken + "." + nRn, flowInst, flowInfo,
                                 preNodeInst, preTransPath.toString(), nodeTran,
-                                SubmitOptOptions.create().copy(options).workUser(uc).lockOptUser(true)
+                                FlowOptParamOptions.create().copy(options).workUser(uc).lockOptUser(true)
                                         .unit(unitCode),
                                 flowVarTrans));
                         nRn++;
@@ -829,8 +823,9 @@ public class FlowEngineImpl implements FlowEngine {
                     nodeTran, preNodeInst.getNodeInstId(),
                     options.getUserCode(), options.getUnitCode(), varTrans);
             if (flowInst.getIsSubInst()) {
-                return submitOptInside(SubmitOptOptions.create()
-                                .copy(options).nodeInst(flowInst.getPreNodeInstId()),
+                SubmitOptOptions submitOptOptions = SubmitOptOptions.create().nodeInst(flowInst.getPreNodeInstId());
+                submitOptOptions.copy(options);
+                return submitOptInside(submitOptOptions,
                         varTrans.getFlowVarTrans(), true);
             }
             //返回一个不存在的id表示0流程结束
@@ -858,38 +853,38 @@ public class FlowEngineImpl implements FlowEngine {
                             transPath + "," + trans.getTransId());
         }
         nodeInst.setRunToken(nodeToken);
-
+        Date today = DatetimeOpt.currentUtilDate();
         //设置阶段进入时间 或者变更时间
         if (StringUtils.isNotBlank(nextOptNode.getStageCode())) {
             FlowStage stageInst = flowInst.getFlowStageByCode(nextOptNode.getStageCode());
             if (stageInst != null) {
-                Date today = DatetimeOpt.currentUtilDate();
-                if (FlowWarning.TIMER_STATUS_NOT_BEGIN.equals(stageInst.getTimerStatus())) {
-                    // 第一次进入阶段
-                    FlowStage stageInfo = flowStageDao.getObjectById(stageInst.getStageId());
-                    if(NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) || StringUtils.isBlank(stageInfo.getTimeLimit())){
-                        stageInst.setBeginTime(today);
-                        stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_NO_LIMIT);
-                    } else { //
-                        stageInst.setBeginTime(today);
-                        stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
-
-                        stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
-                                flowInst.getTopUnit(), today, stageInfo.getTimeLimit(), workCalendarManager, false));
-                        stageInst.setWarningTime(FlowOptUtils.calcTimeLimit(flowInst.getTopUnit(),
-                                stageInst.getDeadlineTime(), stageInfo.getWarningParam(), workCalendarManager, true));
-                    }
-                } else {
-                    // 如果阶段已经包过异常再次打开阶段，对新进入的节点报警
-                    if(StringUtils.equalsAny(stageInst.getTimerStatus(),
-                            FlowWarning.TIMER_STATUS_WARN, FlowWarning.TIMER_STATUS_EXCEED)){
-                        stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
-                    }
+                // 如果阶段已经报过异常再次打开阶段，对新进入的节点报警
+                if(StringUtils.equalsAny(stageInst.getTimerStatus(),
+                        FlowWarning.TIMER_STATUS_WARN, FlowWarning.TIMER_STATUS_EXCEED)){
+                    stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
                 }
                 stageInst.setLastUpdateTime(today);
-                flowStageDefineDao.updateObject(stageInst);
+                flowStageDao.updateObject(stageInst);
             }
+        } else { // 阶段不存在
+            FlowStage stageInst = flowInst.newFlowStages();
+            stageInst.setBeginTime(today);
+            // 第一次进入阶段
+            FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineByCode(flowInfo.getModuleId(), nextOptNode.getStageCode());
+            if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) || StringUtils.isBlank(stageInfo.getTimeLimit())) {
+                stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_NO_LIMIT);
+            } else { //
+                stageInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
+                stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
+                        flowInst.getTopUnit(), today, stageInfo.getTimeLimit(), workCalendarManager, false));
+                stageInst.setWarningTime(FlowOptUtils.calcTimeLimit(flowInst.getTopUnit(),
+                        stageInst.getDeadlineTime(), stageInfo.getWarningParam(), workCalendarManager, true));
+            }
+            stageInst.setLastUpdateTime(today);
+            flowInst.addFlowStages(stageInst);
+            flowStageDao.saveNewObject(stageInst);
         }
+
         List<String> createNodes = new ArrayList<>();
         createNodes.add(nodeInst.getNodeInstId());
         UserUnitFilterCalcContext context = createCalcUserUnitContext(flowInst,
@@ -996,8 +991,9 @@ public class FlowEngineImpl implements FlowEngine {
                 nodeInstanceDao.saveNewObject(nodeInst);
                 FlowEventInfo eventInfo = flowEventManager.getEventByFlowEvent(flowInst.getFlowInstId(), nextOptNode.getMessageCode());
                 if(eventInfo!=null){
-                    Object ret = submitOptInside(
-                            SubmitOptOptions.create().copy(options).nodeInst(nodeInst.getNodeInstId()),
+                    SubmitOptOptions submitOptOptions = SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId());
+                    submitOptOptions.copy(options);
+                    Object ret = submitOptInside(submitOptOptions,
                             nodeInst, flowInst,
                             varTrans, false, true, false);
                     eventInfo.setOptResult(StringBaseOpt.castObjectToString(ret));
@@ -1019,14 +1015,16 @@ public class FlowEngineImpl implements FlowEngine {
                 }
                 nodeInstanceDao.saveNewObject(nodeInst);
                 //子流程的机构 要和 节点的机构一致
-                FlowInstance tempFlow = createInstanceInside(
-                        CreateFlowOptions.create().copy(options).flowInst(subFlowInstId)
-                                .flow(nextOptNode.getSubFlowCode())
-                                .version(flowInfoDao.getLastVersion(nextOptNode.getSubFlowCode()))
-                                .optName(flowInst.getFlowOptName() + "--" + nextOptNode.getNodeName())
-                                .optTag(flowInst.getFlowOptTag())
-                                .model(flowInst.getModuleId())
-                                .parentFlow(nodeInst.getFlowInstId(), lastNodeInstId, nodeToken), varTrans);
+                CreateFlowOptions createFlowOptions = CreateFlowOptions.create();
+                createFlowOptions.copy(options);
+                createFlowOptions.flowInst(subFlowInstId).flow(nextOptNode.getSubFlowCode())
+                        .version(flowInfoDao.getLastVersion(nextOptNode.getSubFlowCode()))
+                        .optName(flowInst.getFlowOptName() + "--" + nextOptNode.getNodeName())
+                        .optTag(flowInst.getFlowOptTag())
+                        .module(flowInst.getModuleId())
+                        .parentFlow(nodeInst.getFlowInstId(), lastNodeInstId, nodeToken);
+
+                FlowInstance tempFlow = createInstanceInside(createFlowOptions, varTrans);
                 //子流程的时间限制和父流程节点的一致
                 NodeInstance tempFirstNode = tempFlow.fetchFirstNodeInstance();
                 createNodes.add(tempFirstNode.getNodeInstId());
@@ -1072,7 +1070,8 @@ public class FlowEngineImpl implements FlowEngine {
         // 添加自动运行的处理结果
         if (NodeInfo.NODE_TYPE_AUTO.equals(nextOptNode.getNodeType())) {
             boolean needSubmit = true;
-            SubmitOptOptions autoSubmitOptions = SubmitOptOptions.create().copy(options).nodeInst(lastNodeInstId);
+            SubmitOptOptions autoSubmitOptions = SubmitOptOptions.create().nodeInst(lastNodeInstId);
+            autoSubmitOptions.copy(options);
             if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getAutoRunType())) {
                 //添加脚本的运行
                 Map<String, Object> objectMap = flowScriptRunTime.runFlowScript(nextOptNode.getOptParam(),

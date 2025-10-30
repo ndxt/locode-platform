@@ -641,7 +641,7 @@ public interface FlowEngine {
      * @param nodeInstId 节点实例id
      * @return 阶段信息
      */
-    FlowStage getStageInstByNodeInstId(String nodeInstId);
+    FlowStage getFlowStageByNodeInstId(String nodeInstId);
 
     /**
      * 删除流程变量

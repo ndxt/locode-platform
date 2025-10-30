@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.po;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -49,6 +50,13 @@ public class FlowEventInfo implements Serializable {
     @Schema(title = "操作时间")
     private Date optTime;
 
+    public  static final String OPT_STATE_NORMAL = "N";
+    public  static final String OPT_STATE_SUCCESS = "S";
+    public  static final String OPT_STATE_FAILED = "F";
+    public  static final String OPT_STATE_EXPIRED = "E";
+    /**
+     * N:未处理 S：处理成功 F：处理失败 P：需要再次执行 E： 消息失效
+     */
     @Column(name = "OPT_STATE")
     @Schema(title = "操作状态")
     private String optState;
@@ -56,4 +64,10 @@ public class FlowEventInfo implements Serializable {
     @Column(name = "OPT_RESULT")
     @Schema(title = "操作结果")
     private String optResult;
+
+    public FlowEventInfo(){
+        this.optState = OPT_STATE_NORMAL;
+        this.receiveTime = DatetimeOpt.currentUtilDate();
+        this.optTime = this.receiveTime;
+    }
 }
