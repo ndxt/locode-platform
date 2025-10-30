@@ -2,7 +2,6 @@ package net.locode.platform.workflow.engine;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.framework.userunitengine.UserUnitVariableTranslate;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
@@ -28,18 +27,6 @@ public interface FlowEngine {
 
 
     //--------------------提交流程业务节点-----------------------------------
-
-    /**
-     * 返回下一步节点的节点实例ID
-     *
-     * @param options  SubmitOptOptions 提交流程操作选项编码
-     * @param varTrans UserUnitVariableTranslate 机构执行环境
-     * @param varTrans 变量转换器
-     * @return 节点实例编号列表
-     */
-    List<String> submitOpt(SubmitOptOptions options,
-                           UserUnitVariableTranslate varTrans);
-
     /**
      * 返回下一步节点的节点实例ID
      *
@@ -47,14 +34,6 @@ public interface FlowEngine {
      * @return 节点实例编号列表
      */
     List<String> submitOpt(SubmitOptOptions options);
-
-    /**
-     * 返回下一步节点的节点实例信息
-     *
-     * @param options 当前节点实例编号
-     * @return 节点实例信息
-     */
-    Map<String, Object> submitFlowOpt(SubmitOptOptions options);
 
     //--------------------查看流转信息-----------------------------------
 
@@ -476,15 +455,6 @@ public interface FlowEngine {
     void deleteFlowOrganize(String flowInstId, String roleCode);
 
     /**
-     * 删除工作小组--办件角色
-     *
-     * @param flowInstId 流程实例号 不能为空
-     * @param roleCode   机构角色 不能为空
-     */
-    void deleteFlowOrganizeByAuth(String flowInstId, String roleCode,
-                                  String authDesc);
-
-    /**
      * 查看工作小组
      *
      * @param flowInstId 流程实例号 不能为空
@@ -493,29 +463,11 @@ public interface FlowEngine {
     Map<String, List<String>> viewFlowOrganize(String flowInstId);
 
     /**
-     * 查看工作小组中某个角色的成员
-     *
-     * @param flowInstId 工作流实例号
-     * @param roleCode   机构角色代码
-     * @return Set unitCode
-     */
-    List<String> viewFlowOrganize(String flowInstId, String roleCode);
-
-    /**
      * @param flowInstId 工作流实例号
      * @param roleCode   机构角色代码
      * @return 流程组织架构
      */
     List<FlowOrganize> viewFlowOrganizeList(String flowInstId, String roleCode);
-
-    /**
-     * @param flowInstId 工作流实例号
-     * @param roleCode   机构角色代码
-     * @param authDesc   授权信息
-     * @return 流程组织架构
-     */
-    List<FlowOrganize> viewFlowOrganizeList(String flowInstId, String roleCode,
-                                            String authDesc);
 
     /**
      * 设置流程全局变量

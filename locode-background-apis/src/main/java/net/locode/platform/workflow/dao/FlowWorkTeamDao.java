@@ -3,6 +3,8 @@ package net.locode.platform.workflow.dao;
 import com.alibaba.fastjson.JSONObject;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.support.algorithm.CollectionsOpt;
+import net.locode.platform.workflow.po.FlowOrganize;
 import net.locode.platform.workflow.po.FlowWorkTeam;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,11 @@ public class FlowWorkTeamDao extends BaseDaoImpl<FlowWorkTeam, JSONObject> {
         filterField.put("authDesc", CodeBook.LIKE_HQL_ID);
         filterField.put(CodeBook.SELF_ORDER_BY, "userOrder");
         return filterField;
+    }
+
+    public FlowWorkTeam getFlowWorkTeamById(String flowInstId, String userCode, String roleCode){
+        return this.getObjectById(CollectionsOpt.createHashMap(
+                "flowInstId", flowInstId,  "userCode" , userCode, "roleCode" , roleCode));
     }
 
     @Transactional

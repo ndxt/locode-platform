@@ -2,6 +2,7 @@ package net.locode.platform.workflow.commons;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -11,6 +12,7 @@ import java.io.Serializable;
  * @author codefan
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 public class CreateFlowOptions extends FlowOptParamOptions implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
@@ -79,9 +81,6 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
     @Schema(title = "是否跳过第一步，默认为false，如果第一步为路由节点无效")
     private boolean skipFirstNode;
 
-    @Schema(title = "操作参数信息信息")
-    private FlowOptParamOptions optOptions;
-
     public static CreateFlowOptions create(){
         return new CreateFlowOptions();
     }
@@ -90,7 +89,6 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
         this.flowInstId = flowInstId;
         return this;
     }
-
 
     public CreateFlowOptions flow(String flowCode){
         this.flowCode = flowCode;

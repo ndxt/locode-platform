@@ -2,6 +2,8 @@ package net.locode.platform.workflow.commons;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -15,6 +17,7 @@ import java.io.Serializable;
  *                                       Map<Long, Set<String>> nodeUnits, Map<Long, Set<String>> nodeOptUsers
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 public class SubmitOptOptions extends FlowOptParamOptions implements Serializable {
 
     @Serial
@@ -34,9 +37,6 @@ public class SubmitOptOptions extends FlowOptParamOptions implements Serializabl
     @Schema(title ="授权用户，在作为被授权人时需要")
     private String grantorCode;
 
-
-    @Schema(title = "操作参数信息信息")
-    private FlowOptParamOptions optOptions;
 
     public static SubmitOptOptions create(){
         return new SubmitOptOptions();

@@ -5,6 +5,7 @@ import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.workflow.po.FlowOrganize;
+import net.locode.platform.workflow.po.FlowVariable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +22,18 @@ public class FlowOrganizeDao extends BaseDaoImpl<FlowOrganize, JSONObject> {
         filterField.put("authDesc", CodeBook.LIKE_HQL_ID);
         filterField.put(CodeBook.SELF_ORDER_BY, "unitOrder");
         return filterField;
+    }
+
+    @Transactional
+    public FlowOrganize getFlowOrganizeById(String flowInstId, String unitCode, String roleCode){
+        return this.getObjectById(CollectionsOpt.createHashMap(
+                "flowInstId", flowInstId,  "unitCode" , unitCode, "roleCode" , roleCode));
+    }
+
+    @Transactional
+    public void deleteFlowOrganizeById(String flowInstId, String unitCode, String roleCode){
+        this.deleteObjectById(CollectionsOpt.createHashMap(
+                "flowInstId", flowInstId,  "unitCode" , unitCode, "roleCode" , roleCode));
     }
 
     @Transactional

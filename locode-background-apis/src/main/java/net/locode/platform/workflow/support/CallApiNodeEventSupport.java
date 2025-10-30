@@ -25,23 +25,11 @@ import java.util.Map;
 public class CallApiNodeEventSupport implements NodeEventSupport {
 
     private static Logger logger = LoggerFactory.getLogger(CallApiNodeEventSupport.class);
+
     private FlowVariableTranslate varTrans;
 
-    public CallApiNodeEventSupport(FlowVariableTranslate varTrans/*, DdeDubboTaskRun ddeDubboTaskRun*/) {
+    public CallApiNodeEventSupport(FlowVariableTranslate varTrans) {
         this.varTrans = varTrans;
-        //this.ddeDubboTaskRun = ddeDubboTaskRun;
-    }
-
-    @Override
-    public void runAfterCreate(FlowInstance flowInst, NodeInstance nodeInst,
-                               NodeInfo nodeInfo, String optUserCode) {
-        throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT, "Call API不支持afterCreate事件！");
-    }
-
-    @Override
-    public void runBeforeSubmit(FlowInstance flowInst, NodeInstance nodeInst,
-                                NodeInfo nodeInfo, String optUserCode) {
-        throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT, "Call API不支持beforeSubmit事件！");
     }
 
     @Override
@@ -98,10 +86,5 @@ public class CallApiNodeEventSupport implements NodeEventSupport {
         }
     }
 
-    @Override
-    public boolean canStepToNext(FlowInstance flowInst, NodeInstance nodeInst,
-                                 NodeInfo nodeInfo, String optUserCode) {
-        return true;
-    }
 
 }

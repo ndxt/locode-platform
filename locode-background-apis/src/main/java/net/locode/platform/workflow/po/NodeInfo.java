@@ -326,6 +326,14 @@ public class NodeInfo implements Serializable {
         return NODE_TYPE_SYNC.equals(this.nodeType)?this.optType: null;
     }
 
+    public String getMessageCode(){
+        return this.optCode;
+    }
+
+    public void setMessageCode(String messageCode){
+        this.optCode = messageCode;
+    }
+
     public void setNodeSyncType(String nodeSyncType){
         this.nodeType = NODE_TYPE_SYNC;
         this.optType = nodeSyncType;

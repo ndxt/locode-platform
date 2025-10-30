@@ -58,6 +58,18 @@ public class FlowWorkTeam implements Serializable {
     @Schema(title = "授权时间")
     private Date authTime;
 
+    /** default constructor */
+    public FlowWorkTeam() {
+    }
+
+    public FlowWorkTeam(String wfinstid, String usercode, String rolecode, String runToken, Date  authtime) {
+        this.flowInstId = wfinstid;
+        this.userCode = usercode;
+        this.roleCode = rolecode;
+        this.runToken = runToken;
+        this.authTime= authtime;
+    }
+
     public void copy(FlowWorkTeam other){
         this.setFlowInstId(other.getFlowInstId());
         this.setUserCode(other.getUserCode());

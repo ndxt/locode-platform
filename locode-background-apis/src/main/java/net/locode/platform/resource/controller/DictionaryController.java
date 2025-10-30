@@ -116,7 +116,7 @@ public class DictionaryController extends BaseController {
         )
     )
     @RequestMapping(method = {RequestMethod.POST})
-    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}新增字典类别",
+    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}新增字典类别", module = "dictionary",
             tag = "{loginUser.userCode}")
     @WrapUpResponseBody
     public void createCatalog(@Valid DataCatalog dataCatalog, HttpServletRequest request, HttpServletResponse response) {
@@ -150,7 +150,7 @@ public class DictionaryController extends BaseController {
         )
     )
     @RequestMapping(value = "/{catalogCode}", method = {RequestMethod.PUT})
-    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}更新字典类别",
+    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}更新字典类别", module = "dictionary",
             tag = "{catalogCode}")
     @WrapUpResponseBody
     public ResponseData updateCatalog(
@@ -199,7 +199,7 @@ public class DictionaryController extends BaseController {
      */
     @Operation(summary = "根据数据字典目录代码删除字典目录", description = "根据数据字典目录代码删除字典目录。")
     @RequestMapping(value = "/{catalogCode}", method = RequestMethod.DELETE)
-    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}删除字典目录",
+    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}删除字典目录", module = "dictionary",
             tag = "{catalogCode}")
     @WrapUpResponseBody
     public ResponseData deleteCatalog(

@@ -3,6 +3,7 @@ package net.locode.platform.workflow.dao;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.workflow.po.FlowVariable;
 import net.locode.platform.workflow.po.NodeInstance;
@@ -15,6 +16,11 @@ import java.util.List;
 
 @Repository("flowVariableDao")
 public class FlowVariableDao extends BaseDaoImpl<FlowVariable, JSONObject> {
+
+    public FlowVariable getFlowVariableById(String flowInstId, String runToken, String varName){
+        return this.getObjectById(CollectionsOpt.createHashMap(
+                "flowInstId", flowInstId,  "runToken" , runToken, "varName" , varName));
+    }
 
     @Transactional
     public List<FlowVariable> listFlowVariables(String flowInstId){

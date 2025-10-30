@@ -46,4 +46,15 @@ public class FlowOrganize implements Serializable {
     @Column(name = "AUTH_TIME")
     @Schema(title = "授权时间")
     private Date authTime;
+
+    /** default constructor */
+    public FlowOrganize() {
+    }
+
+    public FlowOrganize(String flowInstId, String unitCode, String roleCode, Date  authtime) {
+        this.flowInstId = flowInstId;
+        this.unitCode = unitCode;
+        this.roleCode = roleCode;
+        this.authTime= authtime;
+    }
 }

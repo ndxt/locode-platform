@@ -14,26 +14,6 @@ import net.locode.platform.workflow.po.NodeInstance;
  */
 @SuppressWarnings("unused")
 public interface NodeEventSupport {
-    /**
-     * 在节点创建后的调用的的事件
-     * @param flowInst 流程实例
-     * @param nodeInst 节点实例
-     * @param nodeInfo 用户自定义操作参数
-     * @param optUserCode 当前操作用户
-     */
-    void runAfterCreate(FlowInstance flowInst, NodeInstance nodeInst,
-                        NodeInfo nodeInfo, String optUserCode);
-
-    /**
-     * 在节点提交前的调用的的事件
-     * @param flowInst 流程实例
-     * @param nodeInst 节点实例
-     * @param nodeInfo 用户自定义操作参数
-     * @param optUserCode 当前操作用户
-     */
-
-    void runBeforeSubmit(FlowInstance flowInst, NodeInstance nodeInst,
-                         NodeInfo nodeInfo, String optUserCode);
 
     /**
      * 自动运行节点所指向的spring bean需要实现这个接口
@@ -46,14 +26,5 @@ public interface NodeEventSupport {
     boolean runAutoOperator(FlowInstance flowInst, NodeInstance nodeInst,
                             NodeInfo nodeInfo, String optUserCode);
 
-    /**
-     * 是否可以跳转到下一个节点，用于 汇聚节点自行判断条件
-     * @param flowInst 流程实例
-     * @param nodeInst 节点实例
-     * @param nodeInfo 用户自定义操作参数
-     * @param optUserCode 当前操作用户
-     * @return 是否可以跳转到下一个节点，用于 汇聚节点自行判断条件
-     */
-    boolean canStepToNext(FlowInstance flowInst, NodeInstance nodeInst,
-                          NodeInfo nodeInfo, String optUserCode);
+
 }

@@ -12,24 +12,28 @@ import com.centit.support.compiler.VariableFormula;
 import com.centit.support.compiler.VariableTranslate;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
+import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dicitionary.DictionaryMapUtils;
+import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.resource.po.RoleFormula;
+import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.commons.CreateFlowOptions;
-import net.locode.platform.workflow.commons.FlowOptParamOptions;
-import net.locode.platform.workflow.commons.SubmitOptOptions;
-import net.locode.platform.workflow.commons.WorkflowException;
+import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.workflow.commons.*;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.engine.*;
 import net.locode.platform.workflow.engine.utils.FlowOptUtils;
 import net.locode.platform.workflow.engine.utils.UserUnitCalcEngine;
 import net.locode.platform.workflow.po.*;
+import net.locode.platform.workflow.support.CallApiNodeEventSupport;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
@@ -37,10 +41,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
+@Service
+@Transactional
 public class FlowEngineImpl implements FlowEngine {
 
     private static final Logger logger = LoggerFactory.getLogger(FlowEngineImpl.class);
@@ -825,8 +832,8 @@ public class FlowEngineImpl implements FlowEngine {
             if (flowInst.getIsSubInst()) {
                 SubmitOptOptions submitOptOptions = SubmitOptOptions.create().nodeInst(flowInst.getPreNodeInstId());
                 submitOptOptions.copy(options);
-                return submitOptInside(submitOptOptions,
-                        varTrans.getFlowVarTrans(), true);
+                return submitOptInside(submitOptOptions, // 提交副流程，不能保存变量
+                        varTrans.getFlowVarTrans(), false, true, false);
             }
             //返回一个不存在的id表示0流程结束
             return CollectionsOpt.createList("0");
@@ -1042,7 +1049,7 @@ public class FlowEngineImpl implements FlowEngine {
                     && NodeInfo.NODE_TYPE_OPT.equals(nextOptNode.getNodeType())) {
                 if (optUsers != null) {
                     notificationCenter.sendMessage("system", optUsers,
-                            NoticeMessage.create().topUnit(flowInst.getTopUnit()).operation("workflow")
+                            NoticeMessage.create().topUnit(flowInst.getTopUnit()).module("workflow")
                                     .method("submit").subject("您有新任务")
                                     .content(
                                             Pretreatment.mapTemplateString(nextOptNode.getNoticeMessage(), options)));
@@ -1054,7 +1061,7 @@ public class FlowEngineImpl implements FlowEngine {
                 Set<String> sendMessageUser = UserUnitCalcEngine.calcOperators(context, nextOptNode.getNoticeUserExp());
                 if (sendMessageUser != null && !sendMessageUser.isEmpty()) {
                     notificationCenter.sendMessage("system", sendMessageUser,
-                            NoticeMessage.create().topUnit(flowInst.getTopUnit()).operation("workflow")
+                            NoticeMessage.create().topUnit(flowInst.getTopUnit()).module("workflow")
                                     .method("submit").subject("您有新任务")
                                     .content(
                                             Pretreatment.mapTemplateString(nextOptNode.getNoticeMessage(), options)));
@@ -1076,34 +1083,16 @@ public class FlowEngineImpl implements FlowEngine {
                 //添加脚本的运行
                 Map<String, Object> objectMap = flowScriptRunTime.runFlowScript(nextOptNode.getOptParam(),
                         flowInst, nodeInst, varTrans, options);
-                /*Map<String, Object> objectMap = varTrans.calcScript(nextOptNode.getOptParam());
-                for (Map.Entry<String, Object> ent : objectMap.entrySet()) {
-                    if (!ent.getKey().startsWith("_")) {
-                        saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken,
-                            ent.getKey(), ent.getValue());
-                    }
-                }*/
                 String lockUser = StringBaseOpt.castObjectToString(
                         objectMap.get("_lock_user"));
                 if (StringUtils.isNotBlank(lockUser)) {
                     autoSubmitOptions.workUser(lockUser);
                 }
-                /* 这个变量列表已经在 varTrans 的内部变量中
-                if(autoSubmitOptions.getVariables() ==null){
-                    autoSubmitOptions.setVariables(objectMap);
-                } else {
-                    autoSubmitOptions.getVariables().putAll(objectMap);
-                }*/
             } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getAutoRunType())) {
-                //执行节点创建后 事件
+                //执行节点自动运行调用DDE 接口事件 TODO 这个要重构
                 //FlowOptPage optPage = flowOptPageDao.getObjectById(nextOptNode.getOptCode());
                 NodeEventSupport nodeEventExecutor =
-                        new CallApiNodeEventSupport(varTrans, ddeDubboTaskRun);
-                needSubmit = nodeEventExecutor.runAutoOperator(flowInst, preNodeInst == null ? nodeInst : preNodeInst,
-                        nextOptNode, options.getUserCode());
-            } else if (NodeInfo.AUTO_NODE_OPT_CODE_BEAN.equals(nextOptNode.getAutoRunType())) {
-                NodeEventSupport nodeEventExecutor =
-                        NodeEventSupportFactory.createNodeEventSupportBean(flowInst.getTopUnit(), nextOptNode, this);
+                        new CallApiNodeEventSupport(varTrans);
                 needSubmit = nodeEventExecutor.runAutoOperator(flowInst, preNodeInst == null ? nodeInst : preNodeInst,
                         nextOptNode, options.getUserCode());
             } // 要实现一个 发送内部同步消息的 自动运行节点
@@ -1124,19 +1113,14 @@ public class FlowEngineImpl implements FlowEngine {
                         varTrans, false, true, false);
                 createNodes.addAll(nextNodes);
             }
-        } else if (StringUtils.isNotBlank(nextOptNode.getOptBean())) {
-            NodeEventSupport nodeEventExecutor =
-                    NodeEventSupportFactory.createNodeEventSupportBean(flowInst.getTopUnit(), nextOptNode, this);
-            nodeEventExecutor.runAfterCreate(flowInst, nodeInst, nextOptNode, options.getUserCode());
         }
-
         return createNodes;
     }
 
 
     private NodeInfo selectNextNodeByNodeId(String nodeId) {
         List<FlowTransition> transList = flowTransitionDao.getNodeTrans(nodeId);
-        if (transList == null || transList.size() < 1) {
+        if (transList == null || transList.isEmpty()) {
             return null;
         }
         /*if(transList.size()>1){
@@ -1163,7 +1147,7 @@ public class FlowEngineImpl implements FlowEngine {
                                                   NodeInfo currNode, FlowOptParamOptions options, FlowVariableTranslate varTrans) {
         List<FlowTransition> transList = flowTransitionDao.getNodeTrans(currNode.getNodeId());
         Set<FlowTransition> selTrans = new HashSet<>();
-        if (transList == null || transList.size() < 1) {
+        if (transList == null || transList.isEmpty()) {
             return selTrans;
         }
         String routerType = currNode.getRouterType();
@@ -1206,53 +1190,6 @@ public class FlowEngineImpl implements FlowEngine {
         return selTrans;
     }
 
-    /*
-     * 提交一个流程节点
-     * 根据条件选择路劲并创建下一个节点
-     *         如果是分支节点可能创建多个节点
-     *         如果是汇聚节点可能不创建节点
-     *        如果下一个节点是介绍节点则介绍整个流程
-     * 记录提交日志，节点创建情况
-     */
-    @Override
-    @Transactional
-    public List<String> submitOpt(SubmitOptOptions options,
-                                  VariableTranslate varTrans) {
-        return submitOptInside(options, varTrans, true);
-    }
-
-    @Override
-    @Transactional
-    public Map<String, Object> submitFlowOpt(SubmitOptOptions options) {
-        List<String> nextNodeInstList = submitOpt(options,
-                new ObjectTranslate(
-                        CollectionsOpt.unionTwoMap(
-                                options.getVariables(), options.getGlobalVariables())));
-        // 返回提交后节点的名称
-        Set<String> nodeNames = new HashSet<>();
-        HashMap<String, Object> resultMap = new HashMap<>();
-        resultMap.put("isEnd",false);
-        List<NodeInstance> nodeInstances = new ArrayList<>(nextNodeInstList.size());
-        for (String nodeInstId : nextNodeInstList) {
-            if("0".equals(nodeInstId)){
-                resultMap.put("isEnd",true);
-                break;
-            }
-            NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-            if (nodeInst != null && !NodeInstance.NODE_STATE_COMPLETE.equals(nodeInst.getNodeState())) {
-                nodeInstances.add(nodeInst);
-                NodeInfo nodeInfo = flowNodeDao.getObjectById(nodeInst.getNodeId());
-                nodeNames.add(nodeInfo.getNodeName());
-            }
-        }
-        resultMap.put("nextNodeSize", nodeInstances.size());
-        if(!nodeInstances.isEmpty()){
-            resultMap.put("nextNodeInsts", nodeInstances);
-            resultMap.put("nodeNames", StringUtils.join(nodeNames, ","));
-        }
-        return resultMap;
-    }
-
     /**
      * 返回下一步节点的节点实例ID
      *
@@ -1262,16 +1199,10 @@ public class FlowEngineImpl implements FlowEngine {
     @Override
     @Transactional
     public List<String> submitOpt(SubmitOptOptions options) {
-        return submitOpt(options,
+        return submitOptInside(options,
                 new ObjectTranslate(
                         CollectionsOpt.unionTwoMap(
-                                options.getVariables(), options.getGlobalVariables())));
-    }
-
-    private List<String> submitOptInside(SubmitOptOptions options,
-                                         VariableTranslate varTrans,
-                                         boolean saveOptions) {
-        return submitOptInside(options, varTrans, saveOptions, true, false);
+                                options.getVariables(), options.getGlobalVariables())), true, true, false);
     }
 
     private List<String> submitOptInside(SubmitOptOptions options,
@@ -1307,8 +1238,8 @@ public class FlowEngineImpl implements FlowEngine {
                                          VariableTranslate varTrans, boolean saveOptions, boolean saveLog, boolean isSkipNode) {
 
 
-        if(StringUtils.isBlank(options.getOptOptions().getTopUnit())){
-            options.getOptOptions().setTopUnit(flowInst.getTopUnit());
+        if(StringUtils.isBlank(options.getTopUnit())){
+            options.setTopUnit(flowInst.getTopUnit());
         }
         FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
@@ -1386,12 +1317,6 @@ public class FlowEngineImpl implements FlowEngine {
         flowInst.setLastUpdateUser(options.getUserCode());
 
         List<String> nextNodeInsts = new ArrayList<>();
-        //删除了多人操作判断的逻辑，
-        //节点提交前事件
-        NodeEventSupport nodeEventExecutor = NodeEventSupportFactory
-                .createNodeEventSupportBean(flowInst.getTopUnit(), currNode, this);
-        nodeEventExecutor.runBeforeSubmit(flowInst, nodeInst, currNode, options.getUserCode());
-
         //判断是否为临时插入节点
         if (nodeInst.getRunToken().endsWith(NodeInstance.RUN_TOKEN_INSERT)) {
             //提交临时插入节点
@@ -1504,7 +1429,7 @@ public class FlowEngineImpl implements FlowEngine {
      * 新增子流程退回父流程的方法
      */
     @Override
-    public String rollBackNode(String nodeInstId, CentitUserDetails managerUser) {
+    public String rollBackNode(String nodeInstId, UserInfo managerUser) {
         String msg;
         // 添加令牌算法
         NodeInstance thisNodeInst;
@@ -1605,7 +1530,6 @@ public class FlowEngineImpl implements FlowEngine {
         }
         // 设置最后更新时间和更新人
         String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
-        String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
         thisNodeInst.setLastUpdateUser(updateUser);
         thisNodeInst.setLastUpdateTime(updateTime);
         String lastNodeInstId = UuidOpt.getUuidAsString32();
@@ -1628,15 +1552,11 @@ public class FlowEngineImpl implements FlowEngine {
         nodeInstanceDao.mergeObject(thisNodeInst);
         nodeInstanceDao.saveNewObject(nextNodeInst);
         flowInstanceDao.updateObject(flowInst);
-        //执行节点创建后 事件
-        NodeEventSupport nodeEventExecutor = NodeEventSupportFactory
-                .createNodeEventSupportBean(flowInst.getTopUnit(), nodedef, this);
-        nodeEventExecutor.runAfterCreate(flowInst, nextNodeInst, nodedef, updateUser);
         //调用发送消息接口
         OperationLogCenter.log(FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                         updateUser, flowInst.getFlowInstId(), "回退到上一个节点:"+nodedef.getNodeName())
                 .unit(thisNodeInst.getUnitCode()).application(flowInst.getAppId())
-                .method("rollback").loginIp(loginIp)
+                .method("rollback")
         );
         return lastNodeInstId;
     }
@@ -2054,10 +1974,12 @@ public class FlowEngineImpl implements FlowEngine {
         for (String usercode : userCodeSet) {
             if (StringUtils.isNotBlank(usercode)) {
                 boolean indb =false;
-                for(FlowWorkTeam team : flowWorkTeams){
-                    if(usercode.equals(team.getUserCode())){
-                        indb =  true;
-                        break;
+                if(flowWorkTeams != null) {
+                    for (FlowWorkTeam team : flowWorkTeams) {
+                        if (usercode.equals(team.getUserCode())) {
+                            indb = true;
+                            break;
+                        }
                     }
                 }
                 if(!indb) {
@@ -2135,9 +2057,8 @@ public class FlowEngineImpl implements FlowEngine {
     @Override
     public FlowVariable viewNodeVariable(String flowInstId, String runToken,
                                          String varName) {
-        FlowVariableId id = new FlowVariableId(flowInstId, runToken,
+        return flowVariableDao.getFlowVariableById(flowInstId, runToken,
                 varName);
-        return flowVariableDao.getObjectById(id);
     }
 
 
@@ -2145,7 +2066,7 @@ public class FlowEngineImpl implements FlowEngine {
     public void assignFlowOrganize(String flowInstId, String roleCode,
                                    String unitCode) {
         Date assignDate = new Date(System.currentTimeMillis());
-        FlowOrganize dbObj = flowOrganizeDao.getObjectById(new FlowOrganizeId(flowInstId, unitCode, roleCode));
+        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
         if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
             flowOrganizeDao.mergeObject(new FlowOrganize(flowInstId, unitCode, roleCode, assignDate));
         }
@@ -2170,10 +2091,12 @@ public class FlowEngineImpl implements FlowEngine {
         for (String unitCode : unitCodeSet) {
             if (StringUtils.isNotBlank(unitCode)) {
                 boolean indb =false;
-                for(FlowOrganize organize : flowOrganizes){
-                    if(unitCode.equals(organize.getUnitCode())){
-                        indb =  true;
-                        break;
+                if(flowOrganizes!=null) {
+                    for (FlowOrganize organize : flowOrganizes) {
+                        if (unitCode.equals(organize.getUnitCode())) {
+                            indb = true;
+                            break;
+                        }
                     }
                 }
                 if(!indb) {
@@ -2188,7 +2111,7 @@ public class FlowEngineImpl implements FlowEngine {
     public void assignFlowOrganize(String flowInstId, String roleCode,
                                    String unitCode, String authDesc) {
         Date assignDate = new Date(System.currentTimeMillis());
-        FlowOrganize dbObj = flowOrganizeDao.getObjectById(new FlowOrganizeId(flowInstId, unitCode, roleCode));
+        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
         if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
             FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
             orgObj.setAuthDesc(authDesc);
@@ -2202,8 +2125,8 @@ public class FlowEngineImpl implements FlowEngine {
         Date assignDate = new Date(System.currentTimeMillis());
         if (unitCodeSet != null) {
             for (String unitCode : unitCodeSet) {
-                if (unitCode != null && !"".equals(unitCode)) {
-                    FlowOrganize dbObj = flowOrganizeDao.getObjectById(new FlowOrganizeId(flowInstId, unitCode, roleCode));
+                if (StringUtils.isNotBlank(unitCode)) {
+                    FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
                     if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
                         FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
                         orgObj.setAuthDesc(authDesc);
@@ -2217,7 +2140,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Override
     public void deleteFlowOrganize(String flowInstId, String roleCode,
                                    String unitCode) {
-        flowOrganizeDao.deleteObjectById(new FlowOrganizeId(flowInstId, unitCode, roleCode));
+        flowOrganizeDao.deleteFlowOrganizeById(flowInstId, unitCode, roleCode);
 
     }
 
@@ -2226,10 +2149,6 @@ public class FlowEngineImpl implements FlowEngine {
         flowOrganizeDao.deleteFlowOrganize(flowInstId, roleCode);
     }
 
-    @Override
-    public void deleteFlowOrganizeByAuth(String flowInstId, String roleCode, String authDesc) {
-        flowOrganizeDao.deleteFlowOrganize(flowInstId, roleCode, authDesc);
-    }
 
     @Override
     public Map<String, List<String>> viewFlowOrganize(String flowInstId) {
@@ -2249,27 +2168,9 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
     @Override
-    public List<String> viewFlowOrganize(String flowInstId, String roleCode) {
-        List<FlowOrganize> units = flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode);
-        List<String> orgs = new ArrayList<>();
-        if (null != units) {
-            for (FlowOrganize unit : units) {
-                orgs.add(unit.getUnitCode());
-            }
-        }
-        return orgs;
-    }
-
-    @Override
     public List<FlowOrganize> viewFlowOrganizeList(String flowInstId, String roleCode) {
         return new ArrayList<>(
                 flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode));
-    }
-
-    @Override
-    public List<FlowOrganize> viewFlowOrganizeList(String flowInstId, String roleCode, String authDesc) {
-        return new ArrayList<>(
-                flowOrganizeDao.listFlowOrganize(flowInstId, roleCode, authDesc));
     }
 
 
@@ -2290,8 +2191,6 @@ public class FlowEngineImpl implements FlowEngine {
             runToken = "T";
         }
         //objstr 空时也正常更新(删除）
-        FlowVariableId cid = new FlowVariableId(flowInstId,
-                runToken, sVar);
         String objStr = StringBaseOpt.objectToString(sValue);
 
         String varType = "S";
@@ -2300,7 +2199,7 @@ public class FlowEngineImpl implements FlowEngine {
             varType = "E";
         }
 
-        FlowVariable varObj = flowVariableDao.getObjectById(cid);
+        FlowVariable varObj = flowVariableDao.getFlowVariableById(flowInstId, runToken, sVar);
         if (varObj == null) {
             varObj = new FlowVariable(flowInstId,
                     runToken, sVar, objStr, varType);
@@ -2340,8 +2239,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Override
     public List<FlowVariable> viewFlowVariablesByVarName(String flowInstId,
                                                          String varName) {
-        return flowVariableDao.viewFlowVariablesByVarname(
-                flowInstId, varName);
+        return flowVariableDao.viewFlowVariablesByVarName(flowInstId, varName);
     }
 
     /**
@@ -2359,18 +2257,18 @@ public class FlowEngineImpl implements FlowEngine {
             return CollectionsOpt.createList(userTask);
         }
         //动态分配的任务
+        FlowInstance flowInst = flowInstanceDao.getObjectById(userTask.getFlowInstId());
         UnitInfo ui;
         if(StringUtils.isBlank(userTask.getUnitCode())){
-            FlowInstance flowInst = flowInstanceDao.getObjectById(userTask.getFlowInstId());
-            ui = platformEnvironment.loadUnitInfo(flowInst.getUnitCode());
+            ui = CodeRepositoryUtil.getUnitInfoByCode(flowInst.getTopUnit(), flowInst.getUnitCode());
         } else {
             //获取租户
-            ui = platformEnvironment.loadUnitInfo(userTask.getUnitCode());
+            ui = CodeRepositoryUtil.getUnitInfoByCode(flowInst.getTopUnit(), userTask.getUnitCode());
         }
-        UserUnitFilterCalcContext context = userUnitFilterFactory.createCalcContext(ui.getTopUnit());
+        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(ui.getTopUnit());
         Set<String> optUsers = SysUserFilterEngine.getUsersByRoleAndUnit(context,
                 SysUserFilterEngine.ROLE_TYPE_GW, userTask.getRoleCode(), userTask.getUnitCode());
-        if (optUsers == null || optUsers.size() == 0) {
+        if (optUsers.isEmpty()) {
             return null;
         }
         List<UserTask> userTaskList = new ArrayList<>(optUsers.size());
@@ -2393,7 +2291,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Override
     public List<UserTask> listFlowActiveNodeOperators(String flowInstId) {
         List<NodeInstance> nodeInsts = nodeInstanceDao.listNodeInstByState(flowInstId, NodeInstance.NODE_STATE_NORMAL);
-        if (nodeInsts == null || nodeInsts.size() == 0) {
+        if (nodeInsts == null || nodeInsts.isEmpty()) {
             return null;
         }
         List<UserTask> userTasks = new ArrayList<>(nodeInsts.size() * 4);
@@ -2413,22 +2311,13 @@ public class FlowEngineImpl implements FlowEngine {
             return null;
         }
         String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
-        UserUnitFilterCalcContext context = userUnitFilterFactory.createCalcContext(topUnit);
+        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
         //动态任务
         //1.找到用户所有机构下的岗位和职务
         List<UserUnit> iUserUnits = context.listUserUnits(userCode);
         return userTaskListDao.listUserDynamicTask(iUserUnits, searchColumn, pageDesc);
     }
 
-    @Override
-    public ResponseData dubboUserDynamicTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        PageDesc pageDescCopy = new PageDesc();
-        pageDescCopy.copy(pageDesc);
-        List<UserTask> userTaskList = listUserDynamicTask(searchColumn, pageDescCopy);
-        String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
-        PageQueryResult<UserTask> pageQueryResult = PageQueryResult.createResultMapDict(topUnit, userTaskList, pageDescCopy);
-        return pageQueryResult.toResponseData();
-    }
 
     @Override
     public List<UserTask> listUserStaticTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
@@ -2436,54 +2325,16 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
     @Override
-    public ResponseData dubboUserStaticTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        PageDesc pageDescCopy=new PageDesc();
-        pageDescCopy.copy(pageDesc);
-        List<UserTask> userTaskList = listUserStaticTask(searchColumn, pageDescCopy);
-        String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
-        PageQueryResult<UserTask> pageQueryResult = PageQueryResult.createResultMapDict(topUnit, userTaskList, pageDescCopy);
-        return pageQueryResult.toResponseData();
-    }
-
-    @Override
-    public ResponseData dubboUnitTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        PageDesc pageDescCopy=new PageDesc();
-        pageDescCopy.copy(pageDesc);
-        List<UserTask> unitTaskList = userTaskListDao.listUnitTask(searchColumn, pageDescCopy);
-        String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
-        PageQueryResult<UserTask> pageQueryResult = PageQueryResult.createResultMapDict(topUnit, unitTaskList, pageDescCopy);
-        return pageQueryResult.toResponseData();
-    }
-
-    @Override
     public List<UserTask> listUserGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
         return userTaskListDao.listUserGrantorTask(searchColumn, pageDesc);
     }
 
-    @Override
-    public ResponseData dubboUserGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        PageDesc pageDescCopy=new PageDesc();
-        pageDescCopy.copy(pageDesc);
-        List<UserTask> userTaskList = listUserGrantorTask(searchColumn, pageDescCopy);
-        String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
-        PageQueryResult<UserTask> pageQueryResult = PageQueryResult.createResultMapDict(topUnit, userTaskList, pageDescCopy);
-        return pageQueryResult.toResponseData();
-    }
 
     @Override
     public List<UserTask> listUserStaticAndGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
         return userTaskListDao.listUserStaticAndGrantorTask(searchColumn, pageDesc);
     }
 
-    @Override
-    public ResponseData dubboUserStaticAndGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        PageDesc pageDescCopy=new PageDesc();
-        pageDescCopy.copy(pageDesc);
-        List<UserTask> userTaskList = listUserStaticAndGrantorTask(searchColumn, pageDescCopy);
-        String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
-        PageQueryResult<UserTask> pageQueryResult = PageQueryResult.createResultMapDict(topUnit, userTaskList, pageDescCopy);
-        return pageQueryResult.toResponseData();
-    }
 
     @Override
     public List<UserTask> listUserAllTask(Map<String, Object> filterMap, PageDesc pageDesc) {
@@ -2492,27 +2343,17 @@ public class FlowEngineImpl implements FlowEngine {
             return null;
         }
         String topUnit = StringBaseOpt.castObjectToString(filterMap.get("topUnit"));
-        UserUnitFilterCalcContext context = userUnitFilterFactory.createCalcContext(topUnit);
+        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
         //动态任务
         //1.找到用户所有机构下的岗位和职务
         List<UserUnit> iUserUnits = context.listUserUnits(userCode);
-        Integer count = iUserUnits.size();
+        int count = iUserUnits.size();
         for (int i = 0; i < count; i++) {
             UserUnit iUserUnit = iUserUnits.get(i);
             filterMap.put("userUnitCode" + i, iUserUnit.getUnitCode());
             filterMap.put("userStation" + i, iUserUnit.getUserStation());
         }
         return userTaskListDao.listUserAllTask(iUserUnits, filterMap, pageDesc);
-    }
-
-    @Override
-    public ResponseData dubboUserAllTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        PageDesc pageDescCopy=new PageDesc();
-        pageDescCopy.copy(pageDesc);
-        List<UserTask> userTaskList = listUserAllTask(searchColumn, pageDescCopy);
-        String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
-        PageQueryResult<UserTask> pageQueryResult = PageQueryResult.createResultMapDict(topUnit, userTaskList, pageDescCopy);
-        return pageQueryResult.toResponseData();
     }
 
     @Override
@@ -2581,21 +2422,6 @@ public class FlowEngineImpl implements FlowEngine {
         flowVariableDao.deleteObjectsByProperties(filterMap);
     }
 
-    @Override
-    public FlowInstanceGroup createFlowInstGroup(String name, String desc) {
-        String flowInstGroupId = UuidOpt.getUuidAsString32();
-        FlowInstanceGroup flowInstGroup = new FlowInstanceGroup();
-        flowInstGroup.setFlowGroupId(flowInstGroupId);
-        flowInstGroup.setFlowGroupName(name);
-        flowInstGroup.setFlowGroupDesc(desc);
-        flowInstanceGroupDao.saveNewObject(flowInstGroup);
-        return flowInstGroup;
-    }
-
-    @Override
-    public List<FlowInstanceGroup> listFlowInstGroup(Map<String, Object> filterMap, PageDesc pageDesc) {
-        return flowInstanceGroupDao.listObjectsByProperties(filterMap, pageDesc);
-    }
 
     @Override
     public JSONArray viewFlowNodes(String flowInstId) {

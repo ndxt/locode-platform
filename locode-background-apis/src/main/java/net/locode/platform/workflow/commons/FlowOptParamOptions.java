@@ -95,7 +95,7 @@ public class FlowOptParamOptions implements Serializable {
     @Schema(title = "用户登录地址")
     private String loginIp;
 
-    private FlowOptParamOptions() {
+    public FlowOptParamOptions() {
         this.lockOptUser = false;
     }
 

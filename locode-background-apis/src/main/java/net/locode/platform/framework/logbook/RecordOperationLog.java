@@ -25,7 +25,7 @@ public @interface RecordOperationLog {
      *
      * @return 业务编码
      */
-    String operation() default "";
+    String module() default "";
 
     /**
      *

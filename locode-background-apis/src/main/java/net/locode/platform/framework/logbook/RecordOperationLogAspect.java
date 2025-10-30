@@ -123,7 +123,7 @@ public class RecordOperationLogAspect {
 
         Object targetController = joinPoint.getTarget();
         String appId = request.getParameter("appId");
-        String moduleId =operationLog.operation();
+        String moduleId = operationLog.module();
         if(StringUtils.isBlank(moduleId)){
             moduleId = request.getParameter("moduleId");
         }
