@@ -13,6 +13,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLogWriter;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.engine.FlowManager;
 import net.locode.platform.workflow.engine.utils.FlowOptUtils;
@@ -62,7 +63,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     FlowTransitionDao flowTransitionDao;
 
     @Autowired
-    FlowInfoDao flowDefDao;
+    FlowInfoDao flowInfoDao;
 
     @Autowired
     FlowStageDao flowStageDao;
@@ -93,7 +94,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         FlowInstance wfInst = flowInstanceDao.getObjectWithReferences(flowInstId);
         FlowInfoId id = new FlowInfoId(wfInst
             .getVersion(), wfInst.getFlowCode());
-        FlowInfo wfDef = flowDefDao.getObjectWithReferences(id);
+        FlowInfo wfDef = flowInfoDao.getObjectWithReferences(id);
         Map<String, String> nodeState = new HashMap<>();
         Map<String, Integer> nodeInstCount = new HashMap<>();
         Map<String, NodeInfo> nodeMap = new HashMap<>();
@@ -517,7 +518,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     public int stopInstance(String flowInstId, UserInfo managerUser,
                             String admindesc) {
 
-        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
+        FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(flowInstId);
         if (flowInst == null) {
             return 0;
         }
@@ -648,7 +649,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         if (flowInst == null) {
             return 0;
         }
-        FlowInfo flowInfo = flowDefDao.getFlowDefineByID(flowInst.getFlowCode(), flowInst.getVersion());
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowInst.getFlowCode(), flowInst.getVersion());
 
         Date today = DatetimeOpt.currentUtilDate();
         flowInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
@@ -1315,7 +1316,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         if (StringUtils.isBlank(flowCode)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少参数 flowInstId 或者 flowCode ");
         }
-        long version = flowDefDao.getLastVersion(flowCode);
+        long version = flowInfoDao.getLastVersion(flowCode);
         return PageQueryResult.createJSONArrayResult(
             nodeInstanceDao.viewFlowNodes(flowCode, version, searchColumn),
             PageDesc.createNotPaging()).toResponseData();
@@ -1476,7 +1477,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                                    String topUnit, UserInfo managerUser) {
 
         if (newVersion <= 0) {
-            newVersion = flowDefDao.getLastVersion(flowCode);
+            newVersion = flowInfoDao.getLastVersion(flowCode);
         }
         if (oldVersion > 0) {
             checkUpgradeFlowVersion(flowCode, newVersion, oldVersion);
@@ -1489,7 +1490,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                 innerUpgradeFlowVersion(flowCode, newVersion, v);
             }
         }
-        FlowInfo flowInfo = flowDefDao.getFlowDefineByID(flowCode, newVersion);
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowCode, newVersion);
         OperationLog managerAct = FlowOptUtils.createActionLog(topUnit,
             managerUser.getUserCode(), flowCode, "流程" + flowCode + "版本迁移，从版本" + oldVersion + "迁移到" + newVersion)
             .application(flowInfo.getOsId())

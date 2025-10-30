@@ -65,7 +65,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Autowired
     private NodeInstanceDao nodeInstanceDao;
     @Autowired
-    private NodeInfoDao flowNodeDao;
+    private NodeInfoDao nodeInfoDao;
     @Autowired
     private FlowTransitionDao flowTransitionDao;
     @Autowired
@@ -75,7 +75,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Autowired
     private FlowInfoDao flowInfoDao;
     @Autowired
-    private FlowWorkTeamDao flowTeamDao;
+    private FlowWorkTeamDao flowWorkTeamDao;
     @Autowired
     private RoleFormulaDao roleFormulaDao;
     @Autowired
@@ -83,7 +83,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Autowired
     private FlowVariableDao flowVariableDao;
     @Autowired
-    private FlowWarningDao runtimeWarningDao;
+    private FlowWarningDao flowWarningDao;
     @Autowired
     private NotificationCenter notificationCenter;
     @Autowired
@@ -294,7 +294,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (nodeInst == null) {
             return null;
         }
-        return flowNodeDao.getObjectById(nodeInst.getNodeId());
+        return nodeInfoDao.getObjectById(nodeInst.getNodeId());
     }
 
     @Override
@@ -328,7 +328,7 @@ public class FlowEngineImpl implements FlowEngine {
     public void lockNodeTask(String nodeInstId, String userCode) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (!NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInst.getTaskAssigned())) {
-            NodeInfo node = flowNodeDao.getObjectById(nodeInst.getNodeId());
+            NodeInfo node = nodeInfoDao.getObjectById(nodeInst.getNodeId());
             //B: 动态分配
             if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(node.getOptRunType())) {
                 nodeInst.setUserCode(userCode);
@@ -372,7 +372,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (flowInst == null) {
             return null;
         }
-        List<NodeInfo> nodeList = flowNodeDao.listObjectsByProperties(
+        List<NodeInfo> nodeList = nodeInfoDao.listObjectsByProperties(
                 CollectionsOpt.createHashMap("flowCode", flowInst.getFlowCode(),
                         "version", flowInst.getFlowVersion()));
         Map<String, String> nodes = new HashMap<>();
@@ -390,7 +390,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (flowInst == null) {
             return null;
         }
-        List<NodeInfo> nodeList = flowNodeDao.listNodeByNodecode(flowInst.getFlowCode(),
+        List<NodeInfo> nodeList = nodeInfoDao.listNodeByNodecode(flowInst.getFlowCode(),
                 flowInst.getFlowVersion(), nodeCode);
         if (nodeList == null) {
             return null;
@@ -414,7 +414,7 @@ public class FlowEngineImpl implements FlowEngine {
             return null;
         }
         flowInstanceDao.fetchObjectReference(flowInst, "flowStages");
-        NodeInfo nodeInfo = flowNodeDao.getObjectById(nodeInst.getNodeId());
+        NodeInfo nodeInfo = nodeInfoDao.getObjectById(nodeInst.getNodeId());
         if (nodeInfo == null) {
             return null;
         }
@@ -638,7 +638,7 @@ public class FlowEngineImpl implements FlowEngine {
                 FlowTransition nodeTran = selTrans.iterator().next();
                 String nextNodeId = nodeTran.getEndNodeId();
                 resNodes = submitToNextNode(
-                        flowNodeDao.getObjectById(nextNodeId), nodeToken, flowInst, flowInfo,
+                        nodeInfoDao.getObjectById(nextNodeId), nodeToken, flowInst, flowInfo,
                         preNodeInst, preTransPath.toString(), nodeTran, options,
                         flowVarTrans);
             } else {
@@ -646,7 +646,7 @@ public class FlowEngineImpl implements FlowEngine {
                 for (FlowTransition tran : selTrans) {
                     String nextNodeId = tran.getEndNodeId();
                     List<String> nNs = submitToNextNode(
-                            flowNodeDao.getObjectById(nextNodeId), nodeToken + "." + nNo,
+                            nodeInfoDao.getObjectById(nextNodeId), nodeToken + "." + nNo,
                             flowInst, flowInfo,
                             preNodeInst, preTransPath.toString(), tran, options,
                             flowVarTrans);
@@ -722,7 +722,7 @@ public class FlowEngineImpl implements FlowEngine {
                     }
                 }
                 resNodes = submitToNextNode(
-                        flowNodeDao.getObjectById(nextNodeId), preRunToken, flowInst, flowInfo,
+                        nodeInfoDao.getObjectById(nextNodeId), preRunToken, flowInst, flowInfo,
                         preNodeInst, preTransPath.toString(), nodeTran, options,
                         flowVarTrans);
             }
@@ -732,7 +732,7 @@ public class FlowEngineImpl implements FlowEngine {
             if (nodeTran != null) {
                 nextNodeId = nodeTran.getEndNodeId();
             }
-            NodeInfo nextNode = flowNodeDao.getObjectById(nextNodeId);
+            NodeInfo nextNode = nodeInfoDao.getObjectById(nextNodeId);
 
             LeftRightPair<Set<String>, Set<String>> unitAndUsers = calcNodeUnitAndOperator(
                     flowInst, preNodeInst, nodeToken, nextRouterNode, options, flowVarTrans);
@@ -804,7 +804,7 @@ public class FlowEngineImpl implements FlowEngine {
                 nextNodeId = nodeTran.getEndNodeId();
             }
             resNodes = submitToNextNode(
-                    flowNodeDao.getObjectById(nextNodeId), nodeToken + "." + NodeInstance.RUN_TOKEN_ISOLATED, flowInst, flowInfo,
+                    nodeInfoDao.getObjectById(nextNodeId), nodeToken + "." + NodeInstance.RUN_TOKEN_ISOLATED, flowInst, flowInfo,
                     preNodeInst, preTransPath.toString(), nodeTran, options,
                     flowVarTrans);
         }
@@ -1127,7 +1127,7 @@ public class FlowEngineImpl implements FlowEngine {
         /*if(transList.size()>1){
             return null;
         }*/
-        return flowNodeDao.getObjectById(transList.get(0).getEndNodeId());
+        return nodeInfoDao.getObjectById(transList.get(0).getEndNodeId());
     }
 
     private FlowTransition selectOptNodeTransition(NodeInfo currNode, FlowOptParamOptions options) {
@@ -1261,7 +1261,7 @@ public class FlowEngineImpl implements FlowEngine {
         }
 
         String runAsUser = null;
-        NodeInfo currNode = flowNodeDao.getObjectById(nodeInst.getNodeId());
+        NodeInfo currNode = nodeInfoDao.getObjectById(nodeInst.getNodeId());
         if (isSkipNode) {
             runAsUser = options.getUserCode();
         } else {
@@ -1366,7 +1366,7 @@ public class FlowEngineImpl implements FlowEngine {
         flowVarTrans.setFlowVarTrans(varTrans);
         String nextNodeId = nodeTran.getEndNodeId();
         nextNodeInsts = submitToNextNode(
-                flowNodeDao.getObjectById(nextNodeId), nodeInst.getRunToken(), flowInst, flowInfo,
+                nodeInfoDao.getObjectById(nextNodeId), nodeInst.getRunToken(), flowInst, flowInfo,
                 nodeInst, null, nodeTran, options,
                 flowVarTrans);
 
@@ -1477,7 +1477,7 @@ public class FlowEngineImpl implements FlowEngine {
                 prevFlowInst = flowInstanceDao.getObjectWithReferences(flowInst.getPreInstId());
             }
         }
-        NodeInfo nodedef = flowNodeDao.getObjectById(prevNodeInst.getNodeId());
+        NodeInfo nodedef = nodeInfoDao.getObjectById(prevNodeInst.getNodeId());
         Set<NodeInstance> pns = new HashSet<>();
         // 不能回退到 自动执行，哑元，和子流程节点
         while (true) {
@@ -1517,7 +1517,7 @@ public class FlowEngineImpl implements FlowEngine {
                         }
                     }
                 }
-                nodedef = flowNodeDao.getObjectById(prevNodeInst.getNodeId());
+                nodedef = nodeInfoDao.getObjectById(prevNodeInst.getNodeId());
             } else {
                 break;
             }
@@ -1688,7 +1688,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         FlowTransition trans = transList.get(0);
         String nextCode = transList.get(0).getEndNodeId();
-        NodeInfo nextNode = flowNodeDao.getObjectById(nextCode);
+        NodeInfo nextNode = nodeInfoDao.getObjectById(nextCode);
         if (nextNode == null) {
             return null;
         }
@@ -1757,7 +1757,7 @@ public class FlowEngineImpl implements FlowEngine {
             return null;
 //            return -6;
         }
-        NodeInfo nodedef = flowNodeDao.getObjectById(thisNode.getNodeId());
+        NodeInfo nodedef = nodeInfoDao.getObjectById(thisNode.getNodeId());
         if (NodeInfo.NODE_TYPE_START.equals(nodedef.getNodeType())
                 || NodeInfo.NODE_TYPE_END.equals(nodedef.getNodeType())) {
             // 不能设定到开始或者结束节点
@@ -1855,7 +1855,7 @@ public class FlowEngineImpl implements FlowEngine {
                 preNodeInst, preNodeInst.getRunToken(), currNode, options, varTrans);
 
         for (FlowTransition tran : trans) {
-            NodeInfo tempNode = flowNodeDao.getObjectById(tran.getEndNodeId());
+            NodeInfo tempNode = nodeInfoDao.getObjectById(tran.getEndNodeId());
             if (NodeInfo.NODE_TYPE_OPT.equals(tempNode.getNodeType())) {
                 nextNodes.add(tempNode);
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(tempNode.getNodeType())) {
@@ -1872,7 +1872,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (flowInstance != null) {
             if (flowInstance.getFlowNodeInstances() != null) {
                 for (NodeInstance nodeInstance : flowInstance.getFlowNodeInstances()) {
-                    NodeInfo node = flowNodeDao.getObjectById(nodeInstance.getNodeId());
+                    NodeInfo node = nodeInfoDao.getObjectById(nodeInstance.getNodeId());
                     if (node != null) {
                         nodeInstance.setNodeName(node.getNodeName());
                     }
@@ -1898,7 +1898,7 @@ public class FlowEngineImpl implements FlowEngine {
             return null;
         }
 
-        NodeInfo currNode = flowNodeDao.getObjectById(nodeInst.getNodeId());
+        NodeInfo currNode = nodeInfoDao.getObjectById(nodeInst.getNodeId());
         Set<NodeInfo> nextNodes = new HashSet<>();
         NodeInfo nextNode = selectNextNodeByNodeId(currNode.getNodeId());
         if (nextNode != null) {
@@ -1931,7 +1931,7 @@ public class FlowEngineImpl implements FlowEngine {
         }
 
         //判断是否为 结束节点 A:开始 B:首节点 C:一般 D:分支 E:汇聚 F结束
-        NodeInfo nextNode = flowNodeDao.getObjectById(nextNodeId);
+        NodeInfo nextNode = nodeInfoDao.getObjectById(nextNodeId);
         //判断是否为子流程 A:一般 B:抢先机制 C:多人操作 S:子流程
         if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
             FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
@@ -1997,7 +1997,7 @@ public class FlowEngineImpl implements FlowEngine {
             logger.error("找不到流程实例：" + flowInstId);
             return null;
         }
-        List<NodeInfo> nodeList = flowNodeDao.listNodeByNodecode(flowInst.getFlowCode(),
+        List<NodeInfo> nodeList = nodeInfoDao.listNodeByNodecode(flowInst.getFlowCode(),
                 flowInst.getFlowVersion(), nodeCode);
 
         if (nodeList == null || nodeList.isEmpty()) {
@@ -2020,7 +2020,7 @@ public class FlowEngineImpl implements FlowEngine {
             return null;
         }
         FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowInst.getFlowCode(), flowInst.getFlowVersion());
-        NodeInfo nextNode = flowNodeDao.getObjectById(nodeId);
+        NodeInfo nextNode = nodeInfoDao.getObjectById(nodeId);
         //获取上一个相同节点实例机构
         String lastNodeInstId = UuidOpt.getUuidAsString32();
         NodeInstance nextNodeInst = FlowOptUtils.createNodeInst(unitCode, createUser,
@@ -2062,7 +2062,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (flowInst == null) {
             return null;
         }
-        List<NodeInfo> nodeList = flowNodeDao.listNodeByNodecode(flowInst.getFlowCode(),
+        List<NodeInfo> nodeList = nodeInfoDao.listNodeByNodecode(flowInst.getFlowCode(),
                 flowInst.getFlowVersion(), nodeCode);
 
         if (nodeList == null || nodeList.isEmpty()) {
@@ -2088,7 +2088,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
-        NodeInfo nextNode = flowNodeDao.getObjectById(nodeId);
+        NodeInfo nextNode = nodeInfoDao.getObjectById(nodeId);
         //获取上一个相同节点实例机构
         String lastNodeInstId = UuidOpt.getUuidAsString32();
         NodeInstance nextNodeInst = FlowOptUtils.createNodeInst(unitCode, createUser, flowInst,
@@ -2121,7 +2121,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (flowInst == null) {
             return null;
         }
-        List<NodeInfo> nodeList = flowNodeDao.listNodeByNodecode(flowInst.getFlowCode(),
+        List<NodeInfo> nodeList = nodeInfoDao.listNodeByNodecode(flowInst.getFlowCode(),
                 flowInst.getFlowVersion(), multiNodeCode);
 
         if (nodeList == null || nodeList.isEmpty()) {
@@ -2179,11 +2179,11 @@ public class FlowEngineImpl implements FlowEngine {
             runToken = "T";
         }
         Date assignDate = new Date(System.currentTimeMillis());
-        List<FlowWorkTeam> flowWorkTeams = flowTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode, runToken);
+        List<FlowWorkTeam> flowWorkTeams = flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode, runToken);
         if(flowWorkTeams != null){
             for(FlowWorkTeam team : flowWorkTeams){
                 if(!userCodeSet.contains(team.getUserCode())){
-                    flowTeamDao.deleteObject(team);
+                    flowWorkTeamDao.deleteObject(team);
                 }
             }
         }
@@ -2199,7 +2199,7 @@ public class FlowEngineImpl implements FlowEngine {
                     }
                 }
                 if(!indb) {
-                    flowTeamDao.saveNewObject(
+                    flowWorkTeamDao.saveNewObject(
                             new FlowWorkTeam(flowInstId, usercode, roleCode, runToken, assignDate));
                 }
             }
@@ -2250,24 +2250,24 @@ public class FlowEngineImpl implements FlowEngine {
 
     @Override
     public void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode) {
-        flowTeamDao.deleteObjectsByProperties(
+        flowWorkTeamDao.deleteObjectsByProperties(
                 CollectionsOpt.createHashMap(
                         "flowInstId", flowInstId, "userCode", userCode, "roleCode", roleCode));
     }
 
     @Override
     public void deleteFlowWorkTeam(String flowInstId, String roleCode) {
-        flowTeamDao.deleteFlowWorkTeam(flowInstId, roleCode);
+        flowWorkTeamDao.deleteFlowWorkTeam(flowInstId, roleCode);
     }
 
     @Override
     public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId) {
-        return flowTeamDao.listFlowWorkTeam(flowInstId);
+        return flowWorkTeamDao.listFlowWorkTeam(flowInstId);
     }
 
     @Override
     public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId, String roleCode) {
-        return flowTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode);
+        return flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode);
     }
 
     @Override
@@ -2598,28 +2598,28 @@ public class FlowEngineImpl implements FlowEngine {
     public List<FlowWarning> listFlowWarning(Map<String, Object> filterMap,
                                              PageDesc pageDesc) {
         return new ArrayList<>(
-                runtimeWarningDao.listObjectsByProperties(filterMap, pageDesc));
+                flowWarningDao.listObjectsByProperties(filterMap, pageDesc));
     }
 
     @Override
     public List<FlowWarning> listFlowWarningByInst(String flowInstId,
                                                    PageDesc pageDesc) {
         return new ArrayList<>(
-                runtimeWarningDao.listFlowWarningByInst(flowInstId, pageDesc));
+                flowWarningDao.listFlowWarningByInst(flowInstId, pageDesc));
     }
 
     @Override
     public List<FlowWarning> listFlowWarningByNodeInst(String nodeInstId,
                                                        PageDesc pageDesc) {
         return new ArrayList<>(
-                runtimeWarningDao.listFlowWarningByNodeInst(nodeInstId, pageDesc));
+                flowWarningDao.listFlowWarningByNodeInst(nodeInstId, pageDesc));
     }
 
     @Override
     public List<FlowWarning> listFlowWarningByWarningCode(String warningCode,
                                                           PageDesc pageDesc) {
         return new ArrayList<>(
-                runtimeWarningDao.listFlowWarningByWarningCode(warningCode, pageDesc));
+                flowWarningDao.listFlowWarningByWarningCode(warningCode, pageDesc));
     }
 
     @Override
@@ -2663,6 +2663,6 @@ public class FlowEngineImpl implements FlowEngine {
      */
     @Override
     public void updateFlowWorkTeam(FlowWorkTeam u) {
-        flowTeamDao.mergeObject(u);
+        flowWorkTeamDao.mergeObject(u);
     }
 }
