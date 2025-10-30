@@ -6,6 +6,7 @@ import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+
 import java.io.Serial;
 import java.io.Serializable;
 

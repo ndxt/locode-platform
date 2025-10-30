@@ -47,7 +47,11 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         return filterField;
     }
 
+    @Transactional
+    public List<UserUnit> listUserUnitsByTenant(String topUnit) {
+        return listObjectsByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
 
+    }
     @Transactional
     public List<UserUnit> listUnitUsersByUnitCode(String unitCode) {
         return listObjectsByProperties(CollectionsOpt.createHashMap("unitCode", unitCode));

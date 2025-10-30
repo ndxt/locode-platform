@@ -134,7 +134,7 @@ public class NotificationCenterImpl implements NotificationCenter {
     @Override
     public ResponseData sendUnitMessage(String sender, String unitCode, boolean includeSubUnit, NoticeMessage message){
         List<String> users = CollectionsOpt.mapCollectionToList(
-                CodeRepositoryUtil.listUnitUsers(unitCode), UserUnit::getUserCode);
+                CodeRepositoryUtil.listUnitUsers(message.getTopUnit(), unitCode), UserUnit::getUserCode);
         //message.getTopUnit(), unitCode, includeSubUnit);
         //Set<String> users = CodeRepositoryUtil.listUnitAllUsers(message.getTopUnit(),
             //unitCode, includeSubUnit);
@@ -156,7 +156,7 @@ public class NotificationCenterImpl implements NotificationCenter {
             new UserUnitMapTranslate(CollectionsOpt.createHashMap("unitCode", unitCode)));
             */
         List<String> users = CollectionsOpt.mapCollectionToList(
-                CodeRepositoryUtil.listUnitUsers(unitCode), UserUnit::getUserCode);
+                CodeRepositoryUtil.listUnitUsers(message.getTopUnit(), unitCode), UserUnit::getUserCode);
                 //message.getTopUnit(), unitCode, includeSubUnit);
         return pushMessage(sender, users, message);
     }

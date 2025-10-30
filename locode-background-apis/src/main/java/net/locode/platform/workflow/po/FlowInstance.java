@@ -1,4 +1,5 @@
 package net.locode.platform.workflow.po;
+
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringRegularOpt;
@@ -127,6 +128,10 @@ public class FlowInstance implements Serializable {
     @JSONField(serialize = false)
     private List<NodeInstance> flowNodeInstances;
 
+    @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = FlowStage.class)
+    @JoinColumn(name = "flowInstId")
+    @JSONField(serialize = false)
+    private List<FlowStage> flowStages;// new ArrayList<WfNodeInstance>();
 
     @Transient
     private String optName;
@@ -204,10 +209,6 @@ public class FlowInstance implements Serializable {
         return this.flowNodeInstances;
     }
 
-
-    public void setFlowNodeInstances(List<NodeInstance> flowNodeInstances) {
-        this.flowNodeInstances = flowNodeInstances;
-    }
 
     public void addNodeInstance(NodeInstance wfNodeInstance) {
         if (this.flowNodeInstances == null)
@@ -571,6 +572,40 @@ public class FlowInstance implements Serializable {
             if (!found)
                 addNodeInstance(newdt);
         }
+    }
+
+    public List<FlowStage> getFlowStages() {
+        if (this.flowStages == null)
+            this.flowStages = new ArrayList<>();
+        return this.flowStages;
+    }
+
+    public void addFlowStages(FlowStage wfFlowStage) {
+        if (this.flowStages == null)
+            this.flowStages = new ArrayList<>();
+        this.flowStages.add(wfFlowStage);
+    }
+
+    public void removeFlowStages(FlowStage wfFlowStage) {
+        if (this.flowStages == null)
+            return;
+        this.flowStages.remove(wfFlowStage);
+    }
+
+    public FlowStage newFlowStages() {
+        FlowStage res = new FlowStage();
+        res.setFlowInstId(this.getFlowInstId());
+        return res;
+    }
+
+    public FlowStage getFlowStageByCode(String stageCode) {
+        if (this.flowStages == null)
+            return null;
+
+        for (FlowStage stageInst : this.flowStages)
+            if (stageInst.getStageCode().equals(stageCode))
+                return stageInst;
+        return null;
     }
 
     public void copy(FlowInstance other) {

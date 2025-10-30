@@ -19,17 +19,6 @@ import java.util.Set;
 public interface FlowEngine {
 
     /**
-     * 创建流程实例或子流程实例
-     *
-     * @param options  NewFlowInstanceOptions 流程创建选项编码
-     * @param varTrans UserUnitVariableTranslate 机构执行环境
-     * @return FlowInstance
-     */
-    FlowInstance createInstance(CreateFlowOptions options,
-                                UserUnitVariableTranslate varTrans);
-    //--------------------创建流程实例接口-----------------------------------
-
-    /**
      * 创建流程实例  返回流程实例
      *
      * @param options NewFlowInstanceOptions 流程创建选项编码

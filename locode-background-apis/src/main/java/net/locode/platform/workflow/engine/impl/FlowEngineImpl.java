@@ -6,12 +6,14 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
+import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
+import com.centit.support.compiler.VariableTranslate;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.notification.NotificationCenter;
-import net.locode.platform.framework.userunitengine.UserUnitVariableTranslate;
 import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
@@ -20,10 +22,8 @@ import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.UserTask;
-import net.locode.platform.workflow.engine.FlowEngine;
-import net.locode.platform.workflow.engine.FlowEventManager;
-import net.locode.platform.workflow.engine.FlowManager;
-import net.locode.platform.workflow.engine.FlowScriptRunTime;
+import net.locode.platform.workflow.engine.*;
+import net.locode.platform.workflow.engine.utils.FlowOptUtils;
 import net.locode.platform.workflow.po.*;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -85,6 +85,7 @@ public class FlowEngineImpl implements FlowEngine {
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
         return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
     }
+
     private void saveValueAndRoleInOptions(String flowInstId, String runToken,
                                            FlowOptParamOptions options) {
         // 设置流程变量
@@ -120,12 +121,10 @@ public class FlowEngineImpl implements FlowEngine {
      *                    param nodeInstId 节点实例编号 ,节点编号不为0表示为子流程
      *                    param userCode   用户编码
      *                    param unitCode   机构编码
-     * @param varTrans    UserUnitVariableTranslate 机构执行环境
      * @return FlowInstance
      */
     @Override
-    public FlowInstance createInstance(CreateFlowOptions options,
-                                       UserUnitVariableTranslate varTrans) {
+    public FlowInstance createInstance(CreateFlowOptions options) {
         //查询重复的流程
         HashMap<String, Object> conditions = new HashMap<>(8);
         conditions.put("flowCode", options.getFlowCode());
@@ -148,29 +147,17 @@ public class FlowEngineImpl implements FlowEngine {
             instance = flowInstanceDao.getObjectByProperties(conditions);
         }
         if (instance == null) {
-            instance = createInstanceInside(options, varTrans);
+            instance = createInstanceInside(options, new ObjectTranslate(
+                    CollectionsOpt.unionTwoMap(
+                            options.getVariables(), options.getGlobalVariables())));
         }
         // 记录日志
         return instance;
     }
 
 
-    /**
-     * 创建流程实例  返回流程实例
-     *
-     * @param options NewFlowInstanceOptions 流程创建选项编码
-     * @return 流程实例
-     */
-    @Override
-    public FlowInstance createInstance(CreateFlowOptions options) {
-        return createInstance(options,
-                new ObjectUserUnitVariableTranslate(
-                        CollectionsOpt.unionTwoMap(
-                                options.getVariables(), options.getGlobalVariables())));
-    }
-
     private FlowInstance createInstanceInside(CreateFlowOptions options,
-                                              UserUnitVariableTranslate varTrans) {
+                                              VariableTranslate varTrans) {
 
         Date createTime = new Date(System.currentTimeMillis());
         if (options.getFlowVersion() < 1) {
@@ -188,8 +175,8 @@ public class FlowEngineImpl implements FlowEngine {
         FlowInstance flowInst = FlowOptUtils.createFlowInst(options.getTopUnit(),
                 options.getUnitCode(), options.getUserCode(), wf, flowInstId, options.getTimeLimitStr(),
                 workCalendarManager);
-        if (options.getModelId() != null) {
-            flowInst.setModuleId(options.getModelId());
+        if (options.getModuleId() != null) {
+            flowInst.setModuleId(options.getModuleId());
         }
         flowInst.setCreateTime(createTime);
         flowInst.setFlowGroupId(options.getFlowGroupId());
@@ -217,8 +204,8 @@ public class FlowEngineImpl implements FlowEngine {
 
         flowInstanceDao.saveNewObject(flowInst);
         // ----------- 创建 流程 实例 结束
-        for (FlowStage flowStageInstance : flowInst.getFlowStageInstances()) {
-            flowStageDefineDao.saveNewObject(flowStageInstance);
+        for (FlowStage flowStageInstance : flowInst.getFlowStages()) {
+            flowStageDao.saveNewObject(flowStageInstance);
         }
         //----------- 创建 流程阶段实例
         saveValueAndRoleInOptions(flowInstId, flowToken, options);
@@ -237,8 +224,9 @@ public class FlowEngineImpl implements FlowEngine {
                 options, flowVarTrans);
 
         if (options.isSkipFirstNode() && !NodeInfo.NODE_TYPE_ROUTE.equals(node.getNodeType()) && nodeInsts.size() == 1) {
-            nodeInsts = submitOptInside(SubmitOptOptions.create()
-                            .copy(options).nodeInst(nodeInsts.iterator().next()),
+            SubmitOptOptions submitOptOptions = SubmitOptOptions.create().nodeInst(nodeInsts.iterator().next());
+            submitOptOptions.copy(options);
+            nodeInsts = submitOptInside(submitOptOptions,
                     varTrans, false, false, options.isSkipFirstNode());
         }
         // 流程开始就结束
@@ -248,7 +236,7 @@ public class FlowEngineImpl implements FlowEngine {
         OperationLogCenter.log(FlowOptUtils.createActionLog(options.getTopUnit(),
                         options.getUserCode(), flowInstId, "创建流程，首节点ID:" +
                                 StringBaseOpt.castObjectToString(nodeInsts))
-                .unit(options.getUnitCode()).application(flowInst.getOsId())
+                .unit(options.getUnitCode()).application(flowInst.getAppId())
                 .method("createFlow").loginIp(options.getLoginIp())
         );
         return flowInst;
@@ -873,7 +861,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         //设置阶段进入时间 或者变更时间
         if (StringUtils.isNotBlank(nextOptNode.getStageCode())) {
-            FlowStage stageInst = flowInst.getStageInstanceByCode(nextOptNode.getStageCode());
+            FlowStage stageInst = flowInst.getFlowStageByCode(nextOptNode.getStageCode());
             if (stageInst != null) {
                 Date today = DatetimeOpt.currentUtilDate();
                 if (FlowWarning.TIMER_STATUS_NOT_BEGIN.equals(stageInst.getTimerStatus())) {
@@ -1230,7 +1218,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Override
     @Transactional
     public List<String> submitOpt(SubmitOptOptions options,
-                                  UserUnitVariableTranslate varTrans) {
+                                  VariableTranslate varTrans) {
         return submitOptInside(options, varTrans, true);
     }
 
@@ -1238,7 +1226,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Transactional
     public Map<String, Object> submitFlowOpt(SubmitOptOptions options) {
         List<String> nextNodeInstList = submitOpt(options,
-                new ObjectUserUnitVariableTranslate(
+                new ObjectTranslate(
                         CollectionsOpt.unionTwoMap(
                                 options.getVariables(), options.getGlobalVariables())));
         // 返回提交后节点的名称
@@ -1276,19 +1264,19 @@ public class FlowEngineImpl implements FlowEngine {
     @Transactional
     public List<String> submitOpt(SubmitOptOptions options) {
         return submitOpt(options,
-                new ObjectUserUnitVariableTranslate(
+                new ObjectTranslate(
                         CollectionsOpt.unionTwoMap(
                                 options.getVariables(), options.getGlobalVariables())));
     }
 
     private List<String> submitOptInside(SubmitOptOptions options,
-                                         UserUnitVariableTranslate varTrans,
+                                         VariableTranslate varTrans,
                                          boolean saveOptions) {
         return submitOptInside(options, varTrans, saveOptions, true, false);
     }
 
     private List<String> submitOptInside(SubmitOptOptions options,
-                                         UserUnitVariableTranslate varTrans,
+                                         VariableTranslate varTrans,
                                          boolean saveOptions, boolean saveLog, boolean isSkipNode) {
 
         //2012-04-16 重构提交事件，添加一个多实例节点类型，这个节点类型会根据不同的机构创建不同的节点
@@ -1317,7 +1305,7 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
     private List<String> submitOptInside(SubmitOptOptions options, NodeInstance nodeInst, FlowInstance flowInst,
-                                         UserUnitVariableTranslate varTrans, boolean saveOptions, boolean saveLog, boolean isSkipNode) {
+                                         VariableTranslate varTrans, boolean saveOptions, boolean saveLog, boolean isSkipNode) {
 
 
         if(StringUtils.isBlank(options.getOptOptions().getTopUnit())){
@@ -1380,7 +1368,7 @@ public class FlowEngineImpl implements FlowEngine {
                             NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType())?
                                     "提交节点:" + currNode.getNodeName() :  "自动运行:" + currNode.getNodeName(),
                             currNode).loginIp(options.getLoginIp())
-                    .application(flowInst.getOsId()).method("submitNode");
+                    .application(flowInst.getAppId()).method("submitNode");
             if(StringUtils.isBlank(wfactlog.getUnitCode())){
                 wfactlog.unit(options.getUnitCode());
             }
@@ -1648,7 +1636,7 @@ public class FlowEngineImpl implements FlowEngine {
         //调用发送消息接口
         OperationLogCenter.log(FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                         updateUser, flowInst.getFlowInstId(), "回退到上一个节点:"+nodedef.getNodeName())
-                .unit(thisNodeInst.getUnitCode()).application(flowInst.getOsId())
+                .unit(thisNodeInst.getUnitCode()).application(flowInst.getAppId())
                 .method("rollback").loginIp(loginIp)
         );
         return lastNodeInstId;
@@ -1784,10 +1772,8 @@ public class FlowEngineImpl implements FlowEngine {
                 FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
                         nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
                 // 分支节点的条件
-                UserUnitVariableTranslate varTrans = new ObjectUserUnitVariableTranslate(
-                        CollectionsOpt.unionTwoMap(
-                                options.getVariables() == null ? new HashMap<>() : options.getVariables(),
-                                options.getGlobalVariables() == null ? new HashMap<>() : options.getGlobalVariables()));
+                VariableTranslate varTrans = new ObjectTranslate(
+                        CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
                 flowVarTrans.setFlowVarTrans(varTrans);
                 nextNodes = viewRouterNextNodeInside(flowInst, nodeInst, nextNode, options, flowVarTrans);
             }
@@ -1814,10 +1800,8 @@ public class FlowEngineImpl implements FlowEngine {
         if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
             FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
                     nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
-            UserUnitVariableTranslate varTrans = new ObjectUserUnitVariableTranslate(
-                    CollectionsOpt.unionTwoMap(
-                            options.getVariables() == null ? new HashMap<>() : options.getVariables(),
-                            options.getGlobalVariables() == null ? new HashMap<>() : options.getGlobalVariables()));
+            VariableTranslate varTrans = new ObjectTranslate(
+                    CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
             flowVarTrans.setFlowVarTrans(varTrans);
 
             LeftRightPair<Set<String>, Set<String>> unitAndUser =

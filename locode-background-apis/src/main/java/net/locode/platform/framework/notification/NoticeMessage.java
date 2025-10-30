@@ -2,7 +2,6 @@ package net.locode.platform.framework.notification;
 
 import com.alibaba.fastjson2.JSON;
 import lombok.Data;
-import net.locode.platform.framework.logbook.OperationLog;
 
 import java.util.HashMap;
 import java.util.Map;
