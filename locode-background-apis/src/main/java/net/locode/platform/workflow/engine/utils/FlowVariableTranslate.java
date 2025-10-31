@@ -1,4 +1,4 @@
-package net.locode.platform.workflow.engine;
+package net.locode.platform.workflow.engine.utils;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;

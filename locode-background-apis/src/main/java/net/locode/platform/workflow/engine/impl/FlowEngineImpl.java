@@ -32,7 +32,7 @@ import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.engine.FlowEngine;
 import net.locode.platform.workflow.engine.FlowEventManager;
 import net.locode.platform.workflow.engine.FlowScriptRunTime;
-import net.locode.platform.workflow.engine.FlowVariableTranslate;
+import net.locode.platform.workflow.engine.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.engine.utils.FlowOptUtils;
 import net.locode.platform.workflow.engine.utils.UserUnitCalcEngine;
 import net.locode.platform.workflow.po.*;

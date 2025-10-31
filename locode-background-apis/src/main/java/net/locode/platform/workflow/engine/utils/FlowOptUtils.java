@@ -18,7 +18,6 @@ import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.FlowVariableDao;
 import net.locode.platform.workflow.engine.FlowEngine;
-import net.locode.platform.workflow.engine.FlowVariableTranslate;
 import net.locode.platform.workflow.po.*;
 import org.apache.commons.lang3.StringUtils;
 

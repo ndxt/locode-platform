@@ -8,7 +8,7 @@ import com.centit.support.compiler.Lexer;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.workflow.commons.NodeEventSupport;
 import net.locode.platform.workflow.commons.WorkflowException;
-import net.locode.platform.workflow.engine.FlowVariableTranslate;
+import net.locode.platform.workflow.engine.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;

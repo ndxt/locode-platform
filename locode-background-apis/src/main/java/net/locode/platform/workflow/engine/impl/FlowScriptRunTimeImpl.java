@@ -15,6 +15,7 @@ import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.engine.*;
 import net.locode.platform.workflow.engine.utils.FlowOptUtils;
+import net.locode.platform.workflow.engine.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.po.FlowEventInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;

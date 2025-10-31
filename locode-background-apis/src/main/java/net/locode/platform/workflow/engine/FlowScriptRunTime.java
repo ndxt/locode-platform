@@ -1,6 +1,7 @@
 package net.locode.platform.workflow.engine;
 
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
+import net.locode.platform.workflow.engine.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 
