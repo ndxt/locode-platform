@@ -4,7 +4,6 @@ import com.alibaba.fastjson.JSONObject;
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.algorithm.CollectionsOpt;
-import net.locode.platform.workflow.po.FlowOrganize;
 import net.locode.platform.workflow.po.FlowWorkTeam;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;

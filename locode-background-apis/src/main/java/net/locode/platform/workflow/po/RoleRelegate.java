@@ -69,11 +69,29 @@ public class RoleRelegate implements Serializable {
     @Schema(title = "租户代码")
     private String topUnit;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "最后更新人")
+    private String lastUpdator;
 
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
+
+    public void copy(RoleRelegate other) {
+
+        this.relegateId = other.getRelegateId();
+        this.topUnit = other.getTopUnit();
+        this.grantor = other.getGrantor();
+        this.grantee = other.getGrantee();
+        this.relegateStatus = other.getRelegateStatus();
+        this.relegateTime = other.getRelegateTime();
+        this.expireTime = other.getExpireTime();
+        this.unitCode = other.getUnitCode();
+        this.roleType = other.getRoleType();
+        this.roleCode = other.getRoleCode();
+        this.grantDesc = other.getGrantDesc();
+        this.lastUpdator = other.getLastUpdator();
+        this.lastUpdateTime = other.getLastUpdateTime();
+        this.moudleId = other.getMoudleId();
+    }
 }

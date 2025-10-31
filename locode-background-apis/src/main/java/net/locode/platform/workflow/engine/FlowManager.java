@@ -285,15 +285,6 @@ public interface FlowManager {
     List<? extends OperationLog> listUserActionLogs(String userCode, Date lastTime, PageDesc pageDesc);
 
     // ---------节点异常管理--------------------
-
-    /**
-     * 查找所有没有操作用户的节点
-     *
-     * @return List<NodeInstance>
-     */
-    List<NodeInstance> listNodesWithoutOpt();
-
-
     /**
      * 分配节点任务
      * Task_assigned 设置为 S 如果多于 一个人 放在 ActionTask 表中，并且把  Task_assigned 设置为 T
@@ -302,8 +293,6 @@ public interface FlowManager {
                        UserInfo managerUser, String authDesc);
 
     // ---------节点任务委托--------------------
-
-
     /**
      * @param relegateno
      * @return
@@ -396,23 +385,6 @@ public interface FlowManager {
     int changeTaskAssignScheme(TaskMove taskMove, UserInfo managerUser);
 
     List<JSONObject> getListRoleRelegateByGrantor(String grantor);
-
-    /**
-     * 获取所有流程分组
-     *
-     * @param filterMap
-     * @param pageDesc
-     * @return
-     */
-    JSONArray listFlowInstGroup(Map<String, Object> filterMap, PageDesc pageDesc);
-
-    /*
-     * 根据ID获得流程分组
-     *
-     * param flowInstGroupId
-     * return
-     */
-    //FlowInstanceGroup getFlowInstanceGroup(String flowInstGroupId);
 
     void updateFlowInstOptInfoAndUser(String flowInstId, String flowOptName, String flowOptTag,
                                       String userCode, String unitCode);

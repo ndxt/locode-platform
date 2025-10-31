@@ -12,15 +12,18 @@ import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
+import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dicitionary.DictionaryMapUtils;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.dto.TaskMove;
 import net.locode.platform.workflow.engine.FlowManager;
 import net.locode.platform.workflow.engine.utils.FlowOptUtils;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowTransition;
-import net.locode.platform.workflow.po.NodeInfo;
-import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.po.*;
 import org.apache.commons.lang3.StringUtils;
 import org.dom4j.Document;
 import org.dom4j.DocumentHelper;
@@ -28,7 +31,6 @@ import org.dom4j.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,41 +50,25 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     private static Logger logger = LoggerFactory.getLogger(FlowManagerImpl.class);
 
     @Autowired
-    protected MessageSource messageSource;
-
-    @Autowired
     FlowInstanceDao flowInstanceDao;
-
     @Autowired
     NodeInstanceDao nodeInstanceDao;
-
     @Autowired
     NodeInfoDao flowNodeDao;
-
-    @Autowired
-    FlowTransitionDao flowTransitionDao;
-
     @Autowired
     FlowInfoDao flowInfoDao;
-
     @Autowired
     FlowStageDao flowStageDao;
-
     @Autowired
     RoleRelegateDao flowRoleRelegateDao;
-
     @Autowired
     private FlowOrganizeDao flowOrganizeDao;
-
     @Autowired
     private FlowWorkTeamDao flowTeamDao;
-
     @Autowired
     private WorkCalendarManager workDayManager;
-
     @Autowired
     private FlowStageDefineDao flowStageDefineDao;
-
     @Autowired(required = false)
     private OperationLogWriter optLogManager;
 
@@ -92,16 +78,14 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     @Override
     public Map<String, Object> viewFlowInstance(String flowInstId) {
         FlowInstance wfInst = flowInstanceDao.getObjectWithReferences(flowInstId);
-        FlowInfoId id = new FlowInfoId(wfInst
-            .getVersion(), wfInst.getFlowCode());
-        FlowInfo wfDef = flowInfoDao.getObjectWithReferences(id);
+        FlowInfo wfDef = flowInfoDao.getFlowDefineById(wfInst.getFlowCode(), wfInst.getFlowVersion());
         Map<String, String> nodeState = new HashMap<>();
         Map<String, Integer> nodeInstCount = new HashMap<>();
         Map<String, NodeInfo> nodeMap = new HashMap<>();
         Map<String, String> transState = new HashMap<>();
         Map<String, FlowTransition> transMap = new HashMap<>();
         List<NodeInfo> nodeSet = wfDef.getNodeList();
-        Boolean findTran = true;
+        boolean findTran = true;
         String benginNodeId = "";
         String endNodeID = "";
         for (NodeInfo node : nodeSet) {
@@ -387,10 +371,10 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             updateUser, flowInstId, "更改流程状态为" + state + ";" + admindesc);
-        String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
+        //String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
         managerAct.newObject(actionDesc + admindesc)
-            .unit(flowInst.getUnitCode()).application(flowInst.getOsId())
-            .method("updateFlowState").loginIp(loginIp);
+            .unit(flowInst.getUnitCode()).application(flowInst.getAppId())
+                .module("workflow").method("updateFlowState");//.loginIp(loginIp);
         OperationLogCenter.log(managerAct);
         return 1;
     }
@@ -433,8 +417,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "唤醒流程节点；" + actionDesc, null)
-            .application(flowInst.getOsId())
-            .method("updateNodeState").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateNodeState");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
     }
@@ -493,8 +477,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "重置节点期限：" + new DateTimeSpan(timeLimit).getTimeSpanDesc(), null)
-            .application(flowInst.getOsId())
-            .method("updateNodeTimer").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateNodeTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
     }
@@ -549,11 +533,11 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                 nodeInstanceDao.updateObject(nodeInst);
             }
         }
-        String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
+        //String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                 updateUser, flowInstId, "强制结束流程;" + admindesc)
-            .unit(flowInst.getUnitCode()).application(flowInst.getOsId())
-            .method("updateFlowState").loginIp(loginIp);
+            .unit(flowInst.getUnitCode()).application(flowInst.getAppId())
+                .module("workflow").method("updateFlowState");//.loginIp(loginIp);
         OperationLogCenter.log(managerAct);
 
         return 1;
@@ -588,8 +572,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "修改流程机构代码：" + unitCode)
-            .unit(unitCode).application(flowInst.getOsId())
-            .method("updateFlowInfo").loginIp(managerUser.getLoginIp());
+            .unit(unitCode).application(flowInst.getAppId())
+                .module("workflow").method("updateFlowInfo");//.loginIp(managerUser.getLoginIp());
         //managerAct.setNodeInstId(nodeinstid);
         OperationLogCenter.log(managerAct);
     }
@@ -605,8 +589,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "修改节点：" + nodeInstId + "机构代码：" + unitCode, null)
-            .application(flowInst.getOsId())
-            .method("updateNodeInfo").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateNodeInfo");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
     }
 
@@ -626,9 +610,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "修改节点：" + nodeInstId + "角色代码为：" + roleType + ":" + roleCode + "。", null)
-            .application(flowInst.getOsId())
-            .method("updateNodeInfo").loginIp(managerUser.getLoginIp());
-
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateNodeInfo");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
     }
 
@@ -649,7 +632,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         if (flowInst == null) {
             return 0;
         }
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowInst.getFlowCode(), flowInst.getVersion());
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
         Date today = DatetimeOpt.currentUtilDate();
         flowInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
@@ -665,8 +648,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
             managerUser.getUserCode(), flowInstId,
             "更改流程期限：" +
                 new DateTimeSpan(timeLimit).getTimeSpanDesc() + ";" + admindesc)
-            .unit(flowInst.getUnitCode()).application(flowInst.getOsId())
-            .method("updateFlowTimer").loginIp(managerUser.getLoginIp());
+            .unit(flowInst.getUnitCode()).application(flowInst.getAppId())
+                .module("workflow").method("updateFlowTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
     }
@@ -699,36 +682,12 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "强制节点分支为游离分支:" + nodeInstId, null)
-            .application(flowInst.getOsId())
-            .method("updateNodeState").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateNodeState");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return nodeInstId;
     }
 
-
-
-    /**
-     * 这个功能会可能会有严重的性能问题，建议后期用视图修改。
-     */
-    @Override
-    public List<NodeInstance> listNodesWithoutOpt() {
-        List<NodeInstance> tempList = nodeInstanceDao.listNodesWithoutOpt();
-        if (tempList != null) {
-            for (NodeInstance nodeInst : tempList) {
-                FlowInstance flowInst = flowInstanceDao
-                    .getObjectById(nodeInst.getFlowInstId());
-                nodeInst.setFlowOptName(flowInst.getFlowOptName());
-                nodeInst.setFlowOptTag(flowInst.getFlowOptTag());
-
-                NodeInfo wfNode = flowNodeDao.getObjectById(nodeInst.getNodeId());
-                nodeInst.setNodeName(wfNode.getNodeName());
-            }
-
-            return new ArrayList<>(tempList);
-        }
-        return new ArrayList<>();
-
-    }
 
     @Override
     public List<NodeInstance> listFlowActiveNodes(String wfinstid) {
@@ -750,8 +709,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                 continue;
             nodeInst.setNodeName(node.getNodeName());
             nodeInst.setOptUrl(JSON.toJSONString(
-                CollectionsOpt.createHashMap("osId", node.getOsId(),
-                    "optId", node.getOptId(),
+                CollectionsOpt.createHashMap("osId", node.getAppId(),
+                    "moduleId", node.getModuleId(),
                     "optCode", node.getOptCode(),
                     "optParam", node.getOptParam(),
                     "flowCode", node.getFlowCode()
@@ -780,8 +739,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "暂停节点计时:"
                 + nodeInstId, null)
-            .application(flowInst.getOsId())
-            .method("updateNodeTimer").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateNodeTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
     }
@@ -812,8 +771,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "恢复节点计时:" + nodeInstId, null)
-            .application(flowInst.getOsId())
-            .method("updateNodeTimer").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateNodeTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
     }
@@ -834,8 +793,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "暂停流程计时: " + flowInstId)
-            .application(flowInst.getOsId())
-            .method("updateFlowTimer").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateFlowTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
     }
@@ -862,8 +821,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "恢复流程计时: " + flowInstId)
-            .application(flowInst.getOsId())
-            .method("updateFlowTimer").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateFlowTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
     }
@@ -883,11 +842,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
 
     @Override
-    public List<StageInstance> listStageInstByFlowInstId(String flowInstId) {
-
-        return new ArrayList<>(
-            flowStageDao.listStageInstByFlowInstId(flowInstId)
-        );
+    public List<FlowStage> listStageInstByFlowInstId(String flowInstId) {
+        return flowStageDao.listStageInstByFlowInstId(flowInstId);
     }
 
 
@@ -898,8 +854,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         if (flowInst == null)
             return 0;
 
-        StageInstance stageInst = flowStageDao.getObject(flowInstId, stageId);
-        FlowStage flowStage = flowStageDefineDao.getObjectById(stageInst.getStageId());
+        FlowStage stageInst = flowStageDao.getFlowStageById(flowInstId, stageId);
+        FlowStageDefine flowStage = flowStageDefineDao.getObjectById(stageInst.getStageId());
 
         Date today = DatetimeOpt.currentUtilDate();
         stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
@@ -914,8 +870,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "更改阶段" + stageId + "期限：" +
                 new DateTimeSpan(timeLimit).getTimeSpanDesc() + ";" + admindesc)
-            .application(flowInst.getOsId())
-            .method("updateStageTimer").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateStageTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
 
         return 1;
@@ -941,13 +897,11 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         return 0;
     }
     @Override
-    public void moveUserTaskTo(Map<String, Object> params,String fromUserCode, String toUserCode,UserInfo managerUser, String moveDesc){
+    public void moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc){
         params.put("taskAssigned", "S");
         params.put("userCode", fromUserCode);
         params.put("nodeState", "N");
-        if(!params.containsKey("topUnit")) {
-            params.put("topUnit", managerUser.getTopUnitCode());
-        }
+        assert (params.containsKey("topUnit"));
         List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(params);
         innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
     }
@@ -981,8 +935,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                     OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                             managerUser.getUserCode(), nodeInstance,
                             "任务从 " + fromUserCode + " 转移到" + toUserCode + ":" + moveDesc, null)
-                        .application(flowInst.getOsId())
-                        .method("updateNodeTask").loginIp(managerUser.getLoginIp());
+                        .application(flowInst.getAppId())
+                            .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
                     OperationLogCenter.log(wfactlog);
                 }
             }
@@ -1014,7 +968,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
     @Override
     public int changeTaskAssignScheme(TaskMove taskMove, UserInfo managerUser){
-        List<NodeInstance> nodeInstanceList = new ArrayList<NodeInstance>();
+        List<NodeInstance> nodeInstanceList = new ArrayList<>();
         if (taskMove.getNodeInstIds() == null || taskMove.getNodeInstIds().isEmpty()) {
             return 0;
         }
@@ -1049,8 +1003,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                 OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                         managerUser.getUserCode(), nodeInstance,
                         "任务重新分配:" + JSON.toJSONString(taskMove), null)
-                    .application(flowInst.getOsId())
-                    .method("updateNodeTask").loginIp(managerUser.getLoginIp());
+                    .application(flowInst.getAppId())
+                        .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
                 OperationLogCenter.log(wfactlog);
             }
         }
@@ -1076,8 +1030,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "指定操作用户" + userCode + ":" + authDesc, null)
-            .application(flowInst.getOsId())
-            .method("updateNodeTask").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(wfactlog);
         return 0;
     }
@@ -1162,7 +1116,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
     @Override
     public void saveRoleRelegate(RoleRelegate roleRelegate) {
-        roleRelegate.setRecordDate(DatetimeOpt.currentSqlDate());
+        roleRelegate.setLastUpdateTime(DatetimeOpt.currentSqlDate());
         flowRoleRelegateDao.saveObject(roleRelegate);
     }
 
@@ -1276,7 +1230,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
 
     @Override
-    public ResponseData dubboNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc) {
+    public ResponseData statNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc) {
+
         //queryType C 已完成 N 待办， A（ALL） 所有， V 总揽  S 状态统计
         PageDesc pageDescCopy = new PageDesc();
         pageDescCopy.copy(pageDesc);
@@ -1299,8 +1254,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                 throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "找不到对应的流程 flowInstId ");
             }
             return PageQueryResult.createJSONArrayResult(
-                nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getVersion()),
-                PageDesc.createNotPaging()).toResponseData();
+                    nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion()),
+                    PageDesc.createNotPaging()).toResponseData();
         }
         // S 状态统计
         String flowInstId = StringBaseOpt.castObjectToString(searchColumn.get("flowInstId"));
@@ -1308,8 +1263,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
             FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
             if (flowInst != null) {
                 return PageQueryResult.createJSONArrayResult(
-                    nodeInstanceDao.viewFlowNodeState(flowInstId, flowInst.getFlowCode(), flowInst.getVersion(), searchColumn),
-                    PageDesc.createNotPaging()).toResponseData();
+                        nodeInstanceDao.viewFlowNodeState(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion(), searchColumn),
+                        PageDesc.createNotPaging()).toResponseData();
             }
         }
         String flowCode = StringBaseOpt.castObjectToString(searchColumn.get("flowCode"));
@@ -1318,8 +1273,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         }
         long version = flowInfoDao.getLastVersion(flowCode);
         return PageQueryResult.createJSONArrayResult(
-            nodeInstanceDao.viewFlowNodes(flowCode, version, searchColumn),
-            PageDesc.createNotPaging()).toResponseData();
+                nodeInstanceDao.viewFlowNodes(flowCode, version, searchColumn),
+                PageDesc.createNotPaging()).toResponseData();
     }
 
     /**
@@ -1352,8 +1307,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "强制修改流程状态为" + instState + ";" + desc)
-            .application(flowInst.getOsId())
-            .method("updateFlowState").loginIp(managerUser.getLoginIp());
+            .application(flowInst.getAppId())
+                .module("workflow").method("updateFlowState");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
     }
 
@@ -1490,12 +1445,12 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                 innerUpgradeFlowVersion(flowCode, newVersion, v);
             }
         }
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowCode, newVersion);
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowCode, newVersion);
         OperationLog managerAct = FlowOptUtils.createActionLog(topUnit,
             managerUser.getUserCode(), flowCode, "流程" + flowCode + "版本迁移，从版本" + oldVersion + "迁移到" + newVersion)
-            .application(flowInfo.getOsId())
-            .method("updateFlowVersion").loginIp(managerUser.getLoginIp());
-        managerAct.application(flowInfo.getOsId());
+            .application(flowInfo.getAppId())
+                .module("workflow").method("updateFlowVersion");//.loginIp(managerUser.getLoginIp());
+        managerAct.application(flowInfo.getAppId());
         OperationLogCenter.log(managerAct);
     }
 
