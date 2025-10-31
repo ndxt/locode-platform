@@ -1,4 +1,4 @@
-package net.locode.platform.workflow.engine.utils;
+package net.locode.platform.workflow.service.utils;
 
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Lexer;

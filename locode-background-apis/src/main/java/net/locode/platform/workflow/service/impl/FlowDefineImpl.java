@@ -1,4 +1,4 @@
-package net.locode.platform.workflow.engine.impl;
+package net.locode.platform.workflow.service.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -14,7 +14,7 @@ import jakarta.annotation.PostConstruct;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.workflow.dao.*;
-import net.locode.platform.workflow.engine.FlowDefine;
+import net.locode.platform.workflow.service.FlowDefine;
 import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
 import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.collections4.CollectionUtils;

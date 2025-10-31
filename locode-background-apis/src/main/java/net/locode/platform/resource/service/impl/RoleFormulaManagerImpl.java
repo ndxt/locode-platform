@@ -12,7 +12,7 @@ import net.locode.platform.resource.service.RoleFormulaManager;
 import net.locode.platform.system.dao.UnitInfoDao;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.engine.utils.UserUnitCalcEngine;
+import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;

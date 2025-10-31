@@ -1,8 +1,8 @@
-package net.locode.platform.workflow.engine.impl;
+package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.workflow.dao.FlowEventDao;
-import net.locode.platform.workflow.engine.FlowEventManager;
+import net.locode.platform.workflow.service.FlowEventManager;
 import net.locode.platform.workflow.po.FlowEventInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
