@@ -110,7 +110,7 @@ public interface FlowDefine {
      * @param appId 应用id
      * @return 流程列表
      */
-    JSONArray listFlowByOsId(String appId);
+    JSONArray listFlowByAppId(String appId);
 
     /**
      * 根据已知的流程业务，查询对应的定义流程(包含通用模块的流程)

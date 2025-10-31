@@ -11,7 +11,7 @@ import java.util.Map;
  * @author liu_cc
  * @create 2021-05-24 16:26
  */
-public interface RoleRelegateManager {
+public interface FlowTaskManager {
     void saveRelegate(RoleRelegate roleRelegate);
 
     void updateRelegate(RoleRelegate roleRelegate);
@@ -24,5 +24,5 @@ public interface RoleRelegateManager {
 
     void changeRelegateValid(RoleRelegate roleRelegate);
 
-    void batchRelegateByOp(RoleRelegate roleRelegate, String relateType, List<String> optIds);
+    void batchRelegateByModule(RoleRelegate roleRelegate, String relateType, List<String> moduleIds);
 }

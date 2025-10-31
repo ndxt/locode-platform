@@ -303,8 +303,8 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
     @Override
-    public void updateFlowInstOptInfo(String flowInstId, String flowOptName, String flowOptTag) {
-        flowInstanceDao.updateFlowInstOptInfo(flowInstId, flowOptName, flowOptTag);
+    public void updateFlowInstModuleInfo(String flowInstId, String flowOptName, String flowOptTag) {
+        flowInstanceDao.updateFlowInstModuleInfo(flowInstId, flowOptName, flowOptTag);
     }
 
     /**

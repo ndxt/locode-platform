@@ -84,7 +84,7 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
     }
 
     @Transactional
-    public void updateFlowInstOptInfo(String flowInstId, String flowOptName,String flowOptTag){
+    public void updateFlowInstModuleInfo(String flowInstId, String flowOptName,String flowOptTag){
         String sql="update f_flow_instance set FLOW_OPT_NAME=?, FLOW_OPT_TAG=? where FLOW_INST_ID=?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{flowOptName,flowOptTag,flowInstId});
     }
@@ -96,7 +96,7 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
     }
 
     @Transactional
-    public void updateFlowInstOptInfoAndUser(String flowInstId, String flowOptName,String flowOptTag,String userCode,String unitCode){
+    public void updateFlowInstModuleInfoAndUser(String flowInstId, String flowOptName,String flowOptTag,String userCode,String unitCode){
         String sql="update f_flow_instance set FLOW_OPT_NAME=?, FLOW_OPT_TAG=?, user_code=?, unit_code=? where FLOW_INST_ID=?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{flowOptName,flowOptTag,userCode,unitCode,flowInstId});
     }

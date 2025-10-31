@@ -1,0 +1,79 @@
+package net.locode.platform.application.po;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import lombok.Data;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Date;
+
+@Data
+@Entity
+@Table(name = "F_MODULE_INFO")
+@Schema(title = "业务模块")
+public class ModuleInfo implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @Column(name = "MODULE_ID")
+    @Schema(title = "业务模块ID")
+    private String moduleId;
+
+    @Column(name = "APP_ID")
+    @Schema(title = "归属业务系统")
+    private String appId;
+
+    @Column(name = "PRE_MODULE_ID")
+    @Schema(title = "上级业务模块")
+    private String preModuleId;
+
+    @Column(name = "MODULE_NAME")
+    @Schema(title = "业务名称")
+    private String moduleName;
+
+    @Column(name = "PAGE_CODE")
+    @Schema(title = "入口页面代码")
+    private String pageCode;
+
+    @Column(name = "IS_IN_TOOLBAR")
+    @Schema(title = "是否放入工具栏")
+    private String isInToolbar;
+
+    @Column(name = "PAGE_OPEN_TYPE")
+    @Schema(title = "页面打开方式", description = "D : DIV I:iFrame")
+    private String pageOpenType;
+
+    @Column(name = "ORDER_IND")
+    @Schema(title = "业务顺序", description = "这个顺序只需在同一个父业务下排序")
+    private Long orderInd;
+
+    @Column(name = "Icon")
+    @Schema(title = "图标")
+    private String icon;
+
+    @Column(name = "REQUIREMENT_DESC")
+    @Schema(title = "业务需求描述")
+    private String requirementDesc;
+
+    @Column(name = "TABLE_DESIGN_JSON")
+    @Schema(title = "表结构设计")
+    private String tableDesignJson;
+
+    @Column(name = "CREATE_TIME")
+    @Schema(title = "创建时间")
+    private Date createTime;
+
+    @Column(name = "creator")
+    @Schema(title = "创建人")
+    private String creator;
+
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
+
+    @Column(name = "LAST_UPDATE_TIME")
+    @Schema(title = "更新时间")
+    private Date lastUpdateTime;
+}

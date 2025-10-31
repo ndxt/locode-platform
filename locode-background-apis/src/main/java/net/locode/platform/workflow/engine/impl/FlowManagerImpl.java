@@ -1145,8 +1145,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     }
 
     @Override
-    public void updateFlowInstOptInfoAndUser(String flowInstId, String flowOptName, String flowOptTag, String userCode, String unitCode) {
-        flowInstanceDao.updateFlowInstOptInfoAndUser(flowInstId, flowOptName, flowOptTag, userCode, unitCode);
+    public void updateFlowInstModuleInfoAndUser(String flowInstId, String flowOptName, String flowOptTag, String userCode, String unitCode) {
+        flowInstanceDao.updateFlowInstModuleInfoAndUser(flowInstId, flowOptName, flowOptTag, userCode, unitCode);
     }
 
 

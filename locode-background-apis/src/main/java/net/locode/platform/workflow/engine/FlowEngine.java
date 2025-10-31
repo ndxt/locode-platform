@@ -235,7 +235,7 @@ public interface FlowEngine {
      * @param flowOptName 这个名称用户 查找流程信息
      * @param flowOptTag  流程业务标签
      */
-    void updateFlowInstOptInfo(String flowInstId, String flowOptName, String flowOptTag);
+    void updateFlowInstModuleInfo(String flowInstId, String flowOptName, String flowOptTag);
 
     /**
      * 设置节点实例参数

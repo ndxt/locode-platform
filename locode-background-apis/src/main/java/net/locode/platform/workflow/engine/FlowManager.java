@@ -386,7 +386,7 @@ public interface FlowManager {
 
     List<JSONObject> getListRoleRelegateByGrantor(String grantor);
 
-    void updateFlowInstOptInfoAndUser(String flowInstId, String flowOptName, String flowOptTag,
+    void updateFlowInstModuleInfoAndUser(String flowInstId, String flowOptName, String flowOptTag,
                                       String userCode, String unitCode);
 
     /**
