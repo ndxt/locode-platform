@@ -53,13 +53,18 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
     @Transactional
     public FlowInfo getFlowDefineById(String flowCode, Long version)
     {
+        return super.getObjectById(CollectionsOpt.createHashMap(
+                "flowVersion", version, "flowCode", flowCode));
+    }
+    @Transactional
+    public FlowInfo getFlowDefineWithReferencesById(String flowCode, Long version)
+    {
         return super.getObjectWithReferences(CollectionsOpt.createHashMap(
                 "flowVersion", version, "flowCode", flowCode));
     }
 
     @Transactional
-    public List<FlowInfo> getFlowsByAppId(String appId, String wfstate)
-    {
+    public List<FlowInfo> listFlowsByAppId(String appId, String wfstate){
         return this.listObjectsByProperties(CollectionsOpt.createHashMap("appId", appId,"flowState", wfstate));
     }
 

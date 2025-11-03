@@ -21,9 +21,9 @@ import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.TaskMove;
+import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowManager;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
-import net.locode.platform.workflow.po.*;
 import org.apache.commons.lang3.StringUtils;
 import org.dom4j.Document;
 import org.dom4j.DocumentHelper;
@@ -78,7 +78,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
     @Override
     public Map<String, Object> viewFlowInstance(String flowInstId) {
         FlowInstance wfInst = flowInstanceDao.getObjectWithReferences(flowInstId);
-        FlowInfo wfDef = flowInfoDao.getFlowDefineById(wfInst.getFlowCode(), wfInst.getFlowVersion());
+        FlowInfo wfDef = flowInfoDao.getFlowDefineWithReferencesById(wfInst.getFlowCode(), wfInst.getFlowVersion());
         Map<String, String> nodeState = new HashMap<>();
         Map<String, Integer> nodeInstCount = new HashMap<>();
         Map<String, NodeInfo> nodeMap = new HashMap<>();
@@ -632,7 +632,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
         if (flowInst == null) {
             return 0;
         }
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
         Date today = DatetimeOpt.currentUtilDate();
         flowInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
@@ -1445,7 +1445,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
                 innerUpgradeFlowVersion(flowCode, newVersion, v);
             }
         }
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowCode, newVersion);
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowCode, newVersion);
         OperationLog managerAct = FlowOptUtils.createActionLog(topUnit,
             managerUser.getUserCode(), flowCode, "流程" + flowCode + "版本迁移，从版本" + oldVersion + "迁移到" + newVersion)
             .application(flowInfo.getAppId())

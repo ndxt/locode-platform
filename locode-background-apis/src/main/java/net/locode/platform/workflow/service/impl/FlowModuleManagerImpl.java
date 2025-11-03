@@ -1,6 +1,10 @@
 package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.workflow.dao.FlowRoleDefineDao;
+import net.locode.platform.workflow.dao.FlowVariableDefineDao;
+import net.locode.platform.workflow.po.FlowRoleDefine;
+import net.locode.platform.workflow.po.FlowVariableDefine;
 import net.locode.platform.workflow.service.FlowModuleManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
@@ -19,36 +23,32 @@ import java.util.Map;
 public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Autowired
-    private OptTeamRoleDao optTeamRoleDao;
+    private FlowRoleDefineDao flowRoleDefineDao;
 
     @Autowired
-    private OptVariableDefineDao optVariableDefineDao;
+    private FlowVariableDefineDao flowVariableDefineDao;
+
 
     @Override
-    public String getOptDefSequenceId() {
-        return null;
+    public List<FlowRoleDefine> listFlowRoleDefinesByFilter(Map<String, Object> filter, PageDesc pageDesc) {
+        return flowRoleDefineDao.listObjectsByProperties(filter, pageDesc);
     }
 
     @Override
-    public List<OptTeamRole> listOptTeamRolesByFilter(Map<String, Object> filter, PageDesc pageDesc) {
-        return optTeamRoleDao.listObjectsByProperties(filter, pageDesc);
-    }
-
-    @Override
-    public OptTeamRole getOptTeamRoleById(String roleId) {
-        return optTeamRoleDao.getObjectById(roleId);
+    public FlowRoleDefine getFlowRoleDefineById(String roleId) {
+        return flowRoleDefineDao.getObjectById(roleId);
     }
 
     @Override
     @Transactional
-    public void saveOptTeamRole(OptTeamRole optTeamRole) {
-        optTeamRoleDao.saveNewObject(optTeamRole);
+    public void saveFlowRoleDefine(FlowRoleDefine optTeamRole) {
+        flowRoleDefineDao.saveNewObject(optTeamRole);
     }
 
     @Override
     public int[] batchUpdateTeamByModuleId(String moduleId, List<String> optTeamRoleIds) {
         String sql = "UPDATE wf_opt_team_role SET opt_id=?  WHERE opt_team_role_id = ? ";
-        return optTeamRoleDao.getJdbcTemplate().batchUpdate(sql, new BatchPreparedStatementSetter() {
+        return flowRoleDefineDao.getJdbcTemplate().batchUpdate(sql, new BatchPreparedStatementSetter() {
             @Override
             public void setValues(PreparedStatement ps, int i) throws SQLException {
                 ps.setString(1, moduleId);
@@ -65,7 +65,7 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Override
     public int[] batchUpdateVariableByModuleId(String moduleId, List<String> optVariableIds) {
         String sql = "UPDATE wf_opt_variable_define SET opt_id=?  WHERE opt_variable_id = ? ";
-        return optTeamRoleDao.getJdbcTemplate().batchUpdate(sql, new BatchPreparedStatementSetter() {
+        return flowRoleDefineDao.getJdbcTemplate().batchUpdate(sql, new BatchPreparedStatementSetter() {
             @Override
             public void setValues(PreparedStatement ps, int i) throws SQLException {
                 ps.setString(1, moduleId);
@@ -81,42 +81,42 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     @Transactional
-    public void updateOptTeamRole(OptTeamRole optTeamRole) {
-        optTeamRoleDao.updateObject(optTeamRole);
+    public void updateFlowRoleDefine(FlowRoleDefine optTeamRole) {
+        flowRoleDefineDao.updateObject(optTeamRole);
     }
 
     @Override
     @Transactional
-    public void deleteOptTeamRoleById(String roleId) {
-        optTeamRoleDao.deleteObjectById(roleId);
+    public void deleteFlowRoleDefineById(String roleId) {
+        flowRoleDefineDao.deleteObjectById(roleId);
     }
 
     @Override
-    public List<OptVariableDefine> listOptVariableDefinesByFilter(Map<String, Object> filter, PageDesc pageDesc) {
-        return optVariableDefineDao.listObjectsByProperties(filter, pageDesc);
+    public List<FlowVariableDefine> listFlowVariableDefinesByFilter(Map<String, Object> filter, PageDesc pageDesc) {
+        return flowVariableDefineDao.listObjectsByProperties(filter, pageDesc);
     }
 
     @Override
-    public OptVariableDefine getOptVariableDefineById(String variableId) {
-        return optVariableDefineDao.getObjectById(variableId);
-    }
-
-    @Override
-    @Transactional
-    public void saveOptVariableDefine(OptVariableDefine optVariableDefine) {
-        optVariableDefineDao.saveNewObject(optVariableDefine);
+    public FlowVariableDefine getFlowVariableDefineById(String variableId) {
+        return flowVariableDefineDao.getObjectById(variableId);
     }
 
     @Override
     @Transactional
-    public void updateOptVariableDefine(OptVariableDefine optVariableDefine) {
-        optVariableDefineDao.updateObject(optVariableDefine);
+    public void saveFlowVariableDefine(FlowVariableDefine optVariableDefine) {
+        flowVariableDefineDao.saveNewObject(optVariableDefine);
     }
 
     @Override
     @Transactional
-    public void deleteOptVariableDefineById(String variableId) {
-        optVariableDefineDao.deleteObjectById(variableId);
+    public void updateFlowVariableDefine(FlowVariableDefine optVariableDefine) {
+        flowVariableDefineDao.updateObject(optVariableDefine);
+    }
+
+    @Override
+    @Transactional
+    public void deleteFlowVariableDefineById(String variableId) {
+        flowVariableDefineDao.deleteObjectById(variableId);
     }
 
 }

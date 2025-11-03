@@ -66,11 +66,6 @@ public interface FlowDefine {
     boolean saveDraftFlowDef(FlowInfo wfDef);
 
     /**
-     * 保存流程定义对象,(版本只能为0),并且只流程阶段
-     */
-    boolean saveDraftFlowStage(FlowInfo wfDef);
-
-    /**
      * 保存流程定义对象,(版本只能为0),并且只流程角色
      */
     boolean saveDraftFlowRole(FlowInfo wfDef);
@@ -192,13 +187,6 @@ public interface FlowDefine {
      * @return 流程的办件角色
      */
     FlowRoleDefine getFlowItemRole(String flowCode, Long version, String roleCode);
-
-    /**
-     * 获取流程阶段信息
-     * @param moduleId 流程业务id
-     * @return 流程阶段
-     */
-    Map<String, String> listFlowStages(String moduleId);
 
     /**
      * 根据流程代码获取流程变量信息

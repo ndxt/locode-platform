@@ -79,16 +79,15 @@ public class NodeInfo implements Serializable {
      * NODE_TYPE == NODE_TYPE_AUTO
      * autoRunType ：
      * N：无操作、哑元
-     * B：调用Bean包括远程Bean
+     * B：调用Bean包括远程Bean 废弃
      * S：脚本
      * M：发送消息
      * C：接口调用
      * */
-    public static final String AUTO_NODE_OPT_CODE_NONE    = "N";
-    public static final String AUTO_NODE_OPT_CODE_BEAN    = "B";
-    public static final String AUTO_NODE_OPT_CODE_SCRIPT  = "S";
-    public static final String AUTO_NODE_OPT_CODE_MESSAGE = "M";
-    public static final String AUTO_NODE_OPT_CODE_CALL    = "C";
+    public static final String AUTO_NODE_OPT_CODE_NONE    = "N"; // N：无操作、哑元
+    public static final String AUTO_NODE_OPT_CODE_SCRIPT  = "S"; // S：执行脚本
+    public static final String AUTO_NODE_OPT_CODE_MESSAGE = "M"; // M：发送消息
+    public static final String AUTO_NODE_OPT_CODE_CALL    = "C"; // C：接口调用
     /**
      * NODE_TYPE == NODE_TYPE_ROUTE
      * routerType

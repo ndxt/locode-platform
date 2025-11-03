@@ -29,13 +29,13 @@ import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.commons.*;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.UserTask;
+import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowEventManager;
 import net.locode.platform.workflow.service.FlowScriptRunTime;
-import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
+import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
-import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.support.CallApiNodeEventSupport;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -177,7 +177,7 @@ public class FlowEngineImpl implements FlowEngine {
             options.version(flowInfoDao.getLastVersion(options.getFlowCode()));
         }
         //获取流程信息
-        FlowInfo wf = flowInfoDao.getFlowDefineById(options.getFlowCode(), options.getFlowVersion());
+        FlowInfo wf = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), options.getFlowVersion());
         if(StringUtils.isBlank(options.getTopUnit())){
             options.setTopUnit(wf.getTopUnit());
         }
@@ -272,7 +272,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (flowInst == null) {
             return null;
         }
-        return flowInfoDao.getFlowDefineById(
+        return flowInfoDao.getFlowDefineWithReferencesById(
                 flowInst.getFlowCode(), flowInst.getFlowVersion());
     }
 
@@ -1242,7 +1242,7 @@ public class FlowEngineImpl implements FlowEngine {
         if(StringUtils.isBlank(options.getTopUnit())){
             options.setTopUnit(flowInst.getTopUnit());
         }
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
         /*if (FlowWarning.TIMER_STATUS_SUSPEND.equals(nodeInst.getTimerStatus())) {
             String errorMsg = getI18nMessage("flow.655.node_is_paused", options.getClientLocale(),
@@ -2019,7 +2019,7 @@ public class FlowEngineImpl implements FlowEngine {
             logger.error("游离节点不能创建前置节点：" + curNodeInstId + " token:" + nodeInst.getRunToken() + "。");
             return null;
         }
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
         NodeInfo nextNode = nodeInfoDao.getObjectById(nodeId);
         //获取上一个相同节点实例机构
         String lastNodeInstId = UuidOpt.getUuidAsString32();
@@ -2086,7 +2086,7 @@ public class FlowEngineImpl implements FlowEngine {
         }
         String nodeId = nodeList.get(0).getNodeId();
 
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
         NodeInfo nextNode = nodeInfoDao.getObjectById(nodeId);
         //获取上一个相同节点实例机构
