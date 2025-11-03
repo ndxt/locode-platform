@@ -1,0 +1,282 @@
+package net.locode.platform.resource.po;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.database.ddl.GeneralDDLOperations;
+import com.centit.support.database.metadata.SimpleTableField;
+import com.centit.support.database.metadata.SimpleTableInfo;
+import com.centit.support.database.utils.DBType;
+import com.centit.support.database.utils.FieldType;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import lombok.Data;
+import net.locode.platform.resource.vo.TableIndexInfo;
+import org.apache.commons.lang3.StringUtils;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.*;
+
+@Data
+@Entity
+@Table(name = "F_TABLE_STRUCT")
+@Schema(title = "表结构设计")
+public class TableStruct implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @Column(name = "TABLE_ID")
+    @Schema(title = "表ID", description = "表ID")
+    private String tableId;
+
+    @Column(name = "resource_id")
+    @Schema(title = "资源代码", description = "关系数据库类别的资源")
+    private String resourceId;
+
+    @Column(name = "COLUMN_FIELD_JSON")
+    @Schema(title = "字段信息JSON", description = "字段信息JSON")
+    private JSONObject metadataJson;
+
+    @Column(name = "TABLE_COMMENT")
+    @Schema(title = "表描述", description = "表描述")
+    private String tableComment;
+
+    @Column(name = "TABLE_LABEL_NAME")
+    @Schema(title = "表中文名", description = "表中文名")
+    private String tableLabelName;
+
+    @Column(name = "TABLE_NAME")
+    @Schema(title = "表名", description = "表名")
+    private String tableName;
+
+    @Column(name = "TABLE_TYPE")
+    @Schema(title = "表类别", description = "表类别")
+    private String tableType;
+
+    @Column(name = "VIEW_SQL")
+    @Schema(title = "试图select语句", description = "试图select语句")
+    private String viewSql;
+
+    @Column(name = "PUBLISH_STATUS")
+    @Schema(title = "发布状态", description = "发布状态")
+    private String publishStatus;
+
+    @Column(name = "updator")
+    @Schema(title = "更新人")
+    private String updator;
+
+    @Column(name = "LAST_UPDATE_TIME")
+    @Schema(title = "最新更新时间", description = "最新更新时间")
+    private Date lastUpdateTime;
+
+    @Column(name = "SOURCE_ID")
+    @Schema(title = "源头追踪ID-用于备份")
+    private String sourceId;
+
+    public TableStruct(){
+        this.metadataJson = new JSONObject();
+        this.tableType = "T";
+    }
+
+
+    public String extraCreateSql(){
+        return StringBaseOpt.castObjectToString(metadataJson.get("createSql"));
+    }
+
+    public void clearCreateSql(){
+        metadataJson.remove("createSql");
+    }
+    public String extraViewSql(){
+        return StringBaseOpt.castObjectToString(metadataJson.get("viewSql"));
+    }
+
+    public List<TableIndexInfo> fetchIndexes(){
+        if(metadataJson==null)
+            return null;
+        JSONArray indexes = metadataJson.getJSONArray("indexes");
+        if(indexes==null || indexes.size()==0)
+            return null;
+
+        List<TableIndexInfo> tableIndexes = new ArrayList<>();
+        for(Object obj : indexes){
+            if(obj instanceof JSONObject){
+                JSONObject indJson = (JSONObject) obj;
+                TableIndexInfo ind = indJson.toJavaObject(TableIndexInfo.class);
+                tableIndexes.add(ind);
+            }
+        }
+        return tableIndexes;
+    }
+
+    @SuppressWarnings("unchecked")
+    public SimpleTableInfo toTableInfo(DBType dt){
+        SimpleTableInfo tableInfo = new SimpleTableInfo();
+        tableInfo.setTableName(this.tableName.trim());
+        tableInfo.setTableLabelName(this.tableLabelName);
+        tableInfo.setTableComment(this.tableComment);
+        tableInfo.setTableType(this.tableType);
+        if(metadataJson!=null) {
+            Object columns = metadataJson.get("columns");
+            if (columns instanceof List) {
+                for (Object col : (List<Object>) columns) {
+                    if (col instanceof Map) {
+                        SimpleTableField column = new SimpleTableField();
+                        Map<String, Object> colMap = (Map<String, Object>) col;
+                        column.setColumnName(StringBaseOpt.castObjectToString(colMap.get("columnName")));
+                        column.setFieldLabelName(StringBaseOpt.castObjectToString(colMap.get("fieldLabelName")));
+                        column.setColumnComment(StringBaseOpt.castObjectToString(colMap.get("columnComment")));
+                        column.setMandatory(BooleanBaseOpt.castObjectToBoolean(colMap.get("mandatory"), false));
+                        column.setFieldType(StringBaseOpt.castObjectToString(colMap.get("fieldType")));
+
+                        column.setMaxLength(NumberBaseOpt.castObjectToInteger(colMap.get("maxLength"), 0));
+                        column.setPrimaryKey(BooleanBaseOpt.castObjectToBoolean(colMap.get("primaryKey"), false));
+                        //公用属性
+                        column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
+                        column.setColumnType(FieldType.mapToDatabaseType(column.getFieldType(), dt));
+                        if(StringUtils.isNotBlank(column.getColumnName())) {
+                            tableInfo.addColumn(column);
+                        }
+                    }
+                }
+            }
+        }
+        return tableInfo;
+    }
+
+    @JSONField(deserialize = false)
+    @Schema(hidden = true)
+    public void setTableColumns(Collection<SimpleTableField> columns){
+        if(metadataJson==null){
+            metadataJson = new JSONObject();
+        }
+        metadataJson.put("columns", JSON.toJSON(columns));
+    }
+
+    public JSONObject toTableJson(){
+        JSONObject jt = this.getMetadataJson();
+        if (jt == null) {
+            jt = new JSONObject();
+        }
+        JSONObject tableInfo = new JSONObject();
+        tableInfo.put("tableId", this.getTableId());
+        tableInfo.put("tableType", this.getTableType());
+        tableInfo.put("tableName", this.getTableName());
+        tableInfo.put("tableLabelName", this.getTableLabelName());
+        tableInfo.put("tableComment", this.getTableComment());
+        jt.put("tableInfo", tableInfo);
+        return jt;
+    }
+
+
+    protected String mapColumnType(SimpleTableField field, DBType dt) {
+        String columnType = FieldType.mapToDatabaseType(field.getFieldType(), dt);
+        if(StringUtils.isBlank(columnType)){
+            columnType = "UNKNOWN";
+        }
+        StringBuilder sbCreate = new StringBuilder(columnType);
+        //StringUtils.equalsIgnoreCase(str1, str2)
+        if ("varchar".equalsIgnoreCase(columnType) || "varchar2".equalsIgnoreCase(columnType)) {
+            if (field.getMaxLength() > 0) {
+                sbCreate.append("(").append(field.getMaxLength()).append(")");
+            } else {
+                sbCreate.append("(64)");
+            }
+        } else if ("number".equalsIgnoreCase(columnType) || "decimal".equalsIgnoreCase(columnType)) {
+            if (field.getMaxLength() > 0) {
+                sbCreate.append("(").append(field.getMaxLength());
+            } else {
+                sbCreate.append("(").append(24);
+            }
+            if (field.getScale() > 0) {
+                sbCreate.append(",").append(field.getScale());
+            }
+            sbCreate.append(")");
+        } else if ("char".equalsIgnoreCase(columnType)) {
+            if (field.getMaxLength() > 0) {
+                sbCreate.append("(").append(field.getMaxLength()).append(")");
+            } else {
+                sbCreate.append("(1)");
+            }
+        }
+        return sbCreate.toString();
+    }
+
+    public void mapColumnsType(DBType dbtype){
+        if(metadataJson!=null) {
+            Object columns = metadataJson.get("columns");
+            if (columns instanceof List) {
+                for (Object col : (List<Object>) columns) {
+                    if (col instanceof Map) {
+                        SimpleTableField column = new SimpleTableField();
+                        Map<String, Object> colMap = (Map<String, Object>) col;
+                        column.setFieldType(StringBaseOpt.castObjectToString(colMap.get("fieldType")));
+                        column.setMaxLength(NumberBaseOpt.castObjectToInteger(colMap.get("maxLength"), 0));
+                        column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
+                        colMap.put("columnType", mapColumnType(column, dbtype));
+                    }
+                }
+            }
+        }
+    }
+
+    public static TableStruct formTableJson(JSONObject jt){
+        TableStruct ts = new TableStruct();
+        JSONObject tableInfo = jt.getJSONObject("tableInfo");
+        if(tableInfo!=null){
+            ts.setTableId(tableInfo.getString("tableId"));
+            ts.setTableType(tableInfo.getString("tableType"));
+            ts.setTableName(tableInfo.getString("tableName"));
+            ts.setTableLabelName(tableInfo.getString("tableLabelName"));
+            ts.setTableComment(tableInfo.getString("tableComment"));
+        }
+
+        JSONObject metadataJson = new JSONObject();
+        metadataJson.put("columns", jt.get("columns"));
+        metadataJson.put("indexes", jt.get("indexes"));
+        metadataJson.put("viewSql", jt.get("viewSql"));
+
+        ts.setMetadataJson(metadataJson);
+        return ts;
+    }
+
+
+    public String buildCreateTableSql(final DBType dbType){
+        // 完善sql语句的生成， 这个create view 需要迁移到 DDL 中
+        // 需要添加 索引的语句生成表达式
+        StringBuilder sqlBuilder = new StringBuilder();
+        if ("V".equals(this.getTableType())) {
+            sqlBuilder.append("create view ").append(this.getTableName()).append(" as \r\n  ")
+                    .append(this.extraViewSql()).append(";");
+        } else {
+            GeneralDDLOperations ddlOperations = GeneralDDLOperations.createDDLOperations(dbType);
+            SimpleTableInfo tableInfo = this.toTableInfo(dbType);
+            sqlBuilder.append(ddlOperations
+                    .makeCreateTableSql(tableInfo, true)).append(";");
+
+            List<TableIndexInfo> indexes = this.fetchIndexes();
+            if(indexes!=null && indexes.size()>0){
+                for(TableIndexInfo ind : indexes){
+                    sqlBuilder.append("\r\n").append(
+                            ind.buildCreateIndexSql(this.getTableName(), dbType)).append(";");
+                }
+            }
+
+            List<String> comments = ddlOperations.makeTableColumnComments(tableInfo, 1);
+            if(comments!=null && !comments.isEmpty()) {
+                sqlBuilder.append("\r\n");
+                for (String comment : comments) {
+                    sqlBuilder.append("\r\n").append(comment).append(";");
+                }
+            }
+        }
+        return sqlBuilder.toString();
+    }
+
+}
