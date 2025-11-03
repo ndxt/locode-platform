@@ -64,8 +64,12 @@ public class FlowInfo implements Serializable {
     private String timeLimit;
 
     @Column(name = "Expire_Opt")
-    @Schema(title = "预期操作")
+    @Schema(title = "超时操作类别")
     private String expireOpt;
+
+    @Column(name = "EXPIRE_CALL_API")
+    @Schema(title = "操作操作API")
+    private String expireCallApi;
 
     @Column(name = "Warning_Param")
     @Schema(title = "预警参数")
@@ -236,6 +240,7 @@ public class FlowInfo implements Serializable {
         this.moduleId = other.getModuleId();
         this.timeLimit = other.getTimeLimit();
         this.expireOpt = other.getExpireOpt();
+        this.expireCallApi = other.getExpireCallApi();
         this.atPublishDate = other.getAtPublishDate();
         //this.replaceFlowStages(other.getFlowStages());
     }
@@ -268,6 +273,8 @@ public class FlowInfo implements Serializable {
             this.timeLimit = other.getTimeLimit();
         if (other.getExpireOpt() != null)
             this.expireOpt = other.getExpireOpt();
+        if (other.getExpireCallApi() != null)
+            this.expireCallApi = other.getExpireCallApi();
         if (other.getAtPublishDate() != null)
             this.atPublishDate = other.getAtPublishDate();
         if (other.getWarningParam()!=null)
@@ -325,6 +332,7 @@ public class FlowInfo implements Serializable {
         this.firstNodeId = null;
         this.timeLimit = null;
         this.expireOpt = null;
+        this.expireCallApi = null;
         this.atPublishDate = null;
         this.warningParam=null;
     }

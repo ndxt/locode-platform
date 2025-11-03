@@ -61,9 +61,13 @@ public class RoleRelegate implements Serializable {
     @Schema(title = "委托描述")
     private String grantDesc;
 
-    @Column(name = "MOUDLE_ID")
+    @Column(name = "APP_ID")
+    @Schema(title = "应用ID")
+    private String appId;
+
+    @Column(name = "MODULE_ID")
     @Schema(title = "业务模块")
-    private String moudleId;
+    private String moduleId;
 
     @Column(name = "TOP_UNIT")
     @Schema(title = "租户代码")
@@ -92,6 +96,7 @@ public class RoleRelegate implements Serializable {
         this.grantDesc = other.getGrantDesc();
         this.lastUpdator = other.getLastUpdator();
         this.lastUpdateTime = other.getLastUpdateTime();
-        this.moudleId = other.getMoudleId();
+        this.appId = other.getAppId();
+        this.moduleId = other.getModuleId();
     }
 }

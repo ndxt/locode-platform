@@ -26,13 +26,13 @@ public class FlowStage implements Serializable {
     private String flowInstId;
 
     @Id
-    @Column(name = "STAGE_ID")
-    @Schema(title = "阶段ID")
-    private String stageId;
-
     @Column(name = "STAGE_CODE")
     @Schema(title = "阶段代码")
     private String stageCode;
+
+    @Column(name = "MODULE_ID")
+    @Schema(title = "模块ID")
+    private String moduleId;
 
     @Column(name = "begin_Time")
     @Schema(title = "阶段开始时间")

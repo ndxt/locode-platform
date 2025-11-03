@@ -1,7 +1,5 @@
 package net.locode.platform.workflow.po;
 
-import com.centit.support.database.orm.GeneratorType;
-import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -29,9 +27,9 @@ public class FlowVariableDefine implements Serializable {
     private String moduleId;
 
     @Id
-    @Column(name = "VAR_VALUE")
+    @Column(name = "VAR_NAME")
     @Schema(title = "变量名", description = "变量名")
-    private String varValue;
+    private String varName;
 
     @Column(name = "VAR_DESC")
     @Schema(title = "变量中文描述", description = "变量中文描述")

@@ -855,7 +855,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
             return 0;
 
         FlowStage stageInst = flowStageDao.getFlowStageById(flowInstId, stageId);
-        FlowStageDefine flowStage = flowStageDefineDao.getObjectById(stageInst.getStageId());
+        FlowStageDefine flowStage = flowStageDefineDao.getObjectById(stageInst.getModuleId());
 
         Date today = DatetimeOpt.currentUtilDate();
         stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(

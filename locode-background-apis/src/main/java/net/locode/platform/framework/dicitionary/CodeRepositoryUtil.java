@@ -23,6 +23,9 @@ public abstract class CodeRepositoryUtil {
         throw new IllegalAccessError("Utility class");
     }
 
+    public static final String USER_CODE_TAG = "userCode";
+    public static final String UNIT_CODE_TAG = "unitCode";
+
     private static final Logger logger = LoggerFactory.getLogger(CodeRepositoryUtil.class);
 
     public final static Map<String, CachedObject<Map<String, String>>> extendedCodeRepo =
@@ -124,7 +127,7 @@ public abstract class CodeRepositoryUtil {
         }
 
         switch (sCatalog) {
-            case "userCode": {
+            case USER_CODE_TAG: {
                 for (UserInfo value : listAllUsers(topUnit)) {
                     if (allItem || ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(value.getUserStatus())) {
                         lbvs.put(value.getUserCode(), value.getUserName());
@@ -133,7 +136,7 @@ public abstract class CodeRepositoryUtil {
                 return lbvs;
             }
 
-            case "unitCode": {
+            case UNIT_CODE_TAG: {
                 for (UnitInfo value : listAllUnits(topUnit)) {
                     if (allItem || ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(value.getUnitStatus())) {
                         lbvs.put(value.getUnitCode(), value.getUnitName());
@@ -268,7 +271,7 @@ public abstract class CodeRepositoryUtil {
 
         try {
             switch (sCatalog) {
-                case "userCode":{
+                case USER_CODE_TAG:{
                     UserInfo ui= CodeRepositoryCache.userInfoRepo.getCachedValue(topUnit).getAppendMap().get(sKey);
                     if(ui==null)
                         return defaultValue;
@@ -294,7 +297,7 @@ public abstract class CodeRepositoryUtil {
                     return defaultValue;
                 }
 
-                case "unitCode":{
+                case UNIT_CODE_TAG:{
                     UnitInfo ui = CodeRepositoryCache.unitInfoRepo.getCachedValue(topUnit).getAppendMap().get(sKey);
                     if(ui==null)
                         return defaultValue;
@@ -382,7 +385,7 @@ public abstract class CodeRepositoryUtil {
 
         try {
             switch (sCatalog) {
-                case "userCode":{
+                case USER_CODE_TAG:{
                     List<UserInfo> usList= listAllUsers(topUnit);
                     for(UserInfo ui : usList){
                         if(StringUtils.equals(sValue, ui.getUserName()))
@@ -390,7 +393,7 @@ public abstract class CodeRepositoryUtil {
                     }
                     return defaultValue;
                 }
-                case "unitCode":{
+                case UNIT_CODE_TAG:{
                     List<UnitInfo> uuList= listAllUnits(topUnit);
                     for(UnitInfo ui : uuList){
                         if(StringUtils.equals(sValue, ui.getUnitName()))

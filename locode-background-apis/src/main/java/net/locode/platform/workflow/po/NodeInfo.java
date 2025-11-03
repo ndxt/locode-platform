@@ -126,7 +126,6 @@ public class NodeInfo implements Serializable {
     @Schema(title = "所属业务模块")
     private String moduleId;
 
-
     /**
      * 业务页面代码 关联到 API接口ID
      **/

@@ -5,6 +5,12 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.notification.NoticeMessage;
+import net.locode.platform.framework.notification.NotificationCenter;
+import net.locode.platform.workflow.commons.SubmitOptOptions;
+import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.po.*;
+import net.locode.platform.workflow.service.FlowEngine;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +37,7 @@ public class FlowTimedTaskImpl {
     private NodeInfoDao nodeInfoDao;
 
     @Autowired
-    private FlowWarningDao wfRuntimeWarningDao;
+    private FlowWarningDao flowWarningDao;
     /**
      * 这个map需要更换会系统的通知中心
      */
@@ -51,13 +57,11 @@ public class FlowTimedTaskImpl {
     private FlowEngine flowEngine;
 
     @Autowired
-    private StageInstanceDao stageInstanceDao;
-
-    @Autowired
     private FlowStageDao flowStageDao;
 
     @Autowired
-    private DdeDubboTaskRun ddeDubboTaskRun;
+    private FlowStageDefineDao flowStageDefineDao;
+
 
     private void doNodeAlertWarning() {
         List<NodeInstance> activeNodes =  nodeInstanceDao.listWarningNodeInstance();
@@ -73,7 +77,7 @@ public class FlowTimedTaskImpl {
                         nodeInfo.getNodeName() + "(" + nodeInst.getNodeInstId() + ") 节点超时预警，请尽快处理。";
                 NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit()).subject("节点预报警提示")
                         .content(message)
-                        .operation("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
+                        .module("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
 
                 notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
 
@@ -85,7 +89,7 @@ public class FlowTimedTaskImpl {
                 flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
                 flowWarning.setWarningMsg(message);
                 flowWarning.setSendUsers(nodeInst.getUserCode());
-                wfRuntimeWarningDao.saveNewObject(flowWarning);
+                flowWarningDao.saveNewObject(flowWarning);
             }
             if(NodeInfo.TIME_EXPIRE_OPT_NONE.equals(nodeInfo.getExpireOpt()) ||
                     NodeInfo.TIME_EXPIRE_OPT_NOTIFY.equals(nodeInfo.getExpireOpt()) ){
@@ -98,12 +102,12 @@ public class FlowTimedTaskImpl {
     }
 
     private void doStageAlertWarning() {
-        List<StageInstance> activeStages =  stageInstanceDao.listWarningStageInstance();
+        List<FlowStage> activeStages =  flowStageDao.listWarningStageInstance();
         if (activeStages == null || activeStages.isEmpty()) {
             return;
         }
-        for (StageInstance stageInst : activeStages) {
-            FlowStage stageInfo = flowStageDao.getObjectById(stageInst.getStageId());
+        for (FlowStage stageInst : activeStages) {
+            FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(stageInst.getModuleId() ,stageInst.getStageCode());
 
             if (!NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt())) {
                 List<NodeInstance> activeNodes = nodeInstanceDao.listActiveTimerNodeByFlowStage(
@@ -117,7 +121,7 @@ public class FlowTimedTaskImpl {
 
                         NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit()).subject("流程阶段预报警提示")
                                 .content(message + "请尽快处理和您相关业务（" + nodeInst.getNodeInstId() + ")")
-                                .operation("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
+                                .module("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
 
                         notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
                         users.add(nodeInst.getUserCode());
@@ -127,12 +131,13 @@ public class FlowTimedTaskImpl {
                     flowWarning.setWarningType("W");
                     flowWarning.setObjType("P");//阶段
                     flowWarning.setFlowInstId(flowInst.getFlowInstId());
-                    flowWarning.setNodeInstId(stageInfo.getStageId());
-                    flowWarning.setFlowStage(stageInfo.getStageCode());
+                    //flowWarning.setNodeInstId(stageInfo.getStageCode());
+                    flowWarning.setModuleId(flowInst.getModuleId());
+                    flowWarning.setStageCode(stageInfo.getStageCode());
                     flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
                     flowWarning.setWarningMsg(message);
                     flowWarning.setSendUsers(StringBaseOpt.castObjectToString(users));
-                    wfRuntimeWarningDao.saveNewObject(flowWarning);
+                    flowWarningDao.saveNewObject(flowWarning);
                 }
             }
             if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt()) ||
@@ -141,7 +146,7 @@ public class FlowTimedTaskImpl {
             } else {
                 stageInst.setTimerStatus("W");
             }
-            stageInstanceDao.updtStageTimerStatus(stageInst.getFlowInstId(), stageInst.getStageId(), stageInst.getTimerStatus());
+            flowStageDao.updtStageTimerStatus(stageInst.getFlowInstId(), stageInst.getModuleId(), stageInst.getTimerStatus());
         }
     }
 
@@ -151,7 +156,7 @@ public class FlowTimedTaskImpl {
             return;
         }
         for (FlowInstance flowInst : activeFlows) {
-            FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowInst.getFlowCode(), flowInst.getVersion());
+            FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
             if (!NodeInfo.TIME_EXPIRE_OPT_NONE.equals(flowInfo.getExpireOpt())) {
                 List<String> users = new ArrayList<>();
                 List<NodeInstance> activeNodes = nodeInstanceDao.listActiveTimerNodeByFlow(flowInst.getFlowInstId());
@@ -161,7 +166,7 @@ public class FlowTimedTaskImpl {
 
                         NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit()).subject("流程预报警提示")
                                 .content(message + "请尽快处理和您相关业务（" + nodeInst.getNodeInstId()+ ")")
-                                .operation("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
+                                .module("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
 
                         notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
                         users.add(nodeInst.getUserCode());
@@ -170,12 +175,13 @@ public class FlowTimedTaskImpl {
                     FlowWarning flowWarning = new FlowWarning();
                     flowWarning.setWarningType("W");
                     flowWarning.setObjType("F");//流程
+                    flowWarning.setModuleId(flowInst.getModuleId());
                     flowWarning.setFlowInstId(flowInst.getFlowInstId());
                     flowWarning.setNodeInstId(flowInst.getFlowInstId());
                     flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
                     flowWarning.setWarningMsg(message);
                     flowWarning.setSendUsers(StringBaseOpt.castObjectToString(users));
-                    wfRuntimeWarningDao.saveNewObject(flowWarning);
+                    flowWarningDao.saveNewObject(flowWarning);
                 }
                 if (NodeInfo.TIME_EXPIRE_OPT_NONE.equals(flowInfo.getExpireOpt()) ||
                         NodeInfo.TIME_EXPIRE_OPT_NOTIFY.equals(flowInfo.getExpireOpt())) {
@@ -208,14 +214,18 @@ public class FlowTimedTaskImpl {
                     flowInstanceDao.updateObject(flowInst);
                 } else if (NodeInfo.TIME_EXPIRE_OPT_SUBMIT.equals(nodeInfo.getExpireOpt())) {
                     message = "节点超时，自动提交节点";
-                    flowEngine.submitOpt(SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId())
-                            .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit()));
-                } else if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())) {
+                    SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
+                    submitOptOptions.nodeInst(nodeInst.getNodeInstId())
+                            .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
+                    flowEngine.submitOpt(submitOptOptions);
+                } else {//if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(nodeInfo.getExpireOpt())) {
                     JSONObject params = JSONObject.from(flowInst);
                     params.putAll(JSONObject.from(nodeInfo));
                     params.putAll(JSONObject.from(nodeInst));
                     logger.info("节点超时，自动运行api网关" + nodeInfo.getExpireCallApi() + "，参数:" + params);
-                    Object obj =  ddeDubboTaskRun.runTask(nodeInfo.getExpireCallApi(), params);
+                    //Object obj =  ddeDubboTaskRun.runTask(nodeInfo.getExpireCallApi(), params);
+                    //TODO 待完善, 调用DDE接口
+                    Object obj = null;
                     message = "节点超时，自动运行api网关:" + JSON.toJSONString(obj);
                 }
 
@@ -224,10 +234,11 @@ public class FlowTimedTaskImpl {
                 flowWarning.setObjType("N");
                 flowWarning.setFlowInstId(flowInst.getFlowInstId());
                 flowWarning.setNodeInstId(nodeInst.getNodeInstId());
+                flowWarning.setModuleId(flowInst.getModuleId());
                 flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
                 flowWarning.setWarningMsg(message);
                 flowWarning.setSendUsers("system");
-                wfRuntimeWarningDao.saveNewObject(flowWarning);
+                flowWarningDao.saveNewObject(flowWarning);
             }
             nodeInst.setTimerStatus("E");
             nodeInstanceDao.updtNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
@@ -240,7 +251,7 @@ public class FlowTimedTaskImpl {
             return;
         }
         for (FlowInstance flowInst : activeFlows) {
-            FlowInfo flowInfo = flowInfoDao.getFlowDefineByID(flowInst.getFlowCode(), flowInst.getVersion());
+            FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowInst.getFlowCode(), flowInst.getFlowVersion());
             if (NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(flowInfo.getExpireOpt()) ||
                     NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())) {
                 String message = "OK！";
@@ -251,18 +262,21 @@ public class FlowTimedTaskImpl {
                 } else if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())){
                     JSONObject params = JSONObject.from(flowInst);
                     logger.info("流程超时，自动运行api网关" + flowInfo.getExpireCallApi() + "，参数:" + params);
-                    Object obj = ddeDubboTaskRun.runTask(flowInfo.getExpireCallApi(), params);
+                    //Object obj = ddeDubboTaskRun.runTask(flowInfo.getExpireCallApi(), params);
+                    //TODO 待完善, 调用DDE接口
+                    Object obj = null;
                     message = "流程超时，自动运行api网关:" +JSON.toJSONString(obj);
                 }
                 FlowWarning flowWarning = new FlowWarning();
                 flowWarning.setWarningType("E");
                 flowWarning.setObjType("F");//流程
+                flowWarning.setModuleId(flowInst.getModuleId());
                 flowWarning.setFlowInstId(flowInst.getFlowInstId());
                 flowWarning.setNodeInstId(flowInst.getFlowInstId());
                 flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
                 flowWarning.setWarningMsg(message);
                 flowWarning.setSendUsers("system");
-                wfRuntimeWarningDao.saveNewObject(flowWarning);
+                flowWarningDao.saveNewObject(flowWarning);
             }
             flowInst.setTimerStatus("E");
             flowInstanceDao.updtFlowTimerStatus(flowInst.getFlowInstId(), flowInst.getTimerStatus());
@@ -270,12 +284,12 @@ public class FlowTimedTaskImpl {
     }
 
     private void doStageExpiredOpt() {
-        List<StageInstance> activeStages =  stageInstanceDao.listExpireStageInstance();
+        List<FlowStage> activeStages =  flowStageDao.listExpireStageInstance();
         if (activeStages == null || activeStages.isEmpty()) {
             return;
         }
-        for (StageInstance stageInst : activeStages) {
-            FlowStage stageInfo = flowStageDao.getObjectById(stageInst.getStageId());
+        for (FlowStage stageInst : activeStages) {
+            FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(stageInst.getModuleId(), stageInst.getStageCode());
             // 判断是否有执行的节点
             int activeTimerNodes = nodeInstanceDao.countActiveTimerNodeByFlowStage(
                     stageInst.getFlowInstId(), stageInst.getStageCode());
@@ -294,23 +308,26 @@ public class FlowTimedTaskImpl {
                     params.putAll(JSONObject.from(stageInfo));
                     params.putAll(JSONObject.from(stageInst));
                     logger.info("阶段超时，自动运行api网关" + stageInfo.getExpireCallApi() + "，参数:" + params);
-                    Object obj = ddeDubboTaskRun.runTask(stageInfo.getExpireCallApi(), params);
+                    //Object obj = ddeDubboTaskRun.runTask(stageInfo.getExpireCallApi(), params);
+                    //TODO 待完善, 调用DDE接口
+                    Object obj = null;
                     message = "阶段超时，自动运行api网关:" +JSON.toJSONString(obj);
                 }
                 FlowWarning flowWarning = new FlowWarning();
                 flowWarning.setWarningType("E");
                 flowWarning.setObjType("P");//阶段
+                flowWarning.setModuleId(flowInst.getModuleId());
                 flowWarning.setFlowInstId(stageInst.getFlowInstId());
-                flowWarning.setNodeInstId(stageInfo.getStageId());
-                flowWarning.setFlowStage(stageInfo.getStageCode());
+                //flowWarning.setNodeInstId(stageInfo.getModuleId());
+                flowWarning.setStageCode(stageInfo.getStageCode());
                 flowWarning.setWarningTime(DatetimeOpt.currentUtilDate());
                 flowWarning.setWarningMsg(message);
                 flowWarning.setSendUsers("system");
-                wfRuntimeWarningDao.saveNewObject(flowWarning);
+                flowWarningDao.saveNewObject(flowWarning);
             }
 
             stageInst.setTimerStatus("E");
-            stageInstanceDao.updtStageTimerStatus(stageInst.getFlowInstId(), stageInst.getStageId(), stageInst.getTimerStatus());
+            flowStageDao.updtStageTimerStatus(stageInst.getFlowInstId(), stageInst.getModuleId(), stageInst.getTimerStatus());
         }
     }
 
@@ -365,8 +382,10 @@ public class FlowTimedTaskImpl {
             FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
             //自动提交
             try {
-                flowEngine.submitOpt(SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId())
-                        .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit()));
+                SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
+                submitOptOptions.nodeInst(nodeInst.getNodeInstId())
+                        .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
+                flowEngine.submitOpt(submitOptOptions);
             } catch (Exception e){
                 nodeInstanceDao.updtNodeTimerStatus(nodeInst.getNodeInstId(), FlowWarning.TIMER_STATUS_EXCEED);
                 logger.error(e.getMessage(), e);

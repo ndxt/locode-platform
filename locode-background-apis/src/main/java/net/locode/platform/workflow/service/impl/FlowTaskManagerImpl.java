@@ -6,8 +6,10 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.database.utils.PageDesc;
 import lombok.extern.slf4j.Slf4j;
+import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
 import net.locode.platform.workflow.dao.RoleRelegateDao;
 import net.locode.platform.workflow.po.RoleRelegate;
+import net.locode.platform.workflow.service.FlowTaskManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -44,15 +46,15 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         } else {
             roleRelegate.setModuleId(null);
         }
-        if (roleRelegate.getIsValid() == null) {
-            roleRelegate.setIsValid("T");
+        if (roleRelegate.getRelegateStatus() == null) {
+            roleRelegate.setRelegateStatus("T");
         }
     }
     @Override
     @Transactional
     public void saveRelegate(RoleRelegate roleRelegate) {
         pretreatment(roleRelegate);
-        roleRelegate.setRecordDate(new Date());
+        roleRelegate.setLastUpdateTime(new Date());
         roleRelegateDao.saveNewObject(roleRelegate);
     }
 
@@ -73,12 +75,11 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         JSONArray relegateList = roleRelegateDao.listRelegateListByUser(filterMap, pageDesc);
         if(relegateList!=null && !relegateList.isEmpty()){
             for(Object obj : relegateList){
-                if(obj instanceof JSONObject){
-                    JSONObject jsonObject = (JSONObject) obj;
+                if(obj instanceof JSONObject jsonObject){
                     String unitCode = jsonObject.getString("unitCode");
                     if(StringUtils.isNotBlank(unitCode)){
                         jsonObject.put("unitName",
-                            CodeRepositoryUtil.getValue(CodeRepositoryUtil.UNIT_CODE, unitCode));
+                            CodeRepositoryUtil.getValue(CodeRepositoryUtil.UNIT_CODE_TAG, unitCode));
                     }
 
                     String roleCode = jsonObject.getString("roleCode");
@@ -106,11 +107,11 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
 
     @Override
     public void changeRelegateValid(RoleRelegate roleRelegate) {
-        String valid = roleRelegate.getIsValid();
-        RoleRelegate relegate = roleRelegateDao.getObjectById(roleRelegate.getRelegateNo());
-        String isValid = relegate.getIsValid();
+        String valid = roleRelegate.getRelegateStatus();
+        RoleRelegate relegate = roleRelegateDao.getObjectById(roleRelegate.getRelegateId());
+        String isValid = relegate.getRelegateStatus();
         if (!isValid.equalsIgnoreCase(valid)) {
-            relegate.setIsValid(valid);
+            relegate.setRelegateStatus(valid);
             roleRelegateDao.updateObject(new String[]{"isValid"},relegate);
         }
     }
@@ -119,12 +120,12 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         roleRelegateDao.deleteOptRelegate(roleRelegate.getGrantor(), roleRelegate.getGrantee());
         if("all".equalsIgnoreCase(relateType)){
             roleRelegate.setModuleId(null);
-            roleRelegate.setRelegateNo(UuidOpt.getUuidAsString22());
+            roleRelegate.setRelegateId(UuidOpt.getUuidAsString22());
             roleRelegateDao.saveNewObject(roleRelegate);
         } else {
             for(String moduleId : moduleIds){
                 roleRelegate.setModuleId(moduleId);
-                roleRelegate.setRelegateNo(UuidOpt.getUuidAsString22());
+                roleRelegate.setRelegateId(UuidOpt.getUuidAsString22());
                 roleRelegateDao.saveNewObject(roleRelegate);
             }
         }

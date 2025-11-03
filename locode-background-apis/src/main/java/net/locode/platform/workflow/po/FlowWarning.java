@@ -42,9 +42,13 @@ public class FlowWarning implements Serializable {
     @Schema(title = "节点实例ID")
     private String nodeInstId;
 
-    @Column(name = "FLOW_STAGE_ID")
+    @Column(name = "MODULE_ID")
+    @Schema(title = "模块ID")
+    private String moduleId;
+
+    @Column(name = "STAGE_CODE")
     @Schema(title = "流程阶段")
-    private String flowStageId;
+    private String stageCode;
 
     @Column(name = "OBJ_TYPE")
     @Schema(title = "预警对象类型")
