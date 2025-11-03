@@ -21,14 +21,11 @@ public class FlowOrganizeDefine implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "FLOW_ORG_ID")
-    @Schema(title = "流程组织ID")
-    private String flowOrgId;
-
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块ID")
     private String moduleId;
 
+    @Id
     @Column(name = "ROLE_CODE")
     @Schema(title = "角色代码")
     private String roleCode;

@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.dao;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import net.locode.platform.workflow.po.FlowVariableDefine;
 import org.springframework.stereotype.Repository;
@@ -10,11 +11,7 @@ import java.util.Map;
 
 
 @Repository
-public class FlowVariableDefineDao extends BaseDaoImpl<FlowVariableDefine, String> {
-    @Override
-    public Map<String, String> getFilterField() {
-        return null;
-    }
+public class FlowVariableDefineDao extends BaseDaoImpl<FlowVariableDefine, JSONObject> {
 
     @Transactional
     public void saveNewVariableDefine(FlowVariableDefine o) {

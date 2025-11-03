@@ -20,14 +20,11 @@ public class FlowStageDefine implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "STAGE_ID")
-    @Schema(title = "阶段ID")
-    private String stageId;
-
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块ID")
     private String moduleId;
 
+    @Id
     @Column(name = "STAGE_CODE")
     @Schema(title = "阶段代码")
     private String stageCode;

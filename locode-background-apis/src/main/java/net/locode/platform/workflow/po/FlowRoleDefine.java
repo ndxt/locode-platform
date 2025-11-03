@@ -21,14 +21,11 @@ public class FlowRoleDefine implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "FLOW_ROLE_ID")
-    @Schema(title = "主键id", description = "主键id")
-    private String flowRoleId;
-
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块ID", description = "关联的流程业务id")
     private String moduleId;
 
+    @Id
     @Column(name = "ROLE_CODE")
     @Schema(title = "办件角色code", description = "办件角色code")
     private String roleCode;

@@ -24,15 +24,11 @@ public class FlowVariableDefine implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "FLOW_VARIABLE_ID")
-    @Schema(title = "主键id", description = "主键id")
-    @ValueGenerator(strategy = GeneratorType.UUID22)
-    private String flowVariableId;
-
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块ID", description = "关联的流程业务id")
     private String moduleId;
 
+    @Id
     @Column(name = "VAR_VALUE")
     @Schema(title = "变量名", description = "变量名")
     private String varValue;

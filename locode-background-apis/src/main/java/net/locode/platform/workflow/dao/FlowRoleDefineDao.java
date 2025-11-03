@@ -16,7 +16,7 @@ import java.util.Map;
 
 
 @Repository
-public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, String> {
+public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, JSONObject> {
 
     @Transactional
     public Map<String, String> getRoleByFlowCode(String flowCode, Long version) {
