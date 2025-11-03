@@ -16,7 +16,7 @@ import java.util.Map;
 /**
  * 元数据维护信息
  */
-public interface MetaDataService {
+public interface MetaDataManager {
 
     /**
      * 获取一个数据库下的所有表格元数据

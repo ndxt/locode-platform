@@ -8,6 +8,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.*;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
+import jakarta.validation.constraints.AssertTrue;
 import net.locode.platform.resource.dao.MetaColumnDao;
 import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
@@ -16,7 +17,7 @@ import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.ResourceInfo;
-import net.locode.platform.resource.service.MetaDataService;
+import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
 import org.apache.commons.lang3.StringUtils;
@@ -39,14 +40,13 @@ import java.util.Map;
  */
 @Service
 @Transactional
-public class MetaDataServiceImpl implements MetaDataService {
-    private static final Logger logger = LoggerFactory.getLogger(MetaDataServiceImpl.class);
+public class MetaDataManagerImpl implements MetaDataManager {
+    private static final Logger logger = LoggerFactory.getLogger(MetaDataManagerImpl.class);
     private static final String CONTAIN_SCHEMA = "schema";
     private static final String CONTAIN_ORACLE = "oracle";
 
     @Autowired
     private ResourceInfoDao resourceInfoDao;
-
 
     @Autowired
     private MetaTableDao metaTableDao;
@@ -57,17 +57,17 @@ public class MetaDataServiceImpl implements MetaDataService {
     @Autowired
     private MetaRelationDao metaRelationDao;
 
-    public MetaDataServiceImpl(){
+    public MetaDataManagerImpl(){
     }
 
     @Override
-    public List<ResourceInfo> listDatabase(String osId) {
-        return resourceInfoDao.listObjectsByProperties(
-            CollectionsOpt.createHashMap("osId", osId));
+    public List<ResourceInfo> listDatabase(String appId) {
+        return resourceInfoDao.listResourcesByAppId(appId);
     }
 
     @Override
     public List<ResourceInfo> listDatabase(Map<String, Object> map) {
+        assert map.containsKey("topUnit") : "筛选条件中必须包含topUnit";
         return resourceInfoDao.listObjectsByProperties(map);
     }
 
@@ -78,7 +78,7 @@ public class MetaDataServiceImpl implements MetaDataService {
 
     @Override
     public ResourceInfo getDatabaseInfo(String databaseCode) {
-        return resourceInfoDao.getDatabaseInfoById(databaseCode);
+        return resourceInfoDao.getResourceInfoById(databaseCode);
     }
 
     @Override

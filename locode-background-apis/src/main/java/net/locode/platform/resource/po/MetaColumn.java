@@ -135,6 +135,12 @@ public class MetaColumn  implements TableField, Serializable {
         this.primaryKey = false;
     }
 
+    public MetaColumn(String tableId, String columnName) {
+        this();
+        this.tableId = tableId;
+        this.columnName = columnName;
+    }
+
     @Schema(hidden = true)
     @Override
     public String getPropertyName() {

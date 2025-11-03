@@ -24,8 +24,7 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("databaseName", CodeBook.LIKE_HQL_ID);
-        filterField.put("resourceId", CodeBook.EQUAL_HQL_ID);
-        filterField.put("appId", "database_code in (select database_id from m_application_resources " +
+        filterField.put("appId", "resource_id in (select resource_id from m_application_resources " +
             "where app_id=:appId)");
         filterField.put("databaseType", CodeBook.LIKE_HQL_ID);
         filterField.put("hostPort", CodeBook.LIKE_HQL_ID);
@@ -35,18 +34,17 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
         filterField.put("dataDesc", CodeBook.LIKE_HQL_ID);
         filterField.put("createTime", CodeBook.LIKE_HQL_ID);
         filterField.put("created", CodeBook.LIKE_HQL_ID);
-        filterField.put("sourceType", CodeBook.EQUAL_HQL_ID);
-        filterField.put("topUnit",CodeBook.EQUAL_HQL_ID);
         filterField.put("resourceIds","Database_Code in (:resourceIds)");
         return filterField;
     }
 
-    public List<ResourceInfo> listResources() {
-        return this.listObjects();
+    public List<ResourceInfo> listResourcesByTopUnit(String topUnit) {
+        return this.listObjectsByProperties(
+                CollectionsOpt.createHashMap("topUnit", topUnit));
     }
 
     public List<ResourceInfo> listResourcesByAppId(String appId) {
-        return super.listObjectsByProperties(
+        return this.listObjectsByProperties(
             CollectionsOpt.createHashMap("appId", appId));
     }
 
