@@ -64,12 +64,12 @@ public abstract class ConstValueRepo {
 
     public static final String GROUP_ROLE_TENANT_MEMBER = "tenantMember"; //普通成员
 
-
     public static final String GROUP_ROLE_PROJECT_MANAGER = "manager";//项目管理员
     public static final String GROUP_ROLE_PROJECT_DEVELOP = "developer"; //项目开发人员
 
     public static final String GROUP_ROLE_PROJECT_MEMBER = "projectMember"; //普通成员
     public static final String GROUP_ROLE_LOGGED_IN_USER = "logged"; //已登录用户
+    public static final String GROUP_ROLE_ANONYMOUS = "anonymous";
 
     public static final String OBJECT_AS_CLOB_ID_FIELD = "OBJECT_ID";
     public static final String OBJECT_AS_CLOB_ID_PROP = "objectId";

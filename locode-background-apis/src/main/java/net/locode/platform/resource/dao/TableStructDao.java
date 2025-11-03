@@ -54,7 +54,7 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
         return sQuery.toString();
     }
 
-    public boolean isTableExist(String resourceId, String tableName) {
+    public boolean isTableNameExist(String resourceId, String tableName) {
         String sql = " SELECT COUNT(1) FROM F_TABLE_STRUCT WHERE RESOURCE_ID = ? and LOWER(TABLE_NAME) = ? ";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
                 this, sql, new Object[]{resourceId, tableName.toLowerCase()})) > 0;

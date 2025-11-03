@@ -28,6 +28,7 @@ public class MetaColumn  implements TableField, Serializable {
     @Schema(title = "表ID")
     private String tableId;
 
+    @Id
     @Column(name = "COLUMN_NAME")
     @Schema(title = "字段名")
     private String columnName;

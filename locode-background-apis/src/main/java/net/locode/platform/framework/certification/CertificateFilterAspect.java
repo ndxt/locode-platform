@@ -48,7 +48,7 @@ public class CertificateFilterAspect {
      */
     @Before("certFilter() && @annotation(filterInfo)")
     public void doBefore(JoinPoint joinPoint, CertificateFilter filterInfo) {
-        if(StringUtils.isBlank(filterInfo.groupRole())){
+        if(ConstValueRepo.GROUP_ROLE_ANONYMOUS.equals(filterInfo.groupRole())){
             return;
         }
         //在切面方法中获取HttpServletRequest
