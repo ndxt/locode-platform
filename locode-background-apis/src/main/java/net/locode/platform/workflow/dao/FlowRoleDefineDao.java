@@ -19,7 +19,7 @@ import java.util.Map;
 public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, JSONObject> {
 
     @Transactional
-    public Map<String, String> getRoleByFlowCode(String flowCode, Long version) {
+    public Map<String, String> getRoleMapByFlowId(String flowCode, Long version) {
         Map<String,String> roleMap = new LinkedHashMap<>();
         String sql = "select role.role_code, role.role_name from f_flow_role_define role " +
             "left join F_FLOW_DEFINE define " +
@@ -40,7 +40,7 @@ public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, JSONObject> {
     }
 
     @Transactional
-    public Map<String,String> getRoleByModuleId(String moduleId) {
+    public Map<String,String> getRoleMapByModuleId(String moduleId) {
         Map<String,String> roleMap = new LinkedHashMap<>();
         String sql = "select role.role_code, role.role_name from f_flow_role_define role " +
                 "where role.MODULE_ID = ?" +
@@ -59,7 +59,7 @@ public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, JSONObject> {
     }
 
     @Transactional
-    public FlowRoleDefine getItemRole(String flowCode, Long version, String roleCode) {
+    public FlowRoleDefine getFlowRoleByFlowId(String flowCode, Long version, String roleCode) {
         String sqlFilter = " left join F_FLOW_DEFINE define " +
                 "on role.MODULE_ID=define.MODULE_ID " +
                 "where define.FLOW_CODE = ? and define.FLOW_VERSION = ? and role.ROLE_CODE = ?" ;
@@ -75,9 +75,9 @@ public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, JSONObject> {
     }
 
     @Transactional
-    public FlowRoleDefine getFlowRole(String moduleId, String roleCode) {
+    public FlowRoleDefine getFlowRoleById(String moduleId, String roleCode) {
         if(StringUtils.isBlank(moduleId) || StringUtils.isBlank(roleCode)) return null;
-        return this.getObjectByProperties(
+        return this.getObjectById(
             CollectionsOpt.createHashMap("moduleId", moduleId, "roleCode", roleCode)
         );
     }

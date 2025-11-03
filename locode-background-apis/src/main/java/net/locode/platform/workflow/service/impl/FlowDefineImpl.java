@@ -3,7 +3,6 @@ package net.locode.platform.workflow.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.algorithm.UuidOpt;
@@ -11,25 +10,26 @@ import com.centit.support.common.CachedObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import jakarta.annotation.PostConstruct;
+import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
+import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
+import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowDefine;
 import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
-import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.Serializable;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
 import java.util.*;
 
 @Service
@@ -42,13 +42,13 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     private static final long serialVersionUID = 1L;
 
     @Autowired
-    private FlowInfoDao flowDefineDao;
+    private FlowInfoDao flowInfoDao;
 
     @Autowired
-    private NodeInfoDao flowNodeDao;
+    private NodeInfoDao nodeInfoDao;
 
     @Autowired
-    private RoleFormulaDao flowRoleDao;
+    private RoleFormulaDao roleFormulaDao;
 
     @Autowired
     private FlowVariableDefineDao flowVariableDefineDao;
@@ -61,6 +61,9 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
 
     @Autowired
     private FlowInstanceDao flowInstanceDao;
+
+    @Autowired
+    private ModuleInfoDao moduleInfoDao;
 
     private class FlowDataDetail {
         //这个Map放在这儿有一定的耦合性 重构成一个类
@@ -76,7 +79,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @PostConstruct
     public void registerDictionary() {
         CodeRepositoryUtil.registerExtendedCodeRepo(
-            "flowCode", new CachedObject<>(() -> flowDefineDao.listFlowCodeNameMap())
+            "flowCode", new CachedObject<>(() -> flowInfoDao.listFlowCodeNameMap())
         );
     }
 
@@ -84,7 +87,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     //TODO 用于什么地方？并且这个可以用一个sql语句可以解决，哎
     public JSONArray listFlowsByModuleId(String moduleId) {
-        List<FlowInfo> flows = flowDefineDao.listLastVersionFlowByModule(moduleId);
+        List<FlowInfo> flows = flowInfoDao.listLastVersionFlowByModule(moduleId);
         JSONArray flowDefineJsonArray = new JSONArray();
         if (CollectionUtils.sizeIsEmpty(flows)){
             return flowDefineJsonArray;
@@ -100,7 +103,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     //TODO 同上是垃圾
     public JSONArray listFlowByAppId(String appId) {
-        List<FlowInfo> flows = flowDefineDao.getFlowsByAppId(appId, FlowInfo.FLOW_STATE_NORMAL);
+        List<FlowInfo> flows = flowInfoDao.getFlowsByAppId(appId, FlowInfo.FLOW_STATE_NORMAL);
         JSONArray flowDefineJsonArray = new JSONArray();
         if (CollectionUtils.sizeIsEmpty(flows)){
             return flowDefineJsonArray;
@@ -114,40 +117,27 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
 
     @Override
     @Transactional
-    public JSONArray listAllFlowsByModuleId(String topUnit, String moduleID) {
+    public JSONArray listAllFlowsByModuleId(String topUnit, String moduleId) {
         JSONArray flowDefineJsonArray = new JSONArray();
-        List<FlowInfo> flows = flowDefineDao.listLastVersionFlowByModuleId(moduleId);
-        List<ModuleInfo> allModuleInfos = platformEnvironment.listAllModuleInfo(topUnit);
-        List<FlowInfo> tyFlows = new ArrayList<FlowInfo>();
-        ModuleInfo optInfo = null;
-        String tyModuleId = "";
-        boolean flag = true;
-        for(ModuleInfo obj : allModuleInfos){
-            if(obj.getModuleId().equals(moduleId)){
-                optInfo = obj;
-            }
-        }
-        if(optInfo != null){
-            for(ModuleInfo obj : allModuleInfos){
-                if(obj.getAppId().equals(optInfo.getAppId()) && obj.getOptName().equals(optInfo.OPT_INFO_FORM_CODE_COMMON_NAME)){
-                    tyModuleId = obj.getModuleId();
-                    if(tyModuleId.equals(moduleId)){
-                        flag = false;
-                    }
+        List<FlowInfo> flows = flowInfoDao.listLastVersionFlowByModule(moduleId);
+        //获取通用模块的流程
+        ModuleInfo moduleInfo = moduleInfoDao.getModuleById(moduleId);
+        if(moduleInfo != null) {
+            ModuleInfo tyModuleInfo = moduleInfoDao.getModuleByName(moduleInfo.getAppId(), "通用模块");
+
+            if (tyModuleInfo!=null && !tyModuleInfo.getModuleId().equals(moduleId)) {
+                List<FlowInfo> tyFlows = flowInfoDao.listLastVersionFlowByModule(tyModuleInfo.getModuleId());
+                if(tyFlows!=null) {
+                    flows.addAll(tyFlows);
                 }
             }
         }
-        //获取通用模块的流程
-        if(flag){
-            tyFlows = flowDefineDao.listLastVersionFlowByModuleId(tyModuleId);
-        }
-        flows.addAll(tyFlows);
-        if (CollectionUtils.sizeIsEmpty(flows)){
+        if (CollectionUtils.isEmpty(flows)){
             return flowDefineJsonArray;
         }
         //添加流程实例个数 属性
-        Object[] flowCodes = flows.stream().map(FlowInfo::getFlowCode).toArray();
-        JSONArray jsonArray = flowInstanceDao.countFlowInstances(CollectionsOpt.createHashMap("flowCode",flowCodes));
+        List<String> flowCodes = flows.stream().map(FlowInfo::getFlowCode).toList();
+        JSONArray jsonArray = flowInstanceDao.countFlowInstances(flowCodes);
 
         flows.forEach(flowInfo -> flowDefineJsonArray.add(combineFlowInstanceCount(jsonArray, flowInfo)));
         return flowDefineJsonArray;
@@ -218,17 +208,17 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     public boolean saveDraftFlowDef(FlowInfo wfDef) {
         // 将 流程定义格式保存到 版本为 0 的记录中
-        FlowInfo flowDef = flowDefineDao.getObjectById(new FlowInfoId(0L, wfDef.getFlowCode()));
+        FlowInfo flowDef = flowInfoDao.getObjectById(new FlowInfoId(0L, wfDef.getFlowCode()));
         if (flowDef == null) {
-            wfDef.setVersion(0L);
+            wfDef.setFlowVersion(0L);
             wfDef.setFlowClass("R");
             wfDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);
-            flowDefineDao.saveNewObject(wfDef);
+            flowInfoDao.saveNewObject(wfDef);
         }else {
             flowDef.copyNotNullProperty(wfDef);
             flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
             flowDef.setFlowPublishDate(new Date(System.currentTimeMillis()));
-            flowDefineDao.updateObject(flowDef);
+            flowInfoDao.updateObject(flowDef);
         }
         return true;
     }
@@ -237,14 +227,14 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     public boolean saveDraftFlowStage(FlowInfo wfDef) {
         // 将 流程定义格式保存到 版本为 0 的记录中
-        FlowInfo flowDef = flowDefineDao.getFlowDefineByID(wfDef.getFlowCode(), 0L);
+        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0L);
         if (flowDef == null) {
             return false;
         }
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
         flowDef.setFlowClass("R");
         flowDef.replaceFlowStages(wfDef.getFlowStages());
-        flowDefineDao.saveObjectReferences(flowDef);
+        flowInfoDao.saveObjectReferences(flowDef);
         return true;
     }
 
@@ -252,14 +242,14 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     public boolean saveDraftFlowRole(FlowInfo wfDef) {
         // 将 流程定义格式保存到 版本为 0 的记录中
-        FlowInfo flowDef = flowDefineDao.getFlowDefineByID(wfDef.getFlowCode(), 0L);
+        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0L);
         if (flowDef == null) {
             return false;
         }
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
         flowDef.setFlowClass("R");
         //flowDef.replaceFlowRoles(wfDef.getFlowRolesSet());
-        flowDefineDao.saveObjectReferences(flowDef);
+        flowInfoDao.saveObjectReferences(flowDef);
         return true;
     }
 
@@ -267,27 +257,27 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     public boolean saveDraftFlowVariableDef(FlowInfo wfDef) {
         // 将 流程定义格式保存到 版本为 0 的记录中
-        FlowInfo flowDef = flowDefineDao.getFlowDefineByID(wfDef.getFlowCode(), 0L);
+        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0L);
         if (flowDef == null) {
             return false;
         }
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
         flowDef.setFlowClass("R");
         //flowDef.replaceFlowVariableDefs(wfDef.getFlowVariableDefSet());
-        flowDefineDao.saveObjectReferences(flowDef);
+        flowInfoDao.saveObjectReferences(flowDef);
         return true;
     }
 
     @Override
     @Transactional
     public boolean saveDraftFlowDefJson(String flowCode, String flowDefXML) {
-        FlowInfo flowDef = flowDefineDao.getObjectById(new FlowInfoId(0L, flowCode));
+        FlowInfo flowDef = flowInfoDao.getObjectById(new FlowInfoId(0L, flowCode));
         if (flowDef == null) {
             flowDef = new FlowInfo();
             flowDef.setFlowCode(flowCode);
             flowDef.setFlowName(flowCode);
         }
-        flowDef.setVersion(0L);//wfDef.getVersion()==null ? 0L : wfDef.getVersion());
+        flowDef.setFlowVersion(0L);//wfDef.getVersion()==null ? 0L : wfDef.getVersion());
 
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
         flowDef.setFlowClass("R");
@@ -301,9 +291,9 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
             flowDef.setExpireCallApi(flowAttr.getString("expireCallApi"));
             flowDef.setWarningParam(flowAttr.getString("warningParam"));
         }
-        flowDef.setFlowXmlDesc(flowDefXML);
+        flowDef.setFlowJsonDesc(flowDefXML);
 
-        flowDefineDao.mergeObject(flowDef);
+        flowInfoDao.mergeObject(flowDef);
         return true;
     }
 
@@ -376,36 +366,36 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     public long publishFlowDef(String flowCode) {
         // 将流程从 XML 格式中解析出来
-        FlowInfo flowDef = flowDefineDao.getObjectWithReferences(new FlowInfoId(0L, flowCode));
+        FlowInfo flowDef = flowInfoDao.getObjectWithReferences(new FlowInfoId(0L, flowCode));
         if (flowDef == null) {
             return 0L;
         }
 
-        if (StringUtils.isBlank(flowDef.getFlowXmlDesc())) {
+        if (StringUtils.isBlank(flowDef.getFlowJsonDesc())) {
             throw new ObjectException("流程没有内容，flowXmlDesc字段为空。");
         }
 
         // 获取新的版本号
-        long nCurVersion = flowDefineDao.getLastVersion(flowDef.getFlowCode());
+        long nCurVersion = flowInfoDao.getLastVersion(flowDef.getFlowCode());
         Long newVersion = nCurVersion + 1L;
 
         FlowDataDetail flowData = new FlowDataDetail();
         FlowInfo newFlowDef =
-            createFlowDefByJSON(flowDef.getFlowXmlDesc(), flowDef.getFlowCode(), newVersion, flowData, flowDef);
+            createFlowDefByJSON(flowDef.getFlowJsonDesc(), flowDef.getFlowCode(), newVersion, flowData, flowDef);
         // 添加验证流程定义验证
         checkFlowDef(newFlowDef);
 
-        List<FlowStage> newStages = flowDef.getFlowStages();
-        for (FlowStage p : newStages) {
+        List<FlowStageDefine> newStages = flowDef.getFlowStages();
+        for (FlowStageDefine p : newStages) {
             if (p == null)
                 continue;
             p.setStageId(UuidOpt.getUuidAsString32());
-            p.setVersion(newVersion);
+            p.setFlowVersion(newVersion);
         }
 
         newFlowDef.setFlowStages(newStages);
 
-        resetNodeTransIdToJSON(flowDef.getFlowXmlDesc(), newFlowDef, flowData);
+        resetNodeTransIdToJSON(flowDef.getFlowJsonDesc(), newFlowDef, flowData);
         // 保存新版本的流程,状态设置为正常
         newFlowDef.setFlowDesc(flowDef.getFlowDesc());
         newFlowDef.setFlowName(flowDef.getFlowName());
@@ -424,19 +414,19 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
         //修复数据遗漏的bug
         newFlowDef.setOsId(flowDef.getOsId());
 
-        flowDefineDao.saveNewObject(newFlowDef);
-        flowDefineDao.saveObjectReferences(newFlowDef);
+        flowInfoDao.saveNewObject(newFlowDef);
+        flowInfoDao.saveObjectReferences(newFlowDef);
 
         //将0版本更新为已发布
         flowDef.setFlowState(FlowInfo.FLOW_STATE_PUBLISHED);
-        flowDefineDao.updateObject(flowDef);
+        flowInfoDao.updateObject(flowDef);
 
         //将非0老版本流程状态改为已过期
         if (nCurVersion > 0) {
-            FlowInfo oldflowDef = flowDefineDao.getObjectById(new FlowInfoId(nCurVersion, flowDef.getFlowCode()));
+            FlowInfo oldflowDef = flowInfoDao.getObjectById(new FlowInfoId(nCurVersion, flowDef.getFlowCode()));
             if (oldflowDef != null) {
                 oldflowDef.setFlowState(FlowInfo.FLOW_STATE_INVALID);
-                flowDefineDao.updateObject(oldflowDef);
+                flowInfoDao.updateObject(oldflowDef);
             }
         }
         return newVersion;
@@ -461,14 +451,14 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
             transJson.put("endNodeId", flowData.nodeTagToId.get(endNodeId));
         }
 
-        newFlowDef.setFlowXmlDesc(defJson.toJSONString());
+        newFlowDef.setFlowJsonDesc(defJson.toJSONString());
     }
 
     @Override
     @Transactional
     public FlowInfo getFlowInfo(String flowCode, long version) {
         try {
-            return flowDefineDao.getObjectWithReferences(new FlowInfoId(version, flowCode));
+            return flowInfoDao.getObjectWithReferences(new FlowInfoId(version, flowCode));
         } catch (Exception e) {
             return null;
         }
@@ -477,7 +467,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public FlowInfo getFlowInfo(String flowCode) {
-        long version = flowDefineDao.getLastVersion(flowCode);
+        long version = flowInfoDao.getLastVersion(flowCode);
         return getFlowInfo(flowCode, version);
     }
 
@@ -491,7 +481,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public NodeInfo getNodeInfoById(String nodeId) {
-        return flowNodeDao.getObjectById(nodeId);
+        return nodeInfoDao.getObjectById(nodeId);
     }
 
 
@@ -499,17 +489,17 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     public String getFlowDefXML(String flowCode, long version) {
         // 获得某个特定版本的流程定义 文本
-        FlowInfo flowDef = flowDefineDao.getObjectById(new FlowInfoId(version, flowCode));
+        FlowInfo flowDef = flowInfoDao.getObjectById(new FlowInfoId(version, flowCode));
         if (flowDef == null)
             return "";
-        return flowDef.getFlowXmlDesc();
+        return flowDef.getFlowJsonDesc();
     }
 
     @Override
     @Transactional
     public String getFlowDefXML(String flowCode) {
         // 获得流程最新版本的流程定义 文本
-        long nCurVersion = flowDefineDao.getLastVersion(flowCode);
+        long nCurVersion = flowInfoDao.getLastVersion(flowCode);
         if (nCurVersion == 0)
             return null;
         return getFlowDefXML(flowCode, nCurVersion);
@@ -519,24 +509,24 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     public void disableFlow(String flowCode) {
         //将最新版本的流程定义的状态更改为禁用 D
-        FlowInfo flowDef = flowDefineDao.getLastVersionFlowByCode(flowCode);
+        FlowInfo flowDef = flowInfoDao.getLastVersionFlowByCode(flowCode);
         flowDef.setFlowState(FlowInfo.FLOW_STATE_FORBIDDEN);
-        flowDefineDao.updateObject(flowDef);
+        flowInfoDao.updateObject(flowDef);
     }
 
     @Override
     @Transactional
     public void enableFlow(String flowCode) {
         //将最新版本的流程定义的状态更改为正常 B
-        FlowInfo flowDef = flowDefineDao.getLastVersionFlowByCode(flowCode);
+        FlowInfo flowDef = flowInfoDao.getLastVersionFlowByCode(flowCode);
         flowDef.setFlowState(FlowInfo.FLOW_STATE_NORMAL);
-        flowDefineDao.updateObject(flowDef);
+        flowInfoDao.updateObject(flowDef);
     }
 
     @Override
     @Transactional
     public List<FlowInfo> listFlowsByCode(String wfCode, PageDesc pageDesc) {
-        List<FlowInfo> flows = flowDefineDao
+        List<FlowInfo> flows = flowInfoDao
             .getAllVersionFlowsByCode(wfCode, pageDesc);
         return new ArrayList<>(
             flows == null ? new ArrayList<>() : flows);
@@ -546,11 +536,11 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Transactional
     public List<FlowInfo> listLastVersionFlow(
         Map<String, Object> filterMap, PageDesc pageDesc) {
-        List<FlowInfo> flows = flowDefineDao
+        List<FlowInfo> flows = flowInfoDao
             .listLastVersionFlows(filterMap, pageDesc);
         //获取草稿版本的状态（0版本的状态）
         for (FlowInfo def : flows) {
-            FlowInfo wfDef = flowDefineDao
+            FlowInfo wfDef = flowInfoDao
                 .getObjectById(new FlowInfoId(0L, def.getFlowCode()));
             if (wfDef != null) {
                 def.setFlowState(wfDef.getFlowState());
@@ -562,14 +552,14 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public Set<String> getUnitExp(String flowCode, Long version) {
-        return flowNodeDao.getUnitExp(flowCode, version);
+        return nodeInfoDao.getUnitExp(flowCode, version);
     }
 
 
     @Override
     @Transactional
     public void deleteFlowDef(String flowCode) {
-        flowDefineDao.deleteObjectByFlowCode(flowCode);
+        flowInfoDao.deleteObjectByFlowCode(flowCode);
     }
 
     /**
@@ -624,13 +614,13 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
      */
     @Override
     public Map<String, Map<String, String>> listAllRole(String topUnit) {
-        UserUnitFilterCalcContext context = userUnitFilterFactory.createCalcContext(topUnit);
+        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
         Map<String, Map<String, String>> roleList = new HashMap<>();
         roleList.put(SysUserFilterEngine.ROLE_TYPE_GW /*"gw"*/, context.listAllStation());
         roleList.put(SysUserFilterEngine.ROLE_TYPE_XZ /*"xz"*/, context.listAllRank());
         //roleList.put(SysUserFilterEngine.ROLE_TYPE_ITEM /*"bj"*/, context.listAllProjectRole());
         roleList.put(SysUserFilterEngine.ROLE_TYPE_SYSTEM /*"ro"*/, context.listAllSystemRole());
-        roleList.put(SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA /*"sf"*/, flowRoleDao.listAllRoleMsg(topUnit));
+        roleList.put(SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA /*"sf"*/, roleFormulaDao.listAllRoleMsg(topUnit));
         return roleList;
     }
 
@@ -641,7 +631,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     public Map<String, String> listRoleByType(String stype, String topUnit) {
 
-        UserUnitFilterCalcContext context = userUnitFilterFactory.createCalcContext(topUnit);
+        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
         if (SysUserFilterEngine.ROLE_TYPE_GW.equalsIgnoreCase(stype)) {
             return context.listAllStation();
         } else if (SysUserFilterEngine.ROLE_TYPE_XZ.equalsIgnoreCase(stype)) {
@@ -651,7 +641,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
         }*/ else if (SysUserFilterEngine.ROLE_TYPE_SYSTEM.equalsIgnoreCase(stype)) {
             return context.listAllSystemRole();
         } else if (SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA.equalsIgnoreCase(stype)) {
-            return flowRoleDao.listAllRoleMsg(topUnit);
+            return roleFormulaDao.listAllRoleMsg(topUnit);
         } else {
             return null;
         }
@@ -679,7 +669,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     public Map<String, String> listAllSubFlow(String osId) {
         Map<String, String> subwf = new HashMap<>();
 
-        List<FlowInfo> listflow = flowDefineDao.getFlowsByOsId(osId, "B");
+        List<FlowInfo> listflow = flowInfoDao.getFlowsByOsId(osId, "B");
         for (FlowInfo wfFlowDefine : listflow) {
             subwf.put(wfFlowDefine.getFlowCode(), wfFlowDefine.getFlowName());
         }
@@ -689,61 +679,29 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public Long getFlowLastVersion(String flowCode) {
-        return flowDefineDao.getLastVersion(flowCode);
+        return flowInfoDao.getLastVersion(flowCode);
     }
 
     @Override
     @Transactional
     public Map<String, String> listFlowItemRoles(String flowCode, Long version) {
         if (version == null || version < 0) {
-            version = flowDefineDao.getLastVersion(flowCode);
+            version = flowInfoDao.getLastVersion(flowCode);
         }
-        return flowRoleDefineDao.getRoleByFlowCode(flowCode, version);
+        return flowRoleDefineDao.getRoleMapByFlowId(flowCode, version);
     }
 
     @Override
     @Transactional
-    public OptTeamRole getFlowItemRole(String flowCode, Long version, String roleCode) {
-        return flowRoleDefineDao.getItemRole(flowCode, version, roleCode);
+    public FlowRoleDefine getFlowItemRole(String flowCode, Long version, String roleCode) {
+        return flowRoleDefineDao.getFlowRoleByFlowId(flowCode, version, roleCode);
     }
 
-    /**
-     * 获取流程阶段信息
-     *
-     * @param flowCode 流程代码和名称对应表
-     * @return 流程阶段
-     */
-    @Override
-    @Transactional
-    public Map<String, String> listFlowStages(String flowCode, Long version) {
+
+
+    private List<FlowVariableDefine> listOptVariables(String flowCode, Long version) {
         if (version == null || version < 0) {
-            version = flowDefineDao.getLastVersion(flowCode);
-        }
-
-        FlowInfo flowDef = flowDefineDao.getFlowDefineByID(flowCode, version);//流程0版本读取
-        flowDefineDao.fetchObjectReference(flowDef, "flowStages");
-        // 新建流程时，查询不到流程定义
-        if (flowDef == null) {
-            flowDef = new FlowInfo();
-        }
-
-        List<FlowStage> stageSet = flowDef.getFlowStages();
-
-        Map<String, String> optmap = new HashMap<>();
-
-        if (stageSet != null && !stageSet.isEmpty()) {
-            Iterator<? extends FlowStage> it = stageSet.iterator();
-            while (it.hasNext()) {
-                FlowStage stage = it.next();
-                optmap.put(stage.getStageCode(), stage.getStageName());
-            }
-        }
-        return optmap;
-    }
-
-    private List<OptVariableDefine> listOptVariables(String flowCode, Long version) {
-        if (version == null || version < 0) {
-            version = flowDefineDao.getLastVersion(flowCode);
+            version = flowInfoDao.getLastVersion(flowCode);
         }
 
         return flowVariableDefineDao.listOptVariableByFlowCode(flowCode, version);
@@ -758,12 +716,12 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public Map<String, String> listFlowVariableDefines(String flowCode, Long version) {
-        List<OptVariableDefine> optVariableDefines
+        List<FlowVariableDefine> optVariableDefines
             = listOptVariables(flowCode, version);
 
         Map<String, String> variableDefineMap = new HashMap<>();
         if (optVariableDefines != null) {
-            for (OptVariableDefine optVariableDefine : optVariableDefines) {
+            for (FlowVariableDefine optVariableDefine : optVariableDefines) {
                 variableDefineMap.put(optVariableDefine.getVariableName(), optVariableDefine.getVariableDesc());
             }
         }
@@ -773,12 +731,12 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public Map<String, String> listFlowDefaultVariables(String flowCode, Long version) {
-        List<OptVariableDefine> optVariableDefines
+        List<FlowVariableDefine> optVariableDefines
             = listOptVariables(flowCode, version);
 
         Map<String, String> variableValueMap = new HashMap<>();
         if (optVariableDefines != null) {
-            for (OptVariableDefine optVariableDefine : optVariableDefines) {
+            for (FlowVariableDefine optVariableDefine : optVariableDefines) {
                 if (StringUtils.isNotBlank(optVariableDefine.getDefaultValue())) {
                     variableValueMap.put(optVariableDefine.getVariableName(), optVariableDefine.getDefaultValue());
                 }
@@ -790,13 +748,13 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public Map<String, String> listOptItemRoles(String moduleId) {
-        return flowRoleDefineDao.getRoleByModuleId(moduleId);
+        return flowRoleDefineDao.getRoleMapByModuleId(moduleId);
     }
 
     @Override
     @Transactional
-    public OptTeamRole getOptItemRole(String moduleId, String roleCode) {
-        return flowRoleDefineDao.getItemRole(moduleId, roleCode);
+    public FlowRoleDefine getOptItemRole(String moduleId, String roleCode) {
+        return flowRoleDefineDao.getFlowRoleById(moduleId, roleCode);
     }
 
     /**
@@ -808,12 +766,12 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public Map<String, String> listOptVariableDefines(String moduleId) {
-        List<OptVariableDefine> optVariableDefines
+        List<FlowVariableDefine> optVariableDefines
             = flowVariableDefineDao.listOptVariableByModuleId(moduleId);
 
         Map<String, String> variableDefineMap = new HashMap<>();
         if (optVariableDefines != null) {
-            for (OptVariableDefine optVariableDefine : optVariableDefines) {
+            for (FlowVariableDefine optVariableDefine : optVariableDefines) {
                 variableDefineMap.put(optVariableDefine.getVariableName(), optVariableDefine.getVariableDesc());
             }
         }
@@ -823,12 +781,12 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
     @Override
     @Transactional
     public Map<String, String> listOptDefaultVariables(String moduleId) {
-        List<OptVariableDefine> optVariableDefines
+        List<FlowVariableDefine> optVariableDefines
             = flowVariableDefineDao.listOptVariableByModuleId(moduleId);
 
         Map<String, String> variableValueMap = new HashMap<>();
         if (optVariableDefines != null) {
-            for (OptVariableDefine optVariableDefine : optVariableDefines) {
+            for (FlowVariableDefine optVariableDefine : optVariableDefines) {
                 if (StringUtils.isNotBlank(optVariableDefine.getDefaultValue())) {
                     variableValueMap.put(optVariableDefine.getVariableName(), optVariableDefine.getDefaultValue());
                 }
@@ -839,76 +797,20 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
 
     @Override
     @Transactional
-    public void deleteFlowStageById(String stageId) {
-        flowStageDefineDao.deleteObjectById(stageId);
-    }
-
-    @Override
-    public void saveFlowStage(FlowStage flowStage) {
-        if (flowStage.getFlowCode() == null) {
-            return;
-        }
-        if (flowStage.getVersion() == null) {
-            flowStage.setVersion(0L);
-        }
-        if (flowStage.getStageId() == null) {
-            // 流程阶段的stageCode不能重复
-            HashMap<String, Object> filterMap = new HashMap<>();
-            filterMap.put("flowCode", flowStage.getFlowCode());
-            filterMap.put("stageCode", flowStage.getStageCode());
-            FlowStage stage = flowStageDefineDao.getObjectByProperties(filterMap);
-            if (stage != null) {
-                flowStage.setStageId(stage.getStageId());
-            }
-        }
-        flowStageDefineDao.mergeObject(flowStage);
-
-        // 更新流程状态为草稿
-        FlowInfo flowDef = flowDefineDao.getFlowDefineByID(flowStage.getFlowCode(), 0L);
-        if (flowDef == null) {
-            return;
-        }
-        if (!"A".equals(flowDef.getFlowState())) {
-            flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);
-            flowDef.setFlowClass("R");
-            flowDefineDao.updateObject(flowDef);
-        }
-    }
-
-    @Override
-    @Transactional
-    public int[] batchUpdateModuleId(String moduleId, List<String> flowCodes) {
-        String sql = "UPDATE wf_flow_define SET OPT_ID=? , FLOW_STATE = 'B' WHERE flow_code = ? ";
-        return flowDefineDao.getJdbcTemplate().batchUpdate(sql, new BatchPreparedStatementSetter() {
-            @Override
-            public void setValues(PreparedStatement ps, int i) throws SQLException {
-                ps.setString(1, moduleId);
-                ps.setString(2, flowCodes.get(i));
-            }
-
-            @Override
-            public int getBatchSize() {
-                return flowCodes.size();
-            }
-        });
-    }
-
-    @Override
-    @Transactional
     public String copyWorkFlow(Map<String, Object> parameters) {
         String flowCode = MapUtils.getString(parameters, "flowCode");
         Long version = MapUtils.getLong(parameters, "version",0L);
         String flowName = MapUtils.getString(parameters, "flowName");
-        FlowInfo flowInfo = flowDefineDao.getObjectById(new FlowInfoId(version, flowCode));
+        FlowInfo flowInfo = flowInfoDao.getObjectById(new FlowInfoId(version, flowCode));
         if (null == flowInfo){
             //入参有误
             return null;
         }
         flowInfo.setFlowCode(UuidOpt.getUuidAsString32());
-        flowInfo.setVersion(0L);
+        flowInfo.setFlowVersion(0L);
         flowInfo.setFlowName(flowName);
         flowInfo.setSourceId(flowInfo.getFlowCode());
-        flowDefineDao.saveNewObject(flowInfo);
+        flowInfoDao.saveNewObject(flowInfo);
         return flowInfo.getFlowCode();
     }
 
@@ -921,7 +823,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
 
     @Override
     public void clearRecycle(String osId) {
-        List<FlowInfo> list = flowDefineDao.getFlowsByOsId(osId, FlowInfo.FLOW_STATE_FORBIDDEN);
+        List<FlowInfo> list = flowInfoDao.getFlowsByOsId(osId, FlowInfo.FLOW_STATE_FORBIDDEN);
         if(list != null && list.size() > 0){
             for(FlowInfo flowInfo : list){
                 this.deleteFlowDef(flowInfo.getFlowCode());
