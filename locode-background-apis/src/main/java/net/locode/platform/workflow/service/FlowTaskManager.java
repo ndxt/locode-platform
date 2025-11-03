@@ -8,8 +8,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * @author liu_cc
- * @create 2021-05-24 16:26
+ * 任务委托、任务移交、（待办获取）
+ * @author codefan@sina.com
+ * @create 2025-10-24 16:26
  */
 public interface FlowTaskManager {
     void saveRelegate(RoleRelegate roleRelegate);
