@@ -435,6 +435,7 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public ResponseData publishModuleTables(String moduleId, UserInfo recorder) {
+
         return null;
     }
 
