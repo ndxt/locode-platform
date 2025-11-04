@@ -13,10 +13,7 @@ import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Data;
 import net.locode.platform.resource.vo.TableIndexInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -43,6 +40,8 @@ public class TableStruct implements Serializable {
     @Schema(title = "资源代码", description = "关系数据库类别的资源")
     private String resourceId;
 
+
+    @Basic(fetch = FetchType.LAZY)
     @Column(name = "COLUMN_FIELD_JSON")
     @Schema(title = "字段信息JSON", description = "字段信息JSON")
     private JSONObject metadataJson;
@@ -68,7 +67,7 @@ public class TableStruct implements Serializable {
     private String viewSql;
 
     @Column(name = "PUBLISH_STATUS")
-    @Schema(title = "发布状态", description = "发布状态")
+    @Schema(title = "发布状态", description = "发布状态：新建 N 待发布 W、已发布 S")
     private String publishStatus;
 
     @Column(name = "updator")
@@ -87,7 +86,6 @@ public class TableStruct implements Serializable {
         this.metadataJson = new JSONObject();
         this.tableType = "T";
     }
-
 
     public String extraCreateSql(){
         return StringBaseOpt.castObjectToString(metadataJson.get("createSql"));

@@ -18,6 +18,11 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
                 "resourceId", resourceId, "tableName", tableName));
     }
 
+    public MetaTable getMetaTableWithColumnsById(String tableId) {
+        MetaTable metaTable = this.getObjectById(tableId);
+        this.fetchObjectReference(metaTable, "columns");
+        return metaTable;
+    }
     public JSONArray listMetaTable(Map<String, Object> parameters) {
         String sql = " SELECT A.DATABASE_NAME, A.SOURCE_TYPE, B.TABLE_ID, B.TABLE_LABEL_NAME, B.RESOURCE_ID, B.TABLE_NAME, B.TABLE_TYPE, B.ACCESS_TYPE," +
                 " B.TABLE_COMMENT, B.WORKFLOW_OPT_TYPE AS WORK_FLOW_OPT_TYPE, B.RECORD_DATE, " +

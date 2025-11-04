@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
-import com.centit.support.common.CachedMap;
 import com.centit.support.common.CachedObject;
 import com.centit.support.common.ICachedObject;
 import com.centit.support.common.ObjectException;
@@ -21,7 +20,6 @@ import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.dicitionary.DictionaryMapColumn;
 import net.locode.platform.framework.dicitionary.DictionaryMapUtils;
 import net.locode.platform.resource.dao.DataCheckRuleDao;
-import net.locode.platform.resource.dao.ResourceInfoDao;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
@@ -44,23 +42,13 @@ import java.util.stream.Collectors;
 @Service
 @Transactional
 public class MetaObjectServiceImpl implements MetaObjectService {
-    //private Logger logger = LoggerFactory.getLogger(MetaObjectServiceImpl.class);
-
-    private final CachedMap<String, ResourceInfo> sourceInfoCache =
-            new CachedMap<>(this::loadResourceInfo, CachedObject.DEFAULT_REFRESH_PERIOD);
-
-    @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    //private static final Logger logger = LoggerFactory.getLogger(MetaObjectServiceImpl.class);
 
     @Autowired
     private MetaDataCache metaDataCache;
 
     @Autowired
     private DataCheckRuleDao dataCheckRuleDao;
-
-    protected ResourceInfo loadResourceInfo(String resourceId) {
-        return resourceInfoDao.getResourceInfoById(resourceId);
-    }
 
 
     private static Map<String, Object> prepareObjectForSave(Map<String, Object> object, MetaTable metaTable) {
@@ -262,14 +250,9 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     }
 
     @Override
-    public MetaTable fetchTableInfo(String tableId){
-        return metaDataCache.getTableInfo(tableId);
-    }
-
-    @Override
     public Map<String, Object> getObjectById(String tableId, Map<String, Object> pk) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             return innerGetObjectById(conn, tableInfo, pk);
@@ -345,7 +328,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     public Map<String, Object> getObjectWithChildren(String tableId, Map<String, Object> pk, String[] fields,
                                                      String[] parents, String[] children) {
         MetaTable tableInfo = metaDataCache.getTableInfoAll(tableId);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Map<String, Object> mainObj;
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
@@ -362,7 +345,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Override
     public Map<String, Object> fetchObjectParentAndChildren(MetaTable tableInfo, Map<String, Object> mainObj,
                                                             String[] parents, String[] children) {
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             if (parents != null && parents.length > 0) {
@@ -392,7 +375,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Override
     public Map<String, Object> getObjectWithChildren(String tableId, Map<String, Object> pk, int withChildrenDeep) {
         MetaTable tableInfo = metaDataCache.getTableInfoAll(tableId);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Map<String, Object> mainObj;
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
@@ -422,7 +405,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 }
             }
         }
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
@@ -472,7 +455,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         checkFieldRule(tableInfo, object);
         prepareObjectForSave(object, tableInfo);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             return GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo).updateObject(object);
@@ -487,7 +470,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         checkFieldRule(tableInfo, object);
         prepareObjectForSave(object, tableInfo);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             GeneralJsonObjectDao dao;
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
@@ -502,7 +485,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     public int deleteObjectsByProperties(String tableId,
                                          final Map<String, Object> filterProperties) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             return GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo)
@@ -518,7 +501,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         checkFieldRule(tableInfo, fieldValues);
         prepareObjectForSave(fieldValues, tableInfo);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             return GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo)
@@ -541,7 +524,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     public void deleteObject(String tableId, Map<String, Object> pk) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         //prepareObjectForSave(pk, tableInfo);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo).deleteObjectById(pk);
@@ -596,7 +579,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         // 添加规则判段
         checkFieldRule(tableInfo, mainObj);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             if (isUpdate) {
@@ -694,7 +677,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         }
 
         try {
-            ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+            ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
             Map<String, Object> mainObj = dao.getObjectById(object);
@@ -715,7 +698,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Override
     public void deleteObjectWithChildren(String tableId, Map<String, Object> pk, int withChildrenDeep) {
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
@@ -805,7 +788,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 "元数据配置不完整，缺少逻辑删除标记信息：" + tableId+
                 "\n The metadata configuration is incomplete, missing logical deletion mark information: " + tableId);
         }
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             innerSoftDeleteObject(conn, tableInfo, pk, withChildrenDeep);
@@ -829,7 +812,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Override
     public JSONArray listObjectsByProperties(String tableId, Map<String, Object> filter) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             JSONArray ja;
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
@@ -902,7 +885,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 "无此元数据表" + tableId+
                 "\n There is no metadata table: " + tableId);
         }
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         try {
             JSONArray objs;
             Object obj;
@@ -967,7 +950,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Override
     public JSONArray pageQueryObjects(String tableId, String namedSql, Map<String, Object> params, PageDesc pageDesc) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(tableInfo.getResourceId());
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
         String orderBy = GeneralJsonObjectDao.fetchSelfOrderSql(namedSql, params);
         final String querySql = StringUtils.isBlank(orderBy) ? namedSql
             : QueryUtils.removeOrderBy(namedSql) + " order by "
@@ -1031,7 +1014,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                     CodeRepositoryUtil.registerExtendedCodeRepo(catalogCode,
                         new CachedObject<>(
                             new SqlDictionaryMapSupplier(
-                                sourceInfoCache.getCachedValue(tableInfo.getResourceId()),
+                                metaDataCache.getResourceInfo(tableInfo.getResourceId()),
                                 sqlStr),
                             ICachedObject.KEEP_FRESH_PERIOD * 3));
                 }
@@ -1065,7 +1048,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         } else if ("3".equals(mc.getReferenceType())) {
             String sqlStr = mc.getReferenceData().trim();
             SqlDictionaryMapSupplier mapSupplier= new SqlDictionaryMapSupplier(
-                sourceInfoCache.getCachedValue(tableInfo.getResourceId()),
+                metaDataCache.getResourceInfo(tableInfo.getResourceId()),
                 sqlStr);
             return mapSupplier.get();
         } else if ("4".equals(mc.getReferenceType())) {
@@ -1119,7 +1102,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
      */
     @Override
     public JSONArray queryDatas(String resourceId, String namedSql, Map<String, Object> params){
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(resourceId);
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(resourceId);
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             return DatabaseAccess.findObjectsByNamedSqlAsJSON(conn, namedSql, params);
@@ -1138,7 +1121,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
      */
     @Override
     public JSONArray pageQueryDatas(String resourceId, String namedSql, Map<String, Object> params, PageDesc pageDesc){
-        ResourceInfo sourceInfo = sourceInfoCache.getCachedValue(resourceId);
+        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(resourceId);
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             String sGetCountSql =  QueryUtils.buildGetCountSQL(namedSql);

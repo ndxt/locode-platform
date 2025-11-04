@@ -3,6 +3,7 @@ package net.locode.platform.resource.po;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.compiler.Lexer;
+import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.metadata.TableReference;
 import com.centit.support.security.DesensitizeOptUtils;
@@ -263,5 +264,19 @@ public class MetaTable implements TableInfo, Serializable {
         }
 
         return optMap;
+    }
+
+    public MetaTable convertFromDbTable(SimpleTableInfo tableInfo) {
+
+        this.tableName = tableInfo.getTableName();
+        if (StringUtils.isNotBlank(tableInfo.getTableLabelName())) {
+            this.tableLabelName = tableInfo.getTableLabelName();
+        }
+        if (StringUtils.isNotBlank(tableInfo.getTableComment())) {
+            this.tableComment = tableInfo.getTableComment();
+        }
+        this.tableType = tableInfo.getTableType();
+        this.accessType = StringUtils.isBlank(this.accessType) ? "N" : this.accessType;
+        return this;
     }
 }

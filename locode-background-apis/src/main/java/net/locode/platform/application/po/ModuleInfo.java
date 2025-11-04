@@ -1,10 +1,7 @@
 package net.locode.platform.application.po;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Data;
 
 import java.io.Serial;
@@ -53,14 +50,19 @@ public class ModuleInfo implements Serializable {
     @Schema(title = "业务顺序", description = "这个顺序只需在同一个父业务下排序")
     private Long orderInd;
 
-    @Column(name = "Icon")
-    @Schema(title = "图标")
-    private String icon;
+    @Column(name = "Icon_uri")
+    @Schema(title = "图标uri", description = "图标uri")
+    private String iconUri;
 
+    @Basic(fetch = FetchType.LAZY)
     @Column(name = "REQUIREMENT_DESC")
     @Schema(title = "业务需求描述")
     private String requirementDesc;
 
+    /**
+     * 字段信息JSON； TODO 在模块的关联关系中添加 是否要同步到元数据的标记 syncMeta
+     */
+    @Basic(fetch = FetchType.LAZY)
     @Column(name = "TABLE_DESIGN_JSON")
     @Schema(title = "表结构设计")
     private String tableDesignJson;

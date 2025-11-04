@@ -2,11 +2,14 @@ package net.locode.platform.resource.service.impl;
 
 
 import com.centit.support.common.CachedMap;
+import com.centit.support.common.CachedObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
+import net.locode.platform.resource.dao.ResourceInfoDao;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.resource.service.MetaDataCache;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,10 +18,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class MetaDataCacheImpl implements MetaDataCache {
 
+
+    private final CachedMap<String, ResourceInfo> resourceInfoCache =
+            new CachedMap<>(this::loadResourceInfo, CachedObject.DEFAULT_REFRESH_PERIOD);
     /**
      * Integer 11 parent,relation
      */
-    private CachedMap<String, MutablePair<Integer, MetaTable>> metaTableCache =
+    private final CachedMap<String, MutablePair<Integer, MetaTable>> metaTableCache =
         new CachedMap<>(
             ( tableId )-> {
                 MetaTable metaTable = this.getTableInfoWithColumns(tableId);
@@ -26,6 +32,9 @@ public class MetaDataCacheImpl implements MetaDataCache {
                 return new MutablePair<>(0, metaTable);
             },
             30);
+
+    @Autowired
+    private ResourceInfoDao resourceInfoDao;
 
     @Autowired
     private MetaTableDao metaTableDao;
@@ -37,6 +46,15 @@ public class MetaDataCacheImpl implements MetaDataCache {
         MetaTable metaTable = this.metaTableDao.getObjectById(tableId);
         metaTableDao.fetchObjectReference(metaTable, "mdColumns");//mdRelations
         return metaTable;
+    }
+
+    protected ResourceInfo loadResourceInfo(String resourceId) {
+        return resourceInfoDao.getResourceInfoById(resourceId);
+    }
+
+    @Override
+    public ResourceInfo getResourceInfo(String resourceId) {
+        return resourceInfoCache.getCachedValue(resourceId);
     }
 
     @Override

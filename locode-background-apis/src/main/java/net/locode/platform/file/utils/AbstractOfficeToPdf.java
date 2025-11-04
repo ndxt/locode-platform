@@ -5,8 +5,8 @@ import com.centit.support.file.FileType;
 import com.centit.support.office.OfdUtils;
 import com.centit.support.office.OfficeToPdf;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
@@ -29,7 +29,7 @@ public abstract class AbstractOfficeToPdf {
     public final static String TXT = "txt";
     public final static String OFD = "ofd";
 
-    private static Log logger = LogFactory.getLog(AbstractOfficeToPdf.class);
+    private static Logger logger = LoggerFactory.getLogger(AbstractOfficeToPdf.class);
     public static boolean office2Pdf(String inputFile, String pdfFile) throws Exception {
         return office2Pdf(FileType.getFileExtName(inputFile), inputFile, pdfFile);
     }

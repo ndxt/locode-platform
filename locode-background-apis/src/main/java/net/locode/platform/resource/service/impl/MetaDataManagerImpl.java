@@ -3,12 +3,10 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.*;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
-import jakarta.validation.constraints.AssertTrue;
 import net.locode.platform.resource.dao.MetaColumnDao;
 import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
@@ -57,6 +55,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Autowired
     private MetaRelationDao metaRelationDao;
 
+
     public MetaDataManagerImpl(){
     }
 
@@ -91,8 +90,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("databaseCode", databaseCode));
         for (MetaTable mt : metaTables) {
             metaTableDao.fetchObjectReferences(mt);
-            if (mt.getMdRelations() != null) {
-                for (MetaRelation mr : mt.getMdRelations()) {
+            if (mt.getRelations() != null) {
+                for (MetaRelation mr : mt.getRelations()) {
                     metaRelationDao.fetchObjectReferences(mr);
                 }
             }
@@ -117,13 +116,13 @@ public class MetaDataManagerImpl implements MetaDataManager {
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
             compareMetaBetweenDbTables(metaTables, dbTables, comparator);
 
-        if (triple.getLeft() != null && triple.getLeft().size() > 0) {
+        if (triple.getLeft() != null && !triple.getLeft().isEmpty()) {
             addSyncData(databaseCode, recorder, triple.getLeft());
         }
-        if (triple.getRight() != null && triple.getRight().size() > 0) {
+        if (triple.getRight() != null && !triple.getRight().isEmpty()) {
             deleteSyncData(triple.getRight());
         }
-        if (triple.getMiddle() != null && triple.getMiddle().size() > 0) {
+        if (triple.getMiddle() != null && !triple.getMiddle().isEmpty()) {
             updateSyncData(recorder, triple.getMiddle());
         }
     }
@@ -133,21 +132,21 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<SimpleTableInfo> dbTables = getJdbcMetadata(databaseCode, true, new String[] {tableName});
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap(
             "databaseCode", databaseCode, "tableNames", new String[] {tableName}));
-        if (dbTables != null && dbTables.size() >0 ) {
-            if(metaTables != null && metaTables.size() >0 ){
+        if (dbTables != null && !dbTables.isEmpty()) {
+            if(metaTables != null && !metaTables.isEmpty()){
                 updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(metaTables.get(0), dbTables.get(0))));
             } else {
                 addSyncSingleTable(databaseCode, recorder, dbTables.get(0), tableId);
             }
         } else {
-            if(metaTables != null && metaTables.size() >0 ){
+            if(metaTables != null && !metaTables.isEmpty()){
                 deleteSyncData(metaTables);
             }
         }
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
-        ResourceInfo sourceInfo = sourceInfoMetadata.fetchResourceInfo(databaseCode);
+        ResourceInfo sourceInfo = resourceInfoDao.getResourceInfoById(databaseCode);
         JdbcMetadata jdbcMetadata = new JdbcMetadata();
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             jdbcMetadata.setDBConfig(conn);
@@ -170,9 +169,11 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<SimpleTableInfo> dbTableInfo = getJdbcMetadata(databaseCode, false, null);
         dbTableInfo.sort(Comparator.comparing(SimpleTableInfo::getTableType));
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("databaseCode", databaseCode));
-        Comparator<TableInfo> comparator = (o1, o2) -> StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());
-        Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple = compareMetaBetweenDbTables(metaTables, dbTableInfo, comparator);
-        if (triple.getRight() != null && triple.getRight().size() > 0) {
+        Comparator<TableInfo> comparator = (o1, o2) ->
+                StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());
+        Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
+                compareMetaBetweenDbTables(metaTables, dbTableInfo, comparator);
+        if (triple.getRight() != null && !triple.getRight().isEmpty()) {
             for (MetaTable metaTable : triple.getRight()) {
                 SimpleTableInfo simpleTableInfo = new SimpleTableInfo();
                 simpleTableInfo.setTableName(metaTable.getTableName());
@@ -183,13 +184,13 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return dbTableInfo;
     }
 
-    public static <K, V> Triple<List<K>, List<Pair<V, K>>, List<V>>
-    compareMetaBetweenDbTables(List<V> metaTables, List<K> simpleTableInfos, Comparator comparator) {
-        if (metaTables == null || metaTables.size() == 0) {
+    public static <T, K extends T, V extends T> Triple<List<K>, List<Pair<V, K>>, List<V>>
+    compareMetaBetweenDbTables(List<V> metaTables, List<K> simpleTableInfos, Comparator<T> comparator) {
+        if (metaTables == null || metaTables.isEmpty()) {
             return new ImmutableTriple<>(
                 simpleTableInfos, null, null);
         }
-        if (simpleTableInfos == null || simpleTableInfos.size() == 0) {
+        if (simpleTableInfos == null || simpleTableInfos.isEmpty()) {
             return new ImmutableTriple<>(
                 null, null, metaTables);
         }
@@ -231,11 +232,11 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     private void addSyncSingleTable(String databaseCode, String recorder, SimpleTableInfo insertNewTable, String tableId) {
         MetaTable metaTable = new MetaTable().convertFromDbTable(insertNewTable);
-        metaTable.setDatabaseCode(databaseCode);
+        metaTable.setResourceId(databaseCode);
         if (metaTable.getTableLabelName() == null || "".equals(metaTable.getTableLabelName())) {
             metaTable.setTableLabelName(insertNewTable.getTableName());
         }
-        metaTable.setRecorder(recorder);
+        metaTable.setUpdator(recorder);
         if (tableId != null) {
             metaTable.setTableId(tableId);
         }
@@ -260,10 +261,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private void addSyncSingleTableColumn(String recorder, MetaTable oldTable, SimpleTableField tableField, long colOrder) {
         MetaColumn metaColumn = new MetaColumn().convertFromTableField(tableField);
         metaColumn.setTableId(oldTable.getTableId());
-        metaColumn.setRecorder(recorder);
+        metaColumn.setUpdator(recorder);
         metaColumn.setColumnOrder(colOrder);
 
-        if (metaColumn.getFieldLabelName() == null || "".equals(metaColumn.getFieldLabelName())) {
+        if (StringUtils.isBlank(metaColumn.getFieldLabelName())) {
             metaColumn.setFieldLabelName(metaColumn.getColumnName());
         }
         // 添加 自动填充插件
@@ -283,14 +284,16 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private void updateSyncData(String recorder,  List<Pair<MetaTable, SimpleTableInfo>> updateTables) {
         for (Pair<MetaTable, SimpleTableInfo> pair : updateTables) {
             MetaTable oldTable = pair.getLeft();
-            oldTable.setRecorder(recorder);
+            oldTable.setUpdator(recorder);
             SimpleTableInfo newTable = pair.getRight();
             metaTableDao.updateObject(oldTable.convertFromDbTable(newTable));
             oldTable = metaTableDao.fetchObjectReferences(oldTable);
             List<MetaColumn> oldColumns = oldTable.getColumns();
             List<SimpleTableField> newColumns = newTable.getColumns();
-            Comparator<TableField> columnComparator = (o1, o2) -> StringUtils.compare(o1.getColumnName().toUpperCase(), o2.getColumnName().toUpperCase());
-            Triple<List<SimpleTableField>, List<Pair<MetaColumn, SimpleTableField>>, List<MetaColumn>> columnCompared = compareMetaBetweenDbTables(oldColumns, newColumns, columnComparator);
+            Comparator<TableField> columnComparator = (o1, o2) ->
+                    StringUtils.compare(o1.getColumnName().toUpperCase(), o2.getColumnName().toUpperCase());
+            Triple<List<SimpleTableField>, List<Pair<MetaColumn, SimpleTableField>>, List<MetaColumn>> columnCompared =
+                    compareMetaBetweenDbTables(oldColumns, newColumns, columnComparator);
             if (columnCompared.getLeft() != null && !columnCompared.getLeft().isEmpty()) {
                 //添加 自动填充插件
                 addSyncSingleTableColumns(recorder, oldTable, columnCompared);
@@ -322,7 +325,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
         for (Pair<MetaColumn, SimpleTableField> columnPair : needUpdateColumns) {
             MetaColumn oldColumn = columnPair.getLeft();
-            oldColumn.setRecorder(recorder);
+            oldColumn.setUpdator(recorder);
             SimpleTableField newColumn = columnPair.getRight();
             oldColumn.convertFromTableField(newColumn);
             //添加 自动填充插件
@@ -345,14 +348,14 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public MetaTable getMetaTable(String databaseCode, String tableName) {
-        return metaTableDao.getMetaTable(databaseCode, tableName);
+        return metaTableDao.getMetaTableByName(databaseCode, tableName);
     }
 
     private void fetchMetaTableRelations(MetaTable metaTable) {
         metaTableDao.fetchObjectReference(metaTable, "mdColumns");
         metaTableDao.fetchObjectReference(metaTable, "mdRelations");
-        if (metaTable != null && metaTable.getMdRelations() != null) {
-            for (MetaRelation mr : metaTable.getMdRelations()) {
+        if (metaTable != null && metaTable.getRelations() != null) {
+            for (MetaRelation mr : metaTable.getRelations()) {
                 metaRelationDao.fetchObjectReference(mr, "relationDetails");
             }
         }
@@ -367,7 +370,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public MetaTable getMetaTableWithRelations(String databaseCode, String tableName) {
-        MetaTable metaTable = metaTableDao.getMetaTable(databaseCode, tableName);
+        MetaTable metaTable = metaTableDao.getMetaTableByName(databaseCode, tableName);
         fetchMetaTableRelations(metaTable);
         return metaTable;
     }
@@ -500,26 +503,27 @@ public class MetaDataManagerImpl implements MetaDataManager {
         tableCascade.setTableInfo(metaTable);
         String tableToken = StringUtils.isBlank(token) ? "T" : token;
 
-        ResourceInfo dbInfo = sourceInfoMetadata.fetchResourceInfo(metaTable.getResourceId());
+        ResourceInfo dbInfo = resourceInfoDao.getResourceInfoById(metaTable.getResourceId());
         DBType dbType = DBType.mapDBType(dbInfo.getDatabaseUrl());
         tableCascade.setDatabaseType(dbType.toString());
         tableCascade.setTableAlias(tableToken);
         metaTableDao.fetchObjectReferences(metaTable);
         int n = 0;
-        for (MetaRelation relation : metaTable.getMdRelations()) {
+        for (MetaRelation relation : metaTable.getRelations()) {
             String childTableId = relation.getChildTableId();
             MetaTable childTable = metaTableDao.getObjectById(childTableId);
 
             metaRelationDao.fetchObjectReferences(relation);
-            tableCascade.addRelationTable(childTable, relation.getRelationDetails(), tableToken + "_" + n);
+            tableCascade.addRelationTable(childTable, relation, tableToken + "_" + n);
             n++;
         }
-        tableCascade.setTableFields(metaTable.getMdColumns());
+        tableCascade.setTableFields(metaTable.getColumns());
 
         return tableCascade;
     }
 
     /**
+     * 导入：分按模块导入（需要提供数据库资源id databaseCode， 和安资源导入两种方式
      * @param databaseCode 数据库
      * @param jsonObject tableStore中的表
      * @param userCode 创建人员
@@ -528,8 +532,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Transactional
     public void importRelationFromTableStore(String databaseCode, JSONObject jsonObject, String userCode){
 
-        List<MetaRelation> refList = TableStoreJsonUtils.fetchRelations(jsonObject);
-        if(refList==null || refList.size()==0)
+       /* List<MetaRelation> refList = TableStoreJsonUtils.fetchRelations(jsonObject);
+        if(refList==null || refList.isEmpty())
             return ;
         for(MetaRelation ref : refList){
             MetaTable parentTable = metaTableDao.getMetaTable(databaseCode, ref.getParentTableId());
@@ -569,7 +573,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
                     }
                 }
             }
-        }
+        }*/
     }
 
     @Override
