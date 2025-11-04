@@ -14,7 +14,8 @@ public class ApplicationProperties {
     private JdbcConfig jdbc;
     private RedisConfig redis;
     private SessionConfig session;
-    private AliyunService aliyunService;
+    private AliyunSmsService aliyunSmsService;
+    private AliyunService aliyunMtService;
     private EmailService emailService;
     private AiService aiService;
     private EncryptConfig encrypt;
@@ -81,6 +82,11 @@ public class ApplicationProperties {
     public static class AliyunService{
         private String accessKey;
         private String accessSecret;
+        private String endpoint;
+    }
+
+    @Data
+    public static class AliyunSmsService extends AliyunService{
         private String smsSignature;
         private SMSTemplate smsTemplate;
     }

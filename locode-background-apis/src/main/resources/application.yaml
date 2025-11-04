@@ -39,6 +39,7 @@ framework:
     cookieFist: false
     cookiePath: /
     addAccessToken: true
+# encrypt: 这个暂未启用，这个需要后期增强
   encrypt:
     userinfo :
       algorithm: none
@@ -46,13 +47,18 @@ framework:
       fields:
         - phoneNumber
         - idCardNo
-  aliyunService:
+  aliyunSmsService:
     accessKey: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
     accessSecret: aescbc:QMncoAhumCckCKik3x0Fc+e51jfUNfSyOEoBhg/SaTY=
     smsSignature: 南大先腾
     smsTemplate:
       register: SMS_489795028
       validate: SMS_489850036
+    endpoint: dysmsapi.aliyuncs.com
+  aliyunMtService:
+    accessKey: cipher:+GrP3D07U/aR2WDtm9iTSUeJ0F00X0f75Byebbcw8fc=
+    accessSecret: cipher:gqdjhi7JEasb2uiOW/riueAXA4vvOxsgYfmdRbAqwIU=
+    endpoint: mt.cn-hangzhou.aliyuncs.com
   emailService:
     smtpHost: mail.centit.com
     smtpPort: 25

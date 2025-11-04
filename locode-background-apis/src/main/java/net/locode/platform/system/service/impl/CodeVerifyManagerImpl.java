@@ -47,13 +47,12 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
             Config config = new Config()
                     // 您的AccessKey ID
                     .setAccessKeyId(SecurityOptUtils.decodeSecurityString(
-                            applicationProperties.getAliyunService().getAccessKey()))
+                            applicationProperties.getAliyunSmsService().getAccessKey()))
                     // 您的AccessKey Secret
                     .setAccessKeySecret(SecurityOptUtils.decodeSecurityString(
-                            applicationProperties.getAliyunService().getAccessSecret()));
-            // 访问的域名
-            config.endpoint = "dysmsapi.aliyuncs.com";
-
+                            applicationProperties.getAliyunSmsService().getAccessSecret()));
+            // 访问的域名 default: "dysmsapi.aliyuncs.com"
+            config.endpoint = applicationProperties.getAliyunSmsService().getEndpoint();
             aliyunSmsClient = new Client(config);
         }
         return aliyunSmsClient;
@@ -94,8 +93,8 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
     }
     private ResponseData sendRegisterSmsCode(String mobile, String code) {
         try {
-            String str =  this.sendSmsCode(mobile, code, applicationProperties.getAliyunService().getSmsSignature(),
-                    applicationProperties.getAliyunService().getSmsTemplate().getRegister());
+            String str =  this.sendSmsCode(mobile, code, applicationProperties.getAliyunSmsService().getSmsSignature(),
+                    applicationProperties.getAliyunSmsService().getSmsTemplate().getRegister());
             if("OK".equals(str)){
                 return ResponseData.makeSuccessResponse();
             }
@@ -107,8 +106,8 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
 
     private ResponseData sendConfirmationSmsCode(String mobile, String code) {
         try {
-            String str = this.sendSmsCode(mobile, code, applicationProperties.getAliyunService().getSmsSignature(),
-                    applicationProperties.getAliyunService().getSmsTemplate().getValidate());
+            String str = this.sendSmsCode(mobile, code, applicationProperties.getAliyunSmsService().getSmsSignature(),
+                    applicationProperties.getAliyunSmsService().getSmsTemplate().getValidate());
             if("OK".equals(str)){
                 return ResponseData.makeSuccessResponse();
             }

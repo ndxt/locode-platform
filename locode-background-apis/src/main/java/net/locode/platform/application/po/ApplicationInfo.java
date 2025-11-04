@@ -1,10 +1,8 @@
 package net.locode.platform.application.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Data;
 
 import java.io.Serial;
@@ -57,9 +55,10 @@ public class ApplicationInfo implements Serializable {
     @Schema(title = "LOGO文件")
     private String logoFileId;
 
+    @Basic(fetch = FetchType.LAZY)
     @Column(name = "APP_SET_UP")
-    @Schema(title = "应用设置", description = "对应page_flow")
-    private String appSetUp;
+    @Schema(title = "应用设置", description = "对应page_flow；JSON 字段")
+    private JSONObject appSetUp;
 
     @Column(name = "CREATOR")
     @Schema(title = "创建人")
