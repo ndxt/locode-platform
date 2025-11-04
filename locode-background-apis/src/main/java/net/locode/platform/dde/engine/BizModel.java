@@ -48,7 +48,7 @@ public class BizModel implements  Serializable {
             return ((OsInfo)appObj).getTopUnit();
         }
 
-        CentitUserDetails userObj = this.fetchCurrentUserDetail();
+        UserInfo userObj = this.fetchCurrentUserDetail();
         if (userObj !=null) {
             return userObj.getTopUnitCode();
         }
@@ -161,10 +161,10 @@ public class BizModel implements  Serializable {
         }
     }
 
-    public CentitUserDetails fetchCurrentUserDetail(){
+    public UserInfo fetchCurrentUserDetail(){
         Object userObj = this.stackData.get(ConstantValue.SESSION_DATA_TAG);
-        if(userObj instanceof CentitUserDetails) {
-            return (CentitUserDetails) userObj;
+        if(userObj instanceof UserInfo) {
+            return (UserInfo) userObj;
         }else{
             return null;
         }

@@ -7,6 +7,11 @@ import com.centit.support.network.HardWareUtils;
 import lombok.Data;
 import lombok.Setter;
 import net.locode.platform.dde.mo.CallApiLog;
+import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.LoginInfo;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.MessageSource;
 
@@ -93,9 +98,16 @@ public class DataOptContext {
         return callStackData.get(key);
     }
 
-    public CentitUserDetails getCurrentUserDetail(){
-        if(callStackData.get(ConstantValue.SESSION_DATA_TAG) instanceof CentitUserDetails) {
-            return (CentitUserDetails) callStackData.get(ConstantValue.SESSION_DATA_TAG);
+    public UserInfo getCurrentUserDetail(){
+        if(callStackData.get(ConstantValue.SESSION_DATA_TAG) instanceof UserInfo) {
+            return (UserInfo) callStackData.get(ConstantValue.SESSION_DATA_TAG);
+        }else{
+            return null;
+        }
+    }
+    public LoginInfo getCurrentLoginInfo(){
+        if(callStackData.get(ConstantValue.SESSION_LOGIN_INFO_TAG) instanceof LoginInfo) {
+            return (LoginInfo) callStackData.get(ConstantValue.SESSION_LOGIN_INFO_TAG);
         }else{
             return null;
         }
@@ -105,27 +117,27 @@ public class DataOptContext {
     public String getSessionId(){
         Map<String, String> headers = (Map<String, String>) getStackData(ConstantValue.REQUEST_HEADERS_TAG);
         if(headers != null) {
-            String sid = headers.get(WebOptUtils.SESSION_ID_TOKEN);
+            String sid = headers.get(SessionDataUtils.SESSION_ID_TOKEN);
             if(StringUtils.isNotBlank(sid))
                 return sid;
         }
         Map<String, Object> params = (Map<String, Object>) getStackData(ConstantValue.REQUEST_PARAMS_TAG);
-        return StringBaseOpt.castObjectToString(params.get(SecurityContextUtils.SecurityContextTokenName));
+        return StringBaseOpt.castObjectToString(params.get(SessionDataUtils.SecurityContextTokenName));
     }
 
     public String getLoginIp(){
-        CentitUserDetails ud = getCurrentUserDetail();
+        LoginInfo ud = getCurrentLoginInfo();
         if(ud!=null){
             return ud.getLoginIp();
         }
-        InetAddress loacalHost = HardWareUtils.getLocalhost();
-        if(loacalHost!=null)
-            return loacalHost.getHostAddress();
+        InetAddress localHost = HardWareUtils.getLocalhost();
+        if(localHost!=null)
+            return localHost.getHostAddress();
         return "127.0.0.1";
     }
 
     public String getCurrentUserCode(){
-        CentitUserDetails currentUserDetails = getCurrentUserDetail();
+        UserInfo currentUserDetails = getCurrentUserDetail();
         if(currentUserDetails!=null){
             return currentUserDetails.getUserCode();
         }
@@ -133,7 +145,7 @@ public class DataOptContext {
     }
 
     public String getCurrentUnitCode(){
-        CentitUserDetails currentUserDetails = getCurrentUserDetail();
+        UserInfo currentUserDetails = getCurrentUserDetail();
         if(currentUserDetails!=null){
             return currentUserDetails.getCurrentUnitCode();
         }
@@ -162,7 +174,7 @@ public class DataOptContext {
                 objectMap.put(key, callStackData.get(key));
             }
         }
-        CentitUserDetails userDetails = this.getCurrentUserDetail();
+        UserInfo userDetails = this.getCurrentUserDetail();
         if(userDetails != null && userDetails.getUserInfo() != null) {
             objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.getUserInfo().toJsonWithoutSensitive());
             objectMap.put("currentUnit", userDetails.getCurrentUnitCode());

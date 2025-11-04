@@ -9,10 +9,14 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.json.JSONTransformer;
-import net.locode.platform.dde.engine.BizOptFlow;
-import net.locode.platform.dde.engine.DataOptContext;
-import net.locode.platform.dde.engine.DataOptResult;
+import jakarta.annotation.PostConstruct;
+import net.locode.platform.dde.engine.*;
+import net.locode.platform.dde.mo.CallApiLogDetail;
+import net.locode.platform.dde.mo.DataOptStep;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,103 +115,6 @@ public class BizOptFlowImpl implements BizOptFlow {
     public void init() {
         //allOperations.put(ConstantValue.SCHEDULER, (bizModel1, bizOptJson1, dataOptContext) -> BuiltInOperation.runStart(bizModel1, bizOptJson1));//模块调度
         allOperations.put("start", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStart());
-
-        //allOperations.put(ConstantValue.SESSION_DATA, new SessionDataOperation());
-        allOperations.put("postData", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runRequestBody(bizModel, bizOptJson));
-        allOperations.put("postFile", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runRequestFile(bizModel, bizOptJson));
-
-        allOperations.put("map", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runMap(bizModel, bizOptJson));
-        allOperations.put("filter", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runFilter(bizModel, bizOptJson));
-        allOperations.put("append", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runAppend(bizModel, bizOptJson));
-        allOperations.put("stat", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStat(bizModel, bizOptJson));
-        allOperations.put("analyse", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runAnalyse(bizModel, bizOptJson));
-        allOperations.put("cross", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runCross(bizModel, bizOptJson));
-        allOperations.put("sort", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runSort(bizModel, bizOptJson));
-        allOperations.put("sortAsTree", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runSortAsTree(bizModel, bizOptJson));
-        allOperations.put("toTree", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runToTree(bizModel, bizOptJson));
-        allOperations.put("join", new JoinDataOperation());
-        allOperations.put("union", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runUnion(bizModel, bizOptJson));
-        allOperations.put("check", new CheckRuleOperation(dataCheckRuleService));
-        allOperations.put("static", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStaticData(bizModel, bizOptJson));
-        allOperations.put("http", new HttpServiceOperation(sourceInfoMetadata));
-        allOperations.put("clear", new ClearDataOperation());
-        allOperations.put("js", new InnerScriptOperation());
-        allOperations.put("persistence", new PersistenceDBOperation(/*path,*/ sourceInfoMetadata, metaDataService));
-        allOperations.put("database", new QuerySqlOperation(sourceInfoMetadata, queryDataScopeFilter));
-        allOperations.put("excel", new ReadExcelOperation());
-        allOperations.put("csv", new ReadCsvOperation());
-        allOperations.put("json", new ReadObjectFileOperation());
-        allOperations.put("sqlS", new RunSqlOperation(sourceInfoMetadata));
-        allOperations.put("SSD", new DocReportOperation(fileInfoOpt));
-        allOperations.put("optflow", new OptflowSerialNumberOperation(optFlowNoInfoManager));
-        allOperations.put("workday", new WorkDayOperation(workDayManager));
-        allOperations.put("unit", new UnitFilterOperation(/*platformEnvironment*/));
-        allOperations.put("user", new UserFilterOperation(platformEnvironment));
-        allOperations.put("session", new SessionDataOperation(this.platformEnvironment, this.centitSessionRepo));
-        allOperations.put("redisRead", new RedisReadOperation(sourceInfoMetadata));
-        allOperations.put("redisWrite", new RedisWriteOperation(sourceInfoMetadata));
-        allOperations.put("logWrite", new OptLogOperation());
-        allOperations.put("logRead", new OptLogQueryOperation(operationLogWriter));
-        allOperations.put("qrCode", new QrCodeOperation(fileInfoOpt));
-        allOperations.put("dictionary", new DataDictionaryOperation());
-        allOperations.put("desensitize", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runDesensitize(bizModel, bizOptJson));
-        allOperations.put(ConstantValue.ENCRYPT, new EncryptOperation());
-        allOperations.put(ConstantValue.DECIPHER, new DecipherOperation());
-        allOperations.put(ConstantValue.GENERATE_CSV, new WriteCsvOperation());
-        allOperations.put(ConstantValue.GENERATE_JSON, new WriteObjectFileOperation());
-        allOperations.put(ConstantValue.GENERAT_EXCEL, new WriteExcelOperation(fileInfoOpt));
-        allOperations.put(ConstantValue.DEFINE_JSON_DATA, new DefineJsonDataOperation());
-        allOperations.put(ConstantValue.FILE_UPLOAD, new FileUploadOperation(fileInfoOpt));
-        allOperations.put(ConstantValue.FILE_DOWNLOAD, new FileDownloadOperation(fileInfoOpt));
-        //为了兼容历史数据保留着  现已拆分为元数据查询  和  元数据更新 2个组件
-        allOperations.put(ConstantValue.METADATA_OPERATION,
-            new MetadataOperation(metaObjectService, queryDataScopeFilter, metaDataCache));
-        allOperations.put(ConstantValue.METADATA_OPERATION_QUERY,
-            new MetadataQueryOperation(metaObjectService, queryDataScopeFilter, metaDataCache));
-        allOperations.put(ConstantValue.METADATA_OPERATION_UPDATE, new MetadataUpdateOperation(metaObjectService, queryDataScopeFilter));
-        allOperations.put(ConstantValue.COMPARE_SOURCE, new ObjectCompareOperation());
-
-        allOperations.put(ConstantValue.COMMIT_TRANSACTION, new TransactionCommitOperation(sourceInfoMetadata));
-        allOperations.put(ConstantValue.INTERSECT_DATASET, new IntersectDataSetOperation());
-        allOperations.put(ConstantValue.MINUS_DATASET, new MinusDataSetOperation());
-        allOperations.put(ConstantValue.ASSIGNMENT, new AssignmentOperation());
-
-        //注册查询操作类
-        allOperations.put(ConstantValue.CREATE_WORKFLOW, new CreateWorkFlowOperation(flowEngine));
-        //注册插入操作类
-        allOperations.put(ConstantValue.SUBMIT_WORKFLOW, new SubmitWorkFlowOperation(flowEngine));
-        allOperations.put(ConstantValue.FLOW_INSTANCE_TEAM_VAR, new ManageFlowTeamAndVarOperation(flowEngine));
-        //注册删除节点
-        allOperations.put(ConstantValue.DELETE_WORKFLOW, new DeleteWorkFlowOperation(flowManager));
-
-        allOperations.put(ConstantValue.MANAGER_WORKFLOW, new ManagerWorkFlowOperation(flowManager, flowEngine));
-        //注册查询待办节点
-        allOperations.put(ConstantValue.USER_TASK_WORKFLOW, new WorkFlowUserTaskOperation(flowEngine));
-        allOperations.put(ConstantValue.INST_NODES_WORKFLOW, new WorkFlowInstNodesOperation(flowManager));
-
-        allOperations.put(ConstantValue.WF_TASK_MANAGER, new WorkFlowTaskManagerOperation(flowManager));
-
-        //注册FTP下载组件
-        allOperations.put(ConstantValue.FTP_FILE_DOWNLOAD, new FtpDownloadOperation(sourceInfoMetadata));
-        //注册FTP上传组件
-        allOperations.put(ConstantValue.FTP_FILE_UPLOAD, new FtpUploadOperation(sourceInfoMetadata));
-
-        //注册查询操作类
-        allOperations.put(ConstantValue.ELASTICSEARCH_QUERY,
-            new EsQueryBizOperation(esServerConfig, sourceInfoMetadata));
-        //注册插入操作类
-        allOperations.put(ConstantValue.ELASTICSEARCH_WRITE,
-            new EsWriteBizOperation(esServerConfig, sourceInfoMetadata, ocrServerHost));
-
-        allOperations.put(ConstantValue.DOCUMENT_TO_PDF, new DocToPdfOperation()); //"docToPdf"
-        allOperations.put(ConstantValue.ADD_WATER_MARK, new AddWaterMarkOperation(fileInfoOpt)); //"waterMark"
-        allOperations.put("sqliteIn", new SqliteImportOperation(this.appHome));
-        allOperations.put("sqliteOut", new SqliteExportOperation(this.appHome));
-        allOperations.put("signature", new SignatureVerifyOperation());
-        //拼接文件、图片
-        allOperations.put("mergeFile", new MergeFileOperation());
-        //压缩和解压
-        allOperations.put("zip", new ZipUnzipOperation(this.appHome));
 
         //--------添加 文件获取函数，用于 excel中的图片加载
         DataSetOptUtil.extendFuncs.put("loadFile", (a) -> {
@@ -364,7 +271,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             dataSetId = BuiltInOperation.getJsonFieldString(stepJson, "source", "");
             //返回session数据
             if (ConstantValue.SESSION_DATA_TAG.equals(dataSetId)) {
-                CentitUserDetails userDetails = dataOptContext.getCurrentUserDetail();
+                UserInfo userDetails = dataOptContext.getCurrentUserDetail();
                 JSONObject sessionData;
                 if (userDetails == null) {
                     sessionData = new JSONObject();
