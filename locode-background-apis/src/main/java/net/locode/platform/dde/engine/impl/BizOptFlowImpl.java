@@ -2,27 +2,6 @@ package net.locode.platform.dde.engine.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.dde.adapter.dao.DataPacketDao;
-import com.centit.dde.adapter.dao.DataPacketDraftDao;
-import com.centit.dde.adapter.po.*;
-import com.centit.dde.bizopt.*;
-import com.centit.dde.core.*;
-import com.centit.dde.dataset.FileDataSet;
-import com.centit.dde.utils.*;
-import com.centit.dde.vo.CycleVo;
-import com.centit.fileserver.common.FileInfoOpt;
-import com.centit.framework.common.ResponseData;
-import com.centit.framework.common.ResponseSingleData;
-import com.centit.framework.core.service.DataScopePowerManager;
-import com.centit.framework.model.adapter.OperationLogWriter;
-import com.centit.framework.model.adapter.PlatformEnvironment;
-import com.centit.framework.model.security.CentitUserDetails;
-import com.centit.framework.security.SecurityContextUtils;
-import com.centit.framework.session.CentitSessionRepo;
-import com.centit.product.metadata.service.*;
-import com.centit.product.metadata.transaction.AbstractSourceConnectThreadHolder;
-import com.centit.product.oa.service.OptFlowNoInfoManager;
-import com.centit.product.oa.service.WorkDayManager;
 import com.centit.search.service.ESServerConfig;
 import com.centit.search.utils.ImagePdfTextExtractor;
 import com.centit.support.algorithm.*;
@@ -30,8 +9,10 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.json.JSONTransformer;
-import com.centit.workflow.service.FlowEngine;
-import com.centit.workflow.service.FlowManager;
+import net.locode.platform.dde.engine.BizOptFlow;
+import net.locode.platform.dde.engine.DataOptContext;
+import net.locode.platform.dde.engine.DataOptResult;
+import net.locode.platform.dde.po.OptApiInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,8 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.PostConstruct;
-import javax.validation.constraints.NotNull;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -246,7 +225,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         allOperations.put(key, opt);
     }
 
-    private DataOptResult runInner(DataPacketInterface dataPacket, DataOptContext dataOptContext) throws Exception {
+    private DataOptResult runInner(IOptApiInfo dataPacket, DataOptContext dataOptContext) throws Exception {
         //LOGID name
         BizModel bizModel = new BizModel(dataOptContext.getLogId());
         bizModel.setCallStackData(dataOptContext.getCallStackData());
@@ -261,7 +240,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     }
 
     @Override
-    public DataOptResult run(DataPacketInterface dataPacket, DataOptContext dataOptContext) throws Exception {
+    public DataOptResult run(OptApiInfo dataPacket, DataOptContext dataOptContext) throws Exception {
         try {
             DataOptResult result = runInner(dataPacket, dataOptContext);
             AbstractSourceConnectThreadHolder.commitAndRelease();
@@ -737,26 +716,26 @@ public class BizOptFlowImpl implements BizOptFlow {
 
         String packetId = stepJson.getString("packetName");
         Integer logLevel = dataOptContext.getLogLevel();
-        DataPacketInterface dataPacketInterface;
+        IOptApiInfo IOptApiInfo;
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
             DataPacketDraft dataPacketDraft = dataPacketDraftDao.getObjectWithReferences(packetId);
             //设置子api流程的日志级别和父api流程一样，方便查看日志信息
             dataPacketDraft.setLogLevel(logLevel);
-            dataPacketInterface = dataPacketDraft;
+            IOptApiInfo = dataPacketDraft;
         } else {
             DataPacket dataPacket = dataPacketDao.getObjectWithReferences(packetId);
             dataPacket.setLogLevel(logLevel);
-            dataPacketInterface = dataPacket;
+            IOptApiInfo = dataPacket;
         }
-        String taskType = dataPacketInterface.getTaskType();
+        String taskType = IOptApiInfo.getTaskType();
         if (ConstantValue.TASK_TYPE_TIME.equals(taskType) || ConstantValue.TASK_TYPE_MSG.equals(taskType)) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 dataOptContext.getI18nMessage("dde.405.cant_request_schedule_task"));
         }
-        if (dataPacketInterface.getIsDisable() != null && dataPacketInterface.getIsDisable()) {
+        if (IOptApiInfo.getIsDisable() != null && IOptApiInfo.getIsDisable()) {
             String errorPacket=packetId;
-            if(dataPacketInterface.getIsDisable()){
-                errorPacket="在回收站："+packetId+dataPacketInterface.getPacketName();
+            if(IOptApiInfo.getIsDisable()){
+                errorPacket="在回收站："+packetId+IOptApiInfo.getPacketName();
             }
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 dataOptContext.getI18nMessage("dde.405.api_is_disable", errorPacket));
@@ -776,7 +755,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         moduleOptContext.setStackData(ConstantValue.SESSION_DATA_TAG, bizModel.fetchCurrentUserDetail());
         moduleOptContext.setTopUnit(dataOptContext.getTopUnit());
 
-        DataOptResult result = runInner(dataPacketInterface, moduleOptContext);
+        DataOptResult result = runInner(IOptApiInfo, moduleOptContext);
         Object resultData = result.getResultData();
         bizModel.putDataSet(stepJson.getString("id"), DataSet.toDataSet(resultData));
 

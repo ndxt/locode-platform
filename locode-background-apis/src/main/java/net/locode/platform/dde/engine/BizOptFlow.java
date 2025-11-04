@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine;
 
-import com.centit.dde.adapter.po.DataPacketInterface;
+
+import net.locode.platform.dde.po.OptApiInfo;
 
 /**
  * 业务流
@@ -10,6 +11,6 @@ public interface BizOptFlow {
 
     void registerOperation(String key, BizOperation opt);
 
-    DataOptResult run(DataPacketInterface dataPacket, DataOptContext dataOptContext) throws Exception;
+    DataOptResult run(OptApiInfo apiInfo, DataOptContext dataOptContext) throws Exception;
 
 }

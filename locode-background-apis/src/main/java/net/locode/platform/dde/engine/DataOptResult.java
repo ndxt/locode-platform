@@ -5,6 +5,8 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.ToResponseData;
 
 import java.io.InputStream;
 import java.io.Serializable;
