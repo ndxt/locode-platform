@@ -37,7 +37,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         this.sourceData = sourceData;
     }
 
-    public Map<String, Object>  getSourceData() {
+    public Map<String, Object> getSourceData() {
         return this.sourceData;
     }
 
