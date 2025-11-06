@@ -1,5 +1,9 @@
 package net.locode.platform.application.service;
 
+/**
+ * 应用管理服务接口
+ * 定义应用相关的业务操作接口
+ */
 public interface ApplicationManager {
     //创建应用，返回应用ID
     /**

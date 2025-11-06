@@ -7,6 +7,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+/**
+ * 应用信息控制器
+ * 用于处理应用信息和资源维护相关的HTTP请求
+ */
 @Tag(name = "应用信息、资源维护", description = "应用信息、资源分配")
 @Controller
 @RequestMapping("/app/info")
