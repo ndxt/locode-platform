@@ -39,11 +39,12 @@ public class RedisSessionPersistenceConfig {
     @Bean
     public RedisConnectionFactory redisConnectionFactory() {
         RedisStandaloneConfiguration configuration =
-            new RedisStandaloneConfiguration(applicationProperties.getRedis().getHost(), applicationProperties.getRedis().getPort());
-        configuration.setDatabase(applicationProperties.getRedis().getDatabase());
-        if(StringUtils.isNotBlank(applicationProperties.getRedis().getPassword())){
+            new RedisStandaloneConfiguration(applicationProperties.getSessionRedis().getHost(),
+                    applicationProperties.getSessionRedis().getPort());
+        configuration.setDatabase(applicationProperties.getSessionRedis().getDatabase());
+        if(StringUtils.isNotBlank(applicationProperties.getSessionRedis().getPassword())){
             configuration.setPassword(RedisPassword.of(
-                    SecurityOptUtils.decodeSecurityString(applicationProperties.getRedis().getPassword())));
+                    SecurityOptUtils.decodeSecurityString(applicationProperties.getSessionRedis().getPassword())));
         }
         return new LettuceConnectionFactory(configuration);
     }

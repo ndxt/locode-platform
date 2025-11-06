@@ -1,5 +1,6 @@
 package net.locode.platform.config;
 
+import com.centit.search.service.ESServerConfig;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
@@ -12,7 +13,10 @@ public class ApplicationProperties {
 
     private AppConfig app;
     private JdbcConfig jdbc;
-    private RedisConfig redis;
+    private RedisConfig sessionRedis;
+    private RedisConfig cacheRedis;
+    private ESServerConfig systemLogES;
+    private ESServerConfig ddeApiLogES;
     private SessionConfig session;
     private AliyunSmsService aliyunSmsService;
     private AliyunService aliyunMtService;
@@ -20,6 +24,7 @@ public class ApplicationProperties {
     private AiService aiService;
     private EncryptConfig encrypt;
     private DefaultValues defaultValues;
+
     @Data
     public static class AppConfig{
         private String home;

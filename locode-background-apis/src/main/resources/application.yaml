@@ -30,7 +30,7 @@ framework:
     username: locode2
     password: aescbc:AAQwy91LIyHoAdU2PwMs8A==
     validationQuery: select 1
-  redis:
+  cacheRedis:
     host: cloud.centit.com
     port: 31729
     password: 7SwNe2FC
@@ -39,6 +39,25 @@ framework:
     cookieFist: false
     cookiePath: /
     addAccessToken: true
+  sessionRedis:
+    host: cloud.centit.com
+    port: 31729
+    password: 7SwNe2FC
+    database: 0
+  systemLogES:
+    serverHostIp: 192.168.134.250
+    serverHostPort: 32590
+    clusterName: elastic
+    username: elastic
+    password: MrGehkgo
+    minScore: 0.5
+  ddeApiLogES:
+    serverHostIp: 192.168.134.250
+    serverHostPort: 32590
+    clusterName: elastic
+    username: elastic
+    password: MrGehkgo
+    minScore: 0.5
 # encrypt: 这个暂未启用，这个需要后期增强
   encrypt:
     userinfo :
