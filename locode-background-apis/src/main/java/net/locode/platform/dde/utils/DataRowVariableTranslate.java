@@ -1,8 +1,8 @@
 package net.locode.platform.dde.utils;
 
-import com.centit.dde.core.BizModel;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.VariableTranslate;
+import net.locode.platform.dde.model.BizModel;
 
 /**
  * @author codefan@sina.com
@@ -15,8 +15,8 @@ public class DataRowVariableTranslate
 
     private final int rowInd;
     private final int rowCount;
-    private Object rowData;
-    private BizModelJSONTransform bizModelJSONTransform;
+    private final Object rowData;
+    private final BizModelJSONTransform bizModelJSONTransform;
 
     public DataRowVariableTranslate(BizModel bizModel, Object data, int rowInd, int rowCount) {
         this.rowInd = rowInd;
@@ -44,7 +44,7 @@ public class DataRowVariableTranslate
         }
 
         if (varName.startsWith(ConstantValue.ROOT_NODE_TAG)) {
-            return this.bizModelJSONTransform.fetchRootData(varName.substring(1));
+            return this.bizModelJSONTransform.fetchRootData(varName.substring(3));
         }
 
         if (this.rowData == null)

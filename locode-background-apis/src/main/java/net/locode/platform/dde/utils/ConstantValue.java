@@ -13,8 +13,11 @@ public class ConstantValue {
     public static final String DATA_COPY ="1";
 
     public static final String MODEL_NAME = "modelName";
-    public static final String ROOT_NODE_TAG = "/";
+    public static final String ROOT_NODE_TAG = "__.";
     public static final String SPOT = ".";
+
+    public static final String EDGE_START_NODE_TAG = "sourceNodeId";
+    public static final String EDGE_START_END_TAG = "targetNodeId";
 
     public static final String DOUBLE_SPOT = "..";
     public static final String ELSE = "else";

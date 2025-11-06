@@ -1,10 +1,11 @@
 package net.locode.platform.dde.utils;
 
-import com.centit.dde.core.BizModel;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.compiler.VariableTranslate;
+import lombok.Setter;
+import net.locode.platform.dde.model.BizModel;
 
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.Map;
 /**
  * @author codefan@sina.com
  */
+@Setter
 public class DataRowGroupVariableTranslate
     implements VariableTranslate {
 
@@ -19,12 +21,13 @@ public class DataRowGroupVariableTranslate
     public static final String GROUP_INDEX_LABEL = "__group_index";
     public static final String ROW_COUNT_LABEL = DataRowVariableTranslate.ROW_COUNT_LABEL;
     public static final String GROUP_COUNT_LABEL = "__group_count";
+
     private List<Map<String, Object>> dataSet;
     private int offset;
     private int length;
     private int currentPos;
 
-    private BizModelJSONTransform bizModelJSONTransform;
+    private final BizModelJSONTransform bizModelJSONTransform;
     public DataRowGroupVariableTranslate(BizModel bizModel, List<Map<String, Object>> dataSet) {
         this.dataSet = dataSet;
         this.bizModelJSONTransform = new BizModelJSONTransform(bizModel);
@@ -58,7 +61,7 @@ public class DataRowGroupVariableTranslate
         }
 
         if (varName.startsWith(ConstantValue.ROOT_NODE_TAG)) {
-            return this.bizModelJSONTransform.fetchRootData(varName.substring(1));
+            return this.bizModelJSONTransform.fetchRootData(varName.substring(3));
         }
 
         if(dataSet ==null) {
@@ -90,20 +93,5 @@ public class DataRowGroupVariableTranslate
 
     }
 
-    public void setDataSet(List<Map<String, Object>> varObj) {
-        this.dataSet = varObj;
-    }
-
-    public void setOffset(int offset) {
-        this.offset = offset;
-    }
-
-    public void setLength(int length) {
-        this.length = length;
-    }
-
-    public void setCurrentPos(int currentPos) {
-        this.currentPos = currentPos;
-    }
 }
 

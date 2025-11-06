@@ -1,4 +1,4 @@
-package net.locode.platform.dde.engine;
+package net.locode.platform.dde.model;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -12,7 +12,8 @@ import java.lang.reflect.Array;
 import java.util.*;
 
 /**
- * 数据集 虚拟类
+ * 数据集类
+ * 用于封装业务操作中的数据集合，可以是单个数据记录、二维表或标量数据
  */
 public class DataSet implements Serializable {
 
@@ -27,10 +28,17 @@ public class DataSet implements Serializable {
      */
     protected Object data;
 
+    /**
+     * 默认构造函数
+     */
     public DataSet() {
         this.data = null;// Collections.emptyList();
     }
 
+    /**
+     * 构造函数
+     * @param data 数据对象
+     */
     public DataSet(Object data) {
         if(data instanceof DataSet){
             this.data = ((DataSet) data).getData();
@@ -39,6 +47,11 @@ public class DataSet implements Serializable {
         }
     }
 
+    /**
+     * 转换为DataSet对象
+     * @param data 数据对象
+     * @return DataSet 数据集对象
+     */
     public static DataSet toDataSet(Object data) {
         if(data instanceof DataSet){
             return (DataSet) data;
@@ -53,6 +66,11 @@ public class DataSet implements Serializable {
         return new DataSet(data);
     }
 
+    /**
+     * 构造函数
+     * @param dataSetName 数据集名称
+     * @param data 数据对象
+     */
     public DataSet(String dataSetName, Object data) {
         if(data instanceof DataSet){
             this.data = ((DataSet) data).getData();
@@ -89,19 +107,24 @@ public class DataSet implements Serializable {
         return "S"; //标量数据 S(scalar)
     }
 
+    /**
+     * 获取数据列表
+     * @return List<Map<String, Object>> 数据列表
+     */
     @JSONField(serialize = false)
     public List<Map<String, Object>> getDataAsList() {
         if (this.data == null) {
             return Collections.emptyList();
         }
-        if (this.data instanceof List) {
-            List<?> objects = (List<?>) this.data;
-            if (objects.size() < 1) {
+        if (this.data instanceof List<?> objects) {
+            if (objects.isEmpty()) {
+                //noinspection unchecked
                 return (List<Map<String, Object>>) objects;
             }
             //只检查第一个，应该检查多个
             Object firstRow = objects.get(0);
             if (firstRow instanceof Map) {
+                //noinspection unchecked
                 return (List<Map<String, Object>>) objects;
             } /*else {
                 List<Map<String, Object>> objList = new ArrayList<>(objects.size());
@@ -112,8 +135,7 @@ public class DataSet implements Serializable {
             }*/
         }
 
-        if (this.data instanceof Collection) {
-            Collection<?> objects = (Collection<?>) this.data;
+        if (this.data instanceof Collection<?> objects) {
             List<Map<String, Object>> objList = new ArrayList<>(objects.size());
             for (Object obj : objects) {
                 objList.add(CollectionsOpt.objectToMap(obj));
@@ -130,7 +152,9 @@ public class DataSet implements Serializable {
                 for (int i = 0; i < len; i++) {
                     objList.add(CollectionsOpt.objectToMap(Array.get(this.data, i)));
                 }
+                return objList;
             }
+            return Collections.emptyList();
         }
 
         return CollectionsOpt.createList(CollectionsOpt.objectToMap(this.data));
@@ -157,13 +181,16 @@ public class DataSet implements Serializable {
         return 1;
     }
 
+    /**
+     * 获取第一行数据
+     * @return Map<String, Object> 第一行数据映射
+     */
     @JSONField(serialize = false)
     public Map<String, Object> getFirstRow() {
         if (this.data == null) {
             return Collections.emptyMap();
         }
-        if (this.data instanceof Collection) {
-            Collection<?> objects = (Collection<?>) this.data;
+        if (this.data instanceof Collection<?> objects) {
             if (objects.isEmpty()) {
                 return Collections.emptyMap();
             }
@@ -172,13 +199,16 @@ public class DataSet implements Serializable {
         return CollectionsOpt.objectToMap(this.data);
     }
 
+    /**
+     * 获取第一个数据
+     * @return Object 第一个数据对象
+     */
     @JSONField(serialize = false)
     public Object getFirstData() {
         if (this.data == null) {
             return null;
         }
-        if (this.data instanceof Collection) {
-            Collection<?> objects = (Collection<?>) this.data;
+        if (this.data instanceof Collection<?> objects) {
             if (objects.isEmpty()) {
                 return null;
             }
@@ -188,6 +218,10 @@ public class DataSet implements Serializable {
     }
 
 
+    /**
+     * 设置数据
+     * @param data 数据对象
+     */
     public void setData(Object data) {
         this.data = data;
     }
@@ -201,17 +235,24 @@ public class DataSet implements Serializable {
         return this.data;
     }
 
+    /**
+     * 转换为JSON字符串
+     * @return String JSON字符串
+     */
     public String toJSONString(){
         return JSON.toJSONString(this.data);
     }
 
+    /**
+     * 转换为调试字符串
+     * @return String 调试字符串
+     */
     public String toDebugString(){
         String jsonStr = JSON.toJSONString(this.data);
         if(jsonStr.length()<=10*1024){
             return jsonStr;
         }
-        if(this.data instanceof List){
-            List<?> list = (List<?>)this.data;
+        if(this.data instanceof List<?> list){
             int s = list.size();
             if(s<=1) return "DataSet content is to large";
             s = 6*1024 * s / jsonStr.length();

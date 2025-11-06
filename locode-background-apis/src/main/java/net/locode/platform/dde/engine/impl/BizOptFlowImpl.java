@@ -11,11 +11,16 @@ import com.centit.support.file.FileIOOpt;
 import com.centit.support.json.JSONTransformer;
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.dde.engine.*;
-import net.locode.platform.dde.mo.CallApiLogDetail;
-import net.locode.platform.dde.mo.DataOptStep;
+import net.locode.platform.dde.model.*;
+import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.BizOptUtils;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.resource.service.MetaDataCache;
+import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -51,10 +56,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     public static final String RETURN_RESULT_INNERDATA = "7";
 
     @Autowired
-    private SourceInfoMetadata sourceInfoMetadata;
-
-    @Autowired
-    private MetaDataService metaDataService;
+    private MetaDataCache metaDataCache;
 
     @Autowired
     private DataPacketDraftDao dataPacketDraftDao;
@@ -68,8 +70,6 @@ public class BizOptFlowImpl implements BizOptFlow {
     @Autowired(required = false)
     private DataScopePowerManager queryDataScopeFilter;
 
-    @Autowired
-    private MetaDataCache metaDataCache;
 
     @Autowired
     private DataCheckRuleService dataCheckRuleService;
@@ -393,7 +393,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 if (!found || StringUtils.compare(stepTag, jsonObject.getString("step"), false) > 0) {
                     Object calculate = VariableFormula.calculate(expression, new BizModelJSONTransform(bizModel), DataSetOptUtil.extendFuncs);
                     if (BooleanBaseOpt.castObjectToBoolean(calculate, false)) {
-                        stepJson = dataOptStep.getOptStep(jsonObject.getString("targetId"));
+                        stepJson = dataOptStep.getOptStep(jsonObject.getString(ConstantValue.EDGE_START_END_TAG));
                         dataOptStep.setCurrentStep(stepJson);
                         stepTag = jsonObject.getString("step");
                         found = true;
@@ -406,7 +406,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         for (JSONObject jsonObject : linksJson) {
             if (ConstantValue.ELSE.equalsIgnoreCase(jsonObject.getString("expression"))) {
-                stepJson = dataOptStep.getOptStep(jsonObject.getString("targetId"));
+                stepJson = dataOptStep.getOptStep(jsonObject.getString(ConstantValue.EDGE_START_END_TAG));
                 dataOptStep.setCurrentStep(stepJson);
                 return;
             }

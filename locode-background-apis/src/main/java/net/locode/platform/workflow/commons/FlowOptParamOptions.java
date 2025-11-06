@@ -3,6 +3,8 @@ package net.locode.platform.workflow.commons;
 import com.centit.support.algorithm.CollectionsOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import net.locode.platform.system.po.LoginInfo;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.SerializationUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -95,7 +97,17 @@ public class FlowOptParamOptions implements Serializable {
     @Schema(title = "用户登录地址")
     private String loginIp;
 
+    @Schema(title = "是否是调试模式")
+    private Boolean debugMode;
+
+    @Schema(title = "当前登录用户")
+    private UserInfo sessionUser;
+
+    @Schema(title = "当前用户登录信息")
+    private LoginInfo loginInfo;
+
     public FlowOptParamOptions() {
+        this.debugMode = false;
         this.lockOptUser = false;
     }
 
@@ -118,6 +130,20 @@ public class FlowOptParamOptions implements Serializable {
         return this;
     }
 
+    public FlowOptParamOptions debug(boolean isDebug){
+        this.debugMode = isDebug;
+        return this;
+    }
+
+    public FlowOptParamOptions currentUser(UserInfo user){
+        this.sessionUser = user;
+        return this;
+    }
+
+    public FlowOptParamOptions loginDetail(LoginInfo loginInfo){
+        this.loginInfo = loginInfo;
+        return this;
+    }
 
     public FlowOptParamOptions addVariable(String name, String value){
         if(this.variables == null){

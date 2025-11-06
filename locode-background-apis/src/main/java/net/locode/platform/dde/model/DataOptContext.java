@@ -1,14 +1,12 @@
-package net.locode.platform.dde.engine;
-
+package net.locode.platform.dde.model;
 
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.network.HardWareUtils;
 import lombok.Data;
 import lombok.Setter;
-import net.locode.platform.dde.mo.CallApiLog;
+import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.utils.ConstantValue;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -26,9 +24,9 @@ public class DataOptContext {
     private String runType;
     private String needRollback;
     private CallApiLog callApiLog;
-    private String optId;
+    private String moduleId;
     private String debugId;
-    private String osId;
+    private String appId;
     private String packetId;
     private Integer logLevel;
     private Integer breakStepNo;
@@ -99,15 +97,15 @@ public class DataOptContext {
     }
 
     public UserInfo getCurrentUserDetail(){
-        if(callStackData.get(ConstantValue.SESSION_DATA_TAG) instanceof UserInfo) {
-            return (UserInfo) callStackData.get(ConstantValue.SESSION_DATA_TAG);
+        if(callStackData.get(ConstantValue.SESSION_DATA_TAG) instanceof UserInfo userInfo) {
+            return userInfo;
         }else{
             return null;
         }
     }
     public LoginInfo getCurrentLoginInfo(){
-        if(callStackData.get(ConstantValue.SESSION_LOGIN_INFO_TAG) instanceof LoginInfo) {
-            return (LoginInfo) callStackData.get(ConstantValue.SESSION_LOGIN_INFO_TAG);
+        if(callStackData.get(ConstantValue.SESSION_LOGIN_INFO_TAG) instanceof LoginInfo loginInfo) {
+            return loginInfo;
         }else{
             return null;
         }
@@ -145,10 +143,7 @@ public class DataOptContext {
     }
 
     public String getCurrentUnitCode(){
-        UserInfo currentUserDetails = getCurrentUserDetail();
-        if(currentUserDetails!=null){
-            return currentUserDetails.getCurrentUnitCode();
-        }
+        // 获取当前用户的应用设置，TODO 新版本的新特性
         return null;
     }
 
@@ -175,9 +170,9 @@ public class DataOptContext {
             }
         }
         UserInfo userDetails = this.getCurrentUserDetail();
-        if(userDetails != null && userDetails.getUserInfo() != null) {
-            objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.getUserInfo().toJsonWithoutSensitive());
-            objectMap.put("currentUnit", userDetails.getCurrentUnitCode());
+        if(userDetails != null ) {
+            objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.toJsonWithoutSensitive());
+           //objectMap.put("currentUnit", userDetails.getCurrentUnitCode());
         }
         return objectMap;
     }

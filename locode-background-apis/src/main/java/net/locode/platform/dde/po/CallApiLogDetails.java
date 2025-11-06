@@ -1,4 +1,4 @@
-package net.locode.platform.dde.mo;
+package net.locode.platform.dde.po;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;

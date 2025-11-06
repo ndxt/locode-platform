@@ -1,4 +1,4 @@
-package net.locode.platform.dde.mo;
+package net.locode.platform.dde.po;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.OrderBy;

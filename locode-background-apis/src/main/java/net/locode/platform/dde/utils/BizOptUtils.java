@@ -1,8 +1,8 @@
 package net.locode.platform.dde.utils;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.dde.adapter.po.CallApiLogDetail;
-import com.centit.dde.core.DataOptContext;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.po.CallApiLogDetail;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;

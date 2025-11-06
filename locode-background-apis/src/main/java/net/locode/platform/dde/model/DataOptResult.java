@@ -1,10 +1,12 @@
-package net.locode.platform.dde.engine;
+package net.locode.platform.dde.model;
 
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
+import lombok.Getter;
+import lombok.Setter;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ToResponseData;
 
@@ -14,12 +16,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 数据操作结果类
+ * 用于封装数据操作的结果信息，包括返回数据、错误信息等
+ */
 public class DataOptResult implements ToResponseData, Serializable {
 
+    public static final int RETURN_OPT_DATA = 0;
     public static final int RETURN_CODE_AND_MESSAGE = 1;
-    public static final int  RETURN_OPT_DATA = 0;
-    public static final int  RETURN_DATA_AS_RAW = 2;
-    public static final int  RETURN_FILE_STREAM = 3;
+    public static final int RETURN_DATA_AS_RAW = 2;
+    public static final int RETURN_FILE_STREAM = 3;
 
     /**
      * 返回结果类型
@@ -27,19 +33,35 @@ public class DataOptResult implements ToResponseData, Serializable {
      * 状态
      * 文件
      * 错误
+     * -- GETTER --
+     *  获取结果类型
      */
+    @Getter
     private int resultType;
 
     private ResponseData lastResponse;
+    private final List<LeftRightPair<String, ResponseData>> errorList;
 
-    private List<LeftRightPair<String, ResponseData>> errorList;
+    /**
+     * 结果对象
+     * */
+    @Setter
+    @Getter
     private Object resultObject;
 
+    /**
+     * 默认构造函数
+     */
     public DataOptResult(){
         resultType = RETURN_OPT_DATA;
         errorList = new ArrayList<>(16);
     }
 
+    /**
+     * 设置步骤响应
+     * @param sKey 键值
+     * @param objValue 响应数据对象
+     */
     public void setStepResponse(String sKey, ResponseData objValue) {
         lastResponse = objValue;
         if(ResponseData.RESULT_OK != objValue.getCode() && objValue.getCode() != ResponseData.HTTP_OK) {
@@ -47,6 +69,10 @@ public class DataOptResult implements ToResponseData, Serializable {
         }
     }
 
+    /**
+     * 获取最后一个错误
+     * @return ResponseData 响应数据对象
+     */
     public ResponseData getLastError() {
         int errorCount = errorList.size();
         if(errorCount>0){
@@ -55,14 +81,18 @@ public class DataOptResult implements ToResponseData, Serializable {
         return null;
     }
 
+    /**
+     * 获取最后一个返回结果
+     * @return ResponseData 响应数据对象
+     */
     public ResponseData getLastReturn() {
         return lastResponse;
     }
 
-    public int getResultType() {
-        return resultType;
-    }
-
+    /**
+     * 设置结果类型
+     * @param resultType 结果类型
+     */
     public void setResultType(int resultType) {
         if(RETURN_FILE_STREAM==resultType){
             throw new ObjectException("不能直接将结果设置为文件类型，请调用setResultFile方法");
@@ -70,51 +100,75 @@ public class DataOptResult implements ToResponseData, Serializable {
         this.resultType = resultType;
     }
 
-    public Object getResultObject() {
-        return resultObject;
-    }
-
-    public void setResultObject(Object resultObject) {
-        this.resultObject = resultObject;
-    }
-
+    /**
+     * 设置结果文件
+     * @param fileInfo 文件信息映射
+     */
     public void setResultFile(Map<String, Object> fileInfo) {
         this.resultType = RETURN_FILE_STREAM;
         this.resultObject =  fileInfo;
     }
 
+    /**
+     * 获取返回文件大小
+     * @return int 文件大小
+     */
     public int getReturnFileSize() {
         if(this.resultType != RETURN_FILE_STREAM){
             return -1;
         }
-        Map<String, Object> fileInfo = (Map<String, Object> )this.resultObject;
-        return NumberBaseOpt.castObjectToInteger(fileInfo.get(ConstantValue.FILE_SIZE));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> fileInfo = (Map<String, Object>) this.resultObject;
+        return NumberBaseOpt.castObjectToInteger(fileInfo.get("FILE_SIZE"));
     }
 
+    /**
+     * 获取返回文件名
+     * @return String 文件名
+     */
     public String getReturnFilename() {
         if(this.resultType != RETURN_FILE_STREAM){
             return null;
         }
+        @SuppressWarnings("unchecked")
         Map<String, Object> fileInfo = (Map<String, Object> )this.resultObject;
-        return StringBaseOpt.castObjectToString(fileInfo.get(ConstantValue.FILE_NAME));
+        return StringBaseOpt.castObjectToString(fileInfo.get("FILE_NAME"));
     }
+
+    /**
+     * 获取返回文件流
+     * @return InputStream 文件输入流
+     */
     public InputStream getReturnFileStream() {
         if(this.resultType != RETURN_FILE_STREAM){
             return null;
         }
+        @SuppressWarnings("unchecked")
         Map<String, Object> fileInfo = (Map<String, Object> )this.resultObject;
-        Object data = fileInfo.get(ConstantValue.FILE_CONTENT);
+        Object data = fileInfo.get("FILE_CONTENT");
         return FileIOOpt.castObjectToInputStream(data);
     }
 
+    /**
+     * 是否有错误
+     * @return boolean 是否有错误
+     */
     public boolean hasErrors(){
         return !errorList.isEmpty();
     }
 
+    /**
+     * 获取错误数量
+     * @return int 错误数量
+     */
     public int errorCount(){
         return errorList.size();
     }
 
+    /**
+     * 创建错误响应
+     * @return ResponseData 响应数据对象
+     */
     public ResponseData makeErrorResponse(){
         int errorCount = errorList.size();
         if(errorCount==1){
@@ -137,6 +191,10 @@ public class DataOptResult implements ToResponseData, Serializable {
         );
     }
 
+    /**
+     * 获取结果数据
+     * @return Object 结果数据对象
+     */
     public Object getResultData() {
         if(resultObject == null && hasErrors()){
             return makeErrorResponse();
@@ -160,6 +218,11 @@ public class DataOptResult implements ToResponseData, Serializable {
         }
     }
 
+    /**
+     * 创建异常结果
+     * @param objValue 响应数据对象
+     * @return DataOptResult 数据操作结果对象
+     */
     public static DataOptResult createExceptionResult(ResponseData objValue){
         DataOptResult result = new DataOptResult();
         result.resultType = DataOptResult.RETURN_CODE_AND_MESSAGE;

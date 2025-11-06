@@ -1,6 +1,5 @@
 package net.locode.platform.dde.utils;
 
-import com.centit.dde.core.DataSet;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
@@ -13,9 +12,9 @@ import com.centit.support.json.JSONTransformDataSupport;
 public class DatasetVariableTranslate
     implements VariableTranslate, JSONTransformDataSupport {
 
-    private final DataSet dataSet;
+    private final Object dataSet;
 
-    public DatasetVariableTranslate(DataSet dataSet) {
+    public DatasetVariableTranslate(Object dataSet) {
         this.dataSet = dataSet;
     }
 
@@ -32,13 +31,13 @@ public class DatasetVariableTranslate
         if(dataSet ==null) {
             return null;
         }
-        return ReflectionOpt.attainExpressionValue(dataSet.getData(), varName);
+        return ReflectionOpt.attainExpressionValue(dataSet, varName);
     }
 
     @Override
     public Object attainExpressionValue(String expression) {
         if(".".equals(expression)){
-            return this.dataSet.getData();
+            return this.dataSet;
         }
         VariableFormula variableFormula = new VariableFormula();
         variableFormula.setExtendFuncMap(DataSetOptUtil.extendFuncs);

@@ -1,12 +1,11 @@
 package net.locode.platform.dde.utils;
 
-import com.centit.dde.core.BizModel;
-import com.centit.dde.core.DataSet;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.compiler.VariableTranslate;
 import com.centit.support.json.JSONTransformDataSupport;
+import net.locode.platform.dde.model.BizModel;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -92,7 +91,7 @@ public class BizModelJSONTransform
     @Override
     public Object getVarValue(String labelName) {
         if (labelName.startsWith(ConstantValue.ROOT_NODE_TAG)) {
-            return fetchRootData(labelName.substring(1));
+            return fetchRootData(labelName.substring(3));
         } else if (labelName.startsWith(ConstantValue.DOUBLE_SPOT)) {
             if (stackLength > 1) {
                 if ("..__row_index".equals(labelName)) {
@@ -158,22 +157,19 @@ public class BizModelJSONTransform
             valuePath = null;
         }
 
-        DataSet currentDateSet = this.bizModel.getDataSet(dataSetName);
+        Object currentDateSet = this.bizModel.getDataSet(dataSetName);
         if (currentDateSet != null) {
             if (StringUtils.isBlank(valuePath)) {
-                return currentDateSet.getData();
+                return currentDateSet;
             }
             if (ConstantValue.DATASET_SIZE.equals(valuePath)) {
-                return currentDateSet.getSize();
+                return currentDateSet;
             }
             return ReflectionOpt.attainExpressionValue(
-                currentDateSet.getData(),
+                currentDateSet,
                 valuePath);
         }
 
-        if (ConstantValue.MODEL_NAME.equals(dataSetName)) {
-            return this.bizModel.getModelName();
-        }
         return null;
     }
 
