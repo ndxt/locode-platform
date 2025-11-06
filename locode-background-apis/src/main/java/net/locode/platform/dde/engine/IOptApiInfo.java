@@ -16,26 +16,28 @@ public interface IOptApiInfo {
      */
     String getAppId();
 
-    String getOptCode();
+    String getModuleId();
+
+    String getOptApiId();
 
     String getTaskType();
 
-    Boolean getIsValid();
+    String getOptStatus();
 
     JSONObject getDataOptDescJson();
 
-    Map<String, Object> getPacketParamsValue();
+    Map<String, Object> getApiDefaultParams();
 
     String getNeedRollback();
 
     Integer getLogLevel();
 
-    Boolean getIsDisable();
+    Boolean isDeleted();
 
     DataOptStep attainDataOptStep();
     default boolean canRunAsNormal() {
-        boolean disable = getIsDisable() != null && getIsDisable();
-        boolean valid = getIsValid() == null || getIsValid();
+        boolean disable = isDeleted() != null && isDeleted();
+        boolean valid = getOptStatus() == null || "N".equals(getOptStatus());
         return !disable && valid;
     }
 }

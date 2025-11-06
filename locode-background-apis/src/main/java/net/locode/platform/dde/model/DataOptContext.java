@@ -27,7 +27,7 @@ public class DataOptContext {
     private String moduleId;
     private String debugId;
     private String appId;
-    private String packetId;
+    private String optApiId;
     private Integer logLevel;
     private Integer breakStepNo;
     private String topUnit;

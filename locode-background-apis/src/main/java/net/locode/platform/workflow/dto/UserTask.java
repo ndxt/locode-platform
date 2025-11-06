@@ -52,7 +52,7 @@ public class UserTask implements java.io.Serializable {
     private String modelId;
 
     private String moduleId;
-    private String optCode;
+    private String optApiId;
     private String optParam;
 
     @DictionaryMap(value="userCode", fieldName="grantorName")
@@ -88,7 +88,7 @@ public class UserTask implements java.io.Serializable {
         Map<String, Object> urlParams =
             CollectionsOpt.createHashMap("appId", this.getAppId(),
                 "moduleId", this.getModuleId(),
-                "optCode", this.getOptCode(),
+                "optApiId", this.getOptApiId(),
                 "optParam", this.getOptParam(),
                 "flowInstId", this.getFlowInstId(),
                 "nodeInstId", this.getNodeInstId(),
@@ -119,7 +119,7 @@ public class UserTask implements java.io.Serializable {
         this.nodeType = other.getNodeType();
         this.nodeOptType = other.getNodeOptType();
         this.optParam = other.getOptParam();
-        this.optCode = other.getOptCode();
+        this.optApiId = other.getOptApiId();
 
         this.createTime = other.getCreateTime();
         this.expireOpt = other.getExpireOpt();

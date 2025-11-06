@@ -297,7 +297,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
                 if (StringRegularOpt.isNvl(nd.getSubFlowCode()))
                     throw new ObjectException("子流程节点：" + nd.getNodeName() + ",没有指定流程代码。");
             } else if (NodeInfo.NODE_TYPE_OPT.equals(nd.getNodeType())) {
-                if (StringRegularOpt.isNvl(nd.getOptCode()))
+                if (StringRegularOpt.isNvl(nd.getOptApiId()))
                     throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定业务操作代码。");
                 if (StringRegularOpt.isNvl(nd.getRoleType()))
                     throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定角色类别。");
@@ -318,7 +318,7 @@ public class FlowDefineImpl implements FlowDefine, Serializable {
                     nd.setPowerExp("U(P)");
                 }
                 if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nd.getAutoRunType())
-                    && StringRegularOpt.isNvl(nd.getOptCode())) {
+                    && StringRegularOpt.isNvl(nd.getOptApiId())) {
                     throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定业务操作代码。");
                 } else if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nd.getAutoRunType())
                     && StringRegularOpt.isNvl(nd.getOptParam())) {

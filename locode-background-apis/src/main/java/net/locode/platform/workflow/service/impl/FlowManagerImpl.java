@@ -711,7 +711,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
             nodeInst.setOptUrl(JSON.toJSONString(
                 CollectionsOpt.createHashMap("osId", node.getAppId(),
                     "moduleId", node.getModuleId(),
-                    "optCode", node.getOptCode(),
+                    "optApiId", node.getOptApiId(),
                     "optParam", node.getOptParam(),
                     "flowCode", node.getFlowCode()
                 )

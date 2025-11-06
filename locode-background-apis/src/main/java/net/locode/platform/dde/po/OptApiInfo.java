@@ -1,36 +1,50 @@
 package net.locode.platform.dde.po;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.GeneralAlgorithm;
+import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.model.DataOptStep;
+
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 
 @Data
 @Entity
 @Table(name = "F_OPT_API_INFO")
 @Schema(title = "操作接口定义")
-public class OptApiInfo implements Serializable {
+public class OptApiInfo implements IOptApiInfo, Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "OPT_CODE")
+    @Column(name = "OPT_API_ID")
     @Schema(title = "接口ID（操作代码）", description = "表主键，API_ID 为业务接口编号")
     @ValueGenerator(strategy = GeneratorType.UUID22)
-    private String optCode;
+    private String optApiId;
 
     @Column(name = "OPT_NAME")
     @Schema(title = "操作名称")
     private String optName;
 
-    @Column(name = "MOUDLE_ID")
+    @Column(name = "MODULE_ID")
     @Schema(title = "业务模块编号")
-    private String moudleId;
+    private String moduleId;
 
     @Column(name = "OPT_DESC")
     @Schema(title = "操作说明")
@@ -50,7 +64,15 @@ public class OptApiInfo implements Serializable {
 
     @Column(name = "data_opt_desc_json")
     @Schema(title = "操作流程图")
-    private byte[] dataOptDescJson;
+    private JSONObject dataOptDescJson;
+
+    @Column(name = "EXT_PROPS")
+    @Schema(title = "扩展信息", description = "扩展信息 桩数据信息、请求默认参数信息、kafka消息")
+    private JSONObject extProps;
+
+    @Column(name = "schema_props")
+    @Schema(title = "模式信息")
+    private JSONObject schemaProps;
 
     @Column(name = "task_type")
     @Schema(title = "1GET请求，2表示定时任务,3POST请求,4表示消息触发5：PUT请求 6：DELETE请求",
@@ -73,10 +95,6 @@ public class OptApiInfo implements Serializable {
     @Schema(title = "业务状态（是否禁用）")
     private String optStatus;
 
-    @Column(name = "fake_data")
-    @Schema(title = "桩数据")
-    private String fakeData;
-
     @Column(name = "publish_date")
     @Schema(title = "发布时间", description = "发布时间")
     private Date publishDate;
@@ -84,10 +102,6 @@ public class OptApiInfo implements Serializable {
     @Column(name = "need_rollback")
     @Schema(title = "需要回滚")
     private String needRollback;
-
-    @Column(name = "EXT_PROPS")
-    @Schema(title = "保存kafka消息队列配置信息，独有的，公共的在资源管理界面配置", description = "保存kafka消息队列配置信息，独有的，公共的在资源管理界面配置")
-    private String extProps;
 
     @Column(name = "BUFFER_FRESH_PERIOD")
     @Schema(title = "缓存时间", description = "缓存时间")
@@ -103,11 +117,8 @@ public class OptApiInfo implements Serializable {
 
     @Column(name = "is_deleted")
     @Schema(title = "是否删除（是否逻辑删除），T：禁用，F：启用（默认）", description = "是否禁用（是否逻辑删除），T：禁用，F：启用（默认）")
-    private String isDeleted;
-
-    @Column(name = "schema_props")
-    @Schema(title = "模式信息")
-    private String schemaProps;
+    @Getter(AccessLevel.NONE)
+    private Boolean deleted;
 
     @Column(name = "request_body_type")
     @Schema(title = "api请求体数据类型  obj:对象，file:文件", description = "api请求体数据类型  obj:对象，file:文件")
@@ -137,7 +148,53 @@ public class OptApiInfo implements Serializable {
     @Schema(title = "更新时间")
     private Date lastUpdateTime;
 
-    @Column(name = "MODULE_ID")
-    @Schema(title = "业务模块ID")
-    private String moduleId;
+    @Override
+    public Map<String, Object> getApiDefaultParams() {
+        Map<String, Object> params = new HashMap<>(10);
+        if (extProps == null) {
+            return params;
+        }
+        JSONArray paramsJson = extProps.getJSONArray("params");
+        for (Object param : paramsJson) {
+            if(param instanceof JSONObject packetParam) {
+                Object value = packetParam.get("defaultValue");
+                if (value != null) {
+                    String paramType = GeneralAlgorithm.nvl(packetParam.getString("paramType"), "S");
+                    switch (paramType) {
+                        case "N":
+                            params.put(packetParam.getString("paramName"), NumberBaseOpt.castObjectToNumber(value));
+                            break;
+                        case "T":
+                            params.put(packetParam.getString("paramName"),  DatetimeOpt.castObjectToDate(value));
+                            break;
+                        default:
+                            params.put(packetParam.getString("paramName"),  value);
+                            break;
+                    }
+                }
+            }
+        }
+        return params;
+    }
+
+    public Boolean isDeleted() {
+        return deleted;
+    }
+
+    @Transient
+    @JSONField(serialize = false, deserialize = false)
+    @Setter(AccessLevel.NONE)
+    @Getter(AccessLevel.NONE)
+    private DataOptStep innerDataOptStep;
+
+    @Override
+    public DataOptStep attainDataOptStep() {
+        if (innerDataOptStep == null) {
+            if(dataOptDescJson==null)
+                return null;
+            innerDataOptStep = new DataOptStep(dataOptDescJson);
+        }
+        return new DataOptStep(innerDataOptStep.getNodeMap(), innerDataOptStep.getLinkMap());
+    }
+
 }

@@ -129,8 +129,8 @@ public class NodeInfo implements Serializable {
      * 业务页面代码 关联到 API接口ID
      **/
     @Schema(title = "业务页面代码 API接口ID")
-    @Column(name = "OPT_CODE")
-    private String optCode;
+    @Column(name = "OPT_API_ID")
+    private String optApiId;
 
     @Column(name = "OPT_PARAM")
     @Schema(title = "操作参数")
@@ -325,11 +325,11 @@ public class NodeInfo implements Serializable {
     }
 
     public String getMessageCode(){
-        return this.optCode;
+        return this.optApiId;
     }
 
     public void setMessageCode(String messageCode){
-        this.optCode = messageCode;
+        this.optApiId = messageCode;
     }
 
     public void setNodeSyncType(String nodeSyncType){
@@ -347,7 +347,7 @@ public class NodeInfo implements Serializable {
 
         this.appId = other.getAppId();
         this.moduleId = other.getModuleId();
-        this.optCode = other.getOptCode();
+        this.optApiId = other.getOptApiId();
         this.optParam = other.getOptParam();
         this.subFlowCode = other.getSubFlowCode();
         this.roleType = other.getRoleType();
@@ -386,8 +386,8 @@ public class NodeInfo implements Serializable {
             this.moduleId = other.getModuleId();
         if (other.getOptParam() != null)
             this.optParam = other.getOptParam();
-        if (other.getOptCode() != null)
-            this.optCode = other.getOptCode();
+        if (other.getOptApiId() != null)
+            this.optApiId = other.getOptApiId();
         if (other.getSubFlowCode() != null)
             this.subFlowCode = other.getSubFlowCode();
         if (other.getRoleType() != null)
@@ -434,7 +434,7 @@ public class NodeInfo implements Serializable {
         this.optType =  null;
         this.appId =  null;
         this.moduleId =  null;
-        this.optCode = null;
+        this.optApiId = null;
         this.optParam =  null;
         this.subFlowCode = null;
         this.roleType = null;

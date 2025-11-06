@@ -1091,7 +1091,7 @@ public class FlowEngineImpl implements FlowEngine {
                 }
             } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getAutoRunType())) {
                 //执行节点自动运行调用DDE 接口事件 TODO 这个要重构
-                //FlowOptPage optPage = flowOptPageDao.getObjectById(nextOptNode.getOptCode());
+                //FlowOptPage optPage = flowOptPageDao.getObjectById(nextOptNode.getOptApiId());
                 NodeEventSupport nodeEventExecutor =
                         new CallApiNodeEventSupport(varTrans);
                 needSubmit = nodeEventExecutor.runAutoOperator(flowInst, preNodeInst == null ? nodeInst : preNodeInst,

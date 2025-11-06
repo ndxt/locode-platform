@@ -174,7 +174,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 "[ :(startWith)nodeCodeStart | and c.NODE_CODE like :nodeCodeStart]" +
                 "[ :stageArr | and n.STAGE_CODE in (:stageArr) ]" +
                 "[ :moduleId| and n.MODULE_ID = :moduleId]" +
-                "[ :optCode| and n.OPT_CODE = :optCode]" +
+                "[ :optApiId| and n.OPT_API_ID = :optApiId]" +
                 "[ :stageCode| and n.STAGE_CODE = :stageCode]" +
                 " order by n.NODE_CODE";
         QueryAndNamedParams qap = QueryUtils.translateQuery(sql, searchColumn);
@@ -194,7 +194,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                 "[ :(startWith)nodeCodeStart | and c.NODE_CODE like :nodeCodeStart]" +
                 "[ :stageArr | and n.STAGE_CODE in (:stageArr) ]" +
                 "[ :moduleId| and n.MODULE_ID = :moduleId]" +
-                "[ :optCode| and n.OPT_CODE = :optCode]" +
+                "[ :optApiId| and n.OPT_API_ID = :optApiId]" +
                 "[ :stageCode| and n.STAGE_CODE = :stageCode]" +
                 " order by n.NODE_CODE";
         QueryAndNamedParams qap = QueryUtils.translateQuery(sql, searchColumn);
@@ -220,7 +220,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
             "select b.FLOW_INST_ID, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
                     "b.ROLE_CODE, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE, b.NODE_STATE, " +
                     "b.NODE_ID, c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time, " +
-                    "c.OPT_CODE, c.EXPIRE_OPT, b.STAGE_CODE, b.GRANTOR, b.LAST_UPDATE_USER," +
+                    "c.OPT_API_ID, c.EXPIRE_OPT, b.STAGE_CODE, b.GRANTOR, b.LAST_UPDATE_USER," +
                     "b.LAST_UPDATE_TIME, b.TIMER_STATUS, c.MODULE_ID, b.PREV_NODE_INST_ID, b.pause_time, " +
                     "b.warning_time, c.Time_Limit as promise_Time, b.RUN_TOKEN, b.NODE_PARAM " +
                     "from f_node_instance b join WF_NODE c on (b.NODE_ID = c.NODE_ID) " +
@@ -232,7 +232,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                     "[ :(DATETIME)beginTime| and b.CREATE_TIME >= :beginTime]" +
                     "[ :(DATETIME)endTime| and b.CREATE_TIME <= :endTime]" +
                     "[ :moduleId| and c.MODULE_ID = :moduleId]" +
-                    "[ :optCode| and c.OPT_CODE = :optCode]" +
+                    "[ :optApiId| and c.OPT_API_ID = :optApiId]" +
                     "[ :nodeInstId| and b.NODE_INST_ID = :nodeInstId]" +
                     "[ :stageCode| and c.STAGE_CODE = :stageCode]" +
                     "[ :nodeName| and c.NODE_NAME = :nodeName]" +

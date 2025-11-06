@@ -29,8 +29,8 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
         filterField.put("flowOptName" , CodeBook.LIKE_HQL_ID);
         filterField.put("flowOptTag" , CodeBook.LIKE_HQL_ID);
         filterField.put("(long)nodeId" , "flowInstId in (select flowInstId from NodeInstance where nodeState='N' and nodeId=:nodeId)" );
-        filterField.put("optCode", "flowInstId in "+
-                "(select a.flowInstId from NodeInstance a,NodeInfo b where a.nodeId=b.nodeId and a.nodeState='N' and b.optCode=:optCode)" );
+        filterField.put("optApiId", "flowInstId in "+
+                "(select a.flowInstId from NodeInstance a,NodeInfo b where a.nodeId=b.nodeId and a.nodeState='N' and b.optApiId=:optApiId)" );
 
         filterField.put(CodeBook.SELF_ORDER_BY , "createTime desc, flowInstId desc");
         return filterField;

@@ -7,7 +7,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
 
-public abstract class BizOptUtils {
+public abstract class BizOptUtil {
     public static CallApiLogDetail createLogDetail(JSONObject bizOptJson, DataOptContext dataOptContext) {
         CallApiLogDetail detailLog = new CallApiLogDetail();
         String sOptType = bizOptJson.getString("type");

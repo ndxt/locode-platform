@@ -69,9 +69,9 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
     @SuppressWarnings("unchecked")
     @Transactional
     public List<Object> listRoleOptMethods(String rolecode) {
-        String hql = "select def.OPT_NAME as def_optname, def.OPT_CODE as def_optcode " +
+        String hql = "select def.OPT_NAME as def_optname, def.OPT_API_ID as def_optcode " +
                 "from F_OPTDEF def, F_ROLEPOWER pow  " +
-                "where def.OPT_CODE = pow.OPT_CODE and pow.ROLE_CODE = ? ";
+                "where def.OPT_API_ID = pow.OPT_API_ID and pow.ROLE_CODE = ? ";
         return DatabaseOptUtils.listObjectsBySqlAsJson(
                 this,hql,  new Object[]{rolecode});
     }
@@ -112,16 +112,16 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
 
 
     /**
-     * 根据optCode查询角色信息
-     * @param optCode String
+     * 根据optApiId查询角色信息
+     * @param optApiId String
      * @return List RoleInfo
      */
-    public List<RoleInfo> listRoleInfoByOptCode(String optCode) {
+    public List<RoleInfo> listRoleInfoByOptApiId(String optApiId) {
         String sql = " SELECT B.ROLE_CODE, B.ROLE_NAME, B.ROLE_TYPE, B.UNIT_CODE, B.ROLE_DESC, B.LAST_UPDATE_TIME, B.CREATE_TIME, B.CREATOR, B.UPDATOR " +
             " FROM F_ROLEPOWER A JOIN F_ROLEINFO B ON A.ROLE_CODE = B.ROLE_CODE " +
-            "WHERE A.OPT_CODE = ?  ";
+            "WHERE A.OPT_API_ID = ?  ";
        return getJdbcTemplate().execute(
-            (ConnectionCallback<List<RoleInfo>>) conn ->OrmDaoUtils.queryObjectsByParamsSql(conn, sql,new Object[]{optCode}, RoleInfo.class));
+            (ConnectionCallback<List<RoleInfo>>) conn ->OrmDaoUtils.queryObjectsByParamsSql(conn, sql,new Object[]{optApiId}, RoleInfo.class));
     }
 
 
