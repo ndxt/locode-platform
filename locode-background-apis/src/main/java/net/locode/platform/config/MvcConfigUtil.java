@@ -17,7 +17,7 @@ import java.util.List;
 
 public abstract class MvcConfigUtil {
 
-    private static FastJsonHttpMessageConverter jsonHttpMessageConverter
+    private final static FastJsonHttpMessageConverter jsonHttpMessageConverter
          = createFastJsonHttpMessageConverter();
 
     public static FastJsonHttpMessageConverter fastJsonHttpMessageConverter(){
@@ -29,7 +29,7 @@ public abstract class MvcConfigUtil {
 
         List<MediaType> supportedMediaTypes = new ArrayList<>();
         supportedMediaTypes.add(MediaType.APPLICATION_JSON);
-        supportedMediaTypes.add(MediaType.APPLICATION_JSON_UTF8);
+        //supportedMediaTypes.add(MediaType.APPLICATION_JSON_UTF8);
 
         fastJsonHttpMessageConverter.setSupportedMediaTypes(supportedMediaTypes);
 

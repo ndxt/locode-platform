@@ -2,14 +2,15 @@ package net.locode.platform.dde.engine.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.search.service.ESServerConfig;
-import com.centit.search.utils.ImagePdfTextExtractor;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.json.JSONTransformer;
 import jakarta.annotation.PostConstruct;
+import jakarta.validation.constraints.NotNull;
+import net.locode.platform.dde.dao.OptApiDraftDao;
+import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.*;
 import net.locode.platform.dde.model.*;
 import net.locode.platform.dde.po.CallApiLogDetail;
@@ -19,6 +20,7 @@ import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
@@ -59,53 +61,22 @@ public class BizOptFlowImpl implements BizOptFlow {
     private MetaDataCache metaDataCache;
 
     @Autowired
-    private DataPacketDraftDao dataPacketDraftDao;
+    private OptApiDraftDao optApiDraftDao;
 
     @Autowired
-    private DataPacketDao dataPacketDao;
+    private OptApiInfoDao optApiInfoDao;
 
-    @Autowired(required = false)
+    @Autowired
     private MetaObjectService metaObjectService;
 
-    @Autowired(required = false)
-    private DataScopePowerManager queryDataScopeFilter;
-
-
     @Autowired
-    private DataCheckRuleService dataCheckRuleService;
-
-    @Autowired(required = false)
     private FileInfoOpt fileInfoOpt;
 
     @Autowired
     @NotNull
     private OperationLogWriter operationLogWriter;
 
-    @Autowired(required = false)
-    private OptFlowNoInfoManager optFlowNoInfoManager;
-
-    @Autowired(required = false)
-    private WorkDayManager workDayManager;
-
-    @Autowired
-    private FlowEngine flowEngine;
-
-    @Autowired
-    private FlowManager flowManager;
-
-    @Autowired
-    private PlatformEnvironment platformEnvironment;
-
-    @Autowired(required = false)
-    private CentitSessionRepo centitSessionRepo;
-
-    @Autowired
-    ESServerConfig esServerConfig;
-
-    @Autowired(required = false)
-    ImagePdfTextExtractor.OcrServerHost ocrServerHost;
-
-    private Map<String, BizOperation> allOperations;
+    private final Map<String, BizOperation> allOperations;
 
     public BizOptFlowImpl() {
         allOperations = new HashMap<>(50);
@@ -625,12 +596,12 @@ public class BizOptFlowImpl implements BizOptFlow {
         Integer logLevel = dataOptContext.getLogLevel();
         IOptApiInfo IOptApiInfo;
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
-            DataPacketDraft dataPacketDraft = dataPacketDraftDao.getObjectWithReferences(packetId);
+            DataPacketDraft dataPacketDraft = optApiDraftDao.getObjectWithReferences(packetId);
             //设置子api流程的日志级别和父api流程一样，方便查看日志信息
             dataPacketDraft.setLogLevel(logLevel);
             IOptApiInfo = dataPacketDraft;
         } else {
-            DataPacket dataPacket = dataPacketDao.getObjectWithReferences(packetId);
+            DataPacket dataPacket = optApiInfoDao.getObjectWithReferences(packetId);
             dataPacket.setLogLevel(logLevel);
             IOptApiInfo = dataPacket;
         }

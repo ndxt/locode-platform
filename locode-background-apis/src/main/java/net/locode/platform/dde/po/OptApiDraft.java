@@ -1,0 +1,144 @@
+package net.locode.platform.dde.po;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import lombok.Data;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Date;
+
+@Data
+@Entity
+@Table(name = "F_OPT_API_DRAFT")
+@Schema(title = "操作定义草稿")
+public class OptApiDraft implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @Column(name = "OPT_CODE")
+    @Schema(title = "接口ID（操作代码）", description = "接口ID（操作代码）")
+    private String optCode;
+
+    @Column(name = "OPT_NAME")
+    @Schema(title = "操作名称", description = "操作名称")
+    private String optName;
+
+    @Column(name = "MOUDLE_ID")
+    @Schema(title = "业务模块编号", description = "业务模块编号")
+    private String moudleId;
+
+    @Column(name = "OPT_DESC")
+    @Schema(title = "操作说明", description = "操作说明")
+    private String optDesc;
+
+    @Column(name = "route_url")
+    @Schema(title = "路由 URL", description = "路由 URL")
+    private String routeUrl;
+
+    @Column(name = "OPT_REQ")
+    @Schema(title = "操作请求", description = "操作请求")
+    private String optReq;
+
+    @Column(name = "OPT_ORDER")
+    @Schema(title = "方法排序", description = "方法排序")
+    private Long optOrder;
+
+    @Column(name = "APP_id")
+    @Schema(title = "关联应用ID", description = "关联应用ID")
+    private String appId;
+
+    @Column(name = "data_opt_desc_json")
+    @Schema(title = "操作流程图", description = "操作流程图")
+    private byte[] dataOptDescJson;
+
+    @Column(name = "task_type")
+    @Schema(title = "1GET请求，2表示定时任务,3POST请求,4表示消息触发5：PUT请求 6：DELETE请求",
+            description = "1GET请求，2表示定时任务,3POST请求,4表示消息触发5：PUT请求 6：DELETE请求")
+    private String taskType;
+
+    @Column(name = "task_Cron")
+    @Schema(title = "定时任务定时器", description = "定时任务定时器")
+    private String taskCron;
+
+    @Column(name = "last_run_time")
+    @Schema(title = "定时任务运行时间", description = "定时任务运行时间")
+    private Date lastRunTime;
+
+    @Column(name = "next_run_time")
+    @Schema(title = "下次运行时间", description = "下次运行时间")
+    private Date nextRunTime;
+
+    @Column(name = "opt_status")
+    @Schema(title = "业务状态", description = "业务状态")
+    private String optStatus;
+
+    @Column(name = "fake_data")
+    @Schema(title = "桩数据", description = "桩数据")
+    private String fakeData;
+
+    @Column(name = "publish_date")
+    @Schema(title = "发布时间", description = "发布时间")
+    private Date publishDate;
+
+    @Column(name = "need_rollback")
+    @Schema(title = "需要回滚", description = "需要回滚")
+    private String needRollback;
+
+    @Column(name = "EXT_PROPS")
+    @Schema(title = "保存kafka消息队列配置信息，独有的，公共的在资源管理界面配置", description = "保存kafka消息队列配置信息，独有的，公共的在资源管理界面配置")
+    private String extProps;
+
+    @Column(name = "BUFFER_FRESH_PERIOD")
+    @Schema(title = "缓存时间", description = "缓存时间")
+    private Integer bufferFreshPeriod;
+
+    @Column(name = "buffer_fresh_period_type")
+    @Schema(title = "缓存单位  1:分 2:时 3:日  -1:不缓存", description = "缓存单位  1:分 2:时 3:日  -1:不缓存")
+    private Integer bufferFreshPeriodType;
+
+    @Column(name = "log_level")
+    @Schema(title = "日志记录级别，1=ERROR,3=INFO,7=DEBUG", description = "日志记录级别，1=ERROR,3=INFO,7=DEBUG")
+    private Integer logLevel;
+
+    @Column(name = "is_deleted")
+    @Schema(title = "是否禁用（是否逻辑删除），T：禁用，F：启用（默认）", description = "是否禁用（是否逻辑删除），T：禁用，F：启用（默认）")
+    private String isDeleted;
+
+    @Column(name = "schema_props")
+    @Schema(title = "模式信息", description = "模式信息")
+    private String schemaProps;
+
+    @Column(name = "request_body_type")
+    @Schema(title = "api请求体数据类型  obj:对象，file:文件", description = "api请求体数据类型  obj:对象，file:文件")
+    private String requestBodyType;
+
+    @Column(name = "FALL_BACK_LEVEL")
+    @Schema(title = "熔断等级", description = "熔断等级")
+    private String fallBackLevel;
+
+    @Column(name = "api_tag")
+    @Schema(title = "标签", description = "标签")
+    private String apiTag;
+
+    @Column(name = "creator")
+    @Schema(title = "创建人", description = "创建人")
+    private String creator;
+
+    @Column(name = "updator")
+    @Schema(title = "更新人", description = "更新人")
+    private String updator;
+
+    @Column(name = "CREATE_TIME")
+    @Schema(title = "创建时间", description = "创建时间")
+    private Date createTime;
+
+    @Column(name = "LAST_UPDATE_TIME")
+    @Schema(title = "更新时间", description = "更新时间")
+    private Date lastUpdateTime;
+
+    @Column(name = "MODULE_ID")
+    @Schema(title = "业务模块ID", description = "业务模块ID")
+    private String moduleId;
+}

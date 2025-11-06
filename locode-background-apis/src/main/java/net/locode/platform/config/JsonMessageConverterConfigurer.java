@@ -22,11 +22,10 @@ public class JsonMessageConverterConfigurer implements WebMvcConfigurer {
         FastJsonConfig config = new FastJsonConfig();
         config.setWriterFeatures(JSONWriter.Feature.WriteEnumsUsingName, JSONWriter.Feature.IgnoreNonFieldGetter);
         converter.setFastJsonConfig(config);
-
         // spring boot高版本无需配置，低版本不配置报错：Content-Type cannot contain wildcard type '*'
         List<MediaType> fastMediaTypes = new ArrayList<>();
         fastMediaTypes.add(MediaType.APPLICATION_JSON);
-        fastMediaTypes.add(MediaType.APPLICATION_JSON_UTF8);
+        //fastMediaTypes.add(MediaType.APPLICATION_JSON_UTF8);
         converter.setSupportedMediaTypes(fastMediaTypes);
 
         converters.add(0,converter);
