@@ -91,7 +91,7 @@ public class DataOptStep {
             List<JSONObject> nexts = linkMap.get(curId);
             if (nexts != null && !nexts.isEmpty()) {
                 for (JSONObject n : nexts) {
-                    String nId = n.getString(ConstantValue.EDGE_START_END_TAG);
+                    String nId = n.getString(ConstantValue.EDGE_END_NODE_TAG);
                     if (hasAddedNode.contains(nId)) {
                         continue;
                     }
@@ -139,7 +139,7 @@ public class DataOptStep {
             logger.error("当前节点("+ id +")有多个后续节点。" );
             return createEmptyObject();
         }
-        return getOptStep(links.get(0).getString(ConstantValue.EDGE_START_END_TAG));
+        return getOptStep(links.get(0).getString(ConstantValue.EDGE_END_NODE_TAG));
     }
 
     private JSONObject createEmptyObject() {

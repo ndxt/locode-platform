@@ -255,7 +255,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 sessionData.put(SessionDataUtils.SecurityContextTokenName, dataOptContext.getSessionId());
                 bizModel.getOptResult().setResultObject(sessionData);
             } else {
-                DataSet dataSet = bizModel.getDataSet(dataSetId);
+                Object dataSet = bizModel.getDataSet(dataSetId);
                 if (dataSet == null) {
                     bizModel.getOptResult().setStepResponse(
                         BuiltInOperation.getJsonFieldString(stepJson, "id", "endNode"),
@@ -266,16 +266,16 @@ public class BizOptFlowImpl implements BizOptFlow {
                     detailLog.setLogInfo(dataOptContext.getI18nMessage("dde.604.data_source_not_found2", dataSetId));
                     return;
                 }
-
-                Map<String, Object> mapFirstRow = dataSet.getFirstRow();
+                /* 这部分代码是 检查结果是不是文件，这个不需要了，返回文件必须明确文件类型
+                Map<String, Object> mapFirstRow = CollectionsOpt.objectToMap(dataSet);
                 if (RETURN_RESULT_DATASET.equals(type) && !mapFirstRow.isEmpty()) {
                     Object fileData = mapFirstRow.get(ConstantValue.FILE_CONTENT);
                     if (fileData instanceof OutputStream || fileData instanceof InputStream || fileData instanceof byte[]) {
                         bizModel.getOptResult().setResultFile(mapFirstRow);
                         return;
                     }
-                }
-                bizModel.getOptResult().setResultObject(dataSet.getData());
+                }*/
+                bizModel.getOptResult().setResultObject(dataSet);
             }
             //这段代码是为了兼容以前的文件类型返回值，后面应该不需要了
             if (RETURN_RESULT_DATASET.equals(type)) {
@@ -288,7 +288,7 @@ public class BizOptFlowImpl implements BizOptFlow {
 
         if (RETURN_RESULT_FILE.equals(type)) {
             dataSetId = BuiltInOperation.getJsonFieldString(stepJson, "fileDataSet", "");
-            DataSet dataSet = bizModel.getDataSet(dataSetId);
+            Object dataSet = bizModel.getDataSet(dataSetId);
             if (dataSet == null) {
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepJson, dataOptContext);
                 detailLog.setLogInfo(dataOptContext.getI18nMessage("dde.604.data_source_not_found2", dataSetId));
@@ -296,7 +296,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                     dataOptContext.getI18nMessage("dde.604.file_dataset_not_found", dataSetId));
             }
             FileDataSet fileInfo = FileDataSetOptUtil.attainFileDataset(bizModel, dataSet, stepJson, false);
-            bizModel.getOptResult().setResultFile(fileInfo.getFirstRow());
+            bizModel.getOptResult().setResultFile(fileInfo.getData());
             return;
         }
         //返回异常信息
@@ -309,9 +309,9 @@ public class BizOptFlowImpl implements BizOptFlow {
                 JSONTransformer.transformer(message, new BizModelJSONTransform(bizModel)));
             response.setMessage(StringUtils.isNotBlank(reMessage) ? reMessage : message);
             dataSetId = BuiltInOperation.getJsonFieldString(stepJson, "source", "");
-            DataSet dataSet = bizModel.getDataSet(dataSetId);
+            Object dataSet = bizModel.getDataSet(dataSetId);
             if (dataSet != null) {
-                response.setData(dataSet.getData());
+                response.setData(dataSet);
             }
 
             if (response.getCode() >= 400 && (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
@@ -358,7 +358,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 if (!found || StringUtils.compare(stepTag, jsonObject.getString("step"), false) > 0) {
                     Object calculate = VariableFormula.calculate(expression, new BizModelJSONTransform(bizModel), DataSetOptUtil.extendFuncs);
                     if (BooleanBaseOpt.castObjectToBoolean(calculate, false)) {
-                        stepJson = dataOptStep.getOptStep(jsonObject.getString(ConstantValue.EDGE_START_END_TAG));
+                        stepJson = dataOptStep.getOptStep(jsonObject.getString(ConstantValue.EDGE_END_NODE_TAG));
                         dataOptStep.setCurrentStep(stepJson);
                         stepTag = jsonObject.getString("step");
                         found = true;
@@ -371,7 +371,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         for (JSONObject jsonObject : linksJson) {
             if (ConstantValue.ELSE.equalsIgnoreCase(jsonObject.getString("expression"))) {
-                stepJson = dataOptStep.getOptStep(jsonObject.getString(ConstantValue.EDGE_START_END_TAG));
+                stepJson = dataOptStep.getOptStep(jsonObject.getString(ConstantValue.EDGE_END_NODE_TAG));
                 dataOptStep.setCurrentStep(stepJson);
                 return;
             }
@@ -397,7 +397,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     private void runCycle(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
         JSONObject stepJson = dataOptStep.getCurrentStep();
         stepJson = stepJson.getJSONObject("properties");
-        // 循环节点 也要 重构
+        // TODO 循环节点 要 重构 删除 CycleVo
         CycleVo cycleVo = stepJson.toJavaObject(CycleVo.class);
         //循环节点的下个节点信息
         JSONObject startNode = dataOptStep.getNextStep(cycleVo.getId());

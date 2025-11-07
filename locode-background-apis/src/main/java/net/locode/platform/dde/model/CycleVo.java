@@ -5,9 +5,11 @@ import lombok.Data;
 
 /**
  * 循环节点信息实例
+ * TODO 这个需要 和 所有的节点一样，重构
  */
 @Schema(title = "循环节点信息实例")
 @Data
+@Deprecated
 public class CycleVo {
 
     @Schema(title = "节点id")

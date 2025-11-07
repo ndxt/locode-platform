@@ -19,9 +19,10 @@ API可以看作后台的一个接口或者业务执行方法。
   "id":"VKRRQwV5",
   "type":"crossCalc",
   "name":"跨行计算",
-  "commonParams":  {
-     "exceptionAsError":true,
-     "logLevel": "debug"
+  "exceptionAsError":true,
+  "logLevel": "debug",
+  "callParams":  {
+     "调用参数" : "每个节点不一样的参数， 相同的参数直接放在最外层，其他参数放在callParams里面"
   },
 
   "layout":{
