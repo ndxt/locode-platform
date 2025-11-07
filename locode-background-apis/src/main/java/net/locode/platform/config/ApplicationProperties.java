@@ -2,6 +2,7 @@ package net.locode.platform.config;
 
 import com.centit.search.service.ESServerConfig;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
@@ -91,6 +92,7 @@ public class ApplicationProperties {
     }
 
     @Data
+    @EqualsAndHashCode(callSuper = true)
     public static class AliyunSmsService extends AliyunService{
         private String smsSignature;
         private SMSTemplate smsTemplate;

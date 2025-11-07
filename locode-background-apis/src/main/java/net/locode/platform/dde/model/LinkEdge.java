@@ -9,12 +9,14 @@ import net.locode.platform.dde.utils.ConstantValue;
  */
 @Getter
 public class LinkEdge {
-    private final String stratNode;
-    private final String endNode;
+    private final String stratNodeId;
+    private final String endNodeId;
     private final String expression;
+    private final String stepOrder;
     public LinkEdge(JSONObject linkJson){
-        stratNode = linkJson.getString(ConstantValue.EDGE_START_NODE_TAG);
-        endNode = linkJson.getString(ConstantValue.EDGE_END_NODE_TAG);
+        stratNodeId = linkJson.getString(ConstantValue.EDGE_START_NODE_TAG);
+        endNodeId = linkJson.getString(ConstantValue.EDGE_END_NODE_TAG);
+        stepOrder = linkJson.getString("stepOrder");
         expression = linkJson.getString("expression");
     }
 }

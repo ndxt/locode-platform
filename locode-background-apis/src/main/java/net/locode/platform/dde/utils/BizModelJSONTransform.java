@@ -6,6 +6,7 @@ import com.centit.support.compiler.VariableFormula;
 import com.centit.support.compiler.VariableTranslate;
 import com.centit.support.json.JSONTransformDataSupport;
 import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.dde.model.DataSet;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -163,7 +164,7 @@ public class BizModelJSONTransform
                 return currentDateSet;
             }
             if (ConstantValue.DATASET_SIZE.equals(valuePath)) {
-                return currentDateSet;
+                return new DataSet(currentDateSet).getSize();
             }
             return ReflectionOpt.attainExpressionValue(
                 currentDateSet,

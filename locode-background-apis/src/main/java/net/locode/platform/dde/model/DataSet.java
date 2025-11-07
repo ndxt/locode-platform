@@ -2,9 +2,9 @@ package net.locode.platform.dde.model;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.CollectionsOpt;
+import lombok.Getter;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -25,53 +25,16 @@ public class DataSet implements Serializable {
     /**
      * 数据集中的数据
      * 是一个 对象（Map）列表；可以类比为JSONArray
+     * -- GETTER --
      */
-    protected Object data;
-
-    /**
-     * 默认构造函数
-     */
-    public DataSet() {
-        this.data = null;// Collections.emptyList();
-    }
+    @Getter
+    protected final Object data;
 
     /**
      * 构造函数
      * @param data 数据对象
      */
     public DataSet(Object data) {
-        if(data instanceof DataSet){
-            this.data = ((DataSet) data).getData();
-        } else {
-            this.data = data;
-        }
-    }
-
-    /**
-     * 转换为DataSet对象
-     * @param data 数据对象
-     * @return DataSet 数据集对象
-     */
-    public static DataSet toDataSet(Object data) {
-        if(data instanceof DataSet){
-            return (DataSet) data;
-        }
-        if(data instanceof Map){
-            Map<String, Object> objectMap = (Map<String, Object>)data;
-            if( objectMap.containsKey("dataSetName") && objectMap.containsKey("data")){
-                JSONObject jobj = (JSONObject)JSON.toJSON(data);
-                return JSON.toJavaObject(jobj, DataSet.class);
-            }
-        }
-        return new DataSet(data);
-    }
-
-    /**
-     * 构造函数
-     * @param dataSetName 数据集名称
-     * @param data 数据对象
-     */
-    public DataSet(String dataSetName, Object data) {
         if(data instanceof DataSet){
             this.data = ((DataSet) data).getData();
         } else {
@@ -181,23 +144,6 @@ public class DataSet implements Serializable {
         return 1;
     }
 
-    /**
-     * 获取第一行数据
-     * @return Map<String, Object> 第一行数据映射
-     */
-    @JSONField(serialize = false)
-    public Map<String, Object> getFirstRow() {
-        if (this.data == null) {
-            return Collections.emptyMap();
-        }
-        if (this.data instanceof Collection<?> objects) {
-            if (objects.isEmpty()) {
-                return Collections.emptyMap();
-            }
-            return CollectionsOpt.objectToMap(objects.iterator().next());
-        }
-        return CollectionsOpt.objectToMap(this.data);
-    }
 
     /**
      * 获取第一个数据
@@ -214,25 +160,25 @@ public class DataSet implements Serializable {
             }
             return objects.iterator().next();
         }
+        Class<?> clazz = this.data.getClass();
+        if (clazz.isArray() && !(this.data instanceof byte[])
+                && !(this.data instanceof char[])) {
+            return Array.get(this.data, 0);
+        }
         return this.data;
     }
 
-
     /**
-     * 设置数据
-     * @param data 数据对象
+     * 获取第一行数据
+     * @return Map<String, Object> 第一行数据映射
      */
-    public void setData(Object data) {
-        this.data = data;
-    }
-
-    /**
-     * 数据集中的数据
-     *
-     * @return 存储的原始对象
-     */
-    public Object getData() {
-        return this.data;
+    @JSONField(serialize = false)
+    public Map<String, Object> getFirstRow() {
+        Object firstData = getFirstData();
+        if (firstData == null) {
+            return Collections.emptyMap();
+        }
+        return CollectionsOpt.objectToMap(firstData);
     }
 
     /**

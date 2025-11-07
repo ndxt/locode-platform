@@ -1,8 +1,8 @@
 package net.locode.platform.dde.engine;
 
-import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.framework.common.ResponseData;
 
 /**
@@ -11,6 +11,6 @@ import net.locode.platform.framework.common.ResponseData;
 @FunctionalInterface
 public interface BizOperation{
     //int
-    ResponseData runOpt(BizModel bizModel, JSONObject bizOptJson, DataOptContext dataOptContext) throws Exception;
+    ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception;
 
 }

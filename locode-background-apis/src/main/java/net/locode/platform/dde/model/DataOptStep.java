@@ -3,6 +3,7 @@ package net.locode.platform.dde.model;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import lombok.Getter;
 import net.locode.platform.dde.utils.ConstantValue;
 import org.slf4j.Logger;
@@ -12,18 +13,20 @@ import java.util.*;
 
 /**
  * @author zhf
+ * @author codefan@sina.com
+ * @version 2.0
  */
 @Getter
 public class DataOptStep {
 
     protected static final Logger logger = LoggerFactory.getLogger(DataOptStep.class);
 
-    private final Map<String, JSONObject> nodeMap = new HashMap<>(50);
-    private final Map<String, List<JSONObject>> linkMap = new HashMap<>(100);
-    private JSONObject currentStep;
+    private final Map<String, OptNode> nodeMap = new HashMap<>(50);
+    private final Map<String, List<LinkEdge>> linkMap = new HashMap<>(100);
+    private OptNode currentStep;
     private int stepNo;
 
-    public DataOptStep(Map<String, JSONObject> nodeMap, Map<String, List<JSONObject>> linkMap) {
+    public DataOptStep(Map<String, OptNode> nodeMap, Map<String, List<LinkEdge>> linkMap) {
         stepNo = 0;
         this.nodeMap.putAll(nodeMap);
         this.linkMap.putAll(linkMap);
@@ -39,19 +42,19 @@ public class DataOptStep {
         JSONArray nodes = dataOptJson.getJSONArray("nodes");
         for (Object obj : nodes) {
             if (obj instanceof JSONObject nodeJson) {
-                nodeMap.put(nodeJson.getString("id"), nodeJson);
+                nodeMap.put(nodeJson.getString("id"), new OptNode(nodeJson));
             }
         }
         JSONArray links = dataOptJson.getJSONArray("edges");
         for (Object obj : links) {
             if (obj instanceof JSONObject linkJson) {
                 String sourceId = linkJson.getString(ConstantValue.EDGE_START_NODE_TAG);
-                List<JSONObject> nextNodes = linkMap.get(sourceId);
+                List<LinkEdge> nextNodes = linkMap.get(sourceId);
                 if (nextNodes != null) {
-                    nextNodes.add(linkJson);
+                    nextNodes.add(new LinkEdge(linkJson));
                 } else {
-                    List<JSONObject> jsonObjects = new ArrayList<>();
-                    jsonObjects.add(linkJson);
+                    List<LinkEdge> jsonObjects = new ArrayList<>();
+                    jsonObjects.add(new LinkEdge(linkJson));
                     linkMap.put(sourceId, jsonObjects);
                 }
             }
@@ -59,25 +62,25 @@ public class DataOptStep {
     }
 
     public void setStartStep() {
-        for (Map.Entry<String, JSONObject> m : nodeMap.entrySet()) {
-            if ("start".equals(m.getValue().getString("type"))) {
-                currentStep = getOptStep(m.getKey());
+        for (Map.Entry<String, OptNode> m : nodeMap.entrySet()) {
+            if ("start".equals(m.getValue().getType())) {
+                currentStep = m.getValue();
                 return;
             }
         }
         setEndStep();
     }
 
-    public JSONObject getOptStep(String id) {
+    public OptNode getOptStep(String id) {
         return nodeMap.get(id);
     }
 
     public void setEndStep() {
-        this.currentStep = createEmptyObject();
+        this.currentStep = null;
         stepNo++;
     }
 
-    public List<JSONObject> getNextLinks(String id) {
+    public List<LinkEdge> getNextLinks(String id) {
         return linkMap.get(id);
     }
 
@@ -88,27 +91,26 @@ public class DataOptStep {
         String curId = id;
         int cascade = 0;
         while (true) {
-            List<JSONObject> nexts = linkMap.get(curId);
+            List<LinkEdge> nexts = linkMap.get(curId);
             if (nexts != null && !nexts.isEmpty()) {
-                for (JSONObject n : nexts) {
-                    String nId = n.getString(ConstantValue.EDGE_END_NODE_TAG);
-                    if (hasAddedNode.contains(nId)) {
+                for (LinkEdge n : nexts) {
+                    if (hasAddedNode.contains(n.getEndNodeId())) {
                         continue;
                     }
-                    hasAddedNode.add(nId);
-                    JSONObject nextNode = nodeMap.get(nId);
-                    String stepType = nextNode.getString("type");
-                    if (ConstantValue.CYCLE_FINISH.equals(stepType)) {
+                    hasAddedNode.add(n.getEndNodeId());
+                    OptNode nextNode = nodeMap.get(n.getEndNodeId());
+                    //String stepType = nextNode.getString("type");
+                    if (ConstantValue.CYCLE_FINISH.equals(nextNode.getType())) {
                         if (cascade == 0) {
                             setCurrentStep(nextNode);
                             return;
                         } else {
-                            branchNode.push(new LeftRightPair<>(nId, cascade-1));;
+                            branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade-1));;
                         }
-                    } else if (ConstantValue.CYCLE.equals(stepType)) {
-                        branchNode.push(new LeftRightPair<>(nId, cascade+1));;
+                    } else if (ConstantValue.CYCLE.equals(nextNode.getType())) {
+                        branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade+1));;
                     } else {
-                        branchNode.push(new LeftRightPair<>(nId, cascade));
+                        branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade));
                     }
                 }
             }
@@ -125,21 +127,20 @@ public class DataOptStep {
     public void setNextStep() {
         if (!isEndStep()) {
             setCurrentStep(
-                getNextStep(currentStep.getString("id")));
+                getNextStep(currentStep.getId()));
         }
     }
 
-    public JSONObject getNextStep(String id) {
-        List<JSONObject> links = getNextLinks(id);
+    public OptNode getNextStep(String id) {
+        List<LinkEdge> links = getNextLinks(id);
         if (links == null || links.isEmpty()) {
             logger.error("当前节点("+ id +")没有有效的后续节点。" );
-            return createEmptyObject();
+            return null;
         }
         if (links.size() > 1) {
-            logger.error("当前节点("+ id +")有多个后续节点。" );
-            return createEmptyObject();
+            throw new ObjectException(ObjectException.LOGICAL_RULE_ERROE, "当前节点("+ id +")有多个后续节点。" );
         }
-        return getOptStep(links.get(0).getString(ConstantValue.EDGE_END_NODE_TAG));
+        return getOptStep(links.get(0).getEndNodeId());
     }
 
     private JSONObject createEmptyObject() {
@@ -147,13 +148,10 @@ public class DataOptStep {
     }
 
     public boolean isEndStep() {
-        if(currentStep==null){
-            return true;
-        }
-        return currentStep.isEmpty();
+        return currentStep==null;
     }
 
-    public void setCurrentStep(JSONObject currentStep) {
+    public void setCurrentStep(OptNode currentStep) {
         this.currentStep = currentStep;
         stepNo++;
     }
