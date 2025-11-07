@@ -351,7 +351,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         Object iter = null;
         List<Object> expendTree;
         //提取出需要操作的数据
-        Integer rangeBegin, rangeEnd=1, rangeStep=1;
+        int rangeBegin=0, rangeEnd=1, rangeStep=1;
         String cycleType = cycleNode.getStringParam(varTrains, "cycleType", ConstantValue.CYCLE_TYPE_FOR_EACH);
         if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
             // 计算 range 的设置值
