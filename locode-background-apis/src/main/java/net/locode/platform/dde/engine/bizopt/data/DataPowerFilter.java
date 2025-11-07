@@ -11,10 +11,11 @@ import com.centit.support.database.orm.TableMapInfo;
 import com.centit.support.database.utils.FieldType;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryUtils;
+import com.centit.support.network.HtmlFormUtils;
+import lombok.Getter;
 import net.locode.platform.framework.userunitengine.SysUnitFilterEngine;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.UserUnitVariableTranslate;
-import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 
@@ -26,8 +27,9 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     /**
      * 过滤条件中可以应用的数据，至少包括 userinfo 用户信息，unitinfo 用户主机构信息
      */
+    @Getter
     private Map<String, Object> sourceData;
-    private String topUnit;
+    private final String topUnit;
 
     public DataPowerFilter(String topUnit){
         this.topUnit = topUnit;
@@ -35,10 +37,6 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
 
     public void setSourceDatas(Map<String, Object> sourceData) {
         this.sourceData = sourceData;
-    }
-
-    public Map<String, Object> getSourceData() {
-        return this.sourceData;
     }
 
     public void addSourceData(String name, Supplier<?> supplier) {
@@ -75,15 +73,11 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     public Set<String> getUsersVariable(String s) {
         Set<String> retSet = new HashSet<>(20);
         Object obj = getVarValue(s);
-        if(obj instanceof Object[]) {
-            Object[] objs = (Object[]) obj;
-            if (objs.length > 0) {
-                for (int i = 0; i < objs.length; i++) {
-                    retSet.add(StringBaseOpt.objectToString(objs[i]));
-                }
+        if(obj instanceof Object[] objs) {
+            for (Object o : objs) {
+                retSet.add(StringBaseOpt.objectToString(o));
             }
-        } else if(obj instanceof Collection){
-            Collection<?> valueList = (Collection<?> )obj;
+        } else if(obj instanceof Collection<?> valueList){
             for(Object ov : valueList){
                 retSet.add(StringBaseOpt.objectToString(ov));
             }
@@ -110,8 +104,8 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
 
     protected static class DataPowerFilterTranslater implements QueryUtils.IFilterTranslater {
         private Map<String,String> tableAlias;
-        private boolean jointSql;
-        private DataPowerFilter dataPowerFilter;
+        private final boolean jointSql;
+        private final DataPowerFilter dataPowerFilter;
 
         public DataPowerFilterTranslater(boolean jointSql, DataPowerFilter dataPowerFilter)
         {
@@ -127,7 +121,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
 
         @Override
         public String translateColumn(String columnDesc){
-            if(tableAlias==null||columnDesc==null||tableAlias.size()==0)
+            if(tableAlias==null || columnDesc==null || tableAlias.isEmpty())
                 return null;
             int n = columnDesc.indexOf('.');
             String poClassName = n < 0? "*" : columnDesc.substring(0, n);
@@ -135,7 +129,8 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
             if (tableAlias.containsKey(poClassName)) {
                 String alias = tableAlias.get(poClassName);
                 return StringUtils.isBlank(alias) ? columnName : alias + '.' + columnName;
-            } /** 这个地方无法获取 表相关的元数据信息，如果可以校验一下字段中是否有对应的字段 就完美了；、
+            }
+            /* 这个地方无法获取 表相关的元数据信息，如果可以校验一下字段中是否有对应的字段 就完美了；、
              所以目前只能由于仅有一个表的过滤中 */
             else if ("*".equals(poClassName) && tableAlias.size() == 1) {
                 String alias = tableAlias.values().iterator().next();
@@ -154,7 +149,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
                 return null;
             // 判断是否为机构表达式， 如果 首字母为 * 则为用户表达式
             if(paramName.contains("(")){
-                String formula =  StringEscapeUtils.unescapeHtml4(paramName).trim();
+                String formula = HtmlFormUtils.htmlString(paramName).trim();// StringEscapeUtils.unescapeHtml4(paramName).trim();
                 if(formula.startsWith("*")){
                     return SysUserFilterEngine.calcSystemOperators(
                         formula.substring(1), dataPowerFilter.topUnit,null, null, null, dataPowerFilter);
@@ -291,7 +286,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
             if( "[".equals(sWord)){
                 int curPos = varMorp.getCurrPos();
                 if(curPos-1>prePos) {
-                    checkStatement.append(filter.substring(prePos, curPos - 1));
+                    checkStatement.append(filter, prePos, curPos - 1);
                 }
                 varMorp.seekTo(']');
                 prePos = varMorp.getCurrPos();
@@ -316,7 +311,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
             }else if( "{".equals(sWord)){
                 int curPos = varMorp.getCurrPos();
                 if(curPos-1>prePos) {
-                    checkStatement.append(filter.substring(prePos, curPos - 1));
+                    checkStatement.append(filter, prePos, curPos - 1);
                 }
                 varMorp.seekTo('}');
                 prePos = varMorp.getCurrPos();
