@@ -102,7 +102,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         return ReflectionOpt.attainExpressionValue(sourceData, labelName);
     }
 
-    protected static class DataPowerFilterTranslater implements QueryUtils.IFilterTranslater {
+    public static class DataPowerFilterTranslater implements QueryUtils.IFilterTranslater {
         private Map<String,String> tableAlias;
         private final boolean jointSql;
         private final DataPowerFilter dataPowerFilter;
@@ -282,7 +282,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         String sWord = varMorp.getAWord();
         int prePos = 0;
         boolean hasFetchField = false;
-        while( sWord!=null && ! "".equals(sWord) ){
+        while( sWord!=null && !sWord.isEmpty()){
             if( "[".equals(sWord)){
                 int curPos = varMorp.getCurrPos();
                 if(curPos-1>prePos) {
