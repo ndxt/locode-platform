@@ -22,8 +22,6 @@ public class SubmitOptOptions extends FlowOptParamOptions implements Serializabl
     @Serial
     private static final long serialVersionUID = 1L;
 
-    @Schema(title = "流程名称")
-    private String flowOptName;
     /**
      * 流程代码
      */
@@ -48,11 +46,6 @@ public class SubmitOptOptions extends FlowOptParamOptions implements Serializabl
 
     public SubmitOptOptions grantor(String grantorCode){
         this.grantorCode = grantorCode;
-        return this;
-    }
-
-    public SubmitOptOptions optName(String flowOptName){
-        this.flowOptName = flowOptName;
         return this;
     }
 

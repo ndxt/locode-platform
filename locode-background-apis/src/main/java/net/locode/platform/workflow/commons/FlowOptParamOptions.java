@@ -45,6 +45,23 @@ public class FlowOptParamOptions implements Serializable {
     private String topUnit;
 
     /**
+     * 流程实例对应的业务名称，用于流程查看式显示
+     */
+    @Schema(title = "流程名称", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String flowOptName;
+    /**
+     * 流程实例对应的业务主键，用于反向关联
+     */
+    @Schema(title = "流程对应的业务id")
+    private String flowOptId;
+
+    /**
+     * 流程实例对应的业务主键，用于反向关联
+     */
+    @Schema(title = "业务查询标签")
+    private String flowOptTag;
+
+    /**
      * 提交后的节点强行指定用户
      */
     @Schema(title = "提交后的节点强行指定用户")
@@ -229,6 +246,21 @@ public class FlowOptParamOptions implements Serializable {
             this.lockOptUser = true;
             this.workUserCode = workUserCode;
         }
+        return this;
+    }
+
+    public FlowOptParamOptions optName(String flowOptName){
+        this.flowOptName = flowOptName;
+        return this;
+    }
+
+    public FlowOptParamOptions optTag(String flowOptTag){
+        this.flowOptTag = flowOptTag;
+        return this;
+    }
+
+    public FlowOptParamOptions optId(String flowOptId){
+        this.flowOptId = flowOptId;
         return this;
     }
 

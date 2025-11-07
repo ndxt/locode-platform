@@ -213,6 +213,7 @@ public class FlowEngineImpl implements FlowEngine {
             }
         }
         flowInst.setFlowOptName(options.getFlowOptName());
+        flowInst.setFlowOptId(options.getFlowOptId());
         flowInst.setFlowOptTag(options.getFlowOptTag());
 
         flowInstanceDao.saveNewObject(flowInst);
@@ -1027,10 +1028,11 @@ public class FlowEngineImpl implements FlowEngine {
                 createFlowOptions.copy(options);
                 createFlowOptions.flowInst(subFlowInstId).flow(nextOptNode.getSubFlowCode())
                         .version(flowInfoDao.getLastVersion(nextOptNode.getSubFlowCode()))
-                        .optName(flowInst.getFlowOptName() + "--" + nextOptNode.getNodeName())
-                        .optTag(flowInst.getFlowOptTag())
                         .module(flowInst.getModuleId())
-                        .parentFlow(nodeInst.getFlowInstId(), lastNodeInstId, nodeToken);
+                        .parentFlow(nodeInst.getFlowInstId(), lastNodeInstId, nodeToken)
+                        .optName(flowInst.getFlowOptName() + "--" + nextOptNode.getNodeName())
+                        .optId(flowInst.getFlowOptId())
+                        .optTag(flowInst.getFlowOptTag());
 
                 FlowInstance tempFlow = createInstanceInside(createFlowOptions, varTrans);
                 //子流程的时间限制和父流程节点的一致
@@ -1284,6 +1286,9 @@ public class FlowEngineImpl implements FlowEngine {
             // 更新流程业务名称，长度必须大于1个字符
             if(StringUtils.length(options.getFlowOptName())>1) {
                 flowInst.setFlowOptName(options.getFlowOptName());
+            }
+            if(StringUtils.length(options.getFlowOptTag())>1) {
+                flowInst.setFlowOptTag(options.getFlowOptTag());
             }
             saveValueAndRoleInOptions(nodeInst.getFlowInstId(), nodeInst.getRunToken(), options);
         }
@@ -1877,7 +1882,7 @@ public class FlowEngineImpl implements FlowEngine {
                         nodeInstance.setNodeName(node.getNodeName());
                     }
                     nodeInstance.setFlowOptName(flowInstance.getFlowOptName());
-                    nodeInstance.setFlowOptTag(flowInstance.getFlowOptTag());
+                    nodeInstance.setFlowOptId(flowInstance.getFlowOptId());
                 }
             }
         }

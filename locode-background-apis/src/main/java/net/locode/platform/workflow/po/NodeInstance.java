@@ -160,7 +160,7 @@ public class NodeInstance implements Serializable {
     @Transient
     private String flowOptName;
     @Transient
-    private String flowOptTag;
+    private String flowOptId;
 
     @Transient
     //yes:可以回收；no：不可以回收

@@ -40,11 +40,15 @@ public class FlowInstance implements Serializable {
     private String flowCode;
 
     @Column(name = "FLOW_Opt_Name")
-    @Schema(title = "流程业务名称-标题")
+    @Schema(title = "流程业务名称-标题", description = "用于待办显示")
     private String flowOptName;
 
-    @Column(name = "FLOW_Opt_Tag")
+    @Column(name = "FLOW_Opt_ID")
     @Schema(title = "流程业务主键")
+    private String flowOptId;
+
+    @Column(name = "FLOW_Opt_Tag")
+    @Schema(title = "流程业务标签", description = "流程业务标签，用于待办过滤")
     private String flowOptTag;
 
     @Column(name = "CREATE_TIME")

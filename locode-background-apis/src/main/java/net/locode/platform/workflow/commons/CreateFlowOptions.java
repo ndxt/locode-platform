@@ -34,16 +34,6 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
      */
     @Schema(title = "流程版本,可为空")
     private long flowVersion;
-    /**
-     * 流程实例对应的业务名称，用于流程查看式显示
-     */
-    @Schema(title = "流程名称", requiredMode = Schema.RequiredMode.REQUIRED)
-    private String flowOptName;
-    /**
-     * 流程实例对应的业务主键，用于反向关联
-     */
-    @Schema(title = "流程对应的业务id")
-    private String flowOptTag;
 
     /**
      * 作为子流程创建式，对应的父流程节点
@@ -117,15 +107,6 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
         return this;
     }
 
-    public CreateFlowOptions optName(String flowOptName){
-        this.flowOptName = flowOptName;
-        return this;
-    }
-
-    public CreateFlowOptions optTag(String flowOptTag){
-        this.flowOptTag = flowOptTag;
-        return this;
-    }
 
     public CreateFlowOptions timeLimit(String timeLimitStr) {
         this.timeLimitStr = timeLimitStr;
