@@ -20,6 +20,8 @@ public interface IOptApiInfo {
 
     String getOptApiId();
 
+    String getOptName();
+
     String getTaskType();
 
     String getOptStatus();

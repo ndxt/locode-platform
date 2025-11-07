@@ -11,24 +11,30 @@ import jakarta.annotation.PostConstruct;
 import jakarta.validation.constraints.NotNull;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
-import net.locode.platform.dde.engine.*;
+import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.BizOptFlow;
+import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.*;
 import net.locode.platform.dde.po.CallApiLogDetail;
+import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
-import net.locode.platform.dde.utils.BizOptUtils;
+import net.locode.platform.dde.utils.BizModelJSONTransform;
+import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.ResponseSingleData;
 import net.locode.platform.framework.logbook.OperationLogWriter;
+import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -43,9 +49,6 @@ import java.util.*;
  */
 @Service
 public class BizOptFlowImpl implements BizOptFlow {
-
-    @Value("${app.home:./}")
-    private String appHome;
 
     protected static final Logger logger = LoggerFactory.getLogger(BizOptFlowImpl.class);
     public static final String RETURN_RESULT_ALL_DATASET = "1";
@@ -79,13 +82,13 @@ public class BizOptFlowImpl implements BizOptFlow {
     private final Map<String, BizOperation> allOperations;
 
     public BizOptFlowImpl() {
-        allOperations = new HashMap<>(50);
+        allOperations = new HashMap<>(150);
     }
 
     @PostConstruct
     public void init() {
         //allOperations.put(ConstantValue.SCHEDULER, (bizModel1, bizOptJson1, dataOptContext) -> BuiltInOperation.runStart(bizModel1, bizOptJson1));//模块调度
-        allOperations.put("start", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStart());
+        allOperations.put("start", (bizModel, bizOptJson, dataOptContext) -> ResponseData.successResponse);
 
         //--------添加 文件获取函数，用于 excel中的图片加载
         DataSetOptUtil.extendFuncs.put("loadFile", (a) -> {
@@ -109,10 +112,10 @@ public class BizOptFlowImpl implements BizOptFlow {
         bizModel.setCallStackData(dataOptContext.getCallStackData());
         DataOptStep dataOptStep = dataPacket.attainDataOptStep();
         dataOptContext.setNeedRollback(dataPacket.getNeedRollback());
-        dataOptContext.setOptId(dataPacket.getOptId());
+        dataOptContext.setModuleId(dataPacket.getModuleId());
         dataOptContext.setLogLevel(dataPacket.getLogLevel());
-        dataOptContext.setPacketId(dataPacket.getPacketId());
-        dataOptContext.setOsId(dataPacket.getOsId());
+        dataOptContext.setOptApiId(dataPacket.getOptApiId());
+        dataOptContext.setAppId(dataPacket.getAppId());
         runModule(bizModel, dataOptStep, dataOptContext);
         return bizModel.getOptResult();
     }
@@ -140,6 +143,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     }
 
     private void runStep(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
+        // 这个dde的json结构需要重新设计 TODO 用一个结构体 代替 json
         JSONObject stepJson = dataOptStep.getCurrentStep().getJSONObject("properties");
         String stepType = stepJson.getString("type");
         //返回节点
@@ -148,14 +152,14 @@ public class BizOptFlowImpl implements BizOptFlow {
             returnResult(bizModel, dataOptStep, dataOptContext);
             //debug 时把返回结果也记录到日志中
             if ((ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
-                CallApiLogDetail detailLog = BizOptUtils.createLogDetail(stepJson, dataOptContext);
+                CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepJson, dataOptContext);
                 detailLog.setLogInfo(bizModel.getOptResult().toResponseData().toJSONString());
             }
             dataOptStep.setEndStep();
             return;
         }
         if (ConstantValue.BRANCH.equals(stepType)) {
-            calcBatchStep(bizModel, dataOptStep, dataOptContext);
+            calcBranchStep(bizModel, dataOptStep, dataOptContext);
             return;
         }
         // 模块调用
@@ -187,7 +191,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 dataOptStep.getCurrentStep().getJSONObject("properties").put("resultOptions", "1");
                 String source = stepJson.getString("source");
                 //设置返回节点  内部方法会通过这个source 来判断返回具体的某个节点 这个只能重置为当前ID 下面再重置回去
-                dataOptStep.getCurrentStep().getJSONObject("properties").put("source", stepJson.getString("id"));
+                //dataOptStep.getCurrentStep().getJSONObject("properties").put("source", stepJson.getString("id"));
                 //恢复原始JSON数据，否则后面更新的时候会将原本的数据替换为当前节点id
                 dataOptStep.getCurrentStep().getJSONObject("properties").put("source", source);
                 JSONObject bizData = new JSONObject();
@@ -197,11 +201,11 @@ public class BizOptFlowImpl implements BizOptFlow {
                 //添加计步器
                 bizData.put("stepNo", dataOptStep.getStepNo());
                 //添加当前节点数据
-                DataSet currentNodeData = bizModel.getDataSet(currentNodeId);
+                Object currentNodeData = bizModel.getDataSet(currentNodeId);
                 if (currentNodeData == null) {
-                    currentNodeData = new DataSet(currentNodeId,
+                    currentNodeData =
                         CollectionsOpt.createHashMap("message",
-                            dataOptContext.getI18nMessage("dde.705.no_data_was_generated")));
+                            dataOptContext.getI18nMessage("dde.705.no_data_was_generated"));
                 }
                 bizData.put("currentNodeData", currentNodeData);
                 bizData.put("dump", dump);
@@ -211,7 +215,6 @@ public class BizOptFlowImpl implements BizOptFlow {
                 return;
             }
         }
-
         dataOptStep.setNextStep();
         dataOptContext.plusStepNo();
         //stepNo ++
@@ -249,7 +252,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 } else {
                     sessionData = userDetails.toJsonWithoutSensitive();
                 }
-                sessionData.put(SecurityContextUtils.SecurityContextTokenName, dataOptContext.getSessionId());
+                sessionData.put(SessionDataUtils.SecurityContextTokenName, dataOptContext.getSessionId());
                 bizModel.getOptResult().setResultObject(sessionData);
             } else {
                 DataSet dataSet = bizModel.getDataSet(dataSetId);
@@ -259,7 +262,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                         ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                             dataOptContext.getI18nMessage("dde.604.data_source_not_found2", dataSetId)));
                     //添加错误日志
-                    CallApiLogDetail detailLog = BizOptUtils.createLogDetail(stepJson, dataOptContext);
+                    CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepJson, dataOptContext);
                     detailLog.setLogInfo(dataOptContext.getI18nMessage("dde.604.data_source_not_found2", dataSetId));
                     return;
                 }
@@ -287,7 +290,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             dataSetId = BuiltInOperation.getJsonFieldString(stepJson, "fileDataSet", "");
             DataSet dataSet = bizModel.getDataSet(dataSetId);
             if (dataSet == null) {
-                CallApiLogDetail detailLog = BizOptUtils.createLogDetail(stepJson, dataOptContext);
+                CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepJson, dataOptContext);
                 detailLog.setLogInfo(dataOptContext.getI18nMessage("dde.604.data_source_not_found2", dataSetId));
                 throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     dataOptContext.getI18nMessage("dde.604.file_dataset_not_found", dataSetId));
@@ -312,7 +315,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             }
 
             if (response.getCode() >= 400 && (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
-                CallApiLogDetail detailLog = BizOptUtils.createLogDetail(stepJson, dataOptContext);
+                CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepJson, dataOptContext);
                 detailLog.setLogInfo(response.toJSONString());
             }
 
@@ -334,27 +337,18 @@ public class BizOptFlowImpl implements BizOptFlow {
             return;
         }
 
-        Map<String, DataSet> bizData = bizModel.getBizData();
-        if (bizData != null) {
-            Map<String, Object> returnData = new HashMap<>();
-            for (Map.Entry<String, DataSet> dataSetEntry : bizData.entrySet()) {
-                DataSet dataSet = dataSetEntry.getValue();
-                if (dataSet != null) {
-                    returnData.put(dataSetEntry.getKey(), dataSet.getData());
-                }
-            }
-            bizModel.getOptResult().setResultObject(returnData);
-        }
+        bizModel.getOptResult().setResultObject(bizModel.getBizData());
         bizModel.getOptResult().setResultType(DataOptResult.RETURN_OPT_DATA);
     }
 
-    private void calcBatchStep(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) {
+    private void calcBranchStep(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) {
         JSONObject stepJson = dataOptStep.getCurrentStep();
         stepJson = stepJson.getJSONObject("properties");
         String stepId = stepJson.getString("id");
         List<JSONObject> linksJson = dataOptStep.getNextLinks(stepId);
         if (linksJson == null || linksJson.isEmpty()) {
-            logger.error("当前分支节点(" + stepId + ")没有后续节点，请检查对应的业务逻辑图。");
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                dataOptContext.getI18nMessage("dde.604.opt_flow_next_node_missing", stepId));
         }
         boolean found = false;
         String stepTag = null;
@@ -403,6 +397,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     private void runCycle(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
         JSONObject stepJson = dataOptStep.getCurrentStep();
         stepJson = stepJson.getJSONObject("properties");
+        // 循环节点 也要 重构
         CycleVo cycleVo = stepJson.toJavaObject(CycleVo.class);
         //循环节点的下个节点信息
         JSONObject startNode = dataOptStep.getNextStep(cycleVo.getId());
@@ -418,16 +413,16 @@ public class BizOptFlowImpl implements BizOptFlow {
 
             iter = cycleVo.getIntRangeBegin();
         } else {
-            DataSet refObject = bizModel.getDataSet(cycleVo.getSource());
+            Object refObject = bizModel.getDataSet(cycleVo.getSource());
             Collection<?> searchData = null;
             if (refObject != null) {
                 if (StringUtils.isNotBlank(cycleVo.getSubsetFieldName())) {
-                    Object obj = ReflectionOpt.attainExpressionValue(refObject.getData(), cycleVo.getSubsetFieldName());
+                    Object obj = ReflectionOpt.attainExpressionValue(refObject, cycleVo.getSubsetFieldName());
                     if (obj != null) {
                         searchData = CollectionsOpt.objectToList(obj);
                     }
                 } else {
-                    searchData = refObject.getDataAsList();
+                    searchData = CollectionsOpt.objectToList(refObject);
                 }
             }
             //CYCLE_TYPE_TRAVERSE_TREE = traverseTree; breadthFirst｜depthFirst ；childrenField ：children
@@ -527,7 +522,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             responseData = opt.runOpt(bizModel, bizOptJson, dataOptContext);
         } catch (Exception runOptException) {
             //记录异常日志信息
-            CallApiLogDetail detailLog = BizOptUtils.createLogDetail(bizOptJson, dataOptContext);
+            CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptJson, dataOptContext);
             String errMsg = ObjectException.extortExceptionMessage(runOptException);
             detailLog.setLogInfo(errMsg);
             detailLog.setRunBeginTime(runBeginTime);
@@ -553,7 +548,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         int logLevel = dataOptContext.getLogLevel();
         // 记录日志
         if ((ConstantValue.LOGLEVEL_CHECK_DEBUG & logLevel) != 0) {
-            CallApiLogDetail detailLog = BizOptUtils.createLogDetail(bizOptJson, dataOptContext);
+            CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptJson, dataOptContext);
             Map<String, Object> jsonObject = CollectionsOpt.objectToMap(responseData.getData());
             if (jsonObject != null) {
                 detailLog.setSuccessPieces(NumberBaseOpt.castObjectToInteger(jsonObject.get("success"), 0));
@@ -563,7 +558,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             if ("start".equals(optType)) {
                 detailLog.setLogInfo(JSON.toJSONString(dataOptContext.getContextData()));
             } else {
-                DataSet dataSet;
+                Object dataSet;
                 if ("append".equals(optType) || "desensitize".equals(optType)) { // 派生 和 脱敏
                     dataSet = bizModel.getDataSet(bizOptJson.getString("source"));
                 } else if (ConstantValue.ASSIGNMENT.equals(optType)) { // 赋值
@@ -572,7 +567,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                     dataSet = bizModel.getDataSet(bizOptJson.getString("id"));
                 }
                 if (dataSet != null) {
-                    detailLog.setLogInfo(dataSet.toDebugString());
+                    detailLog.setLogInfo( new DataSet(dataSet).toDebugString());
                 } else {
                     detailLog.setLogInfo(responseData.toJSONString());
                 }
@@ -596,12 +591,12 @@ public class BizOptFlowImpl implements BizOptFlow {
         Integer logLevel = dataOptContext.getLogLevel();
         IOptApiInfo IOptApiInfo;
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
-            DataPacketDraft dataPacketDraft = optApiDraftDao.getObjectWithReferences(packetId);
+            OptApiDraft dataPacketDraft = optApiDraftDao.getObjectWithReferences(packetId);
             //设置子api流程的日志级别和父api流程一样，方便查看日志信息
             dataPacketDraft.setLogLevel(logLevel);
             IOptApiInfo = dataPacketDraft;
         } else {
-            DataPacket dataPacket = optApiInfoDao.getObjectWithReferences(packetId);
+            OptApiInfo dataPacket = optApiInfoDao.getObjectWithReferences(packetId);
             dataPacket.setLogLevel(logLevel);
             IOptApiInfo = dataPacket;
         }
@@ -610,17 +605,17 @@ public class BizOptFlowImpl implements BizOptFlow {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 dataOptContext.getI18nMessage("dde.405.cant_request_schedule_task"));
         }
-        if (IOptApiInfo.getIsDisable() != null && IOptApiInfo.getIsDisable()) {
+        if (IOptApiInfo.isDeleted() != null && IOptApiInfo.isDeleted()) {
             String errorPacket=packetId;
-            if(IOptApiInfo.getIsDisable()){
-                errorPacket="在回收站："+packetId+IOptApiInfo.getPacketName();
+            if(IOptApiInfo.isDeleted()){
+                errorPacket="在回收站："+packetId+IOptApiInfo.getOptName();
             }
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 dataOptContext.getI18nMessage("dde.405.api_is_disable", errorPacket));
         }
         DataOptContext moduleOptContext = new DataOptContext(dataOptContext.getMessageSource(), dataOptContext.getLocale());
         moduleOptContext.setCallApiLog(dataOptContext.getCallApiLog());
-        moduleOptContext.setOptId(dataOptContext.getOptId());
+        moduleOptContext.setModuleId(dataOptContext.getModuleId());
         moduleOptContext.setNeedRollback(dataOptContext.getNeedRollback());
         moduleOptContext.setRunType(dataOptContext.getRunType());
         //添加原始调用参数
