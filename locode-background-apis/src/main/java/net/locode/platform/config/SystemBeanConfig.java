@@ -1,8 +1,10 @@
 package net.locode.platform.config;
 
+import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.security.SecurityOptUtils;
 import com.zaxxer.hikari.HikariDataSource;
+import io.lettuce.core.RedisClient;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.framework.logbook.TextOperationLogWriterImpl;
@@ -85,5 +87,20 @@ public class SystemBeanConfig {
         ms.setBasenames("classpath:i18n/messages");
         ms.setDefaultEncoding("UTF-8");
         return ms;
+    }
+
+    @Bean
+    public RedisClient cacheRedisClient() {
+        String host = applicationProperties.getCacheRedis().getHost();
+        Integer port = applicationProperties.getCacheRedis().getPort();
+        String password = SecurityOptUtils.decodeSecurityString(applicationProperties.getCacheRedis().getPassword());
+        Integer database =  applicationProperties.getCacheRedis().getDatabase();
+        // redis:[password@]host[:port][/database]
+        StringBuilder redisUri = new StringBuilder("redis://");
+        if (StringUtils.isNotBlank(password)) {
+            redisUri.append(SecurityOptUtils.decodeSecurityString(password)).append("@");
+        }
+        redisUri.append(host).append(":").append(port).append("/").append(database);
+        return RedisClient.create(redisUri.toString());
     }
 }
