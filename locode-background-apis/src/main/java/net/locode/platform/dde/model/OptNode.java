@@ -118,7 +118,12 @@ public class OptNode {
                             JSONObject item = listAsMapArray.getJSONObject(i);
                             String key = item.getString("key");
                             if(StringUtils.isNotBlank(key)) {
-                                resultMap.put(key, fetchValue(varTrains, item.get("value")));
+                                Object expressionValue = item.get("expression");
+                                if (expressionValue != null) {
+                                    resultMap.put(key, JSONTransformer.transformer(expressionValue, varTrains));
+                                } else {
+                                    resultMap.put(key, fetchValue(varTrains, item.get("value")));
+                                }
                             }
                         }
                     }
