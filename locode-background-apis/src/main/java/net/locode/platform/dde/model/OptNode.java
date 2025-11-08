@@ -8,7 +8,6 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.DateTimeSpan;
-import com.centit.support.file.FileIOOpt;
 import com.centit.support.image.ImageOpt;
 import com.centit.support.json.JSONTransformer;
 import lombok.Getter;
@@ -20,7 +19,6 @@ import org.apache.commons.lang3.StringUtils;
 import java.awt.*;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -60,48 +58,40 @@ public class OptNode {
      * 获取模块调用参数， 参数的形式如下：
      *  {
      *      param0: "常量值1，这种情况直接返回"，
-     *      param1: {
-     *          "type": "object", // 等同于 param0
-     *          "value": {
-     *              "param1": "json 对象"，
-     *          }
-     *      },
      *      param2: { //这是一个复杂的值说明，所以下面分多钟情况说明，它们通过类型区分：
-     *          "type": "template",
+     *          "__type__": "template",
      *          "value": "这是一个计算表达是",
      *      },
      *      param3: { //
-     *          "type": "variable",
+     *          "__type__": "variable",
      *          "value": "变量， 数据集就用这个",
      *      },
      *      param4: {
-     *          "type": "json-string",
+     *          "__type__": "json-string",
      *          "value": "[{json字符串}]"
      *      },
      *      param5: {
-     *          "type": "json-string-template",
+     *          "__type__": "json-string-template",
      *          "value": "[{json 模版字符串}]"
      *      }
      *      param6: {
-     *          "type": "list-as-map",
+     *          "__type__": "list-as-map",
      *          "value": [
      *           {  key: "map的key"，
-     *             value:"map的value",
-     *             expression: "value的表达式，优先级高于value"
+     *              value: "map的value, 递归调用",
      *            }
      *          ]
      *      }
      *  }
      * @param varTrains 变量转换器
-     * @param paramName 参数名
+     * @param value 参数值
      * @return 参数值
      */
-    public Object getParam(BizModelJSONTransform varTrains, String paramName) {
-        Object obj = callParams.get(paramName);
-        if(obj instanceof JSONObject jsonObject){
-            String type = jsonObject.getString("type");
+    private Object fetchValue(BizModelJSONTransform varTrains, Object value){
+        if(value instanceof JSONObject jsonObject){
+            String type = jsonObject.getString("__type__");
             if(StringUtils.isBlank(type)){
-                type = "object";
+                type = "raw";
             }
             switch (type) {
                 case "template": {
@@ -128,24 +118,34 @@ public class OptNode {
                             JSONObject item = listAsMapArray.getJSONObject(i);
                             String key = item.getString("key");
                             if(StringUtils.isNotBlank(key)) {
-                                Object expressionValue = item.get("expression");
-                                if (expressionValue != null) {
-                                    resultMap.put(key, JSONTransformer.transformer(expressionValue, varTrains));
-                                } else {
-                                    Object value = item.get("value");
-                                    resultMap.put(key, value);
-                                }
+                                resultMap.put(key, fetchValue(varTrains, item.get("value")));
                             }
                         }
                     }
                     return resultMap;
                 }
-                case "object":
-                default:
-                    return jsonObject.get("value");
+                default: {// "raw"
+                    JSONObject valueJson = new JSONObject();
+                    for(Map.Entry<String, Object> entry : jsonObject.entrySet()) {
+                        valueJson.put(entry.getKey(), fetchValue(varTrains, entry.getValue()));
+                    }
+                    return valueJson;
+                }
             }
         }
-        return obj;
+
+        if(value instanceof JSONArray jsonArray){
+            JSONArray valueArray = new JSONArray();
+            for (Object o : jsonArray) {
+                valueArray.add(fetchValue(varTrains, o));
+            }
+            return valueArray;
+        }
+        return value;
+    }
+
+    public Object getParam(BizModelJSONTransform varTrains, String paramName) {
+        return fetchValue(varTrains, callParams.get(paramName));
     }
 
     public String getStringParam(BizModelJSONTransform varTrains, String paramName, String defaultValue) {
@@ -182,11 +182,11 @@ public class OptNode {
 
     /**
      *  param8: {
-     *     "type": "file-id",
+     *     "__type__": "file-id",
      *     "value": "fileId"
      *  },
      *  param9: {
-     *     "type": "variable",
+     *     "__type__": "variable",
      *     "value": "变量表达式，通常指向一个数据集"
      *  }
      * 获取文件参数
@@ -200,10 +200,7 @@ public class OptNode {
         return new FileDataSet();
     }
 
-    public List<FileDataSet> getFileListParam(BizModelJSONTransform varTrains, FileIOOpt fileIOOpt, String paramName) {
-        Object obj = callParams.get(paramName);
-        return null;
-    }
+
     /**
      * 获取赋值参数，作为赋值目标
      * @param varTrains 变量转换器

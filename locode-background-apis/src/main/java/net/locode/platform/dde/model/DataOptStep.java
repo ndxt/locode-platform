@@ -134,17 +134,13 @@ public class DataOptStep {
     public OptNode getNextStep(String id) {
         List<LinkEdge> links = getNextLinks(id);
         if (links == null || links.isEmpty()) {
-            logger.error("当前节点("+ id +")没有有效的后续节点。" );
+            logger.error("当前节点({})没有有效的后续节点。", id);
             return null;
         }
         if (links.size() > 1) {
             throw new ObjectException(ObjectException.LOGICAL_RULE_ERROE, "当前节点("+ id +")有多个后续节点。" );
         }
         return getOptStep(links.get(0).getEndNodeId());
-    }
-
-    private JSONObject createEmptyObject() {
-        return new JSONObject();
     }
 
     public boolean isEndStep() {
