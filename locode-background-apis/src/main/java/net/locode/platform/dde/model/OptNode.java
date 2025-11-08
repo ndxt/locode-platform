@@ -98,7 +98,7 @@ public class OptNode {
                     Object expression = jsonObject.get("value");
                     return JSONTransformer.transformer(expression, varTrains);
                 }
-                case "variable": {
+                case "variable": { // __type__ :template, value: =template
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
                     return varTrains.getVarValue(variable);
                 }
@@ -118,7 +118,7 @@ public class OptNode {
                             JSONObject item = listAsMapArray.getJSONObject(i);
                             String key = item.getString("key");
                             if(StringUtils.isNotBlank(key)) {
-                                Object expressionValue = item.get("expression");
+                                Object expressionValue = item.get("template");
                                 if (expressionValue != null) {
                                     resultMap.put(key, JSONTransformer.transformer(expressionValue, varTrains));
                                 } else {
