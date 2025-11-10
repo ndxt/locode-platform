@@ -5,6 +5,8 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.DateTimeSpan;
+import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.image.ImageOpt;
 import com.centit.support.json.JSONTransformer;
 import lombok.Getter;
@@ -245,12 +247,39 @@ public class OptNode {
 
 
     /**
+     * dest1 : "变量表达式. 通常指向一个数据集"
+     * dest2 : {
+     *     "__type__": "rightValue",
+     *     "value": "变量表达式. 通常指向一个数据集"
+     * }
      * 获取赋值参数，作为赋值目标
      * @param varTrains 变量转换器
      * @param paramName 参数名
      * @return 用于赋值的变量
      */
-    public Object getRightValue(BizModelJSONTransform varTrains, String paramName) {
-        return null;
+    public LeftRightPair<String, Object> getRightValue(BizModelJSONTransform varTrains, String paramName) {
+        Object obj = callParams.get(paramName);
+        if(obj instanceof String str){
+            if(StringUtils.isNotBlank(str)) {
+                if(str.startsWith("__")){ // 调用栈中的数据集不能作为赋值对象
+                    throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "参数" + str + "不能作为赋值对象");
+                }
+                return LeftRightPair.of(str, varTrains.getVarValue(str));
+            }
+        } else if(obj instanceof JSONObject jsonObject){
+            if(jsonObject.containsKey("__type__")){
+                String type = jsonObject.getString("__type__");
+                if("rightValue".equals(type)){
+                    String str = jsonObject.getString("value");
+                    if(StringUtils.isNotBlank(str)) {
+                        if(str.startsWith("__")){ // 调用栈中的数据集不能作为赋值对象
+                            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "参数" + str + "不能作为赋值对象");
+                        }
+                        return LeftRightPair.of(str, varTrains.getVarValue(str));
+                    }
+                }
+            }
+        }
+        throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "参数" + paramName + "不是有效的赋值对象");
     }
 }

@@ -42,6 +42,7 @@ public class FilterDataOperation implements BizOperation {
         }
         return newData;
     }
+
     /**
      * data:{
      *     "__type__": "variable",

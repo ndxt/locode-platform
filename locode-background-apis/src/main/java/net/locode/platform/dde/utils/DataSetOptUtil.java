@@ -6,9 +6,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.compiler.ExtendFunc;
-import com.centit.support.compiler.VariableFormula;
 import com.centit.support.file.FileIOOpt;
-import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
 import net.locode.platform.resource.po.DataDictionary;
 import org.apache.commons.lang3.StringUtils;
@@ -17,7 +15,6 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Array;
 import java.util.*;
-import java.util.function.Function;
 
 /**
  * @author codefan@sina.com

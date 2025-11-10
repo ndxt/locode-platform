@@ -1,6 +1,10 @@
 package net.locode.platform.dde.utils;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
+import com.centit.support.json.JSONOpt;
+import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.po.CallApiLogDetail;
@@ -22,6 +26,21 @@ public abstract class BizOptUtil {
         detailLog.setRunEndTime(new Date());
         dataOptContext.getCallApiLog().addDetailLog(detailLog);
         return detailLog;
+    }
+
+    public static void setTargetData(BizModel bizModel, LeftRightPair<String, String> targetId , Object data){
+        if(".".equals(targetId.getRight())){
+            bizModel.putDataSet(targetId.getLeft(), data);
+        }else{
+            Object destData = bizModel.getDataSet(targetId.getLeft());
+            if(destData instanceof JSONObject jsonData){
+                JSONOpt.setAttribute(jsonData, targetId.getRight(), data);
+                bizModel.putDataSet(targetId.getLeft(), jsonData);
+            }else{
+                throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
+                        "数据集"+targetId.getLeft()+"数据不是JSONObject, 无法对其属性赋值");
+            }
+        }
     }
 
     public static ResponseData createResponseSuccessData(int success) {

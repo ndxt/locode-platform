@@ -17,7 +17,15 @@ import java.util.*;
 
 public class MapDataOperation implements BizOperation{
 
-
+    /**
+     * 数据集 映射
+     * @param varTrans     BizModelJSONTransform
+     * @param inRow      原始数据
+     * @param formulaMap 字段映射关系
+     * @param rowInd     行序号
+     * @param rowCount  行总数
+     * @return 新的数据集
+     */
     public static Map<String, Object> mapDataRow(BizModelJSONTransform varTrans, Map<String, Object> inRow, int rowInd, int rowCount,
                                                  Collection<Map.Entry<String, String>> formulaMap) {
         if (formulaMap == null) {
@@ -34,6 +42,13 @@ public class MapDataOperation implements BizOperation{
         return newRow;
     }
 
+    /**
+     * 数据集 映射
+     * @param varTrans     BizModelJSONTransform
+     * @param argData     原始数据集
+     * @param formulaMap 字段映射关系， value为计算表达式
+     * @return 新的数据集
+     */
     public static Object mapDateSetByFormula(BizModelJSONTransform varTrans, Object argData, Collection<Map.Entry<String, String>> formulaMap) {
         if(argData==null ){
             return null;
