@@ -166,7 +166,7 @@ public class BizModelJSONTransform
                 return currentDateSet;
             }
             if (ConstantValue.DATASET_SIZE.equals(valuePath)) {
-                return new DataSet(currentDateSet).getSize();
+                return DataSetOptUtil.fetchDataSize(currentDateSet);
             }
             return ReflectionOpt.attainExpressionValue(
                 currentDateSet,

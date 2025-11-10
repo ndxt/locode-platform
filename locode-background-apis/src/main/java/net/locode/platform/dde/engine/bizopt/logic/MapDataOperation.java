@@ -1,5 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
+import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -7,16 +8,31 @@ import net.locode.platform.dde.model.DataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.DataRowVariableTranslate;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 
 public class MapDataOperation implements BizOperation{
+
+
+    public static Map<String, Object> mapDataRow(BizModelJSONTransform varTrans, Map<String, Object> inRow, int rowInd, int rowCount,
+                                                 Collection<Map.Entry<String, String>> formulaMap) {
+        if (formulaMap == null) {
+            return inRow;
+        }
+        VariableFormula formula = new VariableFormula();
+        formula.setExtendFuncMap(DataSetOptUtil.extendFuncs);
+        formula.setTrans(new DataRowVariableTranslate(varTrans, inRow, rowInd, rowCount));
+        Map<String, Object> newRow = new HashMap<>(formulaMap.size());
+        for (Map.Entry<String, String> ent : formulaMap) {
+            formula.setFormula(ent.getValue());
+            newRow.put(ent.getKey(), formula.calcFormula());
+        }
+        return newRow;
+    }
 
     public static Object mapDateSetByFormula(BizModelJSONTransform varTrans, Object argData, Collection<Map.Entry<String, String>> formulaMap) {
         if(argData==null ){
@@ -29,32 +45,44 @@ public class MapDataOperation implements BizOperation{
             int rowCount = data.size();
             int rowIndex = 0;
             for (Map<String, Object> obj : data) {
-                newData.add(DataSetOptUtil.mapDataRow(varTrans, obj, rowIndex, rowCount, formulaMap));
+                newData.add(mapDataRow(varTrans, obj, rowIndex, rowCount, formulaMap));
                 rowIndex++;
             }
             return newData;
         } else {
             Map<String, Object> firstRow = inData.getFirstRow();
-            return DataSetOptUtil.mapDataRow(varTrans, firstRow, 0, 1, formulaMap);
+            return mapDataRow(varTrans, firstRow, 0, 1, formulaMap);
         }
     }
 
     /**
      * 映射数据行
-     * @param bizModel 全局数据
-     * @param bizOptNode 操作节点
-     * @param dataOptContext 调用上下文
-     * @return 运行结果
+     * data:{
+     *     "__type__": "variable",
+     *     "value": "数据集名.变量名"
+     * },
+     * fieldMap:{
+     *    "__type__": "list-as-map",
+     *    "value": [
+     *     {  key: "fieldName"，
+     *        value: "express-string; 表达式字符串",
+     *      }
+     *    ]
+     *}
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 运行结果，新的数据集
+     * @throws Exception 这个方法没有异常
      */
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         //String sourDsName = getJsonFieldString(bizOptJson, "source", bizModel.getModelName());
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String targetDsName = bizOptNode.getId();
         Map<String, String> mapInfo = bizOptNode.getStringMapParam(varTrans,"fieldMap");
         Object dataSet = bizOptNode.getParam(varTrans, "data");
         Object destDs = mapDateSetByFormula(varTrans, dataSet, mapInfo.entrySet());
-        bizModel.putDataSet(targetDsName, destDs);
+        bizModel.putDataSet(bizOptNode.getId(), destDs);
         return BizOptUtil.createResponseSuccessData(1);
     }
 }

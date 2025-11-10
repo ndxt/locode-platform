@@ -13,9 +13,10 @@ import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.service.FileInfoOpt;
 import org.apache.commons.lang3.StringUtils;
 
-import java.awt.*;
+import java.awt.Color;
+import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -184,6 +185,28 @@ public class OptNode {
              return  jsonObject;
          }
          return CollectionsOpt.objectToMap(obj);
+    }
+
+    public List<String> getStringListParam(BizModelJSONTransform varTrains, String paramName){
+        Object obj = getParam(varTrains, paramName);
+        if(obj == null){
+            return  null;
+        }
+        List<String> list = new ArrayList<>();
+        if(obj instanceof JSONArray jsonArray){
+            for (Object o : jsonArray){
+                list.add(StringBaseOpt.castObjectToString(o));
+            }
+        }
+        return list;
+    }
+
+    public JSONArray getArrayParam(BizModelJSONTransform varTrains, String paramName){
+        Object obj = getParam(varTrains, paramName);
+        if(obj instanceof JSONArray jsonArray){
+            return  jsonArray;
+        }
+        return null;
     }
 
     public Map<String, String> getStringMapParam(BizModelJSONTransform varTrains, String paramName){

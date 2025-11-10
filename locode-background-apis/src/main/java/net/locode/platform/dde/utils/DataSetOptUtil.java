@@ -2,6 +2,7 @@ package net.locode.platform.dde.utils;
 
 import com.centit.search.utils.TikaTextExtractor;
 import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.compiler.ExtendFunc;
@@ -14,9 +15,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
+import java.lang.reflect.Array;
+import java.util.*;
 import java.util.function.Function;
 
 /**
@@ -150,19 +150,68 @@ public abstract class DataSetOptUtil {
         });
     }
 
-    public static Map<String, Object> mapDataRow(BizModelJSONTransform varTrans, Map<String, Object> inRow, int rowInd, int rowCount,
-                                          Collection<Map.Entry<String, String>> formulaMap) {
-        if (formulaMap == null) {
-            return inRow;
+    public static int fetchDataSize(Object data){
+        if (data == null) {
+            return 0;
         }
-        VariableFormula formula = new VariableFormula();
-        formula.setExtendFuncMap(DataSetOptUtil.extendFuncs);
-        formula.setTrans(new DataRowVariableTranslate(varTrans, inRow, rowInd, rowCount));
-        Map<String, Object> newRow = new HashMap<>(formulaMap.size());
-        for (Map.Entry<String, String> ent : formulaMap) {
-            formula.setFormula(ent.getValue());
-            newRow.put(ent.getKey(), formula.calcFormula());
+        if (data instanceof Collection) {
+            return ((Collection<?>) data).size();
         }
-        return newRow;
+
+        Class<?> clazz = data.getClass();
+        if (clazz.isArray() && !(data instanceof byte[])
+                && !(data instanceof char[])) {
+            return Array.getLength(data);
+        }
+        return 1;
     }
+
+    public static List<Map<String, Object>> objectToDataList(Object objData) {
+        if (objData == null) {
+            return Collections.emptyList();
+        }
+        if (objData instanceof List<?> objects) {
+            if (objects.isEmpty()) {
+                //noinspection unchecked
+                return (List<Map<String, Object>>) objects;
+            }
+            //只检查第一个，应该检查多个
+            Object firstRow = objects.get(0);
+            if (firstRow instanceof Map) {
+                //noinspection unchecked
+                return (List<Map<String, Object>>) objects;
+            } /*else {
+                List<Map<String, Object>> objList = new ArrayList<>(objects.size());
+                for(Object obj : objects) {
+                    objList.add(CollectionsOpt.objectToMap(obj));
+                }
+                return objList;
+            }*/
+        }
+
+        if (objData instanceof Collection<?> objects) {
+            List<Map<String, Object>> objList = new ArrayList<>(objects.size());
+            for (Object obj : objects) {
+                objList.add(CollectionsOpt.objectToMap(obj));
+            }
+            return objList;
+        }
+
+        Class<?> clazz = objData.getClass();
+        if (clazz.isArray() && !(objData instanceof byte[])
+                && !(objData instanceof char[])) {
+            int len = Array.getLength(objData);
+            if (len > 0) {
+                List<Map<String, Object>> objList = new ArrayList<>(len);
+                for (int i = 0; i < len; i++) {
+                    objList.add(CollectionsOpt.objectToMap(Array.get(objData, i)));
+                }
+                return objList;
+            }
+            return Collections.emptyList();
+        }
+
+        return CollectionsOpt.createList(CollectionsOpt.objectToMap(objData));
+    }
+
 }

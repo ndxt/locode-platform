@@ -5,9 +5,8 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.CollectionsOpt;
 import lombok.Getter;
+import net.locode.platform.dde.utils.DataSetOptUtil;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.util.*;
 
@@ -15,11 +14,7 @@ import java.util.*;
  * 数据集类
  * 用于封装业务操作中的数据集合，可以是单个数据记录、二维表或标量数据
  */
-public class DataSet implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
-    public static final String SINGLE_DATA_FIELD_NAME = "data";
+public class DataSet {
     public static final String DATA_SET_TYPE_TABLE = "T";
 
     /**
@@ -76,51 +71,7 @@ public class DataSet implements Serializable {
      */
     @JSONField(serialize = false)
     public List<Map<String, Object>> getDataAsList() {
-        if (this.data == null) {
-            return Collections.emptyList();
-        }
-        if (this.data instanceof List<?> objects) {
-            if (objects.isEmpty()) {
-                //noinspection unchecked
-                return (List<Map<String, Object>>) objects;
-            }
-            //只检查第一个，应该检查多个
-            Object firstRow = objects.get(0);
-            if (firstRow instanceof Map) {
-                //noinspection unchecked
-                return (List<Map<String, Object>>) objects;
-            } /*else {
-                List<Map<String, Object>> objList = new ArrayList<>(objects.size());
-                for(Object obj : objects) {
-                    objList.add(CollectionsOpt.objectToMap(obj));
-                }
-                return objList;
-            }*/
-        }
-
-        if (this.data instanceof Collection<?> objects) {
-            List<Map<String, Object>> objList = new ArrayList<>(objects.size());
-            for (Object obj : objects) {
-                objList.add(CollectionsOpt.objectToMap(obj));
-            }
-            return objList;
-        }
-
-        Class<?> clazz = this.data.getClass();
-        if (clazz.isArray() && !(this.data instanceof byte[])
-            && !(this.data instanceof char[])) {
-            int len = Array.getLength(this.data);
-            if (len > 0) {
-                List<Map<String, Object>> objList = new ArrayList<>(len);
-                for (int i = 0; i < len; i++) {
-                    objList.add(CollectionsOpt.objectToMap(Array.get(this.data, i)));
-                }
-                return objList;
-            }
-            return Collections.emptyList();
-        }
-
-        return CollectionsOpt.createList(CollectionsOpt.objectToMap(this.data));
+        return DataSetOptUtil.objectToDataList(this.data);
     }
 
     /**
@@ -128,22 +79,8 @@ public class DataSet implements Serializable {
      */
     @JSONField(serialize = false)
     public int getSize() {
-        if (this.data == null) {
-            return 0;
-        }
-        if (this.data instanceof Collection) {
-            return ((Collection<?>) this.data).size();
-        }
-
-        Class<?> clazz = this.data.getClass();
-        if (clazz.isArray() && !(this.data instanceof byte[])
-            && !(this.data instanceof char[])) {
-            return Array.getLength(this.data);
-        }
-
-        return 1;
+        return DataSetOptUtil.fetchDataSize (this.data);
     }
-
 
     /**
      * 获取第一个数据

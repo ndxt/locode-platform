@@ -5,15 +5,18 @@ import net.locode.platform.dde.engine.BizOptFlow;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+/**
+ * 这个Bean只负责注册服务，注册逻辑操作
+ */
 @Component
-public class LogicOperationRegister {
+public class ALogicOperationRegister {
     @Autowired
     BizOptFlow bizOptFlow;
 
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("map", new MapDataOperation());
-        //bizOptFlow.registerOperation("filter", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runFilter(bizModel, bizOptJson));
+        bizOptFlow.registerOperation("filter", new FilterDataOperation());
         //bizOptFlow.registerOperation("append", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runAppend(bizModel, bizOptJson));
         //bizOptFlow.registerOperation("stat", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStat(bizModel, bizOptJson));
         //bizOptFlow.registerOperation("analyse", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runAnalyse(bizModel, bizOptJson));

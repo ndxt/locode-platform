@@ -2,7 +2,6 @@ package net.locode.platform.dde.utils;
 
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.VariableTranslate;
-import net.locode.platform.dde.model.BizModel;
 
 /**
  * @author codefan@sina.com
