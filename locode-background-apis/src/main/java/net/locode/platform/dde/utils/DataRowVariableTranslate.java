@@ -18,11 +18,11 @@ public class DataRowVariableTranslate
     private final Object rowData;
     private final BizModelJSONTransform bizModelJSONTransform;
 
-    public DataRowVariableTranslate(BizModel bizModel, Object data, int rowInd, int rowCount) {
+    public DataRowVariableTranslate(BizModelJSONTransform varTrans, Object data, int rowInd, int rowCount) {
         this.rowInd = rowInd;
         this.rowCount = rowCount;
         this.rowData = data;
-        this.bizModelJSONTransform = new BizModelJSONTransform(bizModel);
+        this.bizModelJSONTransform = varTrans;
     }
 
      /**

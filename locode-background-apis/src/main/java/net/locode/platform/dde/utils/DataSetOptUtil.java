@@ -5,6 +5,7 @@ import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.compiler.ExtendFunc;
+import com.centit.support.compiler.VariableFormula;
 import com.centit.support.file.FileIOOpt;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
@@ -149,4 +150,19 @@ public abstract class DataSetOptUtil {
         });
     }
 
+    public static Map<String, Object> mapDataRow(BizModelJSONTransform varTrans, Map<String, Object> inRow, int rowInd, int rowCount,
+                                          Collection<Map.Entry<String, String>> formulaMap) {
+        if (formulaMap == null) {
+            return inRow;
+        }
+        VariableFormula formula = new VariableFormula();
+        formula.setExtendFuncMap(DataSetOptUtil.extendFuncs);
+        formula.setTrans(new DataRowVariableTranslate(varTrans, inRow, rowInd, rowCount));
+        Map<String, Object> newRow = new HashMap<>(formulaMap.size());
+        for (Map.Entry<String, String> ent : formulaMap) {
+            formula.setFormula(ent.getValue());
+            newRow.put(ent.getKey(), formula.calcFormula());
+        }
+        return newRow;
+    }
 }

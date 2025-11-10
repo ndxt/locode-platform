@@ -3,10 +3,7 @@ package net.locode.platform.dde.model;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.BooleanBaseOpt;
-import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.NumberBaseOpt;
-import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.algorithm.*;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.image.ImageOpt;
 import com.centit.support.json.JSONTransformer;
@@ -112,7 +109,7 @@ public class OptNode {
                 }
                 case "list-as-map": {
                     JSONArray listAsMapArray = jsonObject.getJSONArray("value");
-                    Map<String, Object> resultMap = new HashMap<>();
+                    JSONObject resultMap = new JSONObject();
                     if (listAsMapArray != null) {
                         for (int i = 0; i < listAsMapArray.size(); i++) {
                             JSONObject item = listAsMapArray.getJSONObject(i);
@@ -179,6 +176,24 @@ public class OptNode {
     public Color getColorParam(BizModelJSONTransform varTrains, String paramName, Color defaultValue){
         return ImageOpt.castObjectToColor(getParam(varTrains, paramName), defaultValue);
     }
+
+    public Map<String, Object> getMapParam(BizModelJSONTransform varTrains, String paramName){
+         Object obj = getParam(varTrains, paramName);
+         if(obj == null) return null;
+         if(obj instanceof JSONObject jsonObject){
+             return  jsonObject;
+         }
+         return CollectionsOpt.objectToMap(obj);
+    }
+
+    public Map<String, String> getStringMapParam(BizModelJSONTransform varTrains, String paramName){
+        Map<String, Object> obj = getMapParam(varTrains, paramName);
+        if(obj== null){
+            return  null;
+        }
+        return CollectionsOpt.objectMapToStringMap(obj);
+    }
+
     public DateTimeSpan getDateTimeSpanParam(BizModelJSONTransform varTrains, String paramName, DateTimeSpan defaultValue){
         Object obj = getParam(varTrains, paramName);
         if(obj ==null) return defaultValue;

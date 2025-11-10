@@ -28,9 +28,9 @@ public class DataRowGroupVariableTranslate
     private int currentPos;
 
     private final BizModelJSONTransform bizModelJSONTransform;
-    public DataRowGroupVariableTranslate(BizModel bizModel, List<Map<String, Object>> dataSet) {
+    public DataRowGroupVariableTranslate(BizModelJSONTransform varTrans, List<Map<String, Object>> dataSet) {
         this.dataSet = dataSet;
-        this.bizModelJSONTransform = new BizModelJSONTransform(bizModel);
+        this.bizModelJSONTransform = varTrans;
     }
 
      /**
