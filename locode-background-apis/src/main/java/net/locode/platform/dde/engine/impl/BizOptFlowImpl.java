@@ -87,7 +87,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         allOperations.put("start", (bizModel, bizOptNode, dataOptContext) -> ResponseData.successResponse);
 
         //--------添加 文件获取函数，用于 excel中的图片加载
-        DataSetOptUtil.extendFuncs.put("loadFile", (a) -> {
+        DataSetOptUtil.extendFuncs.put("loadFile", (trans,a) -> {
             try {
                 InputStream is = fileInfoOpt.loadFileStream(StringBaseOpt.castObjectToString(a[0]));
                 return FileIOOpt.readBytesFromInputStream(is);

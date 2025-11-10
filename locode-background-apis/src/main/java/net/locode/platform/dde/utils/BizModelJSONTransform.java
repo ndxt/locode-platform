@@ -143,7 +143,9 @@ public class BizModelJSONTransform
         if (StringUtils.isBlank(labelName)) {
             return this.bizModel;
         }
-
+        if("topUnit".equals(labelName)){
+            return this.bizModel.fetchTopUnit();
+        }
         String dataSetName, valuePath;
         int pointIndex = labelName.indexOf('.');
         int pointIndex2 = labelName.indexOf('[');

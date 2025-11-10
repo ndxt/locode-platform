@@ -130,9 +130,9 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                         break;
                     case "F": // formula
                         VariableFormula formula = new VariableFormula();
-                        formula.addExtendFunc("getSequence", (a) -> {
+                        formula.addExtendFunc("getSequence", (trans, a) -> {
                             try {
-                                sqlDialect.getSequenceNextValue((String) a[0]);
+                                return sqlDialect.getSequenceNextValue((String) a[0]);
                             } catch (SQLException | IOException e) {
                                 e.printStackTrace();
                             }

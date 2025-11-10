@@ -5,6 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
+import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLog;
@@ -355,11 +356,11 @@ public abstract class FlowOptUtils {
         return flowVarTrans;
     }
 
-    public static Map<String, Function<Object[], Object>> createExtendFuncMap(Supplier<UserUnitFilterCalcContext> supplierContent) {
-        Map<String, Function<Object[], Object>> extendFuncs = new HashMap<>(12);
+    public static Map<String, ExtendFunc> createExtendFuncMap(Supplier<UserUnitFilterCalcContext> supplierContent) {
+        Map<String, ExtendFunc> extendFuncs = new HashMap<>(12);
         extendFuncs.put(
             "userRank",
-            (a) -> {
+            (trans, a) -> {
                 UserUnitFilterCalcContext context = supplierContent.get();
                 if (a == null || a.length < 1) {
                     return null;
@@ -369,7 +370,7 @@ public abstract class FlowOptUtils {
         );
         extendFuncs.put(
             "userType",
-            (a) -> {
+            (trans, a) -> {
                 UserUnitFilterCalcContext context = supplierContent.get();
                 if (a == null || a.length < 1) {
                     return null;
@@ -383,7 +384,7 @@ public abstract class FlowOptUtils {
         );
         extendFuncs.put(
             "unitType",
-            (a) -> {
+            (trans, a) -> {
                 UserUnitFilterCalcContext context = supplierContent.get();
                 if (a == null || a.length < 1) {
                     return null;
@@ -398,7 +399,7 @@ public abstract class FlowOptUtils {
 
         extendFuncs.put(
             "userUnits",
-            (a) -> {
+            (trans, a) -> {
                 UserUnitFilterCalcContext context = supplierContent.get();
                 if (a == null || a.length < 1) {
                     return null;
@@ -410,7 +411,7 @@ public abstract class FlowOptUtils {
         );
         extendFuncs.put(
             "unitUsers",
-            (a) -> {
+            (trans, a) -> {
                 UserUnitFilterCalcContext context = supplierContent.get();
                 if (a == null || a.length < 1) {
                     return null;
@@ -423,7 +424,7 @@ public abstract class FlowOptUtils {
 
         extendFuncs.put(
             "userRoles",
-            (a) -> {
+            (trans, a) -> {
                 UserUnitFilterCalcContext context = supplierContent.get();
                 if (a == null || a.length < 1) {
                     return null;
@@ -447,7 +448,7 @@ public abstract class FlowOptUtils {
         );
         extendFuncs.put(
             "calcUnits",
-            (a) -> {
+            (trans, a) -> {
                 UserUnitFilterCalcContext context = supplierContent.get();
                 if (a == null || a.length < 1) {
                     return null;
@@ -457,7 +458,7 @@ public abstract class FlowOptUtils {
         );
         extendFuncs.put(
             "calcUsers",
-            (a) -> {
+            (trans, a) -> {
                 UserUnitFilterCalcContext context = supplierContent.get();
                 if (a == null || a.length < 1) {
                     return null;
@@ -468,7 +469,7 @@ public abstract class FlowOptUtils {
         return extendFuncs;
     }
 
-    public static Map<String, Function<Object[], Object>> createExtendFuncMap(UserUnitFilterCalcContext calcContext) {
+    public static Map<String, ExtendFunc> createExtendFuncMap(UserUnitFilterCalcContext calcContext) {
         return createExtendFuncMap( () -> calcContext);
     }
 }

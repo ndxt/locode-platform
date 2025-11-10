@@ -2,11 +2,13 @@ package net.locode.platform.resource.utils;
 
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import lombok.Data;
 import net.locode.platform.resource.po.DataCheckRule;
+import org.apache.logging.log4j.core.message.ExtendedThreadInfoFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,10 +27,10 @@ public class DataCheckResult {
      */
     private List<String> errorMsgs;
 
-    public static final  Map<String, Function<Object[], Object>> extraFunc = new HashMap<>();
+    public static final  Map<String, ExtendFunc> extraFunc = new HashMap<>();
     static {
         extraFunc.put("checkIdCardNo",
-            (d) -> DataCheckUtils.checkIdCardNo(StringBaseOpt.castObjectToString(d[0])));
+            (trans,d) -> DataCheckUtils.checkIdCardNo(StringBaseOpt.castObjectToString(d[0])));
     }
 
     /**
