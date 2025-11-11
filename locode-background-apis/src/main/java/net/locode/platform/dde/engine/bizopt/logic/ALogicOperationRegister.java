@@ -1,8 +1,10 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
 import jakarta.annotation.PostConstruct;
+import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.BizOptFlow;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
@@ -12,8 +14,11 @@ import org.springframework.stereotype.Component;
 public class ALogicOperationRegister {
 
     @Autowired
-    //@Qualifier("bizOptFlow")
-    BizOptFlow bizOptFlow;
+    protected BizOptFlow bizOptFlow;
+
+    @Autowired
+    @Qualifier("checkRuleOperation")
+    protected BizOperation checkRuleOperation;
 
     @PostConstruct
     void registerOperation(){
@@ -22,6 +27,7 @@ public class ALogicOperationRegister {
         bizOptFlow.registerOperation("append", new AppendFieldOperation());
         bizOptFlow.registerOperation("desensitize", new DesensitizeOperation());
         bizOptFlow.registerOperation("assignment", new AssignmentOperation());
+        bizOptFlow.registerOperation("check", checkRuleOperation);
         //bizOptFlow.registerOperation("stat", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStat(bizModel, bizOptJson));
         //bizOptFlow.registerOperation("analyse", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runAnalyse(bizModel, bizOptJson));
         //bizOptFlow.registerOperation("cross", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runCross(bizModel, bizOptJson));

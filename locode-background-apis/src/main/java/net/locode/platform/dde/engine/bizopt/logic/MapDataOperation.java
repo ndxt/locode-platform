@@ -18,6 +18,36 @@ import java.util.*;
 public class MapDataOperation implements BizOperation{
 
     /**
+     * 映射数据行
+     * data:{
+     *     "__type__": "variable",
+     *     "value": "数据集名.变量名"
+     * },
+     * fieldMap:{
+     *    "__type__": "list-as-map",
+     *    "value": [
+     *     {  key: "fieldName"，
+     *        value: "express-string; 表达式字符串",
+     *      }
+     *    ]
+     *}
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 运行结果，新的数据集
+     * @throws Exception 这个方法没有异常
+     */
+    @Override
+    public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        //String sourDsName = getJsonFieldString(bizOptJson, "source", bizModel.getModelName());
+        BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
+        Map<String, String> mapInfo = bizOptNode.getStringMapParam(varTrans,"fieldMap");
+        Object dataSet = bizOptNode.getParam(varTrans, "data");
+        Object destDs = mapDateSetByFormula(varTrans, dataSet, mapInfo.entrySet());
+        bizModel.putDataSet(bizOptNode.getId(), destDs);
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+    /**
      * 数据集 映射
      * @param varTrans     BizModelJSONTransform
      * @param inRow      原始数据
@@ -70,34 +100,4 @@ public class MapDataOperation implements BizOperation{
         }
     }
 
-    /**
-     * 映射数据行
-     * data:{
-     *     "__type__": "variable",
-     *     "value": "数据集名.变量名"
-     * },
-     * fieldMap:{
-     *    "__type__": "list-as-map",
-     *    "value": [
-     *     {  key: "fieldName"，
-     *        value: "express-string; 表达式字符串",
-     *      }
-     *    ]
-     *}
-     * @param bizModel 业务模型数据
-     * @param bizOptNode 操作节点配置信息
-     * @param dataOptContext 数据操作上下文
-     * @return 运行结果，新的数据集
-     * @throws Exception 这个方法没有异常
-     */
-    @Override
-    public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
-        //String sourDsName = getJsonFieldString(bizOptJson, "source", bizModel.getModelName());
-        BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, String> mapInfo = bizOptNode.getStringMapParam(varTrans,"fieldMap");
-        Object dataSet = bizOptNode.getParam(varTrans, "data");
-        Object destDs = mapDateSetByFormula(varTrans, dataSet, mapInfo.entrySet());
-        bizModel.putDataSet(bizOptNode.getId(), destDs);
-        return BizOptUtil.createResponseSuccessData(1);
-    }
 }

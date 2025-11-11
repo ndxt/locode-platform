@@ -18,32 +18,6 @@ import java.util.Map;
 public class AppendFieldOperation implements BizOperation {
 
     /**
-     * 数据集 增加派生字段
-     *
-     * @param inData     原始数据集
-     * @param formulaMap 字段映射关系， value为计算表达式
-     */
-    public static Object appendDeriveField(BizModelJSONTransform varTrans, DataSet inData, Collection<Map.Entry<String, String>> formulaMap) {
-        if(DataSet.DATA_SET_TYPE_TABLE.equals(inData.getDataSetType())) {
-            List<Map<String, Object>> data = inData.getDataAsList();
-            int rowCount = data.size();
-            int rowIndex = 0;
-            for (Map<String, Object> obj : data) {
-                obj.putAll(MapDataOperation.mapDataRow(varTrans, obj, rowIndex, rowCount, formulaMap));
-                rowIndex++;
-            }
-            return data;
-        } else {
-            if(inData.getSize() == 0){
-                return null;
-            }
-            Map<String, Object> firstRow = inData.getFirstRow();
-            firstRow.putAll(MapDataOperation.mapDataRow(varTrans, firstRow, 0, 1, formulaMap));
-            return firstRow;
-        }
-    }
-
-    /**
      * targetData : {
      *     "__type__": "rightValue",
      *     "value": "变量表达式.通常指向一个数据集"
@@ -78,5 +52,31 @@ public class AppendFieldOperation implements BizOperation {
             BizOptUtil.setTargetData(bizModel, targetId, newData);
         }
         return BizOptUtil.createResponseSuccessData(count);
+    }
+
+    /**
+     * 数据集 增加派生字段
+     *
+     * @param inData     原始数据集
+     * @param formulaMap 字段映射关系， value为计算表达式
+     */
+    private static Object appendDeriveField(BizModelJSONTransform varTrans, DataSet inData, Collection<Map.Entry<String, String>> formulaMap) {
+        if(DataSet.DATA_SET_TYPE_TABLE.equals(inData.getDataSetType())) {
+            List<Map<String, Object>> data = inData.getDataAsList();
+            int rowCount = data.size();
+            int rowIndex = 0;
+            for (Map<String, Object> obj : data) {
+                obj.putAll(MapDataOperation.mapDataRow(varTrans, obj, rowIndex, rowCount, formulaMap));
+                rowIndex++;
+            }
+            return data;
+        } else {
+            if(inData.getSize() == 0){
+                return null;
+            }
+            Map<String, Object> firstRow = inData.getFirstRow();
+            firstRow.putAll(MapDataOperation.mapDataRow(varTrans, firstRow, 0, 1, formulaMap));
+            return firstRow;
+        }
     }
 }

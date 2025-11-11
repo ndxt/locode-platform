@@ -20,29 +20,6 @@ import java.util.Map;
 
 public class FilterDataOperation implements BizOperation {
 
-    public static Object filterDateSet(BizModelJSONTransform varTrans, Object argData, List<String> formulas) {
-        List<Map<String, Object>> data = DataSetOptUtil.objectToDataList(argData);
-        int rowCount = data.size();
-        int rowIndex = 0;
-        List<Map<String, Object>> newData = new ArrayList<>(rowCount+1);
-        for (Map<String, Object> obj : data) {
-            boolean canAdd = true;
-            for (String formula : formulas) {
-                if (!BooleanBaseOpt.castObjectToBoolean(
-                        VariableFormula.calculate(formula,
-                                new DataRowVariableTranslate(varTrans, obj, rowIndex, rowCount), DataSetOptUtil.extendFuncs), false)) {
-                    canAdd = false;
-                    break;
-                }
-            }
-            rowIndex ++;
-            if (canAdd) {
-                newData.add(obj);
-            }
-        }
-        return newData;
-    }
-
     /**
      * data:{
      *     "__type__": "variable",
@@ -73,5 +50,27 @@ public class FilterDataOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), destDs);
         }
         return BizOptUtil.createResponseSuccessData(count);
+    }
+    public static Object filterDateSet(BizModelJSONTransform varTrans, Object argData, List<String> formulas) {
+        List<Map<String, Object>> data = DataSetOptUtil.objectToDataList(argData);
+        int rowCount = data.size();
+        int rowIndex = 0;
+        List<Map<String, Object>> newData = new ArrayList<>(rowCount+1);
+        for (Map<String, Object> obj : data) {
+            boolean canAdd = true;
+            for (String formula : formulas) {
+                if (!BooleanBaseOpt.castObjectToBoolean(
+                        VariableFormula.calculate(formula,
+                                new DataRowVariableTranslate(varTrans, obj, rowIndex, rowCount), DataSetOptUtil.extendFuncs), false)) {
+                    canAdd = false;
+                    break;
+                }
+            }
+            rowIndex ++;
+            if (canAdd) {
+                newData.add(obj);
+            }
+        }
+        return newData;
     }
 }

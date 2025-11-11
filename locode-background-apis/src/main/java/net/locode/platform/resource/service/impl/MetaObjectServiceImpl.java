@@ -428,7 +428,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         List<MetaColumn> columns = tableInfo.getColumns();
         //过滤出需要校验的字段
         List<MetaColumn> checkFieldList = columns.stream().filter(metaColumn ->
-            StringUtils.isNotBlank(metaColumn.getCheckRuleId())).collect(Collectors.toList());
+            StringUtils.isNotBlank(metaColumn.getCheckRuleId())).toList();
         DataCheckResult result = DataCheckResult.create();
         for (MetaColumn metaColumn : checkFieldList) {
             String columnName = metaColumn.getColumnName();

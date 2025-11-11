@@ -61,7 +61,7 @@ public class DataCheckResult {
         return new DataCheckResult();
     }
 
-    public DataCheckResult runCheckRule(DataCheckRule rule, Map<String, Object> realParams,
+    public void runCheckRule(DataCheckRule rule, Map<String, Object> realParams,
                                         boolean makeErrorMessage, boolean nullAsTrue){
         Object checkValue = realParams.get(DataCheckRule.CHECK_VALUE_TAG);
         if(checkValue==null){
@@ -78,7 +78,6 @@ public class DataCheckResult {
                 errorMsgs.add(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams));
             }
         }
-        return this;
     }
     /**
      * 规则校验
@@ -89,20 +88,22 @@ public class DataCheckResult {
      * @param nullAsTrue checkValue 是null的时候 忽略规则
      * @return 是否符合规则，和不符合错误提示
      */
-    public DataCheckResult checkData(Object data, DataCheckRule rule, Map<String, String> param,
+    public void checkData(Object data, DataCheckRule rule, Map<String, String> param,
                                      boolean makeErrorMessage, boolean nullAsTrue){
-
-        Map<String, Object> realPparam = new HashMap<>();
+        Map<String, Object> realParam = new HashMap<>();
         if(!param.isEmpty()){
             for(Map.Entry<String, String> ent : param.entrySet()){
-                realPparam.put(ent.getKey(), VariableFormula.calculate(ent.getValue(), data));
+                Object value = VariableFormula.calculate(ent.getValue(), data);
+                if(value == null){
+                    value = ent.getValue();
+                }
+                realParam.put(ent.getKey(), value);
             }
         }
-
-       return runCheckRule(rule, realPparam, makeErrorMessage, nullAsTrue);
+        runCheckRule(rule, realParam, makeErrorMessage, nullAsTrue);
     }
 
-    public DataCheckResult checkData(Object data, DataCheckRule rule, Map<String, String> param){
-        return checkData( data, rule, param, true, true);
+    public void checkData(Object data, DataCheckRule rule, Map<String, String> param){
+        checkData( data, rule, param, true, true);
     }
 }
