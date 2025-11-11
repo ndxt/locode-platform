@@ -10,7 +10,9 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ALogicOperationRegister {
+
     @Autowired
+    //@Qualifier("bizOptFlow")
     BizOptFlow bizOptFlow;
 
     @PostConstruct

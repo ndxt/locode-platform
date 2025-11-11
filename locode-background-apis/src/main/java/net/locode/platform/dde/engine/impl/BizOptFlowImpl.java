@@ -43,7 +43,7 @@ import java.util.*;
  *
  * @author codefan@sina.com
  */
-@Service
+@Service("bizOptFlow")
 public class BizOptFlowImpl implements BizOptFlow {
 
     protected static final Logger logger = LoggerFactory.getLogger(BizOptFlowImpl.class);
