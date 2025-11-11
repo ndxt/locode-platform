@@ -100,10 +100,8 @@ public class CheckRuleOperation implements BizOperation {
                     String ruleId = ruleInfo.getString("ruleId");
                     DataCheckRule dataCheckRule = ruleMap.get(ruleId);
                     String checkField = ruleInfo.getString("fieldName");
-                    Object checkFieldValue = JSONTransformer.transformer(checkField, jsonObject);
-                    paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkFieldValue);
-                    result.runCheckRule(dataCheckRule, paramMap, appendMsg, true);
-                    //Map<String, Object> map = CollectionsOpt.objectToMap(dataInfo);
+                    paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
+                    result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, true);
                     if (appendResult) {
                         jsonObject.put(resultFieldName, result.getResult());
                     }

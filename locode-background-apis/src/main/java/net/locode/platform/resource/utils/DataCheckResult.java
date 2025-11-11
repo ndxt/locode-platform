@@ -8,13 +8,11 @@ import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import lombok.Data;
 import net.locode.platform.resource.po.DataCheckRule;
-import org.apache.logging.log4j.core.message.ExtendedThreadInfoFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 @Data
 public class DataCheckResult {
@@ -86,24 +84,27 @@ public class DataCheckResult {
      * @param param 校验参数，key 包括： checkValue， param1， param2， param3,
      * @param makeErrorMessage 不符合规范时返回的错误信息
      * @param nullAsTrue checkValue 是null的时候 忽略规则
-     * @return 是否符合规则，和不符合错误提示
      */
-    public void checkData(Object data, DataCheckRule rule, Map<String, String> param,
+    public void checkData(Object data, DataCheckRule rule, Map<String, Object> param,
                                      boolean makeErrorMessage, boolean nullAsTrue){
-        Map<String, Object> realParam = new HashMap<>();
         if(!param.isEmpty()){
-            for(Map.Entry<String, String> ent : param.entrySet()){
-                Object value = VariableFormula.calculate(ent.getValue(), data);
-                if(value == null){
-                    value = ent.getValue();
+            Map<String, Object> realParam = new HashMap<>();
+            for(Map.Entry<String, Object> ent : param.entrySet()) {
+                if (ent.getValue() instanceof String fieldName) {
+                    Object value = VariableFormula.calculate(fieldName, data);
+                    if (value == null) {
+                        value = fieldName;
+                    }
+                    realParam.put(ent.getKey(), value);
+                } else {
+                    realParam.put(ent.getKey(), ent.getValue());
                 }
-                realParam.put(ent.getKey(), value);
             }
+            runCheckRule(rule, realParam, makeErrorMessage, nullAsTrue);
         }
-        runCheckRule(rule, realParam, makeErrorMessage, nullAsTrue);
     }
 
-    public void checkData(Object data, DataCheckRule rule, Map<String, String> param){
+    public void checkData(Object data, DataCheckRule rule, Map<String, Object> param){
         checkData( data, rule, param, true, true);
     }
 }

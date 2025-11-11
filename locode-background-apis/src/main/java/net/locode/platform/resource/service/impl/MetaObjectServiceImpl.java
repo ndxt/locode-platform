@@ -424,6 +424,12 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     }
 
     //校验字段是否符合规则约束
+
+    /** checkParam
+     * {"param1":{"name":"开始时间","type":"date","value":"field1"},"param2":{"name":"结束时间","type":"date","value":"field2"}}
+     * @param tableInfo 表元数据信息
+     * @param object 待校验对象
+     */
     private void checkFieldRule(MetaTable tableInfo, Map<String, Object> object) {
         List<MetaColumn> columns = tableInfo.getColumns();
         //过滤出需要校验的字段
@@ -434,12 +440,12 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             String columnName = metaColumn.getColumnName();
             DataCheckRule dataCheckRule = dataCheckRuleDao.getObjectById(metaColumn.getCheckRuleId());
             Map<String, Object> checkParam = CollectionsOpt.objectToMap(metaColumn.getCheckRuleParams());
-            Map<String, String> param = new HashMap<>();
+            Map<String, Object> param = new HashMap<>();
             param.put(DataCheckRule.CHECK_VALUE_TAG, columnName);
             checkParam.forEach((key, value) -> {
                 Map<String, Object> checkRuleInfo = CollectionsOpt.objectToMap(value);
-                String checkValue = StringBaseOpt.castObjectToString(checkRuleInfo.get("value"));
-                if (StringUtils.isNotBlank(checkValue)) {
+                Object checkValue = checkRuleInfo.get("value");
+                if (checkValue != null) {
                     param.put(key, checkValue);
                 }
             });
