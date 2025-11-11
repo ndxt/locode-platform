@@ -1,0 +1,230 @@
+package net.locode.platform.dde.engine.bizopt.logic;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.utils.BizModelJSONTransform;
+import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.framework.common.ResponseData;
+import org.apache.commons.lang3.tuple.Triple;
+import org.apache.commons.math3.stat.StatUtils;
+
+import java.util.*;
+
+
+public class StatisticOperation implements BizOperation {
+
+    /**
+     * data:{
+     *     "__type__": "variable",
+     *     "value": "数据集名.变量名"
+     * },
+     * groupBy: [ "fieldName", "fieldName2", "fieldName3" ],
+     * calcFields: [
+     *   { "targetField": "fieldName",
+     *    "statField" : "fieldName 被统计的字段名",
+     *    "statType" : "count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat"
+     *    }
+     * ]
+     *}
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 运行结果 统计结果
+     * @throws Exception 这个方法没有异常
+     */
+    @Override
+    public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
+        List<String> groupBy = bizOptNode.getStringListParam(varTrans, "groupBy");
+
+        List<Triple<String, String, String>> calcFields = CollectionsOpt.mapCollectionToList(
+                bizOptNode.getArrayParam(varTrans,"calcFields"),
+                (a) -> Triple.of(
+                        ((JSONObject) a).getString("targetField"),
+                        ((JSONObject) a).getString("statField"),
+                        ((JSONObject) a).getString("statType")));
+        Object data = bizOptNode.getParam(varTrans, "data");
+        if(calcFields==null || calcFields.isEmpty()){
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "calcFields is empty");
+        }
+        Object destDs = statDataset(data, groupBy, calcFields);
+        bizModel.putDataSet(bizOptNode.getId(), destDs);
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private static double[] listDoubleToArray(List<Double> dblist) {
+        double[] dbs = new double[dblist.size()];
+        int i = 0;
+        for (Double db : dblist) {
+            dbs[i++] = db != null ? db : 0.0;
+        }
+        return dbs;
+    }
+
+    private static Map<String, Object> makeNewStatRow(List<String> groupByFields,
+                                                      List<Triple<String, String, String>> statDesc,
+                                                      Map<String, Object> preRow,
+                                                      Map<String, List<Object>> tempData) {
+        Map<String, Object> newRow = new HashMap<>(groupByFields.size());
+        if (!groupByFields.isEmpty()) {
+            for (String field : groupByFields) {
+                newRow.put(field, preRow.get(field));
+            }
+        }
+        Map<String, List<Double>> tempDataDouble = new HashMap<>(statDesc.size());
+        for (Triple<String, String, String> tr : statDesc) {
+            if (!"concat".equals(tr.getRight()) && !"gather".equals(tr.getRight())) {
+                tempData.forEach((key, value) -> {
+                    List<Double> doubleList = new ArrayList<>();
+                    for (Object o : value) {
+                        Double db = NumberBaseOpt.castObjectToDouble(o);
+                        if(db != null) {
+                            doubleList.add(db);
+                        }
+                    }
+                    tempDataDouble.put(key, doubleList);
+                });
+            }
+        }
+        List<Double> doubleList;
+        // count | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat
+        for (Triple<String, String, String> tr : statDesc) {
+            Object db;
+            switch (tr.getRight()) {
+                case "min":
+                    doubleList = tempDataDouble.get(tr.getLeft());
+                    if(doubleList!=null && !doubleList.isEmpty()) {
+                        db = StatUtils.min(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    } else {
+                        db = StringBaseOpt.minString(tempData.get(tr.getLeft()));
+                    }
+                    break;
+                case "max":
+                    doubleList = tempDataDouble.get(tr.getLeft());
+                    if(doubleList!=null && !doubleList.isEmpty()) {
+                        db = StatUtils.max(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    } else {
+                        db = StringBaseOpt.maxString(tempData.get(tr.getLeft()));
+                    }
+                    break;
+                case "mean":
+                    db = StatUtils.mean(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    break;
+                case "sum":
+                    db = StatUtils.sum(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    break;
+                case "sumSq":
+                    db = StatUtils.sumSq(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    break;
+                case "prod":
+                    db = StatUtils.product(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    break;
+                case "sumLog":
+                    db = StatUtils.sumLog(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    break;
+                case "geometricMean":
+                    db = StatUtils.geometricMean(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    break;
+                case "variance":
+                    db = StatUtils.variance(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
+                    break;
+                case "gather": // 作为集合提供
+                    db = tempData.get(tr.getLeft());
+                    break;
+                /* percentile 这个没有实现*/
+                case "concat": //连接字符串
+                case "splitJ": {
+                    List<Object> objects = tempData.get(tr.getLeft());
+                    StringBuilder builder = new StringBuilder();
+                    for (Object object : objects) {
+                        builder.append(object);//.append(";");
+                    }
+                    db = builder.toString();
+                    break;
+                }
+                case "countDistinct": { // distinct count
+                    List<Object> objects = tempData.get(tr.getLeft());
+                    Set<Object> objSet = CollectionsOpt.mapCollectionToSet(objects, (a)-> a );
+                    db = objSet.size();
+                    break;
+                }
+                default: // count
+                    db = tempData.get(tr.getLeft()).size();
+                    break;
+            }
+            newRow.put(tr.getLeft(), db);
+        }
+        return newRow;
+    }
+
+
+    /**
+     * 分组统计 , 如果 List&gt;String&lt; groupbyFields 为null 或者 空 就是统计所有的（仅返回一行）
+     *
+     * @param inData        输入数据集
+     * @param groupByFields 分组（排序）字段
+     * @param statDesc      统计描述; 新字段名， 源字段名， 统计方式 （求和，最大，最小，平均，方差，标准差）
+     * @return 返回数据集
+     */
+    public static Object statDataset(Object inData,
+                                      List<String> groupByFields,
+                                     List<Triple<String, String, String>>  statDesc) {
+        if (inData == null) {//|| groupByFields == null
+            return inData;
+        }
+        List<Map<String, Object>> data = DataSetOptUtil.objectToDataList(inData);
+        if (data == null || data.isEmpty()) {
+            return inData;
+        }
+        if(groupByFields==null){
+            groupByFields=new ArrayList<>(0);
+        }
+        //按group by字段排序
+        if (!groupByFields.isEmpty()) {
+            DataSetOptUtil.sortByFields(data, groupByFields, DataSetOptUtil.SORT_NULL_AS_LAST);
+        }
+
+        List<Map<String, Object>> newData = new ArrayList<>();
+        Map<String, Object> preRow = null;
+
+        Map<String, List<Object>> tempData = new HashMap<>(statDesc.size());
+        for (Triple<String, String, String> tr : statDesc) {
+            tempData.put(tr.getLeft(), new ArrayList<>());
+        }
+
+        for (Map<String, Object> row : data) {
+            if (0 != DataSetOptUtil.compareTwoRow(preRow, row, groupByFields, DataSetOptUtil.SORT_NULL_AS_FIRST)) {
+                if (preRow != null) {
+                    //保存newRow
+                    Map<String, Object> newRow = makeNewStatRow(groupByFields, statDesc, preRow, tempData);
+                    newData.add(newRow);
+                }
+                // 新建数据临时数据空间
+                for (Triple<String, String, String> tr : statDesc) {
+                    tempData.get(tr.getLeft()).clear();
+                }
+            }
+            for (Triple<String, String, String> tr : statDesc) {
+                //tempData.get(tr.getLeft()).add(NumberBaseOpt.castObjectToDouble(row.get(tr.getMiddle())));
+                tempData.get(tr.getLeft()).add(row.get(tr.getMiddle()));
+            }
+            preRow = row;
+        }
+
+        if (preRow != null) {
+            //保存newRow
+            Map<String, Object> newRow = makeNewStatRow(groupByFields, statDesc, preRow, tempData);
+            newData.add(newRow);
+        }
+        return newData;
+    }
+
+}

@@ -1,10 +1,7 @@
 package net.locode.platform.dde.utils;
 
 import com.centit.search.utils.TikaTextExtractor;
-import com.centit.support.algorithm.BooleanBaseOpt;
-import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.algorithm.*;
 import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.file.FileIOOpt;
 import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
@@ -210,5 +207,70 @@ public abstract class DataSetOptUtil {
 
         return CollectionsOpt.createList(CollectionsOpt.objectToMap(objData));
     }
+
+    public static int compareTwoRow(Map<String, Object> data1, Map<String, Object> data2, List<String> fields, boolean nullAsFirst) {
+        if ((data1 == null && data2 == null) || (fields == null)) {
+            return 0;
+        }
+
+        if (data1 == null) {
+            return nullAsFirst? -1 : 1;
+        }
+
+        if (data2 == null) {
+            return nullAsFirst? 1 : -1;
+        }
+        /*
+        if (isChinese((String)data1.get(dataField))&&isChinese((String) data2.get(dataField))){
+            char c1 = ((String) data1.get(dataField)).charAt(0);
+            char c2 = ((String) data2.get(dataField)).charAt(0);
+            cr =concatPinyinStringArray(PinyinHelper.toHanyuPinyinStringArray(c1)).compareTo(concatPinyinStringArray(PinyinHelper.toHanyuPinyinStringArray(c2)));
+        }*/
+        for (String field : fields) {
+            if (field.endsWith(" desc")) {
+                String dataField = field.substring(0, field.length() - 5).trim();
+                int cr = GeneralAlgorithm.compareTwoObject(data1.get(dataField), data2.get(dataField), !nullAsFirst);
+                if (cr != 0) {
+                    return -cr;
+                }
+            } else {
+                int cr = GeneralAlgorithm.compareTwoObject(data1.get(field), data2.get(field), nullAsFirst);
+                if (cr != 0) {
+                    return cr;
+                }
+            }
+        }
+        return 0;
+    }
+
+    public static int compareTwoRowWithMap(Map<String, Object> data1, Map<String, Object> data2, List<Map.Entry<String, String>> fields, boolean nullAsFirst) {
+        if (data1 == null && data2 == null) {
+            return 0;
+        } else if (fields == null) {
+            return 0;
+        }
+
+        if (data1 == null) {
+            return -1;
+        }
+
+        if (data2 == null) {
+            return 1;
+        }
+
+        for (Map.Entry<String, String> field : fields) {
+            int cr = GeneralAlgorithm.compareTwoObject(
+                    data1.get(field.getKey()), data2.get(field.getValue()), nullAsFirst);
+            if (cr != 0) {
+                return cr;
+            }
+        }
+        return 0;
+    }
+
+    public static void sortByFields(List<Map<String, Object>> data, List<String> fields, boolean nullAsFirst) {
+        data.sort((o1, o2) -> compareTwoRow(o1, o2, fields, nullAsFirst));
+    }
+
 
 }
