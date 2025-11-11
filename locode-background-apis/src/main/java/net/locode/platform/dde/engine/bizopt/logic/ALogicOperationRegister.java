@@ -17,7 +17,9 @@ public class ALogicOperationRegister {
     void registerOperation(){
         bizOptFlow.registerOperation("map", new MapDataOperation());
         bizOptFlow.registerOperation("filter", new FilterDataOperation());
-        //bizOptFlow.registerOperation("append", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runAppend(bizModel, bizOptJson));
+        bizOptFlow.registerOperation("append", new AppendFieldOperation());
+        bizOptFlow.registerOperation("desensitize", new DesensitizeOperation());
+        bizOptFlow.registerOperation("assignment", new AssignmentOperation());
         //bizOptFlow.registerOperation("stat", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStat(bizModel, bizOptJson));
         //bizOptFlow.registerOperation("analyse", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runAnalyse(bizModel, bizOptJson));
         //bizOptFlow.registerOperation("cross", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runCross(bizModel, bizOptJson));

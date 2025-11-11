@@ -42,6 +42,7 @@ public class AppendFieldOperation implements BizOperation {
             return firstRow;
         }
     }
+
     /**
      * targetData : {
      *     "__type__": "rightValue",
