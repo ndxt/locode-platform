@@ -91,7 +91,7 @@ public class GroupController extends BaseController {
         workGroupManager.updateGroupMember(workGroup);
     }
 
-    @PostMapping
+    @PostMapping("/handover")
     @Operation(summary = "转移项目组组长/项目经理")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限

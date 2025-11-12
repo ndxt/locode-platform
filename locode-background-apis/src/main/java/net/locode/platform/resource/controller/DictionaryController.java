@@ -212,7 +212,6 @@ public class DictionaryController extends BaseController {
     }
 
     @Operation(summary = "导入excel到数据字典明细")
-    @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.POST)
     @RequestMapping(value = "/excelData/{catalogCode}", method = {RequestMethod.POST})
     @WrapUpResponseBody
     public DataCatalog importDataFromExcel(@PathVariable String catalogCode,

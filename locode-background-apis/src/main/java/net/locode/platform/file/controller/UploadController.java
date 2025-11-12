@@ -33,7 +33,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
@@ -75,8 +74,6 @@ public class UploadController extends BaseController {
      * @return 是否存在
      */
     @Operation(summary = "检查文件是否存在")
-    @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400,
-        allowedHeaders = "*", methods = RequestMethod.GET)
     @RequestMapping(value = "/exists", method = RequestMethod.GET)
     @WrapUpResponseBody
     public boolean checkFileExists(HttpServletRequest request) {
@@ -106,7 +103,6 @@ public class UploadController extends BaseController {
      * @return 文件信息
      */
     @Operation(summary = "检查续传点，如果signal为continue请续传，如果为secondpass表示文件已存在需要调用秒传接口")
-    @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.GET)
     @RequestMapping(value = "/range", method = {RequestMethod.GET})
     @WrapUpResponseBody
     public JSONObject checkFileRange(HttpServletRequest request) {
@@ -154,7 +150,6 @@ public class UploadController extends BaseController {
      * @throws IOException IOException
      */
     @Operation(summary = "文件秒传接口，需要post文件基本信息和预处理信息")
-    @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.POST)
     @RequestMapping(value = "/secondpass", method = RequestMethod.POST)
     @ResponseBody
     public JSONObject secondPass(HttpServletRequest request)
@@ -192,7 +187,6 @@ public class UploadController extends BaseController {
      * @throws IOException IOException
      */
     @Operation(summary = "断点续传接口")
-    @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.POST)
     @RequestMapping(value = "/range", method = {RequestMethod.POST})
     @ResponseBody
     public JSONObject uploadFileRange( HttpServletRequest request)
@@ -254,7 +248,6 @@ public class UploadController extends BaseController {
      * @throws IOException IOException
      */
     @Operation(summary = "文件整体上传结构，适用于IE8")
-    @CrossOrigin(origins = "*", allowCredentials = "true", maxAge = 86400, methods = RequestMethod.POST)
     @RequestMapping(value = "/file", method = RequestMethod.POST)
     @ResponseBody
     public JSONObject uploadFile(HttpServletRequest request)

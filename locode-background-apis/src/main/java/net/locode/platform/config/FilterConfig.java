@@ -10,6 +10,9 @@ import org.springframework.web.filter.HiddenHttpMethodFilter;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 过滤器bean配置类
+ */
 @Configuration
 public class FilterConfig {
     @Bean("encodingFilter")
@@ -52,4 +55,24 @@ public class FilterConfig {
         return bean;
     }
 
+  /*  @Bean
+    public CorsFilter corsFilter() {
+        CorsConfiguration config = new CorsConfiguration();
+
+        // 允许的域名，可以使用通配符模式
+        config.addAllowedOriginPattern("*");
+        // 允许的请求头
+        config.addAllowedHeader("*");
+        // 允许的请求方法
+        config.addAllowedMethod("*");
+        // 允许携带凭证信息（cookies等）
+        config.setAllowCredentials(true);
+        // 预检请求的有效期，单位为秒
+        config.setMaxAge(86400L); // 24小时
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+
+        return new CorsFilter(source);
+    }*/
 }

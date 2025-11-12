@@ -47,7 +47,7 @@ public class UserInfo implements Serializable {
     private String userType;
 
     @Column(name = "USER_STATUS")
-    @Schema(title = "用户状态")
+    @Schema(title = "用户状态，F 禁用 T 正常")
     private String userStatus;
 
     @Column(name = "USER_PIN")
