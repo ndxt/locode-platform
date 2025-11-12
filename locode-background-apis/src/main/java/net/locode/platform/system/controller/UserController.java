@@ -252,7 +252,7 @@ public class UserController extends BaseController {
 
     // ---- 申请加入租户 ----
     @Operation(summary = "查询用户所在租户", description = "查询用户所在租户")
-    @GetMapping(value = "/listTeam")
+    @GetMapping(value = "/listTenant")
     @WrapUpResponseBody
     @CertificateFilter
     public JSONArray listUserTenant(HttpServletRequest request) {
@@ -261,7 +261,7 @@ public class UserController extends BaseController {
     }
 
     @Operation(summary = "加入租户", description = "输入租户ID：topUnit，和申请理由")
-    @PostMapping(value = "/joinTeam")
+    @PostMapping(value = "/joinTenant")
     @WrapUpResponseBody
     public void joinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
@@ -270,7 +270,7 @@ public class UserController extends BaseController {
     // TODO 添加 确认租户的邀请
 
     @Operation(summary = "退出租户", description = "租户编号")
-    @PutMapping(value = "/exitTeam")
+    @PutMapping(value = "/exitTenant")
     @WrapUpResponseBody
     public void exitTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
