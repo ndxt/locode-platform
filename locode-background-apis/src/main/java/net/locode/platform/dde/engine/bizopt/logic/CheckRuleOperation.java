@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.common.LeftRightPair;
-import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -30,6 +29,7 @@ public class CheckRuleOperation implements BizOperation {
     private DataCheckRuleManager dataCheckRuleManager;
 
     /**
+     * 校验数据集
      * targetData : {
      *     "__type__": "rightValue",
      *     "value": "变量表达式.通常指向一个数据集"

@@ -29,15 +29,13 @@ public class ALogicOperationRegister {
         bizOptFlow.registerOperation("assignment", new AssignmentOperation());
         bizOptFlow.registerOperation("check", checkRuleOperation);
         bizOptFlow.registerOperation("stat", new StatisticOperation());
-        bizOptFlow.registerOperation("analyse", new AnalyseOperation());
-        //bizOptFlow.registerOperation("cross", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runCross(bizModel, bizOptJson));
-        //bizOptFlow.registerOperation("sort", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runSort(bizModel, bizOptJson));
-        //bizOptFlow.registerOperation("sortAsTree", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runSortAsTree(bizModel, bizOptJson));
-        //bizOptFlow.registerOperation("toTree", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runToTree(bizModel, bizOptJson));
+        bizOptFlow.registerOperation("interLine", new InterLineCalcOperation());
+        bizOptFlow.registerOperation("crossTable", new CrossTableOperation());
+        bizOptFlow.registerOperation("sort", new SortDataOperation());
+        bizOptFlow.registerOperation("sortAsTree", new SortAsTreeOperation());
+        bizOptFlow.registerOperation("toTree", new ToTreeOperation());
         //bizOptFlow.registerOperation("join", new JoinDataOperation());
         //bizOptFlow.registerOperation("union", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runUnion(bizModel, bizOptJson));
-        //bizOptFlow.registerOperation("check", new CheckRuleOperation(dataCheckRuleService));
-        //static 这个不需要了，直接用创建对象就可以了
         //bizOptFlow.registerOperation("static", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStaticData(bizModel, bizOptJson));
 
     }

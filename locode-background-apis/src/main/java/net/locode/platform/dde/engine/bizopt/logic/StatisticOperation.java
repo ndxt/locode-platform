@@ -22,6 +22,7 @@ import java.util.*;
 public class StatisticOperation implements BizOperation {
 
     /**
+     * 统计数据
      * data:{
      *     "__type__": "variable",
      *     "value": "数据集名.变量名"
@@ -29,8 +30,8 @@ public class StatisticOperation implements BizOperation {
      * groupBy: [ "fieldName", "fieldName2", "fieldName3" ],
      * calcFields: [
      *   { "targetField": "fieldName",
-     *    "statField" : "fieldName 被统计的字段名",
-     *    "statType" : "count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat"
+     *     "statField" : "fieldName 被统计的字段名",
+     *     "statType" : "count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat"
      *    }
      * ]
      *}
@@ -43,21 +44,24 @@ public class StatisticOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<String> groupBy = bizOptNode.getStringListParam(varTrans, "groupBy");
-
         List<Triple<String, String, String>> calcFields = CollectionsOpt.mapCollectionToList(
                 bizOptNode.getArrayParam(varTrans,"calcFields"),
                 (a) -> Triple.of(
                         ((JSONObject) a).getString("targetField"),
                         ((JSONObject) a).getString("statField"),
-                        ((JSONObject) a).getString("statType")));
-        Object data = bizOptNode.getParam(varTrans, "data");
+                        ((JSONObject) a).getString("statType")), true);
         if(calcFields==null || calcFields.isEmpty()){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "calcFields is empty");
         }
-        Object destDs = statDataset(data, groupBy, calcFields);
-        bizModel.putDataSet(bizOptNode.getId(), destDs);
-        return BizOptUtil.createResponseSuccessData(1);
+        List<String> groupBy = bizOptNode.getStringListParam(varTrans, "groupBy");
+
+        Object data = bizOptNode.getParam(varTrans, "data");
+        if(data!=null) {
+            Object destDs = statDataset(data, groupBy, calcFields);
+            bizModel.putDataSet(bizOptNode.getId(), destDs);
+            return BizOptUtil.createResponseSuccessData(1);
+        }
+        return BizOptUtil.createResponseSuccessData(0);
     }
 
     private static double[] listDoubleToArray(List<Double> dblist) {

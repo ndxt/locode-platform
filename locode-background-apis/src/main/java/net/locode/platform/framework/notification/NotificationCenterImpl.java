@@ -134,7 +134,7 @@ public class NotificationCenterImpl implements NotificationCenter {
     @Override
     public ResponseData sendUnitMessage(String sender, String unitCode, boolean includeSubUnit, NoticeMessage message){
         List<String> users = CollectionsOpt.mapCollectionToList(
-                CodeRepositoryUtil.listUnitUsers(message.getTopUnit(), unitCode), UserUnit::getUserCode);
+                CodeRepositoryUtil.listUnitUsers(message.getTopUnit(), unitCode), UserUnit::getUserCode, true);
         //message.getTopUnit(), unitCode, includeSubUnit);
         //Set<String> users = CodeRepositoryUtil.listUnitAllUsers(message.getTopUnit(),
             //unitCode, includeSubUnit);

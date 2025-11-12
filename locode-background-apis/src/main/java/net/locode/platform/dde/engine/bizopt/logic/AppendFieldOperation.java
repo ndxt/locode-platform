@@ -18,6 +18,7 @@ import java.util.Map;
 public class AppendFieldOperation implements BizOperation {
 
     /**
+     * 派生字段：在现有的数据集（MAP）中添加计算的值
      * targetData : {
      *     "__type__": "rightValue",
      *     "value": "变量表达式.通常指向一个数据集"

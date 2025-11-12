@@ -234,6 +234,7 @@ public abstract class DataSetOptUtil {
                     return -cr;
                 }
             } else {
+                // String dataField = field.endsWith(" asc") ?field.substring(0, field.length() - 4).trim() : field;
                 int cr = GeneralAlgorithm.compareTwoObject(data1.get(field), data2.get(field), nullAsFirst);
                 if (cr != 0) {
                     return cr;
@@ -271,6 +272,5 @@ public abstract class DataSetOptUtil {
     public static void sortByFields(List<Map<String, Object>> data, List<String> fields, boolean nullAsFirst) {
         data.sort((o1, o2) -> compareTwoRow(o1, o2, fields, nullAsFirst));
     }
-
 
 }

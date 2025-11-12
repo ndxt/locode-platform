@@ -5,7 +5,6 @@ import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.compiler.VariableTranslate;
 import lombok.Setter;
-import net.locode.platform.dde.model.BizModel;
 
 import java.util.List;
 import java.util.Map;
