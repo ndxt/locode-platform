@@ -24,12 +24,8 @@ import java.util.Map;
  * @author codefan@sina.com
  */
 public class BizModel implements  Serializable {
-
     @Serial
     private static final long serialVersionUID = 1L;
-
-    public static String DEFAULT_MODEL_NAME = "bizModel";
-
     /**
      * 模型的标识， 就是对应的主键
      * 或者模型的参数
@@ -53,22 +49,21 @@ public class BizModel implements  Serializable {
     private final DataOptResult optResult;
 
     /**
+     * 构造函数
+     */
+    public BizModel() {
+        this.stackData = new HashMap<>(8);
+        this.optResult = new DataOptResult();
+    }
+
+    /**
      * 获取顶层单位代码
      * @return 顶层单位代码
      */
     public String fetchTopUnit(){
-        Object appObj = this.getStackData(ConstantValue.APPLICATION_INFO_TAG);
+        Object appObj = this.getStackData(ConstantValue.API_INFO_TAG);
         return StringBaseOpt.castObjectToString(
                 ReflectionOpt.attainExpressionValue(appObj, "topUnit"));
-    }
-
-    /**
-     * 构造函数
-     * @param modelName 模型名称
-     */
-    public BizModel(String modelName) {
-        this.stackData = new HashMap<>(8);
-        this.optResult = new DataOptResult();
     }
 
     /**

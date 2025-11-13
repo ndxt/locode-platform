@@ -9,9 +9,15 @@ import java.util.Map;
  * @author codefan@sina.com
  */
 public interface IOptApiInfo {
+
+    /**
+     * 获取顶级机构 租户代码
+     * @return 租户代码
+     */
+    String getTopUnit();
+
     /**
      * 获取applicationId
-     *
      * @return applicationId
      */
     String getAppId();

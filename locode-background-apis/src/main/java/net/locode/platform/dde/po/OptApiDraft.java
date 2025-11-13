@@ -39,6 +39,14 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Schema(title = "操作名称", description = "操作名称")
     private String optName;
 
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "租户(顶级)机构")
+    private String topUnit;
+
+    @Column(name = "APP_id")
+    @Schema(title = "关联应用ID", description = "关联应用ID")
+    private String appId;
+
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块编号", description = "业务模块编号")
     private String moduleId;
@@ -58,10 +66,6 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Column(name = "OPT_ORDER")
     @Schema(title = "方法排序", description = "方法排序")
     private Long optOrder;
-
-    @Column(name = "APP_id")
-    @Schema(title = "关联应用ID", description = "关联应用ID")
-    private String appId;
 
     @Column(name = "data_opt_desc_json")
     @Schema(title = "操作流程图", description = "操作流程图")

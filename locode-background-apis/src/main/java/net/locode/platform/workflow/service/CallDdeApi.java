@@ -1,8 +1,9 @@
-package net.locode.platform.workflow.commons;
+package net.locode.platform.workflow.service;
 
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
 import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 
 /**
  *
@@ -13,7 +14,7 @@ import net.locode.platform.workflow.po.NodeInstance;
  * @version 4.0.0
  */
 @SuppressWarnings("unused")
-public interface NodeEventSupport {
+public interface CallDdeApi {
 
     /**
      * 自动运行节点所指向的spring bean需要实现这个接口
@@ -23,7 +24,7 @@ public interface NodeEventSupport {
      * @param optUserCode 当前操作用户
      * @return true 需要运行后调用自动提交，false 则不需要，一般在函数内部已经调用submitNode
      */
-    boolean runAutoOperator(FlowInstance flowInst, NodeInstance nodeInst,
+    boolean runAutoOperator(FlowVariableTranslate varTrans, FlowInstance flowInst, NodeInstance nodeInst,
                             NodeInfo nodeInfo, String optUserCode);
 
 

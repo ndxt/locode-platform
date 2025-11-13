@@ -32,10 +32,10 @@ import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowEventManager;
+import net.locode.platform.workflow.service.CallDdeApi;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
-import net.locode.platform.workflow.support.CallApiNodeEventSupport;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
@@ -91,6 +91,8 @@ public class FlowEngineImpl implements FlowEngine {
     private  FlowStageDao flowStageDao;
     @Autowired
     private WorkCalendarManager workCalendarManager;
+    @Autowired
+    private CallDdeApi callDdeApi;
 
     private String getI18nMessage(String code, Locale currLocale, Object... args) {
         return this.messageSource.getMessage(code, args, "Message:" + code, currLocale);
@@ -1089,11 +1091,7 @@ public class FlowEngineImpl implements FlowEngine {
                     autoSubmitOptions.workUser(lockUser);
                 }
             } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getAutoRunType())) {
-                //执行节点自动运行调用DDE 接口事件 TODO 这个要重构
-                //FlowOptPage optPage = flowOptPageDao.getObjectById(nextOptNode.getOptApiId());
-                NodeEventSupport nodeEventExecutor =
-                        new CallApiNodeEventSupport(varTrans);
-                needSubmit = nodeEventExecutor.runAutoOperator(flowInst, preNodeInst == null ? nodeInst : preNodeInst,
+                needSubmit = callDdeApi.runAutoOperator(varTrans, flowInst, preNodeInst == null ? nodeInst : preNodeInst,
                         nextOptNode, options.getUserCode());
             } // 要实现一个 发送内部同步消息的 自动运行节点
             else if (NodeInfo.AUTO_NODE_OPT_CODE_MESSAGE.equals(nextOptNode.getAutoRunType())) {
@@ -2700,11 +2698,6 @@ public class FlowEngineImpl implements FlowEngine {
         return params;
     }
 
-    private UserInfo createUserDetails(String userCode, String loginIp){
-        UserInfo userInfo = new UserInfo();
-        userInfo.setUserCode(userCode);
-        return userInfo;
-    }
     /**
      * 运行流程脚本，流程脚本包括以下几个函数
      * setValue(字符串常量 name, 表达式 formula); // 计算变量

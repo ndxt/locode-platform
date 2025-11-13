@@ -3,7 +3,6 @@ package net.locode.platform.dde.utils;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
-import com.centit.support.compiler.VariableTranslate;
 import com.centit.support.json.JSONTransformDataSupport;
 import net.locode.platform.dde.model.BizModel;
 import org.apache.commons.lang3.StringUtils;
@@ -14,8 +13,7 @@ import java.util.List;
 /**
  * @author zhf
  */
-public class BizModelJSONTransform
-    implements VariableTranslate, JSONTransformDataSupport {
+public class BizModelJSONTransform implements JSONTransformDataSupport {
 
     static class StackData{
         Object data;
