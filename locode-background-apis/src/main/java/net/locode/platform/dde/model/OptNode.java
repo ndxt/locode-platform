@@ -15,7 +15,7 @@ import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.service.FileInfoOpt;
 import org.apache.commons.lang3.StringUtils;
 
-import java.awt.Color;
+import java.awt.*;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;

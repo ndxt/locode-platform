@@ -1,5 +1,7 @@
 package net.locode.platform.dde.utils;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.search.utils.TikaTextExtractor;
 import com.centit.support.algorithm.*;
 import com.centit.support.compiler.ExtendFunc;
@@ -18,6 +20,7 @@ import java.util.*;
  */
 public abstract class DataSetOptUtil {
     protected static final Logger logger = LoggerFactory.getLogger(DataSetOptUtil.class);
+    public static final String DATA_SET_TYPE_TABLE = "T";
     public static final boolean SORT_NULL_AS_LAST = false;
     public static final boolean SORT_NULL_AS_FIRST = true;
     public static final Map<String, ExtendFunc> extendFuncs = new HashMap<>();
@@ -125,8 +128,7 @@ public abstract class DataSetOptUtil {
             if (o instanceof Map) {
                 return ((Map<?, ?>) o).size();
             }
-            if (o instanceof Object[]) {
-                Object[] objs = (Object[]) o;
+            if (o instanceof Object[] objs) {
                 return objs.length;
             }
             return o==null? 0 : 1;
@@ -206,6 +208,66 @@ public abstract class DataSetOptUtil {
         }
 
         return CollectionsOpt.createList(CollectionsOpt.objectToMap(objData));
+    }
+
+    public static String getDataSetType(Object data) {
+        if (data == null) {
+            return "E"; //empty
+        }
+        if (data instanceof Collection) {
+            //Collection<?> objects = ((Collection<?>)data);
+            return DATA_SET_TYPE_TABLE; //二维表 T(table)
+        }
+        if (data instanceof Map) {
+            return "R"; // 单个数据记录 R(row)
+        }
+
+        Class<?> clazz = data.getClass();
+        if (clazz.isArray() && !(data instanceof byte[])
+                && !(data instanceof char[])) {
+            return DATA_SET_TYPE_TABLE;
+        }
+        return "S"; //标量数据 S(scalar)
+    }
+
+    public static Map<String, Object> fetchFirstRow(Object data) {
+        if (data == null) {
+            return null;
+        }
+        if (data instanceof Collection<?> objects) {
+            if (objects.isEmpty()) {
+                return null;
+            }
+            return CollectionsOpt.objectToMap(objects.iterator().next());
+        }
+        Class<?> clazz = data.getClass();
+        if (clazz.isArray() && !(data instanceof byte[])
+                && !(data instanceof char[])) {
+            return CollectionsOpt.objectToMap(Array.get(data, 0));
+        }
+        return CollectionsOpt.objectToMap(data);
+    }
+
+    public static String toDebugString(Object data){
+        String jsonStr = JSON.toJSONString(data);
+        if(jsonStr.length()<=10*1024){
+            return jsonStr;
+        }
+        if(data instanceof List<?> list){
+            int s = list.size();
+            if(s<=1) return "DataSet content is to large";
+            s = 6*1024 * s / jsonStr.length();
+            if(s<1) s = 1;
+            JSONArray jsonArray = new JSONArray(s);
+            for(int i=0;i<s;i++){
+                jsonArray.add(list.get(i));
+            }
+            jsonStr = jsonArray.toJSONString();
+            if(jsonStr.length()<=10*1024){
+                return jsonStr;
+            }
+        }
+        return "DataSet content is to large";
     }
 
     public static int compareTwoRow(Map<String, Object> data1, Map<String, Object> data2, List<String> fields, boolean nullAsFirst) {

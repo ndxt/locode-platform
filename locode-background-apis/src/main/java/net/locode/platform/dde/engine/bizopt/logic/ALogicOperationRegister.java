@@ -36,7 +36,13 @@ public class ALogicOperationRegister {
         bizOptFlow.registerOperation("toTree", new ToTreeOperation());
         //bizOptFlow.registerOperation("join", new JoinDataOperation());
         //bizOptFlow.registerOperation("union", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runUnion(bizModel, bizOptJson));
-        //bizOptFlow.registerOperation("static", (bizModel, bizOptJson, dataOptContext) -> BuiltInOperation.runStaticData(bizModel, bizOptJson));
-
+        //bizOptFlow.registerOperation("intersect", new IntersectDataSetOperation());
+        //bizOptFlow.registerOperation("minus", new MinusDataSetOperation());
+        //bizOptFlow.registerOperation("compare", new ObjectCompareOperation());
+        bizOptFlow.registerOperation("defineData", new DefineDataOperation());
+        bizOptFlow.registerOperation("script", new RunScriptOperation()); //JS Python 脚本
+        bizOptFlow.registerOperation("encrypt", new EncryptOperation());
+        bizOptFlow.registerOperation("decipher", new DecipherOperation());
+        //bizOptFlow.registerOperation("signature", new SignatureVerifyOperation());
     }
 }

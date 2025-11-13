@@ -36,7 +36,7 @@ public class AssignmentOperation implements BizOperation {
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
-     * @return 运行结果 脱敏后的数据集
+     * @return 运行结果 状态；
      * @throws Exception 这个方法没有异常
      */
     @Override

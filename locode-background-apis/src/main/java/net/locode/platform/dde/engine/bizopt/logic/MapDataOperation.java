@@ -4,7 +4,6 @@ import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
-import net.locode.platform.dde.model.DataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
@@ -75,17 +74,16 @@ public class MapDataOperation implements BizOperation{
     /**
      * 数据集 映射
      * @param varTrans     BizModelJSONTransform
-     * @param argData     原始数据集
+     * @param inData     原始数据集
      * @param formulaMap 字段映射关系， value为计算表达式
      * @return 新的数据集
      */
-    public static Object mapDateSetByFormula(BizModelJSONTransform varTrans, Object argData, Collection<Map.Entry<String, String>> formulaMap) {
-        if(argData==null ){
+    public static Object mapDateSetByFormula(BizModelJSONTransform varTrans, Object inData, Collection<Map.Entry<String, String>> formulaMap) {
+        if(inData==null ){
             return null;
         }
-        DataSet inData = new DataSet(argData);
-        if(DataSet.DATA_SET_TYPE_TABLE.equals(inData.getDataSetType())) {
-            List<Map<String, Object>> data = inData.getDataAsList();
+        if(DataSetOptUtil.DATA_SET_TYPE_TABLE.equals(DataSetOptUtil.getDataSetType(inData))) {
+            List<Map<String, Object>> data = DataSetOptUtil.objectToDataList(inData);
             List<Map<String, Object>> newData = new ArrayList<>(data.size());
             int rowCount = data.size();
             int rowIndex = 0;
@@ -95,7 +93,7 @@ public class MapDataOperation implements BizOperation{
             }
             return newData;
         } else {
-            Map<String, Object> firstRow = inData.getFirstRow();
+            Map<String, Object> firstRow = DataSetOptUtil.fetchFirstRow(inData);
             return mapDataRow(varTrans, firstRow, 0, 1, formulaMap);
         }
     }

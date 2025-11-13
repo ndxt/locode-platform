@@ -87,14 +87,7 @@ public class BizModel implements  Serializable {
         }
         this.bizData.put(relationPath, data);
     }
-    /**
-     * 添加数据集
-     * @param relationPath 关联路径
-     * @param dataSet 数据集对象 自动解包
-     */
-    public void putDataSet(String relationPath, DataSet dataSet) {
-        putDataSet(relationPath, dataSet.getData());
-    }
+
     /**
      * 转换为JSONObject对象
      * @return JSONObject JSON对象

@@ -514,7 +514,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                     dataSet = bizModel.getDataSet(bizOptNode.getId());
                 }*/
                 if (dataSet != null) {
-                    detailLog.setLogInfo(new DataSet(dataSet).toDebugString());
+                    detailLog.setLogInfo(DataSetOptUtil.toDebugString(dataSet));
                 } else {
                     detailLog.setLogInfo(responseData.toJSONString());
                 }

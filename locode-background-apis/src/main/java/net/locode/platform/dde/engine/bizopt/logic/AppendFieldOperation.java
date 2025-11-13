@@ -5,10 +5,10 @@ import com.centit.support.common.LeftRightPair;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
-import net.locode.platform.dde.model.DataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 
 import java.util.Collection;
@@ -47,9 +47,7 @@ public class AppendFieldOperation implements BizOperation {
         int count = 0;
         Object data = targetData.getRight();
         if (mapInfo != null && data != null) {
-            DataSet inData = new DataSet(data);
-            count = inData.getSize();
-            Object newData = appendDeriveField(varTrans, inData, mapInfo.entrySet());
+            Object newData = appendDeriveField(varTrans, data, mapInfo.entrySet());
             BizOptUtil.setTargetData(bizModel, targetId, newData);
         }
         return BizOptUtil.createResponseSuccessData(count);
@@ -61,9 +59,9 @@ public class AppendFieldOperation implements BizOperation {
      * @param inData     原始数据集
      * @param formulaMap 字段映射关系， value为计算表达式
      */
-    private static Object appendDeriveField(BizModelJSONTransform varTrans, DataSet inData, Collection<Map.Entry<String, String>> formulaMap) {
-        if(DataSet.DATA_SET_TYPE_TABLE.equals(inData.getDataSetType())) {
-            List<Map<String, Object>> data = inData.getDataAsList();
+    private static Object appendDeriveField(BizModelJSONTransform varTrans, Object inData, Collection<Map.Entry<String, String>> formulaMap) {
+        if(DataSetOptUtil.DATA_SET_TYPE_TABLE.equals(DataSetOptUtil.getDataSetType(inData))) {
+            List<Map<String, Object>> data = DataSetOptUtil.objectToDataList(inData);
             int rowCount = data.size();
             int rowIndex = 0;
             for (Map<String, Object> obj : data) {
@@ -72,10 +70,10 @@ public class AppendFieldOperation implements BizOperation {
             }
             return data;
         } else {
-            if(inData.getSize() == 0){
+            Map<String, Object> firstRow = DataSetOptUtil.fetchFirstRow(inData);
+            if(firstRow == null) {
                 return null;
             }
-            Map<String, Object> firstRow = inData.getFirstRow();
             firstRow.putAll(MapDataOperation.mapDataRow(varTrans, firstRow, 0, 1, formulaMap));
             return firstRow;
         }
