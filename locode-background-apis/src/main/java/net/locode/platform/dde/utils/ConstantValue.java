@@ -126,11 +126,11 @@ public class ConstantValue {
     //定时任务
     public static final String TASK_TYPE_TIME="2";
 
-    public static final String DATASET_JOIN_TYPE_INNER = "innerJoin";// join
-    public static final String DATASET_JOIN_TYPE_APPEND = "leftAppend";
-    public static final String DATASET_JOIN_TYPE_LEFT = "leftJoin";
-    public static final String DATASET_JOIN_TYPE_RIGHT = "rightJoin";
-    public static final String DATASET_JOIN_TYPE_ALL = "allJoin";
+    public static final String DATASET_JOIN_TYPE_INNER = "inner";// join
+    public static final String DATASET_JOIN_TYPE_APPEND = "append";
+    public static final String DATASET_JOIN_TYPE_LEFT = "leftJ";
+    public static final String DATASET_JOIN_TYPE_RIGHT = "right";
+    public static final String DATASET_JOIN_TYPE_OUTER = "outer";
 
     //可以2个都选，但是必须选择其中一个
     public static final String CHECK_RULE_RESULT_TAG = "__check_rule_result";

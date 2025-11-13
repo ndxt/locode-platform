@@ -47,14 +47,14 @@ public class IntersectSetOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, String> pks = bizOptNode.getStringMapParam(varTrans, "primaryKeyMap");
-        if(pks == null || pks.isEmpty()){
+        Map<String, String> primaryKeyMap = bizOptNode.getStringMapParam(varTrans, "primaryKeyMap");
+        if(primaryKeyMap == null || primaryKeyMap.isEmpty()){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "请指定主键字段对应关系");
         }
         Object mainDataSet = bizOptNode.getParam(varTrans, "data");
         Object slaveDataSet = bizOptNode.getParam(varTrans, "data2");
         boolean unionData = bizOptNode.getBooleanParam(varTrans,"unionData" ,false);
-        Object dataSet = intersectTwoDataSet(mainDataSet, slaveDataSet, new ArrayList<>(pks.entrySet()), unionData);
+        Object dataSet = intersectTwoDataSet(mainDataSet, slaveDataSet, new ArrayList<>(primaryKeyMap.entrySet()), unionData);
         if(dataSet!=null) {
             bizModel.putDataSet(bizOptNode.getId(), dataSet);
             return BizOptUtil.createResponseSuccessData(1);

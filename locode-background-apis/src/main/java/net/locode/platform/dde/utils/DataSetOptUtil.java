@@ -306,14 +306,14 @@ public abstract class DataSetOptUtil {
         return 0;
     }
 
-    public static void splitMainAndSlave(List<Map.Entry<String, String>> primaryFields, List<String> mainFields, List<String> slaveFields) {
+    public static void splitMainAndSlave(Collection<Map.Entry<String, String>> primaryFields, List<String> mainFields, List<String> slaveFields) {
         for (Map.Entry<String, String> field : primaryFields) {
             mainFields.add(field.getKey());
             slaveFields.add(field.getValue());
         }
     }
 
-    public static int compareTwoRowWithMap(Map<String, Object> data1, Map<String, Object> data2, List<Map.Entry<String, String>> fields, boolean nullAsFirst) {
+    public static int compareTwoRowWithMap(Map<String, Object> data1, Map<String, Object> data2, Collection<Map.Entry<String, String>> fields, boolean nullAsFirst) {
         if (data1 == null && data2 == null) {
             return 0;
         } else if (fields == null) {
