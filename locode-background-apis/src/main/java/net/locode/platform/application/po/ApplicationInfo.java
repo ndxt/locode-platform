@@ -1,10 +1,8 @@
 package net.locode.platform.application.po;
 
-import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
-
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
@@ -43,9 +41,10 @@ public class ApplicationInfo implements Serializable {
     @Schema(title = "应用路由")
     private String appRoute;
 
-    @Column(name = "default_database")
-    @Schema(title = "默认数据库")
-    private String defaultDatabase;
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "git_config")
+    @Schema(title = "代码资源库配置")
+    private String gitConfig;
 
     @Column(name = "IM_GROUP_ID")
     @Schema(title = "即时消息用户组")
@@ -57,8 +56,13 @@ public class ApplicationInfo implements Serializable {
 
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "APP_SET_UP")
-    @Schema(title = "应用设置", description = "对应page_flow；JSON 字段")
-    private JSONObject appSetUp;
+    @Schema(title = "应用设置", description = "对应page_flow")
+    private String appSetUp;
+
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "Export_config")
+    @Schema(title = "应用导出关系信息", description = "用于应用导出, 包括：数据字典、规则 等，不包括 服务资源")
+    private String exportConfig;
 
     @Column(name = "CREATOR")
     @Schema(title = "创建人")
