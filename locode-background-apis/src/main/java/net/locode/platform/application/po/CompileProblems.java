@@ -1,8 +1,12 @@
 package net.locode.platform.application.po;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Data;
+
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
@@ -56,5 +60,5 @@ public class CompileProblems implements Serializable {
     @Column(name = "check_user")
     @Schema(title = "检查人", description = "检查人")
     private String checkUser;
-    
+
 }

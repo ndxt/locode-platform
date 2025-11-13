@@ -1,6 +1,5 @@
 package net.locode.platform.config;
 
-import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.security.SecurityOptUtils;
 import com.zaxxer.hikari.HikariDataSource;
