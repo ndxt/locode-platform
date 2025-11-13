@@ -1,0 +1,80 @@
+package net.locode.platform.workflow.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.compiler.Lexer;
+import com.centit.support.json.DefaultJSONTransformDataSupport;
+import com.centit.support.json.JSONTransformer;
+import net.locode.platform.dde.engine.RunOptApi;
+import net.locode.platform.workflow.commons.WorkflowException;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInfo;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.CallDdeApi;
+import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.Map;
+
+/**
+ * @author codefan
+ * 2013-7-10
+ */
+@Service("callDdeApi")
+public class CallDdeApiImpl implements CallDdeApi {
+
+    private static Logger logger = LoggerFactory.getLogger(CallDdeApiImpl.class);
+
+    @Autowired
+    private RunOptApi runOptApi;
+
+    @Override
+    public boolean runAutoOperator(FlowVariableTranslate varTrans, FlowInstance flowInst, NodeInstance nodeInst,
+                                   NodeInfo nodeInfo, String optUserCode) {
+        if (StringUtils.isBlank(nodeInfo.getOptApiId())) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                "配置信息有误，接口调用自动运行节点没有正确配置接口id:" + nodeInfo.getNodeId());
+        }
+        Map<String, Object> params = CollectionsOpt.createHashMap(
+            "flowInstId", flowInst.getFlowInstId(),
+            "nodeInstId", nodeInst.getNodeInstId(),
+            "preInstId",flowInst.getPreInstId(),
+            "preNodeInstId", flowInst.getPreNodeInstId(),
+            "userCode", optUserCode);
+        if (StringUtils.isNotBlank(flowInst.getFlowOptId())) {
+            if ("{".equals(Lexer.getFirstWord(flowInst.getFlowOptId()))) {
+                params.putAll(JSON.parseObject(flowInst.getFlowOptId()));
+            } else {
+                params.put("optId", flowInst.getFlowOptId());
+            }
+        }
+
+        String nodeParams = nodeInfo.getOptParam();
+        if (StringUtils.isNotBlank(nodeParams)) {
+            DefaultJSONTransformDataSupport jsonTransformDataSupport = new DefaultJSONTransformDataSupport(varTrans);
+            String firstWord = Lexer.getFirstWord(nodeParams);
+            Object objParams = JSONTransformer.transformer(
+                 StringUtils.endsWithAny(firstWord, "{","[")? JSON.parse(nodeParams) : nodeParams, jsonTransformDataSupport);
+            if(objParams instanceof JSONObject jsonParams){
+                params.putAll(jsonParams);
+            }else{
+                params.put("optParam", objParams);
+            }
+        }
+        logger.info("自动运行api网关{}，参数:{}", nodeInfo.getOptApiId(), params);
+        try {
+            runOptApi.directCallApi(nodeInfo.getOptApiId(), params);
+            return true;
+        } catch (Exception e) {
+            throw new ObjectException(WorkflowException.AutoRunNodeDubboError,"api自动运行节点 " + nodeInst.getNodeInstId() + "出错." + e.getMessage());
+        }
+    }
+
+
+}
