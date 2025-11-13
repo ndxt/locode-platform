@@ -128,6 +128,13 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
     }
 
+    /**
+     * TODO 模块调用，现在是顺序结构，需要修改为 拓扑排序的方式
+     * @param bizModel 业务模型
+     * @param dataOptStep 步骤
+     * @param dataOptContext 上下文
+     * @throws Exception 异常
+     */
     private void runModule(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
         dataOptStep.setStartStep();
         while (true) {
@@ -385,7 +392,8 @@ public class BizOptFlowImpl implements BizOptFlow {
             }
         }
         OptNode cycleEndNode = null;
-
+        int maxLoopTimes = cycleNode.getIntParam(varTrains, "maxLoopTimes", 10000);
+        int loopTimes = 0;
         while (iter != null) {
             //rang循环
             if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
@@ -434,6 +442,11 @@ public class BizOptFlowImpl implements BizOptFlow {
             //获取下一个迭代数据，继续循环
             if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
                 iter = (Integer) iter + rangeStep;
+            }
+            loopTimes++;
+            if (loopTimes > maxLoopTimes) {
+                throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
+                        "循环执行超过最大循环次数值:"+maxLoopTimes+",请检查是否进入死循环！");
             }
         }
         if (!dataOptStep.isEndStep()) {
