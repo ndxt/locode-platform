@@ -312,7 +312,8 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                     ja = DictionaryMapUtils.mapJsonArray(ja, fetchDictionaryMapColumns(subTableInfo));
                     if (withChildrenDeep > 1 && ja != null) {
                         for (Object subObject : ja) {
-                            if (subObject instanceof Map) {
+                            if (subObject instanceof Map<?,?>) {
+                                //noinspection unchecked
                                 fetchObjectReferences(conn, (Map<String, Object>) subObject,
                                     subTableInfo, withChildrenDeep - 1);
                             }
@@ -409,7 +410,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         try {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
-            makeObjectValueByGenerator(objectMap, extParams, tableInfo, dao, 1l, true, true);
+            makeObjectValueByGenerator(objectMap, extParams, tableInfo, dao, 1L, true, true);
 
             fetchObjectParents(conn, objectMap, tableInfo);
             return objectMap;
@@ -553,7 +554,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                                           final List<Map<String, Object>> newObjects, Map<String, Object> extParams,
                                           final Map<String, Object> properties, int withChildrenDeep)
         throws SQLException, IOException {
-        List<Map<String, Object>> dbObjects =  (List) dao.listObjectsByProperties(properties);
+        List<Map<String, Object>> dbObjects =  (List)dao.listObjectsByProperties(properties);
         Triple<List<Map<String, Object>>, List<Pair<Map<String, Object>, Map<String, Object>>>, List<Map<String, Object>>>
             comRes =
             CollectionsOpt.compareTwoList(dbObjects, newObjects, new GeneralJsonObjectDao.JSONObjectComparator(relTableInfo));
@@ -573,7 +574,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         if (comRes.getMiddle() != null) {
             for (Pair<Map<String, Object>, Map<String, Object>> pobj : comRes.getMiddle()) {
                 //对比减少不必要的更新
-                if(withChildrenDeep>0 || dao.checkNeedUpdate(pobj.getLeft(), pobj.getRight())) {
+                if(withChildrenDeep>0 || GeneralJsonObjectDao.checkNeedUpdate(pobj.getLeft(), pobj.getRight())) {
                     resN += innerSaveObject(relTableInfo.getTableId(), pobj.getRight(), extParams, true, withChildrenDeep);
                 }
             }
@@ -590,12 +591,12 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             if (isUpdate) {
                 GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
-                makeObjectValueByGenerator(mainObj, extParams, tableInfo, dao, 1l, false, false);
+                makeObjectValueByGenerator(mainObj, extParams, tableInfo, dao, 1L, false, false);
                 prepareObjectForSave(mainObj, tableInfo);
                 dao.updateObject(mainObj);
             } else {
                 GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
-                makeObjectValueByGenerator(mainObj, extParams, tableInfo, dao, 1l, false, true);
+                makeObjectValueByGenerator(mainObj, extParams, tableInfo, dao, 1L, false, true);
                 prepareObjectForSave(mainObj, tableInfo);
                 if(tableInfo.hasGeneratedKeys()){
                     Map<String, Object> ids = dao.saveNewObjectAndFetchGeneratedKeys(mainObj);
@@ -709,7 +710,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
             Map<String, Object> mainObj = dao.getObjectById(pk);
-            if (null == mainObj || mainObj.size() == 0) {
+            if (null == mainObj || mainObj.isEmpty()) {
                 return;
             }
             if(withChildrenDeep > 0) {
@@ -722,7 +723,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                             if (mdChilds != null && withChildrenDeep > 1) {
                                 JSONArray children = GeneralJsonObjectDao.createJsonObjectDao(conn, relTableInfo)
                                     .listObjectsByProperties(md.fetchChildFk(mainObj));
-                                if (children != null && children.size() > 0) {
+                                if (children != null && !children.isEmpty()) {
                                     for (Object obj : children) {
                                         deleteObjectWithChildren(relTableInfo.getTableId(),
                                             (Map<String, Object>) obj, withChildrenDeep - 1);
@@ -761,7 +762,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                         if (mdChilds != null && withChildrenDeep > 1) {
                             JSONArray children = GeneralJsonObjectDao.createJsonObjectDao(conn, relTableInfo)
                                 .listObjectsByProperties(md.fetchChildFk(mainObj));
-                            if (children != null && children.size() > 0) {
+                            if (children != null && !children.isEmpty()) {
                                 for (Object obj : children) {
                                     innerSoftDeleteObject(conn, relTableInfo,
                                         (Map<String, Object>) obj, withChildrenDeep - 1);
@@ -1000,9 +1001,9 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 boolean hasDictoinary = CodeRepositoryUtil.hasExtendedDictionary(catalogCode);
                 if (!hasDictoinary) {
                     Object jsonObject = JSON.parse(jsonStr);
-                    if (jsonObject instanceof Map) {
+                    if (jsonObject instanceof Map<?,?> mo) {
                         CodeRepositoryUtil.registerExtendedCodeRepo(catalogCode,
-                            CollectionsOpt.objectMapToStringMap((Map) jsonObject));
+                            CollectionsOpt.objectMapToStringMap(mo));
                         hasDictoinary = true;
                     }
                 }
@@ -1047,8 +1048,8 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         } else if ("2".equals(mc.getReferenceType())) {
             String jsonStr = mc.getReferenceData().trim();
             Object jsonObject = JSON.parse(jsonStr);
-            if(jsonObject instanceof JSONObject) {
-                return CollectionsOpt.objectMapToStringMap((Map)jsonObject);
+            if(jsonObject instanceof JSONObject jo) {
+                return CollectionsOpt.objectMapToStringMap(jo);
             }
             return null;
         } else if ("3".equals(mc.getReferenceType())) {
@@ -1060,8 +1061,8 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         } else if ("4".equals(mc.getReferenceType())) {
             Object jsonObject = JSON.parse(mc.getReferenceData());
             Map<String, String> datamap = new HashMap<>(100);
-            if (jsonObject instanceof JSONObject) {
-                for (Map.Entry<String, Object> ent : ((JSONObject) jsonObject).entrySet()) {
+            if (jsonObject instanceof JSONObject jo) {
+                for (Map.Entry<String, Object> ent : jo.entrySet()) {
                     Map<String, String> dictMap = CodeRepositoryUtil.getLabelValueMap(
                         StringBaseOpt.castObjectToString(ent.getValue()), topUnit, lang, true);
 

@@ -535,7 +535,7 @@ public abstract class DictionaryMapUtils {
 
     public static JSONArray
         mapJsonArray(JSONArray objs, List<DictionaryMapColumn> fieldDictionaryMaps) {
-        if(fieldDictionaryMaps==null | fieldDictionaryMaps.size()<1)
+        if(fieldDictionaryMaps==null || fieldDictionaryMaps.isEmpty())
             return objs;
         for(Object obj : objs){
             if(obj instanceof Map) {
