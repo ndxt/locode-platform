@@ -85,7 +85,6 @@ public class BizOptFlowImpl implements BizOptFlow {
     public void init() {
         //allOperations.put(ConstantValue.SCHEDULER, (bizModel1, bizOptNode1, dataOptContext) -> BuiltInOperation.runStart(bizModel1, bizOptNode1));//模块调度
         allOperations.put("start", (bizModel, bizOptNode, dataOptContext) -> ResponseData.successResponse);
-
         //--------添加 文件获取函数，用于 excel中的图片加载
         DataSetOptUtil.extendFuncs.put("loadFile", (trans,a) -> {
             try {

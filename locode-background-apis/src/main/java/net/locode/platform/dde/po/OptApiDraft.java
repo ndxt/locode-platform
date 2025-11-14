@@ -110,15 +110,15 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
 
     @Column(name = "BUFFER_FRESH_PERIOD")
     @Schema(title = "缓存时间", description = "缓存时间")
-    private Integer bufferFreshPeriod;
+    private int bufferFreshPeriod;
 
     @Column(name = "buffer_fresh_period_type")
     @Schema(title = "缓存单位  1:分 2:时 3:日  -1:不缓存", description = "缓存单位  1:分 2:时 3:日  -1:不缓存")
-    private Integer bufferFreshPeriodType;
+    private int bufferFreshPeriodType;
 
     @Column(name = "log_level")
     @Schema(title = "日志记录级别，1=ERROR,3=INFO,7=DEBUG", description = "日志记录级别，1=ERROR,3=INFO,7=DEBUG")
-    private Integer logLevel;
+    private int logLevel;
 
     @Column(name = "is_deleted")
     @Schema(title = "是否禁用（是否逻辑删除），T：禁用，F：启用（默认）", description = "是否禁用（是否逻辑删除），T：禁用，F：启用（默认）")
@@ -160,7 +160,9 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     public OptApiDraft(){
         bufferFreshPeriodType = -1;
         bufferFreshPeriod = 0;
+        logLevel =1;
     }
+
     @Override
     public Map<String, Object> getApiDefaultParams() {
         Map<String, Object> params = new HashMap<>(10);
@@ -205,4 +207,6 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
         }
         return new DataOptStep(innerDataOptStep.getNodeMap(), innerDataOptStep.getLinkMap());
     }
+
+
 }

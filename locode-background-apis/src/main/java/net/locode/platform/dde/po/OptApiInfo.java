@@ -155,6 +155,7 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
     public OptApiInfo(){
         bufferFreshPeriodType = -1;
         bufferFreshPeriod = 0;
+        logLevel =1;
     }
     @Override
     public Map<String, Object> getApiDefaultParams() {

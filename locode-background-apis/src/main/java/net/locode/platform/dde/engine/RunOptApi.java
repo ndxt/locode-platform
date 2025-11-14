@@ -11,5 +11,5 @@ public interface RunOptApi {
 
     DataOptResult directCallApi(String apiId, Map<String, Object> queryParams);
 
-    DataOptResult callApiFromAgent(String apiId);
+    void callApiFromAgent(String apiId);
 }

@@ -11,6 +11,7 @@ import com.centit.support.security.Md5Encoder;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.BizOptFlow;
 import net.locode.platform.dde.engine.IOptApiInfo;
@@ -23,13 +24,18 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.TaskLogManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.CronExpression;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
+import java.util.Locale;
 import java.util.Map;
 
 @Service("runOptApi")
@@ -46,8 +52,15 @@ public class RunOptApiImpl implements RunOptApi {
     private OptApiInfoDao optApiInfoDao;
 
     @Autowired
+    private ApplicationInfoDao applicationInfoDao;
+
+    @Autowired
     private TaskLogManager taskLogManager;
 
+    @Autowired
+    private MessageSource messageSource;
+
+    private static final Logger logger = LoggerFactory.getLogger(RunOptApiImpl.class);
     private DataOptResult innerRunApi(IOptApiInfo optApiInfo, DataOptContext optContext){
         //设置 调用的接口信息
         optContext.setStackData(ConstantValue.API_INFO_TAG, optApiInfo);
@@ -120,12 +133,35 @@ public class RunOptApiImpl implements RunOptApi {
 
     @Override
     public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams) {
-        return null;
+        OptApiInfo apiInfo = optApiInfoDao.getObjectById(apiId);
+        if(apiInfo==null){
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "配置信息有误，找不到对应的模块:" + apiId);
+        }
+        DataOptContext dataOptContext = new DataOptContext(messageSource, Locale.SIMPLIFIED_CHINESE);
+        //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getAppId());
+        //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
+        dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, queryParams);
+        return innerRunApi(apiInfo, dataOptContext);
     }
 
     @Override
-    public DataOptResult callApiFromAgent(String apiId) {
-        return null;
+    public void callApiFromAgent(String apiId) {
+        OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
+//        CodeRepositoryCache.setPlatformEnvironment(platformEnvironment);
+        if(!optApiInfo.canRunAsNormal()) {
+            logger.error("定时任务：{}，已被禁用不能执行，请联系开发人员。", optApiInfo.getOptName());
+            return;
+        }
+        DataOptContext optContext = new DataOptContext(messageSource, Locale.SIMPLIFIED_CHINESE);
+        //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getAppId());
+        //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
+        optContext.setTopUnit(optApiInfo.getTopUnit());
+        UserInfo userInfo = new UserInfo();
+        userInfo.setUserCode("taskAgent");
+        userInfo.setUserName("定时任务");
+        optContext.setStackData(ConstantValue.SESSION_DATA_TAG, userInfo);
+        optContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, optApiInfo.getApiDefaultParams());
+        innerRunApi(optApiInfo, optContext);
     }
 
     private boolean notNeedBuf(IOptApiInfo optApiInfo) {
