@@ -75,6 +75,4 @@ public class CallDdeApiImpl implements CallDdeApi {
             throw new ObjectException(WorkflowException.AutoRunNodeDubboError,"api自动运行节点 " + nodeInst.getNodeInstId() + "出错." + e.getMessage());
         }
     }
-
-
 }
