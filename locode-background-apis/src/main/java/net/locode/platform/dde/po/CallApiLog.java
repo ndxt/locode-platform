@@ -31,18 +31,18 @@ public class CallApiLog implements ESDocument, Serializable {
     private String logId;
 
     @ESField(type = "keyword") //(name="task_id")
-    @Schema(title =  "API网关ID", hidden = true)
+    @Schema(title =  "API网关ID, apiId", hidden = true)
     private String taskId;
 
-    @ESField(type = "keyword") //(name="opt_id")
+    @ESField(type = "keyword") //(name="module_id")
     @Schema(title =  "菜单ID", hidden = true)
-    private String optId;
+    private String moduleId;
 
     @ESField(type = "keyword") //(name="application_id")
     @Schema(title =  "项目id", hidden = true)
     private String applicationId;
 
-    @ESField(type = "keyword") //(name="opt_id")
+    @ESField(type = "keyword") //(name="top_unit")
     @Schema(title =  "菜单ID", hidden = true)
     private String topUnit;
 

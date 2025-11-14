@@ -75,10 +75,10 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         " [ :(like)flowOptName| and t.flow_Opt_Name like :flowOptName] " +
         " [ :(like)flowName| and f.flow_Name like :flowName] " +
         " [ :topUnit| and t.TOP_UNIT = :topUnit]" +
-        " [ :appId| and t.os_id = :appId] " +
+        " [ :appId| and t.APP_ID = :appId] " +
         " [ :modelId| and t.MODULE_ID = :modelId] " +
         " [ :moduleId| and f.MODULE_ID = :moduleId] " +
-        " [ :appIds| and t.os_id in (:appIds)] " +
+        " [ :appIds| and t.APP_ID in (:appIds)] " +
         " [ :(like)nodeName| and n.node_Name like :nodeName] " +
         " order by t.last_update_time desc ";
 

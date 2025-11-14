@@ -117,14 +117,14 @@ public class ConstantValue {
     public static final int LOGLEVEL_CHECK_DEBUG= 4; //DEBUG
 
     //API任务类型
-    public static final String TASK_TYPE_GET="1";
-    public static final String TASK_TYPE_POST="3";
-    public static final String TASK_TYPE_PUT="5";
-    public static final String TASK_TYPE_DELETE="6";
+    public static final String TASK_TYPE_GET="G";
+    public static final String TASK_TYPE_POST="P";
+    public static final String TASK_TYPE_PUT="U";
+    public static final String TASK_TYPE_DELETE="S";
     //消息触发
-    public static final String TASK_TYPE_MSG="4";
+    public static final String TASK_TYPE_MSG="Q";
     //定时任务
-    public static final String TASK_TYPE_TIME="2";
+    public static final String TASK_TYPE_TIME="T";
 
     public static final String DATASET_JOIN_TYPE_INNER = "inner";// join
     public static final String DATASET_JOIN_TYPE_APPEND = "append";
@@ -151,9 +151,9 @@ public class ConstantValue {
     public static final String LAST_ERROR_TAG = "__last_error";
 
     public static final String LAST_RETURN_TAG = "__last_return";
-    public static final int STOP_WFINST=1;
-    public static final int SUSPEND_WFINST=2;
-    public static final int ACTIVE_WFINST=3;
+    public static final int STOP_FLOW_INST=1;
+    public static final int SUSPEND_FLOW_INST=2;
+    public static final int ACTIVE_FLOW_INST=3;
     public static final int ROLLBACK_NODE=4;
     public static final int RECLAIM_NODE=5;
     public static final int RESET_NODE=6;

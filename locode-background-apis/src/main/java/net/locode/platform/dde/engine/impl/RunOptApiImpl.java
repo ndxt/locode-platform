@@ -1,22 +1,121 @@
 package net.locode.platform.dde.engine.impl;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.security.Md5Encoder;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.api.StatefulRedisConnection;
+import io.lettuce.core.api.sync.RedisCommands;
+import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.engine.BizOptFlow;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
+import net.locode.platform.dde.po.CallApiLog;
+import net.locode.platform.dde.po.CallApiLogDetail;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.service.TaskLogManager;
+import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.ResponseData;
+import org.apache.commons.lang3.StringUtils;
+import org.quartz.CronExpression;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import java.util.Date;
 import java.util.Map;
 
 @Service("runOptApi")
 public class RunOptApiImpl implements RunOptApi {
 
+    @Autowired
+    @Qualifier("cacheRedisClient")
+    private RedisClient cacheRedisClient;
+
+    @Autowired
+    private BizOptFlow bizOptFlow;
+
+    @Autowired
+    private OptApiInfoDao optApiInfoDao;
+
+    @Autowired
+    private TaskLogManager taskLogManager;
+
     private DataOptResult innerRunApi(IOptApiInfo optApiInfo, DataOptContext optContext){
-        return null;
+        //设置 调用的接口信息
+        optContext.setStackData(ConstantValue.API_INFO_TAG, optApiInfo);
+        CallApiLog callApiLog = buildLogInfo(optContext, optApiInfo);
+        optContext.setCallApiLog(callApiLog);
+        try {
+            DataOptResult runResult = runOptModule(optApiInfo, optContext);
+            //更新定时任务的API最后执行时间
+            updateApiData(optApiInfo);//optContext.getRunType(),
+            if(runResult.hasErrors()){
+                callApiLog.setOtherMessage(runResult.makeErrorResponse().getMessage());
+                callApiLog.setErrorPieces(1); // runResult.errorCount()
+            } else {
+                if(callApiLog.getSuccessPieces()<1 && callApiLog.getErrorPieces() < 1) {
+                    callApiLog.setSuccessPieces(1);
+                }
+                callApiLog.setOtherMessage("ok！");
+            }
+            callApiLog.setRunEndTime(new Date());
+            return runResult;
+        } catch (Exception e) { // 未知异常，一般是泡不到这儿的
+            dealException(callApiLog, optContext, e);
+            //创建一个错误的返回结果
+            if(e instanceof ObjectException objectException){
+                return DataOptResult.createExceptionResult(ResponseData.makeErrorMessageWithData(
+                        objectException.getObjectData(), objectException.getExceptionCode(), objectException.getMessage()));
+            }
+            return DataOptResult.createExceptionResult(ResponseData.makeErrorMessageWithData(
+                    null, ResponseData.ERROR_OPERATION, ObjectException.extortExceptionOriginMessage(e)));
+        } finally { // 写入日志
+            //如果是 debug 并且是断点（debugId不为空）状态不写入日志
+            if(StringUtils.equals(optContext.getRunType(), ConstantValue.RUN_TYPE_NORMAL)
+                    || StringUtils.isBlank(optContext.getDebugId())) {
+                if (optApiInfo != null) {
+                    if (ConstantValue.TASK_TYPE_AGENT.equals(optApiInfo.getTaskType())) {
+                        callApiLog.setRunner("定时任务");
+                    } else {
+                        callApiLog.setRunner(optContext.getCurrentUserCode());
+                    }
+                }
+                taskLogManager.saveTaskLog(callApiLog, optApiInfo.getLogLevel());
+            }
+        }
     }
     @Override
     public DataOptResult callOptApi(IOptApiInfo optApiInfo, DataOptContext optContext) {
-        return null;
+        if (notNeedBuf(optApiInfo)) {
+            return innerRunApi(optApiInfo, optContext);
+        }
+        // dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, params);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> bufferStack = (Map<String, Object>) optContext.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
+        bufferStack.remove(ConstantValue.REQUEST_COOKIES_TAG);
+        bufferStack.remove(ConstantValue.REQUEST_HEADERS_TAG);
+        String key = makeBizModelBufId(optApiInfo, optContext.getCallStackData());
+        DataOptResult optResult;
+        Object bufData = fetchBizModelFromBuf(key);
+        //第一次执行或者换成失效的时候执行
+        if (bufData == null) {
+            optResult = innerRunApi(optApiInfo, optContext);
+            if (optResult.getResultType() == DataOptResult.RETURN_OPT_DATA) {
+                setBizModelBuf(optResult.getResultObject(), optApiInfo, key);
+            }
+        } else {
+            optResult = new DataOptResult();
+            optResult.setResultObject(bufData);
+        }
+        return optResult;
     }
 
     @Override
@@ -27,5 +126,127 @@ public class RunOptApiImpl implements RunOptApi {
     @Override
     public DataOptResult callApiFromAgent(String apiId) {
         return null;
+    }
+
+    private boolean notNeedBuf(IOptApiInfo optApiInfo) {
+        return cacheRedisClient == null
+                || ! ConstantValue.TASK_TYPE_GET.equals(optApiInfo.getTaskType())
+                || optApiInfo.getBufferFreshPeriodType() == ConstantValue.MINUS_ONE
+                || optApiInfo.getBufferFreshPeriod() <= 0;
+    }
+
+    private Object fetchBizModelFromBuf(String key) {
+        String strObj;
+        StatefulRedisConnection<String, String> connection = cacheRedisClient.connect();
+        RedisCommands<String, String> commands = connection.sync();
+        strObj = commands.get(key);
+        connection.close();
+        return JSON.parse(strObj);
+    }
+
+    private String makeBizModelBufId(IOptApiInfo optApiInfo, Map<String, Object> paramsMap) {
+        //String dateString = DatetimeOpt.convertTimestampToString(optApiInfo.getRecordDate());
+        String params = JSON.toJSONString(paramsMap, JSONWriter.Feature.MapSortField);
+        String temp = "packet:" + optApiInfo.getOptApiId() +
+                ":" + params;
+        //.append(dateString);
+        return Md5Encoder.encode(temp);
+    }
+
+    private void setBizModelBuf(Object returnData, IOptApiInfo optApiInfo, String key) {
+        if (notNeedBuf(optApiInfo) || returnData == null) {
+            return;
+        }
+        StatefulRedisConnection<String, String> connection = cacheRedisClient.connect();
+        RedisCommands<String, String> commands = connection.sync();
+        commands.set(key, JSON.toJSONString(returnData));
+        int seconds = optApiInfo.getBufferFreshPeriod();
+        int iPeriod = optApiInfo.getBufferFreshPeriodType();
+        //按分
+        if (iPeriod == ConstantValue.ONE) {
+            commands.expire(key, seconds * 60L);
+        }
+        //按时
+        else if (iPeriod == ConstantValue.TWO) {
+            commands.expire(key, seconds * 3600L);
+        }
+        //按天
+        else if (iPeriod == ConstantValue.THREE) {
+            int days = seconds * 24 * 3600;
+            commands.expire(key, days);
+        }
+        connection.close();
+    }
+
+
+    private DataOptResult runOptModule(IOptApiInfo optApiInfo, DataOptContext dataOptContext) throws Exception {
+        JSONObject bizOptJson = optApiInfo.getDataOptDescJson();
+        if (bizOptJson.isEmpty()) {
+            throw new ObjectException("运行步骤为空");
+        }
+        return bizOptFlow.run(optApiInfo, dataOptContext);
+    }
+
+    private void dealException(CallApiLog callApiLog, DataOptContext optContext, Exception e) {
+        callApiLog.setOtherMessage(ObjectException.extortExceptionOriginMessage(e));
+        callApiLog.setRunEndTime(new Date());
+        callApiLog.setErrorPieces(1);
+        CallApiLogDetail detailLog = new CallApiLogDetail();
+        detailLog.setRunBeginTime(new Date());
+        detailLog.setOptNodeId("api");
+        detailLog.setLogType("error");
+        if(e instanceof ObjectException objectException){
+            detailLog.setLogInfo(objectException.toJSONString());
+        } else {
+            detailLog.setLogInfo(ObjectException.extortExceptionMessage(e));
+        }
+        detailLog.setErrorPieces(1);
+        optContext.plusStepNo();
+        detailLog.setStepNo(optContext.getStepNo());
+        detailLog.setRunEndTime(new Date());
+        callApiLog.addDetailLog(detailLog);
+    }
+
+    private CallApiLog buildLogInfo(DataOptContext context, IOptApiInfo optApiInfo) {
+        CallApiLog callApiLog = new CallApiLog();
+        callApiLog.setRunBeginTime(new Date());
+        callApiLog.setLogId(UuidOpt.getUuidAsString22());
+        if(ConstantValue.RUN_TYPE_DEBUG.equals(context.getRunType())) {
+            // 运行的是草稿
+            callApiLog.setApiType(0);
+            // debug 状态将日志模式强制设置为 debug
+            optApiInfo.setLogLevel(ConstantValue.LOGLEVEL_CHECK_DEBUG);
+        } else {
+            callApiLog.setApiType(1);
+        }
+        callApiLog.setModuleId(optApiInfo.getModuleId());
+        callApiLog.setTopUnit(context.getTopUnit());
+        callApiLog.setRequestIp(context.getLoginIp());
+        if(optApiInfo.getTaskType().equals(ConstantValue.TASK_TYPE_POST) ||
+                optApiInfo.getTaskType().equals(ConstantValue.TASK_TYPE_PUT)){
+            callApiLog.setRequestParams(StringBaseOpt.castObjectToString(context.getStackData(ConstantValue.REQUEST_BODY_TAG),""));
+        }else {
+            callApiLog.setRequestParams(context.getRequestParams());
+        }
+        callApiLog.setApplicationId(optApiInfo.getAppId());
+        callApiLog.setRunType(optApiInfo.getOptName());
+        callApiLog.setTaskId(optApiInfo.getOptApiId());
+        return callApiLog;
+    }
+
+    /**
+     * 定时任务记录 下次运行时间
+     * @param optApiInfo 任务信息
+     * @throws Exception Cron 表达式异常
+     */
+    private void updateApiData(IOptApiInfo optApiInfo) throws Exception {
+        if (ConstantValue.TASK_TYPE_AGENT.equals(optApiInfo.getTaskType())
+                && optApiInfo instanceof OptApiInfo && optApiInfo.canRunAsNormal()
+                && StringUtils.isNotBlank(optApiInfo.getTaskCron())) {
+            optApiInfo.setLastRunTime(DatetimeOpt.currentUtilDate());
+            CronExpression cronExpression = new CronExpression(optApiInfo.getTaskCron());
+            optApiInfo.setNextRunTime(cronExpression.getNextValidTimeAfter(optApiInfo.getLastRunTime()));
+            optApiInfoDao.updateObject(new String[]{"lastRunTime","nextRunTime"}, (OptApiInfo) optApiInfo);
+        }
     }
 }

@@ -1,0 +1,224 @@
+package net.locode.platform.dde.service.impl;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.dde.dao.CallApiLogDao;
+import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.po.CallApiLog;
+import net.locode.platform.dde.po.CallApiLogDetail;
+import net.locode.platform.dde.service.TaskLogManager;
+import net.locode.platform.dde.utils.ConstantValue;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * @author zhf
+ * @author codefan@sina.com
+ */
+@Service
+public class TaskLogManagerImpl implements TaskLogManager {
+    private static final Logger logger = LoggerFactory.getLogger(TaskLogManagerImpl.class);
+    private static CallApiLogDao backgroundTaskLogDao = null;
+    private static final ConcurrentLinkedQueue<CallApiLog> waitingForWriteLogs = new ConcurrentLinkedQueue<>();
+    private static final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
+    //ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
+    private static final int MAX_LOG_COUNT_ONE_TIME = 500;
+    /*
+     * 异步写入API调用日志
+     */
+    static {
+        //executor.setMaximumPoolSize(1);
+        //executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        // 5秒写入一次
+        executor.scheduleWithFixedDelay(() -> {
+            if(backgroundTaskLogDao == null){
+                return;
+            }
+            // 循环写入日志，一个周期最多写入 nCount 条，避免阻塞
+            int nCount = MAX_LOG_COUNT_ONE_TIME;
+            try {
+                while (nCount > 0) {
+                    CallApiLog optLog = waitingForWriteLogs.poll();
+                    if (optLog == null) {
+                        break;
+                    }
+                    // 写入日志
+                    backgroundTaskLogDao.saveLog(optLog);
+                    if(optLog.getDetailLogs() != null && !optLog.getDetailLogs().isEmpty()) {
+                        backgroundTaskLogDao.saveLogDetails(optLog);
+                    }
+                    nCount --;
+                }
+                if(MAX_LOG_COUNT_ONE_TIME > nCount) {
+                    logger.info("成功写入{}条API调用信息。", MAX_LOG_COUNT_ONE_TIME - nCount);
+                }
+            } catch (Exception e) {
+                logger.error("写入API调用信息报错：{}", e.getMessage());
+            }
+        }, 23, 7, TimeUnit.SECONDS);
+        //默认执行时间间隔为7秒
+    }
+
+    @Autowired
+    private OptApiInfoDao optApiInfoDao;
+
+    protected CallApiLogDao callApiLogDao;
+
+    public TaskLogManagerImpl(@Autowired CallApiLogDao taskLogDao) {
+        this.callApiLogDao = taskLogDao;
+        backgroundTaskLogDao = this.callApiLogDao;
+    }
+
+    @Override
+    public CallApiLog getLog(String logId) {
+        return this.callApiLogDao.getLog(logId);
+    }
+
+    @Override
+    public CallApiLog getLogWithDetail(String logId) {
+        return this.callApiLogDao.getLogWithDetail(logId);
+    }
+
+    @Override
+    public List<CallApiLogDetail> listLogDetails(String logId){
+        return this.callApiLogDao.listLogDetails(logId);
+    }
+
+    @Override
+    public List<Map<String, Object>> listTaskLog(Map<String, Object> param, PageDesc pageDesc) {
+        return this.callApiLogDao.listLogsByProperties(param, pageDesc);
+    }
+
+    @Override
+    public void saveTaskLog(CallApiLog callApiLog, int logLevel){
+        int detailLogsCount = callApiLog.getDetailLogs() == null ? 0 : callApiLog.getDetailLogs().size();
+        if(logLevel == ConstantValue.LOGLEVEL_CHECK_ERROR && detailLogsCount == 0){
+            return;
+        }
+        if(StringUtils.isBlank(callApiLog.getLogId())){
+            callApiLog.setLogId(UuidOpt.getUuidAsString22());
+        }
+        waitingForWriteLogs.offer(callApiLog);
+        /* this.taskLogDao.saveLog(callApiLog);
+        if(detailLogsCount > 0) {
+            this.taskLogDao.saveLogDetails(callApiLog);
+        }*/
+    }
+
+    @Override
+    public void deleteTaskLogById(String logId) {
+        this.callApiLogDao.deleteLogById(logId);
+    }
+
+    @Override
+    public JSONArray statApiCallSumByTask(String taskId, Date startDate, Date endDate) {
+        return callApiLogDao.statApiCallSum("task", taskId, startDate, endDate);
+    }
+
+    @Override
+    public JSONArray statApiCallSumByApplication(String applicationId, Date startDate, Date endDate) {
+        return callApiLogDao.statApiCallSum("application", applicationId, startDate, endDate);
+    }
+
+    @Override
+    public JSONArray statApiCallSumByTopUnit(String topUnit, Date startDate, Date endDate) {
+        return callApiLogDao.statApiCallSum("topUnit", topUnit, startDate, endDate);
+    }
+
+    @Override
+    public JSONObject statApiEfficiency(String taskId, Date startDate, Date endDate) {
+        return callApiLogDao.statApiEfficiency(taskId, startDate, endDate);
+    }
+
+    @Override
+    public JSONObject statApplicationInfo(String appId){
+        JSONObject appInfo = new JSONObject();
+        Date currentDate = DatetimeOpt.currentUtilDate();
+        String today = DatetimeOpt.convertDateToString(currentDate);
+        String yesterday = DatetimeOpt.convertDateToString(DatetimeOpt.addDays(currentDate,-1));
+        String lastWeek = DatetimeOpt.convertDateToString(DatetimeOpt.addDays(currentDate,-7));
+        int lastWeekCallSum = 0;
+        int monthCallSum = 0;
+        JSONArray jsonArray = callApiLogDao.statCallSumByOs(appId,
+            DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate,-1)), currentDate);
+        for(Object obj : jsonArray) {
+            if(obj instanceof Map) {
+                Map<String, Object> map = (Map<String, Object>) obj;
+                String dateS = StringBaseOpt.castObjectToString(map.get("runBeginTime"));
+                int callSum = NumberBaseOpt.castObjectToInteger(map.get("callSum"), 0);
+
+                if (today.equals(dateS)){
+                    appInfo.put("todaySum", callSum);
+                } else if (yesterday.equals(dateS)){
+                    appInfo.put("yesterdaySum", callSum);
+                }
+                if(lastWeek.compareTo(dateS) <= 0){
+                    lastWeekCallSum += callSum;
+                }
+                monthCallSum += callSum;
+            }
+        }
+        appInfo.put("weekSum", lastWeekCallSum);
+        appInfo.put("monthSum", monthCallSum);
+        appInfo.putAll(optApiInfoDao.statApplicationInfo(appId));
+        return appInfo;
+    }
+
+    public void appendPacketName(JSONArray jsonArr){
+        if(jsonArr == null || jsonArr.isEmpty()) return;
+        List<String> apiIds = new ArrayList<>(50);
+        for(Object obj : jsonArr) {
+            if(obj instanceof Map) {
+                Map<String, Object> map = (Map<String, Object>) obj;
+                String packetId = StringBaseOpt.castObjectToString(map.get("taskId"));
+                if(StringUtils.isNotBlank(packetId)) {
+                    apiIds.add(packetId);
+                }
+            }
+        }
+        if(apiIds.isEmpty()) return;
+        Map<String, String> packetNameMap = optApiInfoDao.mapOptApiName(apiIds);
+        for(Object obj : jsonArr) {
+            if(obj instanceof Map) {
+                Map<String, Object> map = (Map<String, Object>) obj;
+                String packetId = StringBaseOpt.castObjectToString(map.get("taskId"));
+                map.put("taskName", packetNameMap.get(packetId));
+            }
+        }
+    }
+
+    @Override
+    public JSONArray statTopActive(String appId, int topSize, Date startDate, Date endDate){
+        JSONArray jsonArr = callApiLogDao.statTopTask(appId, "all", topSize,
+            startDate, endDate);
+        appendPacketName(jsonArr);
+        return jsonArr;
+    }
+
+
+    @Override
+    public JSONArray statTopFailed(String appId, int topSize, Date startDate, Date endDate){
+        JSONArray jsonArr = callApiLogDao.statTopTask(appId, "failed", topSize,
+            startDate, endDate);
+        appendPacketName(jsonArr);
+        return jsonArr;
+    }
+
+}
+

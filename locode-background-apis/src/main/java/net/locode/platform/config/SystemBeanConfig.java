@@ -88,7 +88,7 @@ public class SystemBeanConfig {
         return ms;
     }
 
-    @Bean
+    @Bean("cacheRedisClient")
     public RedisClient cacheRedisClient() {
         String host = applicationProperties.getCacheRedis().getHost();
         Integer port = applicationProperties.getCacheRedis().getPort();

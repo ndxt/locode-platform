@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.model.DataOptStep;
 
+import java.util.Date;
 import java.util.Map;
 
 /**
@@ -31,6 +32,20 @@ public interface IOptApiInfo {
     String getTaskType();
 
     String getOptStatus();
+
+    int getBufferFreshPeriod();
+
+    int getBufferFreshPeriodType();
+
+    void setLogLevel(int logLevel);
+
+    String getTaskCron();
+
+    void setLastRunTime(Date lastRunTime);
+
+    Date getLastRunTime();
+
+    void setNextRunTime(Date nextRunTime);
 
     JSONObject getDataOptDescJson();
 

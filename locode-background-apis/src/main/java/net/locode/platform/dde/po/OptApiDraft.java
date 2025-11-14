@@ -157,6 +157,10 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
         return deleted;
     }
 
+    public OptApiDraft(){
+        bufferFreshPeriodType = -1;
+        bufferFreshPeriod = 0;
+    }
     @Override
     public Map<String, Object> getApiDefaultParams() {
         Map<String, Object> params = new HashMap<>(10);

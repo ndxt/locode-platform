@@ -102,23 +102,23 @@ public class BizOptFlowImpl implements BizOptFlow {
         allOperations.put(key, opt);
     }
 
-    private DataOptResult runInner(IOptApiInfo dataPacket, DataOptContext dataOptContext) throws Exception {
+    private DataOptResult runInner(IOptApiInfo optApiInfo, DataOptContext dataOptContext) throws Exception {
         BizModel bizModel = new BizModel();
         bizModel.setCallStackData(dataOptContext.getCallStackData());
-        DataOptStep dataOptStep = dataPacket.attainDataOptStep();
-        dataOptContext.setNeedRollback(dataPacket.getNeedRollback());
-        dataOptContext.setModuleId(dataPacket.getModuleId());
-        dataOptContext.setLogLevel(dataPacket.getLogLevel());
-        dataOptContext.setOptApiId(dataPacket.getOptApiId());
-        dataOptContext.setAppId(dataPacket.getAppId());
+        DataOptStep dataOptStep = optApiInfo.attainDataOptStep();
+        dataOptContext.setNeedRollback(optApiInfo.getNeedRollback());
+        dataOptContext.setModuleId(optApiInfo.getModuleId());
+        dataOptContext.setLogLevel(optApiInfo.getLogLevel());
+        dataOptContext.setOptApiId(optApiInfo.getOptApiId());
+        dataOptContext.setAppId(optApiInfo.getAppId());
         runModule(bizModel, dataOptStep, dataOptContext);
         return bizModel.getOptResult();
     }
 
     @Override
-    public DataOptResult run(OptApiInfo dataPacket, DataOptContext dataOptContext) throws Exception {
+    public DataOptResult run(IOptApiInfo optApiInfo, DataOptContext dataOptContext) throws Exception {
         try {
-            DataOptResult result = runInner(dataPacket, dataOptContext);
+            DataOptResult result = runInner(optApiInfo, dataOptContext);
             AbstractSourceConnectThreadHolder.commitAndRelease();
             return result;
         } catch (Exception exception) {
@@ -537,14 +537,14 @@ public class BizOptFlowImpl implements BizOptFlow {
         Integer logLevel = dataOptContext.getLogLevel();
         IOptApiInfo IOptApiInfo;
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
-            OptApiDraft dataPacketDraft = optApiDraftDao.getObjectById(apiId);
+            OptApiDraft optApiInfoDraft = optApiDraftDao.getObjectById(apiId);
             //设置子api流程的日志级别和父api流程一样，方便查看日志信息
-            dataPacketDraft.setLogLevel(logLevel);
-            IOptApiInfo = dataPacketDraft;
+            optApiInfoDraft.setLogLevel(logLevel);
+            IOptApiInfo = optApiInfoDraft;
         } else {
-            OptApiInfo dataPacket = optApiInfoDao.getObjectById(apiId);
-            dataPacket.setLogLevel(logLevel);
-            IOptApiInfo = dataPacket;
+            OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
+            optApiInfo.setLogLevel(logLevel);
+            IOptApiInfo = optApiInfo;
         }
         String taskType = IOptApiInfo.getTaskType();
         if (ConstantValue.TASK_TYPE_TIME.equals(taskType) || ConstantValue.TASK_TYPE_MSG.equals(taskType)) {

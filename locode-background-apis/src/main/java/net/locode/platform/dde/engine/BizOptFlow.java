@@ -13,6 +13,6 @@ public interface BizOptFlow {
 
     void registerOperation(String key, BizOperation opt);
 
-    DataOptResult run(OptApiInfo apiInfo, DataOptContext dataOptContext) throws Exception;
+    DataOptResult run(IOptApiInfo apiInfo, DataOptContext dataOptContext) throws Exception;
 
 }
