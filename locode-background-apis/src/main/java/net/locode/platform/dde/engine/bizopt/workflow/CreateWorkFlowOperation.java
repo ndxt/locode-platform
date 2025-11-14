@@ -1,8 +1,5 @@
 package net.locode.platform.dde.engine.bizopt.workflow;
 
-import com.centit.support.algorithm.BooleanBaseOpt;
-import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -21,7 +18,6 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 创建工作流节点
@@ -34,24 +30,56 @@ public class CreateWorkFlowOperation implements BizOperation {
 
     /**
      * 创建业务流程
-     * TODO 接口参数需要重新 调整
-     * targetData : {
-     *     "__type__": "rightValue",
-     *     "value": "变量表达式.通常指向一个数据集"
-     * },
-     * fieldMap:{
+     * flowCode : "要创建的流程代码，必填",
+     * flowOptName: "业务名称，用于显示在待办列表中，非必填"
+     * flowOptId: "业务主键，必填",
+     * flowOptTag: "业务标签，用于查询，非必填"
+     * unitCode: "业务所属机构、单位，非必填",
+     * userCode: "创建人员，必填",
+     * variables:{
      *    "__type__": "list-as-map",
      *    "value": [
-     *     {  key: "fieldName"，
-     *        value: "express-string; 表达式字符串",
+     *     {  key: "流程变量名"，
+     *        value: "流程变量值",
      *      }
      *    ]
-     *}
-     * 脱敏操作
+     * },
+     * globalVariables:{
+     *    "__type__": "list-as-map",
+     *    "value": [
+     *     {  key: "流程全局变量名"，
+     *        value: "流程全局变量名值",
+     *      }
+     *    ]
+     * },
+     * workTeam:{
+     *    "__type__": "list-as-map",
+     *    "value": [
+     *     {  key: "办件角色代码：roleCode"，
+     *        value: "办件人员，可以是数组",
+     *      }
+     *    ]
+     * },
+     * flowOrganize:{
+     *    "__type__": "list-as-map",
+     *    "value": [
+     *     {  key: "流程机构角色代码：roleCode"，
+     *        value: "流程机构，可以是数组",
+     *      }
+     *    ]
+     * },
+     * optOptions:{
+     *    "__type__": "list-as-map",
+     *    "value": [
+     *     {  key: "其他操作参数名称"，
+     *        value: "参数值",
+     *      }
+     *    ]
+     * }
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
-     * @return 运行结果 脱敏后的数据集
+     * @return 运行结果 流程实例信息
      * @throws Exception 这个方法没有异常
      */
     @Override
@@ -64,103 +92,41 @@ public class CreateWorkFlowOperation implements BizOperation {
         String flowOptId = bizOptNode.getStringParam(varTrans,"flowOptId", null);
         String flowOptTag = bizOptNode.getStringParam(varTrans,"flowOptTag", null);
 
-        if (StringUtils.isBlank(flowCode)) {
+        if (StringUtils.isBlank(flowCode) || StringUtils.isBlank(flowOptId) || StringUtils.isBlank(userCode)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "flowCode"));
-        }
-        if (StringUtils.isBlank(unitCode)) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "unitCode"));
-        }
-        if (StringUtils.isBlank(userCode)) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
-        }
-        if (StringUtils.isBlank(flowOptName)) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "flowOptName"));
-        }
-        if (StringUtils.isBlank(flowOptId)) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "flowOptId"));
+                dataOptContext.getI18nMessage("error.701.field_is_blank", "flowCode ｜ userCode ｜ flowOptId"));
         }
         CreateFlowOptions createFlowOptions = CreateFlowOptions.create();
         createFlowOptions.flow(flowCode).optId(flowOptId).optTag(flowOptTag).unit(unitCode)
                 .user(userCode).optName(flowOptName);
 
         createFlowOptions.setClientLocale(dataOptContext.getLocale());
-        createFlowOptions.setLoginIp(dataOptContext.getLoginIp());
+        createFlowOptions.setSessionUser(dataOptContext.getCurrentUser());
+        createFlowOptions.setLoginInfo(dataOptContext.getCurrentLoginInfo());
         //根据表达式    获取流程变量信息(非必填参数)
-        Map<String, Object> flowVariables = bizOptNode.getMapParam(varTrans, "flowVariables");
+        Map<String, Object> flowVariables = bizOptNode.getMapParam(varTrans, "variables");
         createFlowOptions.setVariables(flowVariables);
         Map<String, Object> globalVariables = bizOptNode.getMapParam(varTrans, "globalVariables");
         createFlowOptions.setGlobalVariables(globalVariables);
 
         //根据表达式    获取办件角色信息(非必填参数)
-        Map<String, Object> role = bizOptNode.getMapParam(varTrans, "role");
+        Map<String, Object> role = bizOptNode.getMapParam(varTrans, "workTeam");
         Map<String, List<String>> flowRoleUsers = new HashMap<>();
         for(Map.Entry<String, Object> entry : role.entrySet()){
             flowRoleUsers.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
         }
         createFlowOptions.setFlowRoleUsers(flowRoleUsers);
+        //根据表达式    获取流程机构
+        Map<String, Object> flowOrganize = bizOptNode.getMapParam(varTrans, "flowOrganize");
+        Map<String, List<String>> organize = new HashMap<>();
+        for(Map.Entry<String, Object> entry : flowOrganize.entrySet()){
+            organize.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
+        }
+        createFlowOptions.setFlowOrganizes(organize);
 
         //字段信息
         Map<String, Object> optParams = bizOptNode.getMapParam(varTrans, "optParams");
-        for(Map.Entry<String, Object> entry : optParams.entrySet()){
-            switch (entry.getKey()) {
-                case "modelId":
-                    createFlowOptions.setModuleId(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "flowVersion":
-                    createFlowOptions.setFlowVersion(NumberBaseOpt.castObjectToLong(entry.getValue()));
-                    break;
-                case "parentNodeInstId":
-                    createFlowOptions.setParentNodeInstId(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "parentFlowInstId":
-                    createFlowOptions.setParentFlowInstId(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "flowGroupId":
-                    createFlowOptions.setFlowGroupId(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "timeLimitStr":
-                    createFlowOptions.setTimeLimitStr(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "skipFirstNode":
-                    createFlowOptions.setSkipFirstNode(BooleanBaseOpt.castObjectToBoolean(entry.getValue()));
-                    break;
-                case "lockOptUser":
-                    createFlowOptions.setLockOptUser(BooleanBaseOpt.castObjectToBoolean(entry.getValue()));
-                    break;
-                case "workUserCode":
-                    createFlowOptions.setWorkUserCode(StringBaseOpt.castObjectToString(entry.getValue()));
-                    break;
-                case "flowOrganizes": {
-                    Map<String, List<String>> flowOrganizes = CollectionsOpt.translateMapType(
-                        CollectionsOpt.objectToMap(entry.getValue()),
-                        StringBaseOpt::objectToString,
-                        StringBaseOpt::objectToStringList);
-                    createFlowOptions.setFlowOrganizes(flowOrganizes);
-                }
-                break;
-                case "nodeUnits": {
-                    Map<String, String> nodeUnits = CollectionsOpt.objectMapToStringMap(
-                        CollectionsOpt.objectToMap(entry.getValue()));
-                    createFlowOptions.setNodeUnits(nodeUnits);
-                }
-                break;
-                case "nodeOptUsers": {
-                    Map<String, Set<String>> nodeOptUsers = CollectionsOpt.translateMapType(
-                        CollectionsOpt.objectToMap(entry.getValue()),
-                        StringBaseOpt::objectToString,
-                        StringBaseOpt::objectToStringSet);
-                    createFlowOptions.setNodeOptUsers(nodeOptUsers);
-                }
-                break;
-                default:
-                    break;
-            }
-        }
+        createFlowOptions.loadFromMap(optParams);
         FlowInstance instance = flowEngine.createInstance(createFlowOptions);
         if (instance != null) {
             bizModel.putDataSet(bizOptNode.getId(), instance);

@@ -1,11 +1,13 @@
 package net.locode.platform.workflow.commons;
 
+import com.centit.support.algorithm.StringBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Map;
 
 /**
  * Created by codefan on 17-9-11.
@@ -47,6 +49,13 @@ public class SubmitOptOptions extends FlowOptParamOptions implements Serializabl
     public SubmitOptOptions grantor(String grantorCode){
         this.grantorCode = grantorCode;
         return this;
+    }
+
+    public void loadFromMap(Map<String, Object> optParams){
+        if(optParams.containsKey("grantorCode")){
+            this.grantorCode = StringBaseOpt.castObjectToString(optParams.get("grantorCode"));
+        }
+        super.loadFromMap(optParams);
     }
 
 }

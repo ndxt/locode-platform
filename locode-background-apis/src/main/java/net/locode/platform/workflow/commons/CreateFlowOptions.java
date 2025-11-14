@@ -1,11 +1,15 @@
 package net.locode.platform.workflow.commons;
 
+import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Map;
 
 /**
  * Created by codefan on 17-9-11.
@@ -113,5 +117,35 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
         return this;
     }
 
-
+    public void loadFromMap(Map<String, Object> optParams){
+        for(Map.Entry<String, Object> entry : optParams.entrySet()){
+            switch (entry.getKey()) {
+                //这部分需要重构到  FlowOptParamOptions 类中
+                case "moduleId":
+                    this.setModuleId(StringBaseOpt.castObjectToString(entry.getValue()));
+                    break;
+                case "flowVersion":
+                    this.setFlowVersion(NumberBaseOpt.castObjectToLong(entry.getValue()));
+                    break;
+                case "parentNodeInstId":
+                    this.setParentNodeInstId(StringBaseOpt.castObjectToString(entry.getValue()));
+                    break;
+                case "parentFlowInstId":
+                    this.setParentFlowInstId(StringBaseOpt.castObjectToString(entry.getValue()));
+                    break;
+                case "flowGroupId":
+                    this.setFlowGroupId(StringBaseOpt.castObjectToString(entry.getValue()));
+                    break;
+                case "timeLimitStr":
+                    this.setTimeLimitStr(StringBaseOpt.castObjectToString(entry.getValue()));
+                    break;
+                case "skipFirstNode":
+                    this.setSkipFirstNode(BooleanBaseOpt.castObjectToBoolean(entry.getValue()));
+                    break;
+                default:
+                    break;
+            }
+        }
+        super.loadFromMap(optParams);
+    }
 }

@@ -32,7 +32,7 @@ public class AssignmentOperation implements BizOperation {
      *     "__type__": "variable",
      *     "value": "数据集名.变量名"
      * },
-     * 脱敏操作
+     *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文

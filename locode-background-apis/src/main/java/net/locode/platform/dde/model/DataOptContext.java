@@ -96,7 +96,7 @@ public class DataOptContext {
         return callStackData.get(key);
     }
 
-    public UserInfo getCurrentUserDetail(){
+    public UserInfo getCurrentUser(){
         if(callStackData.get(ConstantValue.SESSION_DATA_TAG) instanceof UserInfo userInfo) {
             return userInfo;
         }else{
@@ -135,7 +135,7 @@ public class DataOptContext {
     }
 
     public String getCurrentUserCode(){
-        UserInfo currentUserDetails = getCurrentUserDetail();
+        UserInfo currentUserDetails = getCurrentUser();
         if(currentUserDetails!=null){
             return currentUserDetails.getUserCode();
         }
@@ -169,7 +169,7 @@ public class DataOptContext {
                 objectMap.put(key, callStackData.get(key));
             }
         }
-        UserInfo userDetails = this.getCurrentUserDetail();
+        UserInfo userDetails = this.getCurrentUser();
         if(userDetails != null ) {
             objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.toJsonWithoutSensitive());
            //objectMap.put("currentUnit", userDetails.getCurrentUnitCode());

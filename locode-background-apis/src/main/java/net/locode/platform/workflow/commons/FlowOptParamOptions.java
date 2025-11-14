@@ -1,6 +1,8 @@
 package net.locode.platform.workflow.commons;
 
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import net.locode.platform.system.po.LoginInfo;
@@ -110,9 +112,6 @@ public class FlowOptParamOptions implements Serializable {
 
     @Schema(title = "本地语言")
     private Locale clientLocale;
-
-    @Schema(title = "用户登录地址")
-    private String loginIp;
 
     @Schema(title = "是否是调试模式")
     private Boolean debugMode;
@@ -264,6 +263,38 @@ public class FlowOptParamOptions implements Serializable {
         return this;
     }
 
+    public void loadFromMap(Map<String, Object> optParams){
+        for(Map.Entry<String, Object> entry : optParams.entrySet()){
+            switch (entry.getKey()) {
+                //这部分需要重构到  FlowOptParamOptions 类中
+                case "lockOptUser":
+                    this.setLockOptUser(BooleanBaseOpt.castObjectToBoolean(entry.getValue()));
+                    break;
+                case "workUserCode":
+                    this.setWorkUserCode(StringBaseOpt.castObjectToString(entry.getValue()));
+                    break;
+                case "nodeUnits": {
+                    Map<String, String> nodeUnits = CollectionsOpt.objectMapToStringMap(
+                            CollectionsOpt.objectToMap(entry.getValue()));
+                    this.setNodeUnits(nodeUnits);
+                }
+                break;
+                case "debugMode":
+                    this.setDebugMode(BooleanBaseOpt.castObjectToBoolean(entry.getValue()));
+                break;
+                case "nodeOptUsers": {
+                    Map<String, Set<String>> nodeOptUsers = CollectionsOpt.translateMapType(
+                            CollectionsOpt.objectToMap(entry.getValue()),
+                            StringBaseOpt::objectToString,
+                            StringBaseOpt::objectToStringSet);
+                    this.setNodeOptUsers(nodeOptUsers);
+                }
+                break;
+                default:
+                    break;
+            }
+        }
+    }
     public FlowOptParamOptions copy(FlowOptParamOptions options){
         this.setVariables(CollectionsOpt.cloneHashMap(options.getVariables()));
         this.setFlowRoleUsers(CollectionsOpt.cloneHashMap(options.getFlowRoleUsers()));
@@ -271,7 +302,8 @@ public class FlowOptParamOptions implements Serializable {
         this.setNodeUnits(CollectionsOpt.cloneHashMap(options.getNodeUnits()));
         this.setNodeOptUsers(CollectionsOpt.cloneHashMap(options.getNodeOptUsers()));
         this.setFlowOrganizes(CollectionsOpt.cloneHashMap(options.getFlowOrganizes()));
-        this.setLoginIp(options.getLoginIp());
+        this.setLoginInfo(options.getLoginInfo());
+        this.setSessionUser(options.getSessionUser());
         this.setClientLocale(options.getClientLocale());
         this.setUserCode(options.getUserCode());
         this.setUnitCode(options.getUnitCode());
