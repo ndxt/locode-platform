@@ -3,12 +3,18 @@ package net.locode.platform.framework.common;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.servlet.i18n.SessionLocaleResolver;
 
 import java.io.IOException;
+import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+
+import static net.locode.platform.framework.session.SessionDataUtils.SESSION_ID_TOKEN;
 
 /**
  * 系统Web常用工具类可以和spring WebUtils配合使用
@@ -145,4 +151,33 @@ public abstract class WebOptUtils {
         return null;
     }
 
+    public static Map<String, String> fetchRequestCookies(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if(cookies == null || cookies.length == 0)
+            return null;
+        Map<String, String> cookiesMap = new HashMap<>();
+        for (Cookie cookie : cookies) {
+            cookiesMap.put(cookie.getName(), cookie.getValue());
+        }
+        return cookiesMap;
+    }
+
+    public static Map<String, String> fetchRequestHeaders(HttpServletRequest request) {
+        Enumeration<String> names = request.getHeaderNames();
+        if(names == null)
+            return null;
+        Map<String, String> headersMap = new HashMap<>();
+        while(names.hasMoreElements()) {
+            String name = names.nextElement();
+            //cookie
+            if(!"Cookie".equalsIgnoreCase(name)) {
+                headersMap.put(name, request.getHeader(name));
+            }
+        }
+        if(request.getSession()!=null) {
+            if(StringUtils.isBlank(headersMap.get(SESSION_ID_TOKEN)))
+                headersMap.put(SESSION_ID_TOKEN, request.getSession().getId());
+        }
+        return headersMap;
+    }
 }

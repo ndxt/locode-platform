@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
@@ -91,10 +90,8 @@ public class BizOptFlowImpl implements BizOptFlow {
         bizModel.setCallStackData(dataOptContext.getCallStackData());
         DataOptStep dataOptStep = optApiInfo.attainDataOptStep();
         dataOptContext.setNeedRollback(optApiInfo.getNeedRollback());
-        dataOptContext.setModuleId(optApiInfo.getModuleId());
+        dataOptContext.setOptApiInfo(optApiInfo);
         dataOptContext.setLogLevel(optApiInfo.getLogLevel());
-        dataOptContext.setOptApiId(optApiInfo.getOptApiId());
-        dataOptContext.setAppId(optApiInfo.getAppId());
         runModule(bizModel, dataOptStep, dataOptContext);
         return bizModel.getOptResult();
     }
@@ -486,7 +483,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             }
 
             if ("start".equals(optType)) {
-                detailLog.setLogInfo(JSON.toJSONString(dataOptContext.getContextData()));
+                detailLog.setLogInfo(dataOptContext.toDebugString());
             } else {
                 Object dataSet = bizModel.getDataSet(bizOptNode.getId());
                 /*if ("append".equals(optType) || "desensitize".equals(optType)) { // 派生 和 脱敏
@@ -518,33 +515,33 @@ public class BizOptFlowImpl implements BizOptFlow {
         Object callParams = stepNode.getParam(varTrains, "requestParams");
 
         Integer logLevel = dataOptContext.getLogLevel();
-        IOptApiInfo IOptApiInfo;
+        IOptApiInfo subApiInfo;
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
             OptApiDraft optApiInfoDraft = optApiDraftDao.getObjectById(apiId);
             //设置子api流程的日志级别和父api流程一样，方便查看日志信息
             optApiInfoDraft.setLogLevel(logLevel);
-            IOptApiInfo = optApiInfoDraft;
+            subApiInfo = optApiInfoDraft;
         } else {
             OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
             optApiInfo.setLogLevel(logLevel);
-            IOptApiInfo = optApiInfo;
+            subApiInfo = optApiInfo;
         }
-        String taskType = IOptApiInfo.getTaskType();
+        String taskType = subApiInfo.getTaskType();
         if (ConstantValue.TASK_TYPE_TIME.equals(taskType) || ConstantValue.TASK_TYPE_MSG.equals(taskType)) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 dataOptContext.getI18nMessage("dde.405.cant_request_schedule_task"));
         }
-        if (IOptApiInfo.isDeleted() != null && IOptApiInfo.isDeleted()) {
+        if (subApiInfo.isDeleted() != null && subApiInfo.isDeleted()) {
             String errorPacket = apiId;
-            if(IOptApiInfo.isDeleted()){
-                errorPacket ="接口："+IOptApiInfo.getOptName() + "("+ apiId + ")在回收站中。";
+            if(subApiInfo.isDeleted()){
+                errorPacket ="接口："+subApiInfo.getOptName() + "("+ apiId + ")在回收站中。";
             }
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 dataOptContext.getI18nMessage("dde.405.api_is_disable", errorPacket));
         }
         DataOptContext moduleOptContext = new DataOptContext(dataOptContext.getMessageSource(), dataOptContext.getLocale());
         moduleOptContext.setCallApiLog(dataOptContext.getCallApiLog());
-        moduleOptContext.setModuleId(dataOptContext.getModuleId());
+        moduleOptContext.setOptApiInfo(subApiInfo);
         moduleOptContext.setNeedRollback(dataOptContext.getNeedRollback());
         moduleOptContext.setRunType(dataOptContext.getRunType());
         //添加原始调用参数
@@ -554,9 +551,8 @@ public class BizOptFlowImpl implements BizOptFlow {
         moduleOptContext.setStackData(ConstantValue.REQUEST_HEADERS_TAG, bizModel.getStackData(ConstantValue.REQUEST_HEADERS_TAG));
         moduleOptContext.setStackData(ConstantValue.REQUEST_COOKIES_TAG, bizModel.getStackData(ConstantValue.REQUEST_COOKIES_TAG));
         moduleOptContext.setStackData(ConstantValue.SESSION_DATA_TAG, bizModel.fetchCurrentUserDetail());
-        moduleOptContext.setTopUnit(dataOptContext.getTopUnit());
 
-        DataOptResult result = runInner(IOptApiInfo, moduleOptContext);
+        DataOptResult result = runInner(subApiInfo, moduleOptContext);
         Object resultData = result.getResultData();
         bizModel.putDataSet(stepNode.getId(), resultData);
 

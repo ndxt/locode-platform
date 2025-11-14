@@ -1,11 +1,14 @@
 package net.locode.platform.dde.model;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.network.HardWareUtils;
 import lombok.Data;
 import lombok.Setter;
+import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.po.CallApiLog;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.LoginInfo;
@@ -20,17 +23,13 @@ import java.util.Map;
 
 @Data
 public class DataOptContext {
-
     private String runType;
     private String needRollback;
     private CallApiLog callApiLog;
-    private String moduleId;
     private String debugId;
-    private String appId;
-    private String optApiId;
+    private IOptApiInfo optApiInfo;
     private Integer logLevel;
     private Integer breakStepNo;
-    private String topUnit;
     /**
      * 调用参数
      * RequestBody/File
@@ -156,13 +155,13 @@ public class DataOptContext {
      * 用于记录日志
      * @return callStackData 的部分内容
      */
-    public Map<String, Object> getContextData(){
+    public String toDebugString(){
         //MODULE_CALL_TAG
-        Map<String, Object> objectMap = new HashMap<>();
+        JSONObject objectMap = new JSONObject();
         Object modulaTag = callStackData.get(ConstantValue.MODULE_CALL_TAG);
         if(modulaTag != null){
             objectMap.put(ConstantValue.MODULE_CALL_TAG, modulaTag);
-            return objectMap;
+            return objectMap.toJSONString();
         }
         for(String key : callStackData.keySet()){
             if(key.startsWith("__request_")){
@@ -174,6 +173,6 @@ public class DataOptContext {
             objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.toJsonWithoutSensitive());
            //objectMap.put("currentUnit", userDetails.getCurrentUnitCode());
         }
-        return objectMap;
+        return objectMap.toJSONString();
     }
 }
