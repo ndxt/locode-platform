@@ -37,6 +37,9 @@ public class SecurityMetadata {
                 ICachedObject.DEFAULT_REFRESH_PERIOD));
     }
 
+    public static List<String> getApiRoleList(String apiId){
+        return apiSecurityMetadata.getCachedValue(apiId);
+    }
     public static List<String> getUserRolesByTopUnit(String topUnit, String userCode){
         CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
         if(cachedMap==null) return null;
@@ -52,7 +55,7 @@ public class SecurityMetadata {
         if(userPowerInfo==null) return null;
         return userPowerInfo.applications();
     }
-    
+
     public static LeftRightPair<String, String> getUserGroupRole(String topUnit, String userCode, String groupId){
         CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
         if(cachedMap==null) return null;

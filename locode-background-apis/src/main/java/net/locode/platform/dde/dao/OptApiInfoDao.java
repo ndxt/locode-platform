@@ -5,34 +5,21 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.dde.po.OptApiInfo;
 import org.springframework.stereotype.Repository;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Repository
 public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
 
-    public Map<String, Object> statApplicationInfo(String applicationId) {
-        Map<String, Object> map = new HashMap<>(8);
-
-        int apiCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(*) as dataSum from F_OPT_API_INFO where APP_ID = ?", new Object[]{applicationId}), 0);
-        int pageCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(*) as dataSum from f_page_define where APP_ID = ?", new Object[]{applicationId}), 0);
-        int flowCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(distinct flow_code) as dataSum from f_flow_define where APP_ID = ?", new Object[]{applicationId}), 0);
-        int moduleCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(*) as dataSum from F_MODULE_INFO where APP_ID = ?", new Object[]{applicationId}), 0);
-        map.put("apiCount", apiCount);
-        map.put("pageCount", pageCount);
-        map.put("flowCount", flowCount);
-        map.put("moduleCount", moduleCount);
-        return map;
+    public Date getApiPublishTime(String optApiId) {
+        Object obj = DatabaseOptUtils.getScalarObjectQuery(this,
+                "select a.publish_time " +
+                        "from F_OPT_API_INFO a " +
+                        "where a.OPT_API_ID = ? ", new Object[]{optApiId});
+        return DatetimeOpt.castObjectToDate(obj);
     }
 
     public Map<String, String> mapOptApiName(List<String> apiIds) {

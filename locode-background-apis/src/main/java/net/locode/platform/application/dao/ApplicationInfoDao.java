@@ -2,7 +2,9 @@ package net.locode.platform.application.dao;
 
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
 import net.locode.platform.application.po.ApplicationInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
@@ -45,5 +47,23 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
     public int countApplicationInfoByTopUnit(String topUnit) {
         if(StringUtils.isBlank(topUnit)) return 0;
         return this.countObjectByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
+    }
+
+    public Map<String, Object> statApplicationInfo(String applicationId) {
+        Map<String, Object> map = new HashMap<>(8);
+
+        int apiCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
+                "select count(*) as dataSum from F_OPT_API_INFO where APP_ID = ?", new Object[]{applicationId}), 0);
+        int pageCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
+                "select count(*) as dataSum from f_page_define where APP_ID = ?", new Object[]{applicationId}), 0);
+        int flowCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
+                "select count(distinct flow_code) as dataSum from f_flow_define where APP_ID = ?", new Object[]{applicationId}), 0);
+        int moduleCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
+                "select count(*) as dataSum from F_MODULE_INFO where APP_ID = ?", new Object[]{applicationId}), 0);
+        map.put("apiCount", apiCount);
+        map.put("pageCount", pageCount);
+        map.put("flowCount", flowCount);
+        map.put("moduleCount", moduleCount);
+        return map;
     }
 }

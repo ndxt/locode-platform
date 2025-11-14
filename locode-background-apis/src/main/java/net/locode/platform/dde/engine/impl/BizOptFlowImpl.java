@@ -7,7 +7,6 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.file.FileIOOpt;
 import jakarta.annotation.PostConstruct;
-import jakarta.validation.constraints.NotNull;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.BizOperation;
@@ -24,9 +23,6 @@ import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.logbook.OperationLogWriter;
-import net.locode.platform.resource.service.MetaDataCache;
-import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -39,7 +35,7 @@ import java.io.InputStream;
 import java.util.*;
 
 /**
- * 业务流
+ * 业务流执行引擎
  *
  * @author codefan@sina.com
  */
@@ -47,17 +43,13 @@ import java.util.*;
 public class BizOptFlowImpl implements BizOptFlow {
 
     protected static final Logger logger = LoggerFactory.getLogger(BizOptFlowImpl.class);
-    public static final String RETURN_RESULT_ALL_DATASET = "1";
-    public static final String RETURN_RESULT_STATE = "2";
-    public static final String RETURN_RESULT_DATASET = "3";
-    //RETURN_DATA_AS_RAW
-    public static final String RETURN_RESULT_ORIGIN = "4";
-    public static final String RETURN_RESULT_ERROR = "5";
-    public static final String RETURN_RESULT_FILE = "6";
-    public static final String RETURN_RESULT_INNER_DATA = "7";
-
-    @Autowired
-    private MetaDataCache metaDataCache;
+    public static final String RETURN_RESULT_ALL_DATASET = "model";
+    public static final String RETURN_RESULT_STATE = "state";
+    public static final String RETURN_RESULT_DATASET = "data";
+    public static final String RETURN_RESULT_ORIGIN = "raw";
+    public static final String RETURN_RESULT_ERROR = "error";
+    public static final String RETURN_RESULT_FILE = "file";
+    public static final String RETURN_RESULT_INNER_DATA = "dump";
 
     @Autowired
     private OptApiDraftDao optApiDraftDao;
@@ -66,14 +58,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     private OptApiInfoDao optApiInfoDao;
 
     @Autowired
-    private MetaObjectService metaObjectService;
-
-    @Autowired
     private FileInfoOpt fileInfoOpt;
-
-    @Autowired
-    @NotNull
-    private OperationLogWriter operationLogWriter;
 
     private final Map<String, BizOperation> allOperations;
 
@@ -527,7 +512,6 @@ public class BizOptFlowImpl implements BizOptFlow {
      * 模块调度
      */
     private void moduleSchedule(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
-
         OptNode stepNode = dataOptStep.getCurrentStep();//.getJSONObject("properties");
         BizModelJSONTransform varTrains = new BizModelJSONTransform(bizModel);
         String apiId = stepNode.getStringParam(varTrains, "optApiId",  null);

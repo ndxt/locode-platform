@@ -7,6 +7,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.dde.dao.CallApiLogDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.CallApiLog;
@@ -76,14 +77,14 @@ public class TaskLogManagerImpl implements TaskLogManager {
     }
 
     @Autowired
-    private OptApiInfoDao optApiInfoDao;
+    private ApplicationInfoDao applicationInfoDao;
 
+    @Autowired
+    private OptApiInfoDao  optApiInfoDao;
+
+    @Autowired
     protected CallApiLogDao callApiLogDao;
 
-    public TaskLogManagerImpl(@Autowired CallApiLogDao taskLogDao) {
-        this.callApiLogDao = taskLogDao;
-        backgroundTaskLogDao = this.callApiLogDao;
-    }
 
     @Override
     public CallApiLog getLog(String logId) {
@@ -176,7 +177,7 @@ public class TaskLogManagerImpl implements TaskLogManager {
         }
         appInfo.put("weekSum", lastWeekCallSum);
         appInfo.put("monthSum", monthCallSum);
-        appInfo.putAll(optApiInfoDao.statApplicationInfo(appId));
+        appInfo.putAll(applicationInfoDao.statApplicationInfo(appId));
         return appInfo;
     }
 

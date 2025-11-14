@@ -99,9 +99,9 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
     @Schema(title = "业务状态（是否禁用）")
     private String optStatus;
 
-    @Column(name = "publish_date")
+    @Column(name = "publish_time")
     @Schema(title = "发布时间", description = "发布时间")
-    private Date publishDate;
+    private Date publishTime;
 
     @Column(name = "need_rollback")
     @Schema(title = "需要回滚")
