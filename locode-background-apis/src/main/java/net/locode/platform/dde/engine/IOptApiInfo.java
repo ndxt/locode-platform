@@ -53,7 +53,7 @@ public interface IOptApiInfo {
 
     String getNeedRollback();
 
-    Integer getLogLevel();
+    int getLogLevel();
 
     Boolean isDeleted();
 
