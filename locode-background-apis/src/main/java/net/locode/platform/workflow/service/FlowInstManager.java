@@ -23,7 +23,7 @@ import java.util.Map;
  * @author codefan@sina.com
  * @version 2.0 <br>
  */
-public interface FlowManager {
+public interface FlowInstManager {
     //------------查看流程运行状态图---------------------------------
 
     /**
@@ -242,11 +242,11 @@ public interface FlowManager {
      * @param flowInstId  流程实例编号
      * @param timeLimit   新的流程期限 5D3h
      * @param managerUser 管理人员代码
-     * @param admindesc   流程期限更改原因说明
+     * @param adminDesc   流程期限更改原因说明
      * @return
      */
-    long resetStageTimelimt(String flowInstId, String stageId,
-                            String timeLimit, UserInfo managerUser, String admindesc);
+    long resetStageTimeLimit(String flowInstId, String stageId,
+                             String timeLimit, UserInfo managerUser, String adminDesc);
 
     //------------流程角色管理-----接口参见flowEngine--------------------
     //------------流程机构管理------接口参见flowEngine--------------------

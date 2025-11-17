@@ -22,7 +22,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.TaskMove;
 import net.locode.platform.workflow.po.*;
-import net.locode.platform.workflow.service.FlowManager;
+import net.locode.platform.workflow.service.FlowInstManager;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.dom4j.Document;
@@ -45,9 +45,9 @@ import java.util.*;
  */
 @Service
 @Transactional
-public class FlowManagerImpl implements FlowManager, Serializable {
+public class FlowInstManagerImpl implements FlowInstManager, Serializable {
     private static final long serialVersionUID = 1L;
-    private static Logger logger = LoggerFactory.getLogger(FlowManagerImpl.class);
+    private static Logger logger = LoggerFactory.getLogger(FlowInstManagerImpl.class);
 
     @Autowired
     FlowInstanceDao flowInstanceDao;
@@ -848,8 +848,8 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
 
     @Override
-    public long resetStageTimelimt(String flowInstId, String stageId, String timeLimit,
-                                   UserInfo managerUser, String admindesc) {
+    public long resetStageTimeLimit(String flowInstId, String stageId, String timeLimit,
+                                    UserInfo managerUser, String adminDesc) {
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null)
             return 0;
@@ -869,7 +869,7 @@ public class FlowManagerImpl implements FlowManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "更改阶段" + stageId + "期限：" +
-                new DateTimeSpan(timeLimit).getTimeSpanDesc() + ";" + admindesc)
+                new DateTimeSpan(timeLimit).getTimeSpanDesc() + ";" + adminDesc)
             .application(flowInst.getAppId())
                 .module("workflow").method("updateStageTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);

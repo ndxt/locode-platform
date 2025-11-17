@@ -13,6 +13,7 @@ import java.util.Map;
  * @create 2025-10-24 16:26
  */
 public interface FlowTaskManager {
+
     void saveRelegate(RoleRelegate roleRelegate);
 
     void updateRelegate(RoleRelegate roleRelegate);
@@ -26,4 +27,6 @@ public interface FlowTaskManager {
     void changeRelegateValid(RoleRelegate roleRelegate);
 
     void batchRelegateByModule(RoleRelegate roleRelegate, String relateType, List<String> moduleIds);
+
+
 }
