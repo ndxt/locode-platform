@@ -165,19 +165,19 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
         }
         JSONArray paramsJson = extProps.getJSONArray("params");
         for (Object param : paramsJson) {
-            if(param instanceof JSONObject packetParam) {
-                Object value = packetParam.get("defaultValue");
+            if(param instanceof JSONObject apiParam) {
+                Object value = apiParam.get("defaultValue");
                 if (value != null) {
-                    String paramType = GeneralAlgorithm.nvl(packetParam.getString("paramType"), "S");
+                    String paramType = GeneralAlgorithm.nvl(apiParam.getString("paramType"), "S");
                     switch (paramType) {
                         case "N":
-                            params.put(packetParam.getString("paramName"), NumberBaseOpt.castObjectToNumber(value));
+                            params.put(apiParam.getString("paramName"), NumberBaseOpt.castObjectToNumber(value));
                             break;
                         case "T":
-                            params.put(packetParam.getString("paramName"),  DatetimeOpt.castObjectToDate(value));
+                            params.put(apiParam.getString("paramName"),  DatetimeOpt.castObjectToDate(value));
                             break;
                         default:
-                            params.put(packetParam.getString("paramName"),  value);
+                            params.put(apiParam.getString("paramName"),  value);
                             break;
                     }
                 }

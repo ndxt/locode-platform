@@ -181,25 +181,25 @@ public class TaskLogManagerImpl implements TaskLogManager {
         return appInfo;
     }
 
-    public void appendPacketName(JSONArray jsonArr){
+    public void appendapiName(JSONArray jsonArr){
         if(jsonArr == null || jsonArr.isEmpty()) return;
         List<String> apiIds = new ArrayList<>(50);
         for(Object obj : jsonArr) {
             if(obj instanceof Map) {
                 Map<String, Object> map = (Map<String, Object>) obj;
-                String packetId = StringBaseOpt.castObjectToString(map.get("taskId"));
-                if(StringUtils.isNotBlank(packetId)) {
-                    apiIds.add(packetId);
+                String optApiId = StringBaseOpt.castObjectToString(map.get("taskId"));
+                if(StringUtils.isNotBlank(optApiId)) {
+                    apiIds.add(optApiId);
                 }
             }
         }
         if(apiIds.isEmpty()) return;
-        Map<String, String> packetNameMap = optApiInfoDao.mapOptApiName(apiIds);
+        Map<String, String> apiNameMap = optApiInfoDao.mapOptApiName(apiIds);
         for(Object obj : jsonArr) {
             if(obj instanceof Map) {
                 Map<String, Object> map = (Map<String, Object>) obj;
-                String packetId = StringBaseOpt.castObjectToString(map.get("taskId"));
-                map.put("taskName", packetNameMap.get(packetId));
+                String optApiId = StringBaseOpt.castObjectToString(map.get("taskId"));
+                map.put("taskName", apiNameMap.get(optApiId));
             }
         }
     }
@@ -208,7 +208,7 @@ public class TaskLogManagerImpl implements TaskLogManager {
     public JSONArray statTopActive(String appId, int topSize, Date startDate, Date endDate){
         JSONArray jsonArr = callApiLogDao.statTopTask(appId, "all", topSize,
             startDate, endDate);
-        appendPacketName(jsonArr);
+        appendapiName(jsonArr);
         return jsonArr;
     }
 
@@ -217,7 +217,7 @@ public class TaskLogManagerImpl implements TaskLogManager {
     public JSONArray statTopFailed(String appId, int topSize, Date startDate, Date endDate){
         JSONArray jsonArr = callApiLogDao.statTopTask(appId, "failed", topSize,
             startDate, endDate);
-        appendPacketName(jsonArr);
+        appendapiName(jsonArr);
         return jsonArr;
     }
 

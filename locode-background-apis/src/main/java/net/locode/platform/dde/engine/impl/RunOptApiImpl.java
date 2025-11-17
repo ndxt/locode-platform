@@ -155,7 +155,7 @@ public class RunOptApiImpl implements RunOptApi {
         DataOptContext optContext = new DataOptContext(messageSource, Locale.SIMPLIFIED_CHINESE);
         //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getAppId());
         //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
-        optContext.setTopUnit(optApiInfo.getTopUnit());
+        optContext.setOptApiInfo(optApiInfo);
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode("taskAgent");
         userInfo.setUserName("定时任务");
@@ -183,7 +183,7 @@ public class RunOptApiImpl implements RunOptApi {
     private String makeBizModelBufId(IOptApiInfo optApiInfo, Map<String, Object> paramsMap) {
         //String dateString = DatetimeOpt.convertTimestampToString(optApiInfo.getRecordDate());
         String params = JSON.toJSONString(paramsMap, JSONWriter.Feature.MapSortField);
-        String temp = "packet:" + optApiInfo.getOptApiId() +
+        String temp = "OptApi:" + optApiInfo.getOptApiId() +
                 ":" + params;
         //.append(dateString);
         return Md5Encoder.encode(temp);
@@ -256,7 +256,7 @@ public class RunOptApiImpl implements RunOptApi {
             callApiLog.setApiType(1);
         }
         callApiLog.setModuleId(optApiInfo.getModuleId());
-        callApiLog.setTopUnit(context.getTopUnit());
+        callApiLog.setTopUnit(context.getOptApiInfo().getTopUnit());
         callApiLog.setRequestIp(context.getLoginIp());
         if(optApiInfo.getTaskType().equals(ConstantValue.TASK_TYPE_POST) ||
                 optApiInfo.getTaskType().equals(ConstantValue.TASK_TYPE_PUT)){

@@ -49,7 +49,7 @@ public abstract class DoApiController extends BaseController {
     @Autowired
     protected RunOptApi runOptApi;
 
-    protected Map<String, OptApiInfo> dataPacketCachedMap = new ConcurrentHashMap<>(10000);
+    protected Map<String, OptApiInfo> optApiCachedMap = new ConcurrentHashMap<>(10000);
 
     private void judgePower(String topUnit, String apiId, UserInfo ud, HttpServletRequest request){
 
@@ -99,23 +99,6 @@ public abstract class DoApiController extends BaseController {
         throw new ObjectException(ResponseData.HTTP_FORBIDDEN, errorMsgBuilder.toString());
     }
 
-    /*
-    private void judgeDebugPower(@PathVariable String packetId, String runType, HttpServletRequest request) {
-        if (ConstantValue.RUN_TYPE_DEBUG.equals(runType)) {
-            String loginUser = WebOptUtils.getCurrentUserCode(request);
-            if (StringUtils.isBlank(loginUser)) {
-                throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
-                    getI18nMessage( "error.302.user_not_login", request));
-            }
-            DataPacketInterface dataPacket = dataPacketDraftService.getDataPacket(packetId);
-            List<WorkGroup> userGroups = platformEnvironment.listWorkGroup(dataPacket.getOsId(), loginUser, null);
-            if(CollectionUtils.isEmpty(userGroups)){
-                throw new ObjectException(ResponseData.HTTP_NON_AUTHORITATIVE_INFORMATION,
-                    getI18nMessage( "error.403.access_forbidden", request));
-            }
-        }
-    }*/
-
     protected void returnObject(String optApiId, String runType, String taskType, List<String> urlParams,
                                 HttpServletRequest request, HttpServletResponse response) throws IOException {
         UserInfo userDetails = SessionDataUtils.getSessionUser(request);
@@ -127,13 +110,13 @@ public abstract class DoApiController extends BaseController {
         } else {
             Date apiPublishTime = optApiInfoManager.getApiPublishTime(optApiId);
             if(apiPublishTime==null){
-                dataPacketCachedMap.remove(optApiId);
+                optApiCachedMap.remove(optApiId);
                 optApiInfo = null;
             } else {
-                OptApiInfo cachedApi = dataPacketCachedMap.get(optApiId);
+                OptApiInfo cachedApi = optApiCachedMap.get(optApiId);
                 if (cachedApi == null || DatetimeOpt.compareTwoDate(apiPublishTime, cachedApi.getPublishTime()) != 0) {
                     cachedApi = optApiInfoManager.getOptApiInfo(optApiId);
-                    dataPacketCachedMap.put(optApiId, cachedApi);
+                    optApiCachedMap.put(optApiId, cachedApi);
                 }
                 optApiInfo = cachedApi;
             }
@@ -154,13 +137,14 @@ public abstract class DoApiController extends BaseController {
                 getI18nMessage("dde.405.request_type_not_match", request, optApiId));
         }
         if (ConstantValue.RUN_TYPE_NORMAL.equals(runType)  && ! optApiInfo.canRunAsNormal()) {
-            String errorPacket=optApiId;
+            String errorApi=optApiId;
             if(optApiInfo.isDeleted()){
-                errorPacket="在回收站：("+optApiId+")"+optApiInfo.getOptName();
+                errorApi="在回收站：("+optApiId+")"+optApiInfo.getOptName();
             }
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                getI18nMessage("dde.405.api_is_disable", request, errorPacket));
+                getI18nMessage("dde.405.api_is_disable", request, errorApi));
         }
+        //权限判断
         judgePower(optApiInfo.getTopUnit(), optApiId, userDetails, request);
 
         //根据api默认值初始化， 并且准备执行上下文环境
@@ -267,6 +251,7 @@ public abstract class DoApiController extends BaseController {
                             fileList.add(fileData);
                             bodyMap.put(fieldName, fileList);
                         } else if(object instanceof List<?> listObj){
+                            //noinspection unchecked
                             ((List<Object>) listObj).add(fileData);
                         } else {
                             bodyMap.put(fieldName, fileData);

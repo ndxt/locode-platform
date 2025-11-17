@@ -532,12 +532,12 @@ public class BizOptFlowImpl implements BizOptFlow {
                 dataOptContext.getI18nMessage("dde.405.cant_request_schedule_task"));
         }
         if (subApiInfo.isDeleted() != null && subApiInfo.isDeleted()) {
-            String errorPacket = apiId;
+            String errorApi = apiId;
             if(subApiInfo.isDeleted()){
-                errorPacket ="接口："+subApiInfo.getOptName() + "("+ apiId + ")在回收站中。";
+                errorApi ="接口："+subApiInfo.getOptName() + "("+ apiId + ")在回收站中。";
             }
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                dataOptContext.getI18nMessage("dde.405.api_is_disable", errorPacket));
+                dataOptContext.getI18nMessage("dde.405.api_is_disable", errorApi));
         }
         DataOptContext moduleOptContext = new DataOptContext(dataOptContext.getMessageSource(), dataOptContext.getLocale());
         moduleOptContext.setCallApiLog(dataOptContext.getCallApiLog());
