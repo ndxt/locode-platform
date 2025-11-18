@@ -13,6 +13,7 @@ import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryUtils;
 import com.centit.support.network.HtmlFormUtils;
 import lombok.Getter;
+import lombok.Setter;
 import net.locode.platform.framework.userunitengine.SysUnitFilterEngine;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.UserUnitVariableTranslate;
@@ -22,21 +23,17 @@ import org.apache.commons.lang3.tuple.ImmutableTriple;
 import java.util.*;
 import java.util.function.Supplier;
 
-@SuppressWarnings("unused")
 public class DataPowerFilter implements UserUnitVariableTranslate {
+
     /**
      * 过滤条件中可以应用的数据，至少包括 userinfo 用户信息，unitinfo 用户主机构信息
      */
-    @Getter
+    @Getter @Setter
     private Map<String, Object> sourceData;
     private final String topUnit;
 
     public DataPowerFilter(String topUnit){
         this.topUnit = topUnit;
-    }
-
-    public void setSourceDatas(Map<String, Object> sourceData) {
-        this.sourceData = sourceData;
     }
 
     public void addSourceData(String name, Supplier<?> supplier) {
@@ -131,7 +128,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
                 return StringUtils.isBlank(alias) ? columnName : alias + '.' + columnName;
             }
             /* 这个地方无法获取 表相关的元数据信息，如果可以校验一下字段中是否有对应的字段 就完美了；、
-             所以目前只能由于仅有一个表的过滤中 */
+             所以目前只能用于仅有一个表的过滤中 */
             else if ("*".equals(poClassName) && tableAlias.size() == 1) {
                 String alias = tableAlias.values().iterator().next();
                 return StringUtils.isBlank(alias) ? columnName : alias + '.' + columnName;
@@ -152,7 +149,8 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
                 String formula = HtmlFormUtils.htmlString(paramName).trim();// StringEscapeUtils.unescapeHtml4(paramName).trim();
                 if(formula.startsWith("*")){
                     return SysUserFilterEngine.calcSystemOperators(
-                        formula.substring(1), dataPowerFilter.topUnit,null, null, null, dataPowerFilter);
+                        formula.substring(1), dataPowerFilter.topUnit,null,
+                            null, null, dataPowerFilter);
                 }else {
                     return SysUnitFilterEngine.calcSystemUnitsByExp(
                         formula, dataPowerFilter.topUnit, null, dataPowerFilter);
@@ -164,16 +162,13 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
 
         @Override
         public LeftRightPair<String,Object> translateParam(String paramName){
-
             Object obj = mapParamFormula(paramName);
-
             if(obj==null)
                 return null;
             if(obj instanceof String){
                 if(StringUtils.isBlank((String) obj))
                     return null;
             }
-
             if(jointSql){
                 return new LeftRightPair<>(
                         QueryUtils.buildObjectStringForQuery(obj), null);
@@ -341,7 +336,6 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
 
     public boolean checkObject(Object obj, String tableName, Collection<String> filters){
         if(filters==null) return true;
-
         int nFalse=0;
         for(String filter : filters){
             int nRes =  checkObjectFilter(obj, tableName, filter);
@@ -352,8 +346,9 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         }
         return nFalse == 0; // 如果 过滤条件为 空 也算合法
     }
-    public boolean checkObject(Object obj, Collection<String> filters){
 
+    public boolean checkObject(Object obj, Collection<String> filters){
         return checkObject(obj,null, filters);
     }
+
 }
