@@ -68,11 +68,11 @@ public class DataOptContext {
         }
         return this.callApiLog.getStepNo();
     }
-    public int plusStepNo() {
+    public void plusStepNo() {
         if (callApiLog ==null){
             callApiLog = new CallApiLog();
         }
-        return this.callApiLog.plusStepNo();
+        this.callApiLog.plusStepNo();
     }
 
     //String runType = StringBaseOpt.castObjectToString(bizModel.getStackData(ConstantValue.RUN_TYPE_TAG));
@@ -101,6 +101,7 @@ public class DataOptContext {
             return null;
         }
     }
+
     public LoginInfo getCurrentLoginInfo(){
         if(callStackData.get(ConstantValue.SESSION_LOGIN_INFO_TAG) instanceof LoginInfo loginInfo) {
             return loginInfo;
@@ -137,11 +138,6 @@ public class DataOptContext {
         if(currentUserDetails!=null){
             return currentUserDetails.getUserCode();
         }
-        return null;
-    }
-
-    public String getCurrentUnitCode(){
-        // 获取当前用户的应用设置，TODO 新版本的新特性
         return null;
     }
 

@@ -110,9 +110,8 @@ public class CallApiLog implements ESDocument, Serializable {
         this.apiType = 0;
     }
 
-    public int plusStepNo(){
+    public void plusStepNo(){
         this.stepNo = this.stepNo + 1;
-        return this.stepNo;
     }
 
     @Override

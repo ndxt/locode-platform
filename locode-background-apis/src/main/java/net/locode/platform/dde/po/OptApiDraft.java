@@ -2,16 +2,17 @@ package net.locode.platform.dde.po;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.algorithm.NumberBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
-import lombok.Setter;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.DataOptStep;
 
@@ -192,21 +193,10 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
         return params;
     }
 
-    @Transient
-    @JSONField(serialize = false, deserialize = false)
-    @Setter(AccessLevel.NONE)
-    @Getter(AccessLevel.NONE)
-    private DataOptStep innerDataOptStep;
-
     @Override
     public DataOptStep attainDataOptStep() {
-        if (innerDataOptStep == null) {
-            if(dataOptDescJson==null)
-                return null;
-            innerDataOptStep = new DataOptStep(dataOptDescJson);
-        }
-        return new DataOptStep(innerDataOptStep.getNodeMap(), innerDataOptStep.getLinkMap());
+        if(dataOptDescJson==null)
+            return null;
+        return new DataOptStep(dataOptDescJson);
     }
-
-
 }

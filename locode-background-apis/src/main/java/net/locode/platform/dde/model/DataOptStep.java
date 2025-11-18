@@ -16,24 +16,26 @@ import java.util.*;
  * @author codefan@sina.com
  * @version 2.0
  */
-@Getter
 public class DataOptStep {
 
     protected static final Logger logger = LoggerFactory.getLogger(DataOptStep.class);
 
+    @Getter
     private final Map<String, OptNode> nodeMap = new HashMap<>(50);
+    @Getter
     private final Map<String, List<LinkEdge>> linkMap = new HashMap<>(100);
-    private OptNode currentStep;
-    private int stepNo;
+
+    private Deque<OptNode> currentSteps; // 可以运行的节点
+    private Map<String, Integer> preparingNode; // 准备中的节点
 
     public DataOptStep(Map<String, OptNode> nodeMap, Map<String, List<LinkEdge>> linkMap) {
-        stepNo = 0;
+        this.currentSteps = new LinkedList<>();
+        this.preparingNode = new HashMap<>(10);
         this.nodeMap.putAll(nodeMap);
         this.linkMap.putAll(linkMap);
     }
 
     public DataOptStep(JSONObject dataOptJson) {
-        stepNo = 0;
         mapData(dataOptJson);
     }
 
@@ -50,11 +52,17 @@ public class DataOptStep {
             if (obj instanceof JSONObject linkJson) {
                 String sourceId = linkJson.getString(ConstantValue.EDGE_START_NODE_TAG);
                 List<LinkEdge> nextNodes = linkMap.get(sourceId);
+                LinkEdge linkEdge = new LinkEdge(linkJson);
+                if(!linkEdge.isBranch()) {
+                    OptNode nextNode = nodeMap.get(linkEdge.getEndNodeId());
+                    assert nextNode != null : "连接边的目标节点" + linkEdge.getEndNodeId() + "没有对应的节点信息。";
+                    nextNode.setIndegree(nextNode.getIndegree() + 1);
+                }
                 if (nextNodes != null) {
-                    nextNodes.add(new LinkEdge(linkJson));
+                    nextNodes.add(linkEdge);
                 } else {
                     List<LinkEdge> jsonObjects = new ArrayList<>();
-                    jsonObjects.add(new LinkEdge(linkJson));
+                    jsonObjects.add(linkEdge);
                     linkMap.put(sourceId, jsonObjects);
                 }
             }
@@ -64,25 +72,13 @@ public class DataOptStep {
     public void setStartStep() {
         for (Map.Entry<String, OptNode> m : nodeMap.entrySet()) {
             if ("start".equals(m.getValue().getType())) {
-                currentStep = m.getValue();
+                currentSteps.add(m.getValue());
                 return;
             }
         }
         setEndStep();
     }
 
-    public OptNode getOptStep(String id) {
-        return nodeMap.get(id);
-    }
-
-    public void setEndStep() {
-        this.currentStep = null;
-        stepNo++;
-    }
-
-    public List<LinkEdge> getNextLinks(String id) {
-        return linkMap.get(id);
-    }
 
     public void seekToCycleEnd(String id) {
         HashSet<String> hasAddedNode = new HashSet<>();
@@ -91,9 +87,9 @@ public class DataOptStep {
         String curId = id;
         int cascade = 0;
         while (true) {
-            List<LinkEdge> nexts = linkMap.get(curId);
-            if (nexts != null && !nexts.isEmpty()) {
-                for (LinkEdge n : nexts) {
+            List<LinkEdge> edges = linkMap.get(curId);
+            if (edges != null && !edges.isEmpty()) {
+                for (LinkEdge n : edges) {
                     if (hasAddedNode.contains(n.getEndNodeId())) {
                         continue;
                     }
@@ -102,7 +98,7 @@ public class DataOptStep {
                     //String stepType = nextNode.getString("type");
                     if (ConstantValue.CYCLE_FINISH.equals(nextNode.getType())) {
                         if (cascade == 0) {
-                            setCurrentStep(nextNode);
+                            currentSteps.push(nextNode);
                             return;
                         } else {
                             branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade-1));;
@@ -124,32 +120,64 @@ public class DataOptStep {
         setEndStep();
     }
 
-    public void setNextStep() {
-        if (!isEndStep()) {
-            setCurrentStep(
-                getNextStep(currentStep.getId()));
+    /**
+     * 添加下一步 这个理论上不许要提供该外部，但是分支节点判断逻辑需要用到
+     * @param optNodeId 下一步工作
+     */
+    public void addNextStep(String optNodeId) {
+        currentSteps.push(nodeMap.get(optNodeId));
+    }
+    /**
+     * 查看当前步骤
+     * @return OptNode
+     */
+    public OptNode peekCurrentStep() {
+        return currentSteps.peek();
+    }
+
+    /**
+     * 弹出当前步骤
+     * @return OptNode
+     */
+    public OptNode popCurrentStep() {
+        return currentSteps.pop();
+    }
+
+    public void completeOptNode(String optNodeId) {
+        List<LinkEdge> links = linkMap.get(optNodeId);
+        if (links==null || links.isEmpty()) {
+            return;
+        }
+        for (LinkEdge link : links){
+            OptNode nextNode = nodeMap.get(link.getEndNodeId());
+            if(nextNode != null){
+                if(nextNode.getIndegree()<=1){ // 单依赖 直接运行
+                    currentSteps.push(nextNode);
+                }else{ // 多依赖，标记依赖数
+                    if(preparingNode.containsKey(nextNode.getId())){
+                        int degree = preparingNode.get(nextNode.getId());
+                        if(degree==1){
+                            currentSteps.push(nextNode);
+                            preparingNode.remove(nextNode.getId());
+                        }else{
+                            preparingNode.put(nextNode.getId(), degree-1);
+                        }
+                    }
+                }
+            }
         }
     }
 
-    public OptNode getNextStep(String id) {
-        List<LinkEdge> links = getNextLinks(id);
-        if (links == null || links.isEmpty()) {
-            logger.error("当前节点({})没有有效的后续节点。", id);
-            return null;
-        }
-        if (links.size() > 1) {
-            throw new ObjectException(ObjectException.LOGICAL_RULE_ERROE, "当前节点("+ id +")有多个后续节点。" );
-        }
-        return getOptStep(links.get(0).getEndNodeId());
+    public List<LinkEdge> getNextLinks(String id) {
+        return linkMap.get(id);
+    }
+
+    public void setEndStep() {
+        this.currentSteps.clear();//
     }
 
     public boolean isEndStep() {
-        return currentStep==null;
-    }
-
-    public void setCurrentStep(OptNode currentStep) {
-        this.currentStep = currentStep;
-        stepNo++;
+        return currentSteps.isEmpty();
     }
 
 }

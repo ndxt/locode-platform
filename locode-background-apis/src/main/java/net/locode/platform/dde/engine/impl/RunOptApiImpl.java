@@ -105,6 +105,7 @@ public class RunOptApiImpl implements RunOptApi {
             }
         }
     }
+
     @Override
     public DataOptResult callOptApi(IOptApiInfo optApiInfo, DataOptContext optContext) {
         if (notNeedBuf(optApiInfo)) {

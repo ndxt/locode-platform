@@ -10,6 +10,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.image.ImageOpt;
 import com.centit.support.json.JSONTransformer;
 import lombok.Getter;
+import lombok.Setter;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.service.FileInfoOpt;
@@ -36,12 +37,15 @@ public class OptNode {
     private final String name;
     private final boolean exceptionAsError;
     private final int logLevel;
+    @Setter
+    private int  indegree;
     private final JSONObject callParams;
 
     public OptNode(JSONObject nodeJson) {
         this.id = nodeJson.getString("id");
         this.type = nodeJson.getString("type");
         this.name = nodeJson.getString("name");
+        this.indegree = 0;
         this.exceptionAsError = BooleanBaseOpt.castObjectToBoolean(nodeJson.get("exceptionAsError"), true);
         String logLevelTag = nodeJson.getString("logLevel");
         if("debug".equals(logLevelTag)) {

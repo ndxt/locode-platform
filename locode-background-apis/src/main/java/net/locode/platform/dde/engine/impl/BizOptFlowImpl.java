@@ -126,9 +126,10 @@ public class BizOptFlowImpl implements BizOptFlow {
     }
 
     private void runStep(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
-        OptNode stepNode = dataOptStep.getCurrentStep();//.getJSONObject("properties");
+        //根据节点类型分别调用不同的子函数
+        OptNode stepNode = dataOptStep.peekCurrentStep();//.getJSONObject("properties");
         String stepType = stepNode.getType();
-        //返回节点
+        //返回节点 return
         if (ConstantValue.RESULTS.equals(stepType)) {
             //bizModel.getOptResult().setResultObject(returnResult(bizModel, dataOptStep));
             returnResult(bizModel, dataOptStep, dataOptContext);
@@ -140,6 +141,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             dataOptStep.setEndStep();
             return;
         }
+        //分支节点
         if (ConstantValue.BRANCH.equals(stepType)) {
             calcBranchStep(bizModel, dataOptStep, dataOptContext);
             return;
@@ -158,14 +160,10 @@ public class BizOptFlowImpl implements BizOptFlow {
             runOneStepOpt(bizModel, dataOptStep, dataOptContext);
         }
 
-        if (dataOptStep.isEndStep()) {
-            return;
-        }
-
         //断点调试，指定节点数据返回； 除了通过 断点判断 还可以通过 step 判断（计步骤）；
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
             boolean isBreak = dataOptContext.getBreakStepNo() != -1 ?
-                dataOptStep.getStepNo() >= dataOptContext.getBreakStepNo() :
+                    dataOptContext.getStepNo() >= dataOptContext.getBreakStepNo() :
                 StringUtils.equals(dataOptContext.getDebugId(), stepNode.getId());
 
             if (isBreak) {
@@ -175,7 +173,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 dump.put("allNodeData", bizModel.getBizData());
                 dump.put("stackData", bizModel.dumpStackData());
                 //添加计步器
-                bizData.put("stepNo", dataOptStep.getStepNo());
+                bizData.put("stepNo", dataOptContext.getStepNo());
                 //添加当前节点数据
                 Object currentNodeData = bizModel.getDataSet(currentNodeId);
                 if (currentNodeData == null) {
@@ -191,7 +189,10 @@ public class BizOptFlowImpl implements BizOptFlow {
                 return;
             }
         }
-        dataOptStep.setNextStep();
+
+        if (dataOptStep.isEndStep()) {
+            return;
+        }
         dataOptContext.plusStepNo();
         //stepNo ++
         //如果API不能允许报错，报错就中断
@@ -207,7 +208,7 @@ public class BizOptFlowImpl implements BizOptFlow {
 
     // 返回节点
     private void returnResult(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) {
-        OptNode stepNode = dataOptStep.getCurrentStep();//.getJSONObject("properties");
+        OptNode stepNode = dataOptStep.popCurrentStep();//.getJSONObject("properties");
         BizModelJSONTransform varTrains = new BizModelJSONTransform(bizModel);
         String resultType = stepNode.getStringParam(varTrains, "resultType", RETURN_RESULT_ALL_DATASET);// BuiltInOperation.getJsonFieldString(stepNode, "resultOptions", RETURN_RESULT_ALL_DATASET);
 
@@ -278,7 +279,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     }
 
     private void calcBranchStep(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) {
-        OptNode stepNode = dataOptStep.getCurrentStep();
+        OptNode stepNode = dataOptStep.popCurrentStep();
         String stepId = stepNode.getId();
         List<LinkEdge> linksJson = dataOptStep.getNextLinks(stepId);
         if (linksJson == null || linksJson.isEmpty()) {
@@ -294,8 +295,9 @@ public class BizOptFlowImpl implements BizOptFlow {
                 if (!found || StringUtils.compare(stepTag, edge.getStepOrder(), false) > 0) {
                     Object calculate = varTrains.attainExpressionValue( expression);
                     if (BooleanBaseOpt.castObjectToBoolean(calculate, false)) {
-                        stepNode = dataOptStep.getOptStep(edge.getEndNodeId());
-                        dataOptStep.setCurrentStep(stepNode);
+                        // 如果不允许分支节点有多个条件为true 则打开下面的注释
+                        // if(found) dataOptStep.popCurrentStep();
+                        dataOptStep.addNextStep(edge.getEndNodeId());
                         stepTag = edge.getStepOrder();
                         found = true;
                     }
@@ -307,13 +309,11 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         for (LinkEdge edge : linksJson) {
             if (ConstantValue.ELSE.equalsIgnoreCase(edge.getExpression())) {
-                stepNode = dataOptStep.getOptStep(edge.getEndNodeId());
-                dataOptStep.setCurrentStep(stepNode);
+                dataOptStep.addNextStep(edge.getEndNodeId());
                 return;
             }
         }
         // logger.error("当前分支节点("+stepId+")的" + linksJson.size() + "个分支中没有符合业务逻辑的分支、也没有else分支。");
-        // dataOptStep.setEndStep();
         throw new ObjectException(stepNode,
             ResponseData.ERROR_POSTCONDITION_FAILED, //705
             dataOptContext.getI18nMessage("dde.705.no_follow_up_node", stepId));
@@ -331,10 +331,12 @@ public class BizOptFlowImpl implements BizOptFlow {
     }
 
     private void runCycle(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
-        OptNode cycleNode = dataOptStep.getCurrentStep();
+        //弹出循环节点
+        OptNode cycleNode = dataOptStep.popCurrentStep();
+        //完成循环节点
         BizModelJSONTransform varTrains = new BizModelJSONTransform(bizModel);
         //循环节点的下个节点信息
-        OptNode startNode = dataOptStep.getNextStep(cycleNode.getId());
+        //OptNode startNode = dataOptStep.getNextStep(cycleNode.getId());
         Object iter = null;
         List<Object> expendTree;
         //提取出需要操作的数据
@@ -392,18 +394,19 @@ public class BizOptFlowImpl implements BizOptFlow {
                 Object value = ((Iterator<Object>) iter).next();
                 bizModel.putDataSet(cycleNode.getId(), value);
             }
-            //新的一轮循环，设置起始节点
-            dataOptStep.setCurrentStep(startNode);
+            //新的一轮循环，设置起始节点； 将循环节点后的节点压入栈中
+            dataOptStep.completeOptNode(cycleNode.getId());
             boolean endCycle = false;
             while (true) {
                 //获取节点信息
                 if (dataOptStep.isEndStep()) {
                     break;
                 }
-                OptNode step = dataOptStep.getCurrentStep();
+                OptNode step = dataOptStep.peekCurrentStep();
                 String stepType = step.getType();
                 if (ConstantValue.CYCLE_FINISH.equals(stepType)) {
                     // 这儿记录循环结束节点
+                    dataOptStep.popCurrentStep();
                     cycleEndNode = step;
                     break; // 一个循环结束（内循环）， 继续下一个循环
                 }
@@ -411,11 +414,12 @@ public class BizOptFlowImpl implements BizOptFlow {
                     // break or continue
                     String breakType = step.getStringParam(varTrains, "endType", ConstantValue.CYCLE_JUMP_CONTINUE);
                     endCycle = ConstantValue.CYCLE_JUMP_BREAK.equals(breakType);
+                    dataOptStep.popCurrentStep();
                     break; // break 内循环 继续循环
                 }
                 //执行节点操作，并设置该节点的下个节点信息
                 runStep(bizModel, dataOptStep, dataOptContext);
-            }
+            } // while (true) 内层循环
             if (endCycle || dataOptStep.isEndStep()) { // break; dataOptStep.isEndStep() debug模式会有这样的情况
                 break;
             }
@@ -428,19 +432,19 @@ public class BizOptFlowImpl implements BizOptFlow {
                 throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
                         "循环执行超过最大循环次数值:"+maxLoopTimes+",请检查是否进入死循环！");
             }
+        } // while (iter != null) 外层循环
+        if (cycleEndNode == null) {
+            dataOptStep.seekToCycleEnd(cycleNode.getId());
+            cycleEndNode = dataOptStep.popCurrentStep();
         }
-        if (!dataOptStep.isEndStep()) {
-            if (cycleEndNode != null) {
-                dataOptStep.setCurrentStep(cycleEndNode);
-            } else {
-                dataOptStep.seekToCycleEnd(cycleNode.getId());
-            }
-        }
+        dataOptStep.completeOptNode(cycleEndNode.getId());
     }
 
     private void runOneStepOpt(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
         Date runBeginTime = DatetimeOpt.currentUtilDate();// 获取当期时间
-        OptNode bizOptNode = dataOptStep.getCurrentStep();//.getJSONObject("properties");
+        OptNode bizOptNode = dataOptStep.popCurrentStep();//.getJSONObject("properties");
+        //将后续节点压入栈中
+        dataOptStep.completeOptNode(bizOptNode.getId());
         String optType = bizOptNode.getType();
         BizOperation opt = allOperations.get(optType);
         if (opt == null) {
@@ -509,7 +513,8 @@ public class BizOptFlowImpl implements BizOptFlow {
      * 模块调度
      */
     private void moduleSchedule(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {
-        OptNode stepNode = dataOptStep.getCurrentStep();//.getJSONObject("properties");
+        OptNode stepNode = dataOptStep.popCurrentStep();//.getJSONObject("properties");
+        dataOptStep.completeOptNode(stepNode.getId());
         BizModelJSONTransform varTrains = new BizModelJSONTransform(bizModel);
         String apiId = stepNode.getStringParam(varTrains, "optApiId",  null);
         Object callParams = stepNode.getParam(varTrains, "requestParams");
