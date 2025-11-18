@@ -21,9 +21,9 @@ public class DataOptStep {
     protected static final Logger logger = LoggerFactory.getLogger(DataOptStep.class);
 
     @Getter
-    private final Map<String, OptNode> nodeMap = new HashMap<>(50);
+    private final Map<String, OptNode> nodeMap;
     @Getter
-    private final Map<String, List<LinkEdge>> linkMap = new HashMap<>(100);
+    private final Map<String, List<LinkEdge>> linkMap;
 
     private Deque<OptNode> currentSteps; // 可以运行的节点
     private Map<String, Integer> preparingNode; // 准备中的节点
@@ -31,12 +31,14 @@ public class DataOptStep {
     public DataOptStep(Map<String, OptNode> nodeMap, Map<String, List<LinkEdge>> linkMap) {
         this.currentSteps = new LinkedList<>();
         this.preparingNode = new HashMap<>(10);
-        this.nodeMap.putAll(nodeMap);
-        this.linkMap.putAll(linkMap);
+        this.nodeMap = nodeMap;
+        this.linkMap = linkMap;
     }
 
     public DataOptStep(JSONObject dataOptJson) {
-        mapData(dataOptJson);
+        this.nodeMap = new HashMap<>(50);
+        this.linkMap = new HashMap<>(100);
+        this.mapData(dataOptJson);
     }
 
     private void mapData(JSONObject dataOptJson) {

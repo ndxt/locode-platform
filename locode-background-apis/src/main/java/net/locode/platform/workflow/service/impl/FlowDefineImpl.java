@@ -29,17 +29,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.Serializable;
 import java.util.*;
 
 @Service
-public class FlowDefineImpl implements FlowDefine, Serializable {
+public class FlowDefineImpl implements FlowDefine {
 
     private static Logger logger = LoggerFactory.getLogger(FlowDefineImpl.class);
-    public static final String BEGINNODETAG = "begin";
-    public static final String ENDNODETAG = "end";
-
-    private static final long serialVersionUID = 1L;
 
     @Autowired
     private FlowInfoDao flowInfoDao;
