@@ -14,6 +14,30 @@ spring:
     multipart:
       max-file-size: 100MB
       max-request-size: 1000MB
+
+springdoc:
+  group-configs:
+    - group: '1. 系统服务'
+      packages-to-scan: 'net.locode.platform.system.controller'
+    - group: '2. 平台与应用'
+      packages-to-scan: 'net.locode.platform.application.controller'
+    - group: '3. 基础服务'
+      packages-to-scan: 'net.locode.platform.foundation.controller'
+    - group: '4. 文件服务'
+      packages-to-scan: 'net.locode.platform.file.controller'
+    - group: '5. 资源与元数据'
+      packages-to-scan: 'net.locode.platform.resource.controller'
+    - group: '6. 页面管理'
+      packages-to-scan: 'net.locode.platform.page.controller'
+    - group: '7. 数据处理引擎DDE'
+      packages-to-scan: 'net.locode.platform.dde.controller'
+    - group: '8. 工作流引擎'
+      packages-to-scan: 'net.locode.platform.workflow.controller'
+    - group: '9. 项目管理'
+      packages-to-scan: 'net.locode.platform.pm.controller'
+    - group: 'A. AI服务'
+      packages-to-scan: 'net.locode.platform.ai.controller'
+
 # keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
 # D:/Projects/RunData/demo_home
 framework:
