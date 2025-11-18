@@ -35,7 +35,7 @@ public class DecipherOperation implements BizOperation {
      *     "value": "数据集名.变量名"
      * },
      * decipherObject: "解密对象：field ｜ file ｜ dataSet ： 字段｜文件｜数据集",
-     * cipherField: "待解密的字段 cipherType = filed",
+     * cipherField: "待解密的字段 cipherType = field",
      * encodeType ： "待解密的字段 编码方式 raw | base64 | hex"
      * plainField: "解密后的添加的明文字段 cipherType = filed",
      * algorithm : "加密算法：AES | SM2 | SM4 | AES_CBC | SM4_CBC",

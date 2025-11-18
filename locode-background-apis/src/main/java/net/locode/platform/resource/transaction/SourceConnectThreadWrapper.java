@@ -35,6 +35,7 @@ class SourceConnectThreadWrapper implements Serializable {
 
     StatefulRedisConnection<String, String> fetchRedisClient(ResourceInfo description)  {
         if (ResourceInfo.REDIS.equals(description.getResourceType())) {
+            //noinspection unchecked
             StatefulRedisConnection<String, String> client =
                 (StatefulRedisConnection<String, String>) connectPools.get(description);
             if (client == null) {

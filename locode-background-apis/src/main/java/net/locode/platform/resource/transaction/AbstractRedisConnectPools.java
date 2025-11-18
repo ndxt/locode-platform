@@ -1,5 +1,6 @@
 package net.locode.platform.resource.transaction;
 
+import com.centit.support.algorithm.NumberBaseOpt;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.api.StatefulRedisConnection;
@@ -24,12 +25,10 @@ public abstract class AbstractRedisConnectPools {
     }
 
     private static RedisClient createRedisClient(ResourceInfo dsDesc)  {
-        RedisURI uri =  RedisURI.create(dsDesc.getResourceUrl());
-        uri.setUsername(dsDesc.getUsername());
-        uri.setPassword(dsDesc.getClearPassword());
-        /**
-          RedisURI uri = RedisURI.builder().withHost(dsDesc.getDatabaseUrl())
-            .withAuthentication(dsDesc.getUsername(), dsDesc.getClearPassword()).build();*/
+        int databaseNumber = NumberBaseOpt.castObjectToInteger(dsDesc.getExtProp("database"), 0);
+        RedisURI uri = RedisURI.builder().withHost(dsDesc.getDatabaseUrl())
+                .withDatabase(databaseNumber)
+            .withAuthentication(dsDesc.getUsername(), dsDesc.getClearPassword()).build();
         return RedisClient.create(uri);
     }
 

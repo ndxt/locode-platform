@@ -12,7 +12,7 @@ import java.sql.SQLException;
  * @author zhf
  */
 public abstract class AbstractSourceConnectThreadHolder {
-    private static SourceConnectThreadLocal threadLocal = new SourceConnectThreadLocal();
+    private static final SourceConnectThreadLocal threadLocal = new SourceConnectThreadLocal();
 
     private AbstractSourceConnectThreadHolder() {
         super();

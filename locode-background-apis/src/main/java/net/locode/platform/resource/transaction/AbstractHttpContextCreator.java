@@ -8,8 +8,6 @@ import org.apache.http.client.protocol.HttpClientContext;
 import org.apache.http.impl.client.BasicCookieStore;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.Map;
@@ -17,7 +15,7 @@ import java.util.Map;
  * @author zhf
  */
 public abstract class AbstractHttpContextCreator {
-    private static final Logger logger = LoggerFactory.getLogger(AbstractHttpContextCreator.class);
+    //private static final Logger logger = LoggerFactory.getLogger(AbstractHttpContextCreator.class);
 
     private AbstractHttpContextCreator() {
         throw new IllegalAccessError("Utility class");

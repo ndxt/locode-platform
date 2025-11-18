@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
  * @author zhf
  */
 class SourceConnectThreadLocal extends ThreadLocal<SourceConnectThreadWrapper> {
+
     private static final Logger logger = LoggerFactory.getLogger(SourceConnectThreadLocal.class);
 
     @Override
