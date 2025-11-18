@@ -14,7 +14,7 @@ spring:
     multipart:
       max-file-size: 100MB
       max-request-size: 1000MB
-
+# swagger文档分组展示
 springdoc:
   group-configs:
     - group: '1. 系统服务'
