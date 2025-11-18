@@ -64,7 +64,7 @@ public class OptNode {
      *      param0: "常量值1，这种情况直接返回"，
      *      param2: { //这是一个复杂的值说明，所以下面分多钟情况说明，它们通过类型区分：
      *          "__type__": "template",
-     *          "value": "这是一个计算表达是",
+     *          "value": "这是一个计算表达式",
      *      },
      *      param3: { //
      *          "__type__": "variable",

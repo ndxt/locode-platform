@@ -2,7 +2,6 @@ package net.locode.platform.workflow.service.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -12,15 +11,12 @@ import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
-import net.locode.platform.framework.common.PageQueryResult;
-import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dicitionary.DictionaryMapUtils;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dao.*;
-import net.locode.platform.workflow.dto.TaskMove;
 import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
@@ -60,11 +56,11 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
     @Autowired
     FlowStageDao flowStageDao;
     @Autowired
-    RoleRelegateDao flowRoleRelegateDao;
+    private FlowWorkTeamDao flowWorkTeamDao;
     @Autowired
     private FlowOrganizeDao flowOrganizeDao;
     @Autowired
-    private FlowWorkTeamDao flowTeamDao;
+    private FlowVariableDao flowVariableDao;
     @Autowired
     private WorkCalendarManager workDayManager;
     @Autowired
@@ -878,140 +874,320 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
     }
 
-    @Override
-    public int moveUserTaskTo(String topUnit, String fromUserCode, String toUserCode,
-                              UserInfo managerUser, String moveDesc) {
-        /**
-         *  1, 查出 所有的 fromUserCode 的待办， 可能在 wf_node_instance 也可能在 actiontask 表中
-         *      但是不包括 委托的
-         *  2, 每个任务 都需要在 actionlog 记录一条 任务转移的记录
-         */
-        //wf_node_instance 中的待办
-        Map<String, Object> filterMap = new HashMap<>();
-        filterMap.put("taskAssigned", "S");
-        filterMap.put("userCode", fromUserCode);
-        filterMap.put("nodeState", "N");
-        filterMap.put("topUnit", topUnit);
-        List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(filterMap);
-        innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
-        return 0;
-    }
-    @Override
-    public void moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc){
-        params.put("taskAssigned", "S");
-        params.put("userCode", fromUserCode);
-        params.put("nodeState", "N");
-        assert (params.containsKey("topUnit"));
-        List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(params);
-        innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
-    }
-    @Override
-    public int moveUserTaskToByOs(String osId, String fromUserCode, String toUserCode,
-                                  UserInfo managerUser, String moveDesc) {
-        Map<String, Object> filterMap = new HashMap<>();
-        filterMap.put("taskAssigned", "S");
-        filterMap.put("userCode", fromUserCode);
-        filterMap.put("nodeState", "N");
-        filterMap.put("osId", osId);
-        List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(filterMap);
-        innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
-        return 0;
-    }
 
-    private void innerMoveUserTaskTo(List<NodeInstance> nodeInstIds, String fromUserCode, String toUserCode,
-                                UserInfo managerUser, String moveDesc) {
-        if (nodeInstIds != null && !nodeInstIds.isEmpty()) {
-            List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdateUser");
-            for (NodeInstance nodeInstance : nodeInstIds) {
-                //将userCode指向新用户
-                if (StringUtils.equals(fromUserCode, nodeInstance.getUserCode()) &&
-                    NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInstance.getTaskAssigned())) {
-                    nodeInstance.setUserCode(toUserCode);
-                    nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                    nodeInstance.setLastUpdateUser(managerUser.getUserCode());
-                    nodeInstanceDao.updateObject(fields, nodeInstance);
-                    //日志
-                    FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
-                    OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-                            managerUser.getUserCode(), nodeInstance,
-                            "任务从 " + fromUserCode + " 转移到" + toUserCode + ":" + moveDesc, null)
-                        .application(flowInst.getAppId())
-                            .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
-                    OperationLogCenter.log(wfactlog);
+    @Override
+    public void assignFlowWorkTeam(String flowInstId, String roleCode, String runToken,
+                                   List<String> userCodeSet) {
+        if (userCodeSet == null) {
+            return;
+        }
+        if(StringUtils.isBlank(runToken)){
+            runToken = "T";
+        }
+        Date assignDate = new Date(System.currentTimeMillis());
+        List<FlowWorkTeam> flowWorkTeams = flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode, runToken);
+        if(flowWorkTeams != null){
+            for(FlowWorkTeam team : flowWorkTeams){
+                if(!userCodeSet.contains(team.getUserCode())){
+                    flowWorkTeamDao.deleteObject(team);
+                }
+            }
+        }
+        for (String usercode : userCodeSet) {
+            if (StringUtils.isNotBlank(usercode)) {
+                boolean indb =false;
+                if(flowWorkTeams != null) {
+                    for (FlowWorkTeam team : flowWorkTeams) {
+                        if (usercode.equals(team.getUserCode())) {
+                            indb = true;
+                            break;
+                        }
+                    }
+                }
+                if(!indb) {
+                    flowWorkTeamDao.saveNewObject(
+                            new FlowWorkTeam(flowInstId, usercode, roleCode, runToken, assignDate));
                 }
             }
         }
     }
 
-    /**
-     * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     *
-     * @param nodeInstIds  任务节点结合
-     * @param fromUserCode 任务属主
-     * @param toUserCode   新的属主
-     * @param moveDesc     迁移描述
-     * @param managerUser  操作人员
-     * @return 返回迁移的任务数
-     */
     @Override
-    public int moveUserTaskTo(List<String> nodeInstIds, String fromUserCode, String toUserCode,
-                              UserInfo managerUser, String moveDesc) {
-        List<NodeInstance> nodeInstanceList = new ArrayList<NodeInstance>();
-        for (String id : nodeInstIds) {
-            NodeInstance nodeInstance = nodeInstanceDao.getObjectById(id);
-            if(nodeInstance!=null)
-                nodeInstanceList.add(nodeInstance);
-        }
-        innerMoveUserTaskTo(nodeInstanceList, fromUserCode, toUserCode, managerUser, moveDesc);
-        return nodeInstanceList.size();
-    }
-
-    @Override
-    public int changeTaskAssignScheme(TaskMove taskMove, UserInfo managerUser){
-        List<NodeInstance> nodeInstanceList = new ArrayList<>();
-        if (taskMove.getNodeInstIds() == null || taskMove.getNodeInstIds().isEmpty()) {
-            return 0;
-        }
-        for (String id : taskMove.getNodeInstIds()) {
-            NodeInstance nodeInstance = nodeInstanceDao.getObjectById(id);
-            if(nodeInstance!=null)
-                nodeInstanceList.add(nodeInstance);
-        }
-        if (nodeInstanceList.isEmpty()) {
-            return 0;
-        }
-        if(!StringUtils.equalsAny(taskMove.getTaskAssigned(),"D","S")){
-            innerMoveUserTaskTo(nodeInstanceList, taskMove.getFormUser(), taskMove.getToUser(), managerUser, taskMove.getMoveDesc());
-            return nodeInstanceList.size();
-        }
-
-        List<String> fields = CollectionsOpt.createList("userCode","lastUpdateTime","lastUpdateUser",
-            "taskAssigned", "unitCode", "roleType", "roleCode");
-        for (NodeInstance nodeInstance : nodeInstanceList) {
-            //将userCode指向新用户
-            if (StringUtils.equals(taskMove.getFormUser(), nodeInstance.getUserCode())) {
-                nodeInstance.setUserCode(taskMove.getToUser());
-                nodeInstance.setTaskAssigned(taskMove.getTaskAssigned());
-                nodeInstance.setUnitCode(taskMove.getUnitCode());
-                nodeInstance.setRoleType(taskMove.getRoleType());
-                nodeInstance.setRoleCode(taskMove.getRoleCode());
-                nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                nodeInstance.setLastUpdateUser(managerUser.getUserCode());
-                nodeInstanceDao.updateObject(fields, nodeInstance);
-                //日志
-                FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
-                OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
-                        managerUser.getUserCode(), nodeInstance,
-                        "任务重新分配:" + JSON.toJSONString(taskMove), null)
-                    .application(flowInst.getAppId())
-                        .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
-                OperationLogCenter.log(wfactlog);
+    public void updateFlowInstanceTeamAndVar(String flowInstId, String nodeInstId,
+                                             Map<String, String> flowVariables,
+                                             Map<String, List<String>> flowRoleUsers){
+        String runToken = NodeInstance.RUN_TOKEN_GLOBAL;
+        if(StringUtils.isNotBlank(nodeInstId)){
+            NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
+            if(nodeInst != null) {
+                runToken = nodeInst.getRunToken();
+                flowInstId = nodeInst.getFlowInstId();
             }
         }
-
-        return nodeInstanceList.size();
+        if(StringUtils.isBlank(flowInstId)){
+            return;
+        }
+        if(flowVariables!=null){
+            for(Map.Entry<String, String> flowVariable :  flowVariables.entrySet()){
+                saveFlowNodeVariable(flowInstId, runToken, flowVariable.getKey(), flowVariable.getValue());
+            }
+        }
+        if(flowRoleUsers!=null){
+            for(Map.Entry<String, List<String>> ent :flowRoleUsers.entrySet()){
+                assignFlowWorkTeam(flowInstId, ent.getKey(), runToken, ent.getValue());
+            }
+        }
     }
 
+    @Override
+    public void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
+                                         List<String> userCodeSet) {
+        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
+        assignFlowWorkTeam(nodeInst.getFlowInstId(), roleCode,
+                nodeInst.getRunToken(), userCodeSet);
+    }
+
+    @Override
+    public void assignFlowWorkTeam(String flowInstId, String roleCode,
+                                   List<String> userCodeSet) {
+        assignFlowWorkTeam(flowInstId, roleCode, "T", userCodeSet);
+    }
+
+
+    @Override
+    public void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode) {
+        flowWorkTeamDao.deleteObjectsByProperties(
+                CollectionsOpt.createHashMap(
+                        "flowInstId", flowInstId, "userCode", userCode, "roleCode", roleCode));
+    }
+
+    @Override
+    public void deleteFlowWorkTeam(String flowInstId, String roleCode) {
+        flowWorkTeamDao.deleteFlowWorkTeam(flowInstId, roleCode);
+    }
+
+    @Override
+    public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId) {
+        return flowWorkTeamDao.listFlowWorkTeam(flowInstId);
+    }
+
+    @Override
+    public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId, String roleCode) {
+        return flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode);
+    }
+
+    @Override
+    public FlowVariable viewNodeVariable(String flowInstId, String runToken,
+                                         String varName) {
+        return flowVariableDao.getFlowVariableById(flowInstId, runToken,
+                varName);
+    }
+
+
+    @Override
+    public void assignFlowOrganize(String flowInstId, String roleCode,
+                                   String unitCode) {
+        Date assignDate = new Date(System.currentTimeMillis());
+        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
+        if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
+            flowOrganizeDao.mergeObject(new FlowOrganize(flowInstId, unitCode, roleCode, assignDate));
+        }
+
+    }
+
+    @Override
+    public void assignFlowOrganize(String flowInstId, String roleCode,
+                                   List<String> unitCodeSet) {
+        if (unitCodeSet == null) {
+            return;
+        }
+        Date assignDate = new Date(System.currentTimeMillis());
+        List<FlowOrganize> flowOrganizes = flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode);
+        if(flowOrganizes != null){
+            for(FlowOrganize organize : flowOrganizes){
+                if(!unitCodeSet.contains(organize.getUnitCode())){
+                    flowOrganizeDao.deleteObject(organize);
+                }
+            }
+        }
+        for (String unitCode : unitCodeSet) {
+            if (StringUtils.isNotBlank(unitCode)) {
+                boolean indb =false;
+                if(flowOrganizes!=null) {
+                    for (FlowOrganize organize : flowOrganizes) {
+                        if (unitCode.equals(organize.getUnitCode())) {
+                            indb = true;
+                            break;
+                        }
+                    }
+                }
+                if(!indb) {
+                    flowOrganizeDao.saveNewObject(
+                            new FlowOrganize(flowInstId, unitCode, roleCode, assignDate));
+                }
+            }
+        }
+    }
+
+    @Override
+    public void assignFlowOrganize(String flowInstId, String roleCode,
+                                   String unitCode, String authDesc) {
+        Date assignDate = new Date(System.currentTimeMillis());
+        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
+        if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
+            FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
+            orgObj.setAuthDesc(authDesc);
+            flowOrganizeDao.mergeObject(orgObj);
+        }
+    }
+
+    @Override
+    public void assignFlowOrganize(String flowInstId, String roleCode,
+                                   List<String> unitCodeSet, String authDesc) {
+        Date assignDate = new Date(System.currentTimeMillis());
+        if (unitCodeSet != null) {
+            for (String unitCode : unitCodeSet) {
+                if (StringUtils.isNotBlank(unitCode)) {
+                    FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
+                    if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
+                        FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
+                        orgObj.setAuthDesc(authDesc);
+                        flowOrganizeDao.mergeObject(orgObj);
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
+    public void deleteFlowOrganize(String flowInstId, String roleCode,
+                                   String unitCode) {
+        flowOrganizeDao.deleteFlowOrganizeById(flowInstId, unitCode, roleCode);
+
+    }
+
+    @Override
+    public void deleteFlowOrganize(String flowInstId, String roleCode) {
+        flowOrganizeDao.deleteFlowOrganize(flowInstId, roleCode);
+    }
+
+
+    @Override
+    public Map<String, List<String>> viewFlowOrganize(String flowInstId) {
+        List<FlowOrganize> units = flowOrganizeDao.listFlowOrganize(flowInstId);
+        Map<String, List<String>> orgs = new HashMap<>();
+        if (null != units) {
+            for (FlowOrganize unit : units) {
+                List<String> us = orgs.get(unit.getRoleCode());
+                if (us == null) {
+                    us = new ArrayList<>();
+                }
+                us.add(unit.getUnitCode());
+                orgs.put(unit.getRoleCode(), us);
+            }
+        }
+        return orgs;
+    }
+
+    @Override
+    public List<FlowOrganize> viewFlowOrganizeList(String flowInstId, String roleCode) {
+        return new ArrayList<>(
+                flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode));
+    }
+
+
+    /**
+     * 设置流程节点上下文变量
+     *
+     * @param flowInstId 流程实例id
+     * @param runToken   令牌
+     * @param sVar       流程变量
+     * @param sValue     流程值
+     */
+    @Override
+    public void saveFlowNodeVariable(String flowInstId, String runToken, String sVar, Object sValue) {
+        if(StringUtils.isBlank(sVar)){
+            return;// 这个应该报错
+        }
+        if(StringUtils.isBlank(runToken)){
+            runToken = "T";
+        }
+        //objstr 空时也正常更新(删除）
+        String objStr = StringBaseOpt.objectToString(sValue);
+
+        String varType = "S";
+        if(StringUtils.isNotBlank(objStr) && ( sValue.getClass().isArray() || sValue instanceof Collection
+                || objStr.indexOf(',') > 1 )){
+            varType = "E";
+        }
+
+        FlowVariable varObj = flowVariableDao.getFlowVariableById(flowInstId, runToken, sVar);
+        if (varObj == null) {
+            varObj = new FlowVariable(flowInstId,
+                    runToken, sVar, objStr, varType);
+            flowVariableDao.saveNewObject(varObj);
+        } else {
+            varObj.setVarType(varType);
+            varObj.setVarValue(objStr);
+            flowVariableDao.updateObject(varObj);
+        }
+    }
+
+    @Override
+    public void saveFlowVariable(String flowInstId, String sVar, Object sValue) {
+        saveFlowNodeVariable(flowInstId, NodeInstance.RUN_TOKEN_GLOBAL, sVar, sValue);
+    }
+
+    @Override
+    public void saveFlowNodeVariable(String nodeInstId, String sVar, Object sValue) {
+        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
+        if (nodeInst == null) {
+            logger.error("找不到节点实例：" + nodeInstId);
+            return;
+        }
+        String nodeToken = nodeInst.getRunToken();
+        saveFlowNodeVariable(nodeInst.getFlowInstId(), nodeToken, sVar, sValue);
+    }
+
+    @Override
+    public List<FlowVariable> listFlowVariables(String flowInstId) {
+        List<FlowVariable> lv = flowVariableDao.listFlowVariables(flowInstId);
+        if (lv == null) {
+            lv = new ArrayList<>();
+        }
+        return lv;
+    }
+
+    @Override
+    public List<FlowVariable> viewFlowVariablesByVarName(String flowInstId,
+                                                         String varName) {
+        return flowVariableDao.viewFlowVariablesByVarName(flowInstId, varName);
+    }
+
+
+    @Override
+    public void deleteFlowVariable(String flowInstId, String runToken, String varName) {
+        if (flowInstId == null) {
+            return;
+        }
+        Map<String, Object> filterMap = new HashMap<>();
+        filterMap.put("flowInstId", flowInstId);
+        if (StringUtils.isNotBlank(runToken)) {
+            filterMap.put("runToken", runToken);
+        }
+        if (StringUtils.isNotBlank(varName)) {
+            filterMap.put("varName", varName);
+        }
+        flowVariableDao.deleteObjectsByProperties(filterMap);
+    }
+
+    /**
+     * 更新办件角色
+     */
+    @Override
+    public void updateFlowWorkTeam(FlowWorkTeam u) {
+        flowWorkTeamDao.mergeObject(u);
+    }
     /**
      * 在任务列表中指定工作人员，这样就屏蔽了按照角色自动查找符合权限的人员
      */
@@ -1110,36 +1286,6 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
 
     @Override
-    public RoleRelegate getRoleRelegateById(String relegateno) {
-        return flowRoleRelegateDao.getObjectById(relegateno);
-    }
-
-    @Override
-    public void saveRoleRelegate(RoleRelegate roleRelegate) {
-        roleRelegate.setLastUpdateTime(DatetimeOpt.currentSqlDate());
-        flowRoleRelegateDao.saveObject(roleRelegate);
-    }
-
-    @Override
-    public void deleteRoleRelegateByUserCode(String grantor, String grantee) {
-        flowRoleRelegateDao.deleteOptRelegate(grantor, grantee);
-    }
-
-    @Override
-    public List<RoleRelegate> listRoleRelegateByUser(String userCode) {
-        Map<String, Object> filterMap = new HashMap<String, Object>();
-        filterMap.put("grantee", userCode);
-        return flowRoleRelegateDao.listObjectsByProperties(filterMap, new PageDesc(-1, -1));
-    }
-
-    @Override
-    public List<RoleRelegate> listRoleRelegateByGrantor(String grantor) {
-        Map<String, Object> filterMap = new HashMap<String, Object>();
-        filterMap.put("grantor", grantor);
-        return flowRoleRelegateDao.listObjectsByProperties(filterMap, new PageDesc(-1, -1));
-    }
-
-    @Override
     public void updateFlow(FlowInstance flowInstance) {
         flowInstanceDao.updateObject(flowInstance);
     }
@@ -1173,50 +1319,6 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
     }
 
 
-    @Override
-    public List<JSONObject> getListRoleRelegateByGrantor(String grantor) {
-        Map<String, Object> filterMap = new HashMap<String, Object>();
-        filterMap.put("grantor", grantor);
-        List<RoleRelegate> roleRelegateList = flowRoleRelegateDao.listObjectsByProperties(filterMap, new PageDesc(-1, -1));
-        HashMap<String, Map<String, Object>> hashMap = new HashMap<>();
-        for (RoleRelegate roleRelegate : roleRelegateList) {
-            String grantee = roleRelegate.getGrantee();
-            if (!hashMap.containsKey(grantee)) {
-                List<String> roleCodeList = new ArrayList<>();
-                roleCodeList.add(roleRelegate.getRoleCode());
-                HashMap<String, Object> stringObjectHashMap = new HashMap<>();
-                hashMap.put(grantee, stringObjectHashMap);
-                stringObjectHashMap.put("roleCodeList", roleCodeList);
-                RoleRelegate newRelegate = new RoleRelegate();
-                newRelegate.copy(roleRelegate);
-                newRelegate.setRoleCode(JSON.toJSONString(roleCodeList));
-                stringObjectHashMap.put("newRelegate", newRelegate);
-            } else {
-                List<String> roleCodeList = (List<String>) hashMap.get(grantee).get("roleCodeList");
-                roleCodeList.add(roleRelegate.getRoleCode());
-            }
-        }
-        Set<Map.Entry<String, Map<String, Object>>> entries = hashMap.entrySet();
-        ArrayList<Map.Entry<String, Map<String, Object>>> newList = new ArrayList<>(entries);
-        ArrayList<JSONObject> roleRelegates = new ArrayList<>();
-        for (Map.Entry<String, Map<String, Object>> mapEntry : newList) {
-            RoleRelegate newRelegate = (RoleRelegate) mapEntry.getValue().get("newRelegate");
-            List<String> roleCodeList = (List<String>) mapEntry.getValue().get("roleCodeList");
-            JSONObject jsonObject = new JSONObject();
-            jsonObject.put("grantor", newRelegate.getGrantor());
-            jsonObject.put("grantee", newRelegate.getGrantee());
-            jsonObject.put("roleCode", roleCodeList);
-            jsonObject.put("unitCode", newRelegate.getUnitCode());
-            jsonObject.put("relegateTime", newRelegate.getRelegateTime());
-            jsonObject.put("expireTime", newRelegate.getExpireTime());
-            jsonObject.put("grantDesc", newRelegate.getGrantDesc());
-            roleRelegates.add(jsonObject);
-        }
-        return roleRelegates;
-    }
-
-
-
     /**
      * 获取节点实例列表
      *
@@ -1227,54 +1329,6 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
     @Override
     public List<NodeInstance> listNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc) {
         return nodeInstanceDao.listObjectsByProperties(searchColumn, pageDesc);
-    }
-
-    @Override
-    public ResponseData statNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc) {
-
-        //queryType C 已完成 N 待办， A（ALL） 所有， V 总揽  S 状态统计
-        PageDesc pageDescCopy = new PageDesc();
-        pageDescCopy.copy(pageDesc);
-        String queryType = StringBaseOpt.castObjectToString(searchColumn.get("queryType"), "S");
-        if (StringUtils.equalsAnyIgnoreCase(queryType, "C", "N", "A", "All")) {
-            if (StringUtils.equalsAny(queryType, "C", "N")) {
-                searchColumn.put("nodeState", queryType);
-            }
-            JSONArray nodes = nodeInstanceDao.listNodeInstances(searchColumn, pageDescCopy);
-            return PageQueryResult.createJSONArrayResult(nodes, pageDescCopy).toResponseData();
-        }
-        // 查询需要关联到节点信息
-        if ("V".equals(queryType)) {
-            String flowInstId = StringBaseOpt.castObjectToString(searchColumn.get("flowInstId"));
-            if (StringUtils.isBlank(flowInstId)) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少参数 flowInstId ");
-            }
-            FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-            if (flowInst == null) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "找不到对应的流程 flowInstId ");
-            }
-            return PageQueryResult.createJSONArrayResult(
-                    nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion()),
-                    PageDesc.createNotPaging()).toResponseData();
-        }
-        // S 状态统计
-        String flowInstId = StringBaseOpt.castObjectToString(searchColumn.get("flowInstId"));
-        if (StringUtils.isNotBlank(flowInstId)) {
-            FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-            if (flowInst != null) {
-                return PageQueryResult.createJSONArrayResult(
-                        nodeInstanceDao.viewFlowNodeState(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion(), searchColumn),
-                        PageDesc.createNotPaging()).toResponseData();
-            }
-        }
-        String flowCode = StringBaseOpt.castObjectToString(searchColumn.get("flowCode"));
-        if (StringUtils.isBlank(flowCode)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少参数 flowInstId 或者 flowCode ");
-        }
-        long version = flowInfoDao.getLastVersion(flowCode);
-        return PageQueryResult.createJSONArrayResult(
-                nodeInstanceDao.viewFlowNodes(flowCode, version, searchColumn),
-                PageDesc.createNotPaging()).toResponseData();
     }
 
     /**
@@ -1339,7 +1393,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         List<FlowOrganize> flowOrganizes = flowOrganizeDao.listFlowOrganize(flowInstIdList);
         JSONArray flowOrganizeArray = DictionaryMapUtils.objectsToJSONArray(flowOrganizes);
         // 获取流程办件角色数据
-        List<FlowWorkTeam> flowWorkTeams = flowTeamDao.listFlowWorkTeam(flowInstIdList);
+        List<FlowWorkTeam> flowWorkTeams = flowWorkTeamDao.listFlowWorkTeam(flowInstIdList);
         JSONArray flowWorkTeamArray = DictionaryMapUtils.objectsToJSONArray(flowWorkTeams);
         // 数据组装
         for (int i = 0; i < flowInstArray.size(); i++) {

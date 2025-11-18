@@ -1,16 +1,10 @@
 package net.locode.platform.workflow.service;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.dto.TaskMove;
-import net.locode.platform.workflow.po.FlowInstance;
-import net.locode.platform.workflow.po.FlowStage;
-import net.locode.platform.workflow.po.NodeInstance;
-import net.locode.platform.workflow.po.RoleRelegate;
+import net.locode.platform.workflow.po.*;
 
 import java.util.Date;
 import java.util.List;
@@ -248,12 +242,228 @@ public interface FlowInstManager {
     long resetStageTimeLimit(String flowInstId, String stageId,
                              String timeLimit, UserInfo managerUser, String adminDesc);
 
-    //------------流程角色管理-----接口参见flowEngine--------------------
-    //------------流程机构管理------接口参见flowEngine--------------------
-    //------------流程变量管理------接口参见flowEngine---------------------
-    //------------流程预警管理------接口参见flowEngine---------------------
-    //------查看节点信息-------------------------
 
+    //--------------------任务分配和查看相关接口-----------------------------------
+
+    /**
+     * 分配工作小组 --办件角色
+     *
+     * @param flowInstId  流程实例号 不能为空
+     * @param roleCode    办件角色 不能为空
+     * @param runToken    令牌
+     * @param userCodeSet 用户代码列表，添加
+     */
+    void assignFlowWorkTeam(String flowInstId, String roleCode, String runToken,
+                            List<String> userCodeSet);
+
+    /**
+     * 分配工作小组 --办件角色
+     *
+     * @param flowInstId  流程实例号 不能为空
+     * @param roleCode    办件角色 不能为空
+     * @param userCodeSet 用户代码列表，添加
+     */
+    void assignFlowWorkTeam(String flowInstId, String roleCode,
+                            List<String> userCodeSet);
+
+    /**
+     * 分配角色及变量
+     *
+     * @param flowInstId  流程实例号 不能为空
+     * @param flowVariables  变量
+     * @param flowRoleUsers 办件角色
+     */
+    void updateFlowInstanceTeamAndVar(String flowInstId, String nodeInstId,
+                                      Map<String, String> flowVariables,
+                                      Map<String, List<String>> flowRoleUsers);
+
+    /**
+     * 分配工作小组 --办件角色
+     *
+     * @param nodeInstId  节点实例号 不能为空
+     * @param roleCode    办件角色 不能为空
+     * @param userCodeSet 用户代码列表，添加
+     */
+    void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
+                                  List<String> userCodeSet);
+
+    /**
+     * 删除工作小组--办件角色
+     *
+     * @param flowInstId 流程实例号 不能为空
+     * @param roleCode   办件角色 不能为空
+     * @param userCode   用户代码，添加
+     */
+    void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode);
+
+    /**
+     * 删除工作小组--办件角色
+     *
+     * @param flowInstId 流程实例号 不能为空
+     * @param roleCode   办件角色 不能为空
+     */
+    void deleteFlowWorkTeam(String flowInstId, String roleCode);
+
+    /**
+     * 查看流程实例的办件角色
+     *
+     * @param flowInstId 流程实例号 不能为空
+     * @return Map roleCode,Set userCode
+     */
+    List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId);
+
+    /**
+     * 查看工作小组中某个角色的成员
+     *
+     * @param flowInstId 工作流实例号
+     * @param roleCode   办件角色代码
+     * @return Set userCode
+     */
+    List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId, String roleCode);
+
+    /**
+     * 分配流程组织机构
+     *
+     * @param flowInstId 流程实例号 不能为空
+     * @param roleCode   机构角色 不能为空
+     * @param unitCode   机构代码，添加
+     */
+    void assignFlowOrganize(String flowInstId, String roleCode, String unitCode);
+
+    /**
+     * 分配工作小组 --办件角色
+     *
+     * @param flowInstId  流程实例号 不能为空
+     * @param roleCode    机构角色 不能为空
+     * @param unitCodeSet 机构代码列表，添加
+     */
+    void assignFlowOrganize(String flowInstId, String roleCode, List<String> unitCodeSet);
+
+    /**
+     * 分配流程组织机构
+     *
+     * @param flowInstId 流程实例号 不能为空
+     * @param roleCode   机构角色 不能为空
+     * @param unitCode   机构代码，添加
+     */
+    void assignFlowOrganize(String flowInstId, String roleCode,
+                            String unitCode, String authdesc);
+
+    /**
+     * 分配工作小组 --办件角色
+     *
+     * @param flowInstId  流程实例号 不能为空
+     * @param roleCode    机构角色 不能为空
+     * @param unitCodeSet 机构代码列表，添加
+     */
+    void assignFlowOrganize(String flowInstId, String roleCode,
+                            List<String> unitCodeSet, String authdesc);
+
+    /**
+     * 删除工作小组--办件角色
+     *
+     * @param flowInstId 流程实例号 不能为空
+     * @param roleCode   机构角色 不能为空
+     * @param unitCode   机构代码，添加
+     */
+    void deleteFlowOrganize(String flowInstId, String roleCode, String unitCode);
+
+    /**
+     * 删除工作小组--办件角色
+     *
+     * @param flowInstId 流程实例号 不能为空
+     * @param roleCode   机构角色 不能为空
+     */
+    void deleteFlowOrganize(String flowInstId, String roleCode);
+
+    /**
+     * 查看工作小组
+     *
+     * @param flowInstId 流程实例号 不能为空
+     * @return Map roleCode,Set unitCode
+     */
+    Map<String, List<String>> viewFlowOrganize(String flowInstId);
+
+    /**
+     * @param flowInstId 工作流实例号
+     * @param roleCode   机构角色代码
+     * @return 流程组织架构
+     */
+    List<FlowOrganize> viewFlowOrganizeList(String flowInstId, String roleCode);
+
+    /**
+     * 设置流程全局变量
+     *
+     * @param flowInstId 工作流实例号
+     * @param sVar       变量名
+     * @param sValue     变量值
+     */
+    void saveFlowVariable(String flowInstId, String sVar, Object sValue);
+
+    /**
+     * 设置流程节点上下文变量
+     *
+     * @param nodeInstId 节点实例号
+     * @param sVar       变量名
+     * @param sValue     变量值
+     */
+    void saveFlowNodeVariable(String nodeInstId, String sVar, Object sValue);
+
+
+    /**
+     * 设置流程节点上下文变量
+     *
+     * @param flowInstId 工作流实例号
+     * @param runToken   令牌值
+     * @param sVar       变量名
+     * @param sValue     变量值
+     */
+    void saveFlowNodeVariable(String flowInstId, String runToken, String sVar, Object sValue);
+
+    /**
+     * 查询流程变量
+     *
+     * @param flowInstId 工作流实例号
+     * @return 所有流程变量
+     */
+    List<FlowVariable> listFlowVariables(String flowInstId);
+
+    /**
+     * 查询某个流程变量
+     *
+     * @param flowInstId 工作流实例号
+     * @param varname    变量名
+     * @return 流程变量
+     */
+    List<FlowVariable> viewFlowVariablesByVarName(String flowInstId, String varname);
+
+
+    /**
+     * 查询某个流程节点的变量
+     *
+     * @param flowInstId 工作流实例号
+     * @param varname    变量名
+     * @param runToken   令牌
+     * @return 流程变量
+     */
+    FlowVariable viewNodeVariable(String flowInstId, String runToken, String varname);
+
+    /**
+     * 删除流程变量
+     * @param flowInstId 必须
+     * @param runToken   非必须
+     * @param varName    非必须
+     */
+    void deleteFlowVariable(String flowInstId, String runToken, String varName);
+
+    /**
+     * 更新办件角色
+     *
+     * @param u 办件角色
+     */
+    void updateFlowWorkTeam(FlowWorkTeam u);
+
+    //------查看节点信息-------------------------
     /**
      * 获取节点实例的操作日志列表
      *
@@ -293,98 +503,10 @@ public interface FlowInstManager {
                        UserInfo managerUser, String authDesc);
 
     // ---------节点任务委托--------------------
-    /**
-     * @param relegateno
-     * @return
-     */
-    RoleRelegate getRoleRelegateById(String relegateno);
 
-    /**
-     * @param roleRelegate
-     */
-    void saveRoleRelegate(RoleRelegate roleRelegate);
-
-    /**
-     * 根据委托与受委托人删除委托
-     *
-     * @param grantor
-     * @param grantee
-     */
-    void deleteRoleRelegateByUserCode(String grantor, String grantee);
-
-    /**
-     * 查询别人委托给我的
-     *
-     * @param userCode
-     * @return
-     */
-    List<RoleRelegate> listRoleRelegateByUser(String userCode);
-
-    /**
-     * 查询我委托给别人的
-     *
-     * @param grantor
-     * @return
-     */
-    List<RoleRelegate> listRoleRelegateByGrantor(String grantor);
-
-    // ---------节点任务迁移--------------------
-
-    /**
-     * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     *
-     * @param topUnit      所属租户
-     * @param fromUserCode 任务属主
-     * @param toUserCode   新的属主
-     * @param moveDesc     迁移描述
-     * @param managerUser  操作人员
-     * @return 返回迁移的任务数
-     */
-    int moveUserTaskTo(String topUnit, String fromUserCode, String toUserCode,
-                       UserInfo managerUser, String moveDesc);
-
-    /**
-     * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     *
-     * @param appId         所属租户
-     * @param fromUserCode 任务属主
-     * @param toUserCode   新的属主
-     * @param moveDesc     迁移描述
-     * @param managerUser  操作人员
-     * @return 返回迁移的任务数
-     */
-    int moveUserTaskToByOs(String appId, String fromUserCode, String toUserCode,
-                           UserInfo managerUser, String moveDesc);
-
-    /**
-     * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     *
-     * @param nodeInstIds  任务节点结合
-     * @param fromUserCode 任务属主
-     * @param toUserCode   新的属主
-     * @param moveDesc     迁移描述
-     * @param managerUser  操作人员
-     * @return 返回迁移的任务数
-     */
-    int moveUserTaskTo(List<String> nodeInstIds, String fromUserCode, String toUserCode,
-                       UserInfo managerUser, String moveDesc);
-
-    /**
-     * 将 fromUserCode 所有任务 迁移 给 toUserCode
-     *
-     * @param params       过滤条件
-     * @param fromUserCode 任务属主
-     * @param toUserCode   新的属主
-     * @param moveDesc     迁移描述
-     * @param managerUser  操作人员
-     */
-    void moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc);
 
     void updateFlow(FlowInstance flowInstance);
 
-    int changeTaskAssignScheme(TaskMove taskMove, UserInfo managerUser);
-
-    List<JSONObject> getListRoleRelegateByGrantor(String grantor);
 
     void updateFlowInstModuleInfoAndUser(String flowInstId, String flowOptName, String flowOptTag,
                                       String userCode, String unitCode);
@@ -407,13 +529,6 @@ public interface FlowInstManager {
      */
     List<NodeInstance> listNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc);
 
-    /**
-     * 获取节点实例统计信息
-     * @param searchColumn
-     * @param pageDesc
-     * @return
-     */
-    ResponseData statNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc);
 
     /**
      * 强制修改流程状态以及相关节点实例状态

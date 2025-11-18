@@ -1,0 +1,106 @@
+package net.locode.platform.workflow.service.impl;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dicitionary.DictionaryMapUtils;
+import net.locode.platform.workflow.dao.FlowInfoDao;
+import net.locode.platform.workflow.dao.FlowInstanceDao;
+import net.locode.platform.workflow.dao.NodeInstanceDao;
+import net.locode.platform.workflow.dto.UserTask;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.FlowTaskManager;
+import net.locode.platform.workflow.service.ViewFlowManager;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class ViewFlowManagerImpl implements ViewFlowManager {
+
+    @Autowired
+    FlowInstanceDao flowInstanceDao;
+    @Autowired
+    NodeInstanceDao nodeInstanceDao;
+    @Autowired
+    FlowInfoDao flowInfoDao;
+    @Autowired
+    FlowTaskManager flowTaskManager;
+
+    @Override
+    public JSONArray viewFlowNodes(String flowInstId) {
+        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+        JSONArray flowNodes = nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion());
+        for (Object flowNode : flowNodes) {
+            JSONObject jsonObject = (JSONObject) flowNode;
+            jsonObject.putIfAbsent("nodeState", "0");
+            if (NodeInstance.NODE_STATE_NORMAL.equals(jsonObject.getString("nodeState"))) {
+                // 办理中节点添加待办用户
+                List<UserTask> userTasks = flowTaskManager.listNodeOperators(jsonObject.getString("nodeInstId"));
+                jsonObject.put("userTasks", DictionaryMapUtils.objectsToJSONArray(userTasks));
+            } else {
+                String lastUpdateUserName = CodeRepositoryUtil.getValue("userCode", jsonObject.getString("lastUpdateUser"));
+                jsonObject.put("lastUpdateUserName", lastUpdateUserName);
+            }
+        }
+        return flowNodes;
+    }
+
+    @Override
+    public ResponseData statNodeInstance(Map<String, Object> searchColumn, PageDesc pageDesc) {
+
+        //queryType C 已完成 N 待办， A（ALL） 所有， V 总揽  S 状态统计
+        PageDesc pageDescCopy = new PageDesc();
+        pageDescCopy.copy(pageDesc);
+        String queryType = StringBaseOpt.castObjectToString(searchColumn.get("queryType"), "S");
+        if (StringUtils.equalsAnyIgnoreCase(queryType, "C", "N", "A", "All")) {
+            if (StringUtils.equalsAny(queryType, "C", "N")) {
+                searchColumn.put("nodeState", queryType);
+            }
+            JSONArray nodes = nodeInstanceDao.listNodeInstances(searchColumn, pageDescCopy);
+            return PageQueryResult.createJSONArrayResult(nodes, pageDescCopy).toResponseData();
+        }
+        // 查询需要关联到节点信息
+        if ("V".equals(queryType)) {
+            String flowInstId = StringBaseOpt.castObjectToString(searchColumn.get("flowInstId"));
+            if (StringUtils.isBlank(flowInstId)) {
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少参数 flowInstId ");
+            }
+            FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+            if (flowInst == null) {
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "找不到对应的流程 flowInstId ");
+            }
+            return PageQueryResult.createJSONArrayResult(
+                    nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion()),
+                    PageDesc.createNotPaging()).toResponseData();
+        }
+        // S 状态统计
+        String flowInstId = StringBaseOpt.castObjectToString(searchColumn.get("flowInstId"));
+        if (StringUtils.isNotBlank(flowInstId)) {
+            FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+            if (flowInst != null) {
+                return PageQueryResult.createJSONArrayResult(
+                        nodeInstanceDao.viewFlowNodeState(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion(), searchColumn),
+                        PageDesc.createNotPaging()).toResponseData();
+            }
+        }
+        String flowCode = StringBaseOpt.castObjectToString(searchColumn.get("flowCode"));
+        if (StringUtils.isBlank(flowCode)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少参数 flowInstId 或者 flowCode ");
+        }
+        long version = flowInfoDao.getLastVersion(flowCode);
+        return PageQueryResult.createJSONArrayResult(
+                nodeInstanceDao.viewFlowNodes(flowCode, version, searchColumn),
+                PageDesc.createNotPaging()).toResponseData();
+    }
+
+}

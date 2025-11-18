@@ -1,8 +1,6 @@
 package net.locode.platform.workflow.service.impl;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -12,8 +10,6 @@ import com.centit.support.compiler.VariableFormula;
 import com.centit.support.compiler.VariableTranslate;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
-import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
-import net.locode.platform.framework.dicitionary.DictionaryMapUtils;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.notification.NoticeMessage;
@@ -23,19 +19,14 @@ import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcCont
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.resource.po.RoleFormula;
-import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
 import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dao.*;
-import net.locode.platform.workflow.dto.UserTask;
 import net.locode.platform.workflow.po.*;
-import net.locode.platform.workflow.service.CallDdeApi;
-import net.locode.platform.workflow.service.FlowEngine;
-import net.locode.platform.workflow.service.FlowEventManager;
+import net.locode.platform.workflow.service.*;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import net.locode.platform.workflow.service.utils.FlowVariableTranslate;
 import net.locode.platform.workflow.service.utils.UserUnitCalcEngine;
@@ -71,29 +62,27 @@ public class FlowEngineImpl implements FlowEngine {
     @Autowired
     private RoleRelegateDao roleRelegateDao;
     @Autowired
-    private UserTaskListDao userTaskListDao;
-    @Autowired
     private FlowInfoDao flowInfoDao;
     @Autowired
-    private FlowWorkTeamDao flowWorkTeamDao;
-    @Autowired
     private RoleFormulaDao roleFormulaDao;
-    @Autowired
-    private FlowOrganizeDao flowOrganizeDao;
     @Autowired
     private FlowVariableDao flowVariableDao;
     @Autowired
     private FlowWarningDao flowWarningDao;
     @Autowired
-    private NotificationCenter notificationCenter;
-    @Autowired
-    private FlowEventManager flowEventManager;
-    @Autowired
     private FlowStageDefineDao flowStageDefineDao;
     @Autowired
     private  FlowStageDao flowStageDao;
     @Autowired
+    private NotificationCenter notificationCenter;
+    @Autowired
+    private FlowEventManager flowEventManager;
+    @Autowired
     private WorkCalendarManager workCalendarManager;
+    @Autowired
+    private FlowInstManager flowInstManager;
+    @Autowired
+    private FlowScriptRunTime flowScriptRunTime;
     @Autowired
     private CallDdeApi callDdeApi;
 
@@ -106,25 +95,25 @@ public class FlowEngineImpl implements FlowEngine {
         // 设置流程变量
         if (options.getVariables() != null && !options.getVariables().isEmpty()) {
             for (Map.Entry<String, Object> ent : options.getVariables().entrySet()) {
-                saveFlowNodeVariable(flowInstId, runToken, ent.getKey(), ent.getValue());
+                flowInstManager.saveFlowNodeVariable(flowInstId, runToken, ent.getKey(), ent.getValue());
             }
         }
         // 设置全局流程变量
         if (options.getGlobalVariables() != null && !options.getGlobalVariables().isEmpty()) {
             for (Map.Entry<String, Object> ent : options.getGlobalVariables().entrySet()) {
-                saveFlowVariable(flowInstId, ent.getKey(), ent.getValue());
+                flowInstManager.saveFlowVariable(flowInstId, ent.getKey(), ent.getValue());
             }
         }
         // 设置办件角色
         if (options.getFlowRoleUsers() != null && !options.getFlowRoleUsers().isEmpty()) {
             for (Map.Entry<String, List<String>> ent : options.getFlowRoleUsers().entrySet()) {
-                assignFlowWorkTeam(flowInstId, ent.getKey(), runToken, ent.getValue());
+                flowInstManager.assignFlowWorkTeam(flowInstId, ent.getKey(), runToken, ent.getValue());
             }
         }
         // 设置流程机构
         if (options.getFlowOrganizes() != null && !options.getFlowOrganizes().isEmpty()) {
             for (Map.Entry<String, List<String>> ent : options.getFlowOrganizes().entrySet()) {
-                assignFlowOrganize(flowInstId, ent.getKey(), ent.getValue());
+                flowInstManager.assignFlowOrganize(flowInstId, ent.getKey(), ent.getValue());
             }
         }
     }
@@ -169,7 +158,6 @@ public class FlowEngineImpl implements FlowEngine {
         // 记录日志
         return instance;
     }
-
 
     private FlowInstance createInstanceInside(CreateFlowOptions options,
                                               VariableTranslate varTrans) {
@@ -232,7 +220,7 @@ public class FlowEngineImpl implements FlowEngine {
                     getI18nMessage("flow.653.first_node_not_found", options.getClientLocale()));
         }
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                null, flowInstanceDao, flowInst, flowVariableDao, this, options);
+                null, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, options);
         flowVarTrans.setFlowVarTrans(varTrans);
 
         List<String> nodeInsts = submitToNextNode(node, flowToken, flowInst, wf,
@@ -277,27 +265,6 @@ public class FlowEngineImpl implements FlowEngine {
         }
         return flowInfoDao.getFlowDefineWithReferencesById(
                 flowInst.getFlowCode(), flowInst.getFlowVersion());
-    }
-
-
-    @Override
-    public NodeInstance getNodeInstById(String nodeInstId) {
-        return nodeInstanceDao.getObjectWithReferences(nodeInstId);
-    }
-
-    /**
-     * 获取节点定义信息
-     *
-     * @param nodeInstId 节点实例id
-     * @return 节点实例信息
-     */
-    @Override
-    public NodeInfo getNodeInfo(String nodeInstId) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null) {
-            return null;
-        }
-        return nodeInfoDao.getObjectById(nodeInst.getNodeId());
     }
 
     @Override
@@ -353,15 +320,6 @@ public class FlowEngineImpl implements FlowEngine {
         flowInstanceDao.updateObject(flowInst);
     }
 
-    @Override
-    public String getNodeOptUrl(String nodeInstId, String userCode) {
-        UserTask task = userTaskListDao.getNodeTaskInfo(nodeInstId);
-        if (task == null) {
-            return null;
-        } else {
-            return task.getNodeOptUrl();
-        }
-    }
 
     /**
      * 列举当前流程可以创建的所有节点
@@ -753,7 +711,7 @@ public class FlowEngineImpl implements FlowEngine {
                     int nRn = 1;
                     for (String uc : nextNodeUnits) {
                         // 持久变量，供后续节点使用
-                        this.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
+                        flowInstManager.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
                                 "cd_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "unit"), uc);
                         String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
                         flowVarTrans.setInnerVariable("cursor", runToken, uc);
@@ -778,7 +736,7 @@ public class FlowEngineImpl implements FlowEngine {
                     String unitCode = options.getUnitCode();
                     for (String uc : optUsers) {
                         // 持久变量，供后续节点使用
-                        this.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
+                        flowInstManager.saveFlowNodeVariable(flowInst.getFlowInstId(), nodeToken + "." + nRn,
                                 "cu_" + GeneralAlgorithm.nvl(nextRouterNode.getNodeCode(), "user"), uc);
                         // 创建首节点时preNodeInst为null， 默认token为T
                         String runToken = preNodeInst == null ? "T" : preNodeInst.getRunToken();
@@ -1086,7 +1044,7 @@ public class FlowEngineImpl implements FlowEngine {
             autoSubmitOptions.copy(options);
             if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getAutoRunType())) {
                 //添加脚本的运行
-                Map<String, Object> objectMap = runFlowScript(nextOptNode.getOptParam(),
+                Map<String, Object> objectMap = flowScriptRunTime.runFlowScript(nextOptNode.getOptParam(),
                         flowInst, nodeInst, varTrans, options);
                 String lockUser = StringBaseOpt.castObjectToString(
                         objectMap.get("_lock_user"));
@@ -1365,7 +1323,7 @@ public class FlowEngineImpl implements FlowEngine {
             nodeInstanceDao.updateObject(nodeInst);
         }
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, options);
+                nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, options);
         flowVarTrans.setFlowVarTrans(varTrans);
         String nextNodeId = nodeTran.getEndNodeId();
         nextNodeInsts = submitToNextNode(
@@ -1731,7 +1689,7 @@ public class FlowEngineImpl implements FlowEngine {
         NodeInstance startNodeInst = this.resetFlowToThisNode(flowInstance.fetchFirstNodeInstance().getNodeInstId(),
                 managerUser);
         //退回首节点之后，删除流程变量
-        deleteFlowVariable(flowInstId, "", "");
+        flowInstManager.deleteFlowVariable(flowInstId, "", "");
         return startNodeInst;
     }
 
@@ -1909,7 +1867,7 @@ public class FlowEngineImpl implements FlowEngine {
                 nextNodes.add(nextNode);
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nextNode.getNodeType())) {
                 FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                        nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
+                        nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, null);
                 // 分支节点的条件
                 VariableTranslate varTrans = new ObjectTranslate(
                         CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
@@ -1938,7 +1896,7 @@ public class FlowEngineImpl implements FlowEngine {
         //判断是否为子流程 A:一般 B:抢先机制 C:多人操作 S:子流程
         if (!NodeInfo.NODE_TYPE_SUBFLOW.equals(nextNode.getNodeType())) {
             FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
-                    nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, null);
+                    nodeInst, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, null);
             VariableTranslate varTrans = new ObjectTranslate(
                     CollectionsOpt.unionTwoMap(options.getVariables(), options.getGlobalVariables()));
             flowVarTrans.setFlowVarTrans(varTrans);
@@ -1966,15 +1924,6 @@ public class FlowEngineImpl implements FlowEngine {
         } else {
             return null;
         }
-    }
-
-    @Override
-    public String getTaskGrantor(String nodeInstId, String userCode) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null) {
-            return null;
-        }
-        return checkTaskGrantor(nodeInst, userCode);
     }
 
     /**
@@ -2173,431 +2122,6 @@ public class FlowEngineImpl implements FlowEngine {
     }
 
     @Override
-    public void assignFlowWorkTeam(String flowInstId, String roleCode, String runToken,
-                                   List<String> userCodeSet) {
-        if (userCodeSet == null) {
-            return;
-        }
-        if(StringUtils.isBlank(runToken)){
-            runToken = "T";
-        }
-        Date assignDate = new Date(System.currentTimeMillis());
-        List<FlowWorkTeam> flowWorkTeams = flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode, runToken);
-        if(flowWorkTeams != null){
-            for(FlowWorkTeam team : flowWorkTeams){
-                if(!userCodeSet.contains(team.getUserCode())){
-                    flowWorkTeamDao.deleteObject(team);
-                }
-            }
-        }
-        for (String usercode : userCodeSet) {
-            if (StringUtils.isNotBlank(usercode)) {
-                boolean indb =false;
-                if(flowWorkTeams != null) {
-                    for (FlowWorkTeam team : flowWorkTeams) {
-                        if (usercode.equals(team.getUserCode())) {
-                            indb = true;
-                            break;
-                        }
-                    }
-                }
-                if(!indb) {
-                    flowWorkTeamDao.saveNewObject(
-                            new FlowWorkTeam(flowInstId, usercode, roleCode, runToken, assignDate));
-                }
-            }
-        }
-    }
-
-    @Override
-    public void updateFlowInstanceTeamAndVar(String flowInstId, String nodeInstId,
-                                             Map<String, String> flowVariables,
-                                             Map<String, List<String>> flowRoleUsers){
-        String runToken = NodeInstance.RUN_TOKEN_GLOBAL;
-        if(StringUtils.isNotBlank(nodeInstId)){
-            NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-            if(nodeInst != null) {
-                runToken = nodeInst.getRunToken();
-                flowInstId = nodeInst.getFlowInstId();
-            }
-        }
-        if(StringUtils.isBlank(flowInstId)){
-            return;
-        }
-        if(flowVariables!=null){
-            for(Map.Entry<String, String> flowVariable :  flowVariables.entrySet()){
-                saveFlowNodeVariable(flowInstId, runToken, flowVariable.getKey(), flowVariable.getValue());
-            }
-        }
-        if(flowRoleUsers!=null){
-            for(Map.Entry<String, List<String>> ent :flowRoleUsers.entrySet()){
-                assignFlowWorkTeam(flowInstId, ent.getKey(), runToken, ent.getValue());
-            }
-        }
-    }
-
-    @Override
-    public void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
-                                         List<String> userCodeSet) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        assignFlowWorkTeam(nodeInst.getFlowInstId(), roleCode,
-                nodeInst.getRunToken(), userCodeSet);
-    }
-
-    @Override
-    public void assignFlowWorkTeam(String flowInstId, String roleCode,
-                                   List<String> userCodeSet) {
-        assignFlowWorkTeam(flowInstId, roleCode, "T", userCodeSet);
-    }
-
-
-    @Override
-    public void deleteFlowWorkTeam(String flowInstId, String roleCode, String userCode) {
-        flowWorkTeamDao.deleteObjectsByProperties(
-                CollectionsOpt.createHashMap(
-                        "flowInstId", flowInstId, "userCode", userCode, "roleCode", roleCode));
-    }
-
-    @Override
-    public void deleteFlowWorkTeam(String flowInstId, String roleCode) {
-        flowWorkTeamDao.deleteFlowWorkTeam(flowInstId, roleCode);
-    }
-
-    @Override
-    public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId) {
-        return flowWorkTeamDao.listFlowWorkTeam(flowInstId);
-    }
-
-    @Override
-    public List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId, String roleCode) {
-        return flowWorkTeamDao.listFlowWorkTeamByRole(flowInstId, roleCode);
-    }
-
-    @Override
-    public FlowVariable viewNodeVariable(String flowInstId, String runToken,
-                                         String varName) {
-        return flowVariableDao.getFlowVariableById(flowInstId, runToken,
-                varName);
-    }
-
-
-    @Override
-    public void assignFlowOrganize(String flowInstId, String roleCode,
-                                   String unitCode) {
-        Date assignDate = new Date(System.currentTimeMillis());
-        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
-        if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
-            flowOrganizeDao.mergeObject(new FlowOrganize(flowInstId, unitCode, roleCode, assignDate));
-        }
-
-    }
-
-    @Override
-    public void assignFlowOrganize(String flowInstId, String roleCode,
-                                   List<String> unitCodeSet) {
-        if (unitCodeSet == null) {
-            return;
-        }
-        Date assignDate = new Date(System.currentTimeMillis());
-        List<FlowOrganize> flowOrganizes = flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode);
-        if(flowOrganizes != null){
-            for(FlowOrganize organize : flowOrganizes){
-                if(!unitCodeSet.contains(organize.getUnitCode())){
-                    flowOrganizeDao.deleteObject(organize);
-                }
-            }
-        }
-        for (String unitCode : unitCodeSet) {
-            if (StringUtils.isNotBlank(unitCode)) {
-                boolean indb =false;
-                if(flowOrganizes!=null) {
-                    for (FlowOrganize organize : flowOrganizes) {
-                        if (unitCode.equals(organize.getUnitCode())) {
-                            indb = true;
-                            break;
-                        }
-                    }
-                }
-                if(!indb) {
-                    flowOrganizeDao.saveNewObject(
-                            new FlowOrganize(flowInstId, unitCode, roleCode, assignDate));
-                }
-            }
-        }
-    }
-
-    @Override
-    public void assignFlowOrganize(String flowInstId, String roleCode,
-                                   String unitCode, String authDesc) {
-        Date assignDate = new Date(System.currentTimeMillis());
-        FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
-        if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
-            FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
-            orgObj.setAuthDesc(authDesc);
-            flowOrganizeDao.mergeObject(orgObj);
-        }
-    }
-
-    @Override
-    public void assignFlowOrganize(String flowInstId, String roleCode,
-                                   List<String> unitCodeSet, String authDesc) {
-        Date assignDate = new Date(System.currentTimeMillis());
-        if (unitCodeSet != null) {
-            for (String unitCode : unitCodeSet) {
-                if (StringUtils.isNotBlank(unitCode)) {
-                    FlowOrganize dbObj = flowOrganizeDao.getFlowOrganizeById(flowInstId, unitCode, roleCode);
-                    if (dbObj == null || StringBaseOpt.isNvl(dbObj.getUnitCode())) {
-                        FlowOrganize orgObj = new FlowOrganize(flowInstId, unitCode, roleCode, assignDate);
-                        orgObj.setAuthDesc(authDesc);
-                        flowOrganizeDao.mergeObject(orgObj);
-                    }
-                }
-            }
-        }
-    }
-
-    @Override
-    public void deleteFlowOrganize(String flowInstId, String roleCode,
-                                   String unitCode) {
-        flowOrganizeDao.deleteFlowOrganizeById(flowInstId, unitCode, roleCode);
-
-    }
-
-    @Override
-    public void deleteFlowOrganize(String flowInstId, String roleCode) {
-        flowOrganizeDao.deleteFlowOrganize(flowInstId, roleCode);
-    }
-
-
-    @Override
-    public Map<String, List<String>> viewFlowOrganize(String flowInstId) {
-        List<FlowOrganize> units = flowOrganizeDao.listFlowOrganize(flowInstId);
-        Map<String, List<String>> orgs = new HashMap<>();
-        if (null != units) {
-            for (FlowOrganize unit : units) {
-                List<String> us = orgs.get(unit.getRoleCode());
-                if (us == null) {
-                    us = new ArrayList<>();
-                }
-                us.add(unit.getUnitCode());
-                orgs.put(unit.getRoleCode(), us);
-            }
-        }
-        return orgs;
-    }
-
-    @Override
-    public List<FlowOrganize> viewFlowOrganizeList(String flowInstId, String roleCode) {
-        return new ArrayList<>(
-                flowOrganizeDao.listFlowOrganizeByRole(flowInstId, roleCode));
-    }
-
-
-    /**
-     * 设置流程节点上下文变量
-     *
-     * @param flowInstId 流程实例id
-     * @param runToken   令牌
-     * @param sVar       流程变量
-     * @param sValue     流程值
-     */
-    @Override
-    public void saveFlowNodeVariable(String flowInstId, String runToken, String sVar, Object sValue) {
-        if(StringUtils.isBlank(sVar)){
-            return;// 这个应该报错
-        }
-        if(StringUtils.isBlank(runToken)){
-            runToken = "T";
-        }
-        //objstr 空时也正常更新(删除）
-        String objStr = StringBaseOpt.objectToString(sValue);
-
-        String varType = "S";
-        if(StringUtils.isNotBlank(objStr) && ( sValue.getClass().isArray() || sValue instanceof Collection
-                || objStr.indexOf(',') > 1 )){
-            varType = "E";
-        }
-
-        FlowVariable varObj = flowVariableDao.getFlowVariableById(flowInstId, runToken, sVar);
-        if (varObj == null) {
-            varObj = new FlowVariable(flowInstId,
-                    runToken, sVar, objStr, varType);
-            flowVariableDao.saveNewObject(varObj);
-        } else {
-            varObj.setVarType(varType);
-            varObj.setVarValue(objStr);
-            flowVariableDao.updateObject(varObj);
-        }
-    }
-
-    @Override
-    public void saveFlowVariable(String flowInstId, String sVar, Object sValue) {
-        saveFlowNodeVariable(flowInstId, NodeInstance.RUN_TOKEN_GLOBAL, sVar, sValue);
-    }
-
-    @Override
-    public void saveFlowNodeVariable(String nodeInstId, String sVar, Object sValue) {
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null) {
-            logger.error("找不到节点实例：" + nodeInstId);
-            return;
-        }
-        String nodeToken = nodeInst.getRunToken();
-        saveFlowNodeVariable(nodeInst.getFlowInstId(), nodeToken, sVar, sValue);
-    }
-
-    @Override
-    public List<FlowVariable> listFlowVariables(String flowInstId) {
-        List<FlowVariable> lv = flowVariableDao.listFlowVariables(flowInstId);
-        if (lv == null) {
-            lv = new ArrayList<>();
-        }
-        return lv;
-    }
-
-    @Override
-    public List<FlowVariable> viewFlowVariablesByVarName(String flowInstId,
-                                                         String varName) {
-        return flowVariableDao.viewFlowVariablesByVarName(flowInstId, varName);
-    }
-
-    /**
-     * 获取节点的所有操作人员
-     *
-     * @param nodeInstId 节点实例id
-     * @return 操作人员
-     */
-    @Override
-    public List<UserTask> listNodeOperators(String nodeInstId) {
-        UserTask userTask = userTaskListDao.getNodeTaskInfo(nodeInstId);
-        //静态分配任务，或者已经完成的任务 直接返回
-        if (NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(userTask.getTaskAssigned()) ||
-                ! NodeInstance.NODE_STATE_NORMAL.equals(userTask.getInstState())) {
-            return CollectionsOpt.createList(userTask);
-        }
-        //动态分配的任务
-        FlowInstance flowInst = flowInstanceDao.getObjectById(userTask.getFlowInstId());
-        UnitInfo ui;
-        if(StringUtils.isBlank(userTask.getUnitCode())){
-            ui = CodeRepositoryUtil.getUnitInfoByCode(flowInst.getTopUnit(), flowInst.getUnitCode());
-        } else {
-            //获取租户
-            ui = CodeRepositoryUtil.getUnitInfoByCode(flowInst.getTopUnit(), userTask.getUnitCode());
-        }
-        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(ui.getTopUnit());
-        Set<String> optUsers = SysUserFilterEngine.getUsersByRoleAndUnit(context,
-                SysUserFilterEngine.ROLE_TYPE_GW, userTask.getRoleCode(), userTask.getUnitCode());
-        if (optUsers.isEmpty()) {
-            return null;
-        }
-        List<UserTask> userTaskList = new ArrayList<>(optUsers.size());
-        for (String userCode : optUsers) {
-            UserTask ut = new UserTask();
-            ut.copy(userTask);
-            ut.setUserCode(userCode);
-            userTaskList.add(ut);
-        }
-        return userTaskList;
-    }
-
-
-    /**
-     * 获取流程所有活动节点的任务列表
-     *
-     * @param flowInstId 流程实例id
-     * @return 操作人员
-     */
-    @Override
-    public List<UserTask> listFlowActiveNodeOperators(String flowInstId) {
-        List<NodeInstance> nodeInsts = nodeInstanceDao.listNodeInstByState(flowInstId, NodeInstance.NODE_STATE_NORMAL);
-        if (nodeInsts == null || nodeInsts.isEmpty()) {
-            return null;
-        }
-        List<UserTask> userTasks = new ArrayList<>(nodeInsts.size() * 4);
-        for (NodeInstance ni : nodeInsts) {
-            List<UserTask> uts = this.listNodeOperators(ni.getNodeInstId());
-            if (uts != null) {
-                userTasks.addAll(uts);
-            }
-        }
-        return userTasks;
-    }
-
-    @Override
-    public List<UserTask> listUserDynamicTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        String userCode = StringBaseOpt.castObjectToString(searchColumn.get("userCode"));
-        if (StringUtils.isBlank(userCode)) {
-            return null;
-        }
-        String topUnit = StringBaseOpt.castObjectToString(searchColumn.get("topUnit"));
-        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
-        //动态任务
-        //1.找到用户所有机构下的岗位和职务
-        List<UserUnit> iUserUnits = context.listUserUnits(userCode);
-        return userTaskListDao.listUserDynamicTask(iUserUnits, searchColumn, pageDesc);
-    }
-
-
-    @Override
-    public List<UserTask> listUserStaticTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        return userTaskListDao.listUserStaticTask(searchColumn, pageDesc);
-    }
-
-    @Override
-    public List<UserTask> listUserGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        return userTaskListDao.listUserGrantorTask(searchColumn, pageDesc);
-    }
-
-
-    @Override
-    public List<UserTask> listUserStaticAndGrantorTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
-        return userTaskListDao.listUserStaticAndGrantorTask(searchColumn, pageDesc);
-    }
-
-
-    @Override
-    public List<UserTask> listUserAllTask(Map<String, Object> filterMap, PageDesc pageDesc) {
-        String userCode = StringBaseOpt.castObjectToString(filterMap.get("userCode"));
-        if (StringUtils.isBlank(userCode)) {
-            return null;
-        }
-        String topUnit = StringBaseOpt.castObjectToString(filterMap.get("topUnit"));
-        UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(topUnit);
-        //动态任务
-        //1.找到用户所有机构下的岗位和职务
-        List<UserUnit> iUserUnits = context.listUserUnits(userCode);
-        int count = iUserUnits.size();
-        for (int i = 0; i < count; i++) {
-            UserUnit iUserUnit = iUserUnits.get(i);
-            filterMap.put("userUnitCode" + i, iUserUnit.getUnitCode());
-            filterMap.put("userStation" + i, iUserUnit.getUserStation());
-        }
-        return userTaskListDao.listUserAllTask(iUserUnits, filterMap, pageDesc);
-    }
-
-    @Override
-    public boolean canAccess(String nodeInstId, String userCode) {
-        if (userCode == null) {
-            return false;
-        }
-        NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
-        if (nodeInst == null) {
-            return false;
-        }
-        return StringUtils.isNotBlank(
-                checkTaskGrantor(nodeInst, userCode));
-    }
-
-    @Override
-    public List<UserTask> listUserCompleteTasks(Map<String, Object> filterMap, PageDesc pageDesc) {
-        Object nodeCodes = filterMap.get("nodeCodes");
-        if (nodeCodes != null) {
-            filterMap.put("nodeCodes", nodeCodes.toString().split(","));
-        }
-        return userTaskListDao.listUserCompletedTask(filterMap, pageDesc);
-    }
-
-    @Override
     public List<FlowWarning> listFlowWarning(Map<String, Object> filterMap,
                                              PageDesc pageDesc) {
         return new ArrayList<>(
@@ -2625,501 +2149,5 @@ public class FlowEngineImpl implements FlowEngine {
                 flowWarningDao.listFlowWarningByWarningCode(warningCode, pageDesc));
     }
 
-    @Override
-    public void deleteFlowVariable(String flowInstId, String runToken, String varName) {
-        if (flowInstId == null) {
-            return;
-        }
-        Map<String, Object> filterMap = new HashMap<>();
-        filterMap.put("flowInstId", flowInstId);
-        if (StringUtils.isNotBlank(runToken)) {
-            filterMap.put("runToken", runToken);
-        }
-        if (StringUtils.isNotBlank(varName)) {
-            filterMap.put("varName", varName);
-        }
-        flowVariableDao.deleteObjectsByProperties(filterMap);
-    }
-
-
-    @Override
-    public JSONArray viewFlowNodes(String flowInstId) {
-        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-        JSONArray flowNodes = nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion());
-        for (Object flowNode : flowNodes) {
-            JSONObject jsonObject = (JSONObject) flowNode;
-            jsonObject.putIfAbsent("nodeState", "0");
-            if (NodeInstance.NODE_STATE_NORMAL.equals(jsonObject.getString("nodeState"))) {
-                // 办理中节点添加待办用户
-                List<UserTask> userTasks = this.listNodeOperators(jsonObject.getString("nodeInstId"));
-                jsonObject.put("userTasks", DictionaryMapUtils.objectsToJSONArray(userTasks));
-            } else {
-                String lastUpdateUserName = CodeRepositoryUtil.getValue("userCode", jsonObject.getString("lastUpdateUser"));
-                jsonObject.put("lastUpdateUserName", lastUpdateUserName);
-            }
-        }
-        return flowNodes;
-    }
-
-    /**
-     * 更新办件角色
-     */
-    @Override
-    public void updateFlowWorkTeam(FlowWorkTeam u) {
-        flowWorkTeamDao.mergeObject(u);
-    }
-
-    private boolean beginFunction(VariableFormula formula){
-        String currWord = formula.skipAWord();
-        return "(".equals(currWord);
-    }
-
-    private boolean endFunction(VariableFormula formula){
-        return formula.seekToRightBracket();
-    }
-
-    private Object getAFunctionParam(VariableFormula formula){
-        Object object =  formula.calcFormula();
-        String separatorString = formula.skipAWord();
-        if(!",".equals(separatorString)) {
-            formula.writeBackAWord(separatorString);
-        }
-        return object;
-    }
-
-    private List<Object> getAllFunctionParams(VariableFormula formula){
-        Object object =  formula.calcFormula();
-        String separatorString = formula.skipAWord();
-        List<Object> params = new ArrayList<>(8);
-        params.add(object);
-        while(",".equals(separatorString)) {
-            object =  formula.calcFormula();
-            params.add(object);
-            separatorString = formula.skipAWord();
-        }
-        formula.writeBackAWord(separatorString);
-        return params;
-    }
-
-    /**
-     * 运行流程脚本，流程脚本包括以下几个函数
-     * setValue(字符串常量 name, 表达式 formula); // 计算变量
-     * saveValue(字符串常量 name, 表达式 formula); // 计算变量，并保存到流程的变量表中
-     * saveSuperValue(字符串常量 name, 表达式 formula); // 计算变量，并保存到流程的上级分支的变量表中
-     * saveGlobalValue(字符串常量 name, 表达式 formula); // 计算变量，并保存到流程的全局变量表中
-     * saveParentValue(字符串常量 name, 表达式 formula); // 计算变量，并保存到父流程对应的节点中
-     * setNextOptUser(表达式 user); // 设置下一个交互节点的操作人员
-     * closeNodes(字符串常量 nodeCode); //根据环节代码关闭节点
-     * closeAllIsolatedNodes();// 关闭所有游离节点
-     * closeAllOtherNodes(); // 关闭所有其他节点，非本节点全部关闭
-     * deleteFlowWorkTeam(字符串常量 roleCode);//清除角色
-     * assignFlowWorkTeam(字符串常量 roleCode, 表达式 users);// 设置办件角色
-     * deleteFlowOrganize(字符串常量 roleCode);// 清除机构组
-     * assignFlowOrganize(字符串常量 roleCode, 表达式 units);// 设置办件机构
-     * runIf(condition, functionA , functionB) // 条件控制语句
-     * @param script  执行的脚本
-     * @param flowInst 流程实例
-     * @param nodeInst 节点实例
-     * @param varTrans 变量
-     * @param options  运行参数
-     * @return 所有变量列表
-     */
-    @Override
-    public Map<String, Object> runFlowScript(String script, FlowInstance flowInst, NodeInstance nodeInst,
-                                             FlowVariableTranslate varTrans, FlowOptParamOptions options) {
-        VariableFormula formula = new VariableFormula();
-        Map<String, Object> retValueMap = new HashMap<>(16);
-        formula.setFormula(script);
-        formula.setTrans(varTrans);
-
-        //Function<Object[], Object> func =  (arObjs) -> this::closeAllIsolatedNodes(flowInst) ;
-
-        while (true) {
-            LeftRightPair<String, Object> value = runWorkflowFunction(flowInst, nodeInst,
-                    formula, varTrans, options);
-            if (value != null) {
-                retValueMap.put(value.getLeft(), value.getRight());
-            }
-
-            String separatorString = formula.skipAWord();
-            while (StringUtils.equalsAny(separatorString, ",", ";","(", ")")) {
-                separatorString = formula.skipAWord();
-            }
-            if (StringUtils.isBlank(separatorString)) {
-                break;
-            }
-            formula.writeBackAWord(separatorString);
-        }
-        return retValueMap;
-
-    }
-
-
-    public LeftRightPair<String, Object> runWorkflowFunction(FlowInstance flowInst, NodeInstance nodeInst,
-                                                             VariableFormula formula, FlowVariableTranslate varTrans, FlowOptParamOptions options){
-        String currWord = formula.skipAWord();
-        if(StringUtils.isBlank(currWord)) {
-            return null;
-        }
-        //currWord = currWord.toLowerCase(Locale.ROOT);
-        //String funcName = currWord.toLowerCase();
-        switch (currWord){
-            case "setValue":
-            {
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object name = getAFunctionParam(formula);
-                Object value = getAFunctionParam(formula);
-                endFunction(formula);
-                if(name !=null && value !=null) {
-                    varTrans.setInnerVariable(StringBaseOpt.castObjectToString(name), nodeInst.getRunToken(), value);
-                    return new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
-                }
-            }
-            break;
-            case "saveValue":
-            {
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object name = getAFunctionParam(formula);
-                Object value = getAFunctionParam(formula);
-                endFunction(formula);
-                if(name !=null && value !=null) {
-                    LeftRightPair<String, Object> retPair = new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
-                    varTrans.setInnerVariable(retPair.getLeft(), nodeInst.getRunToken(), value);
-                    saveFlowNodeVariable(nodeInst.getFlowInstId(), nodeInst.getRunToken(),
-                            retPair.getLeft(),  value);
-                    return retPair;
-                }
-
-            }
-            break;
-
-            case "saveGlobalValue":
-            {
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object name = getAFunctionParam(formula);
-                Object value = getAFunctionParam(formula);
-                endFunction(formula);
-                if(name !=null && value !=null) {
-                    LeftRightPair<String, Object> retPair = new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
-                    varTrans.setInnerVariable(retPair.getLeft(), NodeInstance.RUN_TOKEN_GLOBAL, value);
-                    saveFlowNodeVariable(nodeInst.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL,
-                            retPair.getLeft(),  value);
-                    return retPair;
-                }
-            }
-            break;
-
-            case "saveSuperValue":
-            {
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object name = getAFunctionParam(formula);
-                Object value = getAFunctionParam(formula);
-                endFunction(formula);
-                if(name !=null && value !=null) {
-                    String token = NodeInstance.calcSuperToken(nodeInst.getRunToken());
-                    if(StringUtils.isBlank(token)){
-                        token = NodeInstance.RUN_TOKEN_GLOBAL;
-                    }
-                    LeftRightPair<String, Object> retPair = new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
-                    varTrans.setInnerVariable(retPair.getLeft(), token, value);
-                    saveFlowNodeVariable(nodeInst.getFlowInstId(), token,
-                            retPair.getLeft(),  value);
-                    return retPair;
-                }
-            }
-            break;
-
-            case "saveParentValue": // 设置父流程变量
-            {
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object name = getAFunctionParam(formula);
-                Object value = getAFunctionParam(formula);
-                endFunction(formula);
-                if(name !=null && value !=null && StringUtils.isNotBlank(flowInst.getPreNodeInstId()) ) {
-                    NodeInstance preNodeInst = getNodeInstById(flowInst.getPreNodeInstId());
-                    if(preNodeInst == null){
-                        return null;
-                    }
-                    String token = preNodeInst.getRunToken();
-                    if(StringUtils.isBlank(token)){
-                        token = NodeInstance.RUN_TOKEN_GLOBAL;
-                    }
-                    LeftRightPair<String, Object> retPair = new LeftRightPair<>(StringBaseOpt.castObjectToString(name),  value);
-                    saveFlowNodeVariable(preNodeInst.getFlowInstId(), token,
-                            retPair.getLeft(),  value);
-                    return retPair;
-                }
-            }
-            break;
-
-            case "setNextOptUser": {
-                if (!beginFunction(formula)) {
-                    return null;
-                }
-                Object param = getAFunctionParam(formula);
-                endFunction(formula);
-                if (param != null) {
-                    String lockedUser =
-                            StringBaseOpt.castObjectToString(param);
-                    if (StringUtils.isNotBlank(lockedUser)) {
-                        return new LeftRightPair<>("_lock_user", lockedUser);
-                    }
-                }
-            }
-            break;
-            case "closeNodes": { //closeNodes(nodeCode); //根据环节代码关闭节点
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object param = getAFunctionParam(formula);
-                endFunction(formula);
-                if (param!=null) {
-                    String nodecode = StringBaseOpt.castObjectToString(param);
-                    if(StringUtils.isNotBlank(nodecode)) {
-                        closeNodes(nodecode, flowInst);
-                    }
-                }
-            }
-            break;
-            case "closeAllIsolatedNodes": //closeAllIsolatedNodes();// 关闭所有游离节点
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                endFunction(formula);
-                closeAllIsolatedNodes(flowInst);
-                break;
-
-            case "closeAllOtherNodes": //closeAllOtherNodes(); // 关闭所有其他节点，非本节点全部关闭
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                endFunction(formula);
-                closeAllOtherNodes(flowInst, nodeInst);
-                break;
-
-            case "deleteFlowWorkTeam":{
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object param = getAFunctionParam(formula);
-                endFunction(formula);
-                if (param!=null) {
-                    String roleCode = StringBaseOpt.castObjectToString(param);
-                    if(StringUtils.isNotBlank(roleCode)){
-                        deleteFlowWorkTeam(flowInst.getFlowInstId(), roleCode);
-                    }
-                }
-                break;
-            }
-
-            case "assignFlowWorkTeam"://setFlowTeam(roleCode, users);// 设置办件角色
-            {
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object name = getAFunctionParam(formula);
-                Object value = getAFunctionParam(formula);
-                endFunction(formula);
-                if (name == null || value==null) {
-                    break;
-                }
-                String roleCode = StringBaseOpt.castObjectToString(name);
-                if(StringUtils.isNotBlank(roleCode)) {
-                    assignFlowWorkTeam(flowInst.getFlowInstId(), roleCode,
-                            nodeInst.getRunToken(),
-                            StringBaseOpt.objectToStringList(value));
-                }
-            }
-            break;
-
-            case "deleteFlowOrganize":{
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object param = getAFunctionParam(formula);
-                endFunction(formula);
-                if (param!=null) {
-                    String roleCode = StringBaseOpt.castObjectToString(param);
-                    if(StringUtils.isNotBlank(roleCode)){
-                        deleteFlowOrganize(flowInst.getFlowInstId(), roleCode);
-                    }
-                }
-                break;
-            }
-
-            case "assignFlowOrganize"://setFlowOrganize(roleCode, units);// 设置办件机构
-            {
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object name = getAFunctionParam(formula);
-                Object value = getAFunctionParam(formula);
-                endFunction(formula);
-                if (name == null || value==null) {
-                    break;
-                }
-                String roleCode = StringBaseOpt.castObjectToString(name);
-                if(StringUtils.isNotBlank(roleCode)) {
-                    assignFlowOrganize(flowInst.getFlowInstId(), roleCode,
-                            StringBaseOpt.objectToStringList(value), "来自脚本引擎的授权");
-                }
-            }
-            break;
-
-            case "event":{ //发送流程消息
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                List<Object> params =  getAllFunctionParams(formula);
-                endFunction(formula);
-                if(params.isEmpty()){
-                    return null;
-                }
-                FlowEventInfo eventInfo = new FlowEventInfo();
-                eventInfo.setFlowInstId(flowInst.getFlowInstId());
-                eventInfo.setSenderUser(GeneralAlgorithm.nvl(nodeInst.getUserCode(), "system"));
-                eventInfo.setEventName(StringBaseOpt.castObjectToString(params.get(0)));
-                if(params.size()>1) {
-                    eventInfo.setEventParam(StringBaseOpt.castObjectToString(params.get(1)));
-                }
-                flowEventManager.saveNewEvent(eventInfo);
-
-                break;
-            }
-
-            case "parentEvent":{ //发送流程消息
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                List<Object> params =  getAllFunctionParams(formula);
-                endFunction(formula);
-                if(params.isEmpty()){
-                    return null;
-                }
-                FlowEventInfo eventInfo = new FlowEventInfo();
-                eventInfo.setFlowInstId(flowInst.getPreInstId());
-                eventInfo.setSenderUser(GeneralAlgorithm.nvl(nodeInst.getUserCode(), "system"));
-                eventInfo.setEventName(StringBaseOpt.castObjectToString(params.get(0)));
-                if(params.size()>1) {
-                    eventInfo.setEventParam(StringBaseOpt.castObjectToString(params.get(1)));
-                }
-                flowEventManager.saveNewEvent(eventInfo);
-
-                break;
-            }
-
-            case "sendMessage":{ //发送通知消息
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                List<Object> params =  getAllFunctionParams(formula);
-                endFunction(formula);
-                if(params.size()<3){
-                    return null;
-                }
-                notificationCenter.sendMessage("system", StringBaseOpt.objectToStringList(params.get(0)),
-                        NoticeMessage.create().topUnit(flowInst.getTopUnit()).module("workflow").method("submit").subject(
-                                        StringBaseOpt.castObjectToString(params.get(1)))
-                                .content(
-                                        Pretreatment.mapTemplateString(StringBaseOpt.castObjectToString(params.get(2)), varTrans)));
-
-                break;
-            }
-
-            case "runIf":{
-                if(!beginFunction(formula)){
-                    return null;
-                }
-                Object condition = getAFunctionParam(formula);
-                if(BooleanBaseOpt.castObjectToBoolean(condition, false)){
-                    LeftRightPair<String, Object> trueRet =
-                            runWorkflowFunction( flowInst,  nodeInst, formula, varTrans, options);
-                    endFunction(formula);
-                    return trueRet;
-                } else {
-                    formula.skipAOperand();
-                    String aWord = formula.skipAWord();
-                    if(",".equals(aWord)) {
-                        LeftRightPair<String, Object> falseRet =
-                                runWorkflowFunction(flowInst, nodeInst, formula, varTrans, options);
-                        endFunction(formula);
-                        return falseRet;
-                    } // else ")".equals(aWord);
-                }
-            }
-            break;
-
-            default:
-                break;
-        }
-
-        return null;
-    }
-
-    private void closeNodeInstanceInside(NodeInstance ni) {
-
-        if ("W".equals(ni.getNodeState())) { //结束子流程
-            FlowInstance subFlowInst = flowInstanceDao.getObjectById(ni.getSubFlowInstId());
-            if (subFlowInst != null) {
-                FlowOptUtils.endInstance(subFlowInst, "F", "system", flowInstanceDao);
-                flowInstanceDao.updateObject(subFlowInst);
-            }
-        }
-        ni.setNodeState(NodeInstance.NODE_STATE_FORCE);// 节点设置为无效
-        ni.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        ni.setLastUpdateUser("system");
-        nodeInstanceDao.updateObject(ni);
-    }
-
-    private void closeNodes(String nodeCode, FlowInstance flowInst) {
-        if(flowInst.getFlowNodeInstances().isEmpty()){
-            flowInstanceDao.fetchObjectReference(flowInst, "flowNodeInstances");
-        }
-        List<NodeInstance> activeNodes = flowInst.getActiveNodeInstances();
-        for(NodeInstance ni : activeNodes){
-            String nc = ni.getNodeCode();
-            if(nc!=null) {
-                nodeInstanceDao.fetchObjectReference(ni, "node");
-                nc = ni.getNodeCode();
-            }
-            if(StringUtils.equals(nodeCode, nc)){
-                closeNodeInstanceInside(ni);
-            }
-        }
-    }
-
-    public void closeAllIsolatedNodes(FlowInstance flowInst) {
-        if(flowInst.getFlowNodeInstances().isEmpty()){
-            flowInstanceDao.fetchObjectReference(flowInst, "flowNodeInstances");
-        }
-        List<NodeInstance> activeNodes = flowInst.getActiveNodeInstances();
-        for(NodeInstance ni : activeNodes){
-            if (ni.getRunToken().contains(NodeInstance.RUN_TOKEN_ISOLATED)) {
-                closeNodeInstanceInside(ni);
-            }
-        }
-    }
-
-    private void closeAllOtherNodes( FlowInstance flowInst, NodeInstance nodeInst) {
-        if(flowInst.getFlowNodeInstances().isEmpty()){
-            flowInstanceDao.fetchObjectReference(flowInst, "flowNodeInstances");
-        }
-        List<NodeInstance> activeNodes = flowInst.getActiveNodeInstances();
-        for(NodeInstance ni : activeNodes){
-            if (! StringUtils.equals(ni.getRunToken(), nodeInst.getRunToken())) {
-                closeNodeInstanceInside(ni);
-            }
-        }
-    }
 
 }
