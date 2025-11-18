@@ -59,10 +59,7 @@ public class CallApiLogDao {
     private final ESIndexer callApiLogDetailIndexer;
     private final ESSearcher callApiLogDetailSearcher;
 
-    @Autowired
-    private ApplicationProperties applicationProperties;
-
-    public CallApiLogDao() {
+    public CallApiLogDao(@Autowired ApplicationProperties applicationProperties) {
         this.callApiLogIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getDdeApiLogES(), CallApiLog.class);
         this.callApiLogSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getDdeApiLogES(), CallApiLog.class);
         this.callApiLogDetailIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getDdeApiLogES(), CallApiLogDetails.class);

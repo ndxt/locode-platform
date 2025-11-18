@@ -11,7 +11,6 @@ import com.centit.support.security.Md5Encoder;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
-import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.BizOptFlow;
 import net.locode.platform.dde.engine.IOptApiInfo;
@@ -50,9 +49,6 @@ public class RunOptApiImpl implements RunOptApi {
 
     @Autowired
     private OptApiInfoDao optApiInfoDao;
-
-    @Autowired
-    private ApplicationInfoDao applicationInfoDao;
 
     @Autowired
     private TaskLogManager taskLogManager;

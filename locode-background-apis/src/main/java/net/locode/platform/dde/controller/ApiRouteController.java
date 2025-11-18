@@ -17,7 +17,7 @@ import java.util.List;
 
 @Tag(name = "api网关", description = "api网关 - gateway")
 @RestController
-@RequestMapping(value = "gateway")
+@RequestMapping(value = "/dde/gateway")
 public class ApiRouteController extends DoApiController {
 
     @Autowired

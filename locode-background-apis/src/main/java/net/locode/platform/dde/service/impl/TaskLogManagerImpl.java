@@ -35,10 +35,10 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class TaskLogManagerImpl implements TaskLogManager {
     private static final Logger logger = LoggerFactory.getLogger(TaskLogManagerImpl.class);
-    private static CallApiLogDao backgroundTaskLogDao = null;
     private static final ConcurrentLinkedQueue<CallApiLog> waitingForWriteLogs = new ConcurrentLinkedQueue<>();
     private static final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
     //ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
+    private static CallApiLogDao backgroundTaskLogDao = null;
     private static final int MAX_LOG_COUNT_ONE_TIME = 500;
     /*
      * 异步写入API调用日志
@@ -82,9 +82,12 @@ public class TaskLogManagerImpl implements TaskLogManager {
     @Autowired
     private OptApiInfoDao  optApiInfoDao;
 
-    @Autowired
     protected CallApiLogDao callApiLogDao;
 
+    public TaskLogManagerImpl(@Autowired CallApiLogDao callApiLogDao) {
+        this.callApiLogDao = callApiLogDao;
+        TaskLogManagerImpl.backgroundTaskLogDao = callApiLogDao;
+    }
 
     @Override
     public CallApiLog getLog(String logId) {

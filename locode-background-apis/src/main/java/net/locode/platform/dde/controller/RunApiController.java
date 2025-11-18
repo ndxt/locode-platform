@@ -11,46 +11,12 @@ import java.io.IOException;
 
 /**
  * @author zhf
+ * @author codefan@sina.com
  */
 @Tag(name ="Http触发任务响应",  description = "Http触发任务响应")
 @RestController
-@RequestMapping(value = "run")
-public class HttpTaskController extends DoApiController {
-
-    /**
-     * 草稿-----------请求方法
-     */
-    @GetMapping(value = "/draft/{optApiId}")
-    @Operation(summary = "草稿：立即执行任务GET")
-    public void runGetDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
-                                        HttpServletResponse response) throws IOException {
-        returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_GET,
-            null, request, response);
-    }
-
-    @PostMapping(value = "/draft/{optApiId}")
-    @Operation(summary = "草稿：立即执行任务POST")
-    public void runPostDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
-                                         HttpServletResponse response) throws IOException {
-        returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_POST,
-            null, request, response);
-    }
-
-    @PutMapping(value = "/draft/{optApiId}")
-    @Operation(summary = "草稿：立即执行任务PUT")
-    public void runPutDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
-                                        HttpServletResponse response) throws IOException {
-        returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_PUT,
-            null, request, response);
-    }
-
-    @DeleteMapping(value = "/draft/{optApiId}")
-    @Operation(summary = "草稿：立即执行任务DELETE")
-    public void runDelDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
-                                        HttpServletResponse response) throws IOException {
-        returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_DELETE,
-            null, request, response);
-    }
+@RequestMapping(value = "/dde/run")
+public class RunApiController extends DoApiController {
 
     /**
      * 发布-------请求方法
