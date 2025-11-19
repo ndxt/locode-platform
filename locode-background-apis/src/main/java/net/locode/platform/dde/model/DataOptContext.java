@@ -159,9 +159,14 @@ public class DataOptContext {
             return objectMap.toJSONString();
         }
         for(String key : callStackData.keySet()){
-            if(key.startsWith("__request_")){
+            if(StringUtils.equalsAny(key, ConstantValue.REQUEST_PARAMS_TAG, ConstantValue.REQUEST_HEADERS_TAG,
+                    ConstantValue.REQUEST_URL_PARAMS_TAG)){
                 objectMap.put(key, callStackData.get(key));
             }
+        }
+        //避免文件上传作为数据记录到日志中
+        if(!callStackData.containsKey(ConstantValue.REQUEST_FILE_TAG)){
+            objectMap.put(ConstantValue.REQUEST_BODY_TAG, callStackData.get(ConstantValue.REQUEST_BODY_TAG));
         }
         UserInfo userDetails = this.getCurrentUser();
         if(userDetails != null ) {
