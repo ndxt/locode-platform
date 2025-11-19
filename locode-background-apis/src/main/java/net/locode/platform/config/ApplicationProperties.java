@@ -16,8 +16,7 @@ public class ApplicationProperties {
     private JdbcConfig jdbc;
     private RedisConfig sessionRedis;
     private RedisConfig cacheRedis;
-    private ESServerConfig systemLogES;
-    private ESServerConfig ddeApiLogES;
+    private ESServerConfig systemLogEs;
     private SessionConfig session;
     private AliyunSmsService aliyunSmsService;
     private AliyunService aliyunMtService;

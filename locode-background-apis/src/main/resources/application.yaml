@@ -68,14 +68,7 @@ framework:
     port: 31729
     password: 7SwNe2FC
     database: 0
-  systemLogES:
-    serverHostIp: 192.168.134.250
-    serverHostPort: 32590
-    clusterName: elastic
-    username: elastic
-    password: MrGehkgo
-    minScore: 0.5
-  ddeApiLogES:
+  systemLogEs:
     serverHostIp: 192.168.134.250
     serverHostPort: 32590
     clusterName: elastic
