@@ -1,6 +1,6 @@
 package net.locode.platform.config;
 
-import com.centit.search.service.ESServerConfig;
+import com.centit.search.service.ElasticConfig;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -16,7 +16,7 @@ public class ApplicationProperties {
     private JdbcConfig jdbc;
     private RedisConfig sessionRedis;
     private RedisConfig cacheRedis;
-    private ESServerConfig systemLogEs;
+    private ElasticConfig systemLogEs;
     private SessionConfig session;
     private AliyunSmsService aliyunSmsService;
     private AliyunService aliyunMtService;

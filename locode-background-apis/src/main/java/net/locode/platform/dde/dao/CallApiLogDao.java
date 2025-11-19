@@ -1,5 +1,14 @@
 package net.locode.platform.dde.dao;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch._types.aggregations.*;
+import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
+import co.elastic.clients.elasticsearch._types.query_dsl.RangeQuery;
+import co.elastic.clients.elasticsearch._types.query_dsl.TermQuery;
+import co.elastic.clients.elasticsearch.core.SearchRequest;
+import co.elastic.clients.elasticsearch.core.SearchResponse;
+import co.elastic.clients.elasticsearch.core.search.Hit;
+import co.elastic.clients.json.JsonData;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.search.service.Impl.ESIndexer;
@@ -15,30 +24,11 @@ import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.CallApiLogDetails;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.elasticsearch.ElasticsearchException;
-import org.elasticsearch.action.search.SearchRequest;
-import org.elasticsearch.action.search.SearchResponse;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.elasticsearch.index.query.BoolQueryBuilder;
-import org.elasticsearch.index.query.QueryBuilders;
-import org.elasticsearch.index.query.RangeQueryBuilder;
-import org.elasticsearch.search.aggregations.AggregationBuilders;
-import org.elasticsearch.search.aggregations.BucketOrder;
-import org.elasticsearch.search.aggregations.bucket.histogram.DateHistogramAggregationBuilder;
-import org.elasticsearch.search.aggregations.bucket.histogram.Histogram;
-import org.elasticsearch.search.aggregations.bucket.terms.ParsedTerms;
-import org.elasticsearch.search.aggregations.bucket.terms.Terms;
-import org.elasticsearch.search.aggregations.bucket.terms.TermsAggregationBuilder;
-import org.elasticsearch.search.aggregations.metrics.ParsedSum;
-import org.elasticsearch.search.aggregations.metrics.SumAggregationBuilder;
-import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -69,7 +59,7 @@ public class CallApiLogDao {
     public void saveLog(CallApiLog callApiLog) {
         if(StringUtils.length(callApiLog.getOtherMessage())> 10240){
             logger.error("日志信息 ：" + callApiLog.getTaskId()+
-                " otherMessage length is ：" + StringUtils.length(callApiLog.getOtherMessage()));
+                    " otherMessage length is ：" + StringUtils.length(callApiLog.getOtherMessage()));
         }
         callApiLogIndexer.saveNewDocument(callApiLog);
     }
@@ -142,7 +132,7 @@ public class CallApiLogDao {
             }
         }
         Pair<Long, List<Map<String, Object>>> queryOut =
-            callApiLogSearcher.search(param, StringBaseOpt.objectToString(param.get("query")), pageDesc.getPageNo(), pageDesc.getPageSize());
+                callApiLogSearcher.search(param, StringBaseOpt.objectToString(param.get("query")), pageDesc.getPageNo(), pageDesc.getPageSize());
         pageDesc.setTotalRows(queryOut.getLeft().intValue());
         List<Map<String, Object>> objectList =  queryOut.getRight();
         if(objectList==null) return null;
@@ -168,163 +158,152 @@ public class CallApiLogDao {
     }
 
     public JSONArray statApiCallSum(String statType, String typeId, Date startDate, Date endDate){
-        SearchRequest searchRequest = new SearchRequest("callapilog");
-        SearchSourceBuilder sourceBuilder = new SearchSourceBuilder();
+        BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
 
         // 构建过滤条件
-        BoolQueryBuilder boolQuery = QueryBuilders.boolQuery();
         if("topUnit".equalsIgnoreCase(statType)) {
-            boolQuery.must(QueryBuilders.termQuery("topUnit", typeId));
+            boolQueryBuilder.must(TermQuery.of(t -> t.field("topUnit").value(typeId))._toQuery());
         } else if("application".equalsIgnoreCase(statType)) {
-            boolQuery.must(QueryBuilders.termQuery("applicationId", typeId));
+            boolQueryBuilder.must(TermQuery.of(t -> t.field("applicationId").value(typeId))._toQuery());
         } else if("opt".equalsIgnoreCase(statType)) {
-            boolQuery.must(QueryBuilders.termQuery("optId", typeId));
+            boolQueryBuilder.must(TermQuery.of(t -> t.field("optId").value(typeId))._toQuery());
         } else {
-            boolQuery.must(QueryBuilders.termQuery("taskId", typeId));
+            boolQueryBuilder.must(TermQuery.of(t -> t.field("taskId").value(typeId))._toQuery());
         }
 
-        RangeQueryBuilder rangeQuery = QueryBuilders.rangeQuery("runBeginTime")
-            .gte(startDate)
-            .lte(endDate);
-        boolQuery.must(rangeQuery);
+        boolQueryBuilder.must(RangeQuery.of(r -> r
+                .field("runBeginTime")
+                .gte(JsonData.of(startDate))
+                .lte(JsonData.of(endDate)))._toQuery());
 
-        sourceBuilder.query(boolQuery);
         //大于5天按照天聚合， 否则按照小时聚合
-        long intervals; String dateFormate;
+        String interval; String dateFormat;
         if(DatetimeOpt.calcSpanDays(startDate, endDate) >= 5 ){
-            intervals = 86400000L;
-            dateFormate = DatetimeOpt.defaultDatePattern; // "yyyy-MM-dd";
+            interval = "1d";
+            dateFormat = DatetimeOpt.defaultDatePattern; // "yyyy-MM-dd";
         } else {
-            intervals = 3600000L;
-            dateFormate = DatetimeOpt.datetimePattern;// "yyyy-MM-dd HH:mm:ss";
+            interval = "1h";
+            dateFormat = DatetimeOpt.datetimePattern;// "yyyy-MM-dd HH:mm:ss";
         }
-        // 构建聚合
-        DateHistogramAggregationBuilder dateHistogramAggregation = AggregationBuilders.dateHistogram("hourly")
-            .field("runBeginTime")
-            .interval(intervals) // 3600000 milliseconds = 1 hour
-            .format(dateFormate) // 明确日期格式
-            .timeZone(ZoneId.systemDefault()); // 设置时区
 
-        SumAggregationBuilder errorPiecesSum = AggregationBuilders.sum("errorPiecesSum").field("errorPieces");
-        SumAggregationBuilder successPiecesSum = AggregationBuilders.sum("successPiecesSum").field("successPieces");
-        dateHistogramAggregation.subAggregation(errorPiecesSum);
-        dateHistogramAggregation.subAggregation(successPiecesSum);
-        sourceBuilder.aggregation(dateHistogramAggregation);
-        searchRequest.source(sourceBuilder);
+        // 构建聚合 - 使用更简单的方式
+        Aggregation dateHistogramAggregation = Aggregation.of(a -> a
+                .dateHistogram(DateHistogramAggregation.of(d -> d
+                        .field("runBeginTime")
+                        .calendarInterval(CalendarInterval.valueOf(interval))
+                        .format(dateFormat)
+                        .timeZone(ZoneId.systemDefault().toString())))
+                .aggregations("errorPiecesSum", SumAggregation.of(s -> s.field("errorPieces"))._toAggregation())
+                .aggregations("successPiecesSum", SumAggregation.of(s -> s.field("successPieces"))._toAggregation()));
+
+        SearchRequest searchRequest = SearchRequest.of(s -> s
+                .index("callapilog")
+                .query(boolQueryBuilder.build()._toQuery())
+                .aggregations("hourly", dateHistogramAggregation));
 
         JSONArray result = new JSONArray();
-        RestHighLevelClient client = null;
-        try{ // 使用 try-with-resources
-            client = callApiLogSearcher.fetchClient();
-            SearchResponse searchResponse = client.search(searchRequest, RequestOptions.DEFAULT);
-            Histogram hourlyHistogram = searchResponse.getAggregations().get("hourly");
-            for (Histogram.Bucket hourlyBucket : hourlyHistogram.getBuckets()) {
-                String keyAsString = hourlyBucket.getKeyAsString();
-                ParsedSum errorPiecesValue = hourlyBucket.getAggregations().get("errorPiecesSum");
-                ParsedSum successPiecesValue = hourlyBucket.getAggregations().get("successPiecesSum");
+        ElasticsearchClient client = callApiLogSearcher.fetchClient();
+        try {
+            SearchResponse<JsonData> searchResponse = client.search(searchRequest, JsonData.class);
+            DateHistogramAggregate dateHistogramAgg = searchResponse.aggregations().get("hourly").dateHistogram();
+
+            for (DateHistogramBucket bucket : dateHistogramAgg.buckets().array()) {
+                String keyAsString = bucket.keyAsString();
+                double errorPiecesValue = bucket.aggregations().get("errorPiecesSum").sum().value();
+                double successPiecesValue = bucket.aggregations().get("successPiecesSum").sum().value();
 
                 JSONObject sums = new JSONObject();
-                sums.put("runBeginTime", keyAsString); // hourly
-                sums.put("errorPieces", errorPiecesValue.getValue());
-                sums.put("successPieces", successPiecesValue.getValue());
+                sums.put("runBeginTime", keyAsString);
+                sums.put("errorPieces", errorPiecesValue);
+                sums.put("successPieces", successPiecesValue);
 
                 result.add(sums);
             }
-        } catch (IOException | ElasticsearchException e) { // 捕获更广泛的异常
+        } catch (Exception e) {
             logger.error("Error occurred while processing statType: {} param: {}, start date: {}, end date: {}",
-                statType, typeId, startDate, endDate, e);
-        } finally {
-            callApiLogSearcher.releaseClient(client);
+                    statType, typeId, startDate, endDate, e);
         }
         return result;
     }
 
     public JSONArray statCallSumByOs(String osId, Date startDate, Date endDate){
-        SearchRequest searchRequest = new SearchRequest("callapilog");
-        SearchSourceBuilder sourceBuilder = new SearchSourceBuilder();
-
-        // 构建过滤条件
-        BoolQueryBuilder boolQuery = QueryBuilders.boolQuery();
-        boolQuery.must(QueryBuilders.termQuery("applicationId", osId));
-        RangeQueryBuilder rangeQuery = QueryBuilders.rangeQuery("runBeginTime")
-            .gte(startDate)
-            .lte(endDate);
-        boolQuery.must(rangeQuery);
-        sourceBuilder.query(boolQuery);
+        BoolQuery boolQuery = BoolQuery.of(b -> b
+                .must(TermQuery.of(t -> t.field("applicationId").value(osId))._toQuery())
+                .must(RangeQuery.of(r -> r
+                        .field("runBeginTime")
+                        .gte(JsonData.of(startDate))
+                        .lte(JsonData.of(endDate)))._toQuery()));
 
         // 构建聚合
-        DateHistogramAggregationBuilder dateHistogramAggregation = AggregationBuilders.dateHistogram("daily")
-            .field("runBeginTime")
-            .interval(86400000L) // 3600000 milliseconds = 1 hour
-            .format(DatetimeOpt.defaultDatePattern) // 明确日期格式 yyyy-MM-dd
-            .timeZone(ZoneId.systemDefault()); // 设置时区
+        Aggregation dateHistogramAggregation = DateHistogramAggregation.of(d -> d
+                .field("runBeginTime")
+                .calendarInterval(CalendarInterval.Day)
+                .format(DatetimeOpt.defaultDatePattern)
+                .timeZone(ZoneId.systemDefault().toString()))._toAggregation();
 
-        sourceBuilder.aggregation(dateHistogramAggregation);
-        searchRequest.source(sourceBuilder);
+        SearchRequest searchRequest = SearchRequest.of(s -> s
+                .index("callapilog")
+                .query(boolQuery._toQuery())
+                .aggregations("daily", dateHistogramAggregation));
+
         JSONArray result = new JSONArray();
-        RestHighLevelClient client = null;
-        try{ // 使用 try-with-resources
-            client = callApiLogSearcher.fetchClient();
-            SearchResponse searchResponse = client.search(searchRequest, RequestOptions.DEFAULT);
-            Histogram dailyHistogram = searchResponse.getAggregations().get("daily");
-            for (Histogram.Bucket dailyBucket : dailyHistogram.getBuckets()) {
-                String keyAsString = dailyBucket.getKeyAsString();
-                long docCount = dailyBucket.getDocCount();
+        ElasticsearchClient client = callApiLogSearcher.fetchClient();
+        try {
+            SearchResponse<JsonData> searchResponse = client.search(searchRequest, JsonData.class);
+            DateHistogramAggregate dailyHistogram = searchResponse.aggregations().get("daily").dateHistogram();
+
+            for (DateHistogramBucket dailyBucket : dailyHistogram.buckets().array()) {
+                String keyAsString = dailyBucket.keyAsString();
+                long docCount = dailyBucket.docCount();
                 JSONObject sums = new JSONObject();
-                sums.put("runBeginTime", keyAsString); // daily
+                sums.put("runBeginTime", keyAsString);
                 sums.put("callSum", docCount);
                 result.add(sums);
             }
-        } catch (IOException | ElasticsearchException e) { // 捕获更广泛的异常
+        } catch (Exception e) {
             logger.error("Error occurred while processing application: {}, start date: {}, end date: {}",
-                osId, startDate, endDate, e);
-        } finally {
-            callApiLogSearcher.releaseClient(client);
+                    osId, startDate, endDate, e);
         }
         return result;
     }
 
     public JSONArray statTopTask(String osId, String countType, int topSize, Date startDate, Date endDate)  {
-        SearchRequest searchRequest = new SearchRequest("callapilog");
-        SearchSourceBuilder sourceBuilder = new SearchSourceBuilder();
-        // 构建过滤条件
-        BoolQueryBuilder boolQuery = QueryBuilders.boolQuery();
-        boolQuery.must(QueryBuilders.termQuery("applicationId", osId));
+        BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder()
+                .must(TermQuery.of(t -> t.field("applicationId").value(osId))._toQuery())
+                .must(RangeQuery.of(r -> r
+                        .field("runBeginTime")
+                        .gte(JsonData.of(startDate))
+                        .lte(JsonData.of(endDate)))._toQuery());
+
         if("failed".equalsIgnoreCase(countType)) {
-            boolQuery.must( QueryBuilders.rangeQuery("errorPieces").gt(0));
+            boolQueryBuilder.must(RangeQuery.of(r -> r.field("errorPieces").gt(JsonData.of(0)))._toQuery());
         }
-        RangeQueryBuilder rangeQuery = QueryBuilders.rangeQuery("runBeginTime")
-            .gte(startDate)
-            .lte(endDate);
-        boolQuery.must(rangeQuery);
 
-        sourceBuilder.query(boolQuery);
+        // 构建聚合 - 按文档数量降序排序
+        Aggregation termsAggregation = TermsAggregation.of(t -> t
+                .field("taskId")
+                .size(topSize))._toAggregation();
 
-        // 构建聚合
-        TermsAggregationBuilder termsAggregation = AggregationBuilders.terms("top_task_ids")
-            .field("taskId")
-            .size(topSize) // 只取前30个
-            .order(BucketOrder.count(false)); // 按条目数降序排列
+        SearchRequest searchRequest = SearchRequest.of(s -> s
+                .index("callapilog")
+                .query(boolQueryBuilder.build()._toQuery())
+                .aggregations("top_task_ids", termsAggregation));
 
-        sourceBuilder.aggregation(termsAggregation);
         JSONArray result = new JSONArray();
-        searchRequest.source(sourceBuilder);
-        RestHighLevelClient client = null;
-        try{ // 使用 try-with-resources
-            client = callApiLogSearcher.fetchClient();
-            SearchResponse searchResponse = client.search(searchRequest, RequestOptions.DEFAULT);
-            ParsedTerms topTaskIds = searchResponse.getAggregations().get("top_task_ids");
-            for (Terms.Bucket bucket : topTaskIds.getBuckets()) {
-                String keyAsString = bucket.getKeyAsString();
-                long docCount = bucket.getDocCount();
+        ElasticsearchClient client = callApiLogSearcher.fetchClient();
+        try {
+            SearchResponse<JsonData> searchResponse = client.search(searchRequest, JsonData.class);
+            StringTermsAggregate topTaskIds = searchResponse.aggregations().get("top_task_ids").sterms();
+
+            for (StringTermsBucket bucket : topTaskIds.buckets().array()) {
+                String keyAsString = bucket.key().stringValue();
+                long docCount = bucket.docCount();
 
                 result.add(CollectionsOpt.createHashMap("taskId", keyAsString, "callSum", docCount));
             }
-        } catch (IOException | ElasticsearchException e) { // 捕获更广泛的异常
+        } catch (Exception e) {
             logger.error("Error occurred while processing application: {}, countType: {}, start date: {}, end date: {}",
-                osId, countType, startDate, endDate, e);
-        } finally {
-            callApiLogSearcher.releaseClient(client);
+                    osId, countType, startDate, endDate, e);
         }
         return result;
     }
@@ -337,78 +316,76 @@ public class CallApiLogDao {
      * @return 统计结果
      */
     public JSONObject statApiEfficiency(String taskId, Date startDate, Date endDate){
-        SearchRequest searchRequest = new SearchRequest("callapilog");
-        SearchSourceBuilder sourceBuilder = new SearchSourceBuilder();
-        sourceBuilder.size(1000);
-        // 构建过滤条件
-        BoolQueryBuilder boolQuery = QueryBuilders.boolQuery();
-        boolQuery.must(QueryBuilders.termQuery("taskId", taskId));
-        RangeQueryBuilder rangeQuery = QueryBuilders.rangeQuery("runBeginTime")
-            .gte(startDate)
-            .lte(endDate);
-        boolQuery.must(rangeQuery);
+        BoolQuery boolQuery = BoolQuery.of(b -> b
+                .must(TermQuery.of(t -> t.field("taskId").value(taskId))._toQuery())
+                .must(RangeQuery.of(r -> r
+                        .field("runBeginTime")
+                        .gte(JsonData.of(startDate))
+                        .lte(JsonData.of(endDate)))._toQuery()));
 
-        sourceBuilder.query(boolQuery);
-        sourceBuilder.fetchSource(new String[]{"runBeginTime", "runEndTime", "successPieces", "errorPieces"}, null);
-
-        searchRequest.source(sourceBuilder);
+        SearchRequest searchRequest = SearchRequest.of(s -> s
+                .index("callapilog")
+                .query(boolQuery._toQuery())
+                .size(1000)
+                .source(sr -> sr.filter(f -> f
+                        .includes("runBeginTime", "runEndTime", "successPieces", "errorPieces"))));
 
         JSONObject result = new JSONObject();
-        RestHighLevelClient client = null;
+        ElasticsearchClient client = callApiLogSearcher.fetchClient();
         long totalResponseTime = 0;
         long totalCount = 0;
         long totalSuccessPieces = 0;
         long totalErrorPieces = 0;
 
         try {
-            client = callApiLogSearcher.fetchClient();
-            SearchResponse searchResponse = client.search(searchRequest, RequestOptions.DEFAULT);
+            SearchResponse<JsonData> searchResponse = client.search(searchRequest, JsonData.class);
             DateTimeFormatter formatter = DateTimeFormatter.ISO_INSTANT;
+
             // 遍历所有匹配的文档，计算总响应时间和成功率相关数据
-            for (org.elasticsearch.search.SearchHit hit : searchResponse.getHits().getHits()) {
-                Map<String, Object> source = hit.getSourceAsMap();
+            for (Hit<JsonData> hit : searchResponse.hits().hits()) {
+                if (hit.source() != null) {
+                    JSONObject source = JSONObject.parseObject(hit.source().toJson().toString());
 
-                // 计算响应时间
-                String runBeginTimeStr = (String) source.get("runBeginTime");
-                String runEndTimeStr = (String) source.get("runEndTime");
-                if (runBeginTimeStr != null && runEndTimeStr != null) {
-                    Instant startInstant = Instant.from(formatter.parse(runBeginTimeStr));
-                    Instant endInstant = Instant.from(formatter.parse(runEndTimeStr));
-                    long diffInMillis = endInstant.toEpochMilli() - startInstant.toEpochMilli();
-                    totalResponseTime += diffInMillis;
-                    totalCount++;
-                }
+                    // 计算响应时间
+                    String runBeginTimeStr = source.getString("runBeginTime");
+                    String runEndTimeStr = source.getString("runEndTime");
+                    if (runBeginTimeStr != null && runEndTimeStr != null) {
+                        Instant startInstant = Instant.from(formatter.parse(runBeginTimeStr));
+                        Instant endInstant = Instant.from(formatter.parse(runEndTimeStr));
+                        long diffInMillis = endInstant.toEpochMilli() - startInstant.toEpochMilli();
+                        totalResponseTime += diffInMillis;
+                        totalCount++;
+                    }
 
-                // 累加成功率相关数据
-                Integer successPieces = (Integer) source.get("successPieces");
-                Integer errorPieces = (Integer) source.get("errorPieces");
-                if (successPieces != null) {
-                    totalSuccessPieces += successPieces;
-                }
-                if (errorPieces != null) {
-                    totalErrorPieces += errorPieces;
+                    // 累加成功率相关数据
+                    Integer successPieces = source.getInteger("successPieces");
+                    Integer errorPieces = source.getInteger("errorPieces");
+                    if (successPieces != null) {
+                        totalSuccessPieces += successPieces;
+                    }
+                    if (errorPieces != null) {
+                        totalErrorPieces += errorPieces;
+                    }
                 }
             }
 
             // 计算平均响应时间（毫秒）
             double avgResponseTime = totalCount > 0 ?
-                (double) totalResponseTime / totalCount : 0;
+                    (double) totalResponseTime / totalCount : 0;
             result.put("avgResponseTime", avgResponseTime);
 
             // 计算成功率
             long totalPieces = totalSuccessPieces + totalErrorPieces;
             double successRate = totalPieces > 0 ?
-                (double) totalSuccessPieces / totalPieces : 0;
+                    (double) totalSuccessPieces / totalPieces : 0;
             result.put("successRate", successRate);
 
             // 添加总请求数
             result.put("totalCount", totalCount);
 
-        } catch (IOException | ElasticsearchException e) {
+        } catch (Exception e) {
             logger.error("Error occurred while processing taskId: {}, start date: {}, end date: {}",
-                taskId, startDate, endDate, e);
-        } finally {
-            callApiLogSearcher.releaseClient(client);
+                    taskId, startDate, endDate, e);
         }
         return result;
     }

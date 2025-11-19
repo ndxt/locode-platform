@@ -1,9 +1,9 @@
 package net.locode.platform.resource.transaction;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import com.centit.support.network.HttpExecutorContext;
 import io.lettuce.core.api.StatefulRedisConnection;
 import net.locode.platform.resource.po.ResourceInfo;
-import org.elasticsearch.client.RestHighLevelClient;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -42,7 +42,7 @@ public abstract class AbstractSourceConnectThreadHolder {
         return wrapper.fetchHttpContext(description);
     }
 
-    public static RestHighLevelClient fetchESClient(ResourceInfo description) throws Exception {
+    public static ElasticsearchClient fetchESClient(ResourceInfo description) throws Exception {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         return wrapper.fetchESClient(description);
     }

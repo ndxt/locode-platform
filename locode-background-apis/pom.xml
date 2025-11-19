@@ -100,6 +100,24 @@
             <groupId>com.centit.support</groupId>
             <artifactId>centit-es-client</artifactId>
             <version>JDK21-SNAPSHOT</version>
+            <exclusions>
+                <exclusion>
+                    <artifactId>elasticsearch-java</artifactId>
+                    <groupId>co.elastic.clients</groupId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>co.elastic.clients</groupId>
+            <artifactId>elasticsearch-java</artifactId>
+            <version>7.17.27</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

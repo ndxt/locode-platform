@@ -1,9 +1,10 @@
 package net.locode.platform.resource.transaction;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import com.centit.search.service.ElasticsearchClientFactory;
 import com.centit.support.network.HttpExecutorContext;
 import io.lettuce.core.api.StatefulRedisConnection;
 import net.locode.platform.resource.po.ResourceInfo;
-import org.elasticsearch.client.RestHighLevelClient;
 
 import java.io.Serializable;
 import java.sql.Connection;
@@ -59,11 +60,11 @@ class SourceConnectThreadWrapper implements Serializable {
         return null;
     }
 
-    RestHighLevelClient fetchESClient(ResourceInfo description) throws Exception {
+    ElasticsearchClient fetchESClient(ResourceInfo description) throws Exception {
         if (ResourceInfo.ES.equals(description.getResourceType())) {
-            RestHighLevelClient conn = (RestHighLevelClient) connectPools.get(description);
+            ElasticsearchClient conn = (ElasticsearchClient) connectPools.get(description);
             if (conn == null) {
-                conn = AbstractEsClientPools.fetchESClient(description);
+                conn = AbstractEsClientPools.fetchElasticClient(description);
                 connectPools.put(description, conn);
             }
             return conn;
@@ -72,7 +73,7 @@ class SourceConnectThreadWrapper implements Serializable {
     }
 
     void commitAllWork() throws SQLException {
-        if (connectPools.size() == 0) {
+        if (connectPools.isEmpty()) {
             return;
         }
         for (Map.Entry<ResourceInfo, Object> map : connectPools.entrySet()) {
@@ -85,7 +86,7 @@ class SourceConnectThreadWrapper implements Serializable {
     }
 
     void rollbackAllWork() throws SQLException {
-        if (connectPools.size() == 0) {
+        if (connectPools.isEmpty()) {
             return;
         }
         for (Map.Entry<ResourceInfo, Object> map : connectPools.entrySet()) {
@@ -98,7 +99,7 @@ class SourceConnectThreadWrapper implements Serializable {
     }
 
     void releaseAllConnect() {
-        if (connectPools.size() == 0) {
+        if (connectPools.isEmpty()) {
             return;
         }
         for (Map.Entry<ResourceInfo, Object> map : connectPools.entrySet()) {
@@ -112,8 +113,8 @@ class SourceConnectThreadWrapper implements Serializable {
                 AbstractRedisConnectPools.closeConnect(conn);
             } else if (ResourceInfo.ES.equals(map.getKey().getResourceType())) {
                 //释放ESClient
-                RestHighLevelClient conn = (RestHighLevelClient) map.getValue();
-                AbstractEsClientPools.returnClient(map.getKey(), conn);
+                ElasticsearchClient conn = (ElasticsearchClient) map.getValue();
+                ElasticsearchClientFactory.closeClient(conn);
             }
         }
         connectPools.clear();
