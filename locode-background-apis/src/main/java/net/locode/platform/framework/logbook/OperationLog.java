@@ -1,8 +1,13 @@
 package net.locode.platform.framework.logbook;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.search.annotation.ESField;
+import com.centit.search.annotation.ESType;
+import com.centit.search.document.ESDocument;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import lombok.Data;
 import net.locode.platform.framework.dicitionary.DictionaryMap;
 import org.slf4j.Logger;
@@ -14,7 +19,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Data
-public class OperationLog implements java.io.Serializable {
+@ESType(indexName = "operationlog", shards = 5)
+public class OperationLog implements ESDocument, java.io.Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -55,70 +61,107 @@ public class OperationLog implements java.io.Serializable {
     public static final String P_OPT_LOG_METHOD_U = "update";
     public static final String P_OPT_LOG_METHOD_D = "delete";
 
-    /*日志主键*/
-    private String logId;
+    //es id 日志主键
+    @ESField(type = "keyword")
+    private  String  logId;
 
     /**
      * 日志级别，用户可以自己解释这个属性
      */
+    @ESField(type = "keyword")
     private String logLevel;
 
     /**
      * 操作用户
      */
     @DictionaryMap(value = "userCode", fieldName = "userName")
+    @ESField(type = "keyword")
     private String userCode;
 
     /**
      * 操作用户所属机构
      */
     @DictionaryMap(value = "unitCode", fieldName = "unitName")
+    @ESField(type = "keyword")
     private String unitCode;
+
+    @ESField(type = "keyword")
+    private String topUnit;
     /**
      * 同一个请求同一个 协作号，主要用于调试和跟踪
      */
+    @ESField(type = "keyword")
     private String correlationId;
+
     /**
      * 操作时间
      */
-    private Date optTime;
+    @ESField(type = "date")
+    private Long optTime;
+
     /**
-     * 所属租户
+     * 业务系统编号
      */
-    private String topUnit;
+    @ESField(type = "keyword")
+    private String appId;
+
     /**
-     * 所属业务id
+     * 操作业务编号
      */
-    private String appId;//application id
-    /**
-     * 业务模块编号
-     */
+    @ESField(type = "keyword")
     private String moduleId;
+
     /**
      * 业务操作方法
      */
+    @ESField(type = "keyword")
     private String optMethod;
+
     /**
      * 业务对象组件，复合主键用&amp;连接格式与url参数类似
      */
+    @ESField(type = "keyword")
     private String optTag;
+
+    @ESField(type = "keyword")
+    private String loginIp;
+
     /**
      * 日志内容描述; 也可以是json
      */
+    @ESField(type = "text", query = true, highlight = true, analyzer = "ik_smart")
     private String optContent;
+
     /**
      * 更新前旧值，json格式，这个字段不是必须的
      */
-    private Object newValue;
+    @ESField(type = "text", query = true, highlight = true, analyzer = "ik_smart")
+    private String newValue;
+
     /**
      * 更新后新值，json格式，这个字段不是必须的
      */
-    private Object oldValue;
-    private String loginIp;
+    @ESField(type = "text", query = true, highlight = true, analyzer = "ik_smart")
+    private String oldValue;
+
+    @Override
+    public String obtainDocumentId() {
+        return this.logId;
+    }
+
+    @Override
+    public JSONObject toJSONObject() {
+        return JSONObject.from(this);
+    }
+
+    @Override
+    public String toString(){
+        return JSON.toJSONString(this);
+    }
 
     public OperationLog() {
         this.logLevel = LEVEL_INFO;
-        this.optTime = DatetimeOpt.currentUtilDate();
+        this.optTime = DatetimeOpt.currentUtilDate().getTime();
     }
 
     public static OperationLog create(){
@@ -171,7 +214,7 @@ public class OperationLog implements java.io.Serializable {
     }
 
     public OperationLog time(Date optTime){
-        this.optTime = optTime;
+        this.optTime = optTime.getTime();
         return this;
     }
 
@@ -191,12 +234,12 @@ public class OperationLog implements java.io.Serializable {
     }
 
     public OperationLog newObject(Object obj){
-        this.newValue = obj;//castObjectToJsonStr(obj);
+        this.newValue = StringBaseOpt.castObjectToString(obj);//castObjectToJsonStr(obj);
         return this;
     }
 
     public OperationLog oldObject(Object obj){
-        this.oldValue = obj;//castObjectToJsonStr(obj);
+        this.oldValue = StringBaseOpt.castObjectToString(obj);//castObjectToJsonStr(obj);
         return this;
     }
 
@@ -207,7 +250,8 @@ public class OperationLog implements java.io.Serializable {
         this.loginIp = loginIp;
         return this;
     }
-    public <T extends Object> OperationLog makeDifference(T oldObj, T newObj){
+
+    public OperationLog makeDifference(Object oldObj, Object newObj){
         if(newObj==null || oldObj==null){
             this.newValue = castObjectToJsonStr(newObj);
             this.oldValue = castObjectToJsonStr(oldObj);
@@ -240,21 +284,4 @@ public class OperationLog implements java.io.Serializable {
         return this;
     }
 
-    public String  getOptMethodText() {
-        if (P_OPT_LOG_METHOD_C.equals(this.optMethod)) {
-            return "新增";
-        }
-        if (P_OPT_LOG_METHOD_D.equals(this.optMethod)) {
-            return "删除";
-        }
-        if (P_OPT_LOG_METHOD_U.equals(this.optMethod)) {
-            return "更新";
-        }
-        return this.optMethod;
-    }
-
-    @Override
-    public String toString(){
-        return JSON.toJSONString(this);
-    }
 }

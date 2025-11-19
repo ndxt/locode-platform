@@ -54,14 +54,6 @@ public class SystemBeanConfig {
         return ds;
     }
 
-    @Bean
-    public OperationLogWriter operationLogWriter() {
-        TextOperationLogWriterImpl operationLogWriter =
-                new TextOperationLogWriterImpl(applicationProperties.getApp().getHome()+"/log");
-        OperationLogCenter.registerOperationLogWriter(operationLogWriter);
-        return operationLogWriter;
-    }
-
     @SuppressWarnings("SpringJavaAutowiringInspection")
     @Lazy
     @Bean
