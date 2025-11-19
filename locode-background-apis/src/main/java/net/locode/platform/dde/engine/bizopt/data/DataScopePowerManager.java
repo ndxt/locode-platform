@@ -31,5 +31,4 @@ public interface DataScopePowerManager {
      */
     DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String appId);
 
-
 }

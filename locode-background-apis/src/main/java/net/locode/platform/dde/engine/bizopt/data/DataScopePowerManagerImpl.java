@@ -1,12 +1,15 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.application.dao.UserAppSetUpDao;
-import net.locode.platform.application.po.UserAppSetUp;
 import net.locode.platform.dde.dao.OptDataScopeDao;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -50,12 +53,22 @@ public class DataScopePowerManagerImpl implements DataScopePowerManager {
     public DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String appId) {
 
         DataPowerFilter dpf = new DataPowerFilter(topUnit);
+        JSONObject userAppSetUp =userAppSetUpDao.getUserAppSetUpById(userInfo.getUserCode(), appId);
+        if(userAppSetUp!=null){
+            dpf.addSourceData(userAppSetUp);
+        }
         //当前用户信息
         dpf.addSourceData("currentUser", userInfo);
         dpf.addSourceData("topUnitCode",topUnit);
-        UserAppSetUp userAppSetUp =userAppSetUpDao.getUserAppSetUpById(userInfo.getUserCode(), appId);
-        if(userAppSetUp!=null && userAppSetUp.getUserSetUp()!=null){
-            dpf.addSourceData(userAppSetUp.getUserSetUp());
+
+        List<UserUnit> userUnits = CodeRepositoryUtil.listUserUnits(topUnit, userInfo.getUserCode());
+        if(userUnits!=null) {
+            dpf.addSourceData("userUnits", CollectionsOpt.mapCollectionToSet(
+                    userUnits, UserUnit::getUserCode));
+            dpf.addSourceData("userRanks", CollectionsOpt.mapCollectionToSet(
+                    userUnits, UserUnit::getUserRank));
+            dpf.addSourceData("userStations", CollectionsOpt.mapCollectionToSet(
+                    userUnits, UserUnit::getUserStation));
         }
         return dpf;
     }

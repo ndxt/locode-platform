@@ -1,6 +1,7 @@
 package net.locode.platform.dde.model;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.network.HardWareUtils;
@@ -60,6 +61,10 @@ public class DataOptContext {
             return null;
         }
         return this.callApiLog.getLogId();
+    }
+
+    public String fetchTopUnit(){
+        return optApiInfo.getTopUnit();
     }
 
     public int getStepNo() {
@@ -139,11 +144,6 @@ public class DataOptContext {
             return currentUserDetails.getUserCode();
         }
         return null;
-    }
-
-    public String getRequestParams (){
-        return StringBaseOpt.castObjectToString(
-            this.getStackData(ConstantValue.REQUEST_PARAMS_TAG),"");
     }
 
     /**

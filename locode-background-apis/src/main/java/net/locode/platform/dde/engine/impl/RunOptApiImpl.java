@@ -259,7 +259,9 @@ public class RunOptApiImpl implements RunOptApi {
                 optApiInfo.getTaskType().equals(ConstantValue.TASK_TYPE_PUT)){
             callApiLog.setRequestParams(StringBaseOpt.castObjectToString(context.getStackData(ConstantValue.REQUEST_BODY_TAG),""));
         }else {
-            callApiLog.setRequestParams(context.getRequestParams());
+            callApiLog.setRequestParams(
+                    StringBaseOpt.castObjectToString(
+                            context.getStackData(ConstantValue.REQUEST_PARAMS_TAG),""));
         }
         callApiLog.setApplicationId(optApiInfo.getAppId());
         callApiLog.setRunType(optApiInfo.getOptName());

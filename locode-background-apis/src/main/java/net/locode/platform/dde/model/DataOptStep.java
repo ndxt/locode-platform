@@ -25,8 +25,8 @@ public class DataOptStep {
     @Getter
     private final Map<String, List<LinkEdge>> linkMap;
 
-    private Deque<OptNode> currentSteps; // 可以运行的节点
-    private Map<String, Integer> preparingNode; // 准备中的节点
+    private final Deque<OptNode> currentSteps; // 可以运行的节点
+    private final Map<String, Integer> preparingNode; // 准备中的节点
 
     public DataOptStep(Map<String, OptNode> nodeMap, Map<String, List<LinkEdge>> linkMap) {
         this.currentSteps = new LinkedList<>();
@@ -36,6 +36,8 @@ public class DataOptStep {
     }
 
     public DataOptStep(JSONObject dataOptJson) {
+        this.currentSteps = new LinkedList<>();
+        this.preparingNode = new HashMap<>(10);
         this.nodeMap = new HashMap<>(50);
         this.linkMap = new HashMap<>(100);
         this.mapData(dataOptJson);

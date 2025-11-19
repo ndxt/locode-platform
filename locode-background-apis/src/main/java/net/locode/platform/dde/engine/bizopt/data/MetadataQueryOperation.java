@@ -1,0 +1,143 @@
+package net.locode.platform.dde.engine.bizopt.data;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.QueryAndNamedParams;
+import com.centit.support.security.DesensitizeOptUtils;
+import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.utils.BizModelJSONTransform;
+import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.service.MetaDataCache;
+import net.locode.platform.resource.service.MetaObjectService;
+import net.locode.platform.system.po.UserInfo;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+
+/**
+ * 元数据查询组件
+ */
+@Service("metadataQueryOperation")
+public class MetadataQueryOperation implements BizOperation {
+
+    @Autowired
+    private MetaObjectService metaObjectService;
+
+    @Autowired
+    private DataScopePowerManager dataScopePowerManager;
+
+    @Autowired
+    private MetaDataCache metaDataCache;
+
+    /**
+     * 根据元数据查询数据库
+     * databaseCode : "数据库资源ID",
+     * tableId : "元数据表ID",
+     * queryType : "查询类别： get ｜ list ",
+     * desensitize :"true|false, 结果是否脱敏处理",
+     * withChildrenDeep : "级联查询深度，queryType = get",
+     * isReturnPageInfo: "true|false, 是否返回分页数据 queryType = list",
+     * isAppendRequestParams: "true|false, 是否添加请求参数",
+     * queryParams:{
+     *    "__type__": "list-as-map",
+     *    "value": [
+     *     {  key: "请求参数名"，
+     *        value: "express-string; 请求参数值",
+     *      }
+     *    ]
+     *}
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 运行结果 查询的数据
+     * @throws Exception 这个方法没有异常
+     */
+    @Override
+    public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
+        String tableId = bizOptNode.getStringParam(varTrans,"tableId",  null);
+        Map<String, Object> queryParams = bizOptNode.getMapParam(varTrans, "queryParams");
+        if(bizOptNode.getBooleanParam(varTrans, "isAppendRequestParams", false)){
+            Object requestParams = bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
+            queryParams = CollectionsOpt.unionTwoMap(queryParams, CollectionsOpt.objectToMap(requestParams));
+        }
+        String queryType = bizOptNode.getStringParam(varTrans, "queryType", "get");
+        boolean desensitize = bizOptNode.getBooleanParam(varTrans, "desensitize", false);
+
+        switch (queryType){
+            case "list": {//查询列表
+                boolean isReturnPageInfo = bizOptNode.getBooleanParam(varTrans, "isReturnPageInfo",false);
+                UserInfo userDetails = dataOptContext.getCurrentUser();
+                String extFilter = null;
+                if (userDetails != null) {
+                    String currentUserCode = userDetails.getUserCode();
+                    String topUnit = dataOptContext.fetchTopUnit();
+                    List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
+                            currentUserCode, dataOptContext.getOptApiInfo().getOptApiId());
+
+                    if (filters != null) {
+                        MetaTable table = metaDataCache.getTableInfo(tableId);
+                        DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(userDetails, topUnit,
+                                dataOptContext.getOptApiInfo().getAppId());
+
+                        dataPowerFilter.addSourceData(queryParams);
+                        Map<String, String> tableAlias = new HashMap<>(3);
+                        tableAlias.put(table.getTableName(), "");
+                        QueryAndNamedParams qap = dataPowerFilter.translateQueryFilter(tableAlias, filters);
+                        if (qap != null) {
+                            queryParams.putAll(qap.getParams());
+                            extFilter = qap.getQuery();
+                        }
+                    }
+                }
+                PageDesc pageDesc = new PageDesc();
+                if (queryParams.get("pageNo") != null) {
+                    pageDesc.setPageNo(NumberBaseOpt.castObjectToInteger(queryParams.get("pageNo")));
+                }
+                if (queryParams.get("pageSize") != null) {
+                    pageDesc.setPageSize(NumberBaseOpt.castObjectToInteger(queryParams.get("pageSize")));
+                }
+                JSONArray jsonArray = metaObjectService.pageQueryObjects(tableId, extFilter, queryParams, null, pageDesc);
+                // 脱敏操作
+                if (desensitize) {
+                    MetaTable table = metaDataCache.getTableInfo(tableId);
+                    DesensitizeOptUtils.desensitize(jsonArray, table.fetchDesensitizeOpt());
+                }
+
+                if (isReturnPageInfo) {
+                    PageQueryResult<Object> result = PageQueryResult.createResult(jsonArray, pageDesc);
+                    bizModel.putDataSet(bizOptNode.getId(), result);//返回带分页的数据
+                } else {
+                    //返回接口元数数据，不含分页信息
+                    bizModel.putDataSet(bizOptNode.getId(), jsonArray);
+                }
+                return BizOptUtil.createResponseSuccessData(jsonArray.size());
+            }
+            case "get":
+            default: {//查看对象，返回一个记录
+                int withChildrenDeep = bizOptNode.getIntParam(varTrans, "withChildrenDeep",1);
+                Map<String, Object> data = metaObjectService.getObjectWithChildren(tableId, queryParams, withChildrenDeep);
+                // 脱敏操作
+                if (desensitize) {
+                    MetaTable table = metaDataCache.getTableInfo(tableId);
+                    DesensitizeOptUtils.desensitize(data, table.fetchDesensitizeOpt());
+                }
+                bizModel.putDataSet(bizOptNode.getId(), data);
+                return BizOptUtil.createResponseSuccessData(1);
+            }
+        }
+    }
+}
