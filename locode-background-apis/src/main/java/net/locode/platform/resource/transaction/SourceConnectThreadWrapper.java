@@ -106,9 +106,10 @@ class SourceConnectThreadWrapper implements Serializable {
             if (ResourceInfo.DATABASE.equals(map.getKey().getResourceType())) {
                 Connection conn = (Connection) map.getValue();
                 AbstractDBConnectPools.closeConnect(conn);
-            } /*else if (ResourceInfo.HTTP.equals(map.getKey().getResourceType())) {
-                AbstractHttpConnectPools.releaseHttp(map.getKey());
-            } */ else if (ResourceInfo.REDIS.equals(map.getKey().getResourceType())) {
+            } else if (ResourceInfo.HTTP.equals(map.getKey().getResourceType())) {
+                HttpExecutorContext conn = (HttpExecutorContext) map.getValue();
+                AbstractHttpContextCreator.closeHttpConnect(conn);
+            } else if (ResourceInfo.REDIS.equals(map.getKey().getResourceType())) {
                 StatefulRedisConnection<String, String> conn = (StatefulRedisConnection<String, String>) map.getValue();
                 AbstractRedisConnectPools.closeConnect(conn);
             } else if (ResourceInfo.ES.equals(map.getKey().getResourceType())) {
