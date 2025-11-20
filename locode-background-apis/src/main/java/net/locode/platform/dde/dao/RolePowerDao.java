@@ -35,4 +35,24 @@ public class RolePowerDao  extends BaseDaoImpl<RolePower, JSONObject> {
         }
         return scopeCodes;
     }
+    
+    public Set<String> listApiIdsByRoleCodesAndAppId(List<String> roleCodes, String appId){
+        if(roleCodes == null || roleCodes.isEmpty()) return new HashSet<>();
+        String sqlSen = "select distinct rp.OPT_API_ID from F_ROLE_POWER rp " +
+                "inner join F_OPT_API_INFO api on rp.OPT_API_ID = api.OPT_API_ID " +
+                "where rp.ROLE_CODE in (:roleCodes) and api.APP_ID = :appId";
+        List<Object[]> objs = DatabaseOptUtils.listObjectsByNamedSql(this, sqlSen,
+                CollectionsOpt.createHashMap("roleCodes", roleCodes, "appId", appId));
+        if(objs == null) return new HashSet<>();
+        Set<String> apiIds = new HashSet<>();
+        for(Object[] obj : objs){
+            if(obj != null && obj.length > 0){
+                String apiId = StringBaseOpt.castObjectToString(obj[0]);
+                if(apiId != null && !apiId.isEmpty()) {
+                    apiIds.add(apiId);
+                }
+            }
+        }
+        return apiIds;
+    }
 }

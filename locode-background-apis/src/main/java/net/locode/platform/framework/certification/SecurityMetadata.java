@@ -40,6 +40,13 @@ public class SecurityMetadata {
     public static List<String> getApiRoleList(String apiId){
         return apiSecurityMetadata.getCachedValue(apiId);
     }
+
+    public static UserPowerInfo getUserPowerInfo(String topUnit, String userCode){
+        CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
+        if(cachedMap==null) return null;
+        return cachedMap.getCachedValue(topUnit);
+    }
+
     public static List<String> getUserRolesByTopUnit(String topUnit, String userCode){
         CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
         if(cachedMap==null) return null;

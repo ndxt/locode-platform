@@ -15,7 +15,9 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.certification.UserPowerInfo;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpContentType;
@@ -45,9 +47,6 @@ import java.util.Random;
 @Controller
 @RequestMapping("/auth")
 public class AuthController extends BaseController {
-
-    @Autowired
-    private ApplicationProperties applicationProperties;
 
     @Autowired
     protected UserAuthManager userAuthManager;
@@ -209,24 +208,17 @@ public class AuthController extends BaseController {
     @Operation(summary = "获取当前用户登录信息", description = "session中的用户登录信息")
     @RequestMapping(value = "/loginInfo", method = RequestMethod.GET)
     @WrapUpResponseBody
+    @CertificateFilter
     public LoginInfo currentSessionLoginInfo(HttpServletRequest request) {
         return SessionDataUtils.getSessionLoginInfo(request);
     }
 
-    @Operation(summary = "获取当前用户角色列表", description = "获取当前用户角色列表")
-    @RequestMapping(value = "/userRoles/{topUnit}", method = RequestMethod.GET)
+    @Operation(summary = "获取当前用户权限", description = "包括角色、应用、工作组")
+    @RequestMapping(value = "/userPower/{topUnit}", method = RequestMethod.GET)
     @WrapUpResponseBody
-    public List<RoleInfo> currentUserRoles(@PathVariable String topUnit, HttpServletRequest request) {
-
-        return null;
-    }
-
-    @Operation(summary = "获取当前用户权限列表", description = "获取当前用户权限列表")
-    @RequestMapping(value = "/userOptPowers/{topUnit}", method = RequestMethod.GET)
-    @WrapUpResponseBody
-    public JSONArray currentUserOptPowers(@PathVariable String topUnit, HttpServletRequest request) {
-
-        return null;
+    public UserPowerInfo currentUserPowerInfo(@PathVariable String topUnit, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode());
     }
 
     //------------验证码------------------------------------------------------------------------------------------------

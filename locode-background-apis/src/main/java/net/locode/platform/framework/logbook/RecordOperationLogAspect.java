@@ -47,7 +47,7 @@ public class RecordOperationLogAspect {
         if(operationLog.timing()){
             HttpServletRequest request = ((ServletRequestAttributes)
                     Objects.requireNonNull(RequestContextHolder.getRequestAttributes())).getRequest();
-            request.setAttribute("_before_method_run", System.currentTimeMillis());
+            request.setAttribute("__before_method_run", System.currentTimeMillis());
         }
     }
 
@@ -143,7 +143,7 @@ public class RecordOperationLogAspect {
         }
 
         if(operationLog.timing()){
-            Long beforeRun = (Long)request.getAttribute("_before_method_run");
+            Long beforeRun = (Long)request.getAttribute("__before_method_run");
             optContent += " 耗时：" + (System.currentTimeMillis() - beforeRun);
         }
 

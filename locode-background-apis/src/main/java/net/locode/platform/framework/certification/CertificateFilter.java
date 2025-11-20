@@ -24,7 +24,7 @@ public @interface CertificateFilter {
     String topUnit() default ConstValueRepo.ANY_TENANT_TOP_UNIT;
 
     /**
-     * 项目ID 引用表达式： 从接口的参数列表中获取
+     * 项目ID 引用表达式： 从接口的参数列表中获取 projectId | applicationId
      * @return 项目ID
      */
     String projectId() default "";

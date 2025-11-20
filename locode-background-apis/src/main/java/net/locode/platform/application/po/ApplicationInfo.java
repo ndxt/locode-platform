@@ -2,6 +2,7 @@ package net.locode.platform.application.po;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 import java.io.Serial;
@@ -28,6 +29,7 @@ public class ApplicationInfo implements Serializable {
 
     @Column(name = "TOP_UNIT")
     @Schema(title = "租户(顶级)机构")
+    @NotBlank
     private String topUnit;
 
     @Column(name = "APP_STATUS")
