@@ -1,4 +1,4 @@
-package net.locode.platform.framework.dicitionary;
+package net.locode.platform.framework.dictionary;
 
 public abstract class ConstValueRepo {
 

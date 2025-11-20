@@ -5,7 +5,7 @@ import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
-import net.locode.platform.framework.dicitionary.DictionaryMapUtils;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 
 import java.io.Serializable;
 import java.util.Collection;

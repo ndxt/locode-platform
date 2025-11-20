@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.DoubleAspect;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserUnit;

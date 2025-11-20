@@ -22,7 +22,7 @@ import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;

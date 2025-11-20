@@ -2,7 +2,7 @@ package net.locode.platform.resource.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.framework.dicitionary.CodeRepositoryCache;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.po.DataCatalog;

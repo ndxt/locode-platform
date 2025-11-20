@@ -12,7 +12,7 @@ import com.centit.support.database.utils.PageDesc;
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
-import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;

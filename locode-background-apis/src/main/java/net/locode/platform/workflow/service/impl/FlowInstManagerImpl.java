@@ -11,7 +11,7 @@ import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.foundation.service.WorkCalendarManager;
-import net.locode.platform.framework.dicitionary.DictionaryMapUtils;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;

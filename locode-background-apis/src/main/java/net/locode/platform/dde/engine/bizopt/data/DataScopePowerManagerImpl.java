@@ -7,7 +7,7 @@ import net.locode.platform.application.dao.UserAppSetUpDao;
 import net.locode.platform.dde.dao.OptDataScopeDao;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.framework.certification.SecurityMetadata;
-import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import org.springframework.beans.factory.annotation.Autowired;

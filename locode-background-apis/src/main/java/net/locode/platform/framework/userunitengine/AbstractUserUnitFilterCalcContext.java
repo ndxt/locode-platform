@@ -3,7 +3,7 @@ package net.locode.platform.framework.userunitengine;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.compiler.Lexer;
 import lombok.Setter;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
 

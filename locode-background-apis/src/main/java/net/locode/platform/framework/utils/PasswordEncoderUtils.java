@@ -2,7 +2,7 @@ package net.locode.platform.framework.utils;
 
 import com.centit.support.security.SM3Util;
 import com.centit.support.security.Sha1Encoder;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;

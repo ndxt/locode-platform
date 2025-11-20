@@ -12,7 +12,7 @@ import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;

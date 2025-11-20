@@ -18,7 +18,7 @@ import com.centit.support.database.utils.PageDesc;
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.foundation.service.OperationLogManager;
-import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import org.apache.commons.lang3.StringUtils;

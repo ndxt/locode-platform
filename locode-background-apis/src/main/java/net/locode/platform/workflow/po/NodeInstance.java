@@ -5,7 +5,7 @@ import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
-import net.locode.platform.framework.dicitionary.DictionaryMap;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;

@@ -11,7 +11,7 @@ import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.WebOptUtils;
-import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.UserInfo;

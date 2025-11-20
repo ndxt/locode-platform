@@ -6,7 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
-import net.locode.platform.framework.dicitionary.DictionaryMap;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;

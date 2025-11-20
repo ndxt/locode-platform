@@ -3,7 +3,7 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.dao.RoleFormulaDao;

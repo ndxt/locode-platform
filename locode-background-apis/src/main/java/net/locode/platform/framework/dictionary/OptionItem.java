@@ -1,4 +1,4 @@
-package net.locode.platform.framework.dicitionary;
+package net.locode.platform.framework.dictionary;
 
 import com.centit.support.algorithm.StringBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -36,9 +36,9 @@ public class OptionItem implements Serializable {
         if(label==null)
             return 0;
         return label.hashCode();
-    }  
-      
-    @Override  
+    }
+
+    @Override
     public boolean equals(Object obj) {
         if(this==obj || value==obj)
             return true;
@@ -58,6 +58,6 @@ public class OptionItem implements Serializable {
         return StringUtils.equals(StringBaseOpt.objectToString(value),
                 StringBaseOpt.objectToString(obj));
     }
-    
-    
+
+
 }

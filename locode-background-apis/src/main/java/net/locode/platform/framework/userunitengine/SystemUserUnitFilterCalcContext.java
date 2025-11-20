@@ -1,8 +1,8 @@
 package net.locode.platform.framework.userunitengine;
 
 import net.locode.platform.framework.certification.SecurityMetadata;
-import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;

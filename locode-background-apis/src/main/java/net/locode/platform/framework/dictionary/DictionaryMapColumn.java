@@ -1,4 +1,4 @@
-package net.locode.platform.framework.dicitionary;
+package net.locode.platform.framework.dictionary;
 
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;

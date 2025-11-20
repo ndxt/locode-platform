@@ -8,7 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.CheckFailLogs;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.framework.utils.DataValidateUtils;

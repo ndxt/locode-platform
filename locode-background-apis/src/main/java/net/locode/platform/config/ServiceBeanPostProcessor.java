@@ -3,7 +3,7 @@ package net.locode.platform.config;
 import com.centit.support.json.JSONOpt;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
-import net.locode.platform.framework.dicitionary.CodeRepositoryCache;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.system.service.CachedDataSupplier;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;

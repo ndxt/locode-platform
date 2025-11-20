@@ -1,4 +1,4 @@
-package net.locode.platform.framework.dicitionary;
+package net.locode.platform.framework.dictionary;
 
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringBaseOpt;

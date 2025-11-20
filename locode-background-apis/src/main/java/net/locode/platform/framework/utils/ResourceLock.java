@@ -5,7 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import net.locode.platform.framework.dicitionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;

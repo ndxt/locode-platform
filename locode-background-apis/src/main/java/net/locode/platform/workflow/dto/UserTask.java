@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.network.UrlOptUtils;
 import lombok.Data;
-import net.locode.platform.framework.dicitionary.DictionaryMap;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;

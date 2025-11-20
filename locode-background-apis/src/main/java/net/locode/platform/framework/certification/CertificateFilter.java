@@ -1,6 +1,6 @@
 package net.locode.platform.framework.certification;
 
-import net.locode.platform.framework.dicitionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
