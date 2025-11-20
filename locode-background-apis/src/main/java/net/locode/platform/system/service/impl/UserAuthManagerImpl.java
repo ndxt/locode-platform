@@ -5,7 +5,11 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.dde.dao.RolePowerDao;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -26,6 +30,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Set;
+
 @Service
 @Transactional
 public class UserAuthManagerImpl implements UserAuthManager {
@@ -41,6 +48,14 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Autowired
     protected UserBindInfoDao userBindInfoDao;
+
+    @Autowired
+    private ApplicationInfoDao applicationInfoDao;
+
+    @Autowired
+    private RolePowerDao rolePowerDao;
+
+
     @Override
     public UserInfo fetchLoginUser(String userId) {
         if(userId.indexOf('@') >=0 ){//邮箱
@@ -152,4 +167,17 @@ public class UserAuthManagerImpl implements UserAuthManager {
         loginInfoDao.updateLoginInfo(loginInfo);
     }
 
+    @Override
+    public Set<String> getUserOptPowers(String userCode, String appId) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
+        if (applicationInfo == null) {
+            throw new ObjectException("应用不存在：" + appId);
+        }
+
+        List<String> userRoles = SecurityMetadata.getUserRolesByTopUnit(applicationInfo.getTopUnit(), userCode);
+        if (userRoles == null || userRoles.isEmpty()) {
+            return null;
+        }
+        return rolePowerDao.listApiIdsByRoleCodesAndAppId(userRoles, appId);
+    }
 }

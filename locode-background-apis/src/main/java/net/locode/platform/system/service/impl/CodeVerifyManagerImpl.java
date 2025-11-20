@@ -91,6 +91,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         return verifyCode != null && verifyCode.getRandCode().equals(code) &&
                 verifyCode.getSendTime().after(DatetimeOpt.addMinutes(DatetimeOpt.currentUtilDate(), -10));
     }
+
     private ResponseData sendRegisterSmsCode(String mobile, String code) {
         try {
             String str =  this.sendSmsCode(mobile, code, applicationProperties.getAliyunSmsService().getSmsSignature(),

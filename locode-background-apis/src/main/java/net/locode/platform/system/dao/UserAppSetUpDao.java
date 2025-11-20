@@ -1,10 +1,10 @@
-package net.locode.platform.application.dao;
+package net.locode.platform.system.dao;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import net.locode.platform.application.po.UserAppSetUp;
+import net.locode.platform.system.po.UserAppSetUp;
 import org.springframework.stereotype.Repository;
 
 @Repository

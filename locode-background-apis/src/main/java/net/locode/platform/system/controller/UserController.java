@@ -38,7 +38,7 @@ import java.util.Map;
  */
 @Tag(name = "用户管理接口", description = "用户注册、新建用户、修改密码、修改基本信息、修改关键信息、用户注销")
 @Controller
-@RequestMapping("/user")
+@RequestMapping("/userinfo")
 public class UserController extends BaseController {
 
     @Autowired
@@ -234,7 +234,7 @@ public class UserController extends BaseController {
     @GetMapping(value = "/get/{userCode}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
-    public UserInfo getUserInfo(@PathVariable String topUnit, String userCode) {
+    public UserInfo getUserInfo(@PathVariable String userCode, String topUnit) {
         return userInfoManager.getUserByCode(userCode);
     }
 
@@ -250,7 +250,6 @@ public class UserController extends BaseController {
     }
 
 
-    // ---- 申请加入租户 ----
     @Operation(summary = "查询用户所在租户", description = "查询用户所在租户")
     @GetMapping(value = "/listTenant")
     @WrapUpResponseBody
@@ -259,7 +258,7 @@ public class UserController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         return tenantManager.listUserTenants(userInfo.getUserCode());
     }
-
+ /*---------------------------社区功能--------------------------------------------*/
     @Operation(summary = "加入租户", description = "输入租户ID：topUnit，和申请理由")
     @PostMapping(value = "/joinTenant")
     @WrapUpResponseBody
@@ -267,7 +266,12 @@ public class UserController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
     }
 
-    // TODO 添加 确认租户的邀请
+    @Operation(summary = "接受租户邀请", description = "输入租户ID：topUnit，和申请理由")
+    @PutMapping(value = "/acceptTenant")
+    @WrapUpResponseBody
+    public void acceptJoinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+    }
 
     @Operation(summary = "退出租户", description = "租户编号")
     @PutMapping(value = "/exitTenant")

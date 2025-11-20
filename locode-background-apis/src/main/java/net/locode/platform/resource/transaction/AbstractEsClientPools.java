@@ -3,12 +3,9 @@ package net.locode.platform.resource.transaction;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import com.centit.search.service.ElasticConfig;
 import com.centit.search.service.ElasticsearchClientFactory;
-import com.centit.search.service.IndexerSearcherFactory;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.resource.po.ResourceInfo;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 
 /**

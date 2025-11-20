@@ -3,11 +3,11 @@ package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
-import net.locode.platform.application.dao.UserAppSetUpDao;
 import net.locode.platform.dde.dao.OptDataScopeDao;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
+import net.locode.platform.system.dao.UserAppSetUpDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import org.springframework.beans.factory.annotation.Autowired;

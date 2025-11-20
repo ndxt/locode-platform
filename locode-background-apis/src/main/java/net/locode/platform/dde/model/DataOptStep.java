@@ -3,7 +3,6 @@ package net.locode.platform.dde.model;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.LeftRightPair;
-import com.centit.support.common.ObjectException;
 import lombok.Getter;
 import net.locode.platform.dde.utils.ConstantValue;
 import org.slf4j.Logger;

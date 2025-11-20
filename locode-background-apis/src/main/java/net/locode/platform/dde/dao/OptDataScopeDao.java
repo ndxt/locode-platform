@@ -7,7 +7,9 @@ import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.dde.po.OptDataScope;
 import org.springframework.stereotype.Repository;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 @Repository
 public class OptDataScopeDao extends BaseDaoImpl<OptDataScope, String> {

@@ -1,4 +1,4 @@
-package net.locode.platform.application.po;
+package net.locode.platform.system.po;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.media.Schema;

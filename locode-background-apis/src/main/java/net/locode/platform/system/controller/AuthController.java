@@ -1,6 +1,5 @@
 package net.locode.platform.system.controller;
 
-import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -12,6 +11,11 @@ import com.centit.support.image.CaptchaImageUtil;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,7 +30,6 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.VerifyCodeDto;
 import net.locode.platform.system.po.LoginInfo;
-import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.UserAuthManager;
@@ -36,8 +39,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.awt.image.RenderedImage;
 import java.util.Date;
-import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * @author codefan@sina.com
@@ -238,6 +241,28 @@ public class AuthController extends BaseController {
                     "请输入正确的验证码！");
         }
         return codeVerifyManager.sendVerifyCode(verifyCode, SessionDataUtils.getSessionUser(request));
+    }
+
+    @Operation(
+            summary = "获取当前用户应用接口权限",
+            description = "根据用户角色获取在指定应用下有权限访问的API接口ID集合，用于前端权限控制"
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "成功获取用户接口权限列表",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = Set.class),
+                            examples = @ExampleObject(value = "[\"api001\",\"api002\",\"api003\"]"))),
+            @ApiResponse(responseCode = "403", description = "用户无权限访问该应用"),
+            @ApiResponse(responseCode = "404", description = "应用不存在或未配置租户信息")
+    })
+    @RequestMapping(value = "/power/{appId}", method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public Set<String> currentUserOptPowers(
+            @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
+            @PathVariable String appId,
+            HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return userAuthManager.getUserOptPowers(userInfo.getUserCode(), appId);
     }
 
 }

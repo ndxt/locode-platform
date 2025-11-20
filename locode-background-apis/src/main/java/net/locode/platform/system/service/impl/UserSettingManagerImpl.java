@@ -1,16 +1,16 @@
-package net.locode.platform.application.service.impl;
+package net.locode.platform.system.service.impl;
 
-import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
-import net.locode.platform.application.dao.UserAppSetUpDao;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.service.UserAppManager;
-import net.locode.platform.dde.dao.OptApiInfoDao;
-import net.locode.platform.dde.dao.RolePowerDao;
-import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.system.dao.UserAppSetUpDao;
+import net.locode.platform.system.dao.UserBindInfoDao;
+import net.locode.platform.system.po.UserBindInfo;
+import net.locode.platform.system.service.UserSettingManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Set;
 
 @Service
-public class UserAppManagerImpl implements UserAppManager {
+public class UserSettingManagerImpl implements UserSettingManager {
 
     @Autowired
     private UserAppSetUpDao userAppSetUpDao;
@@ -27,10 +27,7 @@ public class UserAppManagerImpl implements UserAppManager {
     private ApplicationInfoDao applicationInfoDao;
 
     @Autowired
-    private RolePowerDao rolePowerDao;
-
-    @Autowired
-    private OptApiInfoDao optApiInfoDao;
+    private UserBindInfoDao userBindInfoDao;
 
     @Override
     public JSONObject getUserAppSetUp(String userCode, String appId) {
@@ -53,17 +50,28 @@ public class UserAppManagerImpl implements UserAppManager {
     }
 
     @Override
-    public Set<String> getUserOptPowers(String userCode, String appId) {
-        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
-        if (applicationInfo == null) {
-            throw new ObjectException("应用不存在：" + appId);
-        }
+    public void bindClient(String userCode, String deviceType, String deviceId) {
+        UserBindInfo bindInfo = new UserBindInfo();
+        bindInfo.setUserCode(userCode);
+        bindInfo.setInfoType(deviceType);
+        bindInfo.setBindId(deviceId);
+        bindInfo.setBindTime(DatetimeOpt.currentUtilDate());
+        userBindInfoDao.mergeObject(bindInfo);
+    }
 
-        List<String> userRoles = SecurityMetadata.getUserRolesByTopUnit(applicationInfo.getTopUnit(), userCode);
-        if (userRoles == null || userRoles.isEmpty()) {
-            return null;
-        }
-        return rolePowerDao.listApiIdsByRoleCodesAndAppId(userRoles, appId);
+    @Override
+    public void unbindClient(String userCode, String deviceType, String deviceId) {
+        userBindInfoDao.deleteObjectsByProperties(CollectionsOpt.createHashMap(
+                "userCode", userCode,
+                "infoType", deviceType,
+                "bindId", deviceId
+        ));
+    }
+
+    @Override
+    public List<UserBindInfo> getUserBindInfos(String userCode) {
+        return userBindInfoDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("userCode", userCode));
     }
 
 }
