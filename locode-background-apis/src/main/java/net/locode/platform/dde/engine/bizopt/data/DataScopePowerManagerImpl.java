@@ -46,14 +46,14 @@ public class DataScopePowerManagerImpl implements DataScopePowerManager {
      * 创建用户数据范围过滤器，和上面的方法结合使用
      * @param userInfo JSONObject 用户信息
      * @param topUnit 用户租户代码
-     * @param appId 用户应用Id
+     * @param applicationId 用户应用Id
      * @return DataPowerFilter
      */
     @Override
-    public DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String appId) {
+    public DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String applicationId) {
 
         DataPowerFilter dpf = new DataPowerFilter(topUnit);
-        JSONObject userAppSetUp =userAppSetUpDao.getUserAppSetUpById(userInfo.getUserCode(), appId);
+        JSONObject userAppSetUp =userAppSetUpDao.getUserAppSetUpById(userInfo.getUserCode(), applicationId);
         if(userAppSetUp!=null){
             dpf.addSourceData(userAppSetUp);
         }

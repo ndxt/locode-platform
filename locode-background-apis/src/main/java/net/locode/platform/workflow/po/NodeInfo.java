@@ -117,9 +117,9 @@ public class NodeInfo implements Serializable {
     @Schema(title = "操作类型")
     private String optType;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "所属业务系统")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "MODULE_ID")
     @Schema(title = "所属业务模块")
@@ -345,7 +345,7 @@ public class NodeInfo implements Serializable {
         this.nodeName = other.getNodeName();
         this.optType = other.getOptType();
 
-        this.appId = other.getAppId();
+        this.applicationId = other.getApplicationId();
         this.moduleId = other.getModuleId();
         this.optApiId = other.getOptApiId();
         this.optParam = other.getOptParam();
@@ -380,8 +380,8 @@ public class NodeInfo implements Serializable {
             this.nodeName = other.getNodeName();
         if (other.getOptType() != null)
             this.optType = other.getOptType();
-        if (other.getAppId() != null)
-            this.appId = other.getAppId();
+        if (other.getApplicationId() != null)
+            this.applicationId = other.getApplicationId();
         if (other.getModuleId()!=null)
             this.moduleId = other.getModuleId();
         if (other.getOptParam() != null)
@@ -432,7 +432,7 @@ public class NodeInfo implements Serializable {
         this.nodeType =  null;
         this.nodeName =  null;
         this.optType =  null;
-        this.appId =  null;
+        this.applicationId =  null;
         this.moduleId =  null;
         this.optApiId = null;
         this.optParam =  null;

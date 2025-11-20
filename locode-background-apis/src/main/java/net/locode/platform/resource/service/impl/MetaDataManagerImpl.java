@@ -60,8 +60,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     @Override
-    public List<ResourceInfo> listDatabase(String appId) {
-        return resourceInfoDao.listResourcesByAppId(appId);
+    public List<ResourceInfo> listDatabase(String applicationId) {
+        return resourceInfoDao.listResourcesByAppId(applicationId);
     }
 
     @Override

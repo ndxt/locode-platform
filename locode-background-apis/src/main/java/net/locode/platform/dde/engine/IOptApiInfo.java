@@ -21,7 +21,7 @@ public interface IOptApiInfo {
      * 获取applicationId
      * @return applicationId
      */
-    String getAppId();
+    String getApplicationId();
 
     String getModuleId();
 

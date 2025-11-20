@@ -103,7 +103,7 @@ public class SecurityMetadata {
             if(role instanceof JSONObject jsonRole) {
                 userRoles.add(jsonRole.getString("roleCode"));
                 if("S".equals(jsonRole.getString("roleType"))) {
-                    applications.add(jsonRole.getString("appId"));
+                    applications.add(jsonRole.getString("applicationId"));
                 }
             }
         }

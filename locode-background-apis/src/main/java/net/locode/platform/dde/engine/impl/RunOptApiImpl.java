@@ -135,7 +135,7 @@ public class RunOptApiImpl implements RunOptApi {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "配置信息有误，找不到对应的模块:" + apiId);
         }
         DataOptContext dataOptContext = new DataOptContext(messageSource, Locale.SIMPLIFIED_CHINESE);
-        //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getAppId());
+        //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
         //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, queryParams);
         return innerRunApi(apiInfo, dataOptContext);
@@ -150,7 +150,7 @@ public class RunOptApiImpl implements RunOptApi {
             return;
         }
         DataOptContext optContext = new DataOptContext(messageSource, Locale.SIMPLIFIED_CHINESE);
-        //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getAppId());
+        //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
         //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
         optContext.setOptApiInfo(optApiInfo);
         UserInfo userInfo = new UserInfo();
@@ -263,7 +263,7 @@ public class RunOptApiImpl implements RunOptApi {
                     StringBaseOpt.castObjectToString(
                             context.getStackData(ConstantValue.REQUEST_PARAMS_TAG),""));
         }
-        callApiLog.setApplicationId(optApiInfo.getAppId());
+        callApiLog.setApplicationId(optApiInfo.getApplicationId());
         callApiLog.setRunType(optApiInfo.getOptName());
         callApiLog.setTaskId(optApiInfo.getOptApiId());
         return callApiLog;

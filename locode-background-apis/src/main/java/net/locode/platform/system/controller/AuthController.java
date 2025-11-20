@@ -255,14 +255,14 @@ public class AuthController extends BaseController {
             @ApiResponse(responseCode = "403", description = "用户无权限访问该应用"),
             @ApiResponse(responseCode = "404", description = "应用不存在或未配置租户信息")
     })
-    @RequestMapping(value = "/power/{appId}", method = RequestMethod.GET)
+    @RequestMapping(value = "/power/{applicationId}", method = RequestMethod.GET)
     @WrapUpResponseBody
     public Set<String> currentUserOptPowers(
             @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
-            @PathVariable String appId,
+            @PathVariable String applicationId,
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return userAuthManager.getUserOptPowers(userInfo.getUserCode(), appId);
+        return userAuthManager.getUserOptPowers(userInfo.getUserCode(), applicationId);
     }
 
 }

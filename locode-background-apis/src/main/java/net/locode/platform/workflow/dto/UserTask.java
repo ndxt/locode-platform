@@ -47,7 +47,7 @@ public class UserTask implements java.io.Serializable {
     private String nodeOptType;
     private String stageCode;
     private String instState;
-    private String appId;
+    private String applicationId;
 
     private String modelId;
 
@@ -86,7 +86,7 @@ public class UserTask implements java.io.Serializable {
 
     public String getNodeOptUrl(){
         Map<String, Object> urlParams =
-            CollectionsOpt.createHashMap("appId", this.getAppId(),
+            CollectionsOpt.createHashMap("applicationId", this.getApplicationId(),
                 "moduleId", this.getModuleId(),
                 "optApiId", this.getOptApiId(),
                 "optParam", this.getOptParam(),
@@ -131,7 +131,7 @@ public class UserTask implements java.io.Serializable {
         this.roleType = other.getRoleType();
         this.roleCode = other.getRoleCode();
         this.instState = other.getInstState();
-        this.appId = other.getAppId();
+        this.applicationId = other.getApplicationId();
         this.moduleId = other.getModuleId();
         this.stageCode = other.getStageCode();
 

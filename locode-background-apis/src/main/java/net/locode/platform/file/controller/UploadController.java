@@ -330,7 +330,7 @@ public class UploadController extends BaseController {
         Long fileSize = NumberBaseOpt.parseLong(
                 WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1l);
         fileInfo.setFileSize(fileSize);
-        fileInfo.setAppId(request.getParameter("appId"));//*
+        fileInfo.setApplicationId(request.getParameter("applicationId"));//*
         fileInfo.setModuleId(request.getParameter("moduleId"));
         fileInfo.setOptTag(request.getParameter("optTag"));
         fileInfo.setFileDirectory(request.getParameter("fileDirectory"));

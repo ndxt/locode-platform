@@ -122,7 +122,7 @@ public class RecordOperationLogAspect {
         }
 
         Object targetController = joinPoint.getTarget();
-        String appId = request.getParameter("appId");
+        String applicationId = request.getParameter("applicationId");
         String moduleId = operationLog.module();
         if(StringUtils.isBlank(moduleId)){
             moduleId = request.getParameter("moduleId");
@@ -167,7 +167,7 @@ public class RecordOperationLogAspect {
                 //.topUnit(WebOptUtils.getCurrentTopUnit(request))
                 //.correlation(WebOptUtils.getCorrelationId(request))
                 .module(moduleId).tag(optTag).method(optMethod)
-                .application(appId)
+                .application(applicationId)
                 .content(optContent).newObject(newValue)
                 .oldObject(oldValue).loginIp(loginIp));
     }

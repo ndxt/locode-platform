@@ -29,7 +29,7 @@ public abstract class AbstractEsClientPools {
         }
         //env.getProperty("elasticsearch.server.cluster")
         config.setClusterName(StringBaseOpt.castObjectToString(dsDesc.getExtProp("cluster")));
-        //config.setAppId(dsDesc.getAppId());
+        //config.setApplicationId(dsDesc.getApplicationId());
         config.setUsername(dsDesc.getUsername());
         config.setPassword(dsDesc.getClearPassword());
         //"elasticsearch.filter.minScore

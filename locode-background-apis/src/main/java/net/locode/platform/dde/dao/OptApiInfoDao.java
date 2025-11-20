@@ -37,10 +37,10 @@ public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
         return map;
     }
 
-    public JSONArray listApiWithRoute(String appId){
+    public JSONArray listApiWithRoute(String applicationId){
         return DatabaseOptUtils.listObjectsBySqlAsJson(this,
                 "select a.optApiId, a.route_url, a.task_type " +
                         "from F_OPT_API_INFO a " +
-                        "where a.APP_ID = ? and a.route_url is not null", new Object[]{appId});
+                        "where a.APPLICATION_ID = ? and a.route_url is not null", new Object[]{applicationId});
     }
 }

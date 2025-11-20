@@ -42,7 +42,7 @@ public abstract class FlowOptUtils {
         flowInst.setFlowInstId(flowInstId);
         flowInst.setFlowCode(wf.getFlowCode());
         flowInst.setFlowVersion(wf.getFlowVersion());
-        flowInst.setAppId(wf.getAppId());
+        flowInst.setApplicationId(wf.getApplicationId());
         flowInst.setModuleId(wf.getModuleId());
         flowInst.setUnitCode(unitcode);
         flowInst.setUserCode(usercode);

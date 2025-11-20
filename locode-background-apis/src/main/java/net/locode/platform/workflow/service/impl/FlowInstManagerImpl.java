@@ -369,7 +369,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             updateUser, flowInstId, "更改流程状态为" + state + ";" + admindesc);
         //String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
         managerAct.newObject(actionDesc + admindesc)
-            .unit(flowInst.getUnitCode()).application(flowInst.getAppId())
+            .unit(flowInst.getUnitCode()).application(flowInst.getApplicationId())
                 .module("workflow").method("updateFlowState");//.loginIp(loginIp);
         OperationLogCenter.log(managerAct);
         return 1;
@@ -413,7 +413,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "唤醒流程节点；" + actionDesc, null)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeState");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
@@ -473,7 +473,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "重置节点期限：" + new DateTimeSpan(timeLimit).getTimeSpanDesc(), null)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
@@ -532,7 +532,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         //String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                 updateUser, flowInstId, "强制结束流程;" + admindesc)
-            .unit(flowInst.getUnitCode()).application(flowInst.getAppId())
+            .unit(flowInst.getUnitCode()).application(flowInst.getApplicationId())
                 .module("workflow").method("updateFlowState");//.loginIp(loginIp);
         OperationLogCenter.log(managerAct);
 
@@ -568,7 +568,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "修改流程机构代码：" + unitCode)
-            .unit(unitCode).application(flowInst.getAppId())
+            .unit(unitCode).application(flowInst.getApplicationId())
                 .module("workflow").method("updateFlowInfo");//.loginIp(managerUser.getLoginIp());
         //managerAct.setNodeInstId(nodeinstid);
         OperationLogCenter.log(managerAct);
@@ -585,7 +585,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "修改节点：" + nodeInstId + "机构代码：" + unitCode, null)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeInfo");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
     }
@@ -606,7 +606,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "修改节点：" + nodeInstId + "角色代码为：" + roleType + ":" + roleCode + "。", null)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeInfo");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
     }
@@ -644,7 +644,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             managerUser.getUserCode(), flowInstId,
             "更改流程期限：" +
                 new DateTimeSpan(timeLimit).getTimeSpanDesc() + ";" + admindesc)
-            .unit(flowInst.getUnitCode()).application(flowInst.getAppId())
+            .unit(flowInst.getUnitCode()).application(flowInst.getApplicationId())
                 .module("workflow").method("updateFlowTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
@@ -678,7 +678,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "强制节点分支为游离分支:" + nodeInstId, null)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeState");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return nodeInstId;
@@ -705,7 +705,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
                 continue;
             nodeInst.setNodeName(node.getNodeName());
             nodeInst.setOptUrl(JSON.toJSONString(
-                CollectionsOpt.createHashMap("osId", node.getAppId(),
+                CollectionsOpt.createHashMap("osId", node.getApplicationId(),
                     "moduleId", node.getModuleId(),
                     "optApiId", node.getOptApiId(),
                     "optParam", node.getOptParam(),
@@ -735,7 +735,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "暂停节点计时:"
                 + nodeInstId, null)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
@@ -767,7 +767,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "恢复节点计时:" + nodeInstId, null)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
@@ -789,7 +789,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "暂停流程计时: " + flowInstId)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateFlowTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
@@ -817,7 +817,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "恢复流程计时: " + flowInstId)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateFlowTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
         return 1;
@@ -866,7 +866,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "更改阶段" + stageId + "期限：" +
                 new DateTimeSpan(timeLimit).getTimeSpanDesc() + ";" + adminDesc)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateStageTimer");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
 
@@ -1206,7 +1206,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "指定操作用户" + userCode + ":" + authDesc, null)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(wfactlog);
         return 0;
@@ -1361,7 +1361,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), flowInstId, "强制修改流程状态为" + instState + ";" + desc)
-            .application(flowInst.getAppId())
+            .application(flowInst.getApplicationId())
                 .module("workflow").method("updateFlowState");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(managerAct);
     }
@@ -1502,9 +1502,9 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowCode, newVersion);
         OperationLog managerAct = FlowOptUtils.createActionLog(topUnit,
             managerUser.getUserCode(), flowCode, "流程" + flowCode + "版本迁移，从版本" + oldVersion + "迁移到" + newVersion)
-            .application(flowInfo.getAppId())
+            .application(flowInfo.getApplicationId())
                 .module("workflow").method("updateFlowVersion");//.loginIp(managerUser.getLoginIp());
-        managerAct.application(flowInfo.getAppId());
+        managerAct.application(flowInfo.getApplicationId());
         OperationLogCenter.log(managerAct);
     }
 

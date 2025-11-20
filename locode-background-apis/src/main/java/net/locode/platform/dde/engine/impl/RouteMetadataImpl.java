@@ -65,9 +65,9 @@ public class RouteMetadataImpl implements RouteMetadata {
             ICachedObject.DEFAULT_REFRESH_PERIOD);
     }
 
-    private ApiRouteTree buildMetadataTree(String appId){
+    private ApiRouteTree buildMetadataTree(String applicationId){
         final ApiRouteTree routeTree = new ApiRouteTree();
-        JSONArray apiList = optApiInfoDao.listApiWithRoute(appId);
+        JSONArray apiList = optApiInfoDao.listApiWithRoute(applicationId);
         for (Object obj : apiList){
             if(obj instanceof JSONObject apiJson){
                 //任务类型 1：GET请求，2：表示定时任务,3：POST请求,4：消息触发 5：PUT请求 6：DELETE请求 7：子模块

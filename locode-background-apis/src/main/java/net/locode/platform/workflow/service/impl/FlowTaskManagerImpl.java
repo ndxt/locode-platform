@@ -341,7 +341,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                     OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                                     managerUser.getUserCode(), nodeInstance,
                                     "任务从 " + fromUserCode + " 转移到" + toUserCode + ":" + moveDesc, null)
-                            .application(flowInst.getAppId())
+                            .application(flowInst.getApplicationId())
                             .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
                     OperationLogCenter.log(wfactlog);
                 }
@@ -410,7 +410,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                 OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                                 managerUser.getUserCode(), nodeInstance,
                                 "任务重新分配:" + JSON.toJSONString(taskMove), null)
-                        .application(flowInst.getAppId())
+                        .application(flowInst.getApplicationId())
                         .module("workflow").method("updateNodeTask");//.loginIp(managerUser.getLoginIp());
                 OperationLogCenter.log(wfactlog);
             }

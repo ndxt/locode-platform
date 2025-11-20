@@ -53,9 +53,9 @@ public class DataCatalog implements Serializable {
     @Schema(title = "顶级机构")
     private String topUnit;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "归属系统")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "MODULE_ID")
     @Schema(title = "业务分类", description = "业务分类，使用数据字典DICTIONARY-TYPE中数据")

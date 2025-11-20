@@ -27,9 +27,9 @@ public class UserAppSetUp implements Serializable {
     private String userCode;
 
     @Id
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统ID")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "user_set_up")
     @Schema(title = "用户设置", description = "JSON对象")

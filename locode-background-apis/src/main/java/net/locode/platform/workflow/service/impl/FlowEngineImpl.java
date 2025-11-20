@@ -240,7 +240,7 @@ public class FlowEngineImpl implements FlowEngine {
         OperationLogCenter.log(FlowOptUtils.createActionLog(options.getTopUnit(),
                         options.getUserCode(), flowInstId, "创建流程，首节点ID:" +
                                 StringBaseOpt.castObjectToString(nodeInsts))
-                .unit(options.getUnitCode()).application(flowInst.getAppId())
+                .unit(options.getUnitCode()).application(flowInst.getApplicationId())
                 .method("createFlow").loginIp(options.getLoginInfo().getLoginIp())
         );
         return flowInst;
@@ -1260,7 +1260,7 @@ public class FlowEngineImpl implements FlowEngine {
                             NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType())?
                                     "提交节点:" + currNode.getNodeName() :  "自动运行:" + currNode.getNodeName(),
                             currNode).loginIp(options.getLoginInfo().getLoginIp())
-                    .application(flowInst.getAppId()).method("submitNode");
+                    .application(flowInst.getApplicationId()).method("submitNode");
             if(StringUtils.isBlank(wfActLog.getUnitCode())){
                 wfActLog.unit(options.getUnitCode());
             }
@@ -1517,7 +1517,7 @@ public class FlowEngineImpl implements FlowEngine {
         //调用发送消息接口
         OperationLogCenter.log(FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                         updateUser, flowInst.getFlowInstId(), "回退到上一个节点:"+nodedef.getNodeName())
-                .unit(thisNodeInst.getUnitCode()).application(flowInst.getAppId())
+                .unit(thisNodeInst.getUnitCode()).application(flowInst.getApplicationId())
                 .method("rollback")
         );
         return lastNodeInstId;
@@ -1637,7 +1637,7 @@ public class FlowEngineImpl implements FlowEngine {
             OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                     managerUser.getUserCode(), nodeInst, "强制提交节点:" + nodeInstId, null);
             wfactlog.time(updateTime)
-                    .application(flowInst.getAppId()).module(flowInst.getModuleId())
+                    .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
                     .method("updateNodeState");//.loginIp(managerUser.getLoginIp());
             OperationLogCenter.log(wfactlog);
             return nodeInst.getRunToken().startsWith("R") ? "" : null;
@@ -1670,7 +1670,7 @@ public class FlowEngineImpl implements FlowEngine {
         OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                 managerUser.getUserCode(), nodeInst, "强制提交节点:" + nodeInstId, null);
         wfactlog.time(updateTime)
-                .application(flowInst.getAppId()).module(flowInst.getModuleId())
+                .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
                 .method("updateNodeState");//.loginIp(managerUser.getLoginIp());
         OperationLogCenter.log(wfactlog);
 
@@ -1800,7 +1800,7 @@ public class FlowEngineImpl implements FlowEngine {
         //FlowOptUtils.sendMsg("", nextNodeInsts, managerUser.getUserCode());
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                         updateUser, nextNodeInst, "重新运行节点：" + nodeInstId, nodedef)
-                .application(flowInst.getAppId()).module(flowInst.getModuleId())
+                .application(flowInst.getApplicationId()).module(flowInst.getModuleId())
                 .method("updateNodeInfo");//.loginIp(loginIp);
         OperationLogCenter.log(managerAct);
         return nextNodeInst;

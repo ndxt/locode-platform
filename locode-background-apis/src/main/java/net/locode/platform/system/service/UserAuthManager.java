@@ -18,5 +18,5 @@ public interface UserAuthManager {
 
     boolean checkUserId(String userId);
 
-    Set<String> getUserOptPowers(String userCode, String appId);
+    Set<String> getUserOptPowers(String userCode, String applicationId);
 }

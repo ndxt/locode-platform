@@ -26,8 +26,8 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("(date)createTime", "createTime >= :createTime");
         filterField.put("(date)lastUpdateTime", "lastUpdateTime >= :createTime");
-        filterField.put("appId", "flow_inst_id in (select a.flow_inst_id from f_flow_instance a " +
-                " where a.APP_ID = :appId)" );
+        filterField.put("applicationId", "flow_inst_id in (select a.flow_inst_id from f_flow_instance a " +
+                " where a.APPLICATION_ID = :applicationId)" );
         filterField.put("topUnit", "flow_inst_id in (select a.flow_inst_id from f_flow_instance a " +
                 " where a.top_unit = :topUnit)" );
         filterField.put("moduleId", "flow_inst_id in (select a.flow_inst_id from f_flow_instance a " +

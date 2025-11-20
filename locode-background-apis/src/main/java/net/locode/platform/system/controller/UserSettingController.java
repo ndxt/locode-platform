@@ -49,14 +49,14 @@ public class UserSettingController extends BaseController {
         @ApiResponse(responseCode = "404", description = "应用不存在"),
         @ApiResponse(responseCode = "403", description = "用户无权限访问该应用")
     })
-    @RequestMapping(value = "/{appId}", method = RequestMethod.GET)
+    @RequestMapping(value = "/{applicationId}", method = RequestMethod.GET)
     @WrapUpResponseBody
     public JSONObject currentAppSetting(
         @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
-        @PathVariable String appId,
+        @PathVariable String applicationId,
         HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return userSettingManager.getUserAppSetUp(userInfo.getUserCode(), appId);
+        return userSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId);
     }
 
     @Operation(
@@ -69,18 +69,18 @@ public class UserSettingController extends BaseController {
         @ApiResponse(responseCode = "403", description = "用户无权限操作该应用设置"),
         @ApiResponse(responseCode = "404", description = "应用不存在")
     })
-    @RequestMapping(value = "/{appId}", method = RequestMethod.POST)
+    @RequestMapping(value = "/{applicationId}", method = RequestMethod.POST)
     @WrapUpResponseBody
     public void updateAppSetting(
         @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
-        @PathVariable String appId,
+        @PathVariable String applicationId,
         @Parameter(description = "用户设置信息，JSON格式的配置数据", required = true,
             content = @Content(mediaType = "application/json",
                 examples = @ExampleObject(value = "{\"theme\":\"light\",\"language\":\"en-US\",\"notifications\":false,\"pageSize\":20}")))
         @RequestBody JSONObject userSetUp,
         HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        userSettingManager.saveUserAppSetUp(userInfo.getUserCode(), appId, userSetUp);
+        userSettingManager.saveUserAppSetUp(userInfo.getUserCode(), applicationId, userSetUp);
     }
 
 

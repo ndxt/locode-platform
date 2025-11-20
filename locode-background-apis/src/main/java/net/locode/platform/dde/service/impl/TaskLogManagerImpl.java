@@ -151,7 +151,7 @@ public class TaskLogManagerImpl implements TaskLogManager {
     }
 
     @Override
-    public JSONObject statApplicationInfo(String appId){
+    public JSONObject statApplicationInfo(String applicationId){
         JSONObject appInfo = new JSONObject();
         Date currentDate = DatetimeOpt.currentUtilDate();
         String today = DatetimeOpt.convertDateToString(currentDate);
@@ -159,7 +159,7 @@ public class TaskLogManagerImpl implements TaskLogManager {
         String lastWeek = DatetimeOpt.convertDateToString(DatetimeOpt.addDays(currentDate,-7));
         int lastWeekCallSum = 0;
         int monthCallSum = 0;
-        JSONArray jsonArray = callApiLogDao.statCallSumByOs(appId,
+        JSONArray jsonArray = callApiLogDao.statCallSumByOs(applicationId,
             DatetimeOpt.truncateToDay(DatetimeOpt.addMonths(currentDate,-1)), currentDate);
         for(Object obj : jsonArray) {
             if(obj instanceof Map) {
@@ -180,7 +180,7 @@ public class TaskLogManagerImpl implements TaskLogManager {
         }
         appInfo.put("weekSum", lastWeekCallSum);
         appInfo.put("monthSum", monthCallSum);
-        appInfo.putAll(applicationInfoDao.statApplicationInfo(appId));
+        appInfo.putAll(applicationInfoDao.statApplicationInfo(applicationId));
         return appInfo;
     }
 
@@ -208,8 +208,8 @@ public class TaskLogManagerImpl implements TaskLogManager {
     }
 
     @Override
-    public JSONArray statTopActive(String appId, int topSize, Date startDate, Date endDate){
-        JSONArray jsonArr = callApiLogDao.statTopTask(appId, "all", topSize,
+    public JSONArray statTopActive(String applicationId, int topSize, Date startDate, Date endDate){
+        JSONArray jsonArr = callApiLogDao.statTopTask(applicationId, "all", topSize,
             startDate, endDate);
         appendapiName(jsonArr);
         return jsonArr;
@@ -217,8 +217,8 @@ public class TaskLogManagerImpl implements TaskLogManager {
 
 
     @Override
-    public JSONArray statTopFailed(String appId, int topSize, Date startDate, Date endDate){
-        JSONArray jsonArr = callApiLogDao.statTopTask(appId, "failed", topSize,
+    public JSONArray statTopFailed(String applicationId, int topSize, Date startDate, Date endDate){
+        JSONArray jsonArr = callApiLogDao.statTopTask(applicationId, "failed", topSize,
             startDate, endDate);
         appendapiName(jsonArr);
         return jsonArr;

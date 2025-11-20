@@ -99,9 +99,9 @@ public class FlowInstance implements Serializable {
     @Schema(title = "流程分组id - 保留")
     private String flowGroupId;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "应用ID")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "MODULE_ID")
     @Schema(title = "模块ID")
@@ -625,7 +625,7 @@ public class FlowInstance implements Serializable {
 
         this.setUnitCode(other.getUnitCode());
         this.userCode = other.getUserCode();
-        this.appId = other.getAppId();
+        this.applicationId = other.getApplicationId();
         this.moduleId = other.getModuleId();
         this.timerStatus = other.getTimerStatus();
         this.deadlineTime = other.getDeadlineTime();
@@ -646,8 +646,8 @@ public class FlowInstance implements Serializable {
             this.flowOptName = other.getFlowOptName();
         if (other.getFlowOptTag() != null)
             this.flowOptTag = other.getFlowOptTag();
-        if (other.getAppId() != null)
-            this.appId = other.getAppId();
+        if (other.getApplicationId() != null)
+            this.applicationId = other.getApplicationId();
         if (other.getModuleId() != null)
             this.moduleId = other.getModuleId();
         if (other.getCreateTime() != null)

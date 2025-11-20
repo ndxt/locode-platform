@@ -91,7 +91,7 @@ public class MetadataQueryOperation implements BizOperation {
                     if (filters != null) {
                         MetaTable table = metaDataCache.getTableInfo(tableId);
                         DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(userDetails, topUnit,
-                                dataOptContext.getOptApiInfo().getAppId());
+                                dataOptContext.getOptApiInfo().getApplicationId());
 
                         dataPowerFilter.addSourceData(queryParams);
                         Map<String, String> tableAlias = new HashMap<>(3);

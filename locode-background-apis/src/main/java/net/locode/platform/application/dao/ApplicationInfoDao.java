@@ -19,7 +19,7 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
 
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
-        filterField.put("appId", CodeBook.LIKE_HQL_ID);
+        filterField.put("applicationId", CodeBook.LIKE_HQL_ID);
         filterField.put("appName", CodeBook.LIKE_HQL_ID);
         filterField.put("appType", CodeBook.LIKE_HQL_ID);
         filterField.put("topUnit", CodeBook.LIKE_HQL_ID);
@@ -53,13 +53,13 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         Map<String, Object> map = new HashMap<>(8);
 
         int apiCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(*) as dataSum from F_OPT_API_INFO where APP_ID = ?", new Object[]{applicationId}), 0);
+                "select count(*) as dataSum from F_OPT_API_INFO where APPLICATION_ID = ?", new Object[]{applicationId}), 0);
         int pageCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(*) as dataSum from f_page_define where APP_ID = ?", new Object[]{applicationId}), 0);
+                "select count(*) as dataSum from f_page_define where APPLICATION_ID = ?", new Object[]{applicationId}), 0);
         int flowCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(distinct flow_code) as dataSum from f_flow_define where APP_ID = ?", new Object[]{applicationId}), 0);
+                "select count(distinct flow_code) as dataSum from f_flow_define where APPLICATION_ID = ?", new Object[]{applicationId}), 0);
         int moduleCount = NumberBaseOpt.castObjectToInteger( DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(*) as dataSum from F_MODULE_INFO where APP_ID = ?", new Object[]{applicationId}), 0);
+                "select count(*) as dataSum from F_MODULE_INFO where APPLICATION_ID = ?", new Object[]{applicationId}), 0);
         map.put("apiCount", apiCount);
         map.put("pageCount", pageCount);
         map.put("flowCount", flowCount);

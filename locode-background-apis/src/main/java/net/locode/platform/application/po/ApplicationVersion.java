@@ -25,9 +25,9 @@ public class ApplicationVersion implements Serializable {
     @Schema(title = "版本id", description = "版本id")
     private String appVersionId;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "关联的应用", description = "关联的应用")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "VERSION_LABEL")
     @Schema(title = "版本标签", description = "版本标签")

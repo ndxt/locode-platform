@@ -19,9 +19,9 @@ public class ApplicationInfo implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统ID")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "APP_NAME")
     @Schema(title = "应用名")

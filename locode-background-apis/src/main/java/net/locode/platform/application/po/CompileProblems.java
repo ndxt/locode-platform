@@ -29,9 +29,9 @@ public class CompileProblems implements Serializable {
     @Schema(title = "关联表id", description = "关联表id")
     private String relationId;
 
-    @Column(name = "app_id")
+    @Column(name = "application_id")
     @Schema(title = "应用id", description = "应用id")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "problem_type")
     @Schema(title = "关联表类型 1：工作流 2：页面设计 3：api网关", description = "关联表类型 1：工作流 2：页面设计 3：api网关")

@@ -25,7 +25,7 @@ public class UserRoleDao extends BaseDaoImpl<UserRole, JSONObject> {
 
     @Transactional
     public JSONArray listUserRoles(String topUnit, String userCode) {
-        String sql = "select a.user_code, a.role_code, b.role_type, b.app_id" +
+        String sql = "select a.user_code, a.role_code, b.role_type, b.application_id" +
                 " from f_user_role a join f_role_info b on a.role_code=b.role_code " +
                 "where a.user_code = ? and a.top_unit= ?";
         return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, new Object[]{userCode, topUnit});

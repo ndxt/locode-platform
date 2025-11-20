@@ -50,9 +50,9 @@ public class LoginInfo implements Serializable {
     @Schema(title = "登录IP")
     private String loginIp;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "登录应用")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "TOP_UNIT")
     @Schema(title = "登录租户")

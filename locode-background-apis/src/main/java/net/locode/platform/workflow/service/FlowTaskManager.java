@@ -167,14 +167,14 @@ public interface FlowTaskManager {
     /**
      * 将 fromUserCode 所有任务 迁移 给 toUserCode
      *
-     * @param appId         所属租户
+     * @param applicationId         所属租户
      * @param fromUserCode 任务属主
      * @param toUserCode   新的属主
      * @param moveDesc     迁移描述
      * @param managerUser  操作人员
      * @return 返回迁移的任务数
      */
-    int moveUserTaskToByOs(String appId, String fromUserCode, String toUserCode,
+    int moveUserTaskToByOs(String applicationId, String fromUserCode, String toUserCode,
                            UserInfo managerUser, String moveDesc);
 
     /**

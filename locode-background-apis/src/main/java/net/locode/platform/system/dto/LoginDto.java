@@ -28,6 +28,6 @@ public class LoginDto implements Serializable {
     private String loginSource;
     @Schema(name= "topUnit", title = "登录租户，非必填")
     private String topUnit;
-    @Schema(name= "appId", title = "登录应用，非必填")
-    private String appId;
+    @Schema(name= "applicationId", title = "登录应用，非必填")
+    private String applicationId;
 }

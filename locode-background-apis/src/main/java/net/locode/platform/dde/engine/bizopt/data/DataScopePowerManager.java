@@ -26,9 +26,9 @@ public interface DataScopePowerManager {
      * 创建用户数据范围过滤器，和上面的方法结合使用
      * @param userInfo JSONObject 用户信息
      * @param topUnit 用户租户代码
-     * @param appId 用户应用
+     * @param applicationId 用户应用
      * @return DataPowerFilter
      */
-    DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String appId);
+    DataPowerFilter createUserDataPowerFilter(UserInfo userInfo, String topUnit, String applicationId);
 
 }

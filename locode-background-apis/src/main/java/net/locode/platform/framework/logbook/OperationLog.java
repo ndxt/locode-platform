@@ -103,7 +103,7 @@ public class OperationLog implements ESDocument, java.io.Serializable {
      * 业务系统编号
      */
     @ESField(type = "keyword")
-    private String appId;
+    private String applicationId;
 
     /**
      * 操作业务编号
@@ -193,8 +193,8 @@ public class OperationLog implements ESDocument, java.io.Serializable {
         return this;
     }
 
-    public OperationLog application(String appId){
-        this.appId = appId;
+    public OperationLog application(String applicationId){
+        this.applicationId = applicationId;
         return this;
     }
 

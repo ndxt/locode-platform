@@ -30,23 +30,23 @@ public class UserSettingManagerImpl implements UserSettingManager {
     private UserBindInfoDao userBindInfoDao;
 
     @Override
-    public JSONObject getUserAppSetUp(String userCode, String appId) {
-        return userAppSetUpDao.getUserAppSetUpById(userCode, appId);
+    public JSONObject getUserAppSetUp(String userCode, String applicationId) {
+        return userAppSetUpDao.getUserAppSetUpById(userCode, applicationId);
     }
 
     @Override
-    public void saveUserAppSetUp(String userCode, String appId, JSONObject userSetUp) {
-        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
+    public void saveUserAppSetUp(String userCode, String applicationId, JSONObject userSetUp) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在：" + appId);
+            throw new ObjectException("应用不存在：" + applicationId);
         }
 
         Set<String> userApps = SecurityMetadata.getUserAppsByTopUnit(applicationInfo.getTopUnit(), userCode);
-        if (userApps == null || !userApps.contains(appId)) {
-            throw new ObjectException("用户无权限操作此应用的设置：" + appId);
+        if (userApps == null || !userApps.contains(applicationId)) {
+            throw new ObjectException("用户无权限操作此应用的设置：" + applicationId);
         }
 
-        userAppSetUpDao.saveUserAppSetUp(userCode, appId, userSetUp);
+        userAppSetUpDao.saveUserAppSetUp(userCode, applicationId, userSetUp);
     }
 
     @Override

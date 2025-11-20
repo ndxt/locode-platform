@@ -44,9 +44,9 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Schema(title = "租户(顶级)机构")
     private String topUnit;
 
-    @Column(name = "APP_id")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "关联应用ID", description = "关联应用ID")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块编号", description = "业务模块编号")

@@ -37,9 +37,9 @@ public class RoleInfo implements Serializable {
     @Schema(title = "所属租户")
     private String topUnit;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统ID")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "ROLE_DESC")
     @Schema(title = "角色说明")

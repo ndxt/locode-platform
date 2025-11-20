@@ -97,8 +97,8 @@ public class FlowDefineImpl implements FlowDefine {
     @Override
     @Transactional
     //TODO 同上是垃圾
-    public JSONArray listFlowByAppId(String appId) {
-        List<FlowInfo> flows = flowInfoDao.listFlowsByAppId(appId, FlowInfo.FLOW_STATE_NORMAL);
+    public JSONArray listFlowByAppId(String applicationId) {
+        List<FlowInfo> flows = flowInfoDao.listFlowsByAppId(applicationId, FlowInfo.FLOW_STATE_NORMAL);
         JSONArray flowDefineJsonArray = new JSONArray();
         if (CollectionUtils.isEmpty(flows)){
             return flowDefineJsonArray;
@@ -118,7 +118,7 @@ public class FlowDefineImpl implements FlowDefine {
         //获取通用模块的流程
         ModuleInfo moduleInfo = moduleInfoDao.getModuleById(moduleId);
         if(moduleInfo != null) {
-            ModuleInfo tyModuleInfo = moduleInfoDao.getModuleByName(moduleInfo.getAppId(), "通用模块");
+            ModuleInfo tyModuleInfo = moduleInfoDao.getModuleByName(moduleInfo.getApplicationId(), "通用模块");
 
             if (tyModuleInfo!=null && !tyModuleInfo.getModuleId().equals(moduleId)) {
                 List<FlowInfo> tyFlows = flowInfoDao.listLastVersionFlowByModule(tyModuleInfo.getModuleId());
@@ -149,8 +149,8 @@ public class FlowDefineImpl implements FlowDefine {
         if (StringUtils.isBlank(flow.getModuleId())) {
             flow.setModuleId(flow.getModuleId());
         }
-        if (StringUtils.isBlank(flow.getAppId())) {
-            flow.setAppId(flow.getAppId());
+        if (StringUtils.isBlank(flow.getApplicationId())) {
+            flow.setApplicationId(flow.getApplicationId());
         }
         for (NodeInfo node : flowDef.getNodeList()) {
             if (NodeInfo.NODE_TYPE_START.equals(node.getNodeType())) {
@@ -164,8 +164,8 @@ public class FlowDefineImpl implements FlowDefine {
                 node.setModuleId(flow.getModuleId());
             }
             // 节点的osId默认和流程的osId一致。
-            if (StringUtils.isBlank(node.getAppId())) {
-                node.setAppId(flow.getAppId());
+            if (StringUtils.isBlank(node.getApplicationId())) {
+                node.setApplicationId(flow.getApplicationId());
             }
             //这个前端应该检测
             if (StringUtils.isBlank(node.getNodeName())) {
@@ -380,7 +380,7 @@ public class FlowDefineImpl implements FlowDefine {
         //复制相关节点信息
         //newFlowDef.getWfFlowStages()
         //修复数据遗漏的bug
-        newFlowDef.setAppId(flowDef.getAppId());
+        newFlowDef.setApplicationId(flowDef.getApplicationId());
 
         flowInfoDao.saveNewObject(newFlowDef);
         flowInfoDao.saveObjectReferences(newFlowDef);
@@ -634,10 +634,10 @@ public class FlowDefineImpl implements FlowDefine {
      */
     @Override
     @Transactional
-    public Map<String, String> listAllSubFlow(String appId) {
+    public Map<String, String> listAllSubFlow(String applicationId) {
         Map<String, String> subwf = new HashMap<>();
 
-        List<FlowInfo> listflow = flowInfoDao.listFlowsByAppId(appId, "B");
+        List<FlowInfo> listflow = flowInfoDao.listFlowsByAppId(applicationId, "B");
         for (FlowInfo wfFlowDefine : listflow) {
             subwf.put(wfFlowDefine.getFlowCode(), wfFlowDefine.getFlowName());
         }
@@ -790,8 +790,8 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    public void clearRecycle(String appId) {
-        List<FlowInfo> list = flowInfoDao.listFlowsByAppId(appId, FlowInfo.FLOW_STATE_FORBIDDEN);
+    public void clearRecycle(String applicationId) {
+        List<FlowInfo> list = flowInfoDao.listFlowsByAppId(applicationId, FlowInfo.FLOW_STATE_FORBIDDEN);
         if(list != null && list.size() > 0){
             for(FlowInfo flowInfo : list){
                 this.deleteFlowDef(flowInfo.getFlowCode());

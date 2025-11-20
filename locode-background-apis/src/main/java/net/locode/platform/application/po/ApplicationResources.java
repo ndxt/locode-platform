@@ -21,9 +21,9 @@ public class ApplicationResources implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统ID")
-    private String appId;
+    private String applicationId;
 
     @Id
     @Column(name = "resource_id")

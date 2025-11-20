@@ -385,7 +385,7 @@ public abstract class UploadDownloadUtils {
             .getRequestFirstOneParameter(request, "token", "fileMd5"));
         fileInfo.setFileName(WebOptUtils
             .getRequestFirstOneParameter(request,"name", "fileName"));
-        fileInfo.setAppId(request.getParameter("appId"));
+        fileInfo.setApplicationId(request.getParameter("applicationId"));
         fileInfo.setFileOwner(SessionDataUtils.getSessionUserCode(request));
         String fileUnit = WebOptUtils.getRequestFirstOneParameter(request,"topUnit","fileUnit");
         fileInfo.setFileUnit(fileUnit);

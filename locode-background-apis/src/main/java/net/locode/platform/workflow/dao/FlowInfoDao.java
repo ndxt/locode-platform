@@ -64,8 +64,8 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
     }
 
     @Transactional
-    public List<FlowInfo> listFlowsByAppId(String appId, String wfstate){
-        return this.listObjectsByProperties(CollectionsOpt.createHashMap("appId", appId,"flowState", wfstate));
+    public List<FlowInfo> listFlowsByAppId(String applicationId, String wfstate){
+        return this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId,"flowState", wfstate));
     }
 
     @Transactional
@@ -103,7 +103,7 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
             " [:flowState| and f0.FLOW_STATE = :flowState ] " +
             " [:(like)flowName| and f.FLOW_NAME like :flowName ] " +
             " [:flowCode| and f.FLOW_CODE = :flowCode ]" +
-            " [:appId| and f.APP_ID = :appId ]" +
+            " [:applicationId| and f.APPLICATION_ID = :applicationId ]" +
             " [:moduleId | and f.MODULE_ID = :moduleId ] order by f.MODULE_ID" ;
         QueryAndNamedParams queryAndNamedParams = QueryUtils.translateQuery(sql,filterMap);
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,

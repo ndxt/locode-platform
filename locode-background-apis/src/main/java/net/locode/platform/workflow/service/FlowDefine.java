@@ -102,10 +102,10 @@ public interface FlowDefine {
 
     /**
      * 根据已知的应用id，查询对应的定义流程
-     * @param appId 应用id
+     * @param applicationId 应用id
      * @return 流程列表
      */
-    JSONArray listFlowByAppId(String appId);
+    JSONArray listFlowByAppId(String applicationId);
 
     /**
      * 根据已知的流程业务，查询对应的定义流程(包含通用模块的流程)
@@ -162,7 +162,7 @@ public interface FlowDefine {
     /**
      * 列举所有的子流程
      */
-    Map<String, String> listAllSubFlow(String appId);
+    Map<String, String> listAllSubFlow(String applicationId);
 
     /**
      * 获取流程最新的版本好
@@ -250,6 +250,6 @@ public interface FlowDefine {
     /**
      * 清空回收站
      */
-    void clearRecycle(String appId);
+    void clearRecycle(String applicationId);
 
 }

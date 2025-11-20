@@ -218,7 +218,7 @@ public class NotificationCenterImpl implements NotificationCenter {
         sysNotify.put("notifyState", notifyState);
         sysNotify.put("errorText", errorText);
 
-        OperationLogCenter.log(OperationLog.create().user(sender).application(message.getAppId())
+        OperationLogCenter.log(OperationLog.create().user(sender).application(message.getApplicationId())
             .module(message.getModuleId()).topUnit(message.getTopUnit())
             .tag(message.getOptTag()).method("Notify").content(message.getMsgContent())
             .newObject(JSON.toJSONString(sysNotify)));

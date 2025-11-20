@@ -87,9 +87,9 @@ public class FlowInfo implements Serializable {
     @Schema(title = "所属租户")
     private String topUnit;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "关联应用")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "FIRST_NODE_ID")
     @Schema(title = "首节点ID")
@@ -236,7 +236,7 @@ public class FlowInfo implements Serializable {
         this.flowJsonDesc = other.getFlowJsonDesc();
         this.flowPublishTime = other.getFlowPublishTime();
         this.firstNodeId = other.getFirstNodeId();
-        this.appId = other.getAppId();
+        this.applicationId = other.getApplicationId();
         this.moduleId = other.getModuleId();
         this.timeLimit = other.getTimeLimit();
         this.expireOpt = other.getExpireOpt();
@@ -265,8 +265,8 @@ public class FlowInfo implements Serializable {
             this.flowPublishTime = other.getFlowPublishTime();
         if (other.getFirstNodeId() != null)
             this.firstNodeId = other.getFirstNodeId();
-        if (other.getAppId() != null)
-            this.appId = other.getAppId();
+        if (other.getApplicationId() != null)
+            this.applicationId = other.getApplicationId();
         if (other.getModuleId() != null)
             this.moduleId = other.getModuleId();
         if (other.getTimeLimit() != null)
@@ -302,8 +302,8 @@ public class FlowInfo implements Serializable {
             this.flowPublishTime = other.getFlowPublishTime();
         if (this.getFirstNodeId() == null)
             this.firstNodeId = other.getFirstNodeId();
-        if (this.getAppId() == null)
-            this.appId = other.getAppId();
+        if (this.getApplicationId() == null)
+            this.applicationId = other.getApplicationId();
         if (this.getModuleId() == null)
             this.moduleId = other.getModuleId();
         if (this.getTimeLimit() == null)
@@ -327,7 +327,7 @@ public class FlowInfo implements Serializable {
         this.flowDesc = null;
         this.flowJsonDesc = null;
         this.flowPublishTime = null;
-        this.appId = null;
+        this.applicationId = null;
         this.moduleId = null;
         this.firstNodeId = null;
         this.timeLimit = null;

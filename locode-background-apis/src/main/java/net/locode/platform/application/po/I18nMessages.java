@@ -21,9 +21,9 @@ public class I18nMessages implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "应用ID", description = "应用ID")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "MSG_KEY")
     @Schema(title = "标签ID", description = "标签ID")

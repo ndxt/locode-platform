@@ -279,7 +279,7 @@ public class FileManagerImpl implements FileManager {
 
         if("W".equals(power)){
             if(StringUtils.isNotBlank(SecurityMetadata.getUserGroupRoleCode(
-                    userInfo.getUserCode(), libraryInfo.getTopUnit(), fileInfo.getAppId())))
+                    userInfo.getUserCode(), libraryInfo.getTopUnit(), fileInfo.getApplicationId())))
                 return true;
 
         }

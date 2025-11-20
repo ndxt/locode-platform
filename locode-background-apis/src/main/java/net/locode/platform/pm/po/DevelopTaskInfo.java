@@ -61,9 +61,9 @@ public class DevelopTaskInfo implements Serializable {
     @Schema(title = "操作用户", description = "操作用户")
     private String userCode;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id", description = "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块:对应工作流中的流程代码，考勤系统中的功能", description = "业务模块:对应工作流中的流程代码，考勤系统中的功能")

@@ -22,9 +22,9 @@ public class ModuleInfo implements Serializable {
     @Schema(title = "业务模块ID")
     private String moduleId;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "归属业务系统")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "PRE_MODULE_ID")
     @Schema(title = "上级业务模块")

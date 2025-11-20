@@ -29,7 +29,7 @@ public class NoticeMessage implements java.io.Serializable {
     /**
      * 所属业务id
      */
-    private String appId;//application id
+    private String applicationId;//application id
     /**
      * 业务模块编号
      */
@@ -81,8 +81,8 @@ public class NoticeMessage implements java.io.Serializable {
         return this;
     }
 
-    public NoticeMessage application(String appId){
-        this.appId = appId;
+    public NoticeMessage application(String applicationId){
+        this.applicationId = applicationId;
         return this;
     }
 

@@ -24,8 +24,8 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("databaseName", CodeBook.LIKE_HQL_ID);
-        filterField.put("appId", "resource_id in (select resource_id from m_application_resources " +
-            "where app_id=:appId)");
+        filterField.put("applicationId", "resource_id in (select resource_id from m_application_resources " +
+            "where application_id=:applicationId)");
         filterField.put("databaseType", CodeBook.LIKE_HQL_ID);
         filterField.put("hostPort", CodeBook.LIKE_HQL_ID);
         filterField.put("databaseUrl", CodeBook.LIKE_HQL_ID);
@@ -43,9 +43,9 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
                 CollectionsOpt.createHashMap("topUnit", topUnit));
     }
 
-    public List<ResourceInfo> listResourcesByAppId(String appId) {
+    public List<ResourceInfo> listResourcesByAppId(String applicationId) {
         return this.listObjectsByProperties(
-            CollectionsOpt.createHashMap("appId", appId));
+            CollectionsOpt.createHashMap("applicationId", applicationId));
     }
 
     public ResourceInfo getResourceInfoById(String resourceId) {
@@ -75,8 +75,8 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
     }
 
     public JSONArray listRelativeOppInfo(String databaseId) {
-        String sqlSen = "select a.app_ID, a.APP_NAME "+
-            "from m_application_resources b join F_APPLICATION_INFO a on (b.app_id = a.app_id) "+
+        String sqlSen = "select a.APPLICATION_ID, a.APP_NAME "+
+            "from m_application_resources b join F_APPLICATION_INFO a on (b.application_id = a.application_id) "+
             "where b.resource_id = ?";
         return DatabaseOptUtils.listObjectsBySqlAsJson(this, sqlSen, new Object[]{databaseId});
     }

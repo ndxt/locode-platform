@@ -11,9 +11,9 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
     public ModuleInfo getModuleById(String moduleId) {
         return this.getObjectById(moduleId);
     }
-    public ModuleInfo getModuleByName(String appId, String moduleName) {
+    public ModuleInfo getModuleByName(String applicationId, String moduleName) {
         return this.getObjectByProperties(CollectionsOpt.createHashMap(
-                "appId", appId, "moduleName", moduleName));
+                "applicationId", applicationId, "moduleName", moduleName));
     }
 
 }

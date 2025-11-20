@@ -67,9 +67,9 @@ public class FileInfo implements Serializable {
     @Schema(title = "下载次数")
     private Long downloadTimes;
 
-    @Column(name = "app_id")
+    @Column(name = "application_id")
     @Schema(title = "关联应用ID")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "module_id")
     @Schema(title = "模块，或者表", description = "模块，或者表")
@@ -162,7 +162,7 @@ public class FileInfo implements Serializable {
         //this.indexState = other.getIndexState();
         //this.downloadTimes = other.getDownloadTimes();
         if (StringUtils.isNotBlank(other.getModuleId())) {
-            this.appId = other.getAppId();
+            this.applicationId = other.getApplicationId();
         }
         if (StringUtils.isNotBlank(other.getModuleId())) {
             this.moduleId = other.getModuleId();

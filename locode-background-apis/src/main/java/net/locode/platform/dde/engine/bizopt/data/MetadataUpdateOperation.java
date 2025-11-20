@@ -73,7 +73,7 @@ public class MetadataUpdateOperation implements BizOperation {
 
             if (filters != null && !filters.isEmpty()) {
                 DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(currentUserDetails, topUnit,
-                        dataOptContext.getOptApiInfo().getAppId());
+                        dataOptContext.getOptApiInfo().getApplicationId());
                 MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
                 for(Map<String, Object> objectMap : optData) {
                     if (tableInfo != null && !dataPowerFilter.checkObject(objectMap, tableInfo.getTableName(), filters)) {

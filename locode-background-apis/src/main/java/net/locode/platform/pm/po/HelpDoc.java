@@ -46,9 +46,9 @@ public class HelpDoc implements Serializable {
     @Schema(title = "富文本 CLOB", description = "副文本 CLOB")
     private String docFile;
 
-    @Column(name = "APP_ID")
+    @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统ID", description = "业务系统ID")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "OPT_ID")
     @Schema(title = "模块，或者表", description = "模块，或者表")

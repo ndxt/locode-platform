@@ -54,9 +54,9 @@ public class SystemNotify implements Serializable {
     @Schema(title = "所属租户")
     private String topUnit;
 
-    @Column(name = "app_id")
+    @Column(name = "application_id")
     @Schema(title = "所属应用")
-    private String appId;
+    private String applicationId;
 
     @Column(name = "module_id")
     @Schema(title = "关联业务类别", description = "关联业务类别")
