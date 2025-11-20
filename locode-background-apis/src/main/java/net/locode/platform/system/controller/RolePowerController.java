@@ -14,8 +14,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
  */
 @Tag(name = "权限管理接口", description = "新建角色、修改角色、删除角色、给用户添加橘色")
 @Controller
-@RequestMapping("/power")
-public class PowerController extends BaseController {
+@RequestMapping("/role")
+public class RolePowerController extends BaseController {
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -48,7 +48,4 @@ public class PowerController extends BaseController {
 
     // 删除用户所有角色
 
-    // 获取用户所有权限 -- 某个租户下的，这个接口 转移到 auth中
-
-    // 查询用户在哪些应用中有权限（角色）
 }
