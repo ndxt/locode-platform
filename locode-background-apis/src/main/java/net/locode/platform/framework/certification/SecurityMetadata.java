@@ -5,9 +5,13 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.ICachedObject;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.CachedDataSupplier;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,9 +36,12 @@ public class SecurityMetadata {
     private final static ConcurrentMap<String, CachedMap<String, UserPowerInfo>> userRolesRepo
             = new ConcurrentHashMap<>();
 
-    public static void addUserRolesMap(String userCode) {
-        userRolesRepo.put(userCode, new CachedMap<>( (topUnit)-> SecurityMetadata.fetchUserRoles(userCode, topUnit),
-                ICachedObject.DEFAULT_REFRESH_PERIOD));
+    public static CachedMap<String, UserPowerInfo> fetchUserPowerInfo(String userCode) {
+        if(!userRolesRepo.containsKey(userCode)) {
+            userRolesRepo.put(userCode, new CachedMap<>((topUnit) -> SecurityMetadata.fetchUserRoles(userCode, topUnit),
+                    ICachedObject.DEFAULT_REFRESH_PERIOD));
+        }
+        return userRolesRepo.get(userCode);
     }
 
     public static List<String> getApiRoleList(String apiId){
@@ -42,13 +49,13 @@ public class SecurityMetadata {
     }
 
     public static UserPowerInfo getUserPowerInfo(String topUnit, String userCode){
-        CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
+        CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         return cachedMap.getCachedValue(topUnit);
     }
 
     public static List<String> getUserRolesByTopUnit(String topUnit, String userCode){
-        CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
+        CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
@@ -56,7 +63,7 @@ public class SecurityMetadata {
     }
 
     public static Set<String> getUserAppsByTopUnit(String topUnit, String userCode){
-        CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
+        CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
@@ -64,7 +71,7 @@ public class SecurityMetadata {
     }
 
     public static LeftRightPair<String, String> getUserGroupRole(String topUnit, String userCode, String groupId){
-        CachedMap<String, UserPowerInfo> cachedMap = userRolesRepo.get(userCode);
+        CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
@@ -111,4 +118,27 @@ public class SecurityMetadata {
         return new UserPowerInfo(userRoles, applications, userGroupRoles);
     }
 
+    public static boolean isUserTenantAdmin(String topUnit, String userCode){
+        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(userCode, topUnit, topUnit);
+        return StringUtils.equalsAny(userGroupRole,
+                ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, ConstValueRepo.GROUP_ROLE_TENANT_OWNER);
+    }
+
+    public static boolean isUserApplicationDeveloper(String topUnit, String applicationId, String userCode){
+        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(userCode, topUnit, applicationId);
+        return StringUtils.equalsAny(userGroupRole,
+                ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
+    }
+
+    public static void assertUserAdminOrDeveloper(String topUnit, String applicationId, String userCode){
+        if(SecurityMetadata.isUserTenantAdmin(topUnit, userCode)){
+            return;
+        }
+        if(SecurityMetadata.isUserApplicationDeveloper(
+                topUnit, applicationId, userCode)){
+            return;
+        }
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                "用户在租户："+topUnit+"下，既不是开发人员、也不是管理员！ ");
+    }
 }

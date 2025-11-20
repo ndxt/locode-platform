@@ -1,14 +1,19 @@
 package net.locode.platform.system.controller;
 
+import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.po.RolePower;
+import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -33,124 +38,140 @@ public class RolePowerController extends BaseController {
     @Autowired
     private RolePowerManager rolePowerManager;
 
+    @Autowired
+    private ApplicationManager applicationManager;
+
+    @Autowired
+    private OptApiInfoManager optApiInfoManager;
+
+    private void checkUserEditRolePower(RoleInfo roleInfo, UserInfo userInfo){
+        if(SecurityMetadata.isUserTenantAdmin(roleInfo.getTopUnit(), userInfo.getUserCode())){
+            return;
+        }
+        if("S".equals(roleInfo.getRoleType()) && SecurityMetadata.isUserApplicationDeveloper(
+                roleInfo.getTopUnit(), roleInfo.getApplicationId(), userInfo.getUserCode())){
+            return;
+        }
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                "用户在租户："+roleInfo.getTopUnit()+"下，没有维护角色的权限！ ");
+    }
+
     // 角色管理接口
     @PostMapping("/save")
     @WrapUpResponseBody
     @Operation(summary = "新增角色")
-    @CertificateFilter(topUnit = "roleInfo.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     public void saveRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkUserEditRolePower(roleInfo, currentUser);
         roleInfo.setCreator(currentUser.getUserCode());
         roleInfo.setLastUpdator(currentUser.getUserCode());
-        roleInfo.setRoleType("D");//租户全局角色
-        rolePowerManager.saveRole(roleInfo);
-    }
-
-    @PostMapping("/save/app")
-    @WrapUpResponseBody
-    @Operation(summary = "新增角色")
-    @CertificateFilter(topUnit = "roleInfo.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_MEMBER,
-            projectId = "roleInfo.applicationId")
-    public void saveApplicationRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        roleInfo.setCreator(currentUser.getUserCode());
-        roleInfo.setLastUpdator(currentUser.getUserCode());
-        roleInfo.setRoleType("S");// 业务系统角色
         rolePowerManager.saveRole(roleInfo);
     }
 
     @PutMapping("/update")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "更新角色")
-    public ResponseData updateRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
+    public void updateRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkUserEditRolePower(roleInfo, currentUser);
         roleInfo.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.updateRole(roleInfo);
-        return ResponseData.successResponse;
     }
 
+
     @DeleteMapping("/delete/{roleCode}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "删除角色")
-    public ResponseData deleteRole(@PathVariable String roleCode) {
+    public void deleteRole(@PathVariable String roleCode, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
+        checkUserEditRolePower(roleInfo, currentUser);
         rolePowerManager.deleteRole(roleCode);
-        return ResponseData.successResponse;
     }
 
     @GetMapping("/get/{roleCode}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "获取角色信息")
-    public ResponseData getRoleByCode(@PathVariable String roleCode) {
-        RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        return ResponseData.makeResponseData(roleInfo);
+    @CertificateFilter(topUnit = "topUnit")
+    public RoleInfo getRoleByCode(@PathVariable String roleCode, String topUnit) {
+        return rolePowerManager.getRoleByCode(roleCode);
     }
 
     @GetMapping("/list/unit/{topUnit}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "按租户查询角色")
-    public ResponseData listRolesByUnit(@PathVariable String topUnit, @RequestParam(required = false) String roleType) {
-        List<RoleInfo> roles = rolePowerManager.listRolesByTopUnit(topUnit, roleType);
-        return ResponseData.makeResponseData(roles);
+    @CertificateFilter(topUnit = "topUnit")
+    public List<RoleInfo> listRolesByUnit(@PathVariable String topUnit, @RequestParam(required = false) String roleType) {
+        return rolePowerManager.listRolesByTopUnit(topUnit, roleType);
     }
 
     @GetMapping("/list/app/{applicationId}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "按应用查询角色")
-    public ResponseData listRolesByApplication(@PathVariable String applicationId) {
-        List<RoleInfo> roles = rolePowerManager.listRolesByApplication(applicationId);
-        return ResponseData.makeResponseData(roles);
+    @CertificateFilter(topUnit = "topUnit")
+    public List<RoleInfo>  listRolesByApplication(@PathVariable String applicationId, String topUnit) {
+        ApplicationInfo applicationInfo =  applicationManager.getApplicationInfoById(applicationId);
+        assert applicationInfo != null;
+        assert applicationInfo.getTopUnit().equals(topUnit);
+        return rolePowerManager.listRolesByApplication(applicationId);
     }
 
 
     // 角色权限管理接口
     @PostMapping("/power/save")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "添加角色权限")
-    public ResponseData saveRolePower(@RequestBody RolePower rolePower, HttpServletRequest request) {
+    public void saveRolePower(@RequestBody RolePower rolePower, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        RoleInfo roleInfo = rolePowerManager.getRoleByCode(rolePower.getRoleCode());
+        checkUserEditRolePower(roleInfo, currentUser);
         rolePower.setUpdator(currentUser.getUserCode());
         rolePowerManager.saveRolePower(rolePower);
-        return ResponseData.successResponse;
     }
 
     @DeleteMapping("/power/delete/{roleCode}/{optApiId}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "删除角色权限")
-    public ResponseData deleteRolePower(@PathVariable String roleCode, @PathVariable String optApiId) {
+    public void deleteRolePower(@PathVariable String roleCode, @PathVariable String optApiId, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
+        checkUserEditRolePower(roleInfo, currentUser);
         rolePowerManager.deleteRolePower(roleCode, optApiId);
-        return ResponseData.successResponse;
     }
 
     @GetMapping("/power/list/role/{roleCode}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "查询角色的所有权限")
-    public ResponseData listRolePowersByRole(@PathVariable String roleCode) {
-        List<RolePower> rolePowers = rolePowerManager.listRolePowersByRole(roleCode);
-        return ResponseData.makeResponseData(rolePowers);
+    public List<RolePower> listRolePowersByRole(@PathVariable String roleCode, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
+        checkUserEditRolePower(roleInfo, currentUser);
+        return rolePowerManager.listRolePowersByRole(roleCode);
     }
 
     @GetMapping("/power/list/api/{optApiId}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "查询接口的所有角色权限")
-    public ResponseData listRolePowersByOptApi(@PathVariable String optApiId) {
-        List<RolePower> rolePowers = rolePowerManager.listRolePowersByOptApi(optApiId);
-        return ResponseData.makeResponseData(rolePowers);
+    public List<RolePower>  listRolePowersByOptApi(@PathVariable String optApiId, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        OptApiInfo optApiInfo = optApiInfoManager.getOptApiInfo(optApiId);
+        SecurityMetadata.assertUserAdminOrDeveloper(optApiInfo.getTopUnit(),
+                optApiInfo.getApplicationId(), currentUser.getUserCode());
+        return rolePowerManager.listRolePowersByOptApi(optApiId);
     }
-
 
     // 用户角色管理接口
     @PostMapping("/user/save")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "添加用户角色")
-    public ResponseData saveUserRole(@RequestBody UserRole userRole, HttpServletRequest request) {
+    public void saveUserRole(@RequestBody UserRole userRole, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         userRole.setCreator(currentUser.getUserCode());
         rolePowerManager.saveUserRole(userRole);
-        return ResponseData.successResponse;
     }
 
     @DeleteMapping("/user/delete/{userCode}/{roleCode}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "删除用户角色")
     public ResponseData deleteUserRole(@PathVariable String userCode, @PathVariable String roleCode) {
         rolePowerManager.deleteUserRole(userCode, roleCode);
@@ -158,7 +179,7 @@ public class RolePowerController extends BaseController {
     }
 
     @GetMapping("/user/list/user/{userCode}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "查询用户的所有角色")
     public ResponseData listUserRolesByUser(@PathVariable String userCode, String topUnit) {
         List<UserRole> userRoles = rolePowerManager.listUserRolesByUser(topUnit, userCode);
@@ -166,7 +187,7 @@ public class RolePowerController extends BaseController {
     }
 
     @GetMapping("/user/list/role/{roleCode}")
-    @ResponseBody
+    @WrapUpResponseBody
     @Operation(summary = "查询角色的所有用户")
     public ResponseData listUserRolesByRole(@PathVariable String roleCode) {
         List<UserRole> userRoles = rolePowerManager.listUserRolesByRole(roleCode);

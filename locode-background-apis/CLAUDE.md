@@ -114,7 +114,7 @@ mvn clean package -DskipTests
 
 ### API Development
 - 继承 `BaseController` 获得统一的响应处理
-- 使用 `ResponseData` 包装返回结果
+- 使用 `@WrapUpResponseBody` 注解返回结果，它会自动将返回结果包装为 `ResponseData`
 - 遵循 REST 约定，参考现有 Controller 实现
 
 ### Error Handling
@@ -139,3 +139,6 @@ mvn clean package -DskipTests
 - `dde/engine/BizOperation.java` - DDE 业务操作接口
 - `framework/common/ResponseData.java` - API 响应标准格式
 - `application.yaml` - 核心配置文件
+
+
+

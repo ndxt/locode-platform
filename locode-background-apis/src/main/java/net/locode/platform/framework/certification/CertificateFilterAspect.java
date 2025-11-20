@@ -100,6 +100,12 @@ public class CertificateFilterAspect {
                 break;
 
             case ConstValueRepo.GROUP_ROLE_TENANT_OWNER:
+                userGroupRole = SecurityMetadata.getUserGroupRoleCode(userInfo.getUserCode(), topUnit, topUnit);
+                if(filterInfo.groupRole().equals(userGroupRole)){
+                    return;
+                }
+                break;
+
             case ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER:
                 userGroupRole = SecurityMetadata.getUserGroupRoleCode(userInfo.getUserCode(), topUnit,
                         attainCallArgs(joinPoint, filterInfo.projectId()));
@@ -115,6 +121,12 @@ public class CertificateFilterAspect {
                         || ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP.equals(userGroupRole)){
                     return;
                 }
+                // 开发人员 兼容租户管理员
+                /*userGroupRole = SecurityMetadata.getUserGroupRoleCode(userInfo.getUserCode(), topUnit, topUnit);
+                if(ConstValueRepo.GROUP_ROLE_TENANT_OWNER.equals(userGroupRole)
+                        || ConstValueRepo.GROUP_ROLE_TENANT_ADMIN.equals(userGroupRole)){
+                    return;
+                }*/
                 break;
 
             case ConstValueRepo.GROUP_ROLE_TENANT_MEMBER:
