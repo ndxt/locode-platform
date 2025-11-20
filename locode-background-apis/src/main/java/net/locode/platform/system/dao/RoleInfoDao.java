@@ -45,84 +45,22 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
     }
 
 
-    public List<RoleInfo> listObjectsAll() {
-        return super.listObjects();
-    }
-
     @Transactional
-    public void deleteObjectById(String roleCode) {
-        super.deleteObjectById(roleCode);
-    }
-
-    public RoleInfo getObjectById(String roleCode) {
-        return super.getObjectById(roleCode);
-    }
-
-    public RoleInfo getRoleByCodeOrName(String roleCodeOrName) {
-        List<RoleInfo> roles = this.listObjectsByFilter(" where IS_VALID ='T' and ( ROLE_CODE= ? or " +
-                    "((ROLE_TYPE='G' or ROLE_TYPE='P') and ROLE_NAME =?))", new Object[]{roleCodeOrName,roleCodeOrName});
-        if(roles!=null && roles.size()>0)
-            return roles.get(0);
-        return null;
-    }
-
-    @SuppressWarnings("unchecked")
-    @Transactional
-    public List<Object> listRoleOptMethods(String rolecode) {
-        String hql = "select def.OPT_NAME as def_optname, def.OPT_API_ID as def_optcode " +
-                "from F_OPTDEF def, F_ROLEPOWER pow  " +
-                "where def.OPT_API_ID = pow.OPT_API_ID and pow.ROLE_CODE = ? ";
-        return DatabaseOptUtils.listObjectsBySqlAsJson(
-                this,hql,  new Object[]{rolecode});
-    }
-
-
-    /**
-     * 对角色信息进行模糊搜索，适用于带搜索条件的下拉框。
-     *
-     * @param key      搜索条件
-     * @param field    需要搜索的字段，如为空，默认，roleCode,roleName
-     * @return List
-     */
-    @Transactional
-    public List<RoleInfo> search(String key, String[] field) {
-        HashMap<String,Object> filter = new HashMap<>(field.length*2);
-        for(String f :field){
-            filter.put(f,key);
+    public List<RoleInfo> listAllRoleByTenant(String topUnit, String roleType) {
+        if(StringUtils.equalsAny(roleType,"D","S","F","G","P")) {
+            return super.listObjectsByFilter(
+                    " where ROLE_TYPE = ? and TOP_UNIT = ?",
+                    new Object[]{roleType, topUnit});
+        }else{
+            return super.listObjectsByFilter(
+                    " where TOP_UNIT = ?",
+                    new Object[]{topUnit});
         }
-        return listObjectsByProperties(filter);
     }
-
-    public RoleInfo getObjectByProperty(String propertyName, Object propertyValue) {
-        if(StringUtils.isBlank(propertyName) || propertyValue==null) return null;
-        return super.getObjectByProperties(CollectionsOpt.createHashMap(propertyName, propertyValue));
-    }
-
-    @Transactional
-    public void updateRole(RoleInfo roleInfo){
-        super.updateObject(roleInfo);
-    }
-
-    @Transactional
-    public List<RoleInfo> listAllRoleByUnit(String topUnit) {
+    public List<RoleInfo> listAllRoleByApplication(String applicationId) {
         return super.listObjectsByFilter(
-            " where ROLE_TYPE = 'G' or UNIT_CODE = ?",
-            new Object[]{topUnit});
+                " where ROLE_TYPE = 'S' and APPLICATION_ID = ?",
+                new Object[]{applicationId});
     }
-
-
-    /**
-     * 根据optApiId查询角色信息
-     * @param optApiId String
-     * @return List RoleInfo
-     */
-    public List<RoleInfo> listRoleInfoByOptApiId(String optApiId) {
-        String sql = " SELECT B.ROLE_CODE, B.ROLE_NAME, B.ROLE_TYPE, B.UNIT_CODE, B.ROLE_DESC, B.LAST_UPDATE_TIME, B.CREATE_TIME, B.CREATOR, B.UPDATOR " +
-            " FROM F_ROLEPOWER A JOIN F_ROLEINFO B ON A.ROLE_CODE = B.ROLE_CODE " +
-            "WHERE A.OPT_API_ID = ?  ";
-       return getJdbcTemplate().execute(
-            (ConnectionCallback<List<RoleInfo>>) conn ->OrmDaoUtils.queryObjectsByParamsSql(conn, sql,new Object[]{optApiId}, RoleInfo.class));
-    }
-
 
 }

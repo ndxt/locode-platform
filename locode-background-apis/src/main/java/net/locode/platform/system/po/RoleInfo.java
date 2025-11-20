@@ -30,7 +30,8 @@ public class RoleInfo implements Serializable {
     private String roleName;
 
     @Column(name = "ROLE_TYPE")
-    @Schema(title = "角色类别", description = "角色的类别 F:系统内置的 G:全局的  D: 租户（机构）角色  S:业务系统角色 ")
+    @Schema(title = "角色类别", description = "角色的类别 F:系统内置的 G:全局的  " +
+            " D: 租户（机构）角色  S:业务系统角色  A:虚拟的，代表全部，用于查询")
     private String roleType;
 
     @Column(name = "TOP_UNIT")

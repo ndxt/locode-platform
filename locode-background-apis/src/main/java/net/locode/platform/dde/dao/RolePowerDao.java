@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Repository
@@ -35,7 +36,7 @@ public class RolePowerDao  extends BaseDaoImpl<RolePower, JSONObject> {
         }
         return scopeCodes;
     }
-    
+
     public Set<String> listApiIdsByRoleCodesAndAppId(List<String> roleCodes, String applicationId){
         if(roleCodes == null || roleCodes.isEmpty()) return new HashSet<>();
         String sqlSen = "select distinct rp.OPT_API_ID from F_ROLE_POWER rp " +
@@ -55,4 +56,9 @@ public class RolePowerDao  extends BaseDaoImpl<RolePower, JSONObject> {
         }
         return apiIds;
     }
+
+    public void deleteRolePowersByRole(String roleCode){
+        this.deleteObjectsByProperties(Map.of("roleCode", roleCode));
+    }
+
 }

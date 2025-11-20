@@ -1,13 +1,22 @@
 package net.locode.platform.system.service.impl;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.dde.dao.RolePowerDao;
+import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
+import net.locode.platform.system.po.RoleInfo;
+import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.service.RolePowerManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
 
 @Service
+@Transactional(rollbackFor = Exception.class)
 public class RolePowerManagerImpl implements RolePowerManager {
 
     @Autowired
@@ -17,32 +26,94 @@ public class RolePowerManagerImpl implements RolePowerManager {
     @Autowired
     private UserRoleDao userRoleDao;
 
-    // TODO 权限管理接口
+    // 角色管理接口实现
+    @Override
+    public void saveRole(RoleInfo roleInfo) {
+        if (roleInfo.getCreateTime() == null) {
+            roleInfo.setCreateTime(DatetimeOpt.currentUtilDate());
+        }
+        roleInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        roleInfoDao.saveNewObject(roleInfo);
+    }
 
-    // 新建角色
+    @Override
+    public void updateRole(RoleInfo roleInfo) {
+        roleInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        roleInfoDao.updateObject(roleInfo);
+    }
 
-    // 删除角色
+    @Override
+    public void deleteRole(String roleCode) {
+        // 先删除相关的权限和用户角色关系
+        rolePowerDao.deleteRolePowersByRole(roleCode);
+        userRoleDao.deleteByRoleId(roleCode);
+        // 再删除角色本身
+        roleInfoDao.deleteObjectById(roleCode);
+    }
 
-    // 修改角色
+    @Override
+    public RoleInfo getRoleByCode(String roleCode) {
+        return roleInfoDao.getObjectById(roleCode);
+    }
 
-    // 修改角色权限
+    @Override
+    public List<RoleInfo> listRolesByTopUnit(String topUnit, String roleType) {
+        return roleInfoDao.listAllRoleByTenant(topUnit, roleType);
+    }
 
-    // 查询角色 -- 租户、应用
+    @Override
+    public List<RoleInfo> listRolesByApplication(String applicationId) {
+        return roleInfoDao.listAllRoleByApplication(applicationId);
+    }
 
-    // 查询某特定接口相关的角色
 
-    // 查询角色关联的用户
+    // 角色权限管理接口实现
+    @Override
+    public void saveRolePower(RolePower rolePower) {
+        rolePower.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        rolePowerDao.mergeObject(rolePower);
+    }
 
-    // 在角色中添加权限
+    @Override
+    public void deleteRolePower(String roleCode, String optApiId) {
+        RolePower pk = new RolePower();
+        pk.setRoleCode(roleCode);
+        pk.setOptApiId(optApiId);
+        rolePowerDao.deleteObject(pk);
+    }
 
-    // 在角色中删除权限
+    @Override
+    public List<RolePower> listRolePowersByRole(String roleCode) {
+        return rolePowerDao.listObjectsByProperties(Map.of("roleCode", roleCode));
+    }
 
-    // 给用户添加角色
+    @Override
+    public List<RolePower> listRolePowersByOptApi(String optApiId) {
+        return rolePowerDao.listObjectsByProperties(Map.of("optApiId", optApiId));
+    }
 
-    // 给用户删除角色
+    // 用户角色关系管理接口实现
+    @Override
+    public void saveUserRole(UserRole userRole) {
+        if (userRole.getCreateTime() == null) {
+            userRole.setCreateTime(DatetimeOpt.currentUtilDate());
+        }
+        userRoleDao.mergeObject(userRole);
+    }
 
-    // 查询用户关联角色
+    @Override
+    public void deleteUserRole(String userCode, String roleCode) {
+        userRoleDao.deleteByRoleCodeAndUserCode(roleCode, userCode);
+    }
 
-    // 删除用户所有角色
+    @Override
+    public List<UserRole> listUserRolesByUser(String topUnit, String userCode) {
+        return userRoleDao.listObjectsByProperties(Map.of("userCode", userCode));
+    }
+
+    @Override
+    public List<UserRole> listUserRolesByRole(String roleCode) {
+        return userRoleDao.listRoleUsers(roleCode);
+    }
 
 }
