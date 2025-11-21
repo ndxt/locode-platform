@@ -1,6 +1,9 @@
 package net.locode.platform.system.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.TreeNode;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.dao.UnitInfoDao;
 import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.po.UnitInfo;
@@ -11,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional(rollbackFor = Exception.class)
@@ -40,7 +44,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Override
     public void deleteUnit(String unitCode) {
         // 先删除机构下的用户关系
-        deleteUserUnitByUnit(unitCode);
+        userUnitDao.deleteUserUnitByUnit(unitCode);
         // 再删除机构本身
         unitInfoDao.deleteObjectById(unitCode);
     }
@@ -51,24 +55,18 @@ public class OrganizeManagerImpl implements OrganizeManager {
     }
 
     @Override
-    public List<UnitInfo> listSubUnits(String parentUnitCode) {
-        return unitInfoDao.listSubUnits(parentUnitCode);
-    }
-
-
-    @Override
-    public List<UnitInfo> listTopUnits() {
-        return unitInfoDao.listAllTopUnits();
+    public List<UnitInfo> listUnitInfosByParams(String topUnit, Map<String, Object> filterParams, PageDesc pageDesc) {
+        return List.of();
     }
 
     @Override
-    public List<UnitInfo> listUserTopUnits(String userCode) {
-        return unitInfoDao.listUserTopUnits(userCode);
+    public List<TreeNode<UnitInfo>> listSubUnits(String topUnit, String[] parentUnitCodes) {
+        return List.of();
     }
 
     @Override
-    public int countUnitByTopUnit(String topUnit) {
-        return unitInfoDao.countUnitByTopUnit(topUnit);
+    public JSONArray listSubUnitsWithUser(String topUnit, String[] parentUnitCodes) {
+        return null;
     }
 
     // 用户机构关系管理接口实现
@@ -90,21 +88,6 @@ public class OrganizeManagerImpl implements OrganizeManager {
     }
 
     @Override
-    public void deleteUserUnitByUser(String topUnit, String userCode) {
-        userUnitDao.deleteUserUnitByUser(topUnit, userCode);
-    }
-
-    @Override
-    public void deleteUserUnitByUnit(String unitCode) {
-        userUnitDao.deleteUserUnitByUnit(unitCode);
-    }
-
-    @Override
-    public UserUnit getUserUnit(String userUnitId) {
-        return userUnitDao.getObjectById(userUnitId);
-    }
-
-    @Override
     public List<UserUnit> listUserUnits(String topUnit, String userCode) {
         return userUnitDao.listUserUnits(topUnit, userCode);
     }
@@ -114,18 +97,4 @@ public class OrganizeManagerImpl implements OrganizeManager {
         return userUnitDao.listUnitUsersByUnitCode(unitCode);
     }
 
-    @Override
-    public List<UserUnit> listUserUnitsByTenant(String topUnit) {
-        return userUnitDao.listUserUnitsByTenant(topUnit);
-    }
-
-    @Override
-    public int countUserByTopUnit(String topUnit) {
-        return userUnitDao.countUserByTopUnit(topUnit);
-    }
-
-    @Override
-    public List<String> listUserTenantCodes(String userCode) {
-        return userUnitDao.listUserTenantCodes(userCode);
-    }
 }

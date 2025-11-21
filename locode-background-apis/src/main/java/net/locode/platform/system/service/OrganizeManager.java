@@ -1,9 +1,13 @@
 package net.locode.platform.system.service;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.common.TreeNode;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserUnit;
 
 import java.util.List;
+import java.util.Map;
 
 public interface OrganizeManager {
 
@@ -16,16 +20,11 @@ public interface OrganizeManager {
 
     UnitInfo getUnitByCode(String unitCode);
 
+    List<UnitInfo> listUnitInfosByParams(String topUnit, Map<String, Object> filterParams, PageDesc pageDesc);
 
-    List<UnitInfo> listSubUnits(String parentUnitCode);
+    List<TreeNode<UnitInfo>> listSubUnits(String topUnit, String [] parentUnitCodes);
 
-
-    List<UnitInfo> listTopUnits();
-
-    List<UnitInfo> listUserTopUnits(String userCode);
-
-    int countUnitByTopUnit(String topUnit);
-
+    JSONArray listSubUnitsWithUser(String topUnit, String [] parentUnitCodes);
 
     // 用户机构关系管理接口
     void saveUserUnit(UserUnit userUnit);
@@ -34,19 +33,8 @@ public interface OrganizeManager {
 
     void deleteUserUnit(String userUnitId);
 
-    void deleteUserUnitByUser(String topUnit, String userCode);
-
-    void deleteUserUnitByUnit(String unitCode);
-
-    UserUnit getUserUnit(String userUnitId);
-
     List<UserUnit> listUserUnits(String topUnit, String userCode);
 
     List<UserUnit> listUnitUsers(String unitCode);
 
-    List<UserUnit> listUserUnitsByTenant(String topUnit);
-
-    int countUserByTopUnit(String topUnit);
-
-    List<String> listUserTenantCodes(String userCode);
 }

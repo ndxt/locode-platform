@@ -1,10 +1,14 @@
 package net.locode.platform.system.controller;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.common.TreeNode;
+import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -18,6 +22,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 新建机构、修改机构、删除机构、查询机构，对应的po对象 UnitInfo
@@ -75,36 +80,35 @@ public class OrganizeController extends BaseController {
     }
 
 
-    @GetMapping("/unit/sub/{parentUnitCode}")
+    @GetMapping("/list/unit")
+    @WrapUpResponseBody
+    @Operation(summary = "获取机构信息")
+    @CertificateFilter(topUnit = "topUnit")
+    public PageQueryResult<UnitInfo> queryUnits(String topUnit, PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filters = BaseController.collectRequestParameters(request);
+        List<UnitInfo> units = organizeManager.listUnitInfosByParams(topUnit, filters, pageDesc);
+        return PageQueryResult.createResult(units, pageDesc);
+    }
+
+
+    @GetMapping("/list/subUnit")
     @WrapUpResponseBody
     @Operation(summary = "查询子机构")
     @CertificateFilter(topUnit = "topUnit")
-    public List<UnitInfo> listSubUnits(@PathVariable String parentUnitCode, String topUnit) {
-        return organizeManager.listSubUnits(parentUnitCode);
+    public List<TreeNode<UnitInfo>> listSubUnits(String parentUnitCodes, String topUnit) {
+        String[] parentUnitCode = parentUnitCodes.split(",");
+        return organizeManager.listSubUnits(topUnit, parentUnitCode);
     }
 
-    @GetMapping("/unit/top")
+    @GetMapping("/list/subUnitUser")
     @WrapUpResponseBody
-    @Operation(summary = "查询顶级机构")
-    public List<UnitInfo> listTopUnits() {
-        return organizeManager.listTopUnits();
-    }
-
-    @GetMapping("/unit/user/top/{userCode}")
-    @WrapUpResponseBody
-    @Operation(summary = "查询用户的顶级机构")
+    @Operation(summary = "查询子机构")
     @CertificateFilter(topUnit = "topUnit")
-    public List<UnitInfo> listUserTopUnits(@PathVariable String userCode, String topUnit) {
-        return organizeManager.listUserTopUnits(userCode);
+    public JSONArray listSubUnitsWithUser(String parentUnitCodes, String topUnit) {
+        String[] parentUnitCode = parentUnitCodes.split(",");
+        return organizeManager.listSubUnitsWithUser(topUnit, parentUnitCode);
     }
 
-    @GetMapping("/unit/count/{topUnit}")
-    @WrapUpResponseBody
-    @Operation(summary = "统计租户下机构数量")
-    @CertificateFilter(topUnit = "topUnit")
-    public int countUnitByTopUnit(@PathVariable String topUnit) {
-        return organizeManager.countUnitByTopUnit(topUnit);
-    }
 
     // 用户机构关系管理接口
     @PostMapping("/userUnit")
@@ -136,31 +140,7 @@ public class OrganizeController extends BaseController {
         organizeManager.deleteUserUnit(userUnitId);
     }
 
-    @DeleteMapping("/userUnit/user/{topUnit}/{userCode}")
-    @WrapUpResponseBody
-    @Operation(summary = "删除用户的所有机构关系")
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "topUnit")
-    public void deleteUserUnitByUser(@PathVariable String topUnit, @PathVariable String userCode) {
-        organizeManager.deleteUserUnitByUser(topUnit, userCode);
-    }
-
-    @DeleteMapping("/userUnit/unit/{unitCode}")
-    @WrapUpResponseBody
-    @Operation(summary = "删除机构的所有用户关系")
-    public void deleteUserUnitByUnit(@PathVariable String unitCode, HttpServletRequest request) {
-        // 需要验证权限
-        organizeManager.deleteUserUnitByUnit(unitCode);
-    }
-
-    @GetMapping("/userUnit/{userUnitId}")
-    @WrapUpResponseBody
-    @Operation(summary = "获取用户机构关系")
-    @CertificateFilter(topUnit = "topUnit")
-    public UserUnit getUserUnit(@PathVariable String userUnitId, String topUnit) {
-        return organizeManager.getUserUnit(userUnitId);
-    }
-
-    @GetMapping("/userUnit/user/{topUnit}/{userCode}")
+    @GetMapping("/userUnits/{topUnit}/{userCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询用户的机构关系")
     @CertificateFilter(topUnit = "topUnit")
@@ -168,7 +148,7 @@ public class OrganizeController extends BaseController {
         return organizeManager.listUserUnits(topUnit, userCode);
     }
 
-    @GetMapping("/userUnit/unit/{unitCode}")
+    @GetMapping("/unitUsers/{unitCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询机构的用户")
     @CertificateFilter(topUnit = "topUnit")
@@ -176,27 +156,4 @@ public class OrganizeController extends BaseController {
         return organizeManager.listUnitUsers(unitCode);
     }
 
-    @GetMapping("/userUnit/tenant/{topUnit}")
-    @WrapUpResponseBody
-    @Operation(summary = "查询租户的所有用户机构关系")
-    @CertificateFilter(topUnit = "topUnit")
-    public List<UserUnit> listUserUnitsByTenant(@PathVariable String topUnit) {
-        return organizeManager.listUserUnitsByTenant(topUnit);
-    }
-
-    @GetMapping("/userUnit/count/{topUnit}")
-    @WrapUpResponseBody
-    @Operation(summary = "统计租户下用户数量")
-    @CertificateFilter(topUnit = "topUnit")
-    public int countUserByTopUnit(@PathVariable String topUnit) {
-        return organizeManager.countUserByTopUnit(topUnit);
-    }
-
-    @GetMapping("/userUnit/tenants/{userCode}")
-    @WrapUpResponseBody
-    @Operation(summary = "查询用户的所有租户")
-    @CertificateFilter(topUnit = "topUnit")
-    public List<String> listUserTenantCodes(@PathVariable String userCode, String topUnit) {
-        return organizeManager.listUserTenantCodes(userCode);
-    }
 }
