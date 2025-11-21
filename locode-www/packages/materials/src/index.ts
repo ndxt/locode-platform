@@ -1,3 +1,3 @@
 export const hello = () => {
-  console.log("Hello from materials");
+  console.log('Hello from materials');
 };
