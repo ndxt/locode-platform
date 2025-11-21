@@ -16,12 +16,12 @@ module.exports = function (plop) {
   }
 
   plop.setGenerator("package", {
-    description: "Create a new package in the monorepo",
+    description: "在 monorepo 中创建新的 package",
     prompts: [
       {
         type: "input",
         name: "name",
-        message: "package name (without @locode/ prefix):",
+        message: "请输入包名（不含 @locode/ 前缀）：",
         validate: (input) => {
           const s = sanitizeName(input);
           if (!s) return "请输入有效的包名";
@@ -31,12 +31,15 @@ module.exports = function (plop) {
       {
         type: "input",
         name: "description",
-        message: "package description:",
+        message: "请输入 package 描述：",
       },
     ],
     actions: function (data) {
       data.name = sanitizeName(data.name);
       return [
+        function () {
+          return "开始生成 package 结构…";
+        },
         {
           type: "add",
           path: "packages/{{name}}/package.json",
@@ -56,6 +59,9 @@ module.exports = function (plop) {
           type: "add",
           path: "packages/{{name}}/src/index.ts",
           templateFile: "plop-templates/package/src/index.ts.hbs",
+        },
+        function () {
+          return "生成完成：packages/" + data.name;
         },
       ];
     },
