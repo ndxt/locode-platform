@@ -43,7 +43,7 @@ public class GroupController extends BaseController {
     @Operation(summary = "查询工作组成员")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
-    public PageQueryResult<WorkGroup> listMembers(String groupId, String topUnit, PageDesc pageDesc) {
+    public PageQueryResult<WorkGroup> listMembers(@PathVariable String groupId, String topUnit, PageDesc pageDesc) {
         List<WorkGroup> members = workGroupManager.listMembers(groupId, pageDesc);
         return PageQueryResult.createResult(members, pageDesc);
     }
@@ -84,7 +84,7 @@ public class GroupController extends BaseController {
     @PutMapping
     @Operation(summary =  "更新单个工作组成员")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限
+    @CertificateFilter(topUnit = "workGroup.topUnit")
     public void updateGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         checkUserCanManagerGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
@@ -94,7 +94,7 @@ public class GroupController extends BaseController {
     @PostMapping("/handover")
     @Operation(summary = "转移项目组组长/项目经理")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限
+    @CertificateFilter(topUnit = "workGroup.topUnit")
     public void leaderHandOver(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         String roleCode = SecurityMetadata.getUserGroupRoleCode(

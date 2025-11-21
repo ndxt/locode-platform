@@ -33,6 +33,8 @@ public interface RolePowerManager {
     // 用户角色关系管理接口
     void saveUserRole(UserRole userRole);
 
+    UserRole getUserRoleById(String userCode, String roleCode);
+
     void deleteUserRole(String userCode, String roleCode);
 
     List<UserRole> listUserRolesByUser(String topUnit, String userCode);

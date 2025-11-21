@@ -46,7 +46,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
     public void deleteRole(String roleCode) {
         // 先删除相关的权限和用户角色关系
         rolePowerDao.deleteRolePowersByRole(roleCode);
-        userRoleDao.deleteByRoleId(roleCode);
+        userRoleDao.deleteUserRoleByRoleCode(roleCode);
         // 再删除角色本身
         roleInfoDao.deleteObjectById(roleCode);
     }
@@ -102,8 +102,13 @@ public class RolePowerManagerImpl implements RolePowerManager {
     }
 
     @Override
+    public UserRole getUserRoleById(String userCode, String roleCode) {
+        return userRoleDao.getUserRoleById(userCode, roleCode);
+    }
+
+    @Override
     public void deleteUserRole(String userCode, String roleCode) {
-        userRoleDao.deleteByRoleCodeAndUserCode(roleCode, userCode);
+        userRoleDao.deleteUserRoleById(userCode, roleCode);
     }
 
     @Override

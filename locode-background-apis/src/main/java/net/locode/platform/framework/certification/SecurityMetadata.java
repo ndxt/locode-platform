@@ -118,27 +118,37 @@ public class SecurityMetadata {
         return new UserPowerInfo(userRoles, applications, userGroupRoles);
     }
 
-    public static boolean isUserTenantAdmin(String topUnit, String userCode){
-        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(userCode, topUnit, topUnit);
+    public static boolean isTenantAdmin(String topUnit, String userCode){
+        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, topUnit);
         return StringUtils.equalsAny(userGroupRole,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, ConstValueRepo.GROUP_ROLE_TENANT_OWNER);
     }
 
-    public static boolean isUserApplicationDeveloper(String topUnit, String applicationId, String userCode){
-        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(userCode, topUnit, applicationId);
+    public static boolean isApplicationDeveloper(String topUnit, String applicationId, String userCode){
+        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, applicationId);
         return StringUtils.equalsAny(userGroupRole,
                 ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
     }
 
-    public static void assertUserAdminOrDeveloper(String topUnit, String applicationId, String userCode){
-        if(SecurityMetadata.isUserTenantAdmin(topUnit, userCode)){
+    public static void assertAdminOrDeveloper(String topUnit, String applicationId, String userCode){
+        if(SecurityMetadata.isTenantAdmin(topUnit, userCode)){
             return;
         }
-        if(SecurityMetadata.isUserApplicationDeveloper(
+        if(SecurityMetadata.isApplicationDeveloper(
                 topUnit, applicationId, userCode)){
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                 "用户在租户："+topUnit+"下，既不是开发人员、也不是管理员！ ");
+    }
+
+    public static void assertOrganizeAdmin(String topUnit, String userCode){
+        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, topUnit);
+        if(StringUtils.equalsAny(userGroupRole,
+                ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+            return;
+        }
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                "用户在租户："+topUnit+"下没有组织管理权限！ ");
     }
 }
