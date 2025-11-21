@@ -95,7 +95,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "查询子机构")
     @CertificateFilter(topUnit = "topUnit")
-    public List<TreeNode<UnitInfo>> listSubUnits(String parentUnitCodes, String topUnit) {
+    public JSONArray listSubUnits(String parentUnitCodes, String topUnit) {
         String[] parentUnitCode = parentUnitCodes.split(",");
         return organizeManager.listSubUnits(topUnit, parentUnitCode);
     }

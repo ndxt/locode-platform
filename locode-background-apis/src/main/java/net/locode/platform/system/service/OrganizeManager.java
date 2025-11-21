@@ -22,7 +22,7 @@ public interface OrganizeManager {
 
     List<UnitInfo> listUnitInfosByParams(String topUnit, Map<String, Object> filterParams, PageDesc pageDesc);
 
-    List<TreeNode<UnitInfo>> listSubUnits(String topUnit, String [] parentUnitCodes);
+    JSONArray listSubUnits(String topUnit, String [] parentUnitCodes);
 
     JSONArray listSubUnitsWithUser(String topUnit, String [] parentUnitCodes);
 
@@ -32,6 +32,8 @@ public interface OrganizeManager {
     void updateUserUnit(UserUnit userUnit);
 
     void deleteUserUnit(String userUnitId);
+
+    UserUnit getUserUnit(String userUnitId);
 
     List<UserUnit> listUserUnits(String topUnit, String userCode);
 
