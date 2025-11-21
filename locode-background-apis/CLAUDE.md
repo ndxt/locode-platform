@@ -116,6 +116,7 @@ mvn clean package -DskipTests
 - 继承 `BaseController` 获得统一的响应处理
 - 使用 `@WrapUpResponseBody` 注解返回结果，它会自动将返回结果包装为 `ResponseData`
 - 遵循 REST 约定，参考现有 Controller 实现
+- 每个 Controller 中的restful接口都需要添加 `@CertificateFilter` 注解用于控制权限
 
 ### Error Handling
 - 使用 `ObjectException` 抛出业务异常
