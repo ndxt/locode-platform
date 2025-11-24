@@ -1,4 +1,4 @@
-package net.locode.platform.application.po;
+package net.locode.platform.resource.po;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;

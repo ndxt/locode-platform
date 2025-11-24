@@ -159,7 +159,7 @@ public class PageQueryResult<T> implements ToResponseData {
     }
 
 
-    public static Object objectToJSON( Object obj, String[] fields){
+    public static Object objectToJSON(Object obj, String[] fields){
         if(obj==null)
             return null;
         Object json = JSON.toJSON(obj);
@@ -177,7 +177,7 @@ public class PageQueryResult<T> implements ToResponseData {
         return json;
     }
 
-    public static JSONArray objectsToJSONArrayNotMapDict(Collection<? extends Object> objs, String[] fields){
+    public static JSONArray objectsToJSONArray(Collection<? extends Object> objs, String[] fields){
         JSONArray ja = new JSONArray();
         if(objs==null||objs.isEmpty())
             return ja;
@@ -197,7 +197,7 @@ public class PageQueryResult<T> implements ToResponseData {
         } else {
             if(this.filterFields != null && this.filterFields.length > 0){
                 respData.addResponseData(PageQueryResult.OBJECT_LIST_LABEL,
-                        objectsToJSONArrayNotMapDict(this.objList, this.filterFields));
+                        objectsToJSONArray(this.objList, this.filterFields));
             }else {
                 respData.addResponseData(PageQueryResult.OBJECT_LIST_LABEL, this.objList);
             }
