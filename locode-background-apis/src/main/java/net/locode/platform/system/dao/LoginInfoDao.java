@@ -2,8 +2,10 @@ package net.locode.platform.system.dao;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.LoginInfo;
 import org.springframework.stereotype.Repository;
 
@@ -22,7 +24,11 @@ public class LoginInfoDao extends BaseDaoImpl<LoginInfo, JSONObject> {
 
     public LoginInfo fetchLoginInfo(String userCode, String accessToken) {
         return super.getObjectByProperties(CollectionsOpt.createHashMap(
-                "userCode", userCode, "accessToken", accessToken));
+                "userCode", userCode, "accessToken", accessToken, "autoLogin", ConstValueRepo.DATA_VALID_STATUS_TRUE));
     }
 
+    public void closeAutoLogin(String userCode) {
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_LOGIN_INFO set = AUTO_LOGIN= 'F' where USER_CODE = ?", new Object[]{userCode});
+    }
 }

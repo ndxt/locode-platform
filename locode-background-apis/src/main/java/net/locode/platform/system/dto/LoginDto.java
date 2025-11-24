@@ -26,6 +26,8 @@ public class LoginDto implements Serializable {
     private String accessToken;
     @Schema(name= "loginSource", title = "登录来源、设备ID")
     private String loginSource;
+    @Schema(name= "autoLogin", title = "下次是否自动登录")
+    private Boolean autoLogin;
     @Schema(name= "topUnit", title = "登录租户，非必填")
     private String topUnit;
     @Schema(name= "applicationId", title = "登录应用，非必填")

@@ -2,7 +2,6 @@ package net.locode.platform.system.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.dao.ApplicationInfoDao;
@@ -128,6 +127,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
                 ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit());
         loginInfo.setApplicationId(loginUser.getApplicationId());
         loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
+        loginInfo.setAutoLogin(loginUser.getAutoLogin());
         loginInfoDao.saveLoginInfo(loginInfo);
         // 保存 session 数据
         SessionDataUtils.setSessionUser(request, userInfo);
@@ -154,6 +154,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
             loginInfo.setApplicationId(loginUser.getApplicationId());
         }
         loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
+        loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_AUTO_LOGIN);
         loginInfoDao.updateLoginInfo(loginInfo);
         // 保存 session 数据
         SessionDataUtils.setSessionUser(request, userInfo);
@@ -163,8 +164,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Override
     public void userLogout(LoginInfo loginInfo){
-        loginInfo.setAccessToken("logout-"+ UuidOpt.randomString(8));
-        loginInfoDao.updateLoginInfo(loginInfo);
+        loginInfoDao.closeAutoLogin(loginInfo.getUserCode());
     }
 
     @Override

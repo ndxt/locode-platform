@@ -16,16 +16,18 @@ public abstract class ConstValueRepo {
     public static final String PSW_ENCRYPT_TYPE_SM3_SALT = "SM3_SALT";
 
     public static final String USER_LOGIN_DEFAULT_SOURCE = "web";
-    /** 用户名密码 1 */
+    /** 用户名密码 P */
     public static final String USER_LOGIN_TYPE_PWD = "P";
-    /** 第三方账号登录 1 */
+    /** 第三方账号登录 T */
     public static final String USER_LOGIN_TYPE_THIRD_APP = "T";
-    /** 个人认证设备（可以是PC 或者 移动设备）登录 2 */
+    /** 个人认证设备（可以是PC 或者 移动设备）登录 D */
     public static final String USER_LOGIN_TYPE_DEVICE = "D";
-    /** USB-KEY登录 3 */
+    /** USB-KEY登录 K */
     public static final String USER_LOGIN_TYPE_USB_KEY = "K";
-    /** 生物认证  4 */
+    /** 生物认证  B */
     public static final String USER_LOGIN_TYPE_BIOLOGICAL = "B";
+    /** 自动登录 A */
+    public static final String USER_LOGIN_TYPE_AUTO_LOGIN= "A";
 
     //系统管理员、系统维护相关业务的租户为 system；称为系统租户代码
     public static final String SYSTEM_TENANT_TOP_UNIT = "system";

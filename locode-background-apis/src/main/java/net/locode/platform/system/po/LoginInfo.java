@@ -46,6 +46,10 @@ public class LoginInfo implements Serializable {
     @Schema(title = "授权等级：1 用户名密码认证，2，绑定设备认证，3，物理key认证，4，生物特征认证")
     private Integer authLevel;
 
+    @Column(name = "AUTO_LOGIN")
+    @Schema(name= "autoLogin", title = "下次是否自动登录")
+    private Boolean autoLogin;
+
     @Column(name = "LOGIN_IP")
     @Schema(title = "登录IP")
     private String loginIp;
