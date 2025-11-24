@@ -161,18 +161,18 @@ public class TenantManagerImpl implements TenantManager {
     }
 
     @Override
-    public void removeUserFromTenant(String topUnt, String userCode) {
+    public void removeUserFromTenant(String topUnit, String userCode) {
         UserInfo userInfo = userInfoDao.getUserByCode(userCode);
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,"用户不存在");
         }
-        WorkGroup workGroup = workGroupDao.getMember(topUnt, userCode);
+        WorkGroup workGroup = workGroupDao.getMember(topUnit, userCode);
         if(workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "不能移出租户归属人！");
         }
-        userUnitDao.deleteUserUnitByUser(topUnt, userCode);
-        workGroupDao.deleteUserFromTenant(topUnt, userCode);
+        userUnitDao.deleteUserUnitByUser(topUnit, userCode);
+        workGroupDao.deleteUserFromTenant(topUnit, userCode);
         //TODO 删除所有角色
 
         if(ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())) return;

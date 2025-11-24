@@ -16,4 +16,8 @@ public interface UserSettingManager {
     void unbindClient(String userCode, String deviceType, String deviceId);
 
     List<UserBindInfo> getUserBindInfos(String userCode);
+
+    //查询用户的登录信息
+
+    //关闭用户的自动登录的客户端
 }
