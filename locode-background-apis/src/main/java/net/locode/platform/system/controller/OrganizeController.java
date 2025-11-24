@@ -11,6 +11,7 @@ import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -78,7 +79,6 @@ public class OrganizeController extends BaseController {
         return organizeManager.getUnitByCode(unitCode);
     }
 
-
     @GetMapping("/list/unit")
     @WrapUpResponseBody
     @Operation(summary = "获取机构信息")
@@ -136,6 +136,8 @@ public class OrganizeController extends BaseController {
     public void deleteUserUnit(@PathVariable String userUnitId, HttpServletRequest request) {
         UserUnit userUnit = organizeManager.getUserUnit(userUnitId);
         // 需要验证权限
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertOrganizeAdmin(userUnit.getTopUnit(), currentUser.getUserCode());
         organizeManager.deleteUserUnit(userUnitId);
     }
 
@@ -143,16 +145,18 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "查询用户的机构关系")
     @CertificateFilter(topUnit = "topUnit")
-    public List<UserUnit> listUserUnits(@PathVariable String topUnit, @PathVariable String userCode) {
-        return organizeManager.listUserUnits(topUnit, userCode);
+    public JSONArray listUserUnits(@PathVariable String topUnit, @PathVariable String userCode) {
+        List<UserUnit> userUnits = organizeManager.listUserUnits(topUnit, userCode);
+        return DictionaryMapUtils.objectsToJSONArray(topUnit, userUnits);
     }
 
-    @GetMapping("/unitUsers/{unitCode}")
+    @GetMapping("/unitUsers/{topUnit}/{unitCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询机构的用户")
     @CertificateFilter(topUnit = "topUnit")
-    public List<UserUnit> listUnitUsers(@PathVariable String unitCode, String topUnit) {
-        return organizeManager.listUnitUsers(unitCode);
+    public JSONArray listUnitUsers(@PathVariable String topUnit, @PathVariable String unitCode) {
+        List<UserUnit> userUnits = organizeManager.listUnitUsers(unitCode);
+        return DictionaryMapUtils.objectsToJSONArray(topUnit, userUnits);
     }
 
 }
