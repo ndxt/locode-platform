@@ -1037,6 +1037,11 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     }
 
     @Override
+    public List<DictionaryMapColumn> fetchDictionaryMapColumns(String tableId) {
+        MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
+        return fetchDictionaryMapColumns(tableInfo);
+    }
+    @Override
     public Map<String, String> fetchColumnRefData(String tableId, String columnCode, String topUnit, String lang) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         MetaColumn mc = tableInfo.findFieldByColumn(columnCode);

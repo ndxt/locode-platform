@@ -15,6 +15,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
@@ -76,7 +77,7 @@ public class MetadataQueryOperation implements BizOperation {
         }
         String queryType = bizOptNode.getStringParam(varTrans, "queryType", "get");
         boolean desensitize = bizOptNode.getBooleanParam(varTrans, "desensitize", false);
-
+        String topUnit = dataOptContext.fetchTopUnit();
         switch (queryType){
             case "list": {//查询列表
                 boolean isReturnPageInfo = bizOptNode.getBooleanParam(varTrans, "isReturnPageInfo",false);
@@ -84,7 +85,6 @@ public class MetadataQueryOperation implements BizOperation {
                 String extFilter = null;
                 if (userDetails != null) {
                     String currentUserCode = userDetails.getUserCode();
-                    String topUnit = dataOptContext.fetchTopUnit();
                     List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
                             currentUserCode, dataOptContext.getOptApiInfo().getOptApiId());
 
@@ -111,6 +111,8 @@ public class MetadataQueryOperation implements BizOperation {
                     pageDesc.setPageSize(NumberBaseOpt.castObjectToInteger(queryParams.get("pageSize")));
                 }
                 JSONArray jsonArray = metaObjectService.pageQueryObjects(tableId, extFilter, queryParams, null, pageDesc);
+                //添加数据字典映射
+                jsonArray = DictionaryMapUtils.mapJsonArray(topUnit, jsonArray, metaObjectService.fetchDictionaryMapColumns(tableId));
                 // 脱敏操作
                 if (desensitize) {
                     MetaTable table = metaDataCache.getTableInfo(tableId);
@@ -128,8 +130,10 @@ public class MetadataQueryOperation implements BizOperation {
             }
             case "get":
             default: {//查看对象，返回一个记录
-                int withChildrenDeep = bizOptNode.getIntParam(varTrans, "withChildrenDeep",1);
+                int withChildrenDeep = bizOptNode.getIntParam(varTrans, "withChildrenDeep", 1);
                 Map<String, Object> data = metaObjectService.getObjectWithChildren(tableId, queryParams, withChildrenDeep);
+                // 添加数据字典映射
+                data = DictionaryMapUtils.mapJsonObject(topUnit, data, metaObjectService.fetchDictionaryMapColumns(tableId));
                 // 脱敏操作
                 if (desensitize) {
                     MetaTable table = metaDataCache.getTableInfo(tableId);

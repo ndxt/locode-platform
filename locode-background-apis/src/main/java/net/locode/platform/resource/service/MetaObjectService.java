@@ -2,9 +2,11 @@ package net.locode.platform.resource.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.dictionary.DictionaryMapColumn;
 import net.locode.platform.resource.po.MetaTable;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -263,6 +265,12 @@ public interface MetaObjectService {
      */
     JSONArray paramDriverPageQueryObjects(String tableId, String paramDriverSql, Map<String, Object> params, PageDesc pageDesc);
 
+    /**
+     * 获取数据字典列表
+     * @param tableId 数据库表ID
+     * @return 数据字典列表
+     */
+    List<DictionaryMapColumn> fetchDictionaryMapColumns(String tableId);
     /**
      * 获取数据字段的引用数据
      * @param tableId 表的id
