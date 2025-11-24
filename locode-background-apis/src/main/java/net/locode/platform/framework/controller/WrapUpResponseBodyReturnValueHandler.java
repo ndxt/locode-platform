@@ -124,20 +124,6 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
         }
 
         switch (wrapUpType) {
-            /*case MAP_DICT:{
-                Object data = outputValue.getData();
-                if (data instanceof Collection) {
-                    outputValue = ResponseData.makeErrorMessageWithData(
-                            DictionaryMapUtils.objectsToJSONArray((Collection<?>)data),
-                            outputValue.getCode(), outputValue.getMessage());
-                } else {
-                    outputValue = ResponseData.makeErrorMessageWithData(
-                            DictionaryMapUtils.objectToJSON(data),
-                            outputValue.getCode(), outputValue.getMessage());
-
-                }
-            }
-            break;*/
             case BASE64: {
                 outputValue = ResponseData.makeErrorMessageWithData(
                         Base64.encodeBase64String(JSON.toJSONString(outputValue.getData()).getBytes(StandardCharsets.UTF_8)),

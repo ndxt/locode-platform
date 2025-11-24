@@ -1,13 +1,15 @@
 package net.locode.platform.framework.common;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
+import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serializable;
 import java.util.Collection;
 
 
@@ -17,8 +19,7 @@ import java.util.Collection;
  * @param <T> 模板对象，对于JSONArray来说这个对象就是 Object
  */
 @Schema(title = "分页查询返回结果", description="分页查询返回结果")
-public class PageQueryResult<T> implements ToResponseData, Serializable {
-    private static final long serialVersionUID = 1L;
+public class PageQueryResult<T> implements ToResponseData {
     // 同 BaseController.OBJLIST 耦合代码
     public static final String OBJECT_LIST_LABEL = "objList";
     // 同 BaseController.PAGE_DESC 耦合代码
@@ -33,6 +34,9 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
     @Schema(title = "分页信息")
     private PageDesc pageDesc;
 
+    @Setter
+    private String topUnit;
+
     // 是否做数据字段映射
     private boolean mapDictionary;
     // 属性过滤器，如果不为null则只有类表中的字段才会被返回
@@ -42,8 +46,10 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
     }
 
     private static <D> PageQueryResult<D>
-    innerCreateResult(Collection<D> objList, PageDesc pageDesc, boolean mapDict, String[] filterFields){
+    innerCreateResult(String topUnit, Collection<D> objList, PageDesc pageDesc, boolean mapDict, String[] filterFields){
+        assert !mapDict || StringUtils.isNotBlank(topUnit);
         PageQueryResult<D> result = new PageQueryResult<>();
+        result.topUnit = topUnit;
         result.objList = objList;
         result.pageDesc = pageDesc;
         result.mapDictionary = mapDict;
@@ -61,7 +67,7 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
      */
     public static <D> PageQueryResult<D>
     createResult(Collection<D> objList, PageDesc pageDesc, String[] filterFields){
-        return innerCreateResult(objList, pageDesc, false, filterFields);
+        return innerCreateResult(null, objList, pageDesc, false, filterFields);
     }
 
     /**
@@ -73,8 +79,8 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
      * @return ToResponseData 用于 WarpUpResponseBody 的处理
      */
     public static <D> PageQueryResult<D>
-    createResultMapDict(Collection<D> objList, PageDesc pageDesc, String[] filterFields){
-        return innerCreateResult(objList, pageDesc, true, filterFields);
+    createResultMapDict(String topUnit, Collection<D> objList, PageDesc pageDesc, String[] filterFields){
+        return innerCreateResult(topUnit, objList, pageDesc, true, filterFields);
     }
 
     /**
@@ -86,7 +92,7 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
      */
     public static <D> PageQueryResult<D>
     createResult(Collection<D> objList, PageDesc pageDesc){
-        return innerCreateResult(objList, pageDesc, false, null);
+        return innerCreateResult(null, objList, pageDesc, false, null);
     }
 
     /**
@@ -97,8 +103,8 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
      * @return ToResponseData 用于 WarpUpResponseBody 的处理
      */
     public static <D> PageQueryResult<D>
-    createResultMapDict(Collection<D> objList, PageDesc pageDesc){
-        return innerCreateResult(objList, pageDesc, true, null);
+    createResultMapDict(String topUnit, Collection<D> objList, PageDesc pageDesc){
+        return innerCreateResult(topUnit, objList, pageDesc, true, null);
     }
 
     /**
@@ -109,7 +115,7 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
      */
     public static PageQueryResult<Object>
     createJSONArrayResult(JSONArray objList, PageDesc pageDesc){
-        return innerCreateResult(objList, pageDesc, false, null);
+        return innerCreateResult(null, objList, pageDesc, false, null);
     }
 
     /**
@@ -121,7 +127,7 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
      */
     public static PageQueryResult<Object>
     createJSONArrayResult(JSONArray objList, PageDesc pageDesc, String[] filterFields){
-        return innerCreateResult(objList, pageDesc, false, filterFields);
+        return innerCreateResult(null, objList, pageDesc, false, filterFields);
     }
     /**
      * 将对象转换为分页返回结果
@@ -131,9 +137,9 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
      * @return ToResponseData 用于 WarpUpResponseBody 的处理
      */
     public static PageQueryResult<Object>
-    createJSONArrayResult(JSONArray objList, PageDesc pageDesc, Class<?>... objTypes){
-        return innerCreateResult(
-                DictionaryMapUtils.mapJsonArray(objList, objTypes),
+    createJSONArrayResult(String topUnit, JSONArray objList, PageDesc pageDesc, Class<?>... objTypes){
+        return innerCreateResult(null,
+                DictionaryMapUtils.mapJsonArray(topUnit, objList, objTypes),
                 pageDesc, false, null);
     }
 
@@ -146,10 +152,39 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
      * @return ToResponseData 用于 WarpUpResponseBody 的处理
      */
     public static PageQueryResult<Object>
-    createJSONArrayResult(JSONArray objList, PageDesc pageDesc, String[] filterFields, Class<?>... objTypes){
-        return innerCreateResult(
-                DictionaryMapUtils.mapJsonArray(objList, objTypes),
+    createJSONArrayResult(String topUnit, JSONArray objList, PageDesc pageDesc, String[] filterFields, Class<?>... objTypes){
+        return innerCreateResult(null,
+                DictionaryMapUtils.mapJsonArray(topUnit, objList, objTypes),
                 pageDesc, false, filterFields);
+    }
+
+
+    public static Object objectToJSON( Object obj, String[] fields){
+        if(obj==null)
+            return null;
+        Object json = JSON.toJSON(obj);
+        if(fields==null || fields.length==0){
+            return json;
+        }
+
+        if(json instanceof JSONObject jsonObj){
+            JSONObject newJsonObj = new JSONObject();
+            for(String fieldName : fields ){
+                newJsonObj.put(fieldName, jsonObj.get(fieldName));
+            }
+            return newJsonObj;
+        }
+        return json;
+    }
+
+    public static JSONArray objectsToJSONArrayNotMapDict(Collection<? extends Object> objs, String[] fields){
+        JSONArray ja = new JSONArray();
+        if(objs==null||objs.isEmpty())
+            return ja;
+        for(Object obj : objs){
+            ja.add(objectToJSON(obj, fields));
+        }
+        return ja;
     }
 
     @Override
@@ -158,11 +193,11 @@ public class PageQueryResult<T> implements ToResponseData, Serializable {
         ResponseMapData respData = new ResponseMapData();
         if(this.mapDictionary){
             respData.addResponseData(PageQueryResult.OBJECT_LIST_LABEL,
-                    DictionaryMapUtils.objectsToJSONArray(this.objList, this.filterFields));
+                    DictionaryMapUtils.objectsToJSONArray(this.topUnit, this.objList, this.filterFields));
         } else {
             if(this.filterFields != null && this.filterFields.length > 0){
                 respData.addResponseData(PageQueryResult.OBJECT_LIST_LABEL,
-                        DictionaryMapUtils.objectsToJSONArrayNotMapDict(this.objList, this.filterFields));
+                        objectsToJSONArrayNotMapDict(this.objList, this.filterFields));
             }else {
                 respData.addResponseData(PageQueryResult.OBJECT_LIST_LABEL, this.objList);
             }

@@ -171,8 +171,8 @@ public class ElkOptLogManagerImpl implements OperationLogManager {
                     OperationLog esOperationLog = JSONObject.parseObject(
                             StringBaseOpt.castObjectToString(objectMap), OperationLog.class);
                     JSONObject jsonObject = (JSONObject) JSON.toJSON(esOperationLog);
-                    jsonObject.put("userName", CodeRepositoryUtil.getValue("userCode", esOperationLog.getUserCode(), topUnit, "zh_CN"));
-                    jsonObject.put("unitName", CodeRepositoryUtil.getValue("unitCode", esOperationLog.getUnitCode(), topUnit, "zh_CN"));
+                    jsonObject.put("userName", CodeRepositoryUtil.getValue(topUnit, "userCode", esOperationLog.getUserCode(), "zh_CN"));
+                    jsonObject.put("unitName", CodeRepositoryUtil.getValue(topUnit, "unitCode", esOperationLog.getUnitCode(), "zh_CN"));
                     result.add(jsonObject);
                 }
                 pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(searchResult.getKey()));

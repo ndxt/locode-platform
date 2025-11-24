@@ -225,14 +225,14 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                     String unitCode = jsonObject.getString("unitCode");
                     if(StringUtils.isNotBlank(unitCode)){
                         jsonObject.put("unitName",
-                            CodeRepositoryUtil.getValue(CodeRepositoryUtil.UNIT_CODE_TAG, unitCode));
+                            CodeRepositoryUtil.getValue(topUnit, CodeRepositoryUtil.UNIT_CODE_TAG, unitCode, "zh_CN"));
                     }
 
                     String roleCode = jsonObject.getString("roleCode");
                     if(StringUtils.isNotBlank(roleCode) && StringUtils.isNotBlank(topUnit)){
                         jsonObject.put("roleName",
-                            CodeRepositoryUtil.getValue(
-                                topUnit+"-RT", roleCode));
+                            CodeRepositoryUtil.getValue(topUnit,
+                                    topUnit+"-RT", roleCode, "zh_CN"));
                     }
                 }
             }

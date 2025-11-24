@@ -46,9 +46,10 @@ public class ViewFlowManagerImpl implements ViewFlowManager {
             if (NodeInstance.NODE_STATE_NORMAL.equals(jsonObject.getString("nodeState"))) {
                 // 办理中节点添加待办用户
                 List<UserTask> userTasks = flowTaskManager.listNodeOperators(jsonObject.getString("nodeInstId"));
-                jsonObject.put("userTasks", DictionaryMapUtils.objectsToJSONArray(userTasks));
+                jsonObject.put("userTasks", DictionaryMapUtils.objectsToJSONArray(flowInst.getTopUnit(), userTasks));
             } else {
-                String lastUpdateUserName = CodeRepositoryUtil.getValue("userCode", jsonObject.getString("lastUpdateUser"));
+                String lastUpdateUserName = CodeRepositoryUtil.getValue(flowInst.getTopUnit(), "userCode",
+                        jsonObject.getString("lastUpdateUser"), "zh_CN");
                 jsonObject.put("lastUpdateUserName", lastUpdateUserName);
             }
         }

@@ -55,41 +55,41 @@ public abstract class DataSetOptUtil {
                 String value = null;
                 switch (dictField){
                     case "dataTag":
-                        dataPiece = CodeRepositoryUtil.getDataPiece(StringBaseOpt.castObjectToString(a[0]), str, topUnit);
+                        dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
                         if(dataPiece!=null) value = dataPiece.getDataTag();
                         break;
 
                     case "extraCode":
-                        dataPiece = CodeRepositoryUtil.getDataPiece(StringBaseOpt.castObjectToString(a[0]), str, topUnit);
+                        dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
                         if(dataPiece!=null) value = dataPiece.getExtraCode();
                         break;
 
                     case "parentCode":
-                        dataPiece = CodeRepositoryUtil.getDataPiece(StringBaseOpt.castObjectToString(a[0]), str, topUnit);
+                        dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
                         if(dataPiece!=null) value = dataPiece.getParentCode();
                         break;
 
                     case "dataDesc":
-                        dataPiece = CodeRepositoryUtil.getDataPiece(StringBaseOpt.castObjectToString(a[0]), str, topUnit);
+                        dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
                         if(dataPiece!=null) value = dataPiece.getDataDesc();
                         break;
 
                     case "code":
                     case "dataCode":
-                        value = CodeRepositoryUtil.getCode(StringBaseOpt.castObjectToString(a[0]), str, topUnit, lang, null);
+                        value = CodeRepositoryUtil.getCode(topUnit, StringBaseOpt.castObjectToString(a[0]), str, lang, null);
                         break;
 
                     case "auto":
-                        value = CodeRepositoryUtil.getValue(StringBaseOpt.castObjectToString(a[0]), str, topUnit, lang, null);
+                        value = CodeRepositoryUtil.getValue(topUnit, StringBaseOpt.castObjectToString(a[0]), str, lang, null);
                         if(value == null)
-                            value = CodeRepositoryUtil.getCode(StringBaseOpt.castObjectToString(a[0]), str, topUnit, lang, null);
+                            value = CodeRepositoryUtil.getCode(topUnit, StringBaseOpt.castObjectToString(a[0]), str, lang, null);
                         break;
 
                     case "value":
                     case "dataValue":
                     case "localDataValue":
                     default:
-                        value = CodeRepositoryUtil.getValue(StringBaseOpt.castObjectToString(a[0]), str, topUnit, lang,null);
+                        value = CodeRepositoryUtil.getValue(topUnit, StringBaseOpt.castObjectToString(a[0]), str, lang,null);
                         break;
                 }
                 if(value == null && !keepNull) {
@@ -109,10 +109,11 @@ public abstract class DataSetOptUtil {
         });
 
         extendFuncs.put("dictTrans", (trans, a)-> {
+            String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("topUnit"));
+            String lang = "zh_CN"; //WebOptUtils.getCurrentLang(RequestThreadLocal.getLocalThreadWrapperRequest());
             if (a != null && a.length > 1) {
-                return CodeRepositoryUtil.transExpression(
-                    StringBaseOpt.castObjectToString(a[0]),
-                    StringBaseOpt.castObjectToString(a[1]));
+                return CodeRepositoryUtil.transExpression(topUnit,
+                    StringBaseOpt.castObjectToString(a[0]), StringBaseOpt.castObjectToString(a[1]), lang);
             } else {
                 return null;
             }

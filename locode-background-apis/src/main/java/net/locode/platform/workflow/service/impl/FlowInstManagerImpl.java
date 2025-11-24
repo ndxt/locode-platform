@@ -1381,20 +1381,22 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         }
         // 获取流程实例数据
         List<FlowInstance> flowInstances = flowInstanceDao.listObjectsByProperties(searchColumn, pageDesc);
-        JSONArray flowInstArray = DictionaryMapUtils.objectsToJSONArray(flowInstances);
+
         if (flowInstances.isEmpty()) {
-            return flowInstArray;
+            return null;
         }
+        String topUnit = flowInstances.get(0).getTopUnit();
+        JSONArray flowInstArray = DictionaryMapUtils.objectsToJSONArray(topUnit, flowInstances);
         List<String> flowInstIdList = new ArrayList<>();
         flowInstances.forEach(f -> {
             flowInstIdList.add(f.getFlowInstId());
         });
         // 获取流程机构数据
         List<FlowOrganize> flowOrganizes = flowOrganizeDao.listFlowOrganize(flowInstIdList);
-        JSONArray flowOrganizeArray = DictionaryMapUtils.objectsToJSONArray(flowOrganizes);
+        JSONArray flowOrganizeArray = DictionaryMapUtils.objectsToJSONArray(topUnit, flowOrganizes);
         // 获取流程办件角色数据
         List<FlowWorkTeam> flowWorkTeams = flowWorkTeamDao.listFlowWorkTeam(flowInstIdList);
-        JSONArray flowWorkTeamArray = DictionaryMapUtils.objectsToJSONArray(flowWorkTeams);
+        JSONArray flowWorkTeamArray = DictionaryMapUtils.objectsToJSONArray(topUnit, flowWorkTeams);
         // 数据组装
         for (int i = 0; i < flowInstArray.size(); i++) {
             String flowInstId = flowInstArray.getJSONObject(i).getString("flowInstId");

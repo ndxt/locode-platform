@@ -103,14 +103,14 @@ public class SystemUserUnitFilterCalcContext
 
     @Override
     public Map<String, String> listAllStation() {
-        return CodeRepositoryUtil.getLabelValueMap(ConstValueRepo.DATA_CATALOG_STATION,
-            getTopUnit(), getLocalLang(), false);
+        return CodeRepositoryUtil.getLabelValueMap(this.getTopUnit(),
+                ConstValueRepo.DATA_CATALOG_STATION, getLocalLang(), false);
     }
 
     @Override
     public Map<String, String> listAllRank() {
-        return CodeRepositoryUtil.getLabelValueMap(ConstValueRepo.DATA_CATALOG_RANK,
-                getTopUnit(), getLocalLang(), false);
+        return CodeRepositoryUtil.getLabelValueMap(this.getTopUnit(),
+                ConstValueRepo.DATA_CATALOG_RANK, getLocalLang(), false);
     }
 
     @Override

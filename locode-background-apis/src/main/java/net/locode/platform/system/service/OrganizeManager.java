@@ -1,7 +1,6 @@
 package net.locode.platform.system.service;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserUnit;

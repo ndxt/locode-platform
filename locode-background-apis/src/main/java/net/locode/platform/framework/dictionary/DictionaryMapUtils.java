@@ -8,7 +8,6 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import jakarta.persistence.EmbeddedId;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serializable;
 import java.lang.reflect.Field;
@@ -31,16 +30,14 @@ public abstract class DictionaryMapUtils {
 
     }
 
-    public static void mergeDictionaryMapColumn(List<DictionaryMapColumn> des, Class<?> objType){
+    private static void mergeDictionaryMapColumn(List<DictionaryMapColumn> des, Class<?> objType){
         if( objType !=null
             && ! objType.equals(Object.class)
             && ! objType.equals(Serializable.class)) {
             List<DictionaryMapColumn> mapCols = getDictionaryMapColumns(objType);
-            if (mapCols != null) {
-                for (DictionaryMapColumn mc : mapCols) {
-                    if (!des.contains(mc)) {
-                        des.add(mc);
-                    }
+            for (DictionaryMapColumn mc : mapCols) {
+                if (!des.contains(mc)) {
+                    des.add(mc);
                 }
             }
         }
@@ -81,11 +78,9 @@ public abstract class DictionaryMapUtils {
 
         Class<?> superClass = objType.getSuperclass();
         mergeDictionaryMapColumn(fieldDictionaryMaps, superClass);
-        Class<?> interfaces[] = objType.getInterfaces();
-        if(interfaces !=null) {
-            for (Class<?> intf : interfaces){
-                mergeDictionaryMapColumn(fieldDictionaryMaps, intf);
-            }
+        Class<?> []interfaces = objType.getInterfaces();
+        for (Class<?> intf : interfaces){
+            mergeDictionaryMapColumn(fieldDictionaryMaps, intf);
         }
         return fieldDictionaryMaps;
     }
@@ -132,23 +127,12 @@ public abstract class DictionaryMapUtils {
         return tempDictionaryMaps;
     }
 
-    private static String mapDictinaryValue(DictionaryMapColumn col, Object obj){
+    private static String mapDictionaryValue(String topUnit, DictionaryMapColumn col, Object obj){
         return col.isExpression()?
-            CodeRepositoryUtil.transExpression(col.getDictCatalog(),
-                StringBaseOpt.objectToString(obj)) :
-            CodeRepositoryUtil.getValue(col.getDictCatalog(),
-                StringBaseOpt.objectToString(obj));
-    }
-
-    private static String mapDictinaryValue(String topUnit, DictionaryMapColumn col, Object obj){
-        if(StringUtils.isBlank(topUnit)){
-            return mapDictinaryValue(col, obj);
-        }
-        return col.isExpression()?
-            CodeRepositoryUtil.transExpression(col.getDictCatalog(),
-                StringBaseOpt.objectToString(obj), topUnit, null) :
-            CodeRepositoryUtil.getValue(col.getDictCatalog(),
-                StringBaseOpt.objectToString(obj), topUnit, null);
+            CodeRepositoryUtil.transExpression(topUnit, col.getDictCatalog(),
+                StringBaseOpt.objectToString(obj), null) :
+            CodeRepositoryUtil.getValue(topUnit, col.getDictCatalog(),
+                StringBaseOpt.objectToString(obj), null);
     }
 
 
@@ -159,9 +143,6 @@ public abstract class DictionaryMapUtils {
      * @param fields 过滤相关字段
      * @return Po对象转换为JSONObject
      */
-    public static Object objectToJSON(Object obj, String[] fields, List<DictionaryMapColumn> fieldDictionaryMaps ){
-        return objectToJSON(null, obj, fields, fieldDictionaryMaps);
-    }
 
     public static Object objectToJSON(String topUnit, Object obj, String[] fields, List<DictionaryMapColumn> fieldDictionaryMaps ){
         if(obj==null)
@@ -181,7 +162,7 @@ public abstract class DictionaryMapUtils {
 
             for(DictionaryMapColumn col:fieldDictionaryMaps){
                 newJsonObj.put(col.getMapFieldName(),
-                    mapDictinaryValue(topUnit, col, jsonObj.get(col.getFieldName())));
+                    mapDictionaryValue(topUnit, col, jsonObj.get(col.getFieldName())));
             }
             return newJsonObj;
         }
@@ -194,24 +175,14 @@ public abstract class DictionaryMapUtils {
      * @param fields 过滤相关字段
      * @return Po对象转换为JSONObject
      */
-    public static Object objectToJSON(Object obj, String[] fields){
+    public static Object objectToJSON(String topUnit, Object obj, String[] fields){
         if(obj==null)
             return null;
         List<DictionaryMapColumn> fieldDictionaryMaps =  getDictionaryMapColumns(obj.getClass());
-        return objectToJSON(obj, fields, fieldDictionaryMaps);
+        return objectToJSON(topUnit, obj, fields, fieldDictionaryMaps);
     }
 
-    /**
-     * 将一个Po对象转换为JSONObject 不检查对象上面的的属性是否有DictionaryMap注解，只做fields的过滤
-     * @param obj Object
-     * @param fields 过滤相关字段
-     * @return Po对象转换为JSONObject
-     */
-    public static Object objectToJSONNotMapDict(Object obj, String[] fields){
-        if(obj==null)
-            return null;
-        return objectToJSON(obj, fields, null);
-    }
+
 
     /**
      * 将一个Po对象转换为JSONObject 同时检查对象上面的的属性是否有DictionaryMap注解，如果有转换数据字典
@@ -219,9 +190,6 @@ public abstract class DictionaryMapUtils {
      * @param fieldDictionaryMaps 数据字典映射表
      * @return Po对象转换为JSONObject
      */
-    private static Object objectToJSON(Object obj, List<DictionaryMapColumn> fieldDictionaryMaps ){
-        return objectToJSON(null, obj, fieldDictionaryMaps);
-    }
 
     private static Object objectToJSON(String topUnit, Object obj, List<DictionaryMapColumn> fieldDictionaryMaps ){
         if(obj==null || fieldDictionaryMaps==null || fieldDictionaryMaps.isEmpty())
@@ -232,7 +200,7 @@ public abstract class DictionaryMapUtils {
             for(DictionaryMapColumn col: fieldDictionaryMaps){
                 if( jsonObj.get(col.getFieldName()) !=null) {
                     jsonObj.put(col.getMapFieldName(),
-                        mapDictinaryValue(topUnit, col, jsonObj.get(col.getFieldName())));
+                        mapDictionaryValue(topUnit, col, jsonObj.get(col.getFieldName())));
                 }
             }
             return jsonObj;
@@ -240,27 +208,15 @@ public abstract class DictionaryMapUtils {
         return jsonObject;
     }
 
-    /**
-     * 将一个Po对象转换为JSONObject 同时检查对象上面的的属性是否有DictionaryMap注解，如果有转换数据字典
-     * @param obj Object
-     * @return Po对象转换为JSONObject
-     */
-    public static Object objectToJSON(Object obj){
-        if(obj==null)
-            return null;
-        List<DictionaryMapColumn> fieldDictionaryMaps = getDictionaryMapColumns(obj.getClass());
-        return objectToJSON(obj, fieldDictionaryMaps);
 
-    }
-
-    private static Map<String,Object> mapJsonObjectCascade(Map<String,Object> jsonObj, Object object) {
-        Map<String,Object> jsonObject = mapJsonObject(jsonObj, object.getClass() );
+    private static Map<String,Object> mapJsonObjectCascade(String topUnit, Map<String,Object> jsonObj, Object object) {
+        Map<String,Object> jsonObject = mapJsonObject(topUnit, jsonObj, object.getClass() );
 
         for(Map.Entry<String, Object> entry : jsonObject.entrySet()){
             if(entry.getValue() instanceof JSONObject){
                 Object fieldValue = ReflectionOpt.getFieldValue(object, entry.getKey());
                 if(fieldValue != null){
-                    mapJsonObjectCascade((JSONObject)entry.getValue(),fieldValue);
+                    mapJsonObjectCascade(topUnit, (JSONObject)entry.getValue(),fieldValue);
                 }
             }else if(entry.getValue() instanceof JSONArray){
                 Object fieldValue = ReflectionOpt.getFieldValue(object, entry.getKey());
@@ -268,7 +224,7 @@ public abstract class DictionaryMapUtils {
                     JSONArray jsonArray = (JSONArray) entry.getValue();
                     for(int i=0; i< jsonArray.size(); i++ ){
                         if(jsonArray.get(i) instanceof  JSONObject) {
-                            mapJsonObjectCascade((JSONObject) jsonArray.get(i),
+                            mapJsonObjectCascade(topUnit, (JSONObject) jsonArray.get(i),
                                     ((List) fieldValue).get(i));
                         }
                     }
@@ -277,7 +233,7 @@ public abstract class DictionaryMapUtils {
                     JSONArray jsonArray = (JSONArray) entry.getValue();
                     jsonArray.clear();
                     for(Object listItem : (Set)fieldValue ){
-                        jsonArray.add(objectToJSONCascade(listItem));
+                        jsonArray.add(objectToJSONCascade(topUnit, listItem));
                     }
                 }
             }
@@ -293,12 +249,12 @@ public abstract class DictionaryMapUtils {
      * @param obj Object Object不能是 Collection 对象
      * @return Po对象转换为JSONObject
      */
-    public static Object objectToJSONCascade(Object obj){
+    public static Object objectToJSONCascade(String topUnit, Object obj){
         if(obj==null)
             return null;
         Object json = JSON.toJSON(obj);
         if(json instanceof JSONObject) {
-            return mapJsonObjectCascade((JSONObject)json, obj);
+            return mapJsonObjectCascade(topUnit, (JSONObject)json, obj);
         }
         return json;
     }
@@ -309,14 +265,14 @@ public abstract class DictionaryMapUtils {
      * @param fields 过滤相关字段
      * @return  Po对象数组转换为JSONArray
      */
-    public static JSONArray objectsToJSONArray(Object[] objs, String[] fields){
+    public static JSONArray objectsToJSONArray(String topUnit, Object[] objs, String[] fields){
         JSONArray ja = new JSONArray();
         if(objs==null||objs.length==0||objs[0]==null)
             return ja;
         List<DictionaryMapColumn> fieldDictionaryMaps =
                 getDictionaryMapColumns(fields, objs[0].getClass());
         for(Object obj : objs){
-            ja.add(objectToJSON(obj, fields, fieldDictionaryMaps));
+            ja.add(objectToJSON(topUnit, obj, fields, fieldDictionaryMaps));
         }
         return ja;
     }
@@ -327,10 +283,6 @@ public abstract class DictionaryMapUtils {
      * @param fields 过滤相关字段
      * @return Po对象列表转换为JSONArray
      */
-    public static JSONArray objectsToJSONArray(Collection<? extends Object> objs, String[] fields){
-        return objectsToJSONArray(null, objs, fields);
-    }
-
     public static JSONArray objectsToJSONArray(String topUnit, Collection<? extends Object> objs, String[] fields){
         JSONArray ja = new JSONArray();
         if(objs==null||objs.isEmpty())
@@ -347,44 +299,18 @@ public abstract class DictionaryMapUtils {
     }
 
     /**
-     * 将一个Po对象列表转换为JSONArray 不检查对象上面的的属性是否有DictionaryMap注解，只做fields的过滤
-     * @param objs Collection Object
-     * @param fields 过滤相关字段
-     * @return Po对象列表转换为JSONArray
-     */
-    public static JSONArray objectsToJSONArrayNotMapDict(Collection<? extends Object> objs, String[] fields){
-        return objectsToJSONArrayNotMapDict(null, objs, fields);
-    }
-
-    /**
-     * 将一个Po对象列表转换为JSONArray 不检查对象上面的的属性是否有DictionaryMap注解，只做fields的过滤
-     * @param objs Collection Object
-     * @param fields 过滤相关字段
-     * @return Po对象列表转换为JSONArray
-     */
-    public static JSONArray objectsToJSONArrayNotMapDict(String topUnit, Collection<? extends Object> objs, String[] fields){
-        JSONArray ja = new JSONArray();
-        if(objs==null||objs.isEmpty())
-            return ja;
-        for(Object obj : objs){
-            ja.add(objectToJSON(topUnit, obj, fields, null));
-        }
-        return ja;
-    }
-
-    /**
      * 将一个Po对象数组转换为JSONArray 同时检查对象上面的的属性是否有DictionaryMap注解，如果有转换数据字典
      * @param objs Object[]
      * @return  Po对象数组转换为JSONArray
      */
-    public static JSONArray objectsToJSONArray(Object[] objs){
+    public static JSONArray objectsToJSONArray(String topUnit, Object[] objs){
         JSONArray ja = new JSONArray();
         if(objs==null||objs.length==0||objs[0]==null)
             return ja;
 
         List<DictionaryMapColumn> fieldDictionaryMaps =  getDictionaryMapColumns(objs[0].getClass());
         for(Object obj : objs){
-            ja.add(objectToJSON(obj,fieldDictionaryMaps));
+            ja.add(objectToJSON(topUnit, obj,fieldDictionaryMaps));
         }
         return ja;
     }
@@ -394,7 +320,7 @@ public abstract class DictionaryMapUtils {
      * @param objs Collection Object
      * @return Po对象列表转换为JSONArray
      */
-    public final static JSONArray objectsToJSONArray(Collection<? extends Object> objs){
+    public static JSONArray objectsToJSONArray(String topUnit, Collection<? extends Object> objs){
         JSONArray ja = new JSONArray();
         if(objs==null||objs.isEmpty())
             return ja;
@@ -404,7 +330,7 @@ public abstract class DictionaryMapUtils {
                         objs.iterator().next().getClass());
 
         for(Object obj : objs){
-            ja.add(objectToJSON(obj,fieldDictionaryMaps));
+            ja.add(objectToJSON(topUnit, obj,fieldDictionaryMaps));
         }
         return ja;
     }
@@ -477,64 +403,64 @@ public abstract class DictionaryMapUtils {
         return fieldDictionaryMaps;
     }
 
-    public static Map<String,Object> mapJsonObject(Map<String,Object> obj, Class<?>... objTypes) {
+    public static Map<String,Object> mapJsonObject(String topUnit, Map<String,Object> obj, Class<?>... objTypes) {
         if (obj == null)
             return null;
         List<DictionaryMapColumn> fieldDictionaryMaps = new ArrayList<>();
         for(Class<?> objType : objTypes) {
             fieldDictionaryMaps.addAll(DictionaryMapUtils.getDictionaryMapColumns(objType));
         }
-        return ( Map<String,Object>) objectToJSON( obj , fieldDictionaryMaps);
+        return ( Map<String,Object>) objectToJSON(topUnit,  obj , fieldDictionaryMaps);
     }
 
-    public static Map<String,Object> mapJsonObject(Map<String,Object> obj, List<DictionaryMapColumn> fieldDictionaryMaps) {
+    public static Map<String,Object> mapJsonObject(String topUnit, Map<String,Object> obj, List<DictionaryMapColumn> fieldDictionaryMaps) {
         if (obj == null)
             return null;
-        return (Map<String,Object>) objectToJSON(obj, fieldDictionaryMaps);
+        return (Map<String,Object>) objectToJSON(topUnit, obj, fieldDictionaryMaps);
     }
 
-    public static Map<String,Object> mapJsonObject(Map<String,Object> obj,
+    public static Map<String,Object> mapJsonObject(String topUnit, Map<String,Object> obj,
                                                           Map<String, LeftRightPair<String,String>> mapInfo) {
         List<DictionaryMapColumn> fieldDictionaryMaps = createDictionaryMapColumns(mapInfo);
-        return ( Map<String,Object>) objectToJSON( obj , fieldDictionaryMaps);
+        return ( Map<String,Object>) objectToJSON(topUnit,  obj , fieldDictionaryMaps);
     }
 
     public static List<Map<String,Object>>
-        mapJsonArray(List<Map<String,Object>> objs, List<DictionaryMapColumn> fieldDictionaryMaps  ) {
-        if(fieldDictionaryMaps==null | fieldDictionaryMaps.size()<1)
+        mapJsonArray(String topUnit, List<Map<String,Object>> objs, List<DictionaryMapColumn> fieldDictionaryMaps  ) {
+        if(fieldDictionaryMaps==null | fieldDictionaryMaps.isEmpty())
             return objs;
         for(Map<String,Object> obj : objs){
             for(DictionaryMapColumn col:fieldDictionaryMaps){
                 if( obj.get(col.getFieldName()) !=null) {
                     obj.put(col.getMapFieldName(),
-                        mapDictinaryValue(col, obj.get(col.getFieldName())));
+                        mapDictionaryValue(topUnit, col, obj.get(col.getFieldName())));
                 }
             }
         }
         return objs;
     }
 
-    public static List<Map<String,Object>> mapJsonArray(List<Map<String,Object>> objs, Class<?>... objTypes) {
+    public static List<Map<String,Object>> mapJsonArray(String topUnit, List<Map<String,Object>> objs, Class<?>... objTypes) {
         if (objs == null)
             return null;
         List<DictionaryMapColumn> fieldDictionaryMaps = new ArrayList<>();
         for(Class<?> objType : objTypes) {
             fieldDictionaryMaps.addAll(DictionaryMapUtils.getDictionaryMapColumns(objType));
         }
-        return mapJsonArray(objs, fieldDictionaryMaps);
+        return mapJsonArray(topUnit, objs, fieldDictionaryMaps);
 
     }
 
-    public static List<Map<String,Object>> mapJsonArray(List<Map<String,Object>> objs,
+    public static List<Map<String,Object>> mapJsonArray(String topUnit, List<Map<String,Object>> objs,
                                                          Map<String,LeftRightPair<String,String>> mapInfo ) {
         if (objs == null)
             return null;
         List<DictionaryMapColumn> fieldDictionaryMaps = createDictionaryMapColumns(mapInfo);
-        return mapJsonArray( objs, fieldDictionaryMaps);
+        return mapJsonArray(topUnit, objs, fieldDictionaryMaps);
     }
 
     public static JSONArray
-        mapJsonArray(JSONArray objs, List<DictionaryMapColumn> fieldDictionaryMaps) {
+        mapJsonArray(String topUnit, JSONArray objs, List<DictionaryMapColumn> fieldDictionaryMaps) {
         if(fieldDictionaryMaps==null || fieldDictionaryMaps.isEmpty())
             return objs;
         for(Object obj : objs){
@@ -543,7 +469,7 @@ public abstract class DictionaryMapUtils {
                 for (DictionaryMapColumn col : fieldDictionaryMaps) {
                     if (jsonObj.get(col.getFieldName()) != null) {
                         jsonObj.put(col.getMapFieldName(),
-                            mapDictinaryValue(col, jsonObj.get(col.getFieldName())));
+                            mapDictionaryValue(topUnit, col, jsonObj.get(col.getFieldName())));
                     }
                 }
             }
@@ -551,14 +477,14 @@ public abstract class DictionaryMapUtils {
         return objs;
     }
 
-    public static JSONArray mapJsonArray(JSONArray objs, Class<?> ...objTypes) {
+    public static JSONArray mapJsonArray(String topUnit, JSONArray objs, Class<?> ...objTypes) {
         if (objs == null)
             return null;
         List<DictionaryMapColumn> fieldDictionaryMaps = new ArrayList<>();
         for(Class<?> objType : objTypes) {
             fieldDictionaryMaps.addAll(DictionaryMapUtils.getDictionaryMapColumns(objType));
         }
-        return mapJsonArray( objs, fieldDictionaryMaps);
+        return mapJsonArray(topUnit,  objs, fieldDictionaryMaps);
     }
 
     /**
@@ -567,12 +493,12 @@ public abstract class DictionaryMapUtils {
      * @param mapInfo Map&lt;String,LeftRightPair&lt;String,String&gt;&gt;  fieldName ， newFieldName， catalog
      * @return 转换后的对象
      */
-    public static JSONArray mapJsonArray(JSONArray objs,
+    public static JSONArray mapJsonArray(String topUnit, JSONArray objs,
               Map<String,LeftRightPair<String,String>> mapInfo ) {
         if (objs == null)
             return null;
         List<DictionaryMapColumn> fieldDictionaryMaps = createDictionaryMapColumns(mapInfo);
-        return mapJsonArray( objs, fieldDictionaryMaps);
+        return mapJsonArray(topUnit,  objs, fieldDictionaryMaps);
     }
 
 }

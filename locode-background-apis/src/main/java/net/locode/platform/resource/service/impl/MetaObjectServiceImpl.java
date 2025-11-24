@@ -18,7 +18,6 @@ import com.centit.support.security.Md5Encoder;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMapColumn;
-import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.resource.dao.DataCheckRuleDao;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.service.MetaDataCache;
@@ -194,7 +193,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     private Map<String, Object> innerGetObjectById(final Connection conn, final MetaTable tableInfo, final Map<String, Object> pk)
         throws IOException, SQLException {
         GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
-        if (pk.size() == 0) {
+        if (pk.isEmpty()) {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
                 tableInfo.getTableName() + "没有传入主键,"+
                     "\n Missing primary key.");
@@ -210,14 +209,14 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 + " 缺少对应主键:" + JSON.toJSONString(pk) + ", Missing primary key.");
         }
         //添加数据字典转换
-        return DictionaryMapUtils.mapJsonObject(dbObject, this.fetchDictionaryMapColumns(tableInfo));
+        return dbObject;//DictionaryMapUtils.mapJsonObject( dbObject, this.fetchDictionaryMapColumns(tableInfo));
     }
 
     private Map<String, Object> innerGetObjectPartFieldsById(final Connection conn, final MetaTable tableInfo,
                                                              final Map<String, Object> pk, String[] fields)
         throws IOException, SQLException {
 
-        if (pk.size() == 0) {
+        if (pk.isEmpty()) {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
                 tableInfo.getTableName() + "没有传入主键,\n Missing primary key.");
         }
@@ -268,9 +267,9 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         if (ref != null && GeneralJsonObjectDao.checkHasAllPkColumns(parentTableInfo, ref)) {
             JSONObject ja = GeneralJsonObjectDao.createJsonObjectDao(conn, parentTableInfo)
                 .getObjectById(ref);
-            mainObj.put(md.getRelationName(),
-                DictionaryMapUtils.mapJsonObject(ja,
-                    this.fetchDictionaryMapColumns(parentTableInfo)));
+            mainObj.put(md.getRelationName(), ja);
+               // DictionaryMapUtils.mapJsonObject(ja,
+                   // this.fetchDictionaryMapColumns(parentTableInfo)));
         }
     }
 
@@ -291,9 +290,9 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaTable subTableInfo = metaDataCache.getTableInfoWithRelations(md.getChildTableId());
         Map<String, Object> ref = md.fetchChildFk(mainObj);
         if (ref != null) {
-            JSONArray ja = DictionaryMapUtils.mapJsonArray(
-                GeneralJsonObjectDao.createJsonObjectDao(conn, subTableInfo)
-                    .listObjectsByProperties(ref), this.fetchDictionaryMapColumns(subTableInfo));
+            JSONArray ja = // DictionaryMapUtils.mapJsonArray(
+                GeneralJsonObjectDao.createJsonObjectDao(conn, subTableInfo).listObjectsByProperties(ref)
+                    ;//, this.fetchDictionaryMapColumns(subTableInfo));
             mainObj.put(md.getRelationName(), ja);
         }
     }
@@ -308,7 +307,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 if (ref != null) {
                     JSONArray ja = GeneralJsonObjectDao.createJsonObjectDao(conn, subTableInfo)
                         .listObjectsByProperties(ref);
-                    ja = DictionaryMapUtils.mapJsonArray(ja, fetchDictionaryMapColumns(subTableInfo));
+                    //ja = DictionaryMapUtils.mapJsonArray(ja, fetchDictionaryMapColumns(subTableInfo));
                     if (withChildrenDeep > 1 && ja != null) {
                         for (Object subObject : ja) {
                             if (subObject instanceof Map<?,?>) {
@@ -335,7 +334,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             mainObj = (fields != null && fields.length > 0) ?
                 innerGetObjectPartFieldsById(conn, tableInfo, pk, fields)
                 : innerGetObjectById(conn, tableInfo, pk);
-            mainObj = DictionaryMapUtils.mapJsonObject(mainObj, this.fetchDictionaryMapColumns(tableInfo));
+            //mainObj = DictionaryMapUtils.mapJsonObject(mainObj, this.fetchDictionaryMapColumns(tableInfo));
             return fetchObjectParentAndChildren(tableInfo, mainObj, parents, children);
         } catch (SQLException | IOException e) {
             throw new ObjectException(pk, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
@@ -380,7 +379,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             Map<String, Object> mainObj;
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             mainObj = innerGetObjectById(conn, tableInfo, pk);
-            mainObj = DictionaryMapUtils.mapJsonObject(mainObj, this.fetchDictionaryMapColumns(tableInfo));
+            //mainObj = DictionaryMapUtils.mapJsonObject(mainObj, this.fetchDictionaryMapColumns(tableInfo));
             if (withChildrenDeep > 0 && mainObj != null) {
                 fetchObjectReferences(conn, mainObj, tableInfo, withChildrenDeep);
             }
@@ -823,7 +822,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             JSONArray ja;
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
             ja = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo).listObjectsByProperties(filter);
-            return DictionaryMapUtils.mapJsonArray(ja, this.fetchDictionaryMapColumns(tableInfo));
+            return ja; //DictionaryMapUtils.mapJsonArray(ja, this.fetchDictionaryMapColumns(tableInfo));
         } catch (SQLException | IOException e) {
             throw new ObjectException(filter, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
         }
@@ -937,7 +936,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             if ("C".equals(tableInfo.getTableType())) {
                 objs = mapListPoToDto(objs);
             }
-            return DictionaryMapUtils.mapJsonArray(objs, this.fetchDictionaryMapColumns(tableInfo));
+            return objs;// DictionaryMapUtils.mapJsonArray(objs, this.fetchDictionaryMapColumns(tableInfo));
         } catch (SQLException | IOException e) {
             throw new ObjectException(params, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
         }
@@ -969,7 +968,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                 querySql, params, null, pageDesc.getPageNo(), pageDesc.getPageSize());
             pageDesc.setTotalRows(
                 NumberBaseOpt.castObjectToInteger(DatabaseAccess.queryTotalRows(conn, querySql, params)));
-            return DictionaryMapUtils.mapJsonArray(objs, this.fetchDictionaryMapColumns(tableInfo));
+            return objs;//DictionaryMapUtils.mapJsonArray(objs, this.fetchDictionaryMapColumns(tableInfo));
         } catch (SQLException | IOException e) {
             throw new ObjectException(params, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
         }
@@ -1043,7 +1042,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaColumn mc = tableInfo.findFieldByColumn(columnCode);
         //引用类型 0：没有：1： 数据字典 2：JSON表达式 3：sql语句  4：复合数据字典
         if ("1".equals(mc.getReferenceType())) {
-            return CodeRepositoryUtil.getLabelValueMap(mc.getReferenceData(), topUnit, lang, true);
+            return CodeRepositoryUtil.getLabelValueMap(topUnit, mc.getReferenceData(), lang, true);
         } else if ("2".equals(mc.getReferenceType())) {
             String jsonStr = mc.getReferenceData().trim();
             Object jsonObject = JSON.parse(jsonStr);
@@ -1062,8 +1061,8 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             Map<String, String> datamap = new HashMap<>(100);
             if (jsonObject instanceof JSONObject jo) {
                 for (Map.Entry<String, Object> ent : jo.entrySet()) {
-                    Map<String, String> dictMap = CodeRepositoryUtil.getLabelValueMap(
-                        StringBaseOpt.castObjectToString(ent.getValue()), topUnit, lang, true);
+                    Map<String, String> dictMap = CodeRepositoryUtil.getLabelValueMap(topUnit,
+                            StringBaseOpt.castObjectToString(ent.getValue()), lang, true);
 
                     if(dictMap!=null)
                         datamap.putAll(dictMap);

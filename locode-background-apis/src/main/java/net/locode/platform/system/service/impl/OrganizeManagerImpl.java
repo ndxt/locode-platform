@@ -106,8 +106,8 @@ public class OrganizeManagerImpl implements OrganizeManager {
         }
         List<UserUnit> users = userUnitDao.listUnitUsersByUnitCode(unit.getUnitCode());
         if (users != null && !users.isEmpty()) {
-            JSONArray userNodes = DictionaryMapUtils.objectsToJSONArray(users);
-            node.put("unitUser", userNodes);
+            JSONArray userNodes = DictionaryMapUtils.objectsToJSONArray(unit.getTopUnit(), users);
+            node.put("unitUsers", userNodes);
         }
         return node;
     }

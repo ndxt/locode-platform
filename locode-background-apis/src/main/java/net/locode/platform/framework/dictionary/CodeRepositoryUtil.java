@@ -76,6 +76,7 @@ public abstract class CodeRepositoryUtil {
         }
         return units;
     }
+
     public static List<UnitInfo> listSubUnits(String topUnit, String unitCode) {
         List<UnitInfo> units = CodeRepositoryCache.unitInfoRepo
                 .getCachedValue(topUnit).getListData();
@@ -102,7 +103,7 @@ public abstract class CodeRepositoryUtil {
         return CodeRepositoryCache.roleUsersRepo.getCachedValue(topUnit).getCachedValue(roleCode);
     }
 
-    public static Map<String,String> getLabelValueMap(String sCatalog, String topUnit, String localLang, boolean allItem) {
+    public static Map<String,String> getLabelValueMap(String topUnit, String sCatalog, String localLang, boolean allItem) {
         Map<String,String> lbvs = new HashMap<>();
         if(sCatalog.startsWith("userInfo.")){
             for (UserInfo value : listAllUsers(topUnit)) {
@@ -150,7 +151,7 @@ public abstract class CodeRepositoryUtil {
                 if(extendRepo != null){
                     return extendRepo.getCachedTarget();
                 }
-                sCatalog = transformTenantInitCatalog(sCatalog, topUnit);
+                sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
                 List<DataDictionary> dcMap = getDictionary(sCatalog);
                 if (dcMap != null) {
                     for (DataDictionary value : dcMap) {
@@ -189,9 +190,9 @@ public abstract class CodeRepositoryUtil {
      * @param sKey     字典代码
      * @return 字典条目
      */
-    public static DataDictionary getDataPiece(String sCatalog, String sKey, String topUnit) {
-        if (!ConstValueRepo.ANY_TENANT_TOP_UNIT.equals(topUnit) && StringUtils.isNotBlank(topUnit)) {
-            sCatalog = transformTenantInitCatalog(sCatalog, topUnit);
+    public static DataDictionary getDataPiece(String topUnit, String sCatalog, String sKey) {
+        if (!ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit) && StringUtils.isNotBlank(topUnit)) {
+            sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
         }
         Map<String, DataDictionary> dcMap =
                 CodeRepositoryCache.dictionaryRepo.getCachedValue(sCatalog).getAppendMap();
@@ -234,24 +235,12 @@ public abstract class CodeRepositoryUtil {
     /**
      * 获取数据字典对应的值，
      *
-     * @param sCatalog 数据字典类别，或者系统内置的类别
-     *         userCode 用户信息 unitCode机构信息
-     *         roleCode 角色信息 moduleId 业务信息
-     * @param sKey     字典代码
-     * @return  数据字典对应的值
-     */
-    public static String getValue(String sCatalog, String sKey) {
-        return getValue(sCatalog, sKey, ConstValueRepo.ANY_TENANT_TOP_UNIT, "zh_CN" , sKey );
-    }
-    /**
-     * 获取数据字典对应的值，
-     *
      * @param sCatalog 字典类别代码
      * @param sKey     字典代码
      * @param localLang String类型
      * @return 数据字典对应的值
      */
-    public static String getValue(String sCatalog, String sKey, String topUnit, String localLang, String defaultValue) {
+    public static String getValue(String topUnit, String sCatalog, String sKey, String localLang, String defaultValue) {
 
         if(sCatalog.startsWith("userInfo.")){
             UserInfo ui = CodeRepositoryCache.userInfoRepo.getCachedValue(topUnit).getAppendMap().get(sKey);
@@ -310,7 +299,7 @@ public abstract class CodeRepositoryUtil {
                         String svalue = extendRepo.getCachedTarget().get(sKey);
                         return svalue != null ? svalue : defaultValue;
                     }
-                    DataDictionary dictPiece = getDataPiece(sCatalog, sKey, topUnit);
+                    DataDictionary dictPiece = getDataPiece(topUnit, sCatalog, sKey);
                     if (dictPiece == null) {
                         return defaultValue;
                     }
@@ -322,8 +311,8 @@ public abstract class CodeRepositoryUtil {
         }
     }
 
-    public static String getValue(String sCatalog, String sKey, String topUnit, String localLang) {
-        return getValue(sCatalog, sKey, topUnit, localLang, sKey);
+    public static String getValue(String topUnit, String sCatalog, String sKey, String localLang) {
+        return getValue(topUnit, sCatalog, sKey, localLang, sKey);
     }
 
     /**
@@ -332,7 +321,7 @@ public abstract class CodeRepositoryUtil {
      * @param topUnit  租户机构
      * @return String 转换后的数据字典代码 catalog
      */
-    private static String transformTenantInitCatalog(String sCatalog, String topUnit) {
+    private static String transformTenantInitCatalog(String topUnit, String sCatalog) {
         return switch (sCatalog) {
             case ConstValueRepo.DATA_CATALOG_UESR_TYPE -> topUnit + ConstValueRepo.DATA_CATALOG_UESR_TYPE_SUFFIX;
             case ConstValueRepo.DATA_CATALOG_UNIT_TYPE -> topUnit + ConstValueRepo.DATA_CATALOG_UNIT_TYPE_SUFFIX;
@@ -343,18 +332,7 @@ public abstract class CodeRepositoryUtil {
         };
     }
 
-    /**
-     * 通过数据字典值 或者 代码
-     *
-     * @param sCatalog 数据字典代码
-     * @param sValue   数据字典值
-     * @return 部门编码映射key值
-     */
-    public static String getCode(String sCatalog, String sValue) {
-        return getCode(sCatalog, sValue, ConstValueRepo.ANY_TENANT_TOP_UNIT, "zh_CN", sValue);
-    }
-
-    public static String getCode(String sCatalog, String sValue, String topUnit, String localLang, String defaultValue) {
+    public static String getCode(String topUnit, String sCatalog, String sValue, String localLang, String defaultValue) {
         if (StringUtils.isBlank(sValue)) {
             logger.info("sValue 为空中空字符串");
             return "";
@@ -423,9 +401,6 @@ public abstract class CodeRepositoryUtil {
         }
     }
 
-    public static String getCode(String sCatalog, String sValue, String topUnit, String localLang) {
-        return getCode(sCatalog, sValue, topUnit, localLang, sValue);
-    }
     /**
      * 把表达式中的字典代码都 转换为 数据字典值，其他的字符 位置不变，
      *
@@ -433,7 +408,7 @@ public abstract class CodeRepositoryUtil {
      * @param sExpression 表达式
      * @return 达式中的字典代码 转换为 数据字典值
      */
-    public static String transExpression(String sCatalog, String sExpression) {
+    public static String transExpression(String topUnit, String sCatalog, String sExpression, String localLang) {
         StringBuilder sb = new StringBuilder();
         Lexer lex = new Lexer();
         lex.setFormula(sExpression);
@@ -442,21 +417,7 @@ public abstract class CodeRepositoryUtil {
             if (StringUtils.isBlank(aWord)) {
                 break;
             }
-            aWord = getValue(sCatalog, aWord);
-            sb.append(aWord);
-        }
-        return sb.toString();
-    }
-    public static String transExpression(String sCatalog, String sExpression, String topUnit, String localLang) {
-        StringBuilder sb = new StringBuilder();
-        Lexer lex = new Lexer();
-        lex.setFormula(sExpression);
-        while (true) {
-            String aWord = lex.getAString();
-            if (StringUtils.isBlank(aWord)) {
-                break;
-            }
-            aWord = getValue(sCatalog, aWord, topUnit, localLang, aWord);
+            aWord = getValue(topUnit, sCatalog, aWord, localLang, aWord);
             sb.append(aWord);
         }
         return sb.toString();

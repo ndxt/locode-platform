@@ -2,12 +2,8 @@ package net.locode.platform.system.dao;
 
 import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
-import com.centit.framework.jdbc.dao.DatabaseOptUtils;
-import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.database.orm.OrmDaoUtils;
 import net.locode.platform.system.po.RoleInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 

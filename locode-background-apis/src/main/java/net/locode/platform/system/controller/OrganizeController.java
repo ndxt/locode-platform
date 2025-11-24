@@ -1,7 +1,6 @@
 package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
