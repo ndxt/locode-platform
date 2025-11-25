@@ -17,10 +17,10 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.config.ApplicationProperties;
-import net.locode.platform.foundation.service.OperationLogManager;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.OperationLogWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Map;
 
 @Service("optLogManager")
-public class ElkOptLogManagerImpl implements OperationLogManager {
+public class ElkOptLogManagerImpl implements OperationLogWriter {
 
     public static final Logger logger = LoggerFactory.getLogger(ElkOptLogManagerImpl.class);
 
@@ -187,7 +187,7 @@ public class ElkOptLogManagerImpl implements OperationLogManager {
     }
 
     @Override
-    public int delete(String beginDate) {
+    public int deleteByTime(String topUnit, String beginDate) {
         if (StringUtils.isBlank(beginDate)) {
             throw new ObjectException("请指定具体时间！");
         }
@@ -195,7 +195,8 @@ public class ElkOptLogManagerImpl implements OperationLogManager {
             Long date = DatetimeOpt.smartPraseDate(beginDate).getTime();
             // 使用现有的方法进行删除，需要先查询再逐个删除
             BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
-            boolQueryBuilder.must(q -> q.range(r -> r.field("optTime").lte(co.elastic.clients.json.JsonData.of(date))));
+            boolQueryBuilder.must(q -> q.range(r -> r.field("optTime").lte(co.elastic.clients.json.JsonData.of(date))))
+                    .must(q -> q.term(t -> t.field("topUnit").value(topUnit)));
 
             // 查询需要删除的文档
             Pair<Long, List<Map<String, Object>>> searchResult = elkOptLogSearcher.esSearch(

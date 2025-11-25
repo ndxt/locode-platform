@@ -38,8 +38,8 @@ import java.util.Map;
  */
 @Tag(name = "用户管理接口", description = "用户注册、新建用户、修改密码、修改基本信息、修改关键信息、用户注销")
 @Controller
-@RequestMapping("/userinfo")
-public class UserController extends BaseController {
+@RequestMapping("/user")
+public class UserManagerController extends BaseController {
 
     @Autowired
     private TenantManager tenantManager;
@@ -249,7 +249,6 @@ public class UserController extends BaseController {
         tenantManager.removeUserFromTenant(topUnit, userCode);
     }
 
-
     @Operation(summary = "查询用户所在租户", description = "查询用户所在租户")
     @GetMapping(value = "/listTenant")
     @WrapUpResponseBody
@@ -266,10 +265,10 @@ public class UserController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
     }
 
-    @Operation(summary = "接受租户邀请", description = "输入租户ID：topUnit，和申请理由")
-    @PutMapping(value = "/acceptTenant")
+    @Operation(summary = "接受/拒绝租户邀请", description = "输入租户ID：topUnit，和申请理由")
+    @PutMapping(value = "/replyTenant")
     @WrapUpResponseBody
-    public void acceptJoinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+    public void replyJoinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
     }
 

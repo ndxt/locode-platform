@@ -31,10 +31,11 @@ public interface OperationLogWriter {
 
     /**
      * 清理此日期之前的日志信息
+     * @param topUnit 只能在某个租户下删除
      * @param beginDate 起始时间
      * @return 数据条数
      */
-    int delete(String beginDate);
+    int deleteByTime(String topUnit, String beginDate);
 
     void deleteMany(String[] logIds);
 }

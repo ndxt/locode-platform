@@ -142,10 +142,23 @@ public class SecurityMetadata {
                 "用户在租户："+topUnit+"下，既不是开发人员、也不是管理员！ ");
     }
 
+    public static void assertTenantAdmin(String topUnit, String userCode){
+        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, topUnit);
+        if(StringUtils.equalsAny(userGroupRole,
+                ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
+                ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+            return;
+        }
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                "用户在租户："+topUnit+"下没有管理员权限！ ");
+    }
+
     public static void assertOrganizeAdmin(String topUnit, String userCode){
         String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, topUnit);
         if(StringUtils.equalsAny(userGroupRole,
-                ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+                ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN,
+                ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
+                ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,

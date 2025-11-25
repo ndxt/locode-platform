@@ -6,6 +6,7 @@ import com.centit.support.common.JavaBeanMetaData;
 import com.centit.support.common.ObjectException;
 import com.centit.support.common.ParamName;
 import com.centit.support.database.utils.PageDesc;
+import com.centit.support.report.ExcelExportUtil;
 import com.centit.support.report.ExcelImportUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -237,7 +238,7 @@ public class DictionaryController extends BaseController {
             if (dataCatalog == null) {
                 return null;
             }
-            //dataCatalog.getDataDictionaries().addAll(object);
+            // dataCatalog.getDataDictionaries().addAll(object);
             dictionaryManager.saveDataDictionaryPiece(catalogCode, object);
             return dataCatalog;
         } catch (ObjectException | IllegalAccessException | InstantiationException e) {
@@ -252,9 +253,9 @@ public class DictionaryController extends BaseController {
             throws IOException{
         Map<String, Object> searchColumn = new HashMap<>();
         searchColumn.put("catalogCode", catalogCode);
-        //List<DataDictionary> data = dataDictionaryManager.listDataDictionarys(searchColumn);
-        //InputStream inputStream = ExcelExportUtil.generateExcelStream(data, DataDictionary.class);
-        //UploadDownloadUtils.downloadFile(inputStream, catalogCode+"数据字典明细.xlsx", request, response);
+        List<DataDictionary> data = dictionaryManager.listDataDictionarys(searchColumn);
+        InputStream inputStream = ExcelExportUtil.generateExcelStream(data, DataDictionary.class);
+        UploadDownloadUtils.downloadFile(inputStream, catalogCode+"数据字典明细.xlsx", request, response);
     }
     // 同步接口
 }

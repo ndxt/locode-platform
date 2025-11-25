@@ -184,14 +184,14 @@ public abstract class DictionaryMapUtils {
 
 
 
+
     /**
      * 将一个Po对象转换为JSONObject 同时检查对象上面的的属性是否有DictionaryMap注解，如果有转换数据字典
      * @param obj Object
      * @param fieldDictionaryMaps 数据字典映射表
      * @return Po对象转换为JSONObject
      */
-
-    private static Object objectToJSON(String topUnit, Object obj, List<DictionaryMapColumn> fieldDictionaryMaps ){
+    public static Object objectToJSON(String topUnit, Object obj, List<DictionaryMapColumn> fieldDictionaryMaps ){
         if(obj==null || fieldDictionaryMaps==null || fieldDictionaryMaps.isEmpty())
             return obj;
         Object jsonObject= ( obj instanceof  Map) ? obj : JSON.toJSON(obj);
@@ -206,6 +206,13 @@ public abstract class DictionaryMapUtils {
             return jsonObj;
         }
         return jsonObject;
+    }
+
+    public static Object objectToJSON(String topUnit, Object obj){
+        if(obj==null)
+            return null;
+        List<DictionaryMapColumn> fieldDictionaryMaps =  getDictionaryMapColumns(obj.getClass());
+        return objectToJSON(topUnit, obj,  fieldDictionaryMaps);
     }
 
 

@@ -158,5 +158,7 @@ public class OrganizeController extends BaseController {
         List<UserUnit> userUnits = organizeManager.listUnitUsers(unitCode);
         return DictionaryMapUtils.objectsToJSONArray(topUnit, userUnits);
     }
+    /*---------------------------社区功能--------------------------------------------*/
+    // 邀请用户、审核（通过/拒绝）用户的加入申请  和用户管理中的接口呼应
 
 }
