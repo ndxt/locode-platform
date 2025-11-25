@@ -14,4 +14,12 @@ public class VersionController  extends BaseController {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+
+    // 版本管理
+    // 新建版本
+    // 版本列表
+    // 版本删除
+    // 恢复版本
+    // 导出版本
+    // 导入版本
 }

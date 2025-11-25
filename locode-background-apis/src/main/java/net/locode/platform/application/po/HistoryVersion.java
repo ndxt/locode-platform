@@ -25,7 +25,6 @@ public class HistoryVersion implements Serializable {
     @Schema(title = "主键id", description = "主键id")
     private String historyId;
 
-    @Id
     @Column(name = "relation_id")
     @Schema(title = "关联表id", description = "关联表id")
     private String relationId;
