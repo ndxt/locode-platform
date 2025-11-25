@@ -42,10 +42,6 @@ public class ModuleInfo implements Serializable {
     @Schema(title = "是否放入工具栏")
     private String isInToolbar;
 
-    @Column(name = "PAGE_OPEN_TYPE")
-    @Schema(title = "页面打开方式", description = "D : DIV I:iFrame")
-    private String pageOpenType;
-
     @Column(name = "ORDER_IND")
     @Schema(title = "业务顺序", description = "这个顺序只需在同一个父业务下排序")
     private Long orderInd;
