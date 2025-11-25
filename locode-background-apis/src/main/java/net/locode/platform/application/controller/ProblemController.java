@@ -14,4 +14,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequestMapping("/problem")
 public class ProblemController  extends BaseController {
 
+    //TODO 待实现的接口
+    // 1. 新建一个问题
+    // 2. 查询问题列表
+    // 3. 查询问题详情
+    // 4. 删除和某一个对象相关的所有问题
 }

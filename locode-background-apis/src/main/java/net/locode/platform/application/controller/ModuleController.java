@@ -13,4 +13,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @Controller
 @RequestMapping("/app/module")
 public class ModuleController extends BaseController {
+
+    //TODO 待实现的接口
+    // 1. 新建一个模块
+    // 2. 删除一个模块
+    // 3. 获取一个模块
+    // 4. 修改模块基本信息
+    // 5. 修改模块需求文档信息
+    // 6. 获取模块数据关系图
+    // 7. 按应用获取模块列表（树状结构）
 }

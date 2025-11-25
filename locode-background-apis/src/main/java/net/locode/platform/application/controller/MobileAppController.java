@@ -18,4 +18,9 @@ public class MobileAppController  extends BaseController {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+
+    //TODO 待实现的接口
+    // 1. 获取移动端APP安装包列表
+    // 2. 新建一个版本
+    // 3. 删除一个版本
 }

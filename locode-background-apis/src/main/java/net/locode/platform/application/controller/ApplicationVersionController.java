@@ -10,16 +10,20 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @Tag(name = "应用版本管理", description = "维护应用的版本，和git关联")
 @Controller
 @RequestMapping("/app/version")
-public class VersionController  extends BaseController {
+public class ApplicationVersionController extends BaseController {
 
     @Autowired
     private ApplicationProperties applicationProperties;
 
-    // 版本管理
-    // 新建版本
-    // 版本列表
-    // 版本删除
-    // 恢复版本
-    // 导出版本
-    // 导入版本
+    //TODO: 相关接口
+    // 1. 版本管理
+    // 2. 新建版本
+    // 3. 版本列表
+    // 4. 版本删除
+    // 5. 恢复版本
+    // 6. 版本对比
+    // 7. git同步
+    // 8. 导出版本 ： 导出向导
+    // 9. 导入版本 ： 导入向导
+
 }
