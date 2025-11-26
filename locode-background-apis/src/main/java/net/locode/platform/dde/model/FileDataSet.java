@@ -30,14 +30,13 @@ public class FileDataSet  {
         this.setFileContent(fileName, fileSize, fileData);
     }
 
-
     public void setFileInfo(FileInfo fileInfo) {
         JSONObject obj = (JSONObject)JSON.toJSON(fileInfo);
         setFileInfo(obj);
     }
 
     public void setFileInfo(Map<String, Object> fileInfo) {
-        if(this.data == null || !(this.data instanceof Map)){
+        if(this.data == null){
             this.data = fileInfo;
         } else {
             this.data = CollectionsOpt.unionTwoMap(
@@ -46,8 +45,8 @@ public class FileDataSet  {
     }
 
     public void setFileContent(String fileName, long fileSize, Object fileData){
-        if(this.data == null || !(this.data instanceof Map)){
-            this.data = new HashMap<>(20);
+        if(this.data == null){
+            this.data = new HashMap<>(8);
         }
         this.data.put(ConstantValue.FILE_NAME, fileName);
         if(fileSize > 0) {
@@ -57,20 +56,19 @@ public class FileDataSet  {
     }
 
     public void setFileData(Object fileData){
-        if(this.data == null || !(this.data instanceof Map)){
-            this.data = new HashMap<>(20);
+        if(this.data == null){
+            this.data = new HashMap<>(8);
         }
         this.data.put(ConstantValue.FILE_CONTENT, fileData);
     }
 
     public void setFileName(String fileName){
-        if(this.data == null || !(this.data instanceof Map)){
-            this.data = new HashMap<>(20);
+        if(this.data == null){
+            this.data = new HashMap<>(8);
         }
         this.data.put(ConstantValue.FILE_NAME, fileName);
     }
 
-    @JSONField(serialize = false)
     public String getFileName(){
         if(this.data==null){
             return null;
@@ -79,7 +77,22 @@ public class FileDataSet  {
             this.data.get(ConstantValue.FILE_NAME));
     }
 
-    @JSONField(serialize = false)
+    public void setFolderPath(String folderPath){
+        if(this.data == null){
+            this.data = new HashMap<>(8);
+        }
+        this.data.put(ConstantValue.FILE_FOLDER_PATH, folderPath);
+    }
+
+
+    public String getFolderPath(){
+        if(this.data==null){
+            return null;
+        }
+        return StringBaseOpt.castObjectToString(
+                this.data.get(ConstantValue.FILE_FOLDER_PATH));
+    }
+
     public long getFileSize(){
         if(this.data==null){
             return 0;

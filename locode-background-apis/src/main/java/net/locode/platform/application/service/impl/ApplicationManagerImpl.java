@@ -61,7 +61,6 @@ public class ApplicationManagerImpl implements ApplicationManager {
     @Override
     public String createApplication(ApplicationInfo applicationInfo, UserInfo currentUser) {
         Date currentTime = DatetimeOpt.currentUtilDate();
-        String pm = applicationInfo.getCreator();
         // 生成应用ID
         String applicationId = UuidOpt.getUuidAsString22();
         applicationInfo.setApplicationId(applicationId);
@@ -75,17 +74,17 @@ public class ApplicationManagerImpl implements ApplicationManager {
         // 创建内置模块（应用入口和通用模块）
         createDefaultModules(applicationId, currentUser);
         //设置项目经
-        setApplicationManager(applicationInfo, pm, currentUser);
+        setApplicationManager(applicationInfo, applicationInfo.getProjectManager(), currentUser);
         //创建文件库和默认目录
         createFileLibrary(applicationInfo, currentUser);
         return applicationId;
     }
 
-    private void setApplicationManager(ApplicationInfo applicationInfo, String pm, UserInfo currentUser) {
+    private void setApplicationManager(ApplicationInfo applicationInfo, String projectManager, UserInfo currentUser) {
         WorkGroup workGroup = new WorkGroup();
         workGroup.setTopUnit(applicationInfo.getTopUnit());
         workGroup.setGroupId(applicationInfo.getApplicationId());
-        workGroup.setUserCode(pm);
+        workGroup.setUserCode(projectManager);
         workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
         workGroup.setAuthDesc("管理员指定项目经理");
         workGroup.setCreator(currentUser.getUserCode());

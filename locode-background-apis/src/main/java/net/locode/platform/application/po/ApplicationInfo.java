@@ -82,4 +82,8 @@ public class ApplicationInfo implements Serializable {
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "修改时间")
     private Date lastUpdateTime;
+
+    @Schema(title = "项目经理", description = "项目经理")
+    @Transient
+    private String projectManager;
 }

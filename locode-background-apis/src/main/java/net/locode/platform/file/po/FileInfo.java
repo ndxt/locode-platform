@@ -103,8 +103,9 @@ public class FileInfo implements Serializable {
     @Schema(title = "预览文件类别：pdf ： pdf只读文件", description = "pdf只读文件")
     private String previewType;
 
+    @Schema(title = "文件夹路径", description = "文件夹路径")
     @Transient
-    private String fileDirectory;
+    private String folderPath;
 
     public void setFileName(String fileName) {
         this.fileName = fileName;

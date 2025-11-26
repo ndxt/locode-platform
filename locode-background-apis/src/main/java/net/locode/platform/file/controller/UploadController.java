@@ -131,14 +131,14 @@ public class UploadController extends BaseController {
         // 保存文件信息，返回文件信息
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){
-            if(StringUtils.isBlank(fileInfo.getFileDirectory())){
+            if(StringUtils.isBlank(fileInfo.getFolderPath())){
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定文件目录！");
             }
-            folderInfo = fileManager.getExistFolderByPath(libraryInfo, fileInfo.getFileDirectory());
+            folderInfo = fileManager.getExistFolderByPath(libraryInfo, fileInfo.getFolderPath());
             if(fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限上传文件！");
             }
-            folderInfo = fileManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFileDirectory());
+            folderInfo = fileManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFolderPath());
             fileInfo.setFolderId(folderInfo.getFolderId());
         } else {
             if(fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
@@ -336,7 +336,7 @@ public class UploadController extends BaseController {
         fileInfo.setApplicationId(request.getParameter("applicationId"));//*
         fileInfo.setModuleId(request.getParameter("moduleId"));
         fileInfo.setOptTag(request.getParameter("optTag"));
-        fileInfo.setFileDirectory(request.getParameter("fileDirectory"));
+        fileInfo.setFolderPath(request.getParameter("fileDirectory"));
         fileInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         return fileInfo;
     }
