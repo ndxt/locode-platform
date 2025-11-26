@@ -72,7 +72,7 @@ public class TextOperationLogWriterImpl implements OperationLogWriter{
     }
 
     @Override
-    public int delete(String beginDate) {
+    public int deleteByTime(String topUnit, String beginDate) {
         return 0;
     }
 
