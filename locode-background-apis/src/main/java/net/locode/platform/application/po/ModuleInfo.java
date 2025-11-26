@@ -31,8 +31,12 @@ public class ModuleInfo implements Serializable {
     private String preModuleId;
 
     @Column(name = "MODULE_NAME")
-    @Schema(title = "业务名称")
+    @Schema(title = "模块名称")
     private String moduleName;
+
+    @Column(name = "MODULE_TYPE")
+    @Schema(title = "模块类别", description = "业务类别 S:实施业务, O:普通业务, W:流程业务, C:通用模块, A:应用入口页面")
+    private String moduleType;
 
     @Column(name = "PAGE_CODE")
     @Schema(title = "入口页面代码")
@@ -78,4 +82,8 @@ public class ModuleInfo implements Serializable {
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "更新时间")
     private Date lastUpdateTime;
+
+    public ModuleInfo() {
+        moduleType = "O";
+    }
 }

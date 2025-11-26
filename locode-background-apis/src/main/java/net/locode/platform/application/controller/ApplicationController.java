@@ -11,18 +11,18 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.common.ResponseMapData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -59,15 +59,14 @@ public class ApplicationController  extends BaseController {
      * 2. 修改应用基本信息
      */
     @Operation(summary = "修改应用基本信息", description = "更新应用的基本信息")
-    @PutMapping("/{applicationId}")
+    @PutMapping
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "applicationInfo.topUnit")
     public ResponseData updateApplication(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.updateApplicationInfo(applicationId, applicationInfo, currentUser);
+        applicationManager.updateApplicationInfo(applicationInfo, currentUser);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -96,12 +95,14 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "获取应用列表", description = "分页获取应用列表")
     @GetMapping
     @WrapUpResponseBody
-    public ResponseMapData listApplications(
+    @CertificateFilter(topUnit = "applicationInfo.topUnit")
+    public PageQueryResult<ApplicationInfo> listApplications(
             @Parameter(description = "租户代码") String topUnit,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         Map<String, Object> filterParams = BaseController.collectRequestParameters(request);
-        return applicationManager.listApplications(topUnit, pageDesc, filterParams);
+        List<ApplicationInfo> applications = applicationManager.listApplications(topUnit, pageDesc, filterParams);
+        return PageQueryResult.createResult(applications, pageDesc);
     }
 
     /**
@@ -110,24 +111,29 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "获取应用详情", description = "根据应用ID获取详细信息")
     @GetMapping("/{applicationId}")
     @WrapUpResponseBody
-    public ResponseData getApplicationDetail(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId) {
+    public ApplicationInfo getApplicationDetail(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        return ResponseData.makeResponseData(applicationInfo);
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        return applicationInfo;
     }
 
     /**
      * 6. 修改应用前端相关配置信息
      */
     @Operation(summary = "修改应用前端配置", description = "更新应用的前端相关配置信息")
-    @PutMapping("/{applicationId}/frontend-config")
+    @PutMapping("/config/{applicationId}")
     @WrapUpResponseBody
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
+    //@CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP, topUnit = "applicationInfo.topUnit")
     public ResponseData updateApplicationFrontendConfig(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "前端配置信息") @RequestBody String frontendConfig,
             HttpServletRequest request) {
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
         applicationManager.updateApplicationFrontendConfig(applicationId, frontendConfig, currentUser);
         return ResponseData.makeSuccessResponse();
     }
@@ -136,14 +142,15 @@ public class ApplicationController  extends BaseController {
      * 7. 更换应用负责人（项目经理）
      */
     @Operation(summary = "更换应用负责人", description = "更换应用的项目经理")
-    @PutMapping("/{applicationId}/manager")
+    @PutMapping("/chgPM/{applicationId}")
     @WrapUpResponseBody
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     public ResponseData changeApplicationManager(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "新负责人用户ID", required = true) @RequestParam String newManagerId,
             HttpServletRequest request) {
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertTenantAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
         applicationManager.changeApplicationManager(applicationId, newManagerId, currentUser);
         return ResponseData.makeSuccessResponse();
     }
@@ -152,15 +159,28 @@ public class ApplicationController  extends BaseController {
      * 8. 配置项目资源（不包括国际化资源）
      */
     @Operation(summary = "配置项目资源", description = "为应用分配项目资源")
-    @PostMapping("/{applicationId}/resources")
+    @PostMapping("/resources")
     @WrapUpResponseBody
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN, topUnit = "applicationResources.topUnit")
     public ResponseData configureApplicationResources(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "资源配置信息") @RequestBody ApplicationResources applicationResources,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.configureApplicationResources(applicationId, applicationResources, currentUser);
+        applicationManager.configureApplicationResources(applicationResources, currentUser);
+        return ResponseData.makeSuccessResponse();
+    }
+
+    @Operation(summary = "配置项目资源", description = "为应用分配项目资源")
+    @DeleteMapping("/resources/{applicationId}/{resourceId}")
+    @WrapUpResponseBody
+    public ResponseData deleteApplicationResources(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "资源ID", required = true) @PathVariable String resourceId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.deleteApplicationResource(applicationId, resourceId);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -168,12 +188,18 @@ public class ApplicationController  extends BaseController {
      * 9. 获取应用资源列表
      */
     @Operation(summary = "获取应用资源列表", description = "获取应用配置的资源列表")
-    @GetMapping("/{applicationId}/resources")
+    @GetMapping("/resources/{applicationId}")
     @WrapUpResponseBody
-    public ResponseMapData getApplicationResources(
+    public PageQueryResult<ApplicationResources> listApplicationResources(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "分页信息") PageDesc pageDesc) {
-        return applicationManager.getApplicationResources(applicationId, pageDesc);
+            //@Parameter(description = "资源类别") String resourceType,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        List<ApplicationResources> resources = applicationManager.listApplicationResources(applicationId, pageDesc);
+        return PageQueryResult.createResult(resources, pageDesc);
     }
 
     /**
@@ -182,8 +208,12 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "统计应用信息", description = "统计应用中的模块和接口数量信息")
     @GetMapping("/{applicationId}/statistics")
     @WrapUpResponseBody
-    public ResponseData getApplicationStatistics(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId) {
+    public Map<String, Object> getApplicationStatistics(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            HttpServletRequest  request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         return applicationManager.getApplicationStatistics(applicationId);
     }
 

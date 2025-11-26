@@ -35,7 +35,7 @@ public class ApplicationResources implements Serializable {
     private String topUnit;
 
     @Column(name = "resource_type")
-    @Schema(title = "资源类别", description = "1 数据与服务 2 数据字典 3 规则引擎 4 权限表达式")
+    @Schema(title = "资源类别", description = "1 数据与服务/* 2 数据字典 3 规则引擎 4 权限表达式*/")
     private String resourceType;
 
     @Column(name = "allot_time")

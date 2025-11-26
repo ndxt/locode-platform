@@ -7,9 +7,13 @@ import java.util.List;
 
 public interface WorkGroupManager {
     WorkGroup getMember(String groupId, String userCode);
+
     void createGroupMember(WorkGroup workGroup);
+
     void updateGroupMember(WorkGroup workGroup);
+
     void leaderHandOver(WorkGroup workGroup, String grantor, String replaceRole);
+
     void deleteGroupMember(String groupId, String userCode);
 
     List<WorkGroup> listMembers(String groupId, PageDesc pageDesc);

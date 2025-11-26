@@ -1,5 +1,8 @@
 package net.locode.platform.file.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -17,13 +20,13 @@ import java.util.Date;
 @Schema(title = "文件目录信息", description="文件目录信息")
 public class FileFolderInfo implements Serializable {
 
-
     @Serial
     private static final long serialVersionUID = 1L;
 
     @Id
     @Column(name = "folder_id")
     @Schema(title = "文件夹id", description = "文件夹id")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String folderId;
 
     @Column(name = "library_id")
@@ -38,6 +41,13 @@ public class FileFolderInfo implements Serializable {
     @Schema(title = "上级文件夹", description = "上级文件夹")
     private String parentFolder;
 
+    //power  A ： anonymous， 这个只限于 项目静态文件/资源文件的读取，一般位于 项目的 static目录下 ::  静态资源文档，图标、图片
+    //       G ： global 这个只要用户登录就可以访问
+    //       T ： tenant 这个要求是相同租户的用户才能访问 :: 读取 默认值
+    //       W ： workgroup 这个要求在同一个工作组下的用户才能访问，比如项目的开发人员 :: 研发文档 ： 写默认值
+    //       U ： unit 用户属于 fileUnit 这个机构才可以访问
+    //       O ： owner 这个要求是文件夹的所有者 才可以访问
+    //       P ： private 这个只能通过平台组件操作，不能直接通过文件服务器接口获得。项目
     @Column(name = "read_power")
     @Schema(title = "读文件权限", description = "读文件权限")
     private String readPower;
@@ -61,5 +71,10 @@ public class FileFolderInfo implements Serializable {
     @Column(name = "last_update_time")
     @Schema(title = "修改时间", description = "修改时间")
     private Date lastUpdateTime;
+
+    public FileFolderInfo(){
+        readPower = "T";
+        writePower = "W";
+    }
 
 }

@@ -20,6 +20,7 @@ import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -76,6 +77,7 @@ public class UploadController extends BaseController {
     @Operation(summary = "检查文件是否存在")
     @RequestMapping(value = "/exists", method = RequestMethod.GET)
     @WrapUpResponseBody
+    @CertificateFilter
     public boolean checkFileExists(HttpServletRequest request) {
         String fileMd5 = request.getParameter("fileMd5");
         if (StringUtils.isNotBlank(fileMd5)) {
@@ -105,6 +107,7 @@ public class UploadController extends BaseController {
     @Operation(summary = "检查续传点，如果signal为continue请续传，如果为secondpass表示文件已存在需要调用秒传接口")
     @RequestMapping(value = "/range", method = {RequestMethod.GET})
     @WrapUpResponseBody
+    @CertificateFilter
     public JSONObject checkFileRange(HttpServletRequest request) {
         String fileMd5 = request.getParameter("fileMd5");
         if (StringUtils.isNotBlank(fileMd5)) {

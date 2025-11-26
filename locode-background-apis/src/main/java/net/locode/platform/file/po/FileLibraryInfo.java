@@ -1,5 +1,8 @@
 package net.locode.platform.file.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,6 +26,7 @@ public class FileLibraryInfo implements Serializable {
     @Id
     @Column(name = "library_id")
     @Schema(title = "库id", description = "库id")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String libraryId;
 
     @Column(name = "library_name")
@@ -30,7 +34,7 @@ public class FileLibraryInfo implements Serializable {
     private String libraryName;
 
     @Column(name = "library_type")
-    @Schema(title = "类别(个人、组织、项目)", description = "类别(个人、组织、项目)")
+    @Schema(title = "类别(个人、组织、项目)", description = "类别(个人 P、组织 U 、项目 I)")
     private String libraryType;
 
     @Column(name = "top_unit")

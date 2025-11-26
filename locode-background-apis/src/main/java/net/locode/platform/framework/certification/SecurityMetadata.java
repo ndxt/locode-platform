@@ -8,7 +8,9 @@ import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.CachedDataSupplier;
 import org.apache.commons.lang3.StringUtils;
@@ -131,11 +133,11 @@ public class SecurityMetadata {
     }
 
     public static void assertAdminOrDeveloper(String topUnit, String applicationId, String userCode){
-        if(SecurityMetadata.isTenantAdmin(topUnit, userCode)){
-            return;
-        }
         if(SecurityMetadata.isApplicationDeveloper(
                 topUnit, applicationId, userCode)){
+            return;
+        }
+        if(SecurityMetadata.isTenantAdmin(topUnit, userCode)){
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
@@ -151,6 +153,14 @@ public class SecurityMetadata {
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                 "用户在租户："+topUnit+"下没有管理员权限！ ");
+    }
+
+    public static void assertTenantUser(String topUnit, String userCode){
+        List<UserUnit> uus = CodeRepositoryUtil.listUserUnits(topUnit, userCode);
+        if(uus==null || uus.isEmpty()){ // 用户不在这个租户中
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    "您不是租户："+topUnit+"下的用户！ ");
+        }
     }
 
     public static void assertOrganizeAdmin(String topUnit, String userCode){

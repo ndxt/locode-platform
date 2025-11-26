@@ -89,7 +89,15 @@ public class FileManagerImpl implements FileManager {
 
     @Override
     public void saveFileFolderInfo(FileFolderInfo fileFolderInfo) {
+        fileFolderInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        fileFolderInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         fileFolderInfoDao.saveNewObject(fileFolderInfo);
+    }
+
+    @Override
+    public void updateFileFolderInfo(FileFolderInfo fileFolderInfo) {
+        fileFolderInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        fileFolderInfoDao.updateObject(fileFolderInfo);
     }
 
     @Override
@@ -98,8 +106,17 @@ public class FileManagerImpl implements FileManager {
     }
 
     @Override
-    public void saveFileLibraryInfo(FileLibraryInfo fileLibraryInfo) {
+    public void createFileLibraryInfo(FileLibraryInfo fileLibraryInfo) {
+        fileLibraryInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        fileLibraryInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         fileLibraryInfoDao.saveNewObject(fileLibraryInfo);
+        FileFolderInfo rootFolder = new FileFolderInfo();
+        rootFolder.setFolderId(fileLibraryInfo.getLibraryId());
+        rootFolder.setLibraryId(fileLibraryInfo.getLibraryId());
+        rootFolder.setCreator(fileLibraryInfo.getCreator());
+        rootFolder.setFolderName(fileLibraryInfo.getLibraryName() + "的根目录");
+        rootFolder.setLastUpdator(fileLibraryInfo.getCreator());
+        saveFileFolderInfo(rootFolder);
     }
 
     /**
