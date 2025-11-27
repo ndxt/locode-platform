@@ -143,6 +143,15 @@ public class CertificateFilterAspect {
                     return;
                 }
                 break;
+
+            case ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER: {
+                UserPowerInfo userPowerInfo = SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode());
+                if(userPowerInfo!=null && userPowerInfo.userGroupRoles() != null
+                         && !userPowerInfo.userGroupRoles().isEmpty()){
+                    return;
+                }
+            }
+            break;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                 makeMessage(topUnit, filterInfo));

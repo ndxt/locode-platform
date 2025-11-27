@@ -17,15 +17,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.common.ResponseMapData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
@@ -52,9 +52,6 @@ import java.util.Map;
 public class DictionaryController extends BaseController {
 
     @Autowired
-    private ApplicationProperties applicationProperties;
-
-    @Autowired
     private DictionaryManager dictionaryManager;
 
     /**
@@ -69,6 +66,7 @@ public class DictionaryController extends BaseController {
 
     @RequestMapping(method = RequestMethod.GET)
     @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "topUnit")
     public PageQueryResult<DataCatalog> list(String topUnit,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
@@ -88,7 +86,8 @@ public class DictionaryController extends BaseController {
     @Operation(summary = "查询单个字典目录", description = "根据数据字典类别代码查询单个字典目录。")
     @RequestMapping(value = "/{catalogCode}", method = {RequestMethod.GET})
     @WrapUpResponseBody
-    public DataCatalog getCatalog(@PathVariable String catalogCode) {
+    @CertificateFilter(topUnit = "topUnit")
+    public DataCatalog getCatalog(@PathVariable String catalogCode, String topUnit) {
         return dictionaryManager.getCatalogIncludeDataPiece(catalogCode);
     }
 
@@ -104,11 +103,11 @@ public class DictionaryController extends BaseController {
     )
     @RequestMapping(value = "/exists/{catalogCode}", method = {RequestMethod.GET})
     @WrapUpResponseBody(contentType = WrapUpContentType.RAW)
-    public boolean isExistsCatalogCode(@PathVariable String catalogCode) {
+    @CertificateFilter(topUnit = "topUnit")
+    public boolean isExistsCatalogCode(@PathVariable String catalogCode, String topUnit) {
         DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
         return null != dbDataCatalog;
     }
-
 
     @Operation(
         summary = "新增字典类别",
@@ -123,18 +122,9 @@ public class DictionaryController extends BaseController {
     @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}新增字典类别", module = "dictionary",
             tag = "{loginUser.userCode}")
     @WrapUpResponseBody
-    public void createCatalog(@Valid DataCatalog dataCatalog, HttpServletRequest request, HttpServletResponse response) {
-
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
+    public void createCatalog(@Valid DataCatalog dataCatalog) {
         dictionaryManager.saveNewObject(dataCatalog);
-       /* if (dataCatalog.getDataDictionaries() != null && dataCatalog.getDataDictionaries().size() > 0) {
-            for (DataDictionary d : dataCatalog.getDataDictionaries()) {
-                d.setDataValue(StringEscapeUtils.unescapeHtml4(d.getDataValue()));
-                d.setDataDesc(StringEscapeUtils.unescapeHtml4(d.getDataDesc()));
-                d.setCatalogCode(dataCatalog.getCatalogCode());
-            }
-            dictionaryManager.saveCatalogIncludeDataPiece(dataCatalog);
-        }*/
-        //JsonResultUtils.writeSingleDataJson(dataCatalog.getCatalogCode(), response);
     }
 
     /**
@@ -157,6 +147,7 @@ public class DictionaryController extends BaseController {
     @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}更新字典类别", module = "dictionary",
             tag = "{catalogCode}")
     @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
     public ResponseData updateCatalog(
             @Parameter(description = "数据字典的类别代码", required = true) @ParamName("catalogCode") @PathVariable String catalogCode,
             @Valid DataCatalog dataCatalog, HttpServletRequest request) {
@@ -177,7 +168,8 @@ public class DictionaryController extends BaseController {
     @Operation(summary = "获取字典的详细信息", description = "根据字典类别代码获取字典的详细信息")
     @RequestMapping(value = "/dictionary/{catalogCode}", method = {RequestMethod.GET})
     @WrapUpResponseBody
-    public ResponseData getDataDictionaryDetail(
+    @CertificateFilter(topUnit = "topUnit")
+    public List<DataDictionary>  getDataDictionaryDetail(
             @Parameter(description = "数据字典的类别代码", required = true) @PathVariable String catalogCode,
             HttpServletRequest request) {
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
@@ -188,17 +180,14 @@ public class DictionaryController extends BaseController {
             CollectionsOpt.sortAsTree(datas,
                     (p, c) -> StringUtils.equals(p.getDataCode(), c.getExtraCode()));
         }
-        ResponseMapData resData = new ResponseMapData();
-        resData.addResponseData("dataDictionary", datas);
-        //resData.addResponseData("langs", CodeRepositoryUtil.getLabelValueMap("SUPPORT_LANG"));
-        return resData;
+        return datas;
     }
 
     /**
      * 删除字典目录
      *
      * @param catalogCode DataCatalog主键
-     * @param request     {@link HttpServletRequest}
+     * @param topUnit     {@link HttpServletRequest}
      * @return result
      */
     @Operation(summary = "根据数据字典目录代码删除字典目录", description = "根据数据字典目录代码删除字典目录。")
@@ -206,9 +195,10 @@ public class DictionaryController extends BaseController {
     @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}删除字典目录", module = "dictionary",
             tag = "{catalogCode}")
     @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
     public ResponseData deleteCatalog(
-            @Parameter(description = "数据字典目录代码", required = true) @ParamName("catalogCode") @PathVariable String catalogCode,
-            HttpServletRequest request) {
+            @Parameter(description = "数据字典目录代码", required = true)
+             @PathVariable String catalogCode, String topUnit) {
         //DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
         dictionaryManager.deleteDataDictionary(catalogCode);
         return ResponseData.successResponse;
@@ -218,7 +208,8 @@ public class DictionaryController extends BaseController {
     @Operation(summary = "导入excel到数据字典明细")
     @RequestMapping(value = "/excelData/{catalogCode}", method = {RequestMethod.POST})
     @WrapUpResponseBody
-    public DataCatalog importDataFromExcel(@PathVariable String catalogCode,
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
+    public DataCatalog importDataFromExcel(@PathVariable String catalogCode, String topUnit,
                                            HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         try {
@@ -249,7 +240,9 @@ public class DictionaryController extends BaseController {
     @Operation(summary = "导出数据字典明细", description = "导出数据字典明细")
     @Parameter(name = "catalogCode", description= "字典代码")
     @GetMapping("/export/{catalogCode}")
-    public void exportDictionary(@PathVariable String catalogCode, HttpServletRequest request, HttpServletResponse response)
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
+    public void exportDictionary(@PathVariable String catalogCode, String topUnit,
+                                 HttpServletRequest request, HttpServletResponse response)
             throws IOException{
         Map<String, Object> searchColumn = new HashMap<>();
         searchColumn.put("catalogCode", catalogCode);

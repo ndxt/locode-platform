@@ -72,6 +72,7 @@ public abstract class ConstValueRepo {
     public static final String GROUP_ROLE_PROJECT_MEMBER = "projectMember"; //普通成员
     public static final String GROUP_ROLE_LOGGED_IN_USER = "logged"; //已登录用户
     public static final String GROUP_ROLE_ANONYMOUS = "anonymous";
+    public static final String GROUP_ROLE_ANY_TEAM_MEMBER = "anyTeam"; //普通成员
 
     public static final String OBJECT_AS_CLOB_ID_FIELD = "OBJECT_ID";
     public static final String OBJECT_AS_CLOB_ID_PROP = "objectId";
