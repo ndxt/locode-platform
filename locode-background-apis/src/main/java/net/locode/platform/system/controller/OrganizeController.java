@@ -32,7 +32,7 @@ import java.util.Map;
  */
 @Tag(name = "组织架构管理接口", description = "用于用户、机构和用户与机构关系管理")
 @Controller
-@RequestMapping("/org")
+@RequestMapping("/sys/org")
 public class OrganizeController extends BaseController {
 
     @Autowired

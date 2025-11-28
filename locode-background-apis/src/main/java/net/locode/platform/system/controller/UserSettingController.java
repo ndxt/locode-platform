@@ -30,7 +30,7 @@ import java.util.List;
 
 @Tag(name = "应用设置接口", description = "用户可以在服务端存储针对这应用的设置信息，设置信息有一个json保存内容由客户端定义")
 @Controller
-@RequestMapping("/user/setting")
+@RequestMapping("/sys/setting")
 public class UserSettingController extends BaseController {
 
 

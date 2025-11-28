@@ -48,7 +48,7 @@ import java.util.Map;
 
 @Tag(name = "数据字典管理接口", description = "数据字典维护接口，包括数据字典类别和明细的维护")
 @Controller
-@RequestMapping("/dict")
+@RequestMapping("/res/dict")
 public class DictionaryController extends BaseController {
 
     @Autowired

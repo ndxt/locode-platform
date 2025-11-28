@@ -33,7 +33,7 @@ import java.util.List;
  */
 @Tag(name = "权限管理接口", description = "新建角色、修改角色、删除角色、给用户添加角色")
 @Controller
-@RequestMapping("/power")
+@RequestMapping("/sys/power")
 public class RolePowerController extends BaseController {
 
     @Autowired

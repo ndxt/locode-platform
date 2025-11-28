@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 @Tag(name = "表结构设计接口", description = "数据库表结构设计接口")
 @Controller
-@RequestMapping("/table")
+@RequestMapping("/res/table")
 public class TableDesignController extends BaseController {
 
     @Autowired

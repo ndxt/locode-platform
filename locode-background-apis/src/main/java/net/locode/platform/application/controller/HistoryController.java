@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 @Tag(name = "历史版本", description = "页面、接口、流程的历史版本，类似于git")
 @Controller
-@RequestMapping("/history")
+@RequestMapping("/app/history")
 public class HistoryController  extends BaseController {
 
     //TODO 待实现的接口

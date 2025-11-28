@@ -38,7 +38,7 @@ import java.util.Map;
  */
 @Tag(name = "用户管理接口", description = "用户注册、新建用户、修改密码、修改基本信息、修改关键信息、用户注销")
 @Controller
-@RequestMapping("/user")
+@RequestMapping("/sys/user")
 public class UserManagerController extends BaseController {
 
     @Autowired

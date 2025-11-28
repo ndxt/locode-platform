@@ -52,7 +52,7 @@ import java.util.Map;
  * @author codefan@sina.com
  */
 @Controller
-@RequestMapping("/upload")
+@RequestMapping("/file/upload")
 @Tag(name = "文件断点上传，并且保存文件信息接口", description = "文件断点上传，并且保存文件信息接口")
 public class UploadController extends BaseController {
     public static final String UPLOAD_FILE_TOKEN_NAME = "uploadToken";

@@ -32,7 +32,7 @@ import java.util.List;
  */
 @Tag(name = "用户组管理接口", description = "新建用户组，给用户组添加成员")
 @Controller
-@RequestMapping("/group")
+@RequestMapping("/sys/group")
 public class GroupController extends BaseController {
 
     @Autowired

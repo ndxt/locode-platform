@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 @Tag(name = "校验规则接口", description = "数据校验规则维护接口")
 @Controller
-@RequestMapping("/check")
+@RequestMapping("/res/check")
 public class CheckRuleController extends BaseController {
 
     @Autowired

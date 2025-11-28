@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * @author codefan@sina.com
  */
 @Controller
-@RequestMapping("/file")
+@RequestMapping("/file/info")
 @Tag(name = "文件库、文件目录维护", description = "文件库、文件目录维护")
 public class FileController extends BaseController {
     private static final Logger logger = LoggerFactory.getLogger(FileController.class);

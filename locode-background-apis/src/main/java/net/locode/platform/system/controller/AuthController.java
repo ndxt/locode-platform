@@ -48,7 +48,7 @@ import java.util.Set;
  */
 @Tag(name = "登录、权限、安全控制等接口", description = "框架中用户权限相关的接口，用户登录接口，第三方认证接口，安全接口")
 @Controller
-@RequestMapping("/auth")
+@RequestMapping("/sys/auth")
 public class AuthController extends BaseController {
 
     @Autowired

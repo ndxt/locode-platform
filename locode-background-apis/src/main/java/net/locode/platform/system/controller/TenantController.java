@@ -31,7 +31,7 @@ import java.util.Map;
  */
 @Tag(name = "租户管理接口", description = "新建租户、租户资源配置、租户管理员、租户成员")
 @RestController
-@RequestMapping("/tenant")
+@RequestMapping("/sys/tenant")
 public class TenantController extends BaseController {
 
     @Autowired

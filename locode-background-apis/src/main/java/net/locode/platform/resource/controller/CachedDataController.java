@@ -10,6 +10,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
  */
 @Tag(name = "缓存数据接口", description = "获取缓存的数据字、组织用户信息接口")
 @Controller
-@RequestMapping("/cached")
+@RequestMapping("/res/cached")
 public class CachedDataController {
 }

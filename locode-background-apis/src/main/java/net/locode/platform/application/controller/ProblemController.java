@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  */
 @Tag(name = "应用编译问题", description = "记录应用的编译问题，包括：页面、接口、流程的配置问题")
 @Controller
-@RequestMapping("/problem")
+@RequestMapping("/app/problem")
 public class ProblemController  extends BaseController {
 
     //TODO 待实现的接口

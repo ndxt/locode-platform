@@ -46,7 +46,7 @@ import java.util.zip.ZipOutputStream;
  * @author codefan@sina.com
  */
 @Controller
-@RequestMapping("/download")
+@RequestMapping("/file/download")
 @Tag(name = "文件下载", description = "文件下载")
 public class DownloadController extends BaseController {
     private static final Logger logger = LoggerFactory.getLogger(DownloadController.class);
