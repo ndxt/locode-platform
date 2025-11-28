@@ -1,10 +1,10 @@
 server:
   port: 8080
-#  ssl:
-#    key-store: classpath:training.jks
-#    key-store-password: centit.1
-#    key-password: centit.1
-#    key-alias: training
+  #  ssl:
+  #    key-store: classpath:training.jks
+  #    key-store-password: centit.1
+  #    key-password: centit.1
+  #    key-alias: training
   servlet:
     contextPath: /apis
 spring:
@@ -16,6 +16,10 @@ spring:
       max-request-size: 1000MB
 # swagger文档分组展示
 springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
   group-configs:
     - group: '1. 系统服务'
       packages-to-scan: 'net.locode.platform.system.controller'
@@ -75,9 +79,9 @@ framework:
     username: elastic
     password: MrGehkgo
     minScore: 0.5
-# encrypt: 这个暂未启用，这个需要后期增强
+  # encrypt: 这个暂未启用，这个需要后期增强
   encrypt:
-    userinfo :
+    userinfo:
       algorithm: none
       key: aescbc:QMncoAhumCckCKik3x0Fc+e51jfUNfSyOEoBhg/SaTY=
       fields:
@@ -110,6 +114,6 @@ framework:
       databaseNumberLimit: 2
       userNumberLimit: 5
       unitNumberLimit: 5
-      dataSpaceLimit : 5
+      dataSpaceLimit: 5
       appNumberLimit: 5
       fileSpaceLimit: 5
