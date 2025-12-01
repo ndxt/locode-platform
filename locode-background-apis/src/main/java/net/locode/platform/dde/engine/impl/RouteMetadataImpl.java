@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.ICachedObject;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.model.ApiRouteTree;
@@ -29,6 +30,8 @@ public class RouteMetadataImpl implements RouteMetadata {
 
     @Autowired
     private OptApiInfoDao optApiInfoDao;
+    @Autowired
+    private ApplicationInfoDao applicationInfoDao;
 
     public static List<String> parseRequestUrl(String uri) {
         String[] uriPieces = uri.split("/");
@@ -65,9 +68,12 @@ public class RouteMetadataImpl implements RouteMetadata {
             ICachedObject.DEFAULT_REFRESH_PERIOD);
     }
 
-    private ApiRouteTree buildMetadataTree(String applicationId){
+    private ApiRouteTree buildMetadataTree(String appIdOrRoute){
+        String appId = applicationInfoDao.getAppIdByRoute(appIdOrRoute);
+        if(StringUtils.isBlank(appId)) return null;
+        JSONArray apiList = optApiInfoDao.listApiWithRoute(appId);
+        if(apiList==null) return null;
         final ApiRouteTree routeTree = new ApiRouteTree();
-        JSONArray apiList = optApiInfoDao.listApiWithRoute(applicationId);
         for (Object obj : apiList){
             if(obj instanceof JSONObject apiJson){
                 //任务类型 1：GET请求，2：表示定时任务,3：POST请求,4：消息触发 5：PUT请求 6：DELETE请求 7：子模块
@@ -109,7 +115,9 @@ public class RouteMetadataImpl implements RouteMetadata {
     public Pair<String, List<String>> mapUrlToApiId(String url, String method) {
         List<String> pieces = parseRequestUrl(url);
         if(pieces.isEmpty()) return null;
+        //第一个参数为appId
         ApiRouteTree routeNode = optTreeNodeCache.getCachedValue(pieces.get(0));
+        if(routeNode == null) return null;
         ApiRouteTree apiNode = routeNode.getChildNode(method);
         List<String> params = new ArrayList<>();
         for(int i=1; i<pieces.size(); i++){

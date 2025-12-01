@@ -5,6 +5,7 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.application.po.ApplicationInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
@@ -39,12 +40,15 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
     }
 
     @Transactional
-    public ApplicationInfo getApplicationInfoByRelOpt(String relModuleId){
-        if(StringUtils.isBlank(relModuleId)) return null;
-        return super.getObjectByProperties(CollectionsOpt.createHashMap("relModuleId", relModuleId));
+    public String getAppIdByRoute(String appRoute){
+        if(StringUtils.isBlank(appRoute)) return null;
+        String sql = "select APPLICATION_ID from F_APPLICATION_INFO where APP_ROUTE = ? or APPLICATION_ID = ?";
+        return StringBaseOpt.castObjectToString(
+                DatabaseOptUtils.getScalarObjectQuery(this, sql, new Object[]{appRoute, appRoute}));
+        //return super.getObjectByProperties(CollectionsOpt.createHashMap("appRoute", appRoute));
     }
 
-    public int countApplicationInfoByTopUnit(String topUnit) {
+    public int countApplicationByTopUnit(String topUnit) {
         if(StringUtils.isBlank(topUnit)) return 0;
         return this.countObjectByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
     }
