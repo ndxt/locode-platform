@@ -7,6 +7,7 @@ import com.centit.support.algorithm.*;
 import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.file.FileIOOpt;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
+import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataDictionary;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -30,8 +31,9 @@ public abstract class DataSetOptUtil {
         extendFuncs.put("uuid", (trans, a) -> UuidOpt.getUuidAsString32());
         extendFuncs.put("dict", (trans, a)-> {
             if (a == null || a.length <2) return null;
-            String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("topUnit"));
-            String lang = "zh_CN"; //WebOptUtils.getCurrentLang(RequestThreadLocal.getLocalThreadWrapperRequest());
+            String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("__topUnit"));
+            String lang = StringBaseOpt.castObjectToString(trans.getVarValue(SessionDataUtils.REQUEST_LOCAL_LANG),"zh_CN");
+            //WebOptUtils.getCurrentLang(RequestThreadLocal.getLocalThreadWrapperRequest());
             String regex = ",";
             String strData = StringBaseOpt.objectToString(a[1]);
             if(StringUtils.isBlank(strData))
@@ -109,8 +111,8 @@ public abstract class DataSetOptUtil {
         });
 
         extendFuncs.put("dictTrans", (trans, a)-> {
-            String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("topUnit"));
-            String lang = "zh_CN"; //WebOptUtils.getCurrentLang(RequestThreadLocal.getLocalThreadWrapperRequest());
+            String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("__topUnit"));
+            String lang = StringBaseOpt.castObjectToString(trans.getVarValue(SessionDataUtils.REQUEST_LOCAL_LANG),"zh_CN");
             if (a != null && a.length > 1) {
                 return CodeRepositoryUtil.transExpression(topUnit,
                     StringBaseOpt.castObjectToString(a[0]), StringBaseOpt.castObjectToString(a[1]), lang);

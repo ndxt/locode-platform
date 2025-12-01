@@ -5,6 +5,7 @@ import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.json.JSONTransformDataSupport;
 import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.framework.session.SessionDataUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -88,6 +89,12 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
 
     @Override
     public Object getVarValue(String labelName) {
+        if("__topUnit".equals(labelName)){
+            return this.bizModel.fetchTopUnit();
+        }
+        if(SessionDataUtils.REQUEST_LOCAL_LANG.equals(labelName)){
+            return this.bizModel.fetchLocalLang();
+        }
         if (labelName.startsWith(ConstantValue.ROOT_NODE_TAG)) {
             return fetchRootData(labelName.substring(3));
         } else if (labelName.startsWith(ConstantValue.DOUBLE_SPOT)) {
@@ -138,10 +145,7 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
 
     protected Object fetchRootData(String labelName) {
         if (StringUtils.isBlank(labelName)) {
-            return this.bizModel;
-        }
-        if("topUnit".equals(labelName)){
-            return this.bizModel.fetchTopUnit();
+            return this.bizModel;// NULL 表示返回当前对象, 这个规则可以改
         }
         String dataSetName, valuePath;
         int pointIndex = labelName.indexOf('.');

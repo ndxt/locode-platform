@@ -2,6 +2,8 @@ package net.locode.platform.dde.utils;
 
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.compiler.VariableTranslate;
+import net.locode.platform.framework.session.SessionDataUtils;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * @author codefan@sina.com
@@ -41,8 +43,8 @@ public class DataRowVariableTranslate
         if(ROW_COUNT_LABEL.equals(varName)){
             return this.rowCount;
         }
-
-        if (varName.startsWith(ConstantValue.ROOT_NODE_TAG)) {
+        if(varName.startsWith(ConstantValue.ROOT_NODE_TAG) ||
+                StringUtils.equalsAny(varName, "topUnit", SessionDataUtils.REQUEST_LOCAL_LANG) ) {
             return this.bizModelJSONTransform.fetchRootData(varName.substring(3));
         }
 

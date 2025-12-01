@@ -266,6 +266,7 @@ public abstract class DoApiController extends BaseController {
         }
 
         params.put(SessionDataUtils.SecurityContextTokenName, request.getSession().getId());
+        params.put(SessionDataUtils.REQUEST_LOCAL_LANG, WebOptUtils.getCurrentLang(request));
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, params);
         if(urlParams != null && !urlParams.isEmpty()) {
             dataOptContext.setStackData(ConstantValue.REQUEST_URL_PARAMS_TAG, urlParams);
