@@ -81,8 +81,8 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     private JSONObject schemaProps;
 
     @Column(name = "task_type")
-    @Schema(title = "1GET请求，2表示定时任务,3POST请求,4表示消息触发5：PUT请求 6：DELETE请求",
-            description = "1GET请求，2表示定时任务,3POST请求,4表示消息触发5：PUT请求 6：DELETE请求")
+    @Schema(title = "G GET请求，P POST请求, U PUT请求(update) D：DELETE请求 , T 表示定时任务(Timer), M 表示消息触发 , S SUBROUTE 子模块",
+            description = "G GET请求，P POST请求, U PUT请求(update) D：DELETE请求 , T 表示定时任务(Timer), M 表示消息触发 , S SUBROUTE 子模块")
     private String taskType;
 
     @Column(name = "task_Cron")

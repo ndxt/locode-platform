@@ -532,7 +532,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             subApiInfo = optApiInfo;
         }
         String taskType = subApiInfo.getTaskType();
-        if (ConstantValue.TASK_TYPE_TIME.equals(taskType) || ConstantValue.TASK_TYPE_MSG.equals(taskType)) {
+        if (ConstantValue.TASK_TYPE_TIMER.equals(taskType) || ConstantValue.TASK_TYPE_MSG.equals(taskType)) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 dataOptContext.getI18nMessage("dde.405.cant_request_schedule_task"));
         }

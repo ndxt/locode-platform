@@ -106,8 +106,6 @@ public class ConstantValue {
     //差集
     public static final String  MINUS_DATASET="minus";
 
-    public static final String TASK_TYPE_AGENT ="2";
-
     //日志记录级别
     public static final int LOGLEVEL_TYPE_ERROR= 1; //ERROR
     public static final int LOGLEVEL_TYPE_INFO = 3; //INFO
@@ -121,11 +119,11 @@ public class ConstantValue {
     public static final String TASK_TYPE_GET="G";
     public static final String TASK_TYPE_POST="P";
     public static final String TASK_TYPE_PUT="U";
-    public static final String TASK_TYPE_DELETE="S";
+    public static final String TASK_TYPE_DELETE="D";
     //消息触发
-    public static final String TASK_TYPE_MSG="Q";
+    public static final String TASK_TYPE_MSG="M";
     //定时任务
-    public static final String TASK_TYPE_TIME="T";
+    public static final String TASK_TYPE_TIMER ="T";
 
     public static final String DATASET_JOIN_TYPE_INNER = "inner";// join
     public static final String DATASET_JOIN_TYPE_APPEND = "append";

@@ -132,7 +132,7 @@ public abstract class DoApiController extends BaseController {
                 getI18nMessage("dde.405.method_not_support", request, optApiId));
         }
         if (!taskType.equals(optApiInfo.getTaskType()) &&
-            !ConstantValue.TASK_TYPE_TIME.equals(optApiInfo.getTaskType())) {
+            !ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 getI18nMessage("dde.405.request_type_not_match", request, optApiId));
         }

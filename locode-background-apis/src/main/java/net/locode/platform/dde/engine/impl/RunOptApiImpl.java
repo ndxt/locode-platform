@@ -91,7 +91,7 @@ public class RunOptApiImpl implements RunOptApi {
             if(StringUtils.equals(optContext.getRunType(), ConstantValue.RUN_TYPE_NORMAL)
                     || StringUtils.isBlank(optContext.getDebugId())) {
                 if (optApiInfo != null) {
-                    if (ConstantValue.TASK_TYPE_AGENT.equals(optApiInfo.getTaskType())) {
+                    if (ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())) {
                         callApiLog.setRunner("定时任务");
                     } else {
                         callApiLog.setRunner(optContext.getCurrentUserCode());
@@ -275,7 +275,7 @@ public class RunOptApiImpl implements RunOptApi {
      * @throws Exception Cron 表达式异常
      */
     private void updateApiData(IOptApiInfo optApiInfo) throws Exception {
-        if (ConstantValue.TASK_TYPE_AGENT.equals(optApiInfo.getTaskType())
+        if (ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())
                 && optApiInfo instanceof OptApiInfo && optApiInfo.canRunAsNormal()
                 && StringUtils.isNotBlank(optApiInfo.getTaskCron())) {
             optApiInfo.setLastRunTime(DatetimeOpt.currentUtilDate());

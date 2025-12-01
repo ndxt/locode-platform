@@ -8,6 +8,7 @@ import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.model.ApiRouteTree;
+import net.locode.platform.dde.utils.ConstantValue;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
@@ -76,17 +77,17 @@ public class RouteMetadataImpl implements RouteMetadata {
         final ApiRouteTree routeTree = new ApiRouteTree();
         for (Object obj : apiList){
             if(obj instanceof JSONObject apiJson){
-                //任务类型 1：GET请求，2：表示定时任务,3：POST请求,4：消息触发 5：PUT请求 6：DELETE请求 7：子模块
+                //任务类型 G GET请求，P POST请求, U PUT请求(update) D：DELETE请求 , T 表示定时任务(Timer), M 表示消息触发 , S SUBROUTE 子模块
                 String method = apiJson.getString("taskType");
                 String routeUrl = apiJson.getString("routeUrl");
                 String optApiId = apiJson.getString("optApiId");
-                if("1".equals(method)){
+                if(ConstantValue.TASK_TYPE_GET.equals(method)){
                     method = "GET";
-                } else if("3".equals(method)){
+                } else if(ConstantValue.TASK_TYPE_POST.equals(method)){
                     method = "POST";
-                } else if("5".equals(method)){
+                } else if(ConstantValue.TASK_TYPE_PUT.equals(method)){
                     method = "PUT";
-                } else if("6".equals(method)){
+                } else if(ConstantValue.TASK_TYPE_DELETE.equals(method)){
                     method = "DELETE";
                 } else {
                     continue;
