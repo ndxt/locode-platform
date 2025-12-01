@@ -35,8 +35,12 @@ public class ApplicationResources implements Serializable {
     private String topUnit;
 
     @Column(name = "resource_type")
-    @Schema(title = "资源类别", description = "1 数据与服务/* 2 数据字典 3 规则引擎 4 权限表达式*/")
+    @Schema(title = "资源类别", description = "1 数据与服务 2 数据字典 3 规则引擎 4 权限表达式")
     private String resourceType;
+
+    @Column(name = "ASSOCIATION_TYPE")
+    @Schema(title = "关联类型", description = "R 只读关联，用于导入导出， W 可写关联")
+    private String associationType;
 
     @Column(name = "allot_time")
     @Schema(title = "分配时间", description = "分配时间")

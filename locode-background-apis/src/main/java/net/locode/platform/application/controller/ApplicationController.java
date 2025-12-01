@@ -192,13 +192,13 @@ public class ApplicationController  extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<ApplicationResources> listApplicationResources(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            //@Parameter(description = "资源类别") String resourceType,
+            @Parameter(description = "资源类别") String resourceType,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
-        List<ApplicationResources> resources = applicationManager.listApplicationResources(applicationId, pageDesc);
+        List<ApplicationResources> resources = applicationManager.listApplicationResources(applicationId, resourceType, pageDesc);
         return PageQueryResult.createResult(resources, pageDesc);
     }
 

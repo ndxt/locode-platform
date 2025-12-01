@@ -62,11 +62,6 @@ public class ApplicationInfo implements Serializable {
     @Schema(title = "应用设置", description = "对应page_flow")
     private String appSetUp;
 
-    @Basic(fetch = FetchType.LAZY)
-    @Column(name = "Export_config")
-    @Schema(title = "应用导出关系信息", description = "用于应用导出, 包括：数据字典、规则 等，不包括 服务资源")
-    private String exportConfig;
-
     @Column(name = "CREATOR")
     @Schema(title = "创建人")
     private String creator;

@@ -245,8 +245,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public List<ApplicationResources> listApplicationResources(String applicationId,PageDesc pageDesc) {
-        Map<String, Object> filterMap = CollectionsOpt.createHashMap("applicationId", applicationId);
+    public List<ApplicationResources> listApplicationResources(String applicationId, String resourceType, PageDesc pageDesc) {
+        Map<String, Object> filterMap = CollectionsOpt.createHashMap("applicationId", applicationId,
+                "resourceType", resourceType);
         return applicationResourcesDao.listObjectsByProperties(filterMap, pageDesc);
     }
 

@@ -57,7 +57,7 @@ public interface ApplicationManager {
     /**
      * 9. 获取应用资源列表
      */
-    List<ApplicationResources> listApplicationResources(String applicationId, PageDesc pageDesc);
+    List<ApplicationResources> listApplicationResources(String applicationId, String resourceType, PageDesc pageDesc);
 
 
 
