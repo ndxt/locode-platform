@@ -33,6 +33,7 @@ public class ApplicationProperties {
         private String fileDbDir;
         private String pswEncryptType;
         private Integer pswValidityPeriod;
+        private String gitDir;
     }
 
     @Data
