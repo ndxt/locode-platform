@@ -10,7 +10,9 @@ import com.google.gson.JsonParser;
 import net.locode.platform.application.service.GitLabManager;
 import net.locode.platform.config.ApplicationProperties;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.PullCommand;
 import org.eclipse.jgit.api.PushCommand;
+import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.transport.RefSpec;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.transport.URIish;
@@ -65,17 +67,42 @@ public class GitLabManagerImpl implements GitLabManager {
 
             // 推送到GitLab
             if (!StringBaseOpt.isNvl(gitlabUrl) && !StringBaseOpt.isNvl(gitlabToken)) {
+                StoredConfig config = git.getRepository().getConfig();
+                config.setString("remote", "origin", "url", gitlabUrl);
+                config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/remotes/origin/*");
+                config.save();
+
+                // 执行拉取
+                PullCommand pullCommand = git.pull();
+                pullCommand.setRemote("origin");
+                pullCommand.setRemoteBranchName(gitlabBranch);
+                pullCommand.setCredentialsProvider(new UsernamePasswordCredentialsProvider("oauth2", gitlabToken));
+                pullCommand.call();
+
+                // 执行推送
                 PushCommand gitlabPush = git.push();
                 gitlabPush.setCredentialsProvider(new UsernamePasswordCredentialsProvider("oauth2", gitlabToken));
-                gitlabPush.setRemote(gitlabUrl);
+                gitlabPush.setRemote("origin");
                 gitlabPush.setRefSpecs(new RefSpec("refs/heads/" + gitlabBranch + ":refs/heads/" + gitlabBranch));
                 gitlabPush.call();
             }
             // 推送到GitHub
             if (!StringBaseOpt.isNvl(githubUrl) && !StringBaseOpt.isNvl(githubToken)) {
+                StoredConfig config = git.getRepository().getConfig();
+                config.setString("remote", "github", "url", githubUrl);
+                config.setString("remote", "github", "fetch", "+refs/heads/*:refs/remotes/github/*");
+                config.save();
+
+                // 执行拉取
+                PullCommand pullCommand = git.pull();
+                pullCommand.setRemote("github");
+                pullCommand.setRemoteBranchName(githubBranch);
+                pullCommand.setCredentialsProvider(new UsernamePasswordCredentialsProvider("token", githubToken));
+                pullCommand.call();
+
                 PushCommand githubPush = git.push();
                 githubPush.setCredentialsProvider(new UsernamePasswordCredentialsProvider("token", githubToken));
-                githubPush.setRemote(githubUrl);
+                githubPush.setRemote("github");
                 githubPush.setRefSpecs(new RefSpec("refs/heads/" + githubBranch + ":refs/heads/" + githubBranch));
                 githubPush.call();
             }
@@ -90,15 +117,17 @@ public class GitLabManagerImpl implements GitLabManager {
     public void initLocalRepository(String localRepoPath) throws Exception {
         File repoDir = new File(localRepoPath);
 
-        // 创建目录（如果不存在）
-        if (!repoDir.exists()) {
-            repoDir.mkdirs();
-        }
 
-        // 初始化 Git 仓库
-        try (Git git = Git.init().setDirectory(repoDir).call()) {
-            System.out.println("本地仓库初始化成功: " + localRepoPath);
-        }
+            // 如果目录存在但不是Git仓库，则初始化
+            try (Git git = Git.open(repoDir)) {
+                // 已经是Git仓库，无需操作
+            } catch (Exception e) {
+                // 初始化新的Git仓库
+                try (Git git = Git.init().setDirectory(repoDir).call()) {
+                    System.out.println("本地仓库初始化成功: " + localRepoPath);
+                }
+            }
+
     }
 
     private void setGitConfig(String gitConfig) {
@@ -164,7 +193,7 @@ public class GitLabManagerImpl implements GitLabManager {
         properties.setApp(app);
 
         GitLabManager manager = new GitLabManagerImpl(properties);
-        String filePath = "d:\\nginx.conf";
+        String filePath = "d:\\BaiduNetdiskDownload\\catalina.2025-11-28.log";
         try {
             manager.createCommit(config,  filePath);
             System.out.println("文件创建并提交成功");
