@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 这个Bean只负责注册服务，注册逻辑操作
+ * @author codefan@sina.com
  */
 @Component
 public class ADataOperationRegister {
@@ -23,9 +24,34 @@ public class ADataOperationRegister {
     @Qualifier("metadataUpdateOperation")
     protected MetadataUpdateOperation metadataUpdateOperation;
 
+    @Autowired
+    @Qualifier("querySqlOperation")
+    protected QuerySqlOperation querySqlOperation;
+
+    @Autowired
+    @Qualifier("runSqlOperation")
+    protected RunSqlOperation runSqlOperation;
+
+    @Autowired
+    @Qualifier("writeSqlOperation")
+    protected WriteSqlOperation writeSqlOperation;
+
+    @Autowired
+    @Qualifier("submitTransactionOperation")
+    protected SubmitTransactionOperation submitTransactionOperation;
+
+    @Autowired
+    @Qualifier("httpServiceOperation")
+    protected HttpServiceOperation httpServiceOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("query", metadataQueryOperation);
         bizOptFlow.registerOperation("update", metadataUpdateOperation);
+        bizOptFlow.registerOperation("querySql", querySqlOperation);
+        bizOptFlow.registerOperation("runSql", runSqlOperation);
+        bizOptFlow.registerOperation("writeSql", writeSqlOperation);
+        bizOptFlow.registerOperation("submit", submitTransactionOperation);
+        bizOptFlow.registerOperation("http", httpServiceOperation);
     }
 }
