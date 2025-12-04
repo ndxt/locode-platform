@@ -100,7 +100,7 @@ public class SecurityMetadata {
         JSONArray roles = SecurityMetadata.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode);
         List<WorkGroup> groups = SecurityMetadata.cachedDataSupplier.listUserGroupsByTenant(topUnit, userCode);
         Map<String, LeftRightPair<String, String>> userGroupRoles = new HashMap<>();
-        if(groups != null){
+        if(groups != null && !groups.isEmpty()){
             for(WorkGroup group : groups){
                 userGroupRoles.put(group.getGroupId(),
                         LeftRightPair.of(group.getRoleCode(), group.getAuthParams()));

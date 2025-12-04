@@ -33,7 +33,6 @@ import java.util.List;
 @RequestMapping("/sys/setting")
 public class UserSettingController extends BaseController {
 
-
     @Autowired
     private UserSettingManager userSettingManager;
 
@@ -63,12 +62,6 @@ public class UserSettingController extends BaseController {
         summary = "设置当前用户应用设置信息",
         description = "保存或更新当前登录用户在指定应用下的个人设置信息，设置信息会覆盖原有数据"
     )
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "设置保存成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "用户无权限操作该应用设置"),
-        @ApiResponse(responseCode = "404", description = "应用不存在")
-    })
     @RequestMapping(value = "/{applicationId}", method = RequestMethod.POST)
     @WrapUpResponseBody
     public void updateAppSetting(
@@ -83,9 +76,7 @@ public class UserSettingController extends BaseController {
         userSettingManager.saveUserAppSetUp(userInfo.getUserCode(), applicationId, userSetUp);
     }
 
-
     //-----------------------------绑定相关接口------------------------------------------------------------------
-
     @Operation(summary = "绑定设备|客户端", description = "将用户与指定设备进行绑定，支持PC、手机等设备类型")
     @PostMapping(value = "/bindClient")
     @WrapUpResponseBody
@@ -113,7 +104,6 @@ public class UserSettingController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         userSettingManager.unbindClient(userInfo.getUserCode(), deviceType, deviceId);
     }
-
 
     @Operation(summary = "获取用户绑定信息", description = "获取当前用户的所有绑定信息，包括设备和第三方账号")
     @GetMapping(value = "/bindInfos")
