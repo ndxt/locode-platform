@@ -82,12 +82,12 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public List<MetaTable> listAllMetaTables(String databaseCode) {
-        return metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("databaseCode", databaseCode));
+        return metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
     }
 
     @Override
     public List<MetaTable> listAllMetaTablesWithDetail(String databaseCode) {
-        List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("databaseCode", databaseCode));
+        List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
         for (MetaTable mt : metaTables) {
             metaTableDao.fetchObjectReferences(mt);
             if (mt.getRelations() != null) {
@@ -105,7 +105,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<MetaTable> metaTables;
         if (tableNames != null) {
             dbTables = getJdbcMetadata(databaseCode, true, tableNames);
-            metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("databaseCode", databaseCode, "tableNames", tableNames));
+            metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode, "tableNames", tableNames));
         } else {
             dbTables = getJdbcMetadata(databaseCode, true, null);
             metaTables = metaTableDao.listObjectsByFilter("where DATABASE_CODE = ?", new Object[]{databaseCode});
@@ -131,7 +131,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public void syncSingleTable(String databaseCode, String recorder, String tableName, String tableId){
         List<SimpleTableInfo> dbTables = getJdbcMetadata(databaseCode, true, new String[] {tableName});
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap(
-            "databaseCode", databaseCode, "tableNames", new String[] {tableName}));
+            "resourceId", databaseCode, "tableNames", new String[] {tableName}));
         if (dbTables != null && !dbTables.isEmpty()) {
             if(metaTables != null && !metaTables.isEmpty()){
                 updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(metaTables.get(0), dbTables.get(0))));
@@ -168,7 +168,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public List<SimpleTableInfo> listRealTablesWithoutColumn(String databaseCode) {
         List<SimpleTableInfo> dbTableInfo = getJdbcMetadata(databaseCode, false, null);
         dbTableInfo.sort(Comparator.comparing(SimpleTableInfo::getTableType));
-        List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("databaseCode", databaseCode));
+        List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
         Comparator<TableInfo> comparator = (o1, o2) ->
                 StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
@@ -584,8 +584,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
         // tableIds []
         String filterType = filter.getString("filterType");
         if("database".equals(filterType)){
-            String databaseCode = filter.getString("databaseCode");
-            return metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("databaseCode", databaseCode));
+            String databaseCode = filter.getString("databaseId");
+            return metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
         }
         if("opt".equals(filterType)){
             String optId = filter.getString("optId");

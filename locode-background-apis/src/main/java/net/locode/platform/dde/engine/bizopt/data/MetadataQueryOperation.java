@@ -45,7 +45,7 @@ public class MetadataQueryOperation implements BizOperation {
 
     /**
      * 根据元数据查询数据库
-     * databaseCode : "数据库资源ID",
+     * databaseId : "数据库资源ID",
      * tableId : "元数据表ID",
      * queryType : "查询类别： get ｜ list ",
      * desensitize :"true|false, 结果是否脱敏处理",

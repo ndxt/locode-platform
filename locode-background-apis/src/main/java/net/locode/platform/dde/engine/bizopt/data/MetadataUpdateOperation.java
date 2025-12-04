@@ -38,7 +38,7 @@ public class MetadataUpdateOperation implements BizOperation {
 
     /**
      * 根据元数据更新数据库
-     * databaseCode : "数据库资源ID",
+     * databaseId : "数据库资源ID",
      * tableId : "元数据表ID",
      * updateType : "修改类别： new ｜update ｜delete ｜merge ｜softDelete ｜updateWithVersion ",
      * withChildrenDeep : "级联查询深度",

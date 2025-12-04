@@ -57,7 +57,7 @@ public class WriteSqlOperation implements BizOperation {
 
     /**
      * 使用sql更改数据库中的数据
-     * databaseCode : "数据库资源ID",
+     * databaseId : "数据库资源ID",
      * tableId : "元数据表ID",
      * writeType : "insert | merge | update",
      * saveAsWhole : "true | false , 整体提交，还是逐条提交",
@@ -84,7 +84,7 @@ public class WriteSqlOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseCode",  null);
+        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseId",  null);
         String tableId = bizOptNode.getStringParam(varTrans, "tableId", null);
 
         if (databaseCode == null || tableId == null) {

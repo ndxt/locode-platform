@@ -31,7 +31,7 @@ public class RunSqlOperation implements BizOperation {
 
     /**
      * 运行sql语句，可以是delete、update、insert、 merge 或者 存储过程
-     * databaseCode : "数据库资源ID",
+     * databaseId : "数据库资源ID",
      * runSql : "查询SQL 语句，字符串, 当 isBatch = false 这个可以是 参数驱动sql",
      * isBatch: "true|false, 是否是批量数据",
      * isAppendRequestParams: "true|false, 是否添加请求参数 isBatch = false，只有不是批量时有效",
@@ -46,11 +46,11 @@ public class RunSqlOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseCode",  null);
+        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseId",  null);
         String runSql = bizOptNode.getStringParam(varTrans, "runSql", null);
         if(StringUtils.isBlank(databaseCode) || StringUtils.isBlank(runSql)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "databaseCode or runSql"));
+                    dataOptContext.getI18nMessage("error.701.field_is_blank", "databaseId or runSql"));
         }
         if(bizOptNode.getBooleanParam(varTrans, "isBatch", false)) {
             JSONArray queryParams = bizOptNode.getArrayParam(varTrans, "runParams");

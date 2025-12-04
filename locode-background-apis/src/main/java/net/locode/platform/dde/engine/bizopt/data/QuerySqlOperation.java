@@ -48,7 +48,7 @@ public class QuerySqlOperation implements BizOperation {
 
     /**
      * 使用sql查询数据库
-     * databaseCode : "数据库资源ID",
+     * databaseId : "数据库资源ID",
      * querySql : "查询SQL： 参数驱动sql，字符串 ",
      * firstRowAsObject : "true ｜ false 仅返回首行， 返回的是对象， 否则返回列表",
      * isPaging : "true|false, 是否分页",
@@ -79,7 +79,7 @@ public class QuerySqlOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseCode",  null);
+        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseId",  null);
         String querySql = bizOptNode.getStringParam(varTrans, "querySql", null);
         if(StringUtils.isBlank(databaseCode) || StringUtils.isBlank(querySql)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
