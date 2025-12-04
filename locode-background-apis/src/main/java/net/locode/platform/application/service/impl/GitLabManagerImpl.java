@@ -1,10 +1,9 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import net.locode.platform.application.service.GitLabManager;
 import net.locode.platform.config.ApplicationProperties;
 import org.eclipse.jgit.api.Git;
@@ -43,6 +42,7 @@ public class GitLabManagerImpl implements GitLabManager {
     }
 
     /**
+     * 目录结构：gitdir/应用名称+应用ID/apis、pages、flows、dics、metas/一条记录一个json文件
      * 同时上传到GitLab和GitHub
      */
     public String createCommit(String gitConfig, String filePath, String commitMessage) throws Exception {
@@ -167,54 +167,50 @@ public class GitLabManagerImpl implements GitLabManager {
     }
 
     private void setGitConfig(String gitConfig) {
-        JsonElement parsedElement;
         try {
-            parsedElement = JsonParser.parseString(gitConfig);
+            Object parsedObject = JSON.parse(gitConfig);
+            // 处理数组情况
+            if (parsedObject instanceof JSONArray configs) {
+                for (Object element : configs) {
+                    if (element instanceof JSONObject config) {
+                        String type = config.getString("type");
+                        if ("gitLab".equals(type)) {
+                            gitlabUrl = config.getString("url");
+                            gitlabToken = config.getString("token");
+                            if (config.containsKey("branch")) {
+                                gitlabBranch = config.getString("branch");
+                            }
+                        }
+                        if ("gitHub".equals(type)) {
+                            githubUrl = config.getString("url");
+                            githubToken = config.getString("token");
+                            if (config.containsKey("branch")) {
+                                githubBranch = config.getString("branch");
+                            }
+                        }
+                    }
+                }
+            }
+            // 处理单个对象情况
+            else if (parsedObject instanceof JSONObject config) {
+                String type = config.getString("type");
+                if ("gitLab".equals(type)) {
+                    gitlabUrl = config.getString("url");
+                    gitlabToken = config.getString("token");
+                    if (config.containsKey("branch")) {
+                        gitlabBranch = config.getString("branch");
+                    }
+                }
+                if ("gitHub".equals(type)) {
+                    githubUrl = config.getString("url");
+                    githubToken = config.getString("token");
+                    if (config.containsKey("branch")) {
+                        githubBranch = config.getString("branch");
+                    }
+                }
+            }
         } catch (Exception e) {
             throw new RuntimeException("GitLab配置解析失败");
-        }
-        // 处理数组情况
-        if (parsedElement.isJsonArray()) {
-            JsonArray configs = parsedElement.getAsJsonArray();
-            for (JsonElement element : configs) {
-                if (element.isJsonObject()) {
-                    JsonObject config = element.getAsJsonObject();
-                    JsonElement typeElement = config.get("type");
-                    if (typeElement != null && "gitLab".equals(typeElement.getAsString())) {
-                        gitlabUrl = config.get("url").getAsString();
-                        gitlabToken = config.get("token").getAsString();
-                        if (config.has("branch")) {
-                            gitlabBranch = config.get("branch").getAsString();
-                        }
-                    }
-                    if (typeElement != null && "gitHub".equals(typeElement.getAsString())) {
-                        githubUrl = config.get("url").getAsString();
-                        githubToken = config.get("token").getAsString();
-                        if (config.has("branch")) {
-                            githubBranch = config.get("branch").getAsString();
-                        }
-                    }
-                }
-            }
-        }
-        // 处理单个对象情况
-        else if (parsedElement.isJsonObject()) {
-            JsonObject config = parsedElement.getAsJsonObject();
-            JsonElement typeElement = config.get("type");
-            if (typeElement != null && "gitLab".equals(typeElement.getAsString())) {
-                gitlabUrl = config.get("url").getAsString();
-                gitlabToken = config.get("token").getAsString();
-                if (config.has("branch")) {
-                    gitlabBranch = config.get("branch").getAsString();
-                }
-            }
-            if (typeElement != null && "gitHub".equals(typeElement.getAsString())) {
-                githubUrl = config.get("url").getAsString();
-                githubToken = config.get("token").getAsString();
-                if (config.has("branch")) {
-                    githubBranch = config.get("branch").getAsString();
-                }
-            }
         }
     }
 
