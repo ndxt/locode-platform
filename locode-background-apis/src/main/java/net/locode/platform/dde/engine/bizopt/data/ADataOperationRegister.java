@@ -37,8 +37,8 @@ public class ADataOperationRegister {
     protected WriteSqlOperation writeSqlOperation;
 
     @Autowired
-    @Qualifier("submitTransactionOperation")
-    protected SubmitTransactionOperation submitTransactionOperation;
+    @Qualifier("commitTransactionOperation")
+    protected CommitTransactionOperation commitTransactionOperation;
 
     @Autowired
     @Qualifier("httpServiceOperation")
@@ -51,7 +51,7 @@ public class ADataOperationRegister {
         bizOptFlow.registerOperation("querySql", querySqlOperation);
         bizOptFlow.registerOperation("runSql", runSqlOperation);
         bizOptFlow.registerOperation("writeSql", writeSqlOperation);
-        bizOptFlow.registerOperation("submit", submitTransactionOperation);
+        bizOptFlow.registerOperation("commit", commitTransactionOperation);
         bizOptFlow.registerOperation("http", httpServiceOperation);
     }
 }

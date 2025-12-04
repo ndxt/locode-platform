@@ -10,6 +10,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataRowVariableTranslate;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
 
@@ -65,8 +66,12 @@ public class MapDataOperation implements BizOperation{
         formula.setTrans(new DataRowVariableTranslate(varTrans, inRow, rowInd, rowCount));
         Map<String, Object> newRow = new HashMap<>(formulaMap.size());
         for (Map.Entry<String, String> ent : formulaMap) {
-            formula.setFormula(ent.getValue());
-            newRow.put(ent.getKey(), formula.calcFormula());
+            if(StringUtils.isBlank(ent.getValue())){
+                newRow.put(ent.getKey(), ent.getValue());
+            } else{
+                formula.setFormula(ent.getValue());
+                newRow.put(ent.getKey(), formula.calcFormula());
+            }
         }
         return newRow;
     }
