@@ -79,7 +79,7 @@ public class WriteSqlOperation implements BizOperation {
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
-     * @return 运行结果 查询的数据
+     * @return 运行结果 写入后的数据，如果数据有自动增长字段，则数据会有变化，如果没有不会变化
      * @throws Exception 这个方法没有异常
      */
     @Override

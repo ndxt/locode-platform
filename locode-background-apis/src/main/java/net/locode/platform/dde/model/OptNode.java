@@ -17,10 +17,8 @@ import net.locode.platform.file.service.FileInfoOpt;
 import org.apache.commons.lang3.StringUtils;
 
 import java.awt.*;
-import java.util.ArrayList;
-import java.util.Date;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 业务处理节点描述
@@ -204,6 +202,12 @@ public class OptNode {
                 list.add(StringBaseOpt.castObjectToString(o));
             }
         }
+        if(obj instanceof Collection<?> arr){
+            for (Object o : arr){
+                list.add(StringBaseOpt.castObjectToString(o));
+            }
+        }
+        list.add(StringBaseOpt.castObjectToString(obj));
         return list;
     }
 
@@ -211,6 +215,12 @@ public class OptNode {
         Object obj = getParam(varTrains, paramName);
         if(obj instanceof JSONArray jsonArray){
             return  jsonArray;
+        }
+        if(obj instanceof Collection<?> arr){
+            return new JSONArray(arr);
+        }
+        if(obj!=null){
+            return new JSONArray(obj);
         }
         return null;
     }
