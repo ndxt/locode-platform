@@ -534,7 +534,6 @@ public class WriteSqlOperation implements BizOperation {
         String sql = GeneralJsonObjectDao.buildUpdateSql(tableInfo, fieldMap.keySet()) +
                 " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(tableInfo, null);
         LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
-
         String resultMsgTag = bizOptNode.getStringParam(varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
         String resultTag = bizOptNode.getStringParam(varTrans,"resultTag", WRITER_RESULT_TAG);
         Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
