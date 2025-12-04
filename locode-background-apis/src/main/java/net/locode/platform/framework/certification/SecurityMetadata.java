@@ -116,9 +116,22 @@ public class SecurityMetadata {
                 }
             }
         }
+        if(roles.isEmpty()){ // 添加公共角色，只有在租户下的用户才能添加
+            if(SecurityMetadata.isTenantUser(topUnit, userCode)) {
+                userRoles.add(ConstValueRepo.ROLE_CODE_PUBLIC);
+            }
+        } else {
+            userRoles.add(ConstValueRepo.ROLE_CODE_PUBLIC);
+        }
         userRoles.sort(String::compareTo);
         return new UserPowerInfo(userRoles, applications, userGroupRoles);
     }
+
+    public static boolean isTenantUser(String topUnit, String userCode){
+        List<UserUnit> uus = CodeRepositoryUtil.listUserUnits(topUnit, userCode);
+        return uus!=null && !uus.isEmpty();
+    }
+
 
     public static boolean isTenantAdmin(String topUnit, String userCode){
         String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, topUnit);

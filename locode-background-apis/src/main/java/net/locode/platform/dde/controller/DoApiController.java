@@ -63,7 +63,10 @@ public abstract class DoApiController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
                 getI18nMessage(ResponseData.ERROR_NOT_LOGIN_MSG, request) );
         }
-        List<String> userRoles =  SecurityMetadata.getUserRolesByTopUnit(topUnit, ud.getUserCode());
+        if(needRoles.contains(ConstValueRepo.ROLE_CODE_LOGGED_IN)){ // 登录的用户，不需要验证租户
+            return;
+        }
+        List<String> userRoles = SecurityMetadata.getUserRolesByTopUnit(topUnit, ud.getUserCode());
         if(userRoles!=null){
             Iterator<String> userRolesItr = userRoles.iterator();
             Iterator<String> needRolesItr = needRoles.iterator();

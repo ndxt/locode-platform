@@ -6,11 +6,9 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.po.UserUnit;
 import org.apache.commons.lang3.StringUtils;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.Aspect;
@@ -21,7 +19,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import java.util.List;
 import java.util.Map;
 
 @Aspect
@@ -79,12 +76,11 @@ public class CertificateFilterAspect {
         }
         // 验证用户角色，所以角色都可以放行， 但要判断是否在当前租户中
         if(ConstValueRepo.GROUP_ROLE_LOGGED_IN_USER.equals(filterInfo.groupRole())){
-            List<UserUnit> uus = CodeRepositoryUtil.listUserUnits(topUnit, userInfo.getUserCode());
-            if(uus==null || uus.isEmpty()){ // 用户不在这个租户中
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                        makeMessage(topUnit, filterInfo));
+            if(SecurityMetadata.isTenantUser(topUnit, userInfo.getUserCode())) { // 用户在这个租户中
+                return;
             }
-            return;
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                        makeMessage(topUnit, filterInfo));
         }
         String userGroupRole;
         switch (filterInfo.groupRole()){

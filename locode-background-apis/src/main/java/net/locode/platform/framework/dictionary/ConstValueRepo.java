@@ -55,8 +55,9 @@ public abstract class ConstValueRepo {
     //在多租户系统中用户职级字典为 租户代码+这个后缀
     public static final String DATA_CATALOG_POSTRANK_SUFFIX = "-PR";
 
-    public static final String ROLE_CODE_PUBLIC = "public";
-    public static final String ROLE_CODE_ANONYMOUS = "anonymous";
+    public static final String ROLE_CODE_ANONYMOUS = "anonymous"; // 匿名
+    public static final String ROLE_CODE_LOGGED_IN = "logged"; // 只要登录
+    public static final String ROLE_CODE_PUBLIC = "public"; // 当前租户下的登录用户
     public static final String ROLE_CODE_FORBIDDEN = "forbidden";
 
     public static final String GROUP_ROLE_TENANT_OWNER = "tenantOwner"; //租户拥有者
