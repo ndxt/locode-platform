@@ -25,7 +25,6 @@ import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,7 +59,7 @@ public class WriteSqlOperation implements BizOperation {
      * 使用sql更改数据库中的数据
      * databaseCode : "数据库资源ID",
      * tableId : "元数据表ID",
-     * writeType : "insert ｜ merge",
+     * writeType : "insert | merge | update",
      * saveAsWhole : "true | false , 整体提交，还是逐条提交",
      * resultTag : "写入结果标记项， saveAsWhole = false 有效",
      * resultMsgTag : "写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效",
@@ -131,6 +130,18 @@ public class WriteSqlOperation implements BizOperation {
                 return BizOptUtil.createResponseSuccessData(saveCount);
             }else{
                 LeftRightPair<Integer, String> res = insertObjectOneByOne(varTrans, bizOptNode, databaseInfo, tableInfo, optData, fieldMap);
+                bizModel.putDataSet(bizOptNode.getId(), optData);
+                return BizOptUtil.createResponseData(res.getLeft(), dataSize - res.getLeft(),
+                        dataSize == res.getLeft()? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_ERROR,  res.getRight());
+            }
+        } else if("update".equals(writeType)){
+            if(saveAsWhole){
+                int saveCount = batchUpdateObjects(varTrans, bizOptNode, databaseInfo, tableInfo, optData, fieldMap);
+                bizModel.putDataSet(bizOptNode.getId(), optData);
+                //整体写入，出错报异常
+                return BizOptUtil.createResponseSuccessData(saveCount);
+            }else{
+                LeftRightPair<Integer, String> res = updateObjectOneByOne(varTrans, bizOptNode, databaseInfo, tableInfo, optData, fieldMap);
                 bizModel.putDataSet(bizOptNode.getId(), optData);
                 return BizOptUtil.createResponseData(res.getLeft(), dataSize - res.getLeft(),
                         dataSize == res.getLeft()? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_ERROR,  res.getRight());
@@ -262,7 +273,6 @@ public class WriteSqlOperation implements BizOperation {
         }
         return rowIndex;
     }
-
 
     private static void insertObject(final BizModelJSONTransform varTrans, final Connection conn,
                                    final MetaTable tableInfo, final Map<String, String> fieldMap,
@@ -426,21 +436,12 @@ public class WriteSqlOperation implements BizOperation {
         boolean needFetchId = tableInfo.hasGeneratedKeys() && column!=null;
         Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         try (PreparedStatement checkStmt = connection.prepareStatement(checkSqlPair.getLeft())) {
-            if (StringUtils.isNotBlank(insertSqlPair.getLeft())){
-                if(needFetchId){
-                    insertStmt = connection.prepareStatement(insertSqlPair.getLeft(), Statement.RETURN_GENERATED_KEYS);
-                } else {
-                    insertStmt = connection.prepareStatement(insertSqlPair.getLeft());
-                }
+            if(needFetchId){
+                insertStmt = connection.prepareStatement(insertSqlPair.getLeft(), Statement.RETURN_GENERATED_KEYS);
+            } else {
+                insertStmt = connection.prepareStatement(insertSqlPair.getLeft());
             }
-
-            if (StringUtils.isNotBlank(updateSqlPair.getLeft())){
-                updateStmt = connection.prepareStatement(updateSqlPair.getLeft());
-            }
-
-            if (insertStmt == null && updateStmt == null){
-                throw new SQLException("sql语句不能为空！");
-            }
+            updateStmt = connection.prepareStatement(updateSqlPair.getLeft());
             List<Map<String, Object>> savedObjects = new ArrayList<>(INT_BATCH_NUM);
             int rowCount = objects.size();
             int rowIndex = 0;
@@ -464,18 +465,14 @@ public class WriteSqlOperation implements BizOperation {
                 }
                 n++;
                 if (exists) {
-                    if(updateStmt != null ){
-                        DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
-                        if (StringUtils.isNotBlank(updateSqlPair.getLeft())) {
-                            update++;
-                            updateStmt.addBatch();
-                            if (update % INT_BATCH_NUM == 0) {
-                                updateStmt.executeBatch();
-                                updateStmt.clearBatch();
-                            }
-                        }
+                    DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
+                    update++;
+                    updateStmt.addBatch();
+                    if (update % INT_BATCH_NUM == 0) {
+                        updateStmt.executeBatch();
+                        updateStmt.clearBatch();
                     }
-                } else if (insertStmt != null){
+                } else {
                     DatabaseAccess.setQueryStmtParameters(insertStmt, insertSqlPair.getRight(), objectForSave);
                     if(needFetchId){
                         savedObjects.add(object);
@@ -493,13 +490,11 @@ public class WriteSqlOperation implements BizOperation {
                     }
                 }
             }
-
-            if (updateStmt != null && update % INT_BATCH_NUM > 0){
+            if (update % INT_BATCH_NUM > 0){
                 updateStmt.executeBatch();
                 updateStmt.clearBatch();
             }
-
-            if (insertStmt != null && insert % INT_BATCH_NUM > 0){
+            if (insert % INT_BATCH_NUM > 0){
                 insertStmt.executeBatch();
                 if(needFetchId){
                     ResultSet idRs = insertStmt.getGeneratedKeys();
@@ -531,6 +526,73 @@ public class WriteSqlOperation implements BizOperation {
             }
         }
         return n;
+    }
+
+    private static LeftRightPair<Integer, String> updateObjectOneByOne(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
+                                                                      final ResourceInfo databaseInfo, final MetaTable tableInfo,
+                                                                      final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
+        String sql = GeneralJsonObjectDao.buildUpdateSql(tableInfo, fieldMap.keySet()) +
+                " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(tableInfo, null);
+        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+
+        String resultMsgTag = bizOptNode.getStringParam(varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
+        String resultTag = bizOptNode.getStringParam(varTrans,"resultTag", WRITER_RESULT_TAG);
+        Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
+        StringBuilder operateMessage = new StringBuilder(); //保存operateMessage
+        int savedCount = 0;
+        for (Map<String, Object> object : objects) {
+            try (PreparedStatement updateStmt = connection.prepareStatement(updateSqlPair.getLeft())) {
+                Map<String, Object> objectForSave =
+                        prepareObjectForSave(tableInfo,
+                                MapDataOperation.mapDataRow(varTrans, object, 0, 1, fieldMap.entrySet()));
+                DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), objectForSave);
+                updateStmt.executeUpdate();
+                connection.commit();
+                savedCount++;
+                object.put(resultTag, "T");
+                object.put(resultMsgTag, "OK");
+            } catch (SQLException e) {
+                object.put(resultTag, "F");
+                object.put(resultMsgTag, e.getMessage());
+                operateMessage.append(e.getMessage()).append("\r\n")
+                        .append(JSON.toJSONString(object)).append("\r\n");
+            }
+        }
+        return LeftRightPair.of(savedCount, operateMessage.toString());
+    }
+
+    private static int batchUpdateObjects(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
+                                         final ResourceInfo databaseInfo, final MetaTable tableInfo,
+                                         final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
+
+        String sql = GeneralJsonObjectDao.buildUpdateSql(tableInfo, fieldMap.keySet())
+                + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(tableInfo, null);
+        LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
+        int rowCount = objects.size();
+        int rowIndex = 0, update=0;
+        Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
+        Map<String, Object> currentOptData = null;
+        try (PreparedStatement updateStmt = connection.prepareStatement(updateSqlPair.getLeft())) {
+            for (Map<String, Object> object : objects) {
+                currentOptData =
+                        prepareObjectForSave(tableInfo,
+                                MapDataOperation.mapDataRow(varTrans, object, rowIndex, rowCount, fieldMap.entrySet()));
+                DatabaseAccess.setQueryStmtParameters(updateStmt, updateSqlPair.getRight(), currentOptData);
+                update++;
+                updateStmt.addBatch();
+                if (update % INT_BATCH_NUM == 0) {
+                    updateStmt.executeBatch();
+                    updateStmt.clearBatch();
+                }
+            }
+            if (updateStmt != null && update % INT_BATCH_NUM > 0){
+                updateStmt.executeBatch();
+                updateStmt.clearBatch();
+            }
+        }  catch (SQLException e) {
+            throw DatabaseAccess.createAccessExceptionWithData(updateSqlPair.getLeft(), e, currentOptData);
+        }
+        return update;
     }
 
     private static void fetchObjectsId(final List<Map<String, Object>> objects, ResultSet rs, MetaColumn column) throws SQLException {

@@ -44,6 +44,22 @@ public class ADataOperationRegister {
     @Qualifier("httpServiceOperation")
     protected HttpServiceOperation httpServiceOperation;
 
+    @Autowired
+    @Qualifier("esQueryOperation")
+    protected EsQueryOperation esQueryOperation;
+
+    @Autowired
+    @Qualifier("esWriteOperation")
+    protected EsWriteOperation esWriteOperation;
+
+    @Autowired
+    @Qualifier("redisReadOperation")
+    protected RedisReadOperation redisReadOperation;
+
+    @Autowired
+    @Qualifier("redisWriteOperation")
+    protected RedisWriteOperation redisWriteOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("query", metadataQueryOperation);
@@ -53,5 +69,9 @@ public class ADataOperationRegister {
         bizOptFlow.registerOperation("writeSql", writeSqlOperation);
         bizOptFlow.registerOperation("commit", commitTransactionOperation);
         bizOptFlow.registerOperation("http", httpServiceOperation);
+        bizOptFlow.registerOperation("esQuery", esQueryOperation);
+        bizOptFlow.registerOperation("esWrite", esWriteOperation);
+        bizOptFlow.registerOperation("redisRead", redisReadOperation);
+        bizOptFlow.registerOperation("redisWrite", redisWriteOperation);
     }
 }
