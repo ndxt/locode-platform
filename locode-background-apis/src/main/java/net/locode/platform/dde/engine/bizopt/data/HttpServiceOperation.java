@@ -1,17 +1,13 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileType;
 import com.centit.support.json.JSONOpt;
-import com.centit.support.json.JSONTransformer;
 import com.centit.support.network.*;
 import com.centit.support.xml.XMLObject;
 import net.locode.platform.dde.engine.BizOperation;
@@ -48,7 +44,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Service("httpServiceOperation")
@@ -117,16 +112,13 @@ public class HttpServiceOperation implements BizOperation {
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     dataOptContext.getI18nMessage("error.701.field_is_blank", "http service Id"));
-
         //请求接口
         String interfaceAddress = bizOptNode.getStringParam(varTrans,  "url", null);
         if (StringUtils.isBlank(interfaceAddress))
             return BizOptUtil.createResponseData(0, 1, 500, "接口地址不能为空！");
-
         ResourceInfo sourceInfo = metaDataCache.getResourceInfo(serverIpAddressId);
         if (sourceInfo == null)
             return ResponseData.makeErrorMessage(ResponseData.ERROR_PRECONDITION_FAILED, "无效请求Restful服务！");
-
         String transUrl = Pretreatment.mapUrlTemplateAsFormula(interfaceAddress, new BizModelJSONTransform(bizModel));
         //构建请求头数据
         Map<String, String> headers = new HashMap<>();
@@ -134,7 +126,6 @@ public class HttpServiceOperation implements BizOperation {
         String soapNameSpace = null;
         HttpExecutorContext httpExecutorContext = getHttpClientContext(sourceInfo);
         int timeOut = bizOptNode.getIntParam(varTrans,  "timeOut", -1);
-
         if (sourceInfo.getExtProps() != null) {
             Map<String, String> extProps = CollectionsOpt.objectMapToStringMap(sourceInfo.getExtProps());
             for(Map.Entry<String, String> ent : extProps.entrySet()) {
@@ -154,7 +145,6 @@ public class HttpServiceOperation implements BizOperation {
             }
         }
         httpExecutorContext.timout(timeOut);
-
         boolean inheritHeader = bizOptNode.getBooleanParam(varTrans, "inheritHeader", false);
         if(inheritHeader){
             Map<String, String> parentHeaders = (Map<String, String>) dataOptContext.getStackData(ConstantValue.REQUEST_HEADERS_TAG);
@@ -170,12 +160,10 @@ public class HttpServiceOperation implements BizOperation {
                 }
             }
         }
-
         Map<String, Object> localHeaders = bizOptNode.getMapParam(varTrans, "headers");
         if(!localHeaders.isEmpty()){
             headers.putAll(CollectionsOpt.objectMapToStringMap(localHeaders));
         }
-
         String requestServerAddress = sourceInfo.getDatabaseUrl();
         if(ConstantValue.SOAP_REQUEST_TYPE.equals(bodyType)){
             if(StringUtils.startsWith(transUrl, "/")){
@@ -191,7 +179,6 @@ public class HttpServiceOperation implements BizOperation {
         } else {
             requestServerAddress = sourceInfo.getDatabaseUrl() + transUrl;
         }
-
         httpExecutorContext.headers(headers);
         //构建请求cookies
         Map<String, String> cookies = new HashMap<>();
@@ -201,7 +188,6 @@ public class HttpServiceOperation implements BizOperation {
             if(parentCookies!=null)
                 cookies.putAll(parentCookies);
         }
-
         Map<String, Object> localCookies = bizOptNode.getMapParam(varTrans, "cookies");
         if(!localCookies.isEmpty()){
             cookies.putAll(CollectionsOpt.objectMapToStringMap(localCookies));
@@ -218,7 +204,6 @@ public class HttpServiceOperation implements BizOperation {
         // requestParams.putAll(CollectionsOpt.objectToMap(bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG)));
         //请求方式
         String method = bizOptNode.getStringParam(varTrans,  "method", "post").toLowerCase();
-
         boolean autoUnpack = bizOptNode.getBooleanParam(varTrans,"autoUnpack", false);
         boolean returnAsFile = bizOptNode.getBooleanParam(varTrans,"returnAsFile", false);
         HttpReceiveJSON receiveJson = null;
@@ -301,7 +286,6 @@ public class HttpServiceOperation implements BizOperation {
                 break;
             case "get":
                 saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, null);
-                //TODO 添加 是否是获取 文件的参数, 需要验证
                 if(returnAsFile){
                     FileDataSet fileDataSet = fetchFileDataSetByUrl(httpExecutorContext, requestServerAddress, requestParams);
                     bizModel.putDataSet(bizOptNode.getId(), fileDataSet);
@@ -319,7 +303,6 @@ public class HttpServiceOperation implements BizOperation {
             default:
                 return BizOptUtil.createResponseData(0, 1, 500, "无效请求！");
         }
-
         if (receiveJson != null) {
             Object dataSet;
             if(receiveJson.getData() == null){
@@ -338,7 +321,6 @@ public class HttpServiceOperation implements BizOperation {
             return BizOptUtil.createResponseData(0, 1, ResponseData.ERROR_OPERATION, "无数据");
         }
     }
-
 
     private void saveDebugLog(OptNode bizOptNode, DataOptContext dataOptContext,
                               String url, Map<String, Object> requestParams, Object requestBody){
@@ -368,8 +350,7 @@ public class HttpServiceOperation implements BizOperation {
     }
 
     private String buildSoapXml(String soapNameSpace, String actionName, Object requestBody, Map<String, Object> requestParams){
-        if(requestBody instanceof Map) {
-            Map<?, ?> requestBodyMap = (Map<?, ?>) requestBody;
+        if(requestBody instanceof Map<?, ?> requestBodyMap) {
             if (!requestBodyMap.isEmpty())
                 return SoapWsdlParser.buildSoapXml(soapNameSpace, actionName, requestBody);
         }
@@ -402,9 +383,7 @@ public class HttpServiceOperation implements BizOperation {
         try (CloseableHttpResponse response = httpClient.execute(httpGet, executorContext.getHttpContext())) {
             Header[] contentTypeHeader = response.getHeaders("Content-Type");
             if (contentTypeHeader == null || contentTypeHeader.length < 1 ||
-                    StringUtils.indexOf(
-                            contentTypeHeader[0].getValue(), "text/") >= 0
-            ) {
+                    StringUtils.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
                 String responseContent = Utf8ResponseHandler.INSTANCE
                         .handleResponse(response);
                 throw new ObjectException(responseContent);
@@ -433,7 +412,6 @@ public class HttpServiceOperation implements BizOperation {
             }
         }
     }
-
 
     private static MultipartEntityBuilder buildMultiPartEntity(Object requestBody, Map<String, FileDataSet> files) {
         MultipartEntityBuilder builder = MultipartEntityBuilder.create();
