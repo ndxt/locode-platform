@@ -6,6 +6,7 @@ import com.centit.search.utils.TikaTextExtractor;
 import com.centit.support.algorithm.*;
 import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.file.FileIOOpt;
+import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataDictionary;
@@ -343,6 +344,18 @@ public abstract class DataSetOptUtil {
 
     public static void sortByFields(List<Map<String, Object>> data, List<String> fields, boolean nullAsFirst) {
         data.sort((o1, o2) -> compareTwoRow(o1, o2, fields, nullAsFirst));
+    }
+
+    public static FileDataSet mapDataToFile(Map<String, Object> objectMap) {
+        if (objectMap == null)
+            return null;
+        if (objectMap.containsKey(ConstantValue.FILE_CONTENT) && objectMap.containsKey(ConstantValue.FILE_NAME)) {
+
+            FileDataSet fileDataset = new FileDataSet();
+            fileDataset.setFileInfo(objectMap);
+            return fileDataset;
+        }
+        return null;
     }
 
 }

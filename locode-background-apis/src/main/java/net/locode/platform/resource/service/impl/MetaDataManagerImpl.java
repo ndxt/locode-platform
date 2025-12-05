@@ -579,7 +579,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public List<MetaTable> searchMateTable(JSONObject filter){
         // filterType: database opt select
-        // databaseCode
+        // databaseId
         // optId
         // tableIds []
         String filterType = filter.getString("filterType");

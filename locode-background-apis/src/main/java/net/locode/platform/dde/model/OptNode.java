@@ -13,10 +13,13 @@ import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileInfoOpt;
 import org.apache.commons.lang3.StringUtils;
 
 import java.awt.*;
+import java.io.IOException;
 import java.util.*;
 import java.util.List;
 
@@ -241,7 +244,7 @@ public class OptNode {
 
     /**
      *  param8: {
-     *     "__type__": "file-id",
+     *     "__type__": "fileId",
      *     "value": "fileId"
      *  },
      *  param9: {
@@ -256,7 +259,26 @@ public class OptNode {
      */
     public FileDataSet getFileParam(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, String paramName) {
         Object obj = callParams.get(paramName);
-        return new FileDataSet();
+        if(obj instanceof JSONObject jsonObject){
+            String type = jsonObject.getString("__type__");
+            if("fileId".equals(type)){
+                try{
+                    String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
+                    String fileId = StringBaseOpt.castObjectToString(varTrains.getVarValue(variable), variable);
+                    FileInfo fileInfo = fileInfoOpt.getFileInfo(fileId);
+                    FileDataSet fileDataSet = new FileDataSet(fileInfo.getFileName(), fileInfo.getFileSize(), fileInfoOpt.loadFileStream(fileId));
+                    fileDataSet.setFolderPath(fileInfo.getFolderPath());
+                    return fileDataSet;
+                } catch (Exception e) {
+                    throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
+                }
+            }
+        }
+        obj = fetchValue(varTrains, obj);
+        if(obj instanceof JSONObject jsonObject) {
+            return DataSetOptUtil.mapDataToFile(jsonObject);
+        }
+        return null;
     }
 
 

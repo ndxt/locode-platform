@@ -50,7 +50,7 @@ public class QuerySqlOperation implements BizOperation {
      * 使用sql查询数据库
      * databaseId : "数据库资源ID",
      * querySql : "查询SQL： 参数驱动sql，字符串 ",
-     * firstRowAsObject : "true ｜ false 仅返回首行， 返回的是对象， 否则返回列表",
+     * firstRowAsObject : "true | false 仅返回首行， 返回的是对象， 否则返回列表",
      * isPaging : "true|false, 是否分页",
      * isReturnPageInfo : "true|false, 是否返回分页信息， 如果返回分页信息，列表将放在objList属性中，分页信息在pageDesc属性中",
      * isAppendRequestParams: "true|false, 是否添加请求参数",
