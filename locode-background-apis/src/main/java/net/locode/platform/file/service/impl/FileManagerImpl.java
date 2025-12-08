@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.file.dao.*;
 import net.locode.platform.file.po.*;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.WebOptUtils;
@@ -28,6 +29,9 @@ import java.util.List;
 public class FileManagerImpl implements FileManager {
     @Autowired
     private FileLibraryInfoDao fileLibraryInfoDao;
+
+    @Autowired
+    private FileStore fileStore;
 
     @Autowired
     private FileInfoDao fileInfoDao;
@@ -53,6 +57,18 @@ public class FileManagerImpl implements FileManager {
     @Override
     public void saveFileInfo(FileInfo fileInfo) {
         fileInfoDao.mergeObject(fileInfo);
+    }
+
+    @Override
+    public void deleteFile(String fileId) {
+        FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
+        if(fileInfo==null) return;
+        int fs = fileInfoDao.countFileByMd5(fileInfo.getFileMd5());
+        fileInfoDao.deleteObjectById(fileId);
+        if(fs<=1){
+            fileStore.deleteFile(fileStoreInfoDao.getObjectById(fileInfo.getFileMd5()));
+            fileStoreInfoDao.deleteObjectById(fileInfo.getFileMd5());
+        }
     }
 
     @Override
@@ -189,11 +205,11 @@ public class FileManagerImpl implements FileManager {
         }
         String [] folderPaths = folderPath.split("/");
         String parentFolder = libraryInfo.getLibraryId();
-        for(int i=0; i<folderPaths.length; i++){ // 找到最后一个目录
+        for (String path : folderPaths) { // 找到最后一个目录
             FileFolderInfo tempInfo = fileFolderInfoDao.getObjectByProperties(
                     CollectionsOpt.createHashMap("libraryId", libraryInfo.getLibraryId(),
-                            "folderName", folderPaths[i], "parentFolder", parentFolder ));
-            if(tempInfo == null){
+                            "folderName", path, "parentFolder", parentFolder));
+            if (tempInfo == null) {
                 break;
             }
             folderInfo = tempInfo;

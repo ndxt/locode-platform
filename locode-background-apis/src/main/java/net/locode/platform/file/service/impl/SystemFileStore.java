@@ -130,6 +130,7 @@ public class SystemFileStore implements FileStore {
 
     @Override
     public boolean deleteFile(FileStoreInfo fileStoreInfo){
+        if(fileStoreInfo==null) return false;
         return FileSystemOpt.deleteFile(calcFilePath(fileStoreInfo.getFileStorePath()));
     }
 }

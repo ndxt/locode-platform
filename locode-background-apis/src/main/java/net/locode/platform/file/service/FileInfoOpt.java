@@ -31,17 +31,17 @@ public interface FileInfoOpt {
             throws IOException;
 
     /**
+     * 删除文件
+     * @param fileId 文件ID
+     * @return 删除结果
+     */
+    void deleteFile(String fileId);
+
+    /**
      * 更改文件基本信息
      * @param fileInfo 文件信息
      */
     void updateFileInfo(FileInfo fileInfo);
-    /**
-     * 保存文件
-     * @param fileId  文件的ID， 和 fileStore中的 fileStoreUrl 不一样
-     * @return 包含文件信息和文件本身
-     * @throws IOException io异常
-     */
-    JSONObject fetchFileAsDataset(String fileId) throws IOException;
 
     /**
      * 获取文件流输入

@@ -31,6 +31,11 @@ public interface FileManager {
     void saveFileInfo(FileInfo fileInfo);
 
     /**
+     * 删除文件
+     * @param fileId 文件ID
+     */
+    void deleteFile(String fileId);
+    /**
      * 更新文件信息
      * @param fileInfo 文件信息对象
      */

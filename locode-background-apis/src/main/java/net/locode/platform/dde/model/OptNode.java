@@ -266,7 +266,8 @@ public class OptNode {
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
                     String fileId = StringBaseOpt.castObjectToString(varTrains.getVarValue(variable), variable);
                     FileInfo fileInfo = fileInfoOpt.getFileInfo(fileId);
-                    FileDataSet fileDataSet = new FileDataSet(fileInfo.getFileName(), fileInfo.getFileSize(), fileInfoOpt.loadFileStream(fileId));
+                    FileDataSet fileDataSet = new FileDataSet(fileInfo.getFileName(), fileInfo.getFileSize(),
+                            fileInfoOpt.loadFileStream(fileId));
                     fileDataSet.setFolderPath(fileInfo.getFolderPath());
                     return fileDataSet;
                 } catch (Exception e) {
