@@ -211,7 +211,7 @@ public abstract class DataSetOptUtil {
             return Collections.emptyList();
         }
 
-        return CollectionsOpt.createList(CollectionsOpt.objectToMap(objData));
+        return List.of(CollectionsOpt.objectToMap(objData));
     }
 
     public static String getDataSetType(Object data) {
