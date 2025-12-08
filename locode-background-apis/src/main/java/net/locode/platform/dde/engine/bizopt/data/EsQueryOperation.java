@@ -193,14 +193,14 @@ public class EsQueryOperation implements BizOperation {
         SearchResponse<JSONObject> searchResponse = esClient.search(searchRequestBuilder.build(), JSONObject.class);
         JSONObject returnData = new JSONObject();
         if (!highLightFields.isEmpty()) {
-            returnData.put("data", returnHighlightResult(searchResponse, true));
+            returnData.put("objList", returnHighlightResult(searchResponse, true));
         } else {
-            returnData.put("data", resultPart(searchResponse, true));
+            returnData.put("objList", resultPart(searchResponse, true));
         }
         //分页设置
-        returnData.put("pageInfo", pageInfo(indexName, pageNo, pageSize, Query.of(q -> q.bool(boolQueryBuilder.build())), esClient));
+        returnData.put("pageDesc", pageInfo(indexName, pageNo, pageSize, Query.of(q -> q.bool(boolQueryBuilder.build())), esClient));
         bizModel.putDataSet(bizOptNode.getId(), returnData);
-        return ResponseData.makeResponseData(returnData.getJSONArray("data").size());
+        return ResponseData.makeResponseData(1);
     }
 
     /**
