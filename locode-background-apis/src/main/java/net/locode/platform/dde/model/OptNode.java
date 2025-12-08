@@ -19,7 +19,6 @@ import net.locode.platform.file.service.FileInfoOpt;
 import org.apache.commons.lang3.StringUtils;
 
 import java.awt.*;
-import java.io.IOException;
 import java.util.*;
 import java.util.List;
 
@@ -84,6 +83,7 @@ public class OptNode {
      *          "value": [
      *           {  key: "map的key"，
      *              value: "map的value, 递归调用",
+     *              template : "模版，优先级高于value"
      *            }
      *          ]
      *      }
