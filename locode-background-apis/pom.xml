@@ -17,13 +17,12 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
     <dependencies>
-        <!--SpringWeb依赖：包含了SpringMVC、Tomcat服务器-->
-        <dependency>
+       <!-- <dependency>
             <groupId>net.locode</groupId>
             <artifactId>locode-platform-adaptor</artifactId>
             <version>${project.version}</version>
-        </dependency>
-
+        </dependency>-->
+        <!--SpringWeb依赖：包含了SpringMVC、Tomcat服务器-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
