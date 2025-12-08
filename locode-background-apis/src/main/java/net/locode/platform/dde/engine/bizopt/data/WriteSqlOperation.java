@@ -63,7 +63,7 @@ public class WriteSqlOperation implements BizOperation {
      * saveAsWhole : "true | false , 整体提交，还是逐条提交",
      * resultTag : "写入结果标记项， saveAsWhole = false 有效",
      * resultMsgTag : "写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效",
-     * writeData:{
+     * data:{
      *    "__type__": "list-as-map",
      *    "value": "变量表达式.通常指向一个数据集"
      *}，
@@ -98,11 +98,11 @@ public class WriteSqlOperation implements BizOperation {
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     dataOptContext.getI18nMessage("dde.604.database_not_found", databaseCode));
         }
-        Object writeData = bizOptNode.getParam(varTrans, "writeData");
+        Object writeData = bizOptNode.getParam(varTrans, "data");
         if (writeData == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "writeData"));
+                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
         }
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         if (tableInfo == null) {

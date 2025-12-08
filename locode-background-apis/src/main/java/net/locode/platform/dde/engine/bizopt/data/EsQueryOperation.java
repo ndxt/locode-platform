@@ -43,6 +43,7 @@ public class EsQueryOperation implements BizOperation {
 
     @Autowired
     private MetaDataCache metaDataCache;
+
     /**
      * 查询elastic search数据库
      * databaseId : "ES 数据库资源ID",
