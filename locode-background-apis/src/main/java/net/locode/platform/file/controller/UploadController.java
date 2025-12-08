@@ -251,7 +251,7 @@ public class UploadController extends BaseController {
      * @throws IOException IOException
      */
     @Operation(summary = "文件整体上传结构，适用于IE8")
-    @RequestMapping(value = "/file", method = RequestMethod.POST)
+    @RequestMapping(value = "/whole", method = RequestMethod.POST)
     @ResponseBody
     public JSONObject uploadFile(HttpServletRequest request)
         throws IOException {

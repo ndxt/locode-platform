@@ -84,7 +84,6 @@ public class FileDataSet  {
         this.data.put(ConstantValue.FILE_FOLDER_PATH, folderPath);
     }
 
-
     public String getFolderPath(){
         if(this.data==null){
             return null;
