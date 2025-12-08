@@ -1,6 +1,18 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
-import com.alibaba.fastjson2.JSON;
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch._types.FieldValue;
+import co.elastic.clients.elasticsearch._types.SortOptions;
+import co.elastic.clients.elasticsearch._types.SortOrder;
+import co.elastic.clients.elasticsearch._types.query_dsl.*;
+import co.elastic.clients.elasticsearch.core.CountRequest;
+import co.elastic.clients.elasticsearch.core.CountResponse;
+import co.elastic.clients.elasticsearch.core.SearchRequest;
+import co.elastic.clients.elasticsearch.core.SearchResponse;
+import co.elastic.clients.elasticsearch.core.search.Highlight;
+import co.elastic.clients.elasticsearch.core.search.HighlightField;
+import co.elastic.clients.elasticsearch.core.search.Hit;
+import co.elastic.clients.json.JsonData;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.search.service.Searcher;
@@ -13,8 +25,8 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.resource.service.MetaDataCache;
+import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
-import org.elasticsearch.client.RequestOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -23,13 +35,14 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Arrays;
+import java.util.HashMap;
 
 @Service("esQueryOperation")
 public class EsQueryOperation implements BizOperation {
+
     @Autowired
     private MetaDataCache metaDataCache;
-
-
     /**
      * 查询elastic search数据库
      * databaseId : "ES 数据库资源ID",
@@ -80,7 +93,7 @@ public class EsQueryOperation implements BizOperation {
                     dataOptContext.getI18nMessage("error.701.field_is_blank", "index"));
         }
 
-        BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery();
+        BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
         //过滤条件 filterColumnName  filterValue
         Map<String, Object> filterMap = bizOptNode.getMapParam(varTrans, "filterMap");
         if (filterMap != null){
@@ -110,187 +123,193 @@ public class EsQueryOperation implements BizOperation {
         String queryWord =  bizOptNode.getStringParam(varTrans,"queryWord",  null);
         if (StringUtils.isNotBlank(queryWord)){
             //添加查询关键字
-            QueryStringQueryBuilder stringQueryBuilder = QueryBuilders.queryStringQuery(queryWord);
+            QueryStringQuery.Builder stringQueryBuilder = new QueryStringQuery.Builder()
+                    .query(queryWord);
             if(queryColumnList != null){
-                for(String s : queryColumnList){
-                    stringQueryBuilder.field(s);
-                }
+                stringQueryBuilder.fields(Arrays.asList(queryColumnList));
             }
             //最小匹配度 百分比
             int minimumShouldMatch = bizOptNode.getIntParam(varTrans,"minimumShouldMath", 0);
-            if (minimumShouldMatch>0) stringQueryBuilder.minimumShouldMatch(minimumShouldMatch+"%");
-            boolQueryBuilder.must(stringQueryBuilder);
-        } else { // TODO 这个不懂
-            MatchAllQueryBuilder matchAllQueryBuilder = QueryBuilders.matchAllQuery();
-            boolQueryBuilder.must(matchAllQueryBuilder);
+            if (minimumShouldMatch>0) {
+                stringQueryBuilder.minimumShouldMatch(minimumShouldMatch+"%");
+            }
+            boolQueryBuilder.must(q -> q.queryString(stringQueryBuilder.build()));
+        } else {
+            boolQueryBuilder.must(q -> q.matchAll(new MatchAllQuery.Builder().build()));
         }
 
-        SearchRequest searchRequest = new SearchRequest(indexName);
-        //封装分页  排序信息
-        SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder();
         //排序字段 sortColumnName    sortValue
         Map<String, String> sortFields = bizOptNode.getStringMapParam(varTrans, "sortFields");
         //设置排序字段
-        List<SortBuilder<?>> sorts = new ArrayList<>();
+        List<SortOptions> sorts = new ArrayList<>();
         if (sortFields != null){
             for (Map.Entry<String, String> sortColumn : sortFields.entrySet()) {
                 String sortColumnName = sortColumn.getKey();
                 String sortType = sortColumn.getValue();
                 //默认升序
-                if (StringUtils.isNotBlank(sortColumnName) /*&& StringUtils.isNotBlank(sortType)*/) {
-                    FieldSortBuilder order = SortBuilders.fieldSort(sortColumnName).order(
-                            "DESC".equalsIgnoreCase(sortType) ? SortOrder.DESC : SortOrder.ASC);
-                    sorts.add(order);
+                if (StringUtils.isNotBlank(sortColumnName)) {
+                    SortOrder order = "DESC".equalsIgnoreCase(sortType) ? SortOrder.Desc : SortOrder.Asc;
+                    sorts.add(SortOptions.of(s -> s.field(f -> f.field(sortColumnName).order(order))));
                 }
             }
         }
 
-        searchSourceBuilder.sort(sorts);
-        searchSourceBuilder.from((pageNo - 1) * pageSize);
-        searchSourceBuilder.size(pageSize);
+        int pageNo = bizOptNode.getIntParam(varTrans,"pageNo", 1);
+        int pageSize = bizOptNode.getIntParam(varTrans,"pageSize", 20);
 
-        //设置查询超时时间 1分钟
-        //searchSourceBuilder.timeout(new TimeValue(60*1000, TimeUnit.SECONDS));
-        //查全部数据(如果不写或者写false当总记录数超过10000时会返回总数10000,配置为true就会返回真实条数)
-        searchSourceBuilder.trackTotalHits(true);
-        //explain 返回文档的评分解释
-        searchSourceBuilder.explain(false);
         //设置高亮显示字段
-        //高亮
-        HighlightBuilder highlightBuilder = new HighlightBuilder();
+        Highlight.Builder highlightBuilder = new Highlight.Builder();
+        Map<String, HighlightField> highlightFields = new HashMap<>();
         if (!highLightFields.isEmpty()) {
             //设置高亮字段
             for (String hlf : highLightFields) {
-                highlightBuilder.field(hlf);
+                highlightFields.put(hlf, HighlightField.of(h -> h
+                        .fragmentSize(Searcher.SEARCH_FRAGMENT_SIZE)
+                        .numberOfFragments(Searcher.SEARCH_FRAGMENT_NUM)
+                ));
             }
             Color color = bizOptNode.getColorParam(varTrans, "highlightColor", Color.RED);
-            highlightBuilder.preTags("<span style='color:"+color+"'>").postTags("</span>");
-            highlightBuilder.highlighterType("unified");
-            highlightBuilder.requireFieldMatch(true);
-            //下面这两项,如果你要高亮如文字内容等有很多字的字段,必须配置,不然会导致高亮不全,文章内容缺失等
-            //最大高亮分片数
-            highlightBuilder.fragmentSize(Searcher.SEARCH_FRAGMENT_SIZE);
-            //从第一个分片获取高亮片段
-            highlightBuilder.numOfFragments(Searcher.SEARCH_FRAGMENT_NUM);
+            String colorHex = String.format("#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue());
+            highlightBuilder.fields(highlightFields)
+                    .preTags("<span style='color:"+colorHex+"'>")
+                    .postTags("</span>")
+                    .requireFieldMatch(true);
         }
-        searchSourceBuilder.highlighter(highlightBuilder);
-        searchSourceBuilder.query(boolQueryBuilder);
-        searchRequest.source(searchSourceBuilder);
 
-        RestHighLevelClient esClient = AbstractSourceConnectThreadHolder.fetchESClient(esInfo);
-        SearchResponse searchResponse = esClient.search(searchRequest, RequestOptions.DEFAULT);
+        SearchRequest.Builder searchRequestBuilder = new SearchRequest.Builder()
+                .index(indexName)
+                .query(q -> q.bool(boolQueryBuilder.build()))
+                .from((pageNo - 1) * pageSize)
+                .size(pageSize)
+                .trackTotalHits(t -> t.enabled(true))
+                .explain(false)
+                .sort(sorts);
+
+        if (!highLightFields.isEmpty()) {
+            searchRequestBuilder.highlight(highlightBuilder.build());
+        }
+
+        ElasticsearchClient esClient = AbstractSourceConnectThreadHolder.fetchESClient(esInfo);
+        SearchResponse<JSONObject> searchResponse = esClient.search(searchRequestBuilder.build(), JSONObject.class);
         JSONObject returnData = new JSONObject();
-        if (searchSourceBuilder.highlighter() != null && !searchSourceBuilder.highlighter().fields().isEmpty()) {
+        if (!highLightFields.isEmpty()) {
             returnData.put("data", returnHighlightResult(searchResponse, true));
         } else {
             returnData.put("data", resultPart(searchResponse, true));
         }
-        int pageNo = bizOptNode.getIntParam(varTrans,"pageNo", 1);
-        int pageSize = bizOptNode.getIntParam(varTrans,"pageSize", 20);
         //分页设置
-        returnData.put("pageInfo", pageInfo(indexName, pageNo, pageSize, boolQueryBuilder, esClient));
+        returnData.put("pageInfo", pageInfo(indexName, pageNo, pageSize, Query.of(q -> q.bool(boolQueryBuilder.build())), esClient));
         bizModel.putDataSet(bizOptNode.getId(), returnData);
         return ResponseData.makeResponseData(returnData.getJSONArray("data").size());
     }
 
-
-    /*
+    /**
      * 返回高亮结果（需要高亮是返回）
-     *
      * @param searchResponse
      * @return
      */
-    private static JSONArray returnHighlightResult(SearchResponse searchResponse, Boolean explain) {
+    private static JSONArray returnHighlightResult(SearchResponse<JSONObject> searchResponse, Boolean explain) {
         JSONArray jsonArray = new JSONArray();
-        for (SearchHit hit : searchResponse.getHits()) {
-            JSONObject jsonObject = JSON.parseObject(hit.getSourceAsString());
-            if (explain) jsonObject.put("explain_info", hit.getExplanation());
-            //解析高亮字段
-            Map<String, HighlightField> highlightFields = hit.getHighlightFields();
-            for (Map.Entry<String, HighlightField> ent : highlightFields.entrySet()) {
-                HighlightField field = ent.getValue();
-                if (field != null) {
-                    Text[] fragments = field.fragments();
-                    StringBuilder sb = new StringBuilder();
-                    for (Text fragment : fragments) {
-                        sb.append(fragment.string().trim());
-                    }
-                    //高亮标题覆盖原标题
-                    jsonObject.put(ent.getKey(), sb.toString());
+        for (Hit<JSONObject> hit : searchResponse.hits().hits()) {
+            JSONObject jsonObject = hit.source();
+            if (jsonObject != null) {
+                if (explain && hit.explanation() != null) {
+                    jsonObject.put("explain_info", hit.explanation());
                 }
+                //解析高亮字段
+                if (hit.highlight() != null) {
+                    for (Map.Entry<String, List<String>> ent : hit.highlight().entrySet()) {
+                        List<String> fragments = ent.getValue();
+                        if (fragments != null && !fragments.isEmpty()) {
+                            StringBuilder sb = new StringBuilder();
+                            for (String fragment : fragments) {
+                                sb.append(fragment.trim());
+                            }
+                            //高亮标题覆盖原标题
+                            jsonObject.put(ent.getKey(), sb.toString());
+                        }
+                    }
+                }
+                jsonArray.add(jsonObject);
             }
-            jsonArray.add(jsonObject);
         }
         return jsonArray;
     }
 
     /**
      * 返回普通结果（不需要高亮显示时返回）
-     *
      * @param searchResponse
      * @return
      */
-    private static JSONArray resultPart(SearchResponse searchResponse, Boolean explain) {
+    private static JSONArray resultPart(SearchResponse<JSONObject> searchResponse, Boolean explain) {
         JSONArray resultArrays = new JSONArray();
-        // 根据状态和数据条数验证是否返回了数据
-        if (RestStatus.OK.equals(searchResponse.status()) && searchResponse.getHits().getTotalHits().value > 0) {
-            for (SearchHit hit : searchResponse.getHits()) {
+        // 根据数据条数验证是否返回了数据
+        if (searchResponse.hits().total() != null && searchResponse.hits().total().value() > 0) {
+            for (Hit<JSONObject> hit : searchResponse.hits().hits()) {
                 // 打分
-                //float score = hit.getScore();
-                JSONObject jsonObject = JSONObject.parseObject(hit.getSourceAsString());
-                if (explain) {
-                    jsonObject.put("explain_info", hit.getExplanation());
+                //float score = hit.score();
+                JSONObject jsonObject = hit.source();
+                if (jsonObject != null) {
+                    if (explain && hit.explanation() != null) {
+                        jsonObject.put("explain_info", hit.explanation());
+                    }
+                    resultArrays.add(jsonObject);
                 }
-                resultArrays.add(jsonObject);
             }
         }
         return resultArrays;
     }
 
-    private static JSONObject pageInfo(String indexName, int pageNo,int pageSize,QueryBuilder queryBuilder,
-                                       RestHighLevelClient restHighLevelClient) throws IOException {
-        CountRequest countRequest = new CountRequest(indexName);
-        SearchSourceBuilder countSearchSourceBuilder = new SearchSourceBuilder();
-        countSearchSourceBuilder.query(queryBuilder);
-        countRequest.source(countSearchSourceBuilder);
-        CountResponse countResponse = restHighLevelClient.count(countRequest, RequestOptions.DEFAULT);
-        int totalCount = (int) countResponse.getCount();
+    private static JSONObject pageInfo(String indexName, int pageNo,int pageSize,Query queryBuilder,
+                                       ElasticsearchClient elasticsearchClient) throws IOException {
+        CountRequest countRequest = CountRequest.of(c -> c
+                .index(indexName)
+                .query(queryBuilder)
+        );
+        CountResponse countResponse = elasticsearchClient.count(countRequest);
+        int totalCount = (int) countResponse.count();
         int pagesTotal = totalCount == 0 ? 0 : (totalCount % pageSize == 0 ? totalCount / pageSize : (totalCount / pageSize) + 1);
         JSONObject jsonObject = new JSONObject();
         jsonObject.put("pageNo", pageNo);
         jsonObject.put("pageSize", pageSize);
-        jsonObject.put("totalCount", totalCount);
+        jsonObject.put("totalRows", totalCount);
         jsonObject.put("pageTotal", pagesTotal);
         return jsonObject;
     }
 
-    private void makeFilterCondition(String field, Object filterValue, BoolQueryBuilder boolQueryBuilder){
+    private void makeFilterCondition(String field, Object filterValue, BoolQuery.Builder boolQueryBuilder){
         String fieldSuffix = "";
         if(field.endsWith("_gt") || field.endsWith("_ge") || field.endsWith("_lt") || field.endsWith("_le") ){
-            field =  field.substring(0,field.length() - 4);
             fieldSuffix = field.substring(field.length() - 3).toLowerCase();
+            field = field.substring(0,field.length() - 3);
         }
+
+        final String finalField = field;
         switch (fieldSuffix) {
             case "_gt":
-                boolQueryBuilder.must(QueryBuilders.rangeQuery(field).gt(filterValue));
+                boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).gt(JsonData.of(filterValue))));
                 break;
             case "_ge":
-                boolQueryBuilder.must(QueryBuilders.rangeQuery(field).gte(filterValue));
+                boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).gte(JsonData.of(filterValue))));
                 break;
             case "_lt":
-                boolQueryBuilder.must(QueryBuilders.rangeQuery(field).lt(filterValue));
+                boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).lt(JsonData.of(filterValue))));
                 break;
             case "_le":
-                boolQueryBuilder.must(QueryBuilders.rangeQuery(field).lte(filterValue));
+                boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).lte(JsonData.of(filterValue))));
                 break;
             default:
-                if (StringUtils.isNotBlank(filterValue)){
-                    if (filterValue.contains(",")){
-                        TermsQueryBuilder termsQuery = QueryBuilders.termsQuery(field, filterValue.split(","));
-                        boolQueryBuilder.must(termsQuery);
+                String filterValueStr = String.valueOf(filterValue);
+                if (StringUtils.isNotBlank(filterValueStr)){
+                    if (filterValueStr.contains(",")){
+                        String[] values = filterValueStr.split(",");
+                        List<FieldValue> valueList = new ArrayList<>();
+                        for(String value : values) {
+                            valueList.add(FieldValue.of(value));
+                        }
+                        boolQueryBuilder.must(q -> q.terms(t -> t.field(finalField).terms(f -> f.value(valueList))));
                     }else {
-                        TermQueryBuilder termQuery = QueryBuilders.termQuery(field, filterValue);
-                        boolQueryBuilder.must(termQuery);
+                        boolQueryBuilder.must(q -> q.term(t -> t.field(finalField).value(filterValueStr)));
                     }
                 }
         }

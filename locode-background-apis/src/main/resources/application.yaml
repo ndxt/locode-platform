@@ -63,7 +63,7 @@ framework:
     host: cloud.centit.com
     port: 31729
     password: 7SwNe2FC
-    database: 0
+    database: 3
   session:
     cookieFist: false
     cookiePath: /
@@ -72,7 +72,7 @@ framework:
     host: cloud.centit.com
     port: 31729
     password: 7SwNe2FC
-    database: 0
+    database: 4
   systemLogEs:
     serverHostIp: 192.168.134.250
     serverHostPort: 32590
