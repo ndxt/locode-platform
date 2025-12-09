@@ -242,9 +242,16 @@ public class OptNode {
         return new DateTimeSpan(StringBaseOpt.castObjectToString(obj));
     }
 
-    private FileDataSet fetchFileDataSet(FileInfoOpt fileInfoOpt, String fileId, boolean throwException){
+    private static FileDataSet fetchFileDataSetById(FileInfoOpt fileInfoOpt, String fileId, boolean throwException){
         try{
             FileInfo fileInfo = fileInfoOpt.getFileInfo(fileId);
+            if(fileInfo == null){
+                if(throwException) {
+                    throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
+                } else{
+                    return null;
+                }
+            }
             FileDataSet fileDataSet = new FileDataSet(fileInfo.getFileName(), fileInfo.getFileSize(),
                     fileInfoOpt.loadFileStream(fileId));
             fileDataSet.setFolderPath(fileInfo.getFolderPath());
@@ -257,10 +264,33 @@ public class OptNode {
             }
         }
     }
+
+    public static FileDataSet fetchFileDataSet(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, Object obj, boolean throwException){
+        if(obj instanceof JSONObject jsonObject){
+            if(jsonObject.containsKey("__type__") && "fileId".equals(jsonObject.getString("__type__"))){
+                String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
+                String fileId = StringBaseOpt.castObjectToString(JSONTransformer.transformer(variable, varTrains),
+                        variable);
+                return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+            }
+            if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
+                return DataSetOptUtil.mapDataToFile(jsonObject);
+            }
+            if(jsonObject.containsKey("fileId")) {
+                String fileId = StringBaseOpt.castObjectToString(jsonObject.get("fileId"));
+                return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+            }
+        }
+        if(obj instanceof String fileId){
+            return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+        }
+        return null;
+    }
+
     /**
      *  param8: {
      *     "__type__": "fileId",
-     *     "value": "fileId"
+     *     "value": "fileId: template"
      *  },
      *  param9: {
      *     "__type__": "variable",
@@ -273,20 +303,8 @@ public class OptNode {
      * @return 文件值
      */
     public FileDataSet getFileParam(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, String paramName) {
-        Object obj = callParams.get(paramName);
-        if(obj instanceof JSONObject jsonObject){
-            String type = jsonObject.getString("__type__");
-            if("fileId".equals(type)){
-                String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                String fileId = StringBaseOpt.castObjectToString(varTrains.getVarValue(variable), variable);
-                return fetchFileDataSet(fileInfoOpt, fileId, true);
-            }
-        }
-        obj = fetchValue(varTrains, obj);
-        if(obj instanceof JSONObject jsonObject) {
-            return DataSetOptUtil.mapDataToFile(jsonObject);
-        }
-        return null;
+        Object obj = this.getParam(varTrains, paramName);
+        return fetchFileDataSet(varTrains, fileInfoOpt, obj, true);
     }
 
     /**
@@ -300,21 +318,9 @@ public class OptNode {
         JSONArray objs = getArrayParam(varTrains, paramName);
         List<FileDataSet> files = new ArrayList<>();
         for(Object obj : objs) {
-            if (obj instanceof JSONObject jsonObject) {
-                if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
-                    files.add(DataSetOptUtil.mapDataToFile(jsonObject));
-                }else if(jsonObject.containsKey("fileId")){
-                    String fileId = StringBaseOpt.castObjectToString(jsonObject.get("fileId"));
-                    FileDataSet fileDataSet = fetchFileDataSet(fileInfoOpt, fileId, false);
-                    if(fileDataSet!=null){
-                        files.add(fileDataSet);
-                    }
-                }
-            } else if(obj instanceof String fileId){
-                FileDataSet fileDataSet = fetchFileDataSet(fileInfoOpt, fileId, false);
-                if(fileDataSet!=null){
-                    files.add(fileDataSet);
-                }
+            FileDataSet fileDataSet = fetchFileDataSet(varTrains, fileInfoOpt, obj, false);
+            if(fileDataSet!=null){
+                files.add(fileDataSet);
             }
         }
         return files;
