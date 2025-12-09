@@ -6,7 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * 这个Bean只负责注册服务，注册逻辑操作
+ * 这个Bean只负责注册服务，注册框架服务组件
  * @author codefan@sina.com
  */
 @Component
