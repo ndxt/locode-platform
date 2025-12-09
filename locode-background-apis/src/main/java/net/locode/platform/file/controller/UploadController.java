@@ -292,7 +292,6 @@ public class UploadController extends BaseController {
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo != null) { // 文件已存在
             fileManager.increaseFileStoreReference(storeInfo);
-
             return UploadDownloadUtils.makeRangeUploadCompleteJson(
                     fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
                     retMsg);

@@ -59,16 +59,25 @@ public class FileManagerImpl implements FileManager {
         fileInfoDao.mergeObject(fileInfo);
     }
 
+    private void deleteFileStore(String fileMd5) {
+        if(StringUtils.isBlank(fileMd5)) return;
+        int fs = fileInfoDao.countFileByMd5(fileMd5);
+        if(fs>1){
+            fileStoreInfoDao.updateFileReferenceCount(fileMd5,
+                    fs - 1);
+        } else {
+            fileStore.deleteFile(fileStoreInfoDao.getObjectById(fileMd5));
+            fileStoreInfoDao.deleteObjectById(fileMd5);
+        }
+    }
+
     @Override
     public void deleteFile(String fileId) {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if(fileInfo==null) return;
-        int fs = fileInfoDao.countFileByMd5(fileInfo.getFileMd5());
+        deleteFileStore(fileInfo.getFileMd5());
+        deleteFileStore(fileInfo.getPreviewFileMd5());
         fileInfoDao.deleteObjectById(fileId);
-        if(fs<=1){
-            fileStore.deleteFile(fileStoreInfoDao.getObjectById(fileInfo.getFileMd5()));
-            fileStoreInfoDao.deleteObjectById(fileInfo.getFileMd5());
-        }
     }
 
     @Override
@@ -83,13 +92,13 @@ public class FileManagerImpl implements FileManager {
 
     @Override
     public void saveFileStoreInfo(FileStoreInfo fileStoreInfo) {
-        fileStoreInfoDao.mergeObject(fileStoreInfo);
+        fileStoreInfoDao.mergeFileStoreInfo(fileStoreInfo);
     }
 
     @Override
     public void increaseFileStoreReference(FileStoreInfo fileStoreInfo) {
-        fileStoreInfo.setFileReferenceCount(fileStoreInfo.getFileReferenceCount() + 1);
-        fileStoreInfoDao.updateObject(new String[]{"fileReferenceCount"} ,fileStoreInfo);
+        fileStoreInfoDao.updateFileReferenceCount(fileStoreInfo.getFileMd5(),
+                fileStoreInfo.getFileReferenceCount() + 1);
     }
 
     @Override
