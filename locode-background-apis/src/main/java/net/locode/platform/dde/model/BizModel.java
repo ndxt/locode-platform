@@ -87,6 +87,7 @@ public class BizModel implements  Serializable {
         if (this.bizData == null) {
             this.bizData = new HashMap<>(6);
         }
+        assert !(data instanceof FileDataSet);
         this.bizData.put(relationPath, data);
     }
 
