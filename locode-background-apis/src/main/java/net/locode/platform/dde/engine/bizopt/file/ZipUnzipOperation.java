@@ -3,7 +3,6 @@ package net.locode.platform.dde.engine.bizopt.file;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileType;
-import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -36,9 +35,6 @@ public class ZipUnzipOperation implements BizOperation {
     @Autowired
     private FileInfoOpt fileInfoOpt;
 
-    @Autowired
-    private ApplicationProperties applicationProperties;
-
     /**
      * 压缩和解压文件
      * optType : "zip | unzip",
@@ -56,7 +52,6 @@ public class ZipUnzipOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String tempHome = applicationProperties.getApp().getTempDir();
         // zip / unzip
         String optType = bizOptNode.getStringParam(varTrans, "optType", "zip");
         //暂时不支持 加密算法

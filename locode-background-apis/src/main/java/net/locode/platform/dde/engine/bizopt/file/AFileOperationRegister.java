@@ -32,11 +32,21 @@ public class AFileOperationRegister {
     @Qualifier("docReportOperation")
     protected DocReportOperation docReportOperation;
 
+    @Autowired
+    @Qualifier("waterMarkOperation")
+    protected WaterMarkOperation waterMarkOperation;
+
+    @Autowired
+    @Qualifier("qrCodeOperation")
+    protected QrCodeOperation qrCodeOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("excelIn", excelImportOperation);
         bizOptFlow.registerOperation("excelOut", excelExportOperation);
         bizOptFlow.registerOperation("zip", zipUnzipOperation);
         bizOptFlow.registerOperation("report", docReportOperation);
+        bizOptFlow.registerOperation("waterMark", waterMarkOperation);
+        bizOptFlow.registerOperation("qrCode", qrCodeOperation);
     }
 }

@@ -56,7 +56,8 @@ public class DataOptStep {
                 String sourceId = linkJson.getString(ConstantValue.EDGE_START_NODE_TAG);
                 List<LinkEdge> nextNodes = linkMap.get(sourceId);
                 LinkEdge linkEdge = new LinkEdge(linkJson);
-                if(!linkEdge.isBranch()) {
+                // 参数依赖的边，需要判断是否所有的参数都被设置
+                if("P".equals(linkEdge.getEdgeType())) {
                     OptNode nextNode = nodeMap.get(linkEdge.getEndNodeId());
                     assert nextNode != null : "连接边的目标节点" + linkEdge.getEndNodeId() + "没有对应的节点信息。";
                     nextNode.setIndegree(nextNode.getIndegree() + 1);

@@ -38,7 +38,10 @@ public class OptNode {
     private final boolean exceptionAsError;
     private final int logLevel;
     @Setter
-    private int  indegree;
+    /**
+     * 节点的入度， 默认为0，仅用于参数依赖时
+     */
+    private int indegree;
     private final JSONObject callParams;
 
     public OptNode(JSONObject nodeJson) {
@@ -174,6 +177,9 @@ public class OptNode {
     public double getDoubleParam(BizModelJSONTransform varTrains, String paramName, double defaultValue){
         return NumberBaseOpt.castObjectToDouble(getParam(varTrains, paramName), defaultValue);
     }
+    public float getFloatParam(BizModelJSONTransform varTrains, String paramName, float defaultValue){
+        return NumberBaseOpt.castObjectToFloat(getParam(varTrains, paramName), defaultValue);
+    }
     public Date getDateParam(BizModelJSONTransform varTrains, String paramName, Date defaultValue){
         Date date = DatetimeOpt.castObjectToDate(getParam(varTrains, paramName));
         return date == null ? defaultValue : date;
@@ -308,7 +314,7 @@ public class OptNode {
     }
 
     /**
-     * 获取文件列表参数，这个是一个特殊的处理，仅用于ZipUnzipOperation组件
+     * 获取文件列表参数，这个是一个特殊的处理，用于ZipUnzipOperation， 添加水印等组件
      * @param varTrains 变量转换器
      * @param fileInfoOpt 文件操作对象，用于根据文件Id获取文件信息
      * @param paramName 参数名
