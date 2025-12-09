@@ -28,10 +28,15 @@ public class AFileOperationRegister {
     @Qualifier("zipUnzipOperation")
     protected ZipUnzipOperation zipUnzipOperation;
 
+    @Autowired
+    @Qualifier("docReportOperation")
+    protected DocReportOperation docReportOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("excelIn", excelImportOperation);
         bizOptFlow.registerOperation("excelOut", excelExportOperation);
         bizOptFlow.registerOperation("zip", zipUnzipOperation);
+        bizOptFlow.registerOperation("report", docReportOperation);
     }
 }

@@ -11,7 +11,9 @@ import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.po.FileInfo;
+import org.apache.commons.lang3.StringUtils;
 
+import java.io.File;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -75,6 +77,15 @@ public class FileDataSet  {
         }
         return StringBaseOpt.castObjectToString(
             this.data.get(ConstantValue.FILE_NAME));
+    }
+
+    public String getFileNameWithPath(){
+        String folderPath = getFolderPath();
+        if(StringUtils.isBlank(folderPath)) return getFileName();
+        if(folderPath.endsWith("/") || folderPath.endsWith("\\")){
+            return folderPath + getFileName();
+        }
+        return folderPath + File.pathSeparator + getFileName();
     }
 
     public void setFolderPath(String folderPath){

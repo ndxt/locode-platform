@@ -45,7 +45,6 @@ public class ExcelExportOperation implements BizOperation {
      * fileName : "excel文件名 optType = blank | template | jxls",
      * toPdf: "true | false 文件是否转换为pdf ",
      * templateFile : "模版文件 optType = template | jxls",
-     * charset : "utf-8 | gbk | ...",
      * excelFile : "已有excel文件 optType = append",
      * mergeCellColumnRange : "合并单元格列范围 2,3, AA-AC 支持枚举和范围设置， 0 和 空表示没有合并的列，optType = blank | append | template "，
      * sheet : "sheetName （文字）或者 sheetIndex（数字） optType = template | append",
@@ -59,7 +58,8 @@ public class ExcelExportOperation implements BizOperation {
      *      }
      *    ]
      * }，
-     * mergedCellUserUpper : "true | false true 合并单元格使用上一行的值， false 为null"
+     * mergedCellUserUpper : "true | false true 合并单元格使用上一行的值， false 为null",
+     * 老版本中有一个编码属性在代码中没有使用到 charset : "utf-8 | gbk | ...",
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文

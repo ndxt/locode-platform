@@ -1,6 +1,5 @@
 package net.locode.platform.file.service;
 
-import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.file.po.FileInfo;
 
 import java.io.File;

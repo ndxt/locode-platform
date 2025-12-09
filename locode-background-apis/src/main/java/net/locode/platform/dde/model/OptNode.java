@@ -242,6 +242,21 @@ public class OptNode {
         return new DateTimeSpan(StringBaseOpt.castObjectToString(obj));
     }
 
+    private FileDataSet fetchFileDataSet(FileInfoOpt fileInfoOpt, String fileId, boolean throwException){
+        try{
+            FileInfo fileInfo = fileInfoOpt.getFileInfo(fileId);
+            FileDataSet fileDataSet = new FileDataSet(fileInfo.getFileName(), fileInfo.getFileSize(),
+                    fileInfoOpt.loadFileStream(fileId));
+            fileDataSet.setFolderPath(fileInfo.getFolderPath());
+            return fileDataSet;
+        } catch (Exception e) {
+            if(throwException) {
+                throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
+            } else{
+                return null;
+            }
+        }
+    }
     /**
      *  param8: {
      *     "__type__": "fileId",
@@ -262,17 +277,9 @@ public class OptNode {
         if(obj instanceof JSONObject jsonObject){
             String type = jsonObject.getString("__type__");
             if("fileId".equals(type)){
-                try{
-                    String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                    String fileId = StringBaseOpt.castObjectToString(varTrains.getVarValue(variable), variable);
-                    FileInfo fileInfo = fileInfoOpt.getFileInfo(fileId);
-                    FileDataSet fileDataSet = new FileDataSet(fileInfo.getFileName(), fileInfo.getFileSize(),
-                            fileInfoOpt.loadFileStream(fileId));
-                    fileDataSet.setFolderPath(fileInfo.getFolderPath());
-                    return fileDataSet;
-                } catch (Exception e) {
-                    throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
-                }
+                String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
+                String fileId = StringBaseOpt.castObjectToString(varTrains.getVarValue(variable), variable);
+                return fetchFileDataSet(fileInfoOpt, fileId, true);
             }
         }
         obj = fetchValue(varTrains, obj);
@@ -282,6 +289,36 @@ public class OptNode {
         return null;
     }
 
+    /**
+     * 获取文件列表参数，这个是一个特殊的处理，仅用于ZipUnzipOperation组件
+     * @param varTrains 变量转换器
+     * @param fileInfoOpt 文件操作对象，用于根据文件Id获取文件信息
+     * @param paramName 参数名
+     * @return 文件列表
+     */
+    public List<FileDataSet> getFileListParam(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, String paramName) {
+        JSONArray objs = getArrayParam(varTrains, paramName);
+        List<FileDataSet> files = new ArrayList<>();
+        for(Object obj : objs) {
+            if (obj instanceof JSONObject jsonObject) {
+                if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
+                    files.add(DataSetOptUtil.mapDataToFile(jsonObject));
+                }else if(jsonObject.containsKey("fileId")){
+                    String fileId = StringBaseOpt.castObjectToString(jsonObject.get("fileId"));
+                    FileDataSet fileDataSet = fetchFileDataSet(fileInfoOpt, fileId, false);
+                    if(fileDataSet!=null){
+                        files.add(fileDataSet);
+                    }
+                }
+            } else if(obj instanceof String fileId){
+                FileDataSet fileDataSet = fetchFileDataSet(fileInfoOpt, fileId, false);
+                if(fileDataSet!=null){
+                    files.add(fileDataSet);
+                }
+            }
+        }
+        return files;
+    }
 
     /**
      * dest1 : "变量表达式. 通常指向一个数据集"
