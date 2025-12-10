@@ -111,7 +111,7 @@ public class ZipUnzipOperation implements BizOperation {
                         if (inputStream == null) {
                             continue;
                         }
-                        //添上目录可以层级压缩
+                        //添上目录可以层级压缩 如果是从文件系统中下载的文件，需要对路径进行处理，删除掉路径前面相同的部分
                         String fn = ds.getFileNameWithPath();
                         while (fileNameMap.containsKey(fn)) {
                             int copies = fileNameMap.get(fn) + 1;
