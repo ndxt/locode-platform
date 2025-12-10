@@ -1,20 +1,19 @@
 package net.locode.platform.system.service.impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Pretreatment;
-import com.centit.support.image.CaptchaImageUtil;
-import com.centit.support.security.SecurityOptUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dao.*;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.EnterpriseUserManager;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.text.StringEscapeUtils;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,6 +84,37 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         tenantUserDirectoryDao.deleteObjectById(directoryId);
     }
 
+    private void setUserFieldValue(UserInfo userInfo, Map<String, String> userMap) {
+        for (Map.Entry<String, String> ent : userMap.entrySet()) {
+            String fieldKey = ent.getKey();
+            if (StringUtils.equalsAny(fieldKey,"loginName", "userWord")) continue;
+            if ("emailId".equals(fieldKey)) {
+                String regEmail = ent.getValue();
+                if (StringUtils.isNotBlank(regEmail) && regEmail.length() < 60 &&
+                        !regEmail.equals(userInfo.getEmailId()) && !userInfoDao.isExistsEmailId(userInfo.getUserCode(), regEmail)) {
+                    userInfo.setEmailId(regEmail);
+                }
+                continue;
+            }
+            if ("phoneNumber".equals(fieldKey)) {
+                String regCellPhone = ent.getValue();
+                if (StringUtils.isNotBlank(regCellPhone) && regCellPhone.length() <= 15 &&
+                        !regCellPhone.equals(userInfo.getPhoneNumber()) &&
+                        !userInfoDao.isExistsPhoneNumber(userInfo.getUserCode(), regCellPhone)) {
+                    userInfo.setPhoneNumber(regCellPhone);
+                }
+                continue;
+            }
+            if ("userStatus".equals(fieldKey)) {
+                boolean isDisable = StringUtils.equalsAny(ent.getValue(),
+                        "F", "false", "514", "546", "66050", "66080", "66082");
+                userInfo.setUserSex(isDisable ? "F" : "T");
+                continue;
+            }
+            ReflectionOpt.setFieldValue(userInfo, fieldKey, ent.getValue(), String.class);
+        }
+    }
+
     @Override
     public int synchroniseUserDirectory(String directoryId) {
         TenantUserDirectory directory = tenantUserDirectoryDao.getObjectById(directoryId);
@@ -145,7 +175,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                 if(StringUtils.isBlank(unitMap.get("unitName")) || StringUtils.isBlank(unitMap.get("unitWord"))){
                     continue;
                 }
-                UnitInfo unitInfo = unitInfoDao.getUnitByWord(unitMap.get("unitWord"));
+                UnitInfo unitInfo = unitInfoDao.getUnitByWord(topUnit, unitMap.get("unitWord"));
                 if(unitInfo==null){
                     unitInfo = new UnitInfo();
                     unitInfo.setUnitStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
@@ -194,36 +224,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                     userInfo.setUserWord(userMap.get("userWord"));
                     createUser = true;
                 }
-                for (Map.Entry<String, String> ent : userMap.entrySet()) {
-                    String fieldKey = ent.getKey();
-                    if (StringUtils.equalsAny(fieldKey,"loginName", "userWord")) continue;
-                    if ("emailId".equals(fieldKey)) {
-                        String regEmail = ent.getValue();
-                        if (StringUtils.isNotBlank(regEmail) && regEmail.length() < 60 &&
-                                !regEmail.equals(userInfo.getEmailId()) &&
-                                userInfoDao.getUserByEmailId(regEmail) == null) {
-                            userInfo.setEmailId(regEmail);
-                        }
-                        continue;
-                    }
-                    if ("phoneNumber".equals(fieldKey)) {
-                        String regCellPhone = ent.getValue();
-                        if (StringUtils.isNotBlank(regCellPhone) && regCellPhone.length() <= 15 &&
-                                !regCellPhone.equals(userInfo.getPhoneNumber()) &&
-                                userInfoDao.getUserByPhoneNumber(regCellPhone) == null) {
-                            userInfo.setPhoneNumber(regCellPhone);
-                        }
-                        continue;
-                    }
-                    if ("userStatus".equals(fieldKey)) {
-                        boolean isDisable = StringUtils.equalsAny(ent.getValue(),
-                                "F", "false", "514", "546", "66050", "66080", "66082");
-                        userInfo.setUserSex(isDisable ? "F" : "T");
-                        continue;
-                    }
-                    ReflectionOpt.setFieldValue(userInfo, fieldKey, ent.getValue(), String.class);
-                }
-
+                setUserFieldValue(userInfo, userMap);
                 userInfo.setLastUpdateTime(now);
                 if (createUser) {
                     userInfoDao.saveUserInfo(userInfo);
@@ -300,11 +301,63 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "用户目录不存在！");
         }
 
-        String userWord = checkUserPasswordByDn(directory, loginInfo.getUsername(), loginInfo.getPassword());
-        return userInfoDao.getUserByUserWord(userWord);
+        Map<String, String> ldapUser = checkUserPasswordByDn(directory, loginInfo.getUsername(), loginInfo.getPassword());
+        if(ldapUser == null || StringUtils.isBlank(ldapUser.get("userWord"))){
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
+                    "用户名和密码不匹配！");
+        }
+        String topUnit = directory.getTopUnit();
+        Date now = DatetimeOpt.currentUtilDate();
+        UserInfo userInfo = userInfoDao.getUserByUserWord(ldapUser.get("userWord"));
+        if(userInfo == null){ // 用户不存在 , 创建用户
+            if(StringUtils.isBlank(ldapUser.get("memberOf"))){
+                throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "用户信息不完整，无法自动创建用户！");
+            }
+            userInfo = new UserInfo();
+            userInfo.setUserStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
+            userInfo.setLoginName(directory.getTopUnit() + "_" +ldapUser.get("loginName"));
+            userInfo.setCreateTime(now);
+            userInfo.setUserWord(ldapUser.get("userWord"));
+            setUserFieldValue(userInfo, ldapUser);
+            userInfo.setLastUpdateTime(now);
+
+            String[] unitWords = ldapUser.get("memberOf").split(";");
+            int i=0;
+            for(String groupName : unitWords) {
+                UnitInfo u = unitInfoDao.getUnitByWord(topUnit, groupName);
+                if (u != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(u.getUnitStatus())) {
+                    UserUnit uu = new UserUnit();
+                    uu.setUserUnitId(UuidOpt.getUuidAsString());
+                    uu.setUnitCode(u.getUnitCode());
+                    uu.setUserCode(userInfo.getUserCode());
+                    uu.setLastUpdateTime(now);
+                    uu.setRelType(i==0?"T":"F");
+                    uu.setUserRank(directory.getDefaultRank());
+                    uu.setUserStation(directory.getDefaultStation());
+                    userUnitDao.saveNewObject(uu);
+                    i++;
+                }
+            }
+        }
+        LoginInfo logInfo = new LoginInfo();
+        logInfo.setUserCode(userInfo.getUserCode());
+        logInfo.setLoginSource(StringUtils.isBlank(loginInfo.getLoginSource())?
+                ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE :loginInfo.getLoginSource());
+        logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE);
+        logInfo.setAuthLevel(1);
+        logInfo.setAccessToken(request.getSession().getId());
+        logInfo.setApplicationId(loginInfo.getApplicationId());
+        logInfo.setTopUnit(directory.getTopUnit());
+        logInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
+        logInfo.setAutoLogin(loginInfo.getAutoLogin());
+        loginInfoDao.saveLoginInfo(logInfo);
+        // 保存 session 数据
+        SessionDataUtils.setSessionUser(request, userInfo);
+        SessionDataUtils.setSessionLoginInfo(request, logInfo);
+        return userInfo;
     }
 
-    private static String checkUserPasswordByDn(TenantUserDirectory directory, String loginName, String password) {
+    private static Map<String, String> checkUserPasswordByDn(TenantUserDirectory directory, String loginName, String password) {
         JSONObject searchParams = directory.getExtProps();
         String userURIFormat = searchParams.getString("userURIFormat");
         if(StringUtils.isBlank(userURIFormat)){
@@ -317,7 +370,25 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         LdapContext ctx = null;
         try {
             ctx = new InitialLdapContext(env, null);
-            //Attributes attr  = ctx.getAttributes();
+            Attributes attr = ctx.getAttributes(userURI);
+            if (attr != null) {
+                Map<String, Object> userFields = CollectionsOpt.objectToMap(searchParams.get("userFieldMap"));
+                Map<String, String> userFieldMap = fetchAttributeMap(attr, userFields);
+                String userUnitField = StringBaseOpt.castObjectToString(searchParams.getString("userUnitField"),
+                        "memberOf");
+                Attribute members = attr.get(userUnitField);
+                StringBuilder memberOf = new StringBuilder();
+                if (members != null) {
+                    NamingEnumeration<?> ms = members.getAll();
+                    while (ms.hasMoreElements()) {
+                        Object member = ms.next();
+                        String groupName = StringBaseOpt.objectToString(member);
+                        memberOf.append(groupName).append(";");
+                    }
+                }
+                userFieldMap.put("memberOf", memberOf.toString());
+                return userFieldMap;
+            }
         } catch (Exception e) {
             logger.error(e.getMessage());
             return null;

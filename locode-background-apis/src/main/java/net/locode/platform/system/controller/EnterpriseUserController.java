@@ -37,17 +37,22 @@ public class EnterpriseUserController extends BaseController {
 
     //TODO 接口列表
     // 1. 新建租户的企业用户目录，类型ldap
-    // 2. 删除租户的企业用户目录
-    // 3. 修改租户的企业用户目录
-    // 4. 获取租户的企业用户目录
-    // 5. 同步用户和机构
-    // 6. 查询系统中支持登录的用户目录，用户企业登录页面
-    // 7. 登录, 登录时可以自动创建用户
 
+    // 2. 删除租户的企业用户目录
+
+    // 3. 修改租户的企业用户目录
+
+    // 4. 获取租户的企业用户目录
+
+    // 5. 同步用户和机构
+
+    // 6. 查询系统中支持登录的用户目录，用户企业登录页面
+
+    // 7. 登录, 登录时可以自动创建用户
     @Operation(summary = "LDAP用户登录", description = "使用活动目录用户名密码登录")
     @RequestMapping(value = "/login", method = RequestMethod.POST)
     @WrapUpResponseBody
-    public JSONObject login(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
+    public JSONObject enterpriseLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         boolean ajaxCheckResult = BooleanBaseOpt.castObjectToBoolean(
                 request.getSession().getAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT), false);
         if(! ajaxCheckResult) {
