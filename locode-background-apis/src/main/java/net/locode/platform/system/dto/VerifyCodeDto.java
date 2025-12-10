@@ -25,8 +25,8 @@ public class VerifyCodeDto implements Serializable {
     @Schema(name = "phoneNumber", title = " 手机号码，需要接受短信")
     private String phoneNumber;
 
-    @Schema(name = "emailNo", title = " 电子邮箱email")
-    private String emailNo;
+    @Schema(name = "emailId", title = " 电子邮箱email")
+    private String emailId;
 
     @Schema(name = "verifyCode", title = " 验证码； 只有 check 验证时需要")
     private String verifyCode;

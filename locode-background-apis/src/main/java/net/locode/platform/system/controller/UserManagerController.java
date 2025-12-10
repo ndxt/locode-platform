@@ -149,12 +149,12 @@ public class UserManagerController extends BaseController {
     @Operation(summary = "修改用户Email")
     @PutMapping("/changeEmail")
     @WrapUpResponseBody
-    public void changeEmailNo(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
+    public void changeEmailId(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
         SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
         codeVerifyManager.checkVerifyCode(userInfo, false);
-        userInfoManager.changeEmailNo(userInfo.getUserCode(), userInfo.getEmailNo());
+        userInfoManager.changeEmailId(userInfo.getUserCode(), userInfo.getEmailId());
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        currentUser.setEmailNo(userInfo.getEmailNo());
+        currentUser.setEmailId(userInfo.getEmailId());
         SessionDataUtils.setSessionUser(request, currentUser);
     }
 
@@ -169,9 +169,9 @@ public class UserManagerController extends BaseController {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "没有对应 " + userInfoDto.getPhoneNumber() + " 的用户！");
             }
         } else {
-            userInfo = userAuthManager.fetchLoginUser(userInfoDto.getEmailNo());
+            userInfo = userAuthManager.fetchLoginUser(userInfoDto.getEmailId());
             if(userInfo == null){
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "没有对应 " + userInfoDto.getEmailNo() + " 的用户！");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "没有对应 " + userInfoDto.getEmailId() + " 的用户！");
             }
         }
         userInfoDto.setUserCode(userInfo.getUserCode());

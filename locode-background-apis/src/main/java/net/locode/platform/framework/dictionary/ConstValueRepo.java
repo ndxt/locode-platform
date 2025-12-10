@@ -20,6 +20,8 @@ public abstract class ConstValueRepo {
     public static final String USER_LOGIN_TYPE_PWD = "P";
     /** 第三方账号登录 T */
     public static final String USER_LOGIN_TYPE_THIRD_APP = "T";
+    /** 企业账号认证 E */
+    public static final String USER_LOGIN_TYPE_ENTERPRISE = "E";
     /** 个人认证设备（可以是PC 或者 移动设备）登录 D */
     public static final String USER_LOGIN_TYPE_DEVICE = "D";
     /** USB-KEY登录 K */

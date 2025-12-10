@@ -164,9 +164,9 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     }
 
     @Transactional
-    public UserInfo getUserByEmailNo(String regEmail) {
+    public UserInfo getUserByEmailId(String regEmail) {
         if (StringUtils.isBlank(regEmail)) return null;
-        UserInfo userInfo = super.getObjectByProperties(CollectionsOpt.createHashMap("emailNo", regEmail));
+        UserInfo userInfo = super.getObjectByProperties(CollectionsOpt.createHashMap("emailId", regEmail));
         if(userInfo == null) return null;
         userInfo.setPhoneNumber(SecurityOptUtils.decodeSecurityString(userInfo.getPhoneNumber()));
         return userInfo;
@@ -238,7 +238,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             new Object[]{userCode, cellPhone}))>0;
     }
 
-    public boolean isExistsEmailNo(String userCode, String email) {
+    public boolean isExistsEmailId(String userCode, String email) {
         if(StringUtils.isBlank(userCode)){
             String sql = "select count(*) as usersCount from F_USER_INFO t " +
                     "where t.EMAIL_NO = ?";

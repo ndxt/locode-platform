@@ -54,7 +54,7 @@ public abstract class SysUnitFilterEngine {
         // 找到所有的叶子机构
         for (UnitInfo  unitEnt: ecc.listAllUnitInfo() ) {
             List<UnitInfo> subUS = ecc.listSubUnit(unitEnt.getUnitCode());
-            if ((subUS == null || subUS.size() == 0) && "T".equals(unitEnt.getUnitStatus()))
+            if ((subUS == null || subUS.isEmpty()) && "T".equals(unitEnt.getUnitStatus()))
                 units.add(unitEnt.getUnitCode());
         }
 
@@ -68,7 +68,7 @@ public abstract class SysUnitFilterEngine {
      * @return Set allSeriesUnits
      */
     public static Set<String> allSeriesUnits(UserUnitFilterCalcContext ecc, Set<String> units) {
-        if (units == null || units.size() == 0)
+        if (units == null || units.isEmpty())
             return units;
 
         Set<String> retUnits = new HashSet<>();
@@ -88,13 +88,13 @@ public abstract class SysUnitFilterEngine {
      *@return 所有的下层机构
      */
     public static Set<String> allSubUnits(UserUnitFilterCalcContext ecc, Set<String> units) {
-        if (units == null || units.size() == 0)
+        if (units == null || units.isEmpty())
             return units;
         Set<String> retUnits = new HashSet<>();
         Set<String> midUnits = units;
         while(true) {
             midUnits = subUnits(ecc, midUnits, 1);
-            if(midUnits==null || midUnits.size()==0){
+            if(midUnits==null || midUnits.isEmpty()){
                 break;
             }
             retUnits.addAll(midUnits);
@@ -110,7 +110,7 @@ public abstract class SysUnitFilterEngine {
      *@return allParentUnits 所有上层机构
      */
     public static Set<String> allParentUnits(UserUnitFilterCalcContext ecc, Set<String> units) {
-        if (units == null || units.size() == 0)
+        if (units == null || units.isEmpty())
             return units;
         Set<String> midUnits = units;
         Set<String> parUnits = new HashSet<>();
@@ -122,7 +122,7 @@ public abstract class SysUnitFilterEngine {
                 if ((puc != null) && (!"0".equals(puc)) && (!"".equals(puc)))
                     retUnits.add(puc);
             }
-            if(retUnits.size()<1)
+            if(retUnits.isEmpty())
                 break;
             parUnits.addAll(retUnits);
             midUnits = retUnits;
@@ -139,7 +139,7 @@ public abstract class SysUnitFilterEngine {
      * @return subUnits 下层机构
      */
     public static Set<String> subUnits(UserUnitFilterCalcContext ecc, Set<String> units, int nTiers) {
-        if (nTiers < 1 || units == null || units.size() == 0)
+        if (nTiers < 1 || units == null || units.isEmpty())
             return units;
 
         Set<String> midUnits = units;
@@ -175,7 +175,7 @@ public abstract class SysUnitFilterEngine {
      * @return subUnits 下层机构
      */
     public static Set<String> subUnits(UserUnitFilterCalcContext ecc, Set<String> units, String typeOrTag) {
-        if (typeOrTag == null || units == null || units.size() == 0)
+        if (typeOrTag == null || units == null || units.isEmpty())
             return units;
         Set<String> resUnits =  new HashSet<>();
         for (String suc : units) {
@@ -209,7 +209,7 @@ public abstract class SysUnitFilterEngine {
      * @return parentUnits Set 上层机构
      */
     public static Set<String> parentUnits(UserUnitFilterCalcContext ecc, Set<String> units, int nTiers) {
-        if (nTiers < 1 || units == null || units.size() == 0)
+        if (nTiers < 1 || units == null || units.isEmpty())
             return units;
         Set<String> midUnits = units;
         for (int i = 0; i < nTiers; i++) {
@@ -234,7 +234,7 @@ public abstract class SysUnitFilterEngine {
      * @return parentUnits Set 上层机构
      */
     public static Set<String> parentUnits(UserUnitFilterCalcContext ecc, Set<String> units, String typeOrTag) {
-        if (typeOrTag == null || units == null || units.size() == 0)
+        if (typeOrTag == null || units == null || units.isEmpty())
             return units;
         Set<String> midUnits =  new HashSet<>();
         for (String suc : units) {
@@ -455,38 +455,36 @@ public abstract class SysUnitFilterEngine {
 
     public static Set<String> getUnitsByFilter(UserUnitFilterCalcContext ecc, UserUnitFilterGene rf) {
         boolean hasUnitFilter =  rf.isHasUnitTagFilter() || rf.isHasUnitTypeFilter();
-        if( hasUnitFilter && rf.getUnits() != null && rf.getUnits().size()>0) {
+        if( hasUnitFilter && rf.getUnits() != null && !rf.getUnits().isEmpty()) {
             List<UnitInfo> lsUnitInfo = new ArrayList<>(rf.getUnits().size()+1);
             for (String unitCode  : rf.getUnits()) {
                 lsUnitInfo.add(ecc.getUnitInfoByCode(unitCode));
             }
-            if(lsUnitInfo!=null) {
-                if (rf.isHasUnitTypeFilter()) {
-                    // 过滤掉不符合要求的岗位
-                    lsUnitInfo.removeIf(unit -> !rf.getUnitTypes().contains(unit.getUnitType()));
-                }
-                if (rf.isHasUnitTagFilter()) {
-                    for (Iterator<UnitInfo> it = lsUnitInfo.iterator(); it.hasNext(); ) {
-                        UnitInfo unit = it.next();
-                        boolean hasTag = false;
-                        if (StringUtils.isNotBlank(unit.getUnitTag())) {
-                            String tags[] = unit.getUnitTag().split(",");
-                            for (String tag : tags) {
-                                if (rf.getUnitTags().contains(tag)) {
-                                    hasTag = true;
-                                    break;
-                                }
+            if (rf.isHasUnitTypeFilter()) {
+                // 过滤掉不符合要求的岗位
+                lsUnitInfo.removeIf(unit -> !rf.getUnitTypes().contains(unit.getUnitType()));
+            }
+            if (rf.isHasUnitTagFilter()) {
+                for (Iterator<UnitInfo> it = lsUnitInfo.iterator(); it.hasNext(); ) {
+                    UnitInfo unit = it.next();
+                    boolean hasTag = false;
+                    if (StringUtils.isNotBlank(unit.getUnitTag())) {
+                        String[] tags = unit.getUnitTag().split(",");
+                        for (String tag : tags) {
+                            if (rf.getUnitTags().contains(tag)) {
+                                hasTag = true;
+                                break;
                             }
                         }
-                        if (!hasTag)
-                            it.remove();
                     }
+                    if (!hasTag)
+                        it.remove();
                 }
+            }
 
-                rf.getUnits().clear();
-                for (UnitInfo unit : lsUnitInfo) {
-                    rf.addUnit(unit.getUnitCode());
-                }
+            rf.getUnits().clear();
+            for (UnitInfo unit : lsUnitInfo) {
+                rf.addUnit(unit.getUnitCode());
             }
         }
         return rf.getUnits();
@@ -539,7 +537,7 @@ public abstract class SysUnitFilterEngine {
      */
     public static String calcSingleUnitByExp(UserUnitFilterCalcContext ecc) {
         Set<String> untis = calcUnitsExp(ecc);
-        if (untis == null || untis.size() == 0)
+        if (untis == null || untis.isEmpty())
             return null;
         if (ecc.hasError()) {
             logger.error(ecc.getLastErrMsg());

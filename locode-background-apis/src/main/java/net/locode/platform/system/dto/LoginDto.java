@@ -14,7 +14,7 @@ public class LoginDto implements Serializable {
     private static final long serialVersionUID = 1L;
     @Schema(name= "userCode", title = "用户代码，自动登录时使用")
     private String userCode;
-    @Schema(name= "username", title = "loginName、emailNo、phoneNumber")
+    @Schema(name= "username", title = "loginName、emailId、phoneNumber")
     private String username;
     @Schema(name= "password", title = "密码，密码验证时需要")
     private String password;
@@ -32,4 +32,6 @@ public class LoginDto implements Serializable {
     private String topUnit;
     @Schema(name= "applicationId", title = "登录应用，非必填")
     private String applicationId;
+    @Schema(title = "LDAP目录ID", name = "directoryId" , description = "企业用户登录")
+    private String directoryId;
 }

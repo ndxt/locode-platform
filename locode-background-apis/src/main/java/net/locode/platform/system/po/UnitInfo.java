@@ -62,7 +62,7 @@ public class UnitInfo implements Serializable {
     private String unitShortName;
 
     @Column(name = "UNIT_WORD")
-    @Schema(title = "机构自定义编码")
+    @Schema(title = "机构自定义编码, 用于LDAP绑定")
     private String unitWord;
 
     @Column(name = "UNIT_TAG")

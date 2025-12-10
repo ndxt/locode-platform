@@ -23,7 +23,7 @@ public interface UserInfoManager {
 
     void changePhoneNumber(String userCode, String phoneNumber);
 
-    void changeEmailNo(String userCode, String emailNo);
+    void changeEmailId(String userCode, String emailId);
     /**
      * 修改密码
      * @param loginDto 登录信息

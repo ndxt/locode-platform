@@ -72,11 +72,11 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
 
         if("E".equals(userInfo.getVerifyChannel())) {
-            if (userInfoDao.isExistsEmailNo(userInfo.getUserCode(), userInfo.getEmailNo())) {
+            if (userInfoDao.isExistsEmailId(userInfo.getUserCode(), userInfo.getEmailId())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         "Email账号已被别人注册，请重新输入您的Email账号！");
             }
-            newUser.setEmailNo(userInfo.getEmailNo());
+            newUser.setEmailId(userInfo.getEmailId());
         }
 
         newUser.setUserCode(UuidOpt.getUuidAsString22());
@@ -125,8 +125,8 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
         //userInfo.setLoginName(null);
         //userInfo.setPhoneNumber(null);
-        //userInfo.setEmailNo(null);
-        //"loginName", "phoneNumber", "emailNo",
+        //userInfo.setEmailId(null);
+        //"loginName", "phoneNumber", "emailId",
         userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
         userInfoDao.updateObject(new String[]{"lastAccessToken", "userStatus"}, userInfo);
     }
@@ -162,15 +162,15 @@ public class UserInfoManagerImpl implements UserInfoManager {
     }
 
     @Override
-    public void changeEmailNo(String userCode, String emailNo) {
-        if(StringUtils.isBlank(emailNo) || userInfoDao.isExistsEmailNo(userCode, emailNo)){
+    public void changeEmailId(String userCode, String emailId) {
+        if(StringUtils.isBlank(emailId) || userInfoDao.isExistsEmailId(userCode, emailId)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "Email账号绑定到其他用户，请重新输入您的Email账号！");
         }
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode(userCode);
-        userInfo.setEmailNo(emailNo);
-        userInfoDao.updateObject(new String[]{"emailNo"}, userInfo);
+        userInfo.setEmailId(emailId);
+        userInfoDao.updateObject(new String[]{"emailId"}, userInfo);
     }
 
     /**

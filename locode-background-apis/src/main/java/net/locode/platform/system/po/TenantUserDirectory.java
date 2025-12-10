@@ -1,8 +1,10 @@
 package net.locode.platform.system.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
+import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -37,8 +39,12 @@ public class TenantUserDirectory implements Serializable {
     @Schema(title = "目录类型", description = "目录类型， 目前仅支持 LDAP")
     private String directoryType;
 
+    @Column(name = "can_login")
+    @Schema(title = "是否可用于登录", description = "是否可用于登录")
+    private Boolean canLogin;
+
     @Column(name = "directory_url")
-    @Schema(title = "目录地址", description = "目录地址")
+    @Schema(title = "LDAP服务地址", description = "目录地址")
     private String directoryUrl;
 
     @Column(name = "user_name")
@@ -49,9 +55,34 @@ public class TenantUserDirectory implements Serializable {
     @Schema(title = "密码", description = "登录LDAP的密码，加密")
     private String userPwd;
 
-    @Column(name = "search_base")
-    @Schema(title = "标签", description = "标签")
-    private String searchBase;
+    /**
+     * 扩展参数
+     * {
+     *      userSearchBase : "CN=Users,DC=centit,DC=com",
+     *      userSearchFilter : "(&(objectCategory=person)(objectClass=user))",
+     *      unitSearchBase : "CN=Users,DC=centit,DC=com",
+     *      unitSearchFilter : "(objectCategory=group)",
+     *      userUnitField : "memberOf",
+     *      userFieldMap : {
+     *          userName : "displayName",
+     *          userWord : "distinguishedName",
+     *          loginName : "sAMAccountName",
+     *          emailId : "mail",
+     *          phoneNumber : "mobilePhone",
+     *          userDesc : "description",
+     *          userStatus : "userAccountControl"
+     *      },
+     *      unitFieldMap : {
+     *          unitWord : "distinguishedName",
+     *          unitName : "description",
+     *          unitDesc : "name",
+     *      },
+     *      userURIFormat : "{loginName}@centit.com"
+     * }
+     */
+    @Column(name = "EXT_PROPS")
+    @Schema(title = "扩展参数", description = "json 扩展参数")
+    private JSONObject extProps;
 
     @Column(name = "default_rank")
     @Schema(title = "默认职务", description = "默认职务")
@@ -65,9 +96,9 @@ public class TenantUserDirectory implements Serializable {
     @Schema(title = "默认角色代码", description = "默认角色代码")
     private String defaultUserRole;
 
-    @Column(name = "EXT_PROPS")
-    @Schema(title = "扩展参数", description = "json 扩展参数")
-    private String extProps;
+    public String fetchUserPassword(){
+        return SecurityOptUtils.decodeSecurityString(userPwd);
+    }
 
     @Column(name = "last_update_time")
     @Schema(title = "最后修改时间")
