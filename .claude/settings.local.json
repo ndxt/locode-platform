@@ -5,7 +5,10 @@
       "Bash(git add:*)",
       "Bash(git commit:*)",
       "Bash(git fetch:*)",
-      "Bash(git rebase:*)"
+      "Bash(git rebase:*)",
+      "Bash(grep:*)",
+      "Bash(mvn compile:*)",
+      "Bash(grep -A 15 \"buildUserURI\" /Users/codefan/projects/centit/locode/locode-background-apis/src/main/java/net/locode/platform/system/service/impl/EnterpriseUserManagerImpl.java)"
     ],
     "deny": [],
     "ask": []

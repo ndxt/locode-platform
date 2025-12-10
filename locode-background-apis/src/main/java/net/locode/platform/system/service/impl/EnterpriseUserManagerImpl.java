@@ -117,158 +117,209 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
 
     @Override
     public int synchroniseUserDirectory(TenantUserDirectory directory) {
-        //String ldapURL = "LDAP://192.168.128.5:389";//ip:port ldap://192.168.128.5:389/CN=Users,DC=centit,DC=com
         if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl()) ){
-                //|| !"LDAP".equals(directory.getDirectoryType())){
             return -2;
         }
+
         String topUnit = directory.getTopUnit();
+        Date now = DatetimeOpt.currentUtilDate();
+
+        LdapContext ctx = null;
+        try {
+            ctx = createAdminLdapContext(directory);
+
+            Map<String, UnitInfo> allUnits = synchroniseUnits(ctx, directory, topUnit, now);
+            synchroniseUsers(ctx, directory, topUnit, now, allUnits);
+
+            return 0;
+        } catch (NamingException e) {
+            logger.error("同步LDAP用户目录失败: {}", e.getMessage(), e);
+            return -1;
+        } finally {
+            closeLdapContext(ctx);
+        }
+    }
+
+    private Map<String, UnitInfo> synchroniseUnits(LdapContext ctx, TenantUserDirectory directory,
+                                                   String topUnit, Date now) throws NamingException {
         JSONObject searchParams = directory.getExtProps();
         String unitSearchBase = StringBaseOpt.castObjectToString(searchParams.getString("unitSearchBase"),
                 "CN=Users,DC=com");
-        String unitSearchFilter =StringBaseOpt.castObjectToString(searchParams.getString("unitSearchFilter"),
+        String unitSearchFilter = StringBaseOpt.castObjectToString(searchParams.getString("unitSearchFilter"),
                 "(objectCategory=group)");
-        String userSearchBase =StringBaseOpt.castObjectToString(searchParams.getString("userSearchBase"),
-                "CN=Users,DC=com");
-        String userSearchFilter =StringBaseOpt.castObjectToString(searchParams.getString("userSearchFilter"),
-                "(&(objectCategory=person)(objectClass=user))");
-        // {"displayName", "name", "sAMAccountName",
-        //                "mail", "distinguishedName", "jobNo", "idCard", "mobilePhone", "description", "memberOf"}
-        Map<String, Object> userFields = CollectionsOpt.objectToMap(searchParams.get("userFieldMap"));
-        String [] userFieldNames = new String[userFields.size()];
-        int i = 0;
-        for(Object obj : userFields.values()){
-            userFieldNames[i++] = StringBaseOpt.castObjectToString(obj);
-        }
 
         Map<String, Object> unitFields = CollectionsOpt.objectToMap(searchParams.get("unitFieldMap"));
-        String [] unitFieldNames = new String[unitFields.size()];
-        i = 0;
-        for(Object obj : unitFields.values()){
-            unitFieldNames[i++] = StringBaseOpt.castObjectToString(obj);
+        String[] unitFieldNames = extractFieldNames(unitFields);
+
+        Map<String, UnitInfo> allUnits = new HashMap<>();
+        SearchControls searchCtls = new SearchControls();
+        searchCtls.setSearchScope(SearchControls.SUBTREE_SCOPE);
+        searchCtls.setReturningAttributes(unitFieldNames);
+
+        NamingEnumeration<SearchResult> answer = ctx.search(unitSearchBase, unitSearchFilter, searchCtls);
+        while (answer.hasMoreElements()) {
+            SearchResult sr = answer.next();
+            Attributes attrs = sr.getAttributes();
+            Map<String, String> unitMap = fetchAttributeMap(attrs, unitFields);
+            if(StringUtils.isBlank(unitMap.get("unitName")) || StringUtils.isBlank(unitMap.get("unitWord"))){
+                continue;
+            }
+            UnitInfo unitInfo = saveOrUpdateUnit(unitMap, topUnit, now);
+            allUnits.put(unitMap.get("unitWord"), unitInfo);
         }
+        return allUnits;
+    }
+
+    private void synchroniseUsers(LdapContext ctx, TenantUserDirectory directory, String topUnit,
+                                  Date now, Map<String, UnitInfo> allUnits) throws NamingException {
+        JSONObject searchParams = directory.getExtProps();
+        String userSearchBase = StringBaseOpt.castObjectToString(searchParams.getString("userSearchBase"),
+                "CN=Users,DC=com");
+        String userSearchFilter = StringBaseOpt.castObjectToString(searchParams.getString("userSearchFilter"),
+                "(&(objectCategory=person)(objectClass=user))");
         String userUnitField = StringBaseOpt.castObjectToString(searchParams.getString("userUnitField"),
                 "memberOf");
 
+        Map<String, Object> userFields = CollectionsOpt.objectToMap(searchParams.get("userFieldMap"));
+        String[] userFieldNames = extractFieldNames(userFields);
+
+        SearchControls searchCtls = new SearchControls();
+        searchCtls.setSearchScope(SearchControls.SUBTREE_SCOPE);
+        searchCtls.setReturningAttributes(userFieldNames);
+
+        NamingEnumeration<SearchResult> answer = ctx.search(userSearchBase, userSearchFilter, searchCtls);
+        while (answer.hasMoreElements()) {
+            SearchResult sr = answer.next();
+            Attributes attrs = sr.getAttributes();
+
+            Map<String, String> userMap = fetchAttributeMap(attrs, userFields);
+            if (StringUtils.isBlank(userMap.get("userName")) ||
+                StringUtils.isBlank(userMap.get("loginName")) ||
+                StringUtils.isBlank(userMap.get("userWord"))) {
+                continue;
+            }
+
+            UserInfo userInfo = saveOrUpdateUser(directory, userMap, topUnit, now);
+
+            if (BooleanBaseOpt.ONE_CHAR_TRUE.equals(userInfo.getUserStatus())) {
+                if (userInfo.getCreateTime().equals(now) && StringUtils.isNotBlank(directory.getDefaultUserRole())) {
+                    UserRole role = new UserRole(userInfo.getUserCode(), directory.getDefaultUserRole(), topUnit);
+                    role.setCreateTime(now);
+                    role.setChangeDesc("LDAP同步时默认设置。");
+                    userRoleDao.saveNewObject(role);
+                }
+
+                synchroniseUserUnits(attrs, userUnitField, userInfo, topUnit, now, directory, allUnits);
+            }
+        }
+    }
+
+    private UnitInfo saveOrUpdateUnit(Map<String, String> unitMap, String topUnit, Date now) {
+        UnitInfo unitInfo = unitInfoDao.getUnitByWord(topUnit, unitMap.get("unitWord"));
+        if(unitInfo == null){
+            unitInfo = new UnitInfo();
+            unitInfo.setUnitStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
+            unitInfo.setUnitType("A");
+            for(Map.Entry<String, String> ent : unitMap.entrySet()){
+                ReflectionOpt.setFieldValue(unitInfo, ent.getKey(), ent.getValue(), String.class);
+            }
+            unitInfo.setTopUnit(topUnit);
+            unitInfoDao.saveNewObject(unitInfo);
+            unitInfo.setUnitPath("/" + unitInfo.getUnitCode());
+            unitInfoDao.updateObject(unitInfo);
+        } else {
+            if(StringUtils.isNotBlank(unitMap.get("unitName")) &&
+                    !StringUtils.equals(unitInfo.getUnitName(), unitMap.get("unitName"))) {
+                for(Map.Entry<String, String> ent : unitMap.entrySet()){
+                    ReflectionOpt.setFieldValue(unitInfo, ent.getKey(), ent.getValue(), String.class);
+                }
+                unitInfoDao.updateObject(unitInfo);
+            }
+        }
+        return unitInfo;
+    }
+
+    private UserInfo saveOrUpdateUser(TenantUserDirectory directory, Map<String, String> userMap, String topUnit, Date now) {
+        String userWord = buildUserURI(directory, userMap.get("loginName"));
+        UserInfo userInfo = userInfoDao.getUserByUserWord(userWord);
+        boolean isNewUser = (userInfo == null);
+        if (isNewUser) {
+            userInfo = new UserInfo();
+            userInfo.setUserStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
+            userInfo.setLoginName(topUnit + "_" + userMap.get("loginName"));
+            userInfo.setCreateTime(now);
+            userInfo.setUserWord(userWord);
+        }
+        setUserFieldValue(userInfo, userMap);
+        userInfo.setLastUpdateTime(now);
+        if (isNewUser) {
+            userInfoDao.saveUserInfo(userInfo);
+        } else {
+            userInfoDao.updateUserInfo(userInfo);
+        }
+        return userInfo;
+    }
+
+    private void synchroniseUserUnits(Attributes attrs, String userUnitField, UserInfo userInfo,
+                                     String topUnit, Date now, TenantUserDirectory directory,
+                                     Map<String, UnitInfo> allUnits) throws NamingException {
+        Attribute members = attrs.get(userUnitField);
+        if (members != null) {
+            NamingEnumeration<?> ms = members.getAll();
+            while (ms.hasMoreElements()) {
+                Object member = ms.next();
+                String groupName = StringBaseOpt.objectToString(member);
+                UnitInfo unit = allUnits.get(groupName);
+
+                if (unit != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(unit.getUnitStatus())) {
+                    if (!userUnitDao.isInUnit(unit.getUnitCode(), userInfo.getUserCode())) {
+                        UserUnit userUnit = new UserUnit();
+                        userUnit.setUserUnitId(UuidOpt.getUuidAsString());
+                        userUnit.setUnitCode(unit.getUnitCode());
+                        userUnit.setUserCode(userInfo.getUserCode());
+                        userUnit.setLastUpdateTime(now);
+                        userUnit.setRelType(userUnitDao.isInTenant(topUnit, userInfo.getUserCode()) ? "T" : "F");
+                        userUnit.setUserRank(directory.getDefaultRank());
+                        userUnit.setUserStation(directory.getDefaultStation());
+                        userUnitDao.saveNewObject(userUnit);
+                    }
+                }
+            }
+        }
+    }
+
+    private String[] extractFieldNames(Map<String, Object> fieldMap) {
+        String[] fieldNames = new String[fieldMap.size()];
+        int i = 0;
+        for(Object obj : fieldMap.values()){
+            fieldNames[i++] = StringBaseOpt.castObjectToString(obj);
+        }
+        return fieldNames;
+    }
+
+    private LdapContext createAdminLdapContext(TenantUserDirectory directory) throws NamingException {
+        String adminUserURI = buildUserURI(directory, directory.getUserName());
+        Properties env = getProperties(directory, directory.fetchUserPassword(), adminUserURI);
+        return new InitialLdapContext(env, null);
+    }
+
+    private String buildUserURI(TenantUserDirectory directory, String loginName) {
+        JSONObject searchParams = directory.getExtProps();
         String userURIFormat = searchParams.getString("userURIFormat");
         if(StringUtils.isBlank(userURIFormat)){
             userURIFormat = "{loginName}";
         }
-        String userURI = Pretreatment.mapTemplateString(userURIFormat,
-                CollectionsOpt.createHashMap("loginName", directory.getUserName(), "topUnit", topUnit));
+        return Pretreatment.mapTemplateString(userURIFormat,
+                CollectionsOpt.createHashMap("loginName", loginName, "topUnit", directory.getTopUnit()));
+    }
 
-        final Properties env = getProperties(directory, directory.fetchUserPassword(), userURI);
-        Date now = DatetimeOpt.currentUtilDate();
-        try {
-            LdapContext ctx = new InitialLdapContext(env, null);
-            SearchControls searchCtls = new SearchControls();
-            searchCtls.setSearchScope(SearchControls.SUBTREE_SCOPE);
-            Map<String, UnitInfo> allUnits = new HashMap<>();
-
-            searchCtls.setReturningAttributes(unitFieldNames);
-            NamingEnumeration<SearchResult> answer = ctx.search(unitSearchBase, unitSearchFilter, searchCtls);
-            while (answer.hasMoreElements()) {
-                SearchResult sr = answer.next();
-                Attributes attrs = sr.getAttributes();
-                Map<String, String> unitMap = fetchAttributeMap( attrs, unitFields);
-                if(StringUtils.isBlank(unitMap.get("unitName")) || StringUtils.isBlank(unitMap.get("unitWord"))){
-                    continue;
-                }
-                UnitInfo unitInfo = unitInfoDao.getUnitByWord(topUnit, unitMap.get("unitWord"));
-                if(unitInfo==null){
-                    unitInfo = new UnitInfo();
-                    unitInfo.setUnitStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
-                    unitInfo.setUnitType("A");
-
-                    for(Map.Entry<String, String> ent : unitMap.entrySet()){
-                        ReflectionOpt.setFieldValue(unitInfo, ent.getKey(), ent.getValue(), String.class);
-                    }
-
-                    unitInfo.setTopUnit(directory.getTopUnit());
-                    //saveNewObject 会自动生成 unitCode
-                    unitInfoDao.saveNewObject(unitInfo);
-                    unitInfo.setUnitPath("/"+unitInfo.getUnitCode());
-                    unitInfoDao.updateObject(unitInfo);
-                } else { //机构名称变换才更新，减少不必要的更新操作
-                    if(StringUtils.isNotBlank(unitMap.get("unitName")) &&
-                            !StringUtils.equals(unitInfo.getUnitName(), unitMap.get("unitName"))) {
-                        for(Map.Entry<String, String> ent : unitMap.entrySet()){
-                            ReflectionOpt.setFieldValue(unitInfo, ent.getKey(), ent.getValue(), String.class);
-                        }
-                        unitInfoDao.updateObject(unitInfo);
-                    }
-                }
-                allUnits.put(unitMap.get("unitWord"), unitInfo);
+    private void closeLdapContext(LdapContext ctx) {
+        if (ctx != null) {
+            try {
+                ctx.close();
+            } catch (Exception e) {
+                logger.error("关闭LDAP连接失败: {}", e.getMessage());
             }
-
-            searchCtls.setReturningAttributes(userFieldNames);
-            answer = ctx.search(userSearchBase, userSearchFilter, searchCtls);
-            while (answer.hasMoreElements()) {
-                SearchResult sr = answer.next();
-                Attributes attrs = sr.getAttributes();
-
-                Map<String, String> userMap = fetchAttributeMap(attrs, userFields);
-                if (StringUtils.isBlank(userMap.get("userName")) || StringUtils.isBlank(userMap.get("loginName"))
-                        || StringUtils.isBlank(userMap.get("userWord"))) {
-                    continue;
-                }
-
-                boolean createUser = false;
-                UserInfo userInfo = userInfoDao.getUserByUserWord(userMap.get("userWord"));
-                if (userInfo == null) {
-                    userInfo = new UserInfo();
-                    userInfo.setUserStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
-                    userInfo.setLoginName(topUnit + "_" +userMap.get("loginName"));
-                    userInfo.setCreateTime(now);
-                    userInfo.setUserWord(userMap.get("userWord"));
-                    createUser = true;
-                }
-                setUserFieldValue(userInfo, userMap);
-                userInfo.setLastUpdateTime(now);
-                if (createUser) {
-                    userInfoDao.saveUserInfo(userInfo);
-                } else {
-                    userInfoDao.updateUserInfo(userInfo);
-                }
-                // 如果已经是禁用的用户，不再同步用户的其他信息
-                if (BooleanBaseOpt.ONE_CHAR_TRUE.equals(userInfo.getUserStatus())) { // 新建用户 设置角色
-                    if (createUser && StringUtils.isNotBlank(directory.getDefaultUserRole())) {
-                        UserRole role = new UserRole(userInfo.getUserCode(), directory.getDefaultUserRole(), topUnit);
-                        role.setCreateTime(now);
-                        role.setChangeDesc("LDAP同步时默认设置。");
-                        userRoleDao.saveNewObject(role);
-                    }
-                    // 同步机构
-                    Attribute members = attrs.get(userUnitField);
-                    if (members != null) {
-                        NamingEnumeration<?> ms = members.getAll();
-                        while (ms.hasMoreElements()) {
-                            Object member = ms.next();
-                            String groupName = StringBaseOpt.objectToString(member);
-                            UnitInfo u = allUnits.get(groupName);
-                            if (u != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(u.getUnitStatus())) {
-                                if (!userUnitDao.isInUnit(u.getUnitCode(), userInfo.getUserCode())) {
-                                    UserUnit uu = new UserUnit();
-                                    uu.setUserUnitId(UuidOpt.getUuidAsString());
-                                    uu.setUnitCode(u.getUnitCode());
-                                    uu.setUserCode(userInfo.getUserCode());
-                                    uu.setLastUpdateTime(now);
-                                    uu.setRelType(userUnitDao.isInTenant(topUnit, userInfo.getUserCode())?"T":"F");
-                                    uu.setUserRank(directory.getDefaultRank());
-                                    uu.setUserStation(directory.getDefaultStation());
-                                    userUnitDao.saveNewObject(uu);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            ctx.close();
-            return 0;
-        }catch (NamingException e) {
-            logger.error(e.getMessage(),e);
-            return -1;
         }
     }
 
@@ -300,81 +351,78 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "用户目录不存在！");
         }
 
-        Map<String, String> ldapUser = checkUserPasswordByDn(directory, loginInfo.getUsername(), loginInfo.getPassword());
-        if(ldapUser == null || StringUtils.isBlank(ldapUser.get("userWord"))){
-            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
-                    "用户名和密码不匹配！");
+        boolean authenticated = authenticateUserByLdap(directory, loginInfo.getUsername(), loginInfo.getPassword());
+        if(!authenticated){
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "用户名和密码不匹配！");
         }
+
+        Map<String, String> ldapUserInfo = fetchUserLdapInfoByAdmin(directory, loginInfo.getUsername());
+        if(ldapUserInfo == null || StringUtils.isBlank(ldapUserInfo.get("loginName"))){
+            throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "无法从LDAP获取用户信息！");
+        }
+
         String topUnit = directory.getTopUnit();
         Date now = DatetimeOpt.currentUtilDate();
-        UserInfo userInfo = userInfoDao.getUserByUserWord(ldapUser.get("userWord"));
-        if(userInfo == null){ // 用户不存在 , 创建用户
-            if(StringUtils.isBlank(ldapUser.get("memberOf"))){
-                throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "用户信息不完整，无法自动创建用户！");
-            }
-            userInfo = new UserInfo();
-            userInfo.setUserStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
-            userInfo.setLoginName(directory.getTopUnit() + "_" +ldapUser.get("loginName"));
-            userInfo.setCreateTime(now);
-            userInfo.setUserWord(ldapUser.get("userWord"));
-            setUserFieldValue(userInfo, ldapUser);
-            userInfo.setLastUpdateTime(now);
+        UserInfo userInfo = userInfoDao.getUserByUserWord(buildUserURI(directory, ldapUserInfo.get("loginName")));
 
-            String[] unitWords = ldapUser.get("memberOf").split(";");
-            int i=0;
-            for(String groupName : unitWords) {
-                UnitInfo u = unitInfoDao.getUnitByWord(topUnit, groupName);
-                if (u != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(u.getUnitStatus())) {
-                    UserUnit uu = new UserUnit();
-                    uu.setUserUnitId(UuidOpt.getUuidAsString());
-                    uu.setUnitCode(u.getUnitCode());
-                    uu.setUserCode(userInfo.getUserCode());
-                    uu.setLastUpdateTime(now);
-                    uu.setRelType(i==0?"T":"F");
-                    uu.setUserRank(directory.getDefaultRank());
-                    uu.setUserStation(directory.getDefaultStation());
-                    userUnitDao.saveNewObject(uu);
-                    i++;
-                }
-            }
+        if(userInfo == null){
+            userInfo = createUserFromLdap(directory, ldapUserInfo, topUnit, now);
         }
-        LoginInfo logInfo = new LoginInfo();
-        logInfo.setUserCode(userInfo.getUserCode());
-        logInfo.setLoginSource(StringUtils.isBlank(loginInfo.getLoginSource())?
-                ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE :loginInfo.getLoginSource());
-        logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE);
-        logInfo.setAuthLevel(1);
-        logInfo.setAccessToken(request.getSession().getId());
-        logInfo.setApplicationId(loginInfo.getApplicationId());
-        logInfo.setTopUnit(directory.getTopUnit());
-        logInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
-        logInfo.setAutoLogin(loginInfo.getAutoLogin());
+
+        LoginInfo logInfo = createLoginInfo(loginInfo, request, userInfo, topUnit);
         loginInfoDao.saveLoginInfo(logInfo);
-        // 保存 session 数据
+
         SessionDataUtils.setSessionUser(request, userInfo);
         SessionDataUtils.setSessionLoginInfo(request, logInfo);
+
         return userInfo;
     }
 
-    private static Map<String, String> checkUserPasswordByDn(TenantUserDirectory directory, String loginName, String password) {
-        JSONObject searchParams = directory.getExtProps();
-        String userURIFormat = searchParams.getString("userURIFormat");
-        if(StringUtils.isBlank(userURIFormat)){
-            userURIFormat = "{loginName}";
+    private boolean authenticateUserByLdap(TenantUserDirectory directory, String loginName, String password) {
+        String userURI = buildUserURI(directory, loginName);
+        final Properties userEnv = getProperties(directory, password, userURI);
+        LdapContext userCtx = null;
+        try {
+            userCtx = new InitialLdapContext(userEnv, null);
+            return true;
+        } catch (Exception e) {
+            logger.error("LDAP用户认证失败 [{}]: {}", loginName, e.getMessage());
+            return false;
+        } finally {
+            closeLdapContext(userCtx);
         }
-        String userURI = Pretreatment.mapTemplateString(userURIFormat,
-                CollectionsOpt.createHashMap("loginName", loginName, "topUnit", directory.getTopUnit()));
+    }
 
-        final Properties env = getProperties(directory, password, userURI);
+    private Map<String, String> fetchUserLdapInfoByAdmin(TenantUserDirectory directory, String loginName) {
         LdapContext ctx = null;
         try {
-            ctx = new InitialLdapContext(env, null);
-            Attributes attr = ctx.getAttributes(userURI);
-            if (attr != null) {
-                Map<String, Object> userFields = CollectionsOpt.objectToMap(searchParams.get("userFieldMap"));
+            ctx = createAdminLdapContext(directory);
+            JSONObject searchParams = directory.getExtProps();
+            String userSearchBase = StringBaseOpt.castObjectToString(searchParams.getString("userSearchBase"),
+                    "CN=Users,DC=com");
+            String userSearchFilter = StringBaseOpt.castObjectToString(searchParams.getString("userSearchFilter"),
+                    "(&(objectCategory=person)(objectClass=user))");
+            String userUnitField = StringBaseOpt.castObjectToString(searchParams.getString("userUnitField"),
+                    "memberOf");
+
+            Map<String, Object> userFields = CollectionsOpt.objectToMap(searchParams.get("userFieldMap"));
+            String[] userFieldNames = extractFieldNames(userFields);
+            String[] allFieldNames = new String[userFieldNames.length + 1];
+            System.arraycopy(userFieldNames, 0, allFieldNames, 0, userFieldNames.length);
+            allFieldNames[userFieldNames.length] = userUnitField;
+
+            SearchControls searchCtls = new SearchControls();
+            searchCtls.setSearchScope(SearchControls.SUBTREE_SCOPE);
+            searchCtls.setReturningAttributes(allFieldNames);
+
+            String searchFilterWithLogin = "(&" + userSearchFilter + "(sAMAccountName=" + loginName + "))";
+            NamingEnumeration<SearchResult> answer = ctx.search(userSearchBase, searchFilterWithLogin, searchCtls);
+
+            if (answer.hasMoreElements()) {
+                SearchResult sr = answer.next();
+                Attributes attr = sr.getAttributes();
                 Map<String, String> userFieldMap = fetchAttributeMap(attr, userFields);
-                String userUnitField = StringBaseOpt.castObjectToString(searchParams.getString("userUnitField"),
-                        "memberOf");
+
                 Attribute members = attr.get(userUnitField);
                 StringBuilder memberOf = new StringBuilder();
                 if (members != null) {
@@ -389,29 +437,88 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                 return userFieldMap;
             }
         } catch (Exception e) {
-            logger.error(e.getMessage());
+            logger.error("使用管理员账号获取LDAP用户信息失败 [{}]: {}", loginName, e.getMessage());
             return null;
         } finally {
-            if (ctx != null) {
-                try {
-                    ctx.close();
-                } catch (Exception e) {
-                    logger.error(e.getMessage());
-                }
-            }
+            closeLdapContext(ctx);
         }
         return null;
     }
 
+    private UserInfo createUserFromLdap(TenantUserDirectory directory, Map<String, String> ldapUserInfo,
+                                       String topUnit, Date now) {
+        if(StringUtils.isBlank(ldapUserInfo.get("userName")) ||
+           StringUtils.isBlank(ldapUserInfo.get("loginName"))){
+            throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND,
+                    "LDAP用户信息不完整，缺少必要字段（userName或loginName）！");
+        }
+
+        UserInfo userInfo = new UserInfo();
+        userInfo.setUserStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
+        userInfo.setLoginName(topUnit + "_" + ldapUserInfo.get("loginName"));
+        userInfo.setCreateTime(now);
+        userInfo.setUserWord(buildUserURI(directory, ldapUserInfo.get("loginName")));
+
+        setUserFieldValue(userInfo, ldapUserInfo);
+        userInfo.setLastUpdateTime(now);
+        userInfoDao.saveUserInfo(userInfo);
+
+        if(StringUtils.isNotBlank(directory.getDefaultUserRole())) {
+            UserRole role = new UserRole(userInfo.getUserCode(), directory.getDefaultUserRole(), topUnit);
+            role.setCreateTime(now);
+            role.setChangeDesc("LDAP登录时自动创建。");
+            userRoleDao.saveNewObject(role);
+        }
+
+        if(StringUtils.isNotBlank(ldapUserInfo.get("memberOf"))) {
+            String[] unitWords = ldapUserInfo.get("memberOf").split(";");
+            int relIndex = 0;
+            for(String groupName : unitWords) {
+                if(StringUtils.isBlank(groupName)) {
+                    continue;
+                }
+                UnitInfo unit = unitInfoDao.getUnitByWord(topUnit, groupName);
+                if (unit != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(unit.getUnitStatus())) {
+                    UserUnit userUnit = new UserUnit();
+                    userUnit.setUserUnitId(UuidOpt.getUuidAsString());
+                    userUnit.setUnitCode(unit.getUnitCode());
+                    userUnit.setUserCode(userInfo.getUserCode());
+                    userUnit.setLastUpdateTime(now);
+                    userUnit.setRelType(relIndex == 0 ? "T" : "F");
+                    userUnit.setUserRank(directory.getDefaultRank());
+                    userUnit.setUserStation(directory.getDefaultStation());
+                    userUnitDao.saveNewObject(userUnit);
+                    relIndex++;
+                }
+            }
+        }
+
+        return userInfo;
+    }
+
+    private LoginInfo createLoginInfo(LoginDto loginDto, HttpServletRequest request,
+                                     UserInfo userInfo, String topUnit) {
+        LoginInfo logInfo = new LoginInfo();
+        logInfo.setUserCode(userInfo.getUserCode());
+        logInfo.setLoginSource(StringUtils.isBlank(loginDto.getLoginSource()) ?
+                ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE : loginDto.getLoginSource());
+        logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE);
+        logInfo.setAuthLevel(1);
+        logInfo.setAccessToken(request.getSession().getId());
+        logInfo.setApplicationId(loginDto.getApplicationId());
+        logInfo.setTopUnit(topUnit);
+        logInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
+        logInfo.setAutoLogin(loginDto.getAutoLogin());
+        return logInfo;
+    }
+
     private static @NotNull Properties getProperties(TenantUserDirectory directory, String password, String userURI) {
         Properties env = new Properties();
-        //String ldapURL = "LDAP://192.168.128.5:389";//ip:port ldap://192.168.128.5:389/CN=Users,DC=centit,DC=com
         env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(Context.SECURITY_AUTHENTICATION, "simple");//"none","simple","strong"
+        env.put(Context.SECURITY_AUTHENTICATION, "simple");
         env.put(Context.SECURITY_PRINCIPAL, userURI);
         env.put(Context.SECURITY_CREDENTIALS, password);
-        //"LDAP://192.168.128.5:389"
-        env.put(Context.PROVIDER_URL, directory.getDirectoryUrl() );
+        env.put(Context.PROVIDER_URL, directory.getDirectoryUrl());
         return env;
     }
 }
