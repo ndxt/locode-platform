@@ -54,7 +54,7 @@ public class WaterMarkOperation  implements BizOperation {
      * opacity : "float 水印图片的透明度，0~1之间",
      * page : "int 水印图片的所在页码，-1为所有页面都添加水印，0~N为指定页码添加水印",
      * //-- 以下是 optType = imageText 给图片文件(s)添加文字(S)水印
-     * fontName : "string 水印字体",
+     * fontType : "string 水印字体",
      * fontSize : "string 水印字体大小",
      * color : "string 水印颜色",
      * textList : [
@@ -63,7 +63,7 @@ public class WaterMarkOperation  implements BizOperation {
      *    text: "文字"}
      *  ],
      * //-- 以下是 optType = pdfText 给pdf添加文字水印
-     * fontName : "string 水印字体 这个暂时无效",
+     * fontType : "string 水印字体 这个暂时无效",
      * fontSize : "string 水印字体大小",
      * color : "string 水印颜色",
      * rotation : "string 水印旋转角度",
@@ -86,7 +86,7 @@ public class WaterMarkOperation  implements BizOperation {
                     dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileData"));
         }
         // imageText / pdfText / pdfImage
-        String optType = bizOptNode.getStringParam(varTrans, "optType", "zip");
+        String optType = bizOptNode.getStringParam(varTrans, "optType", "unknown");
         if("imageText".equalsIgnoreCase(optType)){
             return addImageWaterMark(bizModel,varTrans, bizOptNode, files, dataOptContext);
         } else if("pdfText".equalsIgnoreCase(optType)){
@@ -136,8 +136,8 @@ public class WaterMarkOperation  implements BizOperation {
 
     private ResponseData addImageWaterMark(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
                                            List<FileDataSet> files, DataOptContext dataOptContext) {
-        //获取参数 BufferedImage image, String waterMark, String fontName, Color color, int size, float x, float y
-        String fontName = bizOptNode.getStringParam(varTrans,"fontName", "宋体");
+        //获取参数 BufferedImage image, String waterMark, String fontType, Color color, int size, float x, float y
+        String fontType = bizOptNode.getStringParam(varTrans,"fontType", "宋体");
         int fontSize = bizOptNode.getIntParam(varTrans,"fontSize", 14);
         //文字默认为黑色
         Color markColor = bizOptNode.getColorParam(varTrans, "color", Color.BLACK);
@@ -162,7 +162,7 @@ public class WaterMarkOperation  implements BizOperation {
             }
             ByteArrayOutputStream imageFile = new ByteArrayOutputStream();
             if(ImageOpt.addTextToImage(fileDataSet.getFileInputStream(), imageType, imageFile,
-                    fontName, markColor, fontSize, textList)) {
+                    fontType, markColor, fontSize, textList)) {
                 FileDataSet imageDataset = new FileDataSet(fileDataSet.getFileName(),
                         imageFile.size(), imageFile);
                 imageDataset.setFolderPath(fileDataSet.getFolderPath());
