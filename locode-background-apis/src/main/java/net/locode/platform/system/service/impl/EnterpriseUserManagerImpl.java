@@ -116,8 +116,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
     }
 
     @Override
-    public int synchroniseUserDirectory(String directoryId) {
-        TenantUserDirectory directory = tenantUserDirectoryDao.getObjectById(directoryId);
+    public int synchroniseUserDirectory(TenantUserDirectory directory) {
         //String ldapURL = "LDAP://192.168.128.5:389";//ip:port ldap://192.168.128.5:389/CN=Users,DC=centit,DC=com
         if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl()) ){
                 //|| !"LDAP".equals(directory.getDirectoryType())){

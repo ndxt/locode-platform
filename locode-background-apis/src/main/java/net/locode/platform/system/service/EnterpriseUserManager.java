@@ -22,10 +22,10 @@ public interface EnterpriseUserManager {
     void deleteTenantUserDirectoryById(String directoryId);
     /**
      * 同步用户目录， 同步用户和机构
-     * @param directoryId 目录ID
+     * @param userDirectory 目录ID
      * @return 同步的用户数量
      */
-    int synchroniseUserDirectory(String directoryId);
+    int synchroniseUserDirectory(TenantUserDirectory userDirectory);
 
     UserInfo enterpriseLogin(LoginDto loginInfo, HttpServletRequest request);
 }

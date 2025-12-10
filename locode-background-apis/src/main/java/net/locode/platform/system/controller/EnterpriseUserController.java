@@ -2,24 +2,32 @@ package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.image.CaptchaImageUtil;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.ResponseSingleData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.po.TenantUserDirectory;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.EnterpriseUserManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * @author codefan@sina.com
@@ -28,27 +36,82 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * 创建时间：2018年5月17日 下午5:05:05
  */
 @Tag(name = "企业用户接口：用户和机构同步、登录、创建", description = "和企业自己的用户目录对接，目前仅支持LDAP协议的企业用户目录")
-@Controller
-@RequestMapping("/sys/enterprise")
+@RestController
+@RequestMapping("/sys/directory")
 public class EnterpriseUserController extends BaseController {
 
     @Autowired
     private EnterpriseUserManager enterpriseUserManager;
 
-    //TODO 接口列表
-    // 1. 新建租户的企业用户目录，类型ldap
+    @Operation(summary = "新建租户的企业用户目录")
+    @PostMapping
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "directory.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
+    public void createDirectory(@RequestBody TenantUserDirectory directory, HttpServletRequest request) {
+        if (StringUtils.isBlank(directory.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "所属租户不能为空");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        directory.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        directory.setLastUpdator(currentUser.getUserCode());
+        enterpriseUserManager.saveTenantUserDirectory(directory);
+    }
 
-    // 2. 删除租户的企业用户目录
+    @Operation(summary = "删除租户的企业用户目录")
+    @DeleteMapping("/{directoryId}")
+    @WrapUpResponseBody
+    public void deleteDirectory(@Parameter(description = "目录ID") @PathVariable String directoryId,
+                                HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        TenantUserDirectory directory = enterpriseUserManager.getTenantUserDirectoryById(directoryId);
+        SecurityMetadata.assertTenantAdmin(directory.getTopUnit(), currentUser.getUserCode());
+        enterpriseUserManager.deleteTenantUserDirectoryById(directoryId);
+    }
 
-    // 3. 修改租户的企业用户目录
+    @Operation(summary = "修改租户的企业用户目录")
+    @PutMapping
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "directory.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
+    public void updateDirectory(@RequestBody TenantUserDirectory directory,
+                                HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        directory.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        directory.setLastUpdator(currentUser.getUserCode());
+        enterpriseUserManager.updateTenantUserDirectory(directory);
+    }
 
-    // 4. 获取租户的企业用户目录
+    @Operation(summary = "获取租户的企业用户目录列表")
+    @GetMapping("list/{topUnit}")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
+    public List<TenantUserDirectory> listDirectory(@Parameter(description = "租户代码") @PathVariable String topUnit) {
+        return enterpriseUserManager.listTenantUserDirectory(topUnit);
+    }
 
-    // 5. 同步用户和机构
+    @Operation(summary = "同步用户和机构")
+    @PostMapping("/sync/{directoryId}")
+    @WrapUpResponseBody
+    public ResponseData synchroniseDirectory(@Parameter(description = "目录ID") @PathVariable String directoryId,
+                                             HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        TenantUserDirectory directory = enterpriseUserManager.getTenantUserDirectoryById(directoryId);
+        SecurityMetadata.assertTenantAdmin(directory.getTopUnit(), currentUser.getUserCode());
+        int result = enterpriseUserManager.synchroniseUserDirectory(directory);
+        ResponseSingleData response = ResponseData.makeResponseData(result);
+        if (result < 0) {
+            response.setCode(ResponseData.ERROR_PROCESS_FAILED);
+            response.setMessage("同步失败");
+        }
+        return response;
+    }
 
-    // 6. 查询系统中支持登录的用户目录，用户企业登录页面
+    @Operation(summary = "查询系统中支持登录的用户目录")
+    @GetMapping("/listCanLogin")
+    @WrapUpResponseBody
+    public List<TenantUserDirectory> listLoginDirectory() {
+        return enterpriseUserManager.listLoginUserDirectory();
+    }
 
-    // 7. 登录, 登录时可以自动创建用户
     @Operation(summary = "LDAP用户登录", description = "使用活动目录用户名密码登录")
     @RequestMapping(value = "/login", method = RequestMethod.POST)
     @WrapUpResponseBody
