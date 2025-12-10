@@ -56,7 +56,10 @@ public class FileManagerImpl implements FileManager {
 
     @Override
     public void saveFileInfo(FileInfo fileInfo) {
-        fileInfoDao.mergeObject(fileInfo);
+        if(StringUtils.isBlank(fileInfo.getFileId())){
+            fileInfo.setFileId(UuidOpt.getUuidAsString32());
+        }
+        updateFileInfo(fileInfo);
     }
 
     private void deleteFileStore(String fileMd5) {
@@ -82,6 +85,19 @@ public class FileManagerImpl implements FileManager {
 
     @Override
     public void updateFileInfo(FileInfo fileInfo) {
+        FileInfo oldFileInfo = fileInfoDao.getObjectById(fileInfo.getFileId());
+        if(oldFileInfo==null){ //不应该运行到这儿
+            fileInfoDao.saveNewObject(fileInfo);
+            return;
+        }
+        if(StringUtils.isNotBlank(oldFileInfo.getFileMd5()) &&
+                !oldFileInfo.getFileMd5().equals(fileInfo.getFileMd5())) {
+            deleteFileStore(oldFileInfo.getFileMd5());
+        }
+        if(StringUtils.isNotBlank(oldFileInfo.getPreviewFileMd5()) &&
+                !oldFileInfo.getPreviewFileMd5().equals(fileInfo.getPreviewFileMd5())) {
+            deleteFileStore(oldFileInfo.getPreviewFileMd5());
+        }
         fileInfoDao.updateObject(fileInfo);
     }
 

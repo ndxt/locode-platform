@@ -1,5 +1,8 @@
 package net.locode.platform.system.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -19,14 +22,19 @@ public class TenantUserDirectory implements Serializable {
     @Id
     @Column(name = "directory_id")
     @Schema(title = "目录ID", description = "id")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String directoryId;
 
     @Column(name = "directory_name")
     @Schema(title = "目录名称", description = "目录名称")
     private String directoryName;
 
+    @Column(name = "top_unit")
+    @Schema(title = "所属租户", description = "所属租户")
+    private String topUnit;
+
     @Column(name = "directory_type")
-    @Schema(title = "目录类型", description = "目录类型")
+    @Schema(title = "目录类型", description = "目录类型， 目前仅支持 LDAP")
     private String directoryType;
 
     @Column(name = "directory_url")
@@ -34,11 +42,11 @@ public class TenantUserDirectory implements Serializable {
     private String directoryUrl;
 
     @Column(name = "user_name")
-    @Schema(title = "用户名", description = "用户名")
+    @Schema(title = "用户名", description = "登录LDAP的用户名，加密")
     private String userName;
 
     @Column(name = "user_pwd")
-    @Schema(title = "密码", description = "密码")
+    @Schema(title = "密码", description = "登录LDAP的密码，加密")
     private String userPwd;
 
     @Column(name = "search_base")
@@ -53,13 +61,9 @@ public class TenantUserDirectory implements Serializable {
     @Schema(title = "默认岗位", description = "默认岗位")
     private String defaultStation;
 
-    @Column(name = "default_userrole")
+    @Column(name = "default_user_role")
     @Schema(title = "默认角色代码", description = "默认角色代码")
-    private String defaultUserrole;
-
-    @Column(name = "top_unit")
-    @Schema(title = "所属租户", description = "所属租户")
-    private String topUnit;
+    private String defaultUserRole;
 
     @Column(name = "EXT_PROPS")
     @Schema(title = "扩展参数", description = "json 扩展参数")

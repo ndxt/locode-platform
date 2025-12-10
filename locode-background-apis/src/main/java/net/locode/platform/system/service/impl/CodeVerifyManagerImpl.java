@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-@Slf4j(topic = "codeVerify")
+@Slf4j(topic = "codeVerifyManager")
 public class CodeVerifyManagerImpl implements CodeVerifyManager {
 
     @Autowired

@@ -192,7 +192,7 @@ public class UploadController extends BaseController {
     @Operation(summary = "断点续传接口")
     @RequestMapping(value = "/range", method = {RequestMethod.POST})
     @ResponseBody
-    public JSONObject uploadFileRange( HttpServletRequest request)
+    public JSONObject uploadFileRange(HttpServletRequest request)
         throws IOException {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         LeftRightPair<FileInfo, InputStream> formData

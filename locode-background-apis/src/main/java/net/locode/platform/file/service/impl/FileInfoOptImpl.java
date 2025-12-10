@@ -1,10 +1,13 @@
 package net.locode.platform.file.service.impl;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
+import net.locode.platform.file.dao.FileDownloadAuthDao;
 import net.locode.platform.file.dao.FileInfoDao;
 import net.locode.platform.file.dao.FileStoreInfoDao;
+import net.locode.platform.file.po.FileDownloadAuth;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileInfoOpt;
@@ -33,6 +36,9 @@ public class FileInfoOptImpl implements FileInfoOpt {
     private FileStore fileStore;
 
     @Autowired
+    private FileDownloadAuthDao fileDownloadAuthDao;
+
+    @Autowired
     private FileManager fileManager;
 
     @Override
@@ -40,18 +46,22 @@ public class FileInfoOptImpl implements FileInfoOpt {
         return fileInfoDao.getObjectById(fileId);
     }
 
-    @Override
-    public String saveFile(FileInfo fileInfo, InputStream is) throws IOException {
-        if(StringUtils.isBlank(fileInfo.getFileId())){
-            fileInfo.setFileId(UuidOpt.getUuidAsString32());
-        }
+    private void storeFileContent(FileInfo fileInfo, InputStream is) throws IOException {
         String filePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileId());
         FileIOOpt.writeInputStreamToFile(is, filePath);
         String fileMd5 = FileMD5Maker.makeFileMD5(new File(filePath));
         fileInfo.setFileMd5(fileMd5);
         FileStoreInfo fileStoreInfo = fileStore.saveFile(fileMd5, filePath, false);
         fileStoreInfoDao.mergeFileStoreInfo(fileStoreInfo);
-        fileInfoDao.mergeObject(fileInfo);
+    }
+
+    @Override
+    public String saveFile(FileInfo fileInfo, InputStream is) throws IOException {
+        if(StringUtils.isBlank(fileInfo.getFileId())){
+            fileInfo.setFileId(UuidOpt.getUuidAsString32());
+        }
+        storeFileContent(fileInfo, is);
+        fileInfoDao.saveNewObject(fileInfo);
         return fileInfo.getFileId();
     }
 
@@ -62,7 +72,13 @@ public class FileInfoOptImpl implements FileInfoOpt {
 
     @Override
     public void updateFileInfo(FileInfo fileInfo) {
-        fileInfoDao.updateObject(fileInfo);
+        fileManager.updateFileInfo(fileInfo);
+    }
+
+    @Override
+    public void updateFileInfo(FileInfo fileInfo, InputStream is) throws IOException {
+        storeFileContent(fileInfo, is);
+        fileManager.updateFileInfo(fileInfo);
     }
 
     @Override
@@ -81,5 +97,21 @@ public class FileInfoOptImpl implements FileInfoOpt {
         FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
         if(fileStoreInfo == null) return null;
         return fileStore.getFile(fileStoreInfo);
+    }
+
+    @Override
+    public void authAccessFile(String fileId, String userCode, String author, String autoDesc) {
+        FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
+        if(fileInfo == null) return;
+        if(StringUtils.equals(userCode, fileInfo.getFileOwner())){ // 无需授权
+            return;
+        }
+        FileDownloadAuth auth = new FileDownloadAuth();
+        auth.setFileId(fileId);
+        auth.setUserCode(userCode);
+        auth.setAuthTime(DatetimeOpt.currentUtilDate());
+        auth.setAuthor(author);
+        auth.setAuthDesc(autoDesc);
+        fileDownloadAuthDao.mergeObject(auth);
     }
 }
