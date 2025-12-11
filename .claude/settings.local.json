@@ -8,7 +8,11 @@
       "Bash(git rebase:*)",
       "Bash(grep:*)",
       "Bash(mvn compile:*)",
-      "Bash(grep -A 15 \"buildUserURI\" /Users/codefan/projects/centit/locode/locode-background-apis/src/main/java/net/locode/platform/system/service/impl/EnterpriseUserManagerImpl.java)"
+      "Bash(grep -A 15 \"buildUserURI\" /Users/codefan/projects/centit/locode/locode-background-apis/src/main/java/net/locode/platform/system/service/impl/EnterpriseUserManagerImpl.java)",
+      "Bash(mvn clean compile:*)",
+      "Bash(java:*)",
+      "Bash(echo:*)",
+      "Bash(/usr/libexec/java_home -V)"
     ],
     "deny": [],
     "ask": []

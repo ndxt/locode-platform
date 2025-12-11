@@ -42,8 +42,6 @@ public class NodeInfo implements Serializable {
     private String stageCode;
 
     public static final String NODE_TYPE_START    = "A";
-    @Deprecated
-    public static final String NODE_TYPE_FIRST    = "B";
     public static final String NODE_TYPE_OPT      = "C";
     public static final String NODE_TYPE_AUTO     = "D";
     public static final String NODE_TYPE_SYNC     = "E";
