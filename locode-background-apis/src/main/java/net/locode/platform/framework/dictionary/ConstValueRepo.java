@@ -7,7 +7,7 @@ public abstract class ConstValueRepo {
     public static final String LOCAL_LANG_ZH_CN = "zh_CN";
 
     public static final String USER_TYPE_SELF_REGISTER = "R"; // 用户自行注册的，不可以更改用户信息
-    public static final String USER_TYPE_ADMIN_CREATE = "M"; // 管理员创建的，可以更新用户信息
+    public static final String USER_TYPE_ADMIN_CREATE = "M"; // 管理员创建的或者同步生成，可以更新用户信息, 不可以自行注销
     public static final String USER_TYPE_ANY = "A";// 虚拟类别，代表 R&M
 
     public static final String PSW_ENCRYPT_TYPE_SM3 = "SM3";

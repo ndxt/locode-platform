@@ -120,17 +120,13 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl()) ){
             return -2;
         }
-
         String topUnit = directory.getTopUnit();
         Date now = DatetimeOpt.currentUtilDate();
-
         LdapContext ctx = null;
         try {
             ctx = createAdminLdapContext(directory);
-
             Map<String, UnitInfo> allUnits = synchroniseUnits(ctx, directory, topUnit, now);
             synchroniseUsers(ctx, directory, topUnit, now, allUnits);
-
             return 0;
         } catch (NamingException e) {
             logger.error("同步LDAP用户目录失败: {}", e.getMessage(), e);
@@ -194,22 +190,43 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
 
             Map<String, String> userMap = fetchAttributeMap(attrs, userFields);
             if (StringUtils.isBlank(userMap.get("userName")) ||
-                StringUtils.isBlank(userMap.get("loginName")) ||
-                StringUtils.isBlank(userMap.get("userWord"))) {
+                StringUtils.isBlank(userMap.get("loginName"))) {
                 continue;
             }
 
-            UserInfo userInfo = saveOrUpdateUser(directory, userMap, topUnit, now);
+            String userWord = directory.getTopUnit() +":"+ userMap.get("loginName");
+            UserInfo userInfo = userInfoDao.getUserByUserWord(userWord);
+            boolean isNewUser = (userInfo == null);
+            if (isNewUser) {
+                userInfo = createUser(directory, userMap,  now);
+            }
+            setUserFieldValue(userInfo, userMap);
+            userInfo.setLastUpdateTime(now);
+            if (isNewUser) {
+                userInfoDao.saveUserInfo(userInfo);
+            } else {
+                userInfoDao.updateUserInfo(userInfo);
+            }
 
             if (BooleanBaseOpt.ONE_CHAR_TRUE.equals(userInfo.getUserStatus())) {
-                if (userInfo.getCreateTime().equals(now) && StringUtils.isNotBlank(directory.getDefaultUserRole())) {
+                if (isNewUser && StringUtils.isNotBlank(directory.getDefaultUserRole())) {
                     UserRole role = new UserRole(userInfo.getUserCode(), directory.getDefaultUserRole(), topUnit);
                     role.setCreateTime(now);
                     role.setChangeDesc("LDAP同步时默认设置。");
                     userRoleDao.saveNewObject(role);
                 }
-
-                synchroniseUserUnits(attrs, userUnitField, userInfo, topUnit, now, directory, allUnits);
+                int c = synchroniseUserUnits(attrs, userUnitField, userInfo, topUnit, now, directory, allUnits);
+                if(c == 0 && isNewUser){ // 没有对应的机构，则默认加入租户，供管理员处理
+                    UserUnit userUnit = new UserUnit();
+                    userUnit.setUserUnitId(UuidOpt.getUuidAsString());
+                    userUnit.setUnitCode(directory.getTopUnit());
+                    userUnit.setUserCode(userInfo.getUserCode());
+                    userUnit.setLastUpdateTime(now);
+                    userUnit.setRelType("T");
+                    userUnit.setUserRank(directory.getDefaultRank());
+                    userUnit.setUserStation(directory.getDefaultStation());
+                    userUnitDao.saveNewObject(userUnit);
+                }
             }
         }
     }
@@ -224,9 +241,9 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                 ReflectionOpt.setFieldValue(unitInfo, ent.getKey(), ent.getValue(), String.class);
             }
             unitInfo.setTopUnit(topUnit);
-            unitInfoDao.saveNewObject(unitInfo);
+            unitInfo.setCreateTime(now);
             unitInfo.setUnitPath("/" + unitInfo.getUnitCode());
-            unitInfoDao.updateObject(unitInfo);
+            unitInfoDao.saveNewObject(unitInfo);
         } else {
             if(StringUtils.isNotBlank(unitMap.get("unitName")) &&
                     !StringUtils.equals(unitInfo.getUnitName(), unitMap.get("unitName"))) {
@@ -239,30 +256,24 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         return unitInfo;
     }
 
-    private UserInfo saveOrUpdateUser(TenantUserDirectory directory, Map<String, String> userMap, String topUnit, Date now) {
-        String userWord = buildUserURI(directory, userMap.get("loginName"));
-        UserInfo userInfo = userInfoDao.getUserByUserWord(userWord);
-        boolean isNewUser = (userInfo == null);
-        if (isNewUser) {
-            userInfo = new UserInfo();
-            userInfo.setUserStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
-            userInfo.setLoginName(topUnit + "_" + userMap.get("loginName"));
-            userInfo.setCreateTime(now);
-            userInfo.setUserWord(userWord);
+    private UserInfo createUser(TenantUserDirectory directory, Map<String, String> ldapUserInfo, Date now) {
+        UserInfo userInfo = new UserInfo();
+        userInfo.setUserStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
+        String loginName = ldapUserInfo.get("loginName");
+        while (userInfoDao.isExistsLoginName(null, loginName)) {
+            loginName = ldapUserInfo.get("loginName") + "_" + UuidOpt.randomString(4);
         }
-        setUserFieldValue(userInfo, userMap);
-        userInfo.setLastUpdateTime(now);
-        if (isNewUser) {
-            userInfoDao.saveUserInfo(userInfo);
-        } else {
-            userInfoDao.updateUserInfo(userInfo);
-        }
+        userInfo.setLoginName(loginName);
+        userInfo.setCreateTime(now);
+        userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
+        userInfo.setUserWord(directory.getTopUnit() + ":" + ldapUserInfo.get("loginName"));
         return userInfo;
     }
 
-    private void synchroniseUserUnits(Attributes attrs, String userUnitField, UserInfo userInfo,
+    private int synchroniseUserUnits(Attributes attrs, String userUnitField, UserInfo userInfo,
                                      String topUnit, Date now, TenantUserDirectory directory,
                                      Map<String, UnitInfo> allUnits) throws NamingException {
+        int count = 0;
         Attribute members = attrs.get(userUnitField);
         if (members != null) {
             NamingEnumeration<?> ms = members.getAll();
@@ -281,11 +292,13 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                         userUnit.setRelType(userUnitDao.isInTenant(topUnit, userInfo.getUserCode()) ? "T" : "F");
                         userUnit.setUserRank(directory.getDefaultRank());
                         userUnit.setUserStation(directory.getDefaultStation());
+                        count ++;
                         userUnitDao.saveNewObject(userUnit);
                     }
                 }
             }
         }
+        return count;
     }
 
     private String[] extractFieldNames(Map<String, Object> fieldMap) {
@@ -324,9 +337,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
     }
 
     public static String getAttributeString(Attribute attr){
-        if(attr==null) {
-            return null;
-        }
+        if(attr==null) return null;
         try {
             return StringBaseOpt.objectToString(attr.get());
         } catch (NamingException e) {
@@ -356,25 +367,21 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "用户名和密码不匹配！");
         }
 
-        Map<String, String> ldapUserInfo = fetchUserLdapInfoByAdmin(directory, loginInfo.getUsername());
-        if(ldapUserInfo == null || StringUtils.isBlank(ldapUserInfo.get("loginName"))){
-            throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "无法从LDAP获取用户信息！");
-        }
-
         String topUnit = directory.getTopUnit();
         Date now = DatetimeOpt.currentUtilDate();
-        UserInfo userInfo = userInfoDao.getUserByUserWord(buildUserURI(directory, ldapUserInfo.get("loginName")));
+        UserInfo userInfo = userInfoDao.getUserByUserWord(directory.getTopUnit() +":"+ loginInfo.getUsername());
 
         if(userInfo == null){
+            Map<String, String> ldapUserInfo = fetchUserLdapInfoByAdmin(directory, loginInfo.getUsername());
+            if(ldapUserInfo == null || StringUtils.isBlank(ldapUserInfo.get("loginName"))){
+                throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "无法从LDAP获取用户信息！");
+            }
             userInfo = createUserFromLdap(directory, ldapUserInfo, topUnit, now);
         }
-
         LoginInfo logInfo = createLoginInfo(loginInfo, request, userInfo, topUnit);
         loginInfoDao.saveLoginInfo(logInfo);
-
         SessionDataUtils.setSessionUser(request, userInfo);
         SessionDataUtils.setSessionLoginInfo(request, logInfo);
-
         return userInfo;
     }
 
@@ -410,14 +417,11 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             String[] allFieldNames = new String[userFieldNames.length + 1];
             System.arraycopy(userFieldNames, 0, allFieldNames, 0, userFieldNames.length);
             allFieldNames[userFieldNames.length] = userUnitField;
-
             SearchControls searchCtls = new SearchControls();
             searchCtls.setSearchScope(SearchControls.SUBTREE_SCOPE);
             searchCtls.setReturningAttributes(allFieldNames);
-
             String searchFilterWithLogin = "(&" + userSearchFilter + "(sAMAccountName=" + loginName + "))";
             NamingEnumeration<SearchResult> answer = ctx.search(userSearchBase, searchFilterWithLogin, searchCtls);
-
             if (answer.hasMoreElements()) {
                 SearchResult sr = answer.next();
                 Attributes attr = sr.getAttributes();
@@ -452,13 +456,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND,
                     "LDAP用户信息不完整，缺少必要字段（userName或loginName）！");
         }
-
-        UserInfo userInfo = new UserInfo();
-        userInfo.setUserStatus(BooleanBaseOpt.ONE_CHAR_TRUE);
-        userInfo.setLoginName(topUnit + "_" + ldapUserInfo.get("loginName"));
-        userInfo.setCreateTime(now);
-        userInfo.setUserWord(buildUserURI(directory, ldapUserInfo.get("loginName")));
-
+        UserInfo userInfo = createUser(directory, ldapUserInfo, now);
         setUserFieldValue(userInfo, ldapUserInfo);
         userInfo.setLastUpdateTime(now);
         userInfoDao.saveUserInfo(userInfo);
@@ -469,10 +467,9 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             role.setChangeDesc("LDAP登录时自动创建。");
             userRoleDao.saveNewObject(role);
         }
-
+        int userUnitCount = 0;
         if(StringUtils.isNotBlank(ldapUserInfo.get("memberOf"))) {
             String[] unitWords = ldapUserInfo.get("memberOf").split(";");
-            int relIndex = 0;
             for(String groupName : unitWords) {
                 if(StringUtils.isBlank(groupName)) {
                     continue;
@@ -484,15 +481,25 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                     userUnit.setUnitCode(unit.getUnitCode());
                     userUnit.setUserCode(userInfo.getUserCode());
                     userUnit.setLastUpdateTime(now);
-                    userUnit.setRelType(relIndex == 0 ? "T" : "F");
+                    userUnit.setRelType(userUnitCount == 0 ? "T" : "F");
                     userUnit.setUserRank(directory.getDefaultRank());
                     userUnit.setUserStation(directory.getDefaultStation());
                     userUnitDao.saveNewObject(userUnit);
-                    relIndex++;
+                    userUnitCount++;
                 }
             }
         }
-
+        if(userUnitCount == 0){
+            UserUnit userUnit = new UserUnit();
+            userUnit.setUserUnitId(UuidOpt.getUuidAsString());
+            userUnit.setUnitCode(directory.getTopUnit());
+            userUnit.setUserCode(userInfo.getUserCode());
+            userUnit.setLastUpdateTime(now);
+            userUnit.setRelType("T");
+            userUnit.setUserRank(directory.getDefaultRank());
+            userUnit.setUserStation(directory.getDefaultStation());
+            userUnitDao.saveNewObject(userUnit);
+        }
         return userInfo;
     }
 
