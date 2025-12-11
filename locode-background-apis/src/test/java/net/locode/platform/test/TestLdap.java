@@ -453,7 +453,7 @@ public  class TestLdap {
         loginDto.setApplicationId("app_1");
         loginDto.setAutoLogin(true);
         loginDto.setUsername("codefan");
-        loginDto.setPassword("abc$A123");
+        loginDto.setPassword("***********");
         loginDto.setTopUnit("centit");
         //TestLdap.enterpriseLogin(directory, loginDto);
         TestLdap.synchroniseUserDirectory(directory);
