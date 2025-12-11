@@ -40,12 +40,11 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
     }
 
     @Transactional
-    public String getAppIdByRoute(String appRoute){
-        if(StringUtils.isBlank(appRoute)) return null;
-        String sql = "select APPLICATION_ID from F_APPLICATION_INFO where APP_ROUTE = ? or APPLICATION_ID = ?";
-        return StringBaseOpt.castObjectToString(
-                DatabaseOptUtils.getScalarObjectQuery(this, sql, new Object[]{appRoute, appRoute}));
-        //return super.getObjectByProperties(CollectionsOpt.createHashMap("appRoute", appRoute));
+    public boolean isAppIdExists(String appId){
+        return NumberBaseOpt.castObjectToInteger(
+                DatabaseOptUtils.getScalarObjectQuery(this,
+            "select count(*) as appSum from F_APPLICATION_INFO " +
+                    "where APPLICATION_ID = ?", new Object[]{appId}),0) > 0;
     }
 
     public int countApplicationByTopUnit(String topUnit) {

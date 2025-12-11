@@ -60,10 +60,18 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Override
     public String createApplication(ApplicationInfo applicationInfo, UserInfo currentUser) {
-        Date currentTime = DatetimeOpt.currentUtilDate();
+        String applicationId = applicationInfo.getApplicationId();
+        if(StringUtils.isBlank(applicationId)){
+            applicationId = UuidOpt.getUuidAsString22();
+            applicationInfo.setApplicationId(applicationId);
+        } else {
+            if (applicationInfoDao.isAppIdExists(applicationId)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "应用ID已存在：" + applicationId);
+            }
+        }
         // 生成应用ID
-        String applicationId = UuidOpt.getUuidAsString22();
-        applicationInfo.setApplicationId(applicationId);
+        Date currentTime = DatetimeOpt.currentUtilDate();
         applicationInfo.setCreator(currentUser.getUserCode());
         applicationInfo.setCreateTime(currentTime);
         applicationInfo.setLastUpdator(currentUser.getUserCode());
@@ -160,12 +168,11 @@ public class ApplicationManagerImpl implements ApplicationManager {
         // 更新基本信息
         existingApp.setAppName(applicationInfo.getAppName());
         existingApp.setAppType(applicationInfo.getAppType());
-        existingApp.setAppRoute(applicationInfo.getAppRoute());
         existingApp.setLogoFileId(applicationInfo.getLogoFileId());
         existingApp.setLastUpdator(currentUser.getUserCode());
         existingApp.setLastUpdateTime(new Date());
 
-        applicationInfoDao.updateObject(new String[]{"appName", "appType", "appRoute", "logoFileId",
+        applicationInfoDao.updateObject(new String[]{"appName", "appType", "logoFileId",
                         "lastUpdator", "lastUpdateTime"},  existingApp);
     }
 

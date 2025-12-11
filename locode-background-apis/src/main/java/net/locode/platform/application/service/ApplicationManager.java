@@ -21,6 +21,7 @@ public interface ApplicationManager {
 
     /**
      * 1. 创建应用，同时要创建 用户组、文件库、文件库的根目录、静态资源目录、开发文件目录、应用附件目录
+     * 创建应用时可以指定一个应用ID，作为应用的路由
      */
     String createApplication(ApplicationInfo applicationInfo, UserInfo currentUser);
 
@@ -60,11 +61,15 @@ public interface ApplicationManager {
     List<ApplicationResources> listApplicationResources(String applicationId, String resourceType, PageDesc pageDesc);
 
 
-
+    /**
+     * 10. 删除应用资源
+     * @param applicationId 应用ID
+     * @param resourceId 资源ID
+     */
     void deleteApplicationResource(String applicationId, String resourceId);
 
     /**
-     * 10. 统计应用中的模块和接口信息
+     * 11. 统计应用中的模块和接口信息
      */
     Map<String, Object> getApplicationStatistics(String applicationId);
 }
