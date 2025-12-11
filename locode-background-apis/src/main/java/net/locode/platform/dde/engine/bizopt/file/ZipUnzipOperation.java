@@ -26,10 +26,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
 
-
 @Service("zipUnzipOperation")
 public class ZipUnzipOperation implements BizOperation {
-
     private static final Logger logger = LoggerFactory.getLogger(ZipUnzipOperation.class);
 
     @Autowired

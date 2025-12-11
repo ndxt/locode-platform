@@ -38,7 +38,7 @@ public class FileDataSet  {
     }
 
     public void setFileInfo(Map<String, Object> fileInfo) {
-        if(this.data == null){
+        if(this.data == null || this.data.isEmpty()){
             this.data = fileInfo;
         } else {
             this.data = CollectionsOpt.unionTwoMap(
@@ -109,6 +109,19 @@ public class FileDataSet  {
         }
         return NumberBaseOpt.castObjectToInteger(
             this.data.get(ConstantValue.FILE_SIZE),0);
+    }
+
+    public Object getFieldValue(String fieldName){
+        if(this.data==null){
+            return null;
+        }
+        return this.data.get(fieldName);
+    }
+    public String getFieldString(String fieldName){
+        if(this.data==null){
+            return null;
+        }
+        return StringBaseOpt.castObjectToString(this.data.get(fieldName));
     }
 
     @JSONField(serialize = false)

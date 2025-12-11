@@ -1,7 +1,6 @@
 package net.locode.platform.dde.model;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import lombok.Getter;
 import net.locode.platform.dde.utils.ConstantValue;

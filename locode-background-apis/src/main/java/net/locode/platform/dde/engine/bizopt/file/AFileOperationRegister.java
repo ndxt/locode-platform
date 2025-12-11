@@ -40,6 +40,22 @@ public class AFileOperationRegister {
     @Qualifier("qrCodeOperation")
     protected QrCodeOperation qrCodeOperation;
 
+    @Autowired
+    @Qualifier("loadFileOperation")
+    protected LoadFileOperation loadFileOperation;
+
+    @Autowired
+    @Qualifier("saveFileOperation")
+    protected SaveFileOperation saveFileOperation;
+
+    @Autowired
+    @Qualifier("deleteFileOperation")
+    protected DeleteFileOperation deleteFileOperation;
+
+    @Autowired
+    @Qualifier("authFileAccessOperation")
+    protected AuthFileAccessOperation authFileAccessOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("excelIn", excelImportOperation);
@@ -48,5 +64,9 @@ public class AFileOperationRegister {
         bizOptFlow.registerOperation("report", docReportOperation);
         bizOptFlow.registerOperation("waterMark", waterMarkOperation);
         bizOptFlow.registerOperation("qrCode", qrCodeOperation);
+        bizOptFlow.registerOperation("fileLoad", loadFileOperation);
+        bizOptFlow.registerOperation("fileSave", saveFileOperation);
+        bizOptFlow.registerOperation("fileDelete", deleteFileOperation);
+        bizOptFlow.registerOperation("fileAuth", authFileAccessOperation);
     }
 }

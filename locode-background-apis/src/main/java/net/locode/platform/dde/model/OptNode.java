@@ -14,7 +14,6 @@ import lombok.Setter;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileInfoOpt;
 import org.apache.commons.lang3.StringUtils;
 
@@ -250,7 +249,7 @@ public class OptNode {
 
     private static FileDataSet fetchFileDataSetById(FileInfoOpt fileInfoOpt, String fileId, boolean throwException){
         try{
-            FileInfo fileInfo = fileInfoOpt.getFileInfo(fileId);
+            JSONObject fileInfo = fileInfoOpt.loadFileContent(fileId);
             if(fileInfo == null){
                 if(throwException) {
                     throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
@@ -258,9 +257,8 @@ public class OptNode {
                     return null;
                 }
             }
-            FileDataSet fileDataSet = new FileDataSet(fileInfo.getFileName(), fileInfo.getFileSize(),
-                    fileInfoOpt.loadFileStream(fileId));
-            fileDataSet.setFolderPath(fileInfo.getFolderPath());
+            FileDataSet fileDataSet = new FileDataSet();
+            fileDataSet.setFileInfo(fileInfo);
             return fileDataSet;
         } catch (Exception e) {
             if(throwException) {

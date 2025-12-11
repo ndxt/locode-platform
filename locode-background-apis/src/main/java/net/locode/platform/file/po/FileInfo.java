@@ -44,7 +44,7 @@ public class FileInfo implements Serializable {
     private String folderId;
 
     @Column(name = "file_catalog")
-    @Schema(title = "A:应用B:组件C:运行", description = "A:应用B:组件C:运行")
+    @Schema(title = "A:应用 B:组件 C:运行（附件）", description = "A:应用 B:组件 C:运行")
     private String fileCatalog;
 
     @Column(name = "file_type")

@@ -1,9 +1,12 @@
 package net.locode.platform.file.service.impl;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
+import com.centit.support.file.FileType;
+import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.dao.FileDownloadAuthDao;
 import net.locode.platform.file.dao.FileInfoDao;
 import net.locode.platform.file.dao.FileStoreInfoDao;
@@ -15,6 +18,8 @@ import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +31,8 @@ import java.io.InputStream;
 @Service("fileInfoOpt")
 @Transactional
 public class FileInfoOptImpl implements FileInfoOpt {
+    private static final Logger logger = LoggerFactory.getLogger(FileInfoOptImpl.class);
+
     @Autowired
     private FileInfoDao fileInfoDao;
 
@@ -42,8 +49,19 @@ public class FileInfoOptImpl implements FileInfoOpt {
     private FileManager fileManager;
 
     @Override
-    public FileInfo getFileInfo(String fileId) {
-        return fileInfoDao.getObjectById(fileId);
+    public JSONObject loadFileContent(String fileId) {
+        FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
+        if(fileInfo == null) return null;
+        FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
+        if(fileStoreInfo == null) return null;
+        try {
+            JSONObject jsonObject = JSONObject.from(fileInfo);
+            jsonObject.put(ConstantValue.FILE_CONTENT, fileStore.loadFileStream(fileStoreInfo));
+            return jsonObject;
+        } catch (IOException e) {
+            logger.error("loadFileInfo {} error:{}",fileId, e.getMessage(), e);
+        }
+        return null;
     }
 
     private void storeFileContent(FileInfo fileInfo, InputStream is) throws IOException {
@@ -59,6 +77,9 @@ public class FileInfoOptImpl implements FileInfoOpt {
     public String saveFile(FileInfo fileInfo, InputStream is) throws IOException {
         if(StringUtils.isBlank(fileInfo.getFileId())){
             fileInfo.setFileId(UuidOpt.getUuidAsString32());
+        }
+        if(StringUtils.isBlank(fileInfo.getFileType())){
+            fileInfo.setFileType(FileType.getFileExtName(fileInfo.getFileName()));
         }
         storeFileContent(fileInfo, is);
         fileInfoDao.saveNewObject(fileInfo);
@@ -76,7 +97,7 @@ public class FileInfoOptImpl implements FileInfoOpt {
     }
 
     @Override
-    public void updateFileInfo(FileInfo fileInfo, InputStream is) throws IOException {
+    public void updateFileContent(FileInfo fileInfo, InputStream is) throws IOException {
         storeFileContent(fileInfo, is);
         fileManager.updateFileInfo(fileInfo);
     }
@@ -100,7 +121,7 @@ public class FileInfoOptImpl implements FileInfoOpt {
     }
 
     @Override
-    public void authAccessFile(String fileId, String userCode, String author, String autoDesc) {
+    public void authFileAccess(String fileId, String userCode, String author, String autoDesc) {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if(fileInfo == null) return;
         if(StringUtils.equals(userCode, fileInfo.getFileOwner())){ // 无需授权

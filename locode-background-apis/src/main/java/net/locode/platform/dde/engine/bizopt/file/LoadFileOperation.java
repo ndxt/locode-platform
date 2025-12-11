@@ -1,0 +1,67 @@
+package net.locode.platform.dde.engine.bizopt.file;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.utils.BizModelJSONTransform;
+import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.framework.common.ResponseData;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Service("loadFileOperation")
+public class LoadFileOperation implements BizOperation {
+
+    private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
+
+    @Autowired
+    private FileInfoOpt fileInfoOpt;
+
+    /**
+     * 加载文件, 可以一次加载多个文件
+     * fileIds: [fileId1, fileId2, ...], // 可以是单个文件，也可以是多个文件
+     *
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 文件（列表）数据
+     * @throws Exception 这个方法没有异常
+     */
+    @Override
+    public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
+        List<String> files = bizOptNode.getStringListParam(varTrans, "fileIds");
+        if(files==null || files.isEmpty()){
+            return BizOptUtil.createResponseData(0, 1,
+                    ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileIds"));
+        }
+        List<JSONObject> fileInfos = new ArrayList<>(files.size());
+        for(String fileId : files){
+            JSONObject fileInfo = fileInfoOpt.loadFileContent(fileId);
+            if(fileInfo!=null) {
+                fileInfos.add(fileInfo);
+            }
+        }
+        if(fileInfos.isEmpty()){
+            return BizOptUtil.createResponseData(0, 1,
+                    ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileIds"));
+        }
+        if(fileInfos.size()==1){
+            bizModel.putDataSet(bizOptNode.getId(), fileInfos.get(0));
+        }else{
+            bizModel.putDataSet(bizOptNode.getId(), fileInfos);
+        }
+        return BizOptUtil.createResponseSuccessData(fileInfos.size());
+    }
+}

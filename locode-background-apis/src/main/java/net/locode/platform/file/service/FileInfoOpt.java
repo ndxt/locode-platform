@@ -1,5 +1,6 @@
 package net.locode.platform.file.service;
 
+import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.file.po.FileInfo;
 
 import java.io.File;
@@ -13,11 +14,11 @@ import java.io.InputStream;
 public interface FileInfoOpt {
 
     /**
-     * 根据文件ID获取文件信息
+     * 根据文件ID加载文件信息，包括文件内容
      * @param fileId 文件ID
      * @return FileInfo 文件信息对象
      */
-    FileInfo getFileInfo(String fileId);
+    JSONObject loadFileContent(String fileId);
 
     /**
      * 保存文件
@@ -47,7 +48,7 @@ public interface FileInfoOpt {
      * @param fileInfo 文件信息
      * @param is 文件内容
      */
-    void updateFileInfo(FileInfo fileInfo, InputStream is) throws IOException;
+    void updateFileContent(FileInfo fileInfo, InputStream is) throws IOException;
     /**
      * 获取文件流输入
      * @param fileId  文件的ID， 和 fileStore中的 fileStoreUrl 不一样
@@ -71,5 +72,5 @@ public interface FileInfoOpt {
      * @param author 授权人
      * @param autoDesc 授权说明
      */
-    void authAccessFile(String fileId, String userCode, String author, String autoDesc);
+    void authFileAccess(String fileId, String userCode, String author, String autoDesc);
 }
