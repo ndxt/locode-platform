@@ -38,18 +38,6 @@ public interface FileInfoOpt {
     void deleteFile(String fileId);
 
     /**
-     * 更改文件基本信息
-     * @param fileInfo 文件信息
-     */
-    void updateFileInfo(FileInfo fileInfo);
-
-    /**
-     * 更新文件信息
-     * @param fileInfo 文件信息
-     * @param is 文件内容
-     */
-    void updateFileContent(FileInfo fileInfo, InputStream is) throws IOException;
-    /**
      * 获取文件流输入
      * @param fileId  文件的ID， 和 fileStore中的 fileStoreUrl 不一样
      * @return InputStream

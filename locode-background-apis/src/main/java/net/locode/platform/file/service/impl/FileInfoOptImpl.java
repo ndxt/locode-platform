@@ -75,31 +75,29 @@ public class FileInfoOptImpl implements FileInfoOpt {
 
     @Override
     public String saveFile(FileInfo fileInfo, InputStream is) throws IOException {
+        boolean isNewFile = true;
         if(StringUtils.isBlank(fileInfo.getFileId())){
             fileInfo.setFileId(UuidOpt.getUuidAsString32());
-        }
-        if(StringUtils.isBlank(fileInfo.getFileType())){
-            fileInfo.setFileType(FileType.getFileExtName(fileInfo.getFileName()));
+        } else {
+            if(fileInfoDao.isFileIdExists(fileInfo.getFileId())){
+                isNewFile = false;
+            }
         }
         storeFileContent(fileInfo, is);
-        fileInfoDao.saveNewObject(fileInfo);
+        if(isNewFile) {
+            if(StringUtils.isBlank(fileInfo.getFileType())){
+                fileInfo.setFileType(FileType.getFileExtName(fileInfo.getFileName()));
+            }
+            fileInfoDao.saveNewObject(fileInfo);
+        }else{
+            fileManager.updateFileInfo(fileInfo);
+        }
         return fileInfo.getFileId();
     }
 
     @Override
     public void deleteFile(String fileId) {
         fileManager.deleteFile(fileId);
-    }
-
-    @Override
-    public void updateFileInfo(FileInfo fileInfo) {
-        fileManager.updateFileInfo(fileInfo);
-    }
-
-    @Override
-    public void updateFileContent(FileInfo fileInfo, InputStream is) throws IOException {
-        storeFileContent(fileInfo, is);
-        fileManager.updateFileInfo(fileInfo);
     }
 
     @Override
