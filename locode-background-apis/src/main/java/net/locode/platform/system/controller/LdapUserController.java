@@ -37,8 +37,8 @@ import java.util.List;
  */
 @Tag(name = "企业用户接口：用户和机构同步、登录、创建", description = "和企业自己的用户目录对接，目前仅支持LDAP协议的企业用户目录")
 @RestController
-@RequestMapping("/sys/directory")
-public class EnterpriseUserController extends BaseController {
+@RequestMapping("/sys/ldap")
+public class LdapUserController extends BaseController {
 
     @Autowired
     private EnterpriseUserManager enterpriseUserManager;

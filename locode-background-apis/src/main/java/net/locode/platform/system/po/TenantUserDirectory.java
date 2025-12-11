@@ -56,7 +56,7 @@ public class TenantUserDirectory implements Serializable {
     private String userPwd;
 
     /**
-     * 扩展参数
+     * LDAP 扩展参数
      * {
      *      userSearchBase : "CN=Users,DC=centit,DC=com",
      *      userSearchFilter : "(&(objectCategory=person)(objectClass=user))",
