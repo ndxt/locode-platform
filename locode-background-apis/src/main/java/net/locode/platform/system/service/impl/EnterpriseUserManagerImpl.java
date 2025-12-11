@@ -115,6 +115,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         }
     }
 
+
     @Override
     public int synchroniseUserDirectory(TenantUserDirectory directory) {
         if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl()) ){
@@ -124,7 +125,8 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         Date now = DatetimeOpt.currentUtilDate();
         LdapContext ctx = null;
         try {
-            ctx = createAdminLdapContext(directory);
+            Properties env = createUserEnv(directory, directory.getUserName(), directory.fetchUserPassword());
+            ctx = new InitialLdapContext(env, null);
             Map<String, UnitInfo> allUnits = synchroniseUnits(ctx, directory, topUnit, now);
             synchroniseUsers(ctx, directory, topUnit, now, allUnits);
             return 0;
@@ -310,20 +312,35 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         return fieldNames;
     }
 
-    private LdapContext createAdminLdapContext(TenantUserDirectory directory) throws NamingException {
-        String adminUserURI = buildUserURI(directory, directory.getUserName());
-        Properties env = getProperties(directory, directory.fetchUserPassword(), adminUserURI);
-        return new InitialLdapContext(env, null);
-    }
-
-    private String buildUserURI(TenantUserDirectory directory, String loginName) {
+    private @NotNull Properties createUserEnv(TenantUserDirectory directory, String loginName, String password) {
         JSONObject searchParams = directory.getExtProps();
         String userURIFormat = searchParams.getString("userURIFormat");
         if(StringUtils.isBlank(userURIFormat)){
             userURIFormat = "{loginName}";
         }
-        return Pretreatment.mapTemplateString(userURIFormat,
+        String userURI = Pretreatment.mapTemplateString(userURIFormat,
                 CollectionsOpt.createHashMap("loginName", loginName, "topUnit", directory.getTopUnit()));
+        Properties env = new Properties();
+        env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(Context.SECURITY_PRINCIPAL, userURI);
+        env.put(Context.SECURITY_CREDENTIALS, password);
+        env.put(Context.PROVIDER_URL, directory.getDirectoryUrl());
+        return env;
+    }
+
+    private boolean authenticateUserByLdap(TenantUserDirectory directory, String loginName, String password) {
+        final Properties userEnv = createUserEnv(directory, loginName, password);
+        LdapContext userCtx = null;
+        try {
+            userCtx = new InitialLdapContext(userEnv, null);
+            return true;
+        } catch (Exception e) {
+            logger.error("LDAP用户认证失败 [{}]: {}", loginName, e.getMessage());
+            return false;
+        } finally {
+            closeLdapContext(userCtx);
+        }
     }
 
     private void closeLdapContext(LdapContext ctx) {
@@ -385,25 +402,11 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         return userInfo;
     }
 
-    private boolean authenticateUserByLdap(TenantUserDirectory directory, String loginName, String password) {
-        String userURI = buildUserURI(directory, loginName);
-        final Properties userEnv = getProperties(directory, password, userURI);
-        LdapContext userCtx = null;
-        try {
-            userCtx = new InitialLdapContext(userEnv, null);
-            return true;
-        } catch (Exception e) {
-            logger.error("LDAP用户认证失败 [{}]: {}", loginName, e.getMessage());
-            return false;
-        } finally {
-            closeLdapContext(userCtx);
-        }
-    }
-
     private Map<String, String> fetchUserLdapInfoByAdmin(TenantUserDirectory directory, String loginName) {
         LdapContext ctx = null;
         try {
-            ctx = createAdminLdapContext(directory);
+            Properties env = createUserEnv(directory, directory.getUserName(), directory.fetchUserPassword());
+            ctx = new InitialLdapContext(env, null);
             JSONObject searchParams = directory.getExtProps();
             String userSearchBase = StringBaseOpt.castObjectToString(searchParams.getString("userSearchBase"),
                     "CN=Users,DC=com");
@@ -519,13 +522,4 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         return logInfo;
     }
 
-    private static @NotNull Properties getProperties(TenantUserDirectory directory, String password, String userURI) {
-        Properties env = new Properties();
-        env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(Context.SECURITY_AUTHENTICATION, "simple");
-        env.put(Context.SECURITY_PRINCIPAL, userURI);
-        env.put(Context.SECURITY_CREDENTIALS, password);
-        env.put(Context.PROVIDER_URL, directory.getDirectoryUrl());
-        return env;
-    }
 }
