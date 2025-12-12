@@ -19,12 +19,10 @@ import org.springframework.context.MessageSource;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.InitBinder;
 
-import java.io.IOException;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -75,18 +73,16 @@ public abstract class BaseController {
      * @param ex {@link BindException}
      * @param request request
      * @param response response
-     * @throws IOException IOException
      */
     //(value = {BindException.class,MethodArgumentNotValidException.class})
     @ExceptionHandler
     public void exceptionHandler(Exception ex, HttpServletRequest request, HttpServletResponse response) {
         if (ex == null){
-            logger.error("未知错误，cause by " + request.getRequestURL().toString());
+            logger.error("未知错误，cause by {}", request.getRequestURL().toString());
             return;
         }
-        if (ex instanceof ObjectException){
-            logger.error("请求：" + request.getRequestURL().toString() + "发生错误：\r\n " + ex.getMessage());
-            ObjectException objex = (ObjectException) ex;
+        if (ex instanceof ObjectException objex){
+            logger.error("请求：{}发生错误：\r\n {}", request.getRequestURL().toString(), ex.getMessage());
             if(WebOptUtils.exceptionNotAsHttpError &&
                     (objex.getExceptionCode() == ResponseData.ERROR_USER_NOT_LOGIN ||
                             objex.getExceptionCode() == ResponseData.ERROR_UNAUTHORIZED ) ){
@@ -109,13 +105,11 @@ public abstract class BaseController {
             }
             return;
         }
-        logger.error("请求：" + request.getRequestURL().toString() + "发生错误：\r\n "
-                + ObjectException.extortExceptionMessage(ex));
+        logger.error("请求：{}发生错误：\r\n {}", request.getRequestURL().toString(),
+                ObjectException.extortExceptionMessage(ex));
         BindingResult bindingResult = null;
-        if(ex instanceof BindException){
-            bindingResult =((BindException)ex).getBindingResult();
-        }else if(ex instanceof MethodArgumentNotValidException){
-            bindingResult =((MethodArgumentNotValidException)ex).getBindingResult();
+        if(ex instanceof BindException binder){
+            bindingResult = binder.getBindingResult();
         }
         if(bindingResult!=null){
             // 输入对象属性验证错误
@@ -142,7 +136,7 @@ public abstract class BaseController {
         if(this.logDebug) {
             responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(ex));
         }
-        logger.error("捕获到异常：" +  ObjectException.extortExceptionMessage(ex, 10));
+        logger.error("捕获到异常：{}", ObjectException.extortExceptionMessage(ex, 10));
         JsonResultUtils.writeResponseDataAsJson(responseData, response);
     }
 
