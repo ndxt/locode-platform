@@ -36,7 +36,7 @@ import java.util.Map;
 
 @Tag(name = "系统日志", description = "系统日志维护接口")
 @Controller
-@RequestMapping("/log")
+@RequestMapping("/sys/log")
 public class OptLogController extends BaseController {
 
     @Autowired

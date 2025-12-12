@@ -1,4 +1,4 @@
-package net.locode.platform.dde.engine.bizopt.framework;
+package net.locode.platform.dde.engine.bizopt.system;
 
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.dde.engine.BizOptFlow;
@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * @author codefan@sina.com
  */
 @Component
-public class AFrameworkOperationRegister {
+public class ASystemOperationRegister {
 
     @Autowired
     protected BizOptFlow bizOptFlow;
