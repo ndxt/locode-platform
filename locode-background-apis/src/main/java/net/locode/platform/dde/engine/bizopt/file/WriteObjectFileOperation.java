@@ -15,14 +15,12 @@ import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
 
 /**
  * 生成对象文件操作
  * 将业务对象转换为文件（JSON、XML等格式）
  * @author codefan@sina.com
  */
-@Service("writeObjectFileOperation")
 public class WriteObjectFileOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(WriteObjectFileOperation.class);

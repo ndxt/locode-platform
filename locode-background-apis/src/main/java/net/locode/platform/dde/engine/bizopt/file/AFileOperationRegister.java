@@ -56,6 +56,39 @@ public class AFileOperationRegister {
     @Qualifier("authFileAccessOperation")
     protected AuthFileAccessOperation authFileAccessOperation;
 
+    @Autowired
+    @Qualifier("docToPdfOperation")
+    protected DocToPdfOperation docToPdfOperation;
+
+    @Autowired
+    @Qualifier("ftpUploadOperation")
+    protected FtpUploadOperation ftpUploadOperation;
+
+    @Autowired
+    @Qualifier("ftpDownloadOperation")
+    protected FtpDownloadOperation ftpDownloadOperation;
+
+    @Autowired
+    @Qualifier("mergeFileOperation")
+    protected MergeFileOperation mergeFileOperation;
+
+    @Autowired
+    @Qualifier("readCsvOperation")
+    protected ReadCsvOperation readCsvOperation;
+
+    @Autowired
+    @Qualifier("readObjectFileOperation")
+    protected ReadObjectFileOperation readObjectFileOperation;
+
+    @Autowired
+    @Qualifier("sqliteExportOperation")
+    protected SqliteExportOperation sqliteExportOperation;
+
+    @Autowired
+    @Qualifier("sqliteImportOperation")
+    protected SqliteImportOperation sqliteImportOperation;
+
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("excelIn", excelImportOperation);
@@ -68,5 +101,16 @@ public class AFileOperationRegister {
         bizOptFlow.registerOperation("fileSave", saveFileOperation);
         bizOptFlow.registerOperation("fileDelete", deleteFileOperation);
         bizOptFlow.registerOperation("fileAuth", authFileAccessOperation);
+        bizOptFlow.registerOperation("chartImage", new ChartImageOperation());
+        bizOptFlow.registerOperation("toPdf", docToPdfOperation);
+        bizOptFlow.registerOperation("ftpUpload", ftpUploadOperation);
+        bizOptFlow.registerOperation("ftpDownload", ftpDownloadOperation);
+        bizOptFlow.registerOperation("mergeFile", mergeFileOperation);
+        bizOptFlow.registerOperation("csvRead", readCsvOperation);
+        bizOptFlow.registerOperation("csvWrite", new WriteCsvOperation());
+        bizOptFlow.registerOperation("objRead", readObjectFileOperation);
+        bizOptFlow.registerOperation("objWrite", new WriteObjectFileOperation());
+        bizOptFlow.registerOperation("sqliteOut", sqliteExportOperation);
+        bizOptFlow.registerOperation("sqliteIn", sqliteImportOperation);
     }
 }

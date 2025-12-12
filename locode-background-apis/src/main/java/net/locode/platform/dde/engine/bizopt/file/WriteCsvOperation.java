@@ -15,7 +15,6 @@ import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -29,7 +28,6 @@ import java.util.Map;
  *
  * @author codefan@sina.com
  */
-@Service("writeCsvOperation")
 public class WriteCsvOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(WriteCsvOperation.class);
