@@ -111,12 +111,18 @@ mvn clean package -DskipTests
 - 使用 Centit 框架的 DAO 模式
 - 连接池通过 `SourceConnectThreadLocal` 管理
 - 支持多数据源和事务管理
+- 通过po中的类中的@Table注解和@Column注解可以获取表和字段信息
 
 ### API Development
 - 继承 `BaseController` 获得统一的响应处理
 - 使用 `@WrapUpResponseBody` 注解返回结果，它会自动将返回结果包装为 `ResponseData`
 - 遵循 REST 约定，参考现有 Controller 实现
 - 每个 Controller 中的restful接口都需要添加 `@CertificateFilter` 注解用于控制权限
+- 在Manager接口中定义业务操作接口
+- 在ManagerImpl类中实现对应的Manager接口业务操作
+- 在ManagerImpl类中应用相关的dao来对数据库进行操作
+- 一般的Manager和Controller是一对一的关系，Manager和Dao通常是一对多的关系
+- Dao和Po是一对一的关系
 
 ### Error Handling
 - 使用 `ObjectException` 抛出业务异常
