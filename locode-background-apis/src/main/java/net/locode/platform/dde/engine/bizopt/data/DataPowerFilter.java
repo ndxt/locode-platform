@@ -99,12 +99,12 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         return ReflectionOpt.attainExpressionValue(sourceData, labelName);
     }
 
-    public static class DataPowerFilterTranslater implements QueryUtils.IFilterTranslater {
+    public static class DataPowerFilterTranslate implements QueryUtils.IFilterTranslate {
         private Map<String,String> tableAlias;
         private final boolean jointSql;
         private final DataPowerFilter dataPowerFilter;
 
-        public DataPowerFilterTranslater(boolean jointSql, DataPowerFilter dataPowerFilter)
+        public DataPowerFilterTranslate(boolean jointSql, DataPowerFilter dataPowerFilter)
         {
             this.tableAlias = null;
             this.jointSql = jointSql;
@@ -187,12 +187,12 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
         }
     }
 
-    public DataPowerFilterTranslater getPowerFilterTranslater(){
-        return new DataPowerFilterTranslater(false,this);
+    public DataPowerFilterTranslate getPowerFilterTranslater(){
+        return new DataPowerFilterTranslate(false,this);
     }
 
-    public DataPowerFilterTranslater getPowerFilterTranslater(boolean jointSql){
-        return new DataPowerFilterTranslater(jointSql,this);
+    public DataPowerFilterTranslate getPowerFilterTranslater(boolean jointSql){
+        return new DataPowerFilterTranslate(jointSql,this);
     }
 
     /**
@@ -206,7 +206,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     public QueryAndNamedParams translateQuery(String queryStatement, Collection<String> filters,
                                               boolean jointSql, boolean isUnion){
         return QueryUtils.translateQuery(queryStatement,
-                filters, isUnion, new DataPowerFilterTranslater(jointSql,this));
+                filters, isUnion, new DataPowerFilterTranslate(jointSql,this));
     }
 
     /**
@@ -230,7 +230,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
     public QueryAndNamedParams translateQueryFilter
         (Map<String,String> tableMap,Collection<String> filters,
          boolean jointSql, boolean isUnion){
-        DataPowerFilterTranslater translater = new DataPowerFilterTranslater(jointSql,this);
+        DataPowerFilterTranslate translater = new DataPowerFilterTranslate(jointSql,this);
         translater.setTableAlias(tableMap);
         return QueryUtils.translateQueryFilter(
             filters, translater, isUnion);
@@ -260,7 +260,7 @@ public class DataPowerFilter implements UserUnitVariableTranslate {
      * @return  1 、-1 or 0
      */
     public int checkObjectFilter(Object obj, String tableName, String filter){
-        DataPowerFilterTranslater translater = getPowerFilterTranslater();
+        DataPowerFilterTranslate translater = getPowerFilterTranslater();
         String poClassName = tableName;
         if(StringUtils.isBlank(tableName)){
             TableMapInfo tif = JpaMetadata.obtainMapInfoFromClass(obj.getClass());
