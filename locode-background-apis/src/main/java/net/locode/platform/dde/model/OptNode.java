@@ -199,6 +199,15 @@ public class OptNode {
          return CollectionsOpt.objectToMap(obj);
     }
 
+    public JSONObject getJsonObjectParam(BizModelJSONTransform varTrains, String paramName){
+        Object obj = getParam(varTrains, paramName);
+        if(obj == null) return null;
+        if(obj instanceof JSONObject jsonObject){
+            return  jsonObject;
+        }
+        return JSONObject.from(CollectionsOpt.objectToMap(obj));
+    }
+
     public List<String> getStringListParam(BizModelJSONTransform varTrains, String paramName){
         Object obj = getParam(varTrains, paramName);
         if(obj == null){

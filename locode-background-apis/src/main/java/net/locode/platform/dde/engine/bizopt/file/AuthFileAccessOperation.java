@@ -23,8 +23,8 @@ public class AuthFileAccessOperation implements BizOperation {
 
     /**
      * 授予文件访问权限，可以一次授予多个用户，也可以一次授予多个文件
-     * userCodes: [userCode1, userCode2, ...], // 可以是单个用户，也可以是多个用户
-     * fileIds: [fileId1, fileId2, ...], // 可以是单个文件，也可以是多个文件
+     * userCode: [userCode1, userCode2, ...], // // 可以是单个用户:单个字符串，也可以是多个用户：字符串数组
+     * fileId: [fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组
      * autoDesc : "授权描述"
      *
      * @param bizModel 业务模型数据
@@ -36,12 +36,12 @@ public class AuthFileAccessOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<String> users = bizOptNode.getStringListParam(varTrans, "userCodes");
-        List<String> files = bizOptNode.getStringListParam(varTrans, "fileIds");
+        List<String> users = bizOptNode.getStringListParam(varTrans, "userCode");
+        List<String> files = bizOptNode.getStringListParam(varTrans, "fileId");
         if(users==null || files==null || users.isEmpty() || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "userCodes or files"));
+                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "userCode or file"));
         }
         String author = dataOptContext.getCurrentUserCode();
         String autoDesc = bizOptNode.getStringParam(varTrans, "autoDesc", "业务端授权");

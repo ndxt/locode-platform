@@ -10,8 +10,6 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -21,14 +19,14 @@ import java.util.List;
 @Service("loadFileOperation")
 public class LoadFileOperation implements BizOperation {
 
-    private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
+    //private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
 
     /**
      * 加载文件, 可以一次加载多个文件
-     * fileIds: [fileId1, fileId2, ...], // 可以是单个文件，也可以是多个文件
+     * fileId: [fileId1, fileId2, ...],  // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -39,11 +37,11 @@ public class LoadFileOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<String> files = bizOptNode.getStringListParam(varTrans, "fileIds");
+        List<String> files = bizOptNode.getStringListParam(varTrans, "fileId");
         if(files==null || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileIds"));
+                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileId"));
         }
         List<JSONObject> fileInfos = new ArrayList<>(files.size());
         for(String fileId : files){
