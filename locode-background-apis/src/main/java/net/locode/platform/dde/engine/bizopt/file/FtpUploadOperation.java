@@ -1,8 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.file;
 
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -62,20 +60,8 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
         String filePath = bizOptNode.getStringParam(varTrans, "filePath", null);
         try {
             FTPClient ftpClient = getFtp(ftpService);
-            String fileName = fileData.getFileName();
-            if(StringUtils.isNotBlank(filePath)) {
-                boolean changeDir = ftpClient.changeWorkingDirectory(filePath);
-                //这个标记changeDir切换目录是哦服成功，如果不成功需要在文件名上添加路径，否则位置不对
-                if (!changeDir && !"/".equals(filePath)) {
-                    if (filePath.endsWith("/")) {// || filePath.endsWith("\\")
-                        fileName = filePath + fileName;
-                    } else {
-                        fileName = filePath + "/" + fileName;
-                    }
-                }
-            }
-            boolean uploaded = ftpClient.storeFile(fileName, fileData.getFileInputStream());
-
+            String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileData.getFileName());
+            boolean uploaded = ftpClient.storeFile(fullFileName, fileData.getFileInputStream());
             if (!uploaded) {
                 logger.error("Failed to upload file: {} to FTP path: {}", fileData.getFileName(), filePath);
                 return BizOptUtil.createResponseData(0, 1,

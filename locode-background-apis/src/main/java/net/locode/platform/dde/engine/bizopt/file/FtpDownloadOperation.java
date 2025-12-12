@@ -1,8 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.file;
 
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -20,7 +18,6 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 
 @Service("ftpDownloadOperation")
 public class FtpDownloadOperation extends FtpOperationUtil implements BizOperation {
@@ -62,27 +59,9 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
 
         try {
             FTPClient ftpClient = getFtp(ftpService);
-            String pathEncoding = StringBaseOpt.castObjectToString(ftpService.getExtProp("pathEncoding"));
-            if (StringUtils.isNotBlank(pathEncoding)) {
-                if(StringUtils.isNotBlank(filePath)) {
-                    filePath = new String(filePath.getBytes(pathEncoding), StandardCharsets.ISO_8859_1);
-                }
-                fileName = new String(fileName.getBytes(pathEncoding), StandardCharsets.ISO_8859_1);
-            }
-            if(StringUtils.isNotBlank(filePath)) {
-                boolean changeDir = ftpClient.changeWorkingDirectory(filePath);
-                //这个标记changeDir切换目录是哦服成功，如果不成功需要在文件名上添加路径，否则位置不对
-                if (!changeDir && !"/".equals(filePath)) {
-                    if (filePath.endsWith("/")) {// || filePath.endsWith("\\")
-                        fileName = filePath + fileName;
-                    } else {
-                        fileName = filePath + "/" + fileName;
-                    }
-                }
-            }
+            String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileName);
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-
-            boolean retrieved = ftpClient.retrieveFile(fileName, outputStream);
+            boolean retrieved = ftpClient.retrieveFile(fullFileName, outputStream);
             if (!retrieved) {
                 logger.error("Failed to download file: {} from FTP path: {}", fileName, filePath);
                 return BizOptUtil.createResponseData(0, 1,

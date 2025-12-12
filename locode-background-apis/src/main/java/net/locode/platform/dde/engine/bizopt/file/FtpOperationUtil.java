@@ -16,6 +16,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -99,5 +100,31 @@ public abstract class FtpOperationUtil {
         } catch (IOException e) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "登录ftp服务失败，：" + e.getMessage(), e);
         }
+    }
+
+    public static String mergeFileName(final ResourceInfo ftpService, final String filePath, final String fileName) {
+        String pathEncoding = StringBaseOpt.castObjectToString(ftpService.getExtProp("pathEncoding"));
+        String enFileName, enFilePath=null;
+        if (StringUtils.isNotBlank(pathEncoding)) {
+            try {
+                if(StringUtils.isNotBlank(filePath)) {
+                    enFilePath = new String(filePath.getBytes(pathEncoding), StandardCharsets.ISO_8859_1);
+                }
+                enFileName = new String(fileName.getBytes(pathEncoding), StandardCharsets.ISO_8859_1);
+            } catch (Exception e) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp文件名编码设置不正确，：" + e.getMessage(), e);
+            }
+        } else {
+            enFilePath = filePath;
+            enFileName = fileName;
+        }
+        if(StringUtils.isNotBlank(enFilePath)) {
+            if (filePath.endsWith("/")) {// || filePath.endsWith("\\")
+                return enFilePath + enFileName;
+            } else {
+                return enFilePath + "/" + enFileName;
+            }
+        }
+        return enFileName;
     }
 }
