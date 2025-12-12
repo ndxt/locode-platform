@@ -88,6 +88,9 @@ public class AFileOperationRegister {
     @Qualifier("sqliteImportOperation")
     protected SqliteImportOperation sqliteImportOperation;
 
+    @Autowired
+    @Qualifier("checkFileOperation")
+    protected CheckFileOperation checkFileOperation;
 
     @PostConstruct
     void registerOperation(){
@@ -105,7 +108,8 @@ public class AFileOperationRegister {
         bizOptFlow.registerOperation("toPdf", docToPdfOperation);
         bizOptFlow.registerOperation("ftpUpload", ftpUploadOperation);
         bizOptFlow.registerOperation("ftpDownload", ftpDownloadOperation);
-        bizOptFlow.registerOperation("mergeFile", mergeFileOperation);
+        bizOptFlow.registerOperation("fileCheck", checkFileOperation);
+        bizOptFlow.registerOperation("fileMerge", mergeFileOperation);
         bizOptFlow.registerOperation("csvRead", readCsvOperation);
         bizOptFlow.registerOperation("csvWrite", new WriteCsvOperation());
         bizOptFlow.registerOperation("objRead", readObjectFileOperation);
