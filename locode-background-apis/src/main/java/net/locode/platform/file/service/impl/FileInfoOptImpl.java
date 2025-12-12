@@ -1,16 +1,24 @@
 package net.locode.platform.file.service.impl;
 
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
+import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.file.dao.FileDownloadAuthDao;
 import net.locode.platform.file.dao.FileInfoDao;
 import net.locode.platform.file.dao.FileStoreInfoDao;
+import net.locode.platform.file.po.FileDownloadAuth;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +30,8 @@ import java.io.InputStream;
 @Service("fileInfoOpt")
 @Transactional
 public class FileInfoOptImpl implements FileInfoOpt {
+    private static final Logger logger = LoggerFactory.getLogger(FileInfoOptImpl.class);
+
     @Autowired
     private FileInfoDao fileInfoDao;
 
@@ -31,41 +41,59 @@ public class FileInfoOptImpl implements FileInfoOpt {
     @Autowired
     private FileStore fileStore;
 
-    @Override
-    public FileInfo getFileInfo(String fileId) {
-        return fileInfoDao.getObjectById(fileId);
-    }
+    @Autowired
+    private FileDownloadAuthDao fileDownloadAuthDao;
+
+    @Autowired
+    private FileManager fileManager;
 
     @Override
-    public String saveFile(FileInfo fileInfo, InputStream is) throws IOException {
-        if(StringUtils.isBlank(fileInfo.getFileId())){
-            fileInfo.setFileId(UuidOpt.getUuidAsString32());
+    public JSONObject loadFileContent(String fileId) {
+        FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
+        if(fileInfo == null) return null;
+        FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
+        if(fileStoreInfo == null) return null;
+        try {
+            JSONObject jsonObject = JSONObject.from(fileInfo);
+            jsonObject.put(ConstantValue.FILE_CONTENT, fileStore.loadFileStream(fileStoreInfo));
+            return jsonObject;
+        } catch (IOException e) {
+            logger.error("loadFileInfo {} error:{}",fileId, e.getMessage(), e);
         }
+        return null;
+    }
+
+    private void storeFileContent(FileInfo fileInfo, InputStream is) throws IOException {
         String filePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileId());
         FileIOOpt.writeInputStreamToFile(is, filePath);
         String fileMd5 = FileMD5Maker.makeFileMD5(new File(filePath));
         fileInfo.setFileMd5(fileMd5);
         FileStoreInfo fileStoreInfo = fileStore.saveFile(fileMd5, filePath, false);
-        fileStoreInfoDao.mergeObject(fileStoreInfo);
-        fileInfoDao.mergeObject(fileInfo);
+        fileStoreInfoDao.mergeFileStoreInfo(fileStoreInfo);
+    }
+
+    @Override
+    public String saveFile(FileInfo fileInfo, InputStream is) throws IOException {
+        boolean isNewFile = true;
+        if(StringUtils.isBlank(fileInfo.getFileId())){
+            fileInfo.setFileId(UuidOpt.getUuidAsString32());
+        } else {
+            if(fileInfoDao.isFileIdExists(fileInfo.getFileId())){
+                isNewFile = false;
+            }
+        }
+        storeFileContent(fileInfo, is);
+        if(isNewFile) {
+            fileInfoDao.saveNewObject(fileInfo);
+        }else{
+            fileManager.updateFileInfo(fileInfo);
+        }
         return fileInfo.getFileId();
     }
 
     @Override
     public void deleteFile(String fileId) {
-        FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
-        if(fileInfo==null) return;
-        int fs = fileInfoDao.countFileByMd5(fileInfo.getFileMd5());
-        fileInfoDao.deleteObjectById(fileId);
-        if(fs<=1){
-            fileStore.deleteFile(fileStoreInfoDao.getObjectById(fileInfo.getFileMd5()));
-            fileStoreInfoDao.deleteObjectById(fileInfo.getFileMd5());
-        }
-    }
-
-    @Override
-    public void updateFileInfo(FileInfo fileInfo) {
-        fileInfoDao.updateObject(fileInfo);
+        fileManager.deleteFile(fileId);
     }
 
     @Override
@@ -84,5 +112,21 @@ public class FileInfoOptImpl implements FileInfoOpt {
         FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
         if(fileStoreInfo == null) return null;
         return fileStore.getFile(fileStoreInfo);
+    }
+
+    @Override
+    public void authFileAccess(String fileId, String userCode, String author, String autoDesc) {
+        FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
+        if(fileInfo == null) return;
+        if(StringUtils.equals(userCode, fileInfo.getFileOwner())){ // 无需授权
+            return;
+        }
+        FileDownloadAuth auth = new FileDownloadAuth();
+        auth.setFileId(fileId);
+        auth.setUserCode(userCode);
+        auth.setAuthTime(DatetimeOpt.currentUtilDate());
+        auth.setAuthor(author);
+        auth.setAuthDesc(autoDesc);
+        fileDownloadAuthDao.mergeObject(auth);
     }
 }

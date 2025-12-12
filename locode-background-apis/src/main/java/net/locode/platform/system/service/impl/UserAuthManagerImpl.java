@@ -59,7 +59,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
     public UserInfo fetchLoginUser(String userId) {
         if(userId.indexOf('@') >=0 ){//邮箱
             return userInfoDao.getObjectByProperties(
-                    CollectionsOpt.createHashMap("emailNo", userId));
+                    CollectionsOpt.createHashMap("emailId", userId));
         }
         if(DataValidateUtils.isCellPhoneNumber(userId)){//手机
             return userInfoDao.getObjectByProperties(

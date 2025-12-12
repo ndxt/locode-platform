@@ -35,7 +35,7 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
         return filterField;
     }
 
-    
+
     @Transactional
     public List<UnitInfo> listUserTopUnits(String userCode){
         String sql = "select a.* " +
@@ -73,16 +73,11 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
         return null;
     }
 
-    @Transactional
-    public UnitInfo getUnitByTag(String unitTag) {
-        if(StringUtils.isBlank(unitTag)) return null;
-        return super.getObjectByProperties(CollectionsOpt.createHashMap("unitTag", unitTag));
-    }
 
     @Transactional
-    public UnitInfo getUnitByWord(String unitWord) {
+    public UnitInfo getUnitByWord(String topUnit, String unitWord) {
         if(StringUtils.isBlank(unitWord)) return null;
-        return super.getObjectByProperties(CollectionsOpt.createHashMap("unitWord", unitWord));
+        return super.getObjectByProperties(CollectionsOpt.createHashMap("topUnit", topUnit, "unitWord", unitWord));
     }
 
     @Transactional

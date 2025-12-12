@@ -139,7 +139,6 @@ public class FlowInfo implements Serializable {
         return nodes;
     }
 
-
     public NodeInfo getFlowNodeById(String nodeId) {
         if (this.nodeList == null)
             return null;
@@ -150,7 +149,7 @@ public class FlowInfo implements Serializable {
     }
 
     public void setNodeList(List<NodeInfo> wfNodes) {
-        if (wfNodes == null || wfNodes.size() == 0) {
+        if (wfNodes == null || wfNodes.isEmpty()) {
             this.nodeList = wfNodes;
             return;
         }
@@ -182,20 +181,9 @@ public class FlowInfo implements Serializable {
     }
 
     public NodeInfo getFirstNode() {
-        if (this.nodeList == null)
+        if (this.nodeList == null || StringUtils.isBlank(this.getFirstNodeId()))
             return null;
-        if (StringUtils.isNotBlank(this.getFirstNodeId())) {
-            NodeInfo node = getFlowNodeById(this.getFirstNodeId());
-            if (node != null) {
-                return node;
-            }
-        }
-        //这段代码为了兼容老的版本
-        for (NodeInfo node : nodeList) {
-            if (NodeInfo.NODE_TYPE_FIRST.equals(node.getNodeType()))
-                return node;
-        }
-        return null;
+        return getFlowNodeById(this.getFirstNodeId());
     }
 
     public List<FlowTransition> getTransList() {

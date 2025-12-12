@@ -10,7 +10,7 @@ import com.centit.support.file.FileType;
 import com.centit.support.xml.XMLObject;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.commons.lang3.StringEscapeUtils;
+import org.apache.commons.text.StringEscapeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,28 +22,23 @@ import java.util.Map;
 
 /**
  * 使用阿里提供的Json API 格式化Json数据
- *
- * @author sx
  * @author codefan@sina.com 代码全部重写
- * @version fastjson文档地址：https://github.com/alibaba/fastjson/wiki/%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98
- *          fastJson,jackJson,Gson性能比较 http://chenyanxi.blog.51cto.com/4599355/1543445
+ * @version <a href="https://github.com/alibaba/fastjson/wiki/%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98">fastjson文档地址</a>
+ *           <a href="http://chenyanxi.blog.51cto.com/4599355/1543445">fastJson,jackJson,Gson性能比较</a>
  */
 public class JsonResultUtils {
 
-    private static Logger logger = LoggerFactory.getLogger(JsonResultUtils.class);
+    private static final Logger logger = LoggerFactory.getLogger(JsonResultUtils.class);
     private final static String DEFAULT_RESPONSE_CHARACTER = "UTF-8";
-
     /*static {
         JSON.DEFAULT_GENERATE_FEATURE |= SerializerFeature.DisableCircularReferenceDetect.getMask();
     }*/
-
     private JsonResultUtils() {
 
     }
 
     /**
      * 调用response的原始接口输出
-     *
      *文件扩展名    Content-Type(Mime-Type)    文件扩展名    Content-Type(Mime-Type)
         .*（ 二进制流，不知道下载文件类型）    application/octet-stream    .tif    image/tiff
         .001    application/x-001        .301    application/x-301
@@ -356,14 +351,7 @@ public class JsonResultUtils {
             writeOriginalResponse("text/plain; charset=utf-8",
                     JSON.toJSONString(objValue), response);
         }else {
-            String objectString;
-            if(objValue instanceof JSONObject || objValue instanceof JSONArray){
-                objectString = objValue.toString();
-            } else {
-                objectString = JSON.toJSONString(objValue);
-            }
-            writeOriginalResponse("application/json; charset=utf-8",
-                    objectString, response);
+            writeOriginalJson(objValue, response);
         }
     }
 

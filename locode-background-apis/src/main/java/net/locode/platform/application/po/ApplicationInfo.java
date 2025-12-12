@@ -40,10 +40,6 @@ public class ApplicationInfo implements Serializable {
     @Schema(title = "应用类型")
     private String appType;
 
-    @Column(name = "APP_ROUTE")
-    @Schema(title = "应用路由")
-    private String appRoute;
-
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "git_config")
     @Schema(title = "代码资源库配置")

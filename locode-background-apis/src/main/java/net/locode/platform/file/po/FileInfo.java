@@ -44,7 +44,7 @@ public class FileInfo implements Serializable {
     private String folderId;
 
     @Column(name = "file_catalog")
-    @Schema(title = "A:应用B:组件C:运行", description = "A:应用B:组件C:运行")
+    @Schema(title = "A:应用 B:组件 C:运行（附件）", description = "A:应用 B:组件 C:运行")
     private String fileCatalog;
 
     @Column(name = "file_type")
@@ -107,14 +107,11 @@ public class FileInfo implements Serializable {
     @Transient
     private String folderPath;
 
-    public void setFileName(String fileName) {
-        this.fileName = fileName;
-        if (StringUtils.isNotBlank(fileName)) {
-            String fileExtName = FileType.getFileExtName(fileName);
-            if(StringUtils.isNotBlank(fileExtName)) {
-                fileType = fileExtName;
-            }
+    public String getFileType() {
+        if (StringUtils.isBlank(this.fileType) && StringUtils.isNotBlank(fileName)){
+            return FileType.getFileExtName(fileName);
         }
+        return this.fileType;
     }
 
     public FileInfo(){

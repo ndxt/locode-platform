@@ -37,6 +37,6 @@ public class UserInfoDto implements Serializable {
     @Schema(name = "phoneNumber", title = "手机号码，需要接受短信")
     private String phoneNumber;
 
-    @Schema(name = "emailNo", title = "电子邮箱email")
-    private String emailNo;
+    @Schema(name = "emailId", title = "电子邮箱email")
+    private String emailId;
 }

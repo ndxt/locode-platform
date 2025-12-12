@@ -1,10 +1,16 @@
 package net.locode.platform.framework.common;
 
+import lombok.Data;
+
+import java.io.Serial;
+
 /**
  * 响应 http 请求 返回的单个数据
  */
+@Data
 public class ResponseSingleData implements ResponseData{
 
+    @Serial
     private static final long serialVersionUID = 1L;
     /**
      * 返回代码，0 表示正确，其他的为错误代码
@@ -47,31 +53,6 @@ public class ResponseSingleData implements ResponseData{
         return resData;
     }
 
-    public int getCode() {
-        return code;
-    }
-
-    public void setCode(int resCode) {
-        this.code = resCode;
-    }
-
-    public String getMessage() {
-        return message;
-    }
-
-    public void setMessage(String resMessage) {
-        this.message = resMessage;
-    }
-
-    public Object getData() {
-        return data;
-    }
-
-    public Object setData(Object objValue) {
-        Object oldObj = this.data;
-        this.data = objValue;
-        return oldObj;
-    }
 
     @Override
     public String toString(){

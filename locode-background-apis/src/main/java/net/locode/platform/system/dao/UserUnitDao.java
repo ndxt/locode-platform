@@ -57,6 +57,19 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         return listObjectsByProperties(CollectionsOpt.createHashMap("unitCode", unitCode));
     }
 
+    @Transactional
+    public boolean isInTenant(String topUnit, String userCode) {
+       return NumberBaseOpt.castObjectToInteger(
+               DatabaseOptUtils.getScalarObjectQuery(this, " SELECT COUNT(1) FROM F_USER_UNIT WHERE TOP_UNIT = ? AND USER_CODE = ? ",
+               new Object[]{topUnit, userCode}) , 0) > 0;
+    }
+
+    @Transactional
+    public boolean isInUnit(String unitCode, String userCode) {
+       return NumberBaseOpt.castObjectToInteger(
+               DatabaseOptUtils.getScalarObjectQuery(this, " SELECT COUNT(1) FROM F_USER_UNIT WHERE UNIT_CODE = ? AND USER_CODE = ? ",
+               new Object[]{unitCode, userCode}) , 0) > 0;
+    }
 
     @Transactional
     public List<UserUnit> listUserUnits(String topUnit, String userCode) {

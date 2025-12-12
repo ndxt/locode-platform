@@ -11,7 +11,9 @@ import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.po.FileInfo;
+import org.apache.commons.lang3.StringUtils;
 
+import java.io.File;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -36,7 +38,7 @@ public class FileDataSet  {
     }
 
     public void setFileInfo(Map<String, Object> fileInfo) {
-        if(this.data == null){
+        if(this.data == null || this.data.isEmpty()){
             this.data = fileInfo;
         } else {
             this.data = CollectionsOpt.unionTwoMap(
@@ -77,6 +79,15 @@ public class FileDataSet  {
             this.data.get(ConstantValue.FILE_NAME));
     }
 
+    public String getFileNameWithPath(){
+        String folderPath = getFolderPath();
+        if(StringUtils.isBlank(folderPath)) return getFileName();
+        if(folderPath.endsWith("/") || folderPath.endsWith("\\")){
+            return folderPath + getFileName();
+        }
+        return folderPath + File.pathSeparator + getFileName();
+    }
+
     public void setFolderPath(String folderPath){
         if(this.data == null){
             this.data = new HashMap<>(8);
@@ -98,6 +109,19 @@ public class FileDataSet  {
         }
         return NumberBaseOpt.castObjectToInteger(
             this.data.get(ConstantValue.FILE_SIZE),0);
+    }
+
+    public Object getFieldValue(String fieldName){
+        if(this.data==null){
+            return null;
+        }
+        return this.data.get(fieldName);
+    }
+    public String getFieldString(String fieldName){
+        if(this.data==null){
+            return null;
+        }
+        return StringBaseOpt.castObjectToString(this.data.get(fieldName));
     }
 
     @JSONField(serialize = false)

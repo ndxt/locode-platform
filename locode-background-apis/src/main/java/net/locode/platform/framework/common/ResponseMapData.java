@@ -11,8 +11,6 @@ import java.util.Map;
 @SuppressWarnings("unused")
 public class ResponseMapData extends ResponseSingleData {
 
-    private static final long serialVersionUID = 1L;
-
     public ResponseMapData() {
         super();
     }
@@ -35,26 +33,24 @@ public class ResponseMapData extends ResponseSingleData {
         return resData;
     }
 
+    @SuppressWarnings("unchecked")
     public Map<String, Object> getData() {
         return (Map<String, Object>) data;
     }
 
-    @Deprecated
-    public Object setData(Object objValue) {
+    public void setData(Object objValue) {
         if(! (objValue instanceof Map)){
             throw new ObjectException("参数必须式 Map<String, Object> 类型");
         }
-        Object oldObj = this.data;
         this.data = objValue;
-        return oldObj;
     }
 
-    public Map<String, Object> setData(Map<String, Object> objValue) {
+    public void setData(Map<String, Object> objValue) {
         Object oldObj = data;
         this.data = objValue;
-        return (Map<String, Object>)oldObj;
     }
 
+    @SuppressWarnings("unchecked")
     public void addResponseData(String sKey, Object objValue) {
         if(data == null ){
             data = new LinkedHashMap<>();
@@ -62,6 +58,7 @@ public class ResponseMapData extends ResponseSingleData {
         ((Map<String, Object>) data).put(sKey, objValue);
     }
 
+    @SuppressWarnings("unchecked")
     public Object getResponseData(String sKey) {
         if( this.data == null){
             return null;

@@ -60,9 +60,6 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Schema(title = "路由 URL", description = "路由 URL")
     private String routeUrl;
 
-    @Column(name = "OPT_REQ")
-    @Schema(title = "操作请求", description = "操作请求")
-    private String optReq;
 
     @Column(name = "OPT_ORDER")
     @Schema(title = "方法排序", description = "方法排序")

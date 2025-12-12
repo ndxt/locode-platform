@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-@Slf4j(topic = "codeVerify")
+@Slf4j(topic = "codeVerifyManager")
 public class CodeVerifyManagerImpl implements CodeVerifyManager {
 
     @Autowired
@@ -196,8 +196,8 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
             if("P".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(userInfo.getPhoneNumber())){
                 return sendConfirmationSmsCode(userInfo.getPhoneNumber(),
                         createVerifyCode(6, true));
-            } else if ("E".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(userInfo.getEmailNo())){
-                return sendConfirmationEmailCode(userInfo.getEmailNo(),
+            } else if ("E".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(userInfo.getEmailId())){
+                return sendConfirmationEmailCode(userInfo.getEmailId(),
                         createVerifyCode(6, true));
             }
         } else if("C".equals(verifyCode.getVerifyType())){ // 更改手机或者邮箱
@@ -205,8 +205,8 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
             if("P".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(verifyCode.getPhoneNumber())){
                 return sendConfirmationSmsCode(verifyCode.getPhoneNumber(),
                         createVerifyCode(6, true));
-            } else if ("E".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(verifyCode.getEmailNo())){
-                return sendConfirmationEmailCode(verifyCode.getEmailNo(),
+            } else if ("E".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(verifyCode.getEmailId())){
+                return sendConfirmationEmailCode(verifyCode.getEmailId(),
                         createVerifyCode(6, true));
             }
         } else if("F".equals(verifyCode.getVerifyType())){ // 找回密码
@@ -218,13 +218,13 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                 }
                 return sendConfirmationSmsCode(verifyCode.getPhoneNumber(),
                         createVerifyCode(6, true));
-            } else if ("E".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(verifyCode.getEmailNo())){
-                UserInfo userInfo = userInfoDao.getUserByEmailNo(verifyCode.getEmailNo());
+            } else if ("E".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(verifyCode.getEmailId())){
+                UserInfo userInfo = userInfoDao.getUserByEmailId(verifyCode.getEmailId());
                 if(userInfo == null) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "没有关联"+ verifyCode.getEmailNo() + "的注册用户，请检查！");
+                            "没有关联"+ verifyCode.getEmailId() + "的注册用户，请检查！");
                 }
-                return sendConfirmationEmailCode(verifyCode.getEmailNo(),
+                return sendConfirmationEmailCode(verifyCode.getEmailId(),
                         createVerifyCode(6, true));
             }
         } else if("R".equals(verifyCode.getVerifyType())){ // 注册
@@ -236,13 +236,13 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                 }
                 return sendRegisterSmsCode(verifyCode.getPhoneNumber(),
                         createVerifyCode(6, true));
-            } else if ("E".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(verifyCode.getEmailNo())){
-                UserInfo userInfo = userInfoDao.getUserByEmailNo(verifyCode.getEmailNo());
+            } else if ("E".equals(verifyCode.getVerifyChannel()) && StringUtils.isNotBlank(verifyCode.getEmailId())){
+                UserInfo userInfo = userInfoDao.getUserByEmailId(verifyCode.getEmailId());
                 if(userInfo != null) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "已经有关联"+ verifyCode.getEmailNo() + "的注册用户，请检查！");
+                            "已经有关联"+ verifyCode.getEmailId() + "的注册用户，请检查！");
                 }
-                return sendRegisterEmailCode(verifyCode.getEmailNo(),
+                return sendRegisterEmailCode(verifyCode.getEmailId(),
                         createVerifyCode(6, true));
             }
         }
@@ -267,14 +267,14 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                         "验证码校验失败，请检查！");
             }
         } else if ("E".equals(userInfo.getVerifyChannel())){
-            String emailNo;
+            String emailId;
             if(useDBInfo){
                 UserInfo currentUser = userInfoDao.getUserByCode(userInfo.getUserCode());
-                emailNo = currentUser.getEmailNo();
+                emailId = currentUser.getEmailId();
             } else {
-                emailNo = userInfo.getEmailNo();
+                emailId = userInfo.getEmailId();
             }
-            if(!checkVerifyCode(emailNo, userInfo.getVerifyCode())){
+            if(!checkVerifyCode(emailId, userInfo.getVerifyCode())){
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         "验证码校验失败，请检查！");
             }

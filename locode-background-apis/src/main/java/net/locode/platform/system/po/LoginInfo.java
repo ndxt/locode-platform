@@ -31,7 +31,7 @@ public class LoginInfo implements Serializable {
     private String loginSource;
 
     @Column(name = "LOGIN_TYPE")
-    @Schema(title = "登录方式")
+    @Schema(title = "登录方式", description = "登录方式：A 自动登录、 P 密码、 T 第三方认证、E 企业认证、 K USB_KEY、B 3D人脸或者指纹")
     private String loginType;
 
     @Column(name = "LOGIN_TIME")

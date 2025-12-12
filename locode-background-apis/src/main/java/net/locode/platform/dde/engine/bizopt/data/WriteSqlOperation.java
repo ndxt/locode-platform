@@ -64,8 +64,8 @@ public class WriteSqlOperation implements BizOperation {
      * resultTag : "写入结果标记项， saveAsWhole = false 有效",
      * resultMsgTag : "写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效",
      * data:{
-     *    "__type__": "list-as-map",
-     *    "value": "变量表达式.通常指向一个数据集"
+     *    "__type__": "variable",
+     *    "value": "变量， 数据集就用这个",
      *}，
      * fieldMap:{
      *    "__type__": "list-as-map",

@@ -24,6 +24,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.tika.detect.AutoDetectReader;
 import org.slf4j.Logger;
@@ -38,7 +39,6 @@ import java.io.*;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
-import java.util.zip.ZipOutputStream;
 
 /**
  * 下周文件，预览文件接口
@@ -201,7 +201,7 @@ public class DownloadController extends BaseController {
             UploadDownloadUtils.downFileRange(request, response,
                     inputStream,
                     fileSize, fileName, request.getParameter("downloadType"), null);
-            if(writeLog && userInfo!=null) {
+            if(writeLog) {
                 fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
             }
             return;
@@ -268,7 +268,7 @@ public class DownloadController extends BaseController {
         //FileSystemOpt.deleteFile(file);
     }
 
-    private void compressFile(FileInfo fileInfo, ZipOutputStream out, String basedir, String[] fileNames, int len) {
+    private void compressFile(FileInfo fileInfo, ZipArchiveOutputStream out, String basedir, String[] fileNames, int len) {
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if (storeInfo != null) {
             try (InputStream fis = fileStore.loadFileStream(storeInfo)) {
@@ -291,7 +291,7 @@ public class DownloadController extends BaseController {
     }
 
     /* 压缩一个目录 */
-    private void compressFolder(FileFolderInfo folderInfo, ZipOutputStream out, String basedir) {
+    private void compressFolder(FileFolderInfo folderInfo, ZipArchiveOutputStream out, String basedir) {
         List<FileInfo> files = fileManager.listFilesByFolderId(folderInfo.getFolderId());
         if(files !=null && !files.isEmpty()) {
             String [] fileNames = new String[files.size()+1];
@@ -312,8 +312,7 @@ public class DownloadController extends BaseController {
         try {
             File zipFile = new File(zipFilePathName);
             FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
-            ZipOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
-            // new ZipOutputStream(cos);
+            ZipArchiveOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
             String basedir = "";
             compressFolder(folderInfo, out, basedir);
             out.close();
@@ -326,8 +325,7 @@ public class DownloadController extends BaseController {
         try {
             File zipFile = new File(zipFilePathName);
             FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
-            ZipOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
-            // new ZipOutputStream(cos);
+            ZipArchiveOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
             String basedir = "";
             String [] fileNames = new String[fileIds.length + 1];
             int len=0;
@@ -366,7 +364,7 @@ public class DownloadController extends BaseController {
             }
             return false;
         } catch (IOException e) {
-            logger.error("生成PDF文件出错！" + e.getMessage());
+            logger.error("生成PDF文件出错！{}", e.getMessage());
         }
         return false;
     }

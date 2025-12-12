@@ -350,7 +350,6 @@ public abstract class DataSetOptUtil {
         if (objectMap == null)
             return null;
         if (objectMap.containsKey(ConstantValue.FILE_CONTENT) && objectMap.containsKey(ConstantValue.FILE_NAME)) {
-
             FileDataSet fileDataset = new FileDataSet();
             fileDataset.setFileInfo(objectMap);
             return fileDataset;

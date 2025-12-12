@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.ICachedObject;
-import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.model.ApiRouteTree;
@@ -27,12 +26,13 @@ import java.util.List;
 @Transactional(rollbackFor = Exception.class)
 public class RouteMetadataImpl implements RouteMetadata {
     protected static final Logger logger = LoggerFactory.getLogger(RouteMetadataImpl.class);
+    /**
+     * 缓存API元数据树 ； applicationId -> apiRouteTree
+     */
     private final CachedMap<String, ApiRouteTree> optTreeNodeCache;
 
     @Autowired
     private OptApiInfoDao optApiInfoDao;
-    @Autowired
-    private ApplicationInfoDao applicationInfoDao;
 
     public static List<String> parseRequestUrl(String uri) {
         String[] uriPieces = uri.split("/");
@@ -69,15 +69,15 @@ public class RouteMetadataImpl implements RouteMetadata {
             ICachedObject.DEFAULT_REFRESH_PERIOD);
     }
 
-    private ApiRouteTree buildMetadataTree(String appIdOrRoute){
-        String appId = applicationInfoDao.getAppIdByRoute(appIdOrRoute);
+    private ApiRouteTree buildMetadataTree(String appId){
         if(StringUtils.isBlank(appId)) return null;
         JSONArray apiList = optApiInfoDao.listApiWithRoute(appId);
         if(apiList==null) return null;
         final ApiRouteTree routeTree = new ApiRouteTree();
         for (Object obj : apiList){
             if(obj instanceof JSONObject apiJson){
-                //任务类型 G GET请求，P POST请求, U PUT请求(update) D：DELETE请求 , T 表示定时任务(Timer), M 表示消息触发 , S SUBROUTE 子模块
+                //任务类型 G GET请求，P POST请求, U PUT请求(update) D：DELETE请求 ,
+                // T 表示定时任务(Timer),M 表示消息触发 , S SUBROUTE 子模块
                 String method = apiJson.getString("taskType");
                 String routeUrl = apiJson.getString("routeUrl");
                 String optApiId = apiJson.getString("optApiId");

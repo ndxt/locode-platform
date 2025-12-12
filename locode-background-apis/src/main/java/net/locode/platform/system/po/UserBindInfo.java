@@ -27,7 +27,7 @@ public class UserBindInfo implements Serializable {
 
     @Id
     @Column(name = "INFO_TYPE")
-    @Schema(title = "信息类别", description = "WX 微信 ，DD 丁丁， QQ QQ ，PC 电脑 ， CP 手机（cell phone）等等")
+    @Schema(title = "信息类别", description = " WX 微信 ，DD 丁丁， QQ QQ ，PC 电脑 ， CP 手机（cell phone）等等")
     private String infoType;
 
     @Column(name = "BIND_ID")
@@ -38,3 +38,4 @@ public class UserBindInfo implements Serializable {
     @Schema(title = "绑定时间")
     private Date bindTime;
 }
+

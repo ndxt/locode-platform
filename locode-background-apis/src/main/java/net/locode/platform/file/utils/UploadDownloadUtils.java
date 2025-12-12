@@ -16,10 +16,10 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
 import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.text.StringEscapeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.multipart.MultipartFile;
@@ -30,6 +30,7 @@ import org.springframework.web.multipart.support.StandardServletMultipartResolve
 import java.io.*;
 import java.net.SocketException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 
@@ -72,10 +73,7 @@ public abstract class UploadDownloadUtils {
         if (contentType == null) {
             return false;
         }
-        if (contentType.toLowerCase(Locale.ENGLISH).startsWith(MULTIPART)) {
-            return true;
-        }
-        return false;
+        return contentType.toLowerCase(Locale.ENGLISH).startsWith(MULTIPART);
     }
 
     public static Pair<String, InputStream> fetchInputStreamFromRequest(HttpServletRequest request) throws IOException {
@@ -204,7 +202,7 @@ public abstract class UploadDownloadUtils {
         //response.setHeader("Content-Length", String.valueOf(fSize));
         response.setHeader("Content-Disposition",
             ("inline".equalsIgnoreCase(downloadType) ? "inline" : "attachment") + "; filename="
-                + URLEncoder.encode(fileName, "UTF-8"));
+                + URLEncoder.encode(fileName, StandardCharsets.UTF_8));
         FileRangeInfo fr = FileRangeInfo.parseRange(request);
         if (fr == null) {
             innerDownFileAll(response, inputStream);
@@ -351,7 +349,7 @@ public abstract class UploadDownloadUtils {
             if (fileName.length() > 150) {
                 return new String(fileName.getBytes(characterEncoding), "ISO8859-1");
             }
-            return URLEncoder.encode(fileName, "UTF-8");
+            return URLEncoder.encode(fileName, StandardCharsets.UTF_8);
         } catch (UnsupportedEncodingException e) {
             logger.error(e.getMessage());
             return fileName;
@@ -361,7 +359,7 @@ public abstract class UploadDownloadUtils {
     private static void innerDownloadFile(InputStream downloadFile, String fileName,
                                     HttpServletResponse response, String characterEncoding)
         throws IOException {
-        response.setContentType("application/x-msdownload;");
+        response.setContentType("application/octet-stream;");//application/x-msdownload;
         response.setHeader("Content-disposition", "attachment; filename=" + encodeFileName(fileName, characterEncoding));
         response.setHeader("Content-Length", String.valueOf(downloadFile.available()));
         IOUtils.copy(downloadFile, response.getOutputStream());

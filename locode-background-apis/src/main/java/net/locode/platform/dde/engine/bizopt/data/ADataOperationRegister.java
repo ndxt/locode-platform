@@ -7,7 +7,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
- * 这个Bean只负责注册服务，注册逻辑操作
+ * 这个Bean只负责注册服务，注册数据与服务组件
  * @author codefan@sina.com
  */
 @Component

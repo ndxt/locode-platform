@@ -14,11 +14,11 @@ import java.io.InputStream;
 public interface FileInfoOpt {
 
     /**
-     * 根据文件ID获取文件信息
+     * 根据文件ID加载文件信息，包括文件内容
      * @param fileId 文件ID
      * @return FileInfo 文件信息对象
      */
-    FileInfo getFileInfo(String fileId);
+    JSONObject loadFileContent(String fileId);
 
     /**
      * 保存文件
@@ -38,12 +38,6 @@ public interface FileInfoOpt {
     void deleteFile(String fileId);
 
     /**
-     * 更改文件基本信息
-     * @param fileInfo 文件信息
-     */
-    void updateFileInfo(FileInfo fileInfo);
-
-    /**
      * 获取文件流输入
      * @param fileId  文件的ID， 和 fileStore中的 fileStoreUrl 不一样
      * @return InputStream
@@ -59,4 +53,12 @@ public interface FileInfoOpt {
      */
     File loadFile(String fileId) throws IOException;
 
+    /**
+     * 文件权限控制
+     * @param fileId 文件ID
+     * @param userCode 用户ID, 被授权人
+     * @param author 授权人
+     * @param autoDesc 授权说明
+     */
+    void authFileAccess(String fileId, String userCode, String author, String autoDesc);
 }

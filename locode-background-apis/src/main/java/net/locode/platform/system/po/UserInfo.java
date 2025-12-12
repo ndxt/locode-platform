@@ -74,9 +74,9 @@ public class UserInfo implements Serializable {
     @Schema(title = "密码有效期")
     private Date pwdExpiredTime;
 
-    @Column(name = "email_no")
+    @Column(name = "email_id")
     @Schema(title = "email")
-    private String emailNo;
+    private String emailId;
 
     @Column(name = "ID_CARD_NO")
     @Schema(title = "身份证")
@@ -148,8 +148,8 @@ public class UserInfo implements Serializable {
             this.userDesc = other.getUserDesc();
         if (other.getIdCardNo() != null)
             this.idCardNo = other.getIdCardNo();
-        if (other.getEmailNo() != null)
-            this.emailNo = other.getEmailNo();
+        if (other.getEmailId() != null)
+            this.emailId = other.getEmailId();
         if (other.getUserTag() != null)
             this.userTag = other.getUserTag();
         if (other.getUserWord() != null)
@@ -191,9 +191,9 @@ public class UserInfo implements Serializable {
             jsonObject.put("phoneNumber", DesensitizeOptUtils.phone(
                     SecurityOptUtils.decodeSecurityString(regCellPhone)));
         }
-        String regEmail = jsonObject.getString("emailNo");
+        String regEmail = jsonObject.getString("emailId");
         if(StringUtils.isNotBlank(regEmail)){
-            jsonObject.put("emailNo", DesensitizeOptUtils.email(regEmail));
+            jsonObject.put("emailId", DesensitizeOptUtils.email(regEmail));
         }
         return jsonObject;
     }
