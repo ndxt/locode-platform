@@ -1,0 +1,59 @@
+.auth_bg {
+  display: flex;
+  flex: auto;
+  background: #0653c7 url('@/image/login_bg.png') no-repeat;
+  background-size: cover;
+  color: #fff;
+  justify-content: flex-end;
+  align-items: center;
+  &:before {
+    content: '';
+    background: url('@/image/login_bg1.png') no-repeat 25% 200px;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+  }
+  &:after {
+    content: '开发平台';
+    background: url('@/image/login_logo.png') no-repeat center left;
+    position: absolute;
+    left: 40px;
+    top: 30px;
+    font-size: 22px;
+    padding-left: 110px;
+  }
+  .auth_form {
+    padding: 20px;
+    width: 300px;
+    border-radius: 5px;
+    box-shadow: 0 0 15px #000000;
+    background: #fff;
+    margin-right: 15%;
+    position: relative;
+    overflow: hidden;
+    color: #000;
+    &:before {
+      color: #000;
+      display: block;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .other {
+      display: flex;
+      justify-content: space-evenly;
+    }
+    .ant-spin {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #ffffff80;
+    }
+  }
+}
