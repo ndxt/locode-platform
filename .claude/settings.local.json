@@ -15,7 +15,9 @@
       "Bash(/usr/libexec/java_home -V)",
       "Bash(export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.0.8.jdk/Contents/Home)",
       "Bash(export PATH=$JAVA_HOME/bin:$PATH)",
-      "Bash(mvn:*)"
+      "Bash(mvn:*)",
+      "Bash(rg:*)",
+      "Bash(find:*)"
     ],
     "deny": [],
     "ask": []
