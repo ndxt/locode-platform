@@ -107,14 +107,11 @@ public class FileInfo implements Serializable {
     @Transient
     private String folderPath;
 
-    public void setFileName(String fileName) {
-        this.fileName = fileName;
-        if (StringUtils.isNotBlank(fileName)) {
-            String fileExtName = FileType.getFileExtName(fileName);
-            if(StringUtils.isNotBlank(fileExtName)) {
-                fileType = fileExtName;
-            }
+    public String getFileType() {
+        if (StringUtils.isBlank(this.fileType) && StringUtils.isNotBlank(fileName)){
+            return FileType.getFileExtName(fileName);
         }
+        return this.fileType;
     }
 
     public FileInfo(){

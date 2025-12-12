@@ -5,7 +5,6 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
-import com.centit.support.file.FileType;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.dao.FileDownloadAuthDao;
 import net.locode.platform.file.dao.FileInfoDao;
@@ -85,9 +84,6 @@ public class FileInfoOptImpl implements FileInfoOpt {
         }
         storeFileContent(fileInfo, is);
         if(isNewFile) {
-            if(StringUtils.isBlank(fileInfo.getFileType())){
-                fileInfo.setFileType(FileType.getFileExtName(fileInfo.getFileName()));
-            }
             fileInfoDao.saveNewObject(fileInfo);
         }else{
             fileManager.updateFileInfo(fileInfo);

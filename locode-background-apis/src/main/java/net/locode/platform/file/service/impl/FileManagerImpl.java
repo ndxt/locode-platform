@@ -4,7 +4,6 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.file.FileType;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.file.dao.*;
 import net.locode.platform.file.po.*;
@@ -59,9 +58,6 @@ public class FileManagerImpl implements FileManager {
     public void saveFileInfo(FileInfo fileInfo) {
         if(StringUtils.isBlank(fileInfo.getFileId())){
             fileInfo.setFileId(UuidOpt.getUuidAsString32());
-            if(StringUtils.isBlank(fileInfo.getFileType())){
-                fileInfo.setFileType(FileType.getFileExtName(fileInfo.getFileName()));
-            }
             fileInfoDao.saveNewObject(fileInfo);
             return;
         }
@@ -91,9 +87,6 @@ public class FileManagerImpl implements FileManager {
 
     @Override
     public void updateFileInfo(FileInfo fileInfo) {
-        if(StringUtils.isBlank(fileInfo.getFileType())){
-            fileInfo.setFileType(FileType.getFileExtName(fileInfo.getFileName()));
-        }
         FileInfo oldFileInfo = fileInfoDao.getObjectById(fileInfo.getFileId());
         if(oldFileInfo==null){ //不应该运行到这儿
             fileInfoDao.saveNewObject(fileInfo);
