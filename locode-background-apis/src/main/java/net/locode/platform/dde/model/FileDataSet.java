@@ -111,6 +111,13 @@ public class FileDataSet  {
             this.data.get(ConstantValue.FILE_SIZE),0);
     }
 
+    public void setFieldValue(String fieldName, Object fieldValue){
+        if(this.data == null){
+            this.data = new HashMap<>(8);
+        }
+        this.data.put(fieldName, fieldValue);
+    }
+
     public Object getFieldValue(String fieldName){
         if(this.data==null){
             return null;
