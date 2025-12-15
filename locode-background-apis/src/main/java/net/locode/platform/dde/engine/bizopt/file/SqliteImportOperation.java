@@ -129,13 +129,38 @@ public class SqliteImportOperation implements BizOperation {
 
     private JSONArray readDataFormTable(String dbFileName, String tableName) throws SQLException, IOException {
         try (Connection connection = JDBC.createConnection("jdbc:sqlite:" + dbFileName, new Properties())) {
-            String sql = "SELECT * FROM " + QueryUtils.trimSqlIdentifier(tableName);
+            //避免sql注入
+            String sql = "SELECT * FROM \"" + QueryUtils.trimSqlIdentifier(tableName)+"\"";
             logger.debug("Reading data from table: {}", tableName);
             return DatabaseAccess.findObjectsAsJSON(connection, sql);
         }
     }
 
+    private void validateSqlStatement(String sql) {
+        // 只允许 SELECT 查询
+        String normalizedSql = sql.trim().toUpperCase();
+        if (!normalizedSql.startsWith("SELECT")) {
+            throw new ObjectException("Only SELECT queries are allowed");
+        }
+        // 禁止危险关键字
+        String[] dangerousKeywords = {
+                "ATTACH", "DETACH", "PRAGMA", "CREATE", "DROP", "ALTER",
+                "INSERT", "UPDATE", "DELETE", "EXEC", "EXECUTE", "LOAD_EXTENSION"
+        };
+        for (String keyword : dangerousKeywords) {
+            if (normalizedSql.contains(keyword)) {
+                throw new ObjectException("SQL contains forbidden keyword: " + keyword);
+            }
+        }
+        // 禁止多语句执行
+        if (sql.contains(";")) {
+            throw new ObjectException("Multiple statements are not allowed");
+        }
+    }
+
     private JSONArray readDataUsingSql(String dbFileName, String sqlSen) throws SQLException, IOException {
+        // 1. 验证 SQL 语句安全性
+        validateSqlStatement(sqlSen);
         try (Connection connection = JDBC.createConnection("jdbc:sqlite:" + dbFileName, new Properties())) {
             logger.debug("Executing SQL query: {}", sqlSen);
             return DatabaseAccess.findObjectsAsJSON(connection, sqlSen);
