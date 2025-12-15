@@ -7,6 +7,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.file.FileIOOpt;
+import com.centit.support.file.FileType;
 import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.dde.utils.ConstantValue;
@@ -124,6 +125,18 @@ public class FileDataSet  {
         }
         return this.data.get(fieldName);
     }
+
+    public String getFileType(){
+        if(this.data==null){
+            return null;
+        }
+        String fileType = StringBaseOpt.castObjectToString(
+            this.data.get("fileType"));
+        if(StringUtils.isNotBlank(fileType))
+            return fileType;
+        return FileType.getFileExtName(getFileName());
+    }
+
     public String getFieldString(String fieldName){
         if(this.data==null){
             return null;

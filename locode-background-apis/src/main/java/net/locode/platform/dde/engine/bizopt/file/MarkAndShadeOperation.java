@@ -104,6 +104,13 @@ public class MarkAndShadeOperation implements BizOperation {
         }
     }
 
+    private void checkFileType(String fileType, String[] fileTypes){
+        if(StringUtils.isNotBlank(fileType) || StringUtils.equalsAnyIgnoreCase(fileType, fileTypes )){
+           return;
+        }
+        throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
+                "File type not support: " + fileType);
+    }
 
     private ResponseData addImage2Pdf(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
                                       List<FileDataSet> files, DataOptContext dataOptContext) throws Exception{
@@ -122,6 +129,7 @@ public class MarkAndShadeOperation implements BizOperation {
         Image image =  Watermark4Pdf.createPdfImage(FileIOOpt.readBytesFromInputStream(imageFile.getFileInputStream()));
         List<Object> imagePdfFiles = new ArrayList<>();
         for (FileDataSet fileDataSet : files){
+            checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
             Watermark4Pdf.addImage2Pdf(fileDataSet.getFileInputStream(),
                     pdfFile, page, image, opacity, x, y, w, h);
@@ -164,6 +172,7 @@ public class MarkAndShadeOperation implements BizOperation {
             }else {
                 imageType = imageType.toLowerCase();
             }
+            checkFileType(imageType, new String[]{"png", "jpg", "jpeg", "gif"});
             ByteArrayOutputStream imageFile = new ByteArrayOutputStream();
             if(ImageOpt.addTextToImage(fileDataSet.getFileInputStream(), imageType, imageFile,
                     fontType, markColor, fontSize, textList)) {
@@ -195,6 +204,7 @@ public class MarkAndShadeOperation implements BizOperation {
         }
         List<Object> pdfFiles = new ArrayList<>();
         for (FileDataSet fileDataSet : files){
+            checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
             Watermark4Pdf.addWatermark4Pdf(fileDataSet.getFileInputStream(),
                     pdfFile, waterMark, opacity, rotation, fontSize, isRepeat);
@@ -219,6 +229,7 @@ public class MarkAndShadeOperation implements BizOperation {
         Color shadeColor =  bizOptNode.getColorParam(varTrans, "color", Color.YELLOW);
         List<Object> pdfFiles = new ArrayList<>();
         for (FileDataSet fileDataSet : files){
+            checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
             DocOptUtil.pdfHighlightKeywords(fileDataSet.getFileInputStream(),
                     pdfFile, keyWords, shadeColor);
