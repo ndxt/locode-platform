@@ -142,7 +142,8 @@ public class FileInfoOptImpl implements FileInfoOpt {
         if(StringUtils.equals(userCode, fileInfo.getFileOwner())){ // 无需授权
             return;
         }
-        if(!SecurityMetadata.isTenantUser(fileInfo.getTopUnit(), userCode)){
+        if(!SecurityMetadata.isTenantUser(fileInfo.getTopUnit(), userCode) ){//||
+            //!SecurityMetadata.isTenantUser(fileInfo.getTopUnit(), author)){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     "文件ID:"+fileId+" 非本租户文件, 授权失败");
         }
