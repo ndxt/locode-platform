@@ -321,24 +321,4 @@ public class DownloadController extends BaseController {
             throw new RuntimeException(e);
         }
     }
-
-    public boolean createPdfFileAndSend2Client(FileInfo fileInfo, HttpServletRequest request,  HttpServletResponse response) {
-        try {
-            FileStoreInfo pdfFileInfo = fileManager.makePreviewFile(fileInfo);
-            if (pdfFileInfo!=null) {
-                try(InputStream is = fileStore.loadFileStream(pdfFileInfo)) {
-                    UploadDownloadUtils.downFileRange(request, response, is,
-                            pdfFileInfo.getFileSize(),
-                            FileType.truncateFileExtName(fileInfo.getFileName())
-                                    + ".pdf",// + newFileInfo.getAttachedType(),
-                            "inline", null);
-                }
-                return true;
-            }
-            return false;
-        } catch (IOException e) {
-            logger.error("生成PDF文件出错！{}", e.getMessage());
-        }
-        return false;
-    }
 }
