@@ -80,15 +80,13 @@ public class FileInfoOptImpl implements FileInfoOpt {
                     "文件ID:"+fileId+" 非本租户文件, 读取文件信息失败");
         }
         FileStoreInfo fileStoreInfo = null;
-        if(AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType())){
-            if(StringUtils.isBlank(fileInfo.getPreviewFileMd5())){
-                try {
-                    fileStoreInfo = fileManager.makePreviewFile(fileInfo);
-                    fileInfo.setFileName(FileType.truncateFileExtName(fileInfo.getFileName())
-                            + ".pdf");
-                } catch (IOException e) {
-                    logger.error("makePreviewFile {} error:{}",fileId, e.getMessage(), e);
-                }
+        if(AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType()) && StringUtils.isBlank(fileInfo.getPreviewFileMd5())){
+            try {
+                fileStoreInfo = fileManager.makePreviewFile(fileInfo);
+                fileInfo.setFileName(FileType.truncateFileExtName(fileInfo.getFileName())
+                        + ".pdf");
+            } catch (IOException e) {
+                logger.error("makePreviewFile {} error:{}",fileId, e.getMessage(), e);
             }
         }
         if(fileStoreInfo == null && StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())){

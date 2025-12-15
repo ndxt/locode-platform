@@ -16,6 +16,7 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
+import net.locode.platform.file.utils.AbstractOfficeToPdf;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.common.JsonResultUtils;
@@ -102,62 +103,42 @@ public class DownloadController extends BaseController {
         }
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
-        boolean haveReturnViewFile = false;
         try {
-            if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(), // 可以直接预览的文件格式
-                "txt", "html", "htm", "csv", "pdf", "xml","jpg", "png", "jpeg",
-                   "mpga" ,"mid" , "mp3", "mp4","mpg", "flv", "h261", "h263", "h264", "mov"
-                        ) && StringUtils.isBlank(fileInfo.getPreviewFileMd5())) {
-                FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-
-                if(fileStoreInfo.getFileSize() == 0){
-                    UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
-                    return ;
+            String fileName = fileInfo.getFileName();
+            FileStoreInfo fileStoreInfo = null;
+            if(StringUtils.isBlank(fileInfo.getPreviewFileMd5()) && AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType())){
+                try {
+                    fileStoreInfo = fileManager.makePreviewFile(fileInfo);
+                    fileName = FileType.truncateFileExtName(fileInfo.getFileName())
+                            + ".pdf";
+                } catch (IOException e) {
+                    logger.error("makePreviewFile {} error:{}",fileId, e.getMessage(), e);
                 }
-
-                String charset = null;
-                if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(),
-                    "txt", "csv")) {
-                    try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
-                        if(is!=null)
-                            charset = new AutoDetectReader(is).getCharset().name();
-                    }
-                }
-                try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
-                    UploadDownloadUtils.downFileRange(request, response, is,
-                        fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
-                }
-                haveReturnViewFile = true;
-            } else if (StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())) { // 已经转换到pdf的文件
-                FileStoreInfo attachedFileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getPreviewFileMd5());
-                if (attachedFileStoreInfo != null && attachedFileStoreInfo.getFileSize() > 0) {
-                    try(InputStream is = fileStore.loadFileStream(attachedFileStoreInfo)) {
-                        UploadDownloadUtils.downFileRange(request, response, is,
-                            attachedFileStoreInfo.getFileSize(),
-                            FileType.truncateFileExtName(fileInfo.getFileName())
-                                + "." + fileInfo.getPreviewType(),
-                            "inline", null);
-                    }
-                    haveReturnViewFile = true;
-                } else {
-                    haveReturnViewFile = createPdfFileAndSend2Client(fileInfo, request, response);
-                }
-            } else { // 尝试转换为pdf
-                haveReturnViewFile = createPdfFileAndSend2Client(fileInfo, request, response);
             }
-            if (!haveReturnViewFile) {
-                FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-
-                if(fileStoreInfo.getFileSize() == 0){
-                    UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
-                    return ;
+            if(fileStoreInfo == null && StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())){
+                fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getPreviewFileMd5());
+                fileInfo.setFileName(FileType.truncateFileExtName(fileInfo.getFileName())
+                        + "." + fileInfo.getPreviewType());
+            }
+            if(fileStoreInfo == null) { // 这一步不可能为null
+                fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
+            }
+            String fileType = FileType.getFileExtName(fileName);
+            if(fileStoreInfo.getFileSize() == 0){
+                UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
+                return ;
+            }
+            String charset = null;
+            if (StringUtils.equalsAnyIgnoreCase(fileType,
+                "txt", "csv")) {
+                try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
+                    if(is!=null)
+                        charset = new AutoDetectReader(is).getCharset().name();
                 }
-                try(InputStream is =fileStore.loadFileStream(fileStoreInfo)) {
+            }
+            try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
                 UploadDownloadUtils.downFileRange(request, response, is,
-                    fileStoreInfo.getFileSize(),
-                    fileInfo.getFileName(),
-                    "inline", null);
-                }
+                    fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
             }
             if(writeLog && userInfo!=null) {
                 fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
