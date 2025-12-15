@@ -186,20 +186,17 @@ public class CheckFileOperation implements BizOperation {
                 info.width = image.getWidth();
                 info.height = image.getHeight();
                 info.dpi = 72;
-
-                ImageInputStream iis = ImageIO.createImageInputStream(inputStream);
-                Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
-
-                if (readers.hasNext()) {
-                    ImageReader reader = readers.next();
-                    reader.setInput(iis);
-                    IIOMetadata metadata = reader.getImageMetadata(0);
-
-                    if (metadata != null) {
-                        info.dpi = parseStandardDpi(metadata);
+                try(ImageInputStream iis = ImageIO.createImageInputStream(inputStream)) {
+                    Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+                    if (readers.hasNext()) {
+                        ImageReader reader = readers.next();
+                        reader.setInput(iis);
+                        IIOMetadata metadata = reader.getImageMetadata(0);
+                        if (metadata != null) {
+                            info.dpi = parseStandardDpi(metadata);
+                        }
                     }
                 }
-
                 return info;
             }
         } catch (Exception e) {
