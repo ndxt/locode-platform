@@ -7,6 +7,7 @@ import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.system.po.UserInfo;
 
+import java.io.IOException;
 import java.util.List;
 
 public interface FileManager {
@@ -138,4 +139,11 @@ public interface FileManager {
      * @param request HTTP请求对象
      */
     void writeDownloadFileLog(FileInfo fileInfo, UserInfo userInfo, HttpServletRequest request);
+
+    /**
+     * 生成预览文件, 目前只能针对office文件生成pdf预览文件
+     * @param fileInfo 文件信息
+     * @return boolean 是否成功生成预览文件
+     */
+    FileStoreInfo makePreviewFile(FileInfo fileInfo) throws IOException;
 }

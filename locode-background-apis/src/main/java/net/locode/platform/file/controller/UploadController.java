@@ -9,6 +9,8 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
+import com.centit.support.image.SvgUtils;
+import com.centit.support.office.DocOptUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,11 +66,6 @@ public class UploadController extends BaseController {
     @Autowired
     protected FileManager fileManager;
 
-    public static boolean hasSensitiveExtName(String fileName){
-        return StringUtils.endsWithAny(fileName.trim().toLowerCase(),
-                ".js", ".jsp",".jspx", ".asp", ".php", ".exe", ".html", ".htm",
-                ".py", ".py3", ".sh", ".vbs", ".wsh");
-    }
     /**
      * 判断文件是否存在，如果文件已经存在可以实现秒传
      * @param request fileStoreUrl token size
@@ -146,6 +143,22 @@ public class UploadController extends BaseController {
             }
         }
     }
+
+    private String checkSensitiveInfo(FileInfo fileInfo, String tempFilePath, String preMsg){
+        String retMsg = preMsg;
+        //pdf svg 去除脚本
+        if(StringUtils.endsWithIgnoreCase(fileInfo.getFileName(), ".svg") ) {
+            SvgUtils.removeSvgJSAction(tempFilePath, tempFilePath);
+            retMsg = "文件上传成功！但SVG文件中有Script脚本，已经被移除";
+        } else if(StringUtils.endsWithIgnoreCase(fileInfo.getFileName(), ".pdf") ) {
+            if(DocOptUtil.pdfContainsJSAction(tempFilePath)){
+                fileInfo.setFileName(fileInfo.getFileName()+".rn");
+                retMsg = "PDF文件包含JavaScript代码为避免XSS漏洞文件已被重命名为"+fileInfo.getFileName();
+            }
+        }
+        return retMsg;
+    }
+
     /**
      * 完成秒传，如果文件不存在会返回失败
      *  size/fileSize     大小
@@ -177,6 +190,7 @@ public class UploadController extends BaseController {
             fileInfo.setFileName(fileInfo.getFileName()+".rn");
             retMsg = "秒传文件成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
         }
+
         fileManager.saveFileInfo(fileInfo);
         fileManager.increaseFileStoreReference(storeInfo);
         return UploadDownloadUtils.makeRangeUploadCompleteJson(
@@ -211,6 +225,7 @@ public class UploadController extends BaseController {
             fileInfo.setFileName(fileInfo.getFileName()+".rn");
             retMsg = "文件上传成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
         }
+
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo != null) { // 文件已存在
             fileManager.saveFileInfo(fileInfo);
@@ -233,6 +248,8 @@ public class UploadController extends BaseController {
             .newObject(formData.getLeft()));
 
         if (uploadSize == fileInfo.getFileSize()) {
+            //svg 中js会被移除，可能导致fileMd5 和实际的文件的md5不一致，对文件存储应该没有影响
+            retMsg = checkSensitiveInfo(fileInfo, tempFilePath, retMsg);
             fileManager.saveFileInfo(fileInfo);
             storeInfo = fileStore.saveFile(fileInfo.getFileMd5(), tempFilePath, false);
             fileManager.saveFileStoreInfo(storeInfo);
@@ -264,15 +281,17 @@ public class UploadController extends BaseController {
         if (FileSystemOpt.existFile(tempFilePath)) {
             FileSystemOpt.deleteFile(tempFilePath);
         }
+        FileInfo fileInfo = formData.getLeft();
+        String retMsg = "文件上传成功";
+        if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
+            fileInfo.setFileName(fileInfo.getFileName()+".rn");
+            retMsg = "文件上传成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
+        }
+        //验证文件中是否有js脚本
+        retMsg = checkSensitiveInfo(fileInfo, tempFilePath, retMsg);
+
         long fileSize = FileIOOpt.writeInputStreamToFile(formData.getRight(), tempFilePath);
         String fileMd5 = FileMD5Maker.makeFileMD5(new File(tempFilePath));
-        FileInfo fileInfo = formData.getLeft();
-
-        if(StringUtils.isNotBlank(fileInfo.getFileMd5())){
-            if(!fileInfo.getFileMd5().equals(fileMd5)){
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件MD5不一致！");
-            }
-        }
         fileInfo.setFileMd5(fileMd5);
         fileInfo.setFileSize(fileSize);
         fileInfo.setFileOwner(userInfo.getUserCode());
@@ -283,11 +302,7 @@ public class UploadController extends BaseController {
         }
         // 判断权限
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
-        String retMsg = "文件上传成功";
-        if(UploadDownloadUtils.hasSensitiveExtName(fileInfo.getFileName())){
-            fileInfo.setFileName(fileInfo.getFileName()+".rn");
-            retMsg = "文件上传成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
-        }
+
         fileManager.saveFileInfo(fileInfo);
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo != null) { // 文件已存在
@@ -367,7 +382,7 @@ public class UploadController extends BaseController {
     }
 
     private LeftRightPair<FileInfo, InputStream>
-    fetchUploadFormFromRequest(HttpServletRequest request) throws IOException {
+            fetchUploadFormFromRequest(HttpServletRequest request) throws IOException {
         FileInfo fileInfo = fetchFileInfoFromRequest(request);
 
         boolean isMultipart = UploadDownloadUtils.isMultipartContent(request);

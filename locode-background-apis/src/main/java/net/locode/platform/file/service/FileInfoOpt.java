@@ -20,6 +20,14 @@ public interface FileInfoOpt {
      */
     JSONObject loadFileContent(String topUnit, String fileId);
 
+
+    /**
+     * 根据文件ID加载预览文件信息，包括文件内容
+     * @param fileId 文件ID
+     * @return FileInfo 文件信息对象
+     */
+    JSONObject loadPreviewFileContent(String topUnit, String fileId);
+
     /**
      * 保存文件
      * @param is InputStream

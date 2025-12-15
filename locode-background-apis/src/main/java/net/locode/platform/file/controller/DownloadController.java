@@ -16,7 +16,6 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
-import net.locode.platform.file.utils.AbstractOfficeToPdf;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.common.JsonResultUtils;
@@ -105,7 +104,7 @@ public class DownloadController extends BaseController {
         boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
         boolean haveReturnViewFile = false;
         try {
-            if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(), // 可以预览的文件格式
+            if (StringUtils.equalsAnyIgnoreCase(fileInfo.getFileType(), // 可以直接预览的文件格式
                 "txt", "html", "htm", "csv", "pdf", "xml","jpg", "png", "jpeg",
                    "mpga" ,"mid" , "mp3", "mp4","mpg", "flv", "h261", "h263", "h264", "mov"
                         ) && StringUtils.isBlank(fileInfo.getPreviewFileMd5())) {
@@ -129,7 +128,7 @@ public class DownloadController extends BaseController {
                         fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
                 }
                 haveReturnViewFile = true;
-            } else if (StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())) { // 可以转换到pdf的文件
+            } else if (StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())) { // 已经转换到pdf的文件
                 FileStoreInfo attachedFileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getPreviewFileMd5());
                 if (attachedFileStoreInfo != null && attachedFileStoreInfo.getFileSize() > 0) {
                     try(InputStream is = fileStore.loadFileStream(attachedFileStoreInfo)) {
@@ -141,10 +140,10 @@ public class DownloadController extends BaseController {
                     }
                     haveReturnViewFile = true;
                 } else {
-                    haveReturnViewFile = createPdfFile(fileInfo, request, response);
+                    haveReturnViewFile = createPdfFileAndSend2Client(fileInfo, request, response);
                 }
-            } else {
-                haveReturnViewFile = createPdfFile(fileInfo, request, response);
+            } else { // 尝试转换为pdf
+                haveReturnViewFile = createPdfFileAndSend2Client(fileInfo, request, response);
             }
             if (!haveReturnViewFile) {
                 FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
@@ -342,17 +341,10 @@ public class DownloadController extends BaseController {
         }
     }
 
-    public boolean createPdfFile(FileInfo fileInfo, HttpServletRequest request,  HttpServletResponse response) {
+    public boolean createPdfFileAndSend2Client(FileInfo fileInfo, HttpServletRequest request,  HttpServletResponse response) {
         try {
-            FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
-            File originalTempFile = fileStore.getFile(fileStoreInfo);
-            String pdfTmpFile = SystemTempFileUtils.getTempDirectory() + fileInfo.getFileMd5() + "1.pdf";
-            if (AbstractOfficeToPdf.office2Pdf(fileInfo.getFileType(), originalTempFile.getPath(), pdfTmpFile)) {
-                FileStoreInfo pdfFileInfo = fileStore.saveFile(pdfTmpFile, false);
-                fileInfo.setPreviewFileMd5(pdfFileInfo.getFileMd5());
-                fileInfo.setPreviewType("pdf");
-                fileManager.updateFileInfo(fileInfo);
-                fileManager.saveFileStoreInfo(pdfFileInfo);
+            FileStoreInfo pdfFileInfo = fileManager.makePreviewFile(fileInfo);
+            if (pdfFileInfo!=null) {
                 try(InputStream is = fileStore.loadFileStream(pdfFileInfo)) {
                     UploadDownloadUtils.downFileRange(request, response, is,
                             pdfFileInfo.getFileSize(),

@@ -6,6 +6,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
+import com.centit.support.file.FileType;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.dao.FileDownloadAuthDao;
 import net.locode.platform.file.dao.FileInfoDao;
@@ -16,6 +17,7 @@ import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
+import net.locode.platform.file.utils.AbstractOfficeToPdf;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import org.apache.commons.lang3.StringUtils;
@@ -58,6 +60,45 @@ public class FileInfoOptImpl implements FileInfoOpt {
                     "文件ID:"+fileId+" 非本租户文件, 读取文件信息失败");
         }
         FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
+        if(fileStoreInfo == null) return null;
+        try {
+            JSONObject jsonObject = JSONObject.from(fileInfo);
+            jsonObject.put(ConstantValue.FILE_CONTENT, fileStore.loadFileStream(fileStoreInfo));
+            return jsonObject;
+        } catch (IOException e) {
+            logger.error("loadFileInfo {} error:{}",fileId, e.getMessage(), e);
+        }
+        return null;
+    }
+
+    @Override
+    public JSONObject loadPreviewFileContent(String topUnit, String fileId) {
+        FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
+        if(fileInfo == null) return null;
+        if(!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "文件ID:"+fileId+" 非本租户文件, 读取文件信息失败");
+        }
+        FileStoreInfo fileStoreInfo = null;
+        if(AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType())){
+            if(StringUtils.isBlank(fileInfo.getPreviewFileMd5())){
+                try {
+                    fileStoreInfo = fileManager.makePreviewFile(fileInfo);
+                    fileInfo.setFileName(FileType.truncateFileExtName(fileInfo.getFileName())
+                            + ".pdf");
+                } catch (IOException e) {
+                    logger.error("makePreviewFile {} error:{}",fileId, e.getMessage(), e);
+                }
+            }
+        }
+        if(fileStoreInfo == null && StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())){
+            fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getPreviewFileMd5());
+            fileInfo.setFileName(FileType.truncateFileExtName(fileInfo.getFileName())
+                    + "." + fileInfo.getPreviewType());
+        }
+        if(fileStoreInfo == null) {
+            fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
+        }
         if(fileStoreInfo == null) return null;
         try {
             JSONObject jsonObject = JSONObject.from(fileInfo);
