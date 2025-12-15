@@ -56,6 +56,8 @@ public class SaveFileOperation implements BizOperation {
         fileInfo.setFileName(fileData.getFileName());
         IOptApiInfo apiInfo = dataOptContext.getOptApiInfo();
         fileInfo.setLibraryId(apiInfo.getApplicationId());
+        fileInfo.setTopUnit(apiInfo.getTopUnit());
+        // 设置文件所属应用，模块，操作标识 applicationId, libraryId 在这种情况下重复
         fileInfo.setApplicationId(apiInfo.getApplicationId());
         fileInfo.setModuleId(apiInfo.getModuleId());
         fileInfo.setFileSize(fileData.getFileSize());

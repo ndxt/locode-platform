@@ -3,6 +3,7 @@ package net.locode.platform.file.service.impl;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import net.locode.platform.dde.utils.ConstantValue;
@@ -16,6 +17,7 @@ import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,9 +50,13 @@ public class FileInfoOptImpl implements FileInfoOpt {
     private FileManager fileManager;
 
     @Override
-    public JSONObject loadFileContent(String fileId) {
+    public JSONObject loadFileContent(String topUnit, String fileId) {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if(fileInfo == null) return null;
+        if(!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "文件ID:"+fileId+" 非本租户文件, 读取文件信息失败");
+        }
         FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
         if(fileStoreInfo == null) return null;
         try {
@@ -92,23 +98,38 @@ public class FileInfoOptImpl implements FileInfoOpt {
     }
 
     @Override
-    public void deleteFile(String fileId) {
-        fileManager.deleteFile(fileId);
+    public void deleteFile(String libraryId, String fileId) {
+        FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
+        if(fileInfo == null) return;
+        if(StringUtils.equalsAny(libraryId, fileInfo.getLibraryId(), fileInfo.getApplicationId())) {
+            fileManager.deleteFile(fileId);
+        }else{
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "文件ID:"+fileId+" 非本库文件, 删除失败");
+        }
     }
 
     @Override
-    public InputStream loadFileStream(String fileId) throws IOException {
+    public InputStream loadFileStream(String topUnit, String fileId) throws IOException {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if(fileInfo == null) return null;
+        if(!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "文件ID:"+fileId+" 非本租户文件, 读取文件流失败");
+        }
         FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
         if(fileStoreInfo == null) return null;
         return fileStore.loadFileStream(fileStoreInfo);
     }
 
     @Override
-    public File loadFile(String fileId) throws IOException {
+    public File loadFile(String topUnit, String fileId) throws IOException {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if(fileInfo == null) return null;
+        if(!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "文件ID:"+fileId+" 非本租户文件, 读取文件句柄失败");
+        }
         FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
         if(fileStoreInfo == null) return null;
         return fileStore.getFile(fileStoreInfo);
@@ -120,6 +141,10 @@ public class FileInfoOptImpl implements FileInfoOpt {
         if(fileInfo == null) return;
         if(StringUtils.equals(userCode, fileInfo.getFileOwner())){ // 无需授权
             return;
+        }
+        if(!SecurityMetadata.isTenantUser(fileInfo.getTopUnit(), userCode)){
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    "文件ID:"+fileId+" 非本租户文件, 授权失败");
         }
         FileDownloadAuth auth = new FileDownloadAuth();
         auth.setFileId(fileId);

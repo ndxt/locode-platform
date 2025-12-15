@@ -256,9 +256,9 @@ public class OptNode {
         return new DateTimeSpan(StringBaseOpt.castObjectToString(obj));
     }
 
-    private static FileDataSet fetchFileDataSetById(FileInfoOpt fileInfoOpt, String fileId, boolean throwException){
+    private static FileDataSet fetchFileDataSetById(FileInfoOpt fileInfoOpt, String topUnit, String fileId, boolean throwException){
         try{
-            JSONObject fileInfo = fileInfoOpt.loadFileContent(fileId);
+            JSONObject fileInfo = fileInfoOpt.loadFileContent(topUnit, fileId);
             if(fileInfo == null){
                 if(throwException) {
                     throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
@@ -279,23 +279,24 @@ public class OptNode {
     }
 
     public static FileDataSet fetchFileDataSet(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, Object obj, boolean throwException){
+        String topUnit = StringBaseOpt.castObjectToString(varTrains.getVarValue("__topUnit"));
         if(obj instanceof JSONObject jsonObject){
             if(jsonObject.containsKey("__type__") && "fileId".equals(jsonObject.getString("__type__"))){
                 String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
                 String fileId = StringBaseOpt.castObjectToString(JSONTransformer.transformer(variable, varTrains),
                         variable);
-                return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+                return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
             }
             if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
                 return DataSetOptUtil.mapDataToFile(jsonObject);
             }
             if(jsonObject.containsKey("fileId")) {
                 String fileId = StringBaseOpt.castObjectToString(jsonObject.get("fileId"));
-                return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+                return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
             }
         }
         if(obj instanceof String fileId){
-            return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+            return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
         }
         return null;
     }

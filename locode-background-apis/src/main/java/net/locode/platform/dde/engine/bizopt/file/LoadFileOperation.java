@@ -44,8 +44,9 @@ public class LoadFileOperation implements BizOperation {
                     dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileId"));
         }
         List<JSONObject> fileInfos = new ArrayList<>(files.size());
+        String topUnit = dataOptContext.fetchTopUnit();
         for(String fileId : files){
-            JSONObject fileInfo = fileInfoOpt.loadFileContent(fileId);
+            JSONObject fileInfo = fileInfoOpt.loadFileContent(topUnit, fileId);
             if(fileInfo!=null) {
                 fileInfos.add(fileInfo);
             }

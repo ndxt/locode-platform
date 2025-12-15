@@ -47,7 +47,7 @@ public class AuthFileAccessOperation implements BizOperation {
         String autoDesc = bizOptNode.getStringParam(varTrans, "autoDesc", "业务端授权");
         for(String user : users){
             for(String fileId : files){
-                fileInfoOpt.authFileAccess(fileId, user,author,autoDesc);
+                fileInfoOpt.authFileAccess(fileId, user, author, autoDesc);
             }
         }
         return BizOptUtil.createResponseSuccessData(users.size() * files.size());
