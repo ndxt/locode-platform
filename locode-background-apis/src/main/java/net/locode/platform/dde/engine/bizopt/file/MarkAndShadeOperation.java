@@ -29,8 +29,8 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-@Service("waterMarkOperation")
-public class WaterMarkOperation  implements BizOperation {
+@Service("markAndShadeOperation")
+public class MarkAndShadeOperation implements BizOperation {
 
     //private static final Logger logger = LoggerFactory.getLogger(WaterMarkOperation.class);
 
@@ -38,8 +38,8 @@ public class WaterMarkOperation  implements BizOperation {
     private FileInfoOpt fileInfoOpt;
 
     /**
-     * 添加水印：给文件(s)添加水印
-     * optType : "imageText | pdfText | pdfImage | pdfShade ",
+     * 添加水印：给文件(s) 添加水印或者底纹
+     * optType : "imageText | pdfText | pdfImage | textShade ",
      * fileData :{ // 需要添加水印文件(S)，目前仅支持图片和pdf
      *    "__type__": "variable",
      *    "value": "变量， 数据集就用这个",
@@ -69,7 +69,7 @@ public class WaterMarkOperation  implements BizOperation {
      * opacity : "string 水印透明度",
      * text : "string 水印文字",
      * isRepeat : "true | false 水印是否重复",
-     * //-- 以下是 optType = pdfShade 给pdf中的文字添加底色
+     * //-- 以下是 optType = textShade 给pdf中的文字添加底色
      * color : "string 水印颜色",
      * text : "文字列表，可以是单个文字，也可以是一个文字列表"
      * @param bizModel 业务模型
@@ -95,7 +95,7 @@ public class WaterMarkOperation  implements BizOperation {
             return addPdfWaterMark(bizModel,varTrans, bizOptNode, files, dataOptContext);
         } else if("pdfImage".equalsIgnoreCase(optType)){
             return addImage2Pdf(bizModel, varTrans, bizOptNode, files, dataOptContext);
-        } else if("pdfShade".equalsIgnoreCase(optType)){
+        } else if("textShade".equalsIgnoreCase(optType)){
             return addPdfShade(bizModel, varTrans, bizOptNode, files, dataOptContext);
         } else {
             return BizOptUtil.createResponseData(0, 1,

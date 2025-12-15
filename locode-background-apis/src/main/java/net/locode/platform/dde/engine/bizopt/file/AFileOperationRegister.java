@@ -33,8 +33,8 @@ public class AFileOperationRegister {
     protected DocReportOperation docReportOperation;
 
     @Autowired
-    @Qualifier("waterMarkOperation")
-    protected WaterMarkOperation waterMarkOperation;
+    @Qualifier("markAndShadeOperation")
+    protected MarkAndShadeOperation markAndShadeOperation;
 
     @Autowired
     @Qualifier("qrCodeOperation")
@@ -98,7 +98,7 @@ public class AFileOperationRegister {
         bizOptFlow.registerOperation("excelOut", excelExportOperation);
         bizOptFlow.registerOperation("zip", zipUnzipOperation);
         bizOptFlow.registerOperation("report", docReportOperation);
-        bizOptFlow.registerOperation("waterMark", waterMarkOperation);
+        bizOptFlow.registerOperation("markShade", markAndShadeOperation);
         bizOptFlow.registerOperation("qrCode", qrCodeOperation);
         bizOptFlow.registerOperation("fileLoad", loadFileOperation);
         bizOptFlow.registerOperation("fileSave", saveFileOperation);
