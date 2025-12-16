@@ -105,7 +105,7 @@ public abstract class BaseController {
             }
             return;
         }
-        logger.error("请求：{}发生错误：\r\n {}", request.getRequestURL().toString(),
+        logger.error("请求：{} 发生错误：{} ", request.getRequestURL().toString(),
                 ObjectException.extortExceptionMessage(ex));
         BindingResult bindingResult = null;
         if(ex instanceof BindException binder){
