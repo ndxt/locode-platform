@@ -183,6 +183,7 @@ public class UploadController extends BaseController {
         if(libraryInfo == null ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库不存在, 无法上传文件！");
         }
+        fileInfo.setTopUnit(libraryInfo.getTopUnit());
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
 
         String retMsg = "秒传文件成功";
@@ -218,6 +219,7 @@ public class UploadController extends BaseController {
         if(libraryInfo == null ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库不存在, 无法上传文件！");
         }
+        fileInfo.setTopUnit(libraryInfo.getTopUnit());
         // 判断权限
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
         String retMsg = "文件上传成功";
@@ -300,6 +302,7 @@ public class UploadController extends BaseController {
         if(libraryInfo == null ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库不存在, 无法上传文件！");
         }
+        fileInfo.setTopUnit(libraryInfo.getTopUnit());
         // 判断权限
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
 
