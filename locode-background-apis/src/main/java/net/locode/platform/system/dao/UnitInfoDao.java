@@ -33,7 +33,6 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
         return filterField;
     }
 
-
     @Transactional
     public List<UnitInfo> listUserTopUnits(String userCode){
         String sql = "select a.* " +
@@ -52,25 +51,6 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
                 (ConnectionCallback<List<UnitInfo>>) conn ->
                         OrmDaoUtils.queryObjectsByParamsSql(conn, sql, null, UnitInfo.class));
     }
-
-    @Transactional
-    public UnitInfo getUnitByName(String name) {
-        String sql = "select u.UNIT_CODE, u.PARENT_UNIT, u.UNIT_TYPE, u.IS_VALID, u.UNIT_NAME, u.ENGLISH_NAME," +
-                " u.UNIT_SHORT_NAME, u.UNIT_WORD, u.UNIT_TAG, u.UNIT_DESC, u.UNIT_ORDER, u.UNIT_GRADE," +
-                " u.DEP_NO, u.UNIT_PATH, u.UNIT_MANAGER, u.CREATE_TIME, u.CREATOR, u.UPDATOR, u.LAST_UPDATE_TIME " +
-                "from F_UNIT_INFO u " +
-                "where u.UNIT_NAME = ? or u.UNIT_SHORT_NAME = ?";
-        //+ " order by UNIT_ORDER asc";
-        List<UnitInfo> unitInfos = getJdbcTemplate().execute(
-                (ConnectionCallback<List<UnitInfo>>) conn ->
-                        OrmDaoUtils.queryObjectsByParamsSql(conn, sql ,
-                                new Object[]{name, name}, UnitInfo.class));
-        if(unitInfos!=null && unitInfos.size()>0){
-            return unitInfos.get(0);
-        }
-        return null;
-    }
-
 
     @Transactional
     public UnitInfo getUnitByWord(String topUnit, String unitWord) {

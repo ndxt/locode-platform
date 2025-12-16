@@ -1,6 +1,7 @@
 package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -96,7 +97,7 @@ public class OrganizeController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public JSONArray listSubUnits(String parentUnitCodes, String topUnit) {
         String[] parentUnitCode = parentUnitCodes.split(",");
-        return organizeManager.listSubUnits(topUnit, parentUnitCode);
+        return organizeManager.listSubUnits(topUnit, CollectionsOpt.arrayToList(parentUnitCode));
     }
 
     @GetMapping("/list/subUnitUser")
@@ -105,7 +106,7 @@ public class OrganizeController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public JSONArray listSubUnitsWithUser(String parentUnitCodes, String topUnit) {
         String[] parentUnitCode = parentUnitCodes.split(",");
-        return organizeManager.listSubUnitsWithUser(topUnit, parentUnitCode);
+        return organizeManager.listSubUnitsWithUser(topUnit, CollectionsOpt.arrayToList(parentUnitCode));
     }
 
 

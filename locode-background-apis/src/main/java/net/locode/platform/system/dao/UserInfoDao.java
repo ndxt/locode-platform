@@ -36,8 +36,6 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
 
     public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap) {
         return super.listObjectsByProperties(filterMap);
-        // decryptPhoneInList(list);
-        //return list;
     }
 
     @Transactional
