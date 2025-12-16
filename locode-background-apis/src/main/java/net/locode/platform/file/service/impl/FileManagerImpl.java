@@ -382,7 +382,7 @@ public class FileManagerImpl implements FileManager {
         if (AbstractOfficeToPdf.office2Pdf(fileInfo.getFileType(), originalTempFile.getPath(), pdfTmpFile)) {
             FileStoreInfo pdfFileInfo = fileStore.saveFile(pdfTmpFile, false);
             fileInfo.setPreviewFileMd5(pdfFileInfo.getFileMd5());
-            fileInfo.setPreviewType("pdf");
+            fileInfo.setPreviewType(AbstractOfficeToPdf.PDF);
             this.updateFileInfo(fileInfo);
             this.saveFileStoreInfo(pdfFileInfo);
             return pdfFileInfo;

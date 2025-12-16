@@ -23,11 +23,14 @@ import java.util.List;
 
 /**
  * 业务处理节点描述
- * "id":"VKRRQwV5",
+ *   "id":"VKRRQwV5",
  *   "type":"crossCalc",
- *   "name":"跨行计算",
+ *   "name":"跨行计算，仅仅用于记录到日志中",
  *   "exceptionAsError":true,
  *   "logLevel": "debug",
+ *   "description":"组件的描述，这个属性后台并不需要",
+ *   "callParams": {
+ *   }
  */
 @Getter
 public class OptNode {
@@ -36,10 +39,11 @@ public class OptNode {
     private final String name;
     private final boolean exceptionAsError;
     private final int logLevel;
-    @Setter
+
     /**
      * 节点的入度， 默认为0，仅用于参数依赖时
      */
+    @Setter
     private int indegree;
     private final JSONObject callParams;
 
