@@ -5,6 +5,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserUnit;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -19,11 +20,19 @@ public interface OrganizeManager {
 
     UnitInfo getUnitByCode(String unitCode);
 
+    List<UnitInfo> listUnitInfosByParams(String topUnit, Map<String, Object> filterParams);
+
+    JSONArray mapUnitListToJsonArray(List<UnitInfo> unitInfos, boolean isIncludeUser);
+
+    List<UnitInfo> listUnitInfosByCodes(Collection<String> unitCodes);
+
     List<UnitInfo> listUnitInfosByParams(String topUnit, Map<String, Object> filterParams, PageDesc pageDesc);
 
-    JSONArray listSubUnits(String topUnit, String [] parentUnitCodes);
+    JSONArray listSubUnitAsJSONArray(String topUnit, Collection<String> parentUnitCodes, boolean isIncludeUser, boolean isAsTree);
 
-    JSONArray listSubUnitsWithUser(String topUnit, String [] parentUnitCodes);
+    JSONArray listSubUnits(String topUnit, Collection<String> parentUnitCodes);
+
+    JSONArray listSubUnitsWithUser(String topUnit, Collection<String> parentUnitCodes);
 
     // 用户机构关系管理接口
     void saveUserUnit(UserUnit userUnit);

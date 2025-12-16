@@ -18,10 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 @Transactional(rollbackFor = Exception.class)
@@ -72,9 +69,45 @@ public class OrganizeManagerImpl implements OrganizeManager {
         return unitInfoDao.listObjectsByProperties(filterParams, pageDesc);
     }
 
+    @Override
+    public JSONArray mapUnitListToJsonArray(List<UnitInfo> unitInfos, boolean isIncludeUser) {
+        if(unitInfos==null || unitInfos.isEmpty()){
+            return null;
+        }
+        JSONArray unitJsonArray = new JSONArray();
+        for (UnitInfo unit : unitInfos) {
+            JSONObject unitJson = JSONObject.from(unit);
+            if(isIncludeUser) {
+                List<UserInfo> users = userInfoDao.listUsersByUnit(unit.getUnitCode());
+                if (users != null && !users.isEmpty()) {
+                    unitJson.put("unitUsers", JSON.toJSON(users));
+                }
+            }
+            unitJsonArray.add(unitJson);
+        }
+
+        return unitJsonArray;
+    }
+
+    @Override
+    public List<UnitInfo> listUnitInfosByParams(String topUnit, Map<String, Object> filterParams) {
+        // 添加租户过滤条件
+        filterParams.put("topUnit", topUnit);
+        return unitInfoDao.listObjectsByProperties(filterParams);
+    }
+
+    @Override
+    public List<UnitInfo> listUnitInfosByCodes(Collection<String> unitCodes) {
+        return  unitInfoDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("unitCode_in", unitCodes)
+        );
+    }
+
     private TreeNode<UnitInfo> createUnitTreeNode(UnitInfo unit,
                                                   Map<String, Boolean> unitStats, Map<String, TreeNode<UnitInfo>> unitNodes) {
-        if(unitNodes.containsKey(unit.getUnitCode())) return unitNodes.get(unit.getUnitCode());
+        if(unitNodes.containsKey(unit.getUnitCode())){
+            return unitNodes.get(unit.getUnitCode());
+        }
         TreeNode<UnitInfo> node = new TreeNode<>(unit);
         List<UnitInfo> children = unitInfoDao.listSubUnits(unit.getUnitCode());
         if (children != null && !children.isEmpty()) {
@@ -119,6 +152,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
             }
         }
     }
+
     /**
      * 获取机构树形结构
      * @param topUnit 顶级机构代码
@@ -129,7 +163,8 @@ public class OrganizeManagerImpl implements OrganizeManager {
      *                 否则为以数组形式返回，顺序为树型结构的深度优先遍历的结果
      * @return 机构树形结构，或者数组结构
      */
-    private JSONArray innerListSubUnits(String topUnit, String[] parentUnitCodes, boolean isIncludeUser, boolean isAsTree) {
+    @Override
+    public JSONArray listSubUnitAsJSONArray(String topUnit, Collection<String> parentUnitCodes, boolean isIncludeUser, boolean isAsTree) {
         List<UnitInfo> units = unitInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap(
                 "topUnit", topUnit, "unitCode_in", parentUnitCodes) );
         if(units == null || units.isEmpty()) return null;
@@ -153,13 +188,13 @@ public class OrganizeManagerImpl implements OrganizeManager {
     }
 
     @Override
-    public JSONArray listSubUnits(String topUnit, String[] parentUnitCodes) {
-        return innerListSubUnits(topUnit, parentUnitCodes, false, true);
+    public JSONArray listSubUnits(String topUnit, Collection<String> parentUnitCodes) {
+        return listSubUnitAsJSONArray(topUnit, parentUnitCodes, false, true);
     }
 
     @Override
-    public JSONArray listSubUnitsWithUser(String topUnit, String[] parentUnitCodes) {
-        return innerListSubUnits(topUnit, parentUnitCodes, true, true);
+    public JSONArray listSubUnitsWithUser(String topUnit, Collection<String> parentUnitCodes) {
+        return listSubUnitAsJSONArray(topUnit, parentUnitCodes, true, true);
     }
 
     // 用户机构关系管理接口实现

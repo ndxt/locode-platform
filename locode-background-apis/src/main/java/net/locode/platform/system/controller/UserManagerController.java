@@ -198,7 +198,8 @@ public class UserManagerController extends BaseController {
     @CertificateFilter(topUnit = "topUnit") //topUnit 必须有供权限判断
     public PageQueryResult<UserInfo> list(PageDesc pageDesc, String topUnit, HttpServletRequest request) {
         Map<String, Object> filters = BaseController.collectRequestParameters(request);
-        List<UserInfo> users = userInfoManager.queryUsers(filters, pageDesc);
+        filters.put("topUnit", topUnit);
+        List<UserInfo> users = userInfoManager.listUsersByProperties(filters, pageDesc);
         return PageQueryResult.createResult(users, pageDesc);
     }
 

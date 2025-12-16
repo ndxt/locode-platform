@@ -6,6 +6,7 @@ import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -33,9 +34,12 @@ public interface UserInfoManager {
 
     void changeUserStatus(String userCode, String userStatus);
 
-    List<UserInfo> queryUsers(Map<String, Object> filter, PageDesc pageDesc);
+    List<UserInfo> listUsersByProperties(Map<String, Object> filterMap, PageDesc pageDesc);
+
+    List<UserInfo> listUsersByProperties(Map<String, Object> filterMap);
+
+    List<UserInfo> listUsersByCodes(Collection<String> userCodes);
 
     UserInfo getUserByCode(String userCode);
-
 
 }

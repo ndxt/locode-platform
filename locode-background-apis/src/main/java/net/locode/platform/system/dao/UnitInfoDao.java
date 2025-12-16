@@ -28,8 +28,6 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
     @Override
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>(10);
-        filterField.put("unitName", CodeBook.LIKE_HQL_ID);
-        filterField.put("NP_TOPUnit", "(parentUnit is null or parentUnit='0' or parentUnit='')");
         filterField.put(CodeBook.SELF_ORDER_BY, " UNIT_ORDER, UNIT_CODE ");
         filterField.put("(STARTWITH)unitPath", CodeBook.LIKE_HQL_ID);
         return filterField;

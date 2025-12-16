@@ -1,6 +1,7 @@
 package net.locode.platform.system.service.impl;
 
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -224,15 +226,24 @@ public class UserInfoManagerImpl implements UserInfoManager {
     }
 
     @Override
-    public List<UserInfo> queryUsers(Map<String, Object> filter, PageDesc pageDesc) {
-        return userInfoDao.listUsersByProperties(filter, pageDesc);
+    public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap, PageDesc pageDesc) {
+        return userInfoDao.listUsersByProperties(filterMap, pageDesc);
+    }
+
+    @Override
+    public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap) {
+        return userInfoDao.listObjectsByProperties(filterMap);
+    }
+
+    @Override
+    public List<UserInfo> listUsersByCodes(Collection<String> userCodes) {
+        return userInfoDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("userCode_is", userCodes));
     }
 
     @Override
     public UserInfo getUserByCode(String userCode){
         return userInfoDao.getUserByCode(userCode);
     }
-
-
 
 }
