@@ -28,11 +28,11 @@ public class WriteObjectFileOperation implements BizOperation {
     /**
      * 将对象数据转换为文件
      * data: "数据源，可以是任何对象",
-     * fileType: "文件类型，如 json、xml，默认为 json String",
-     * fileName: "动态的文件名模版 String",
-     * rootName: "XML 根节点名称，仅 fileType=xml 时有效 String",
-     * addTypeAttr: "XML 是否添加类型属性，默认 false Boolean",
-     * fieldAsKey: "XML 字段是否作为键，默认 true Boolean"
+     * fileType: "文件类型，如 json、xml，默认为 json； String",
+     * fileName: "动态的文件名模版； String",
+     * rootName: "XML 根节点名称，仅 fileType=xml 时有效, 默认值为object； String",
+     * addTypeAttr: "XML 是否添加类型属性，默认 false； Boolean",
+     * fieldAsKeyAttr: "XML 字段是否作为key属性，默认 false； Boolean"
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -57,7 +57,7 @@ public class WriteObjectFileOperation implements BizOperation {
                 // XML 格式转换
                 String rootName = bizOptNode.getStringParam(varTrans, "rootName", "object");
                 boolean addTypeAttr = bizOptNode.getBooleanParam(varTrans, "addTypeAttr", false);
-                boolean fieldAsKey = bizOptNode.getBooleanParam(varTrans, "fieldAsKey", true);
+                boolean fieldAsKey = bizOptNode.getBooleanParam(varTrans, "fieldAsKeyAttr", false);
                 objBytes = XMLObject.objectToXMLString(rootName, data, addTypeAttr, fieldAsKey).getBytes();
             } else {
                 // JSON 格式转换（默认）
