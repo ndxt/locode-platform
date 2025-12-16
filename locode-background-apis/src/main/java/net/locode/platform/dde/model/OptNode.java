@@ -208,6 +208,16 @@ public class OptNode {
         return JSONObject.from(CollectionsOpt.objectToMap(obj));
     }
 
+    /* 如果前台无法输入字符串数组，则用这个方法获取参数
+      private static String extraStringValue(Object obj, String fieldName){
+        if(obj instanceof Map<?,?> objMap){
+            Object v = objMap.get(fieldName);
+            if(v != null) {
+                return StringBaseOpt.castObjectToString(v);
+            }
+        }
+        return StringBaseOpt.castObjectToString(obj);
+    }*/
     public List<String> getStringListParam(BizModelJSONTransform varTrains, String paramName){
         Object obj = getParam(varTrains, paramName);
         if(obj == null){
