@@ -25,9 +25,17 @@ public class ASystemOperationRegister {
     @Autowired
     protected UserFilterOperation userFilterOperation;
 
+    @Autowired
+    protected UserManagerOperation userManagerOperation;
+
+    @Autowired
+    protected UnitManagerOperation unitManagerOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("unitFilter", unitFilterOperation);
         bizOptFlow.registerOperation("userFilter", userFilterOperation);
+        bizOptFlow.registerOperation("userManager", userManagerOperation);
+        bizOptFlow.registerOperation("unitManager", unitManagerOperation);
     }
 }
