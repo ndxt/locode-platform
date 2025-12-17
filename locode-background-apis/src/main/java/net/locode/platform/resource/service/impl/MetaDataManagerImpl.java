@@ -108,7 +108,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode, "tableNames", tableNames));
         } else {
             dbTables = getJdbcMetadata(databaseCode, true, null);
-            metaTables = metaTableDao.listObjectsByFilter("where DATABASE_CODE = ?", new Object[]{databaseCode});
+            metaTables = metaTableDao.listObjectsByFilter("where resource_id = ?", new Object[]{databaseCode});
         }
         Comparator<TableInfo> comparator = (o1, o2) ->
             StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());

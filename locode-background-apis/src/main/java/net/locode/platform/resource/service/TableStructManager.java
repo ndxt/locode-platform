@@ -37,5 +37,4 @@ public interface TableStructManager {
 
     ResponseData publishModuleTables(String moduleId, UserInfo recorder);
 
-    ResponseData publishDatabase(String resourceId, UserInfo recorder);
 }
