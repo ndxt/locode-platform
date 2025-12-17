@@ -20,10 +20,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 创建工作流节点
+ * 创建业务流程
+ * @author codefan@sina.com
  */
-@Service("createWorkFlowOperation")
-public class CreateWorkFlowOperation implements BizOperation {
+@Service("createFlowOperation")
+public class CreateFlowOperation implements BizOperation {
 
     @Autowired
     private FlowEngine flowEngine;

@@ -3,7 +3,6 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.dde.engine.BizOptFlow;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,11 +15,14 @@ public class AWorkflowOperationRegister {
     protected BizOptFlow bizOptFlow;
 
     @Autowired
-    @Qualifier("createWorkFlowOperation")
-    protected CreateWorkFlowOperation createWorkFlowOperation;
+    protected CreateFlowOperation createFlowOperation;
+
+    @Autowired
+    protected SubmitFlowOperation submitFlowOperation;
 
     @PostConstruct
     void registerOperation(){
-        bizOptFlow.registerOperation("createFlow", createWorkFlowOperation);
+        bizOptFlow.registerOperation("createFlow", createFlowOperation);
+        bizOptFlow.registerOperation("submitFlow", submitFlowOperation);
     }
 }
