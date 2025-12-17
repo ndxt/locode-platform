@@ -45,15 +45,13 @@ public class UserManagerOperation implements BizOperation {
      *     "__type__": "variable",
      *     "value": "数据集名.变量名"
      * }
-     *
+     *--------------------------------------------------------------------------------------------------------------
      * 创建用户时必须包含：
      * - userInfo: 用户基本信息（userName, loginName, phoneNumber/emailId等）
      * - userUnit: 用户机构关系（unitCode, topUnit等）
-     *
      * 更新用户时必须包含：
      * - userInfo.userCode: 用户代码
      * - userInfo中其他要更新的字段
-     *
      * 删除用户时必须包含：
      * - userInfo.userCode: 用户代码
      * - force: 是否物理删除
@@ -98,7 +96,7 @@ public class UserManagerOperation implements BizOperation {
 
                 UserInfo createdUser = userInfoManager.createUser(userInfo, userUnit);
                 bizModel.putDataSet(bizOptNode.getId(), JSON.toJSON(createdUser));
-                logger.debug("User created successfully: {}", createdUser.getUserCode());
+                //logger.debug("User created successfully: {}", createdUser.getUserCode());
                 yield BizOptUtil.createResponseSuccessData(1);
             }
             case "update" -> {

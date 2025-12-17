@@ -65,7 +65,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
             applicationId = UuidOpt.getUuidAsString22();
             applicationInfo.setApplicationId(applicationId);
         } else {
-            if (applicationInfoDao.isAppIdExists(applicationId)) {
+            if (applicationInfoDao.isExistApplication(applicationId)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         "应用ID已存在：" + applicationId);
             }

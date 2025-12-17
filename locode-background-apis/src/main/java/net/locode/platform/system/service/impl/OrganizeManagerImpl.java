@@ -5,6 +5,8 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.dao.UnitInfoDao;
@@ -36,6 +38,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
     // 机构管理接口实现
     @Override
     public void saveUnit(UnitInfo unitInfo) {
+        unitInfo.setUnitCode(UuidOpt.getUuidAsString22());
         if (unitInfo.getCreateTime() == null) {
             unitInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         }
@@ -52,7 +55,9 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Override
     public void deleteUnit(String unitCode) {
         // 先删除机构下的用户关系
-        userUnitDao.deleteUserUnitByUnit(unitCode);
+        if(userUnitDao.countUserUnitByUnit(unitCode)>0){
+            throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED, "机构下有用户，请先删除用户关系");
+        }
         // 再删除机构本身
         unitInfoDao.deleteObjectById(unitCode);
     }

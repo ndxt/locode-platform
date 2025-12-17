@@ -7,6 +7,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * 这个Bean只负责注册服务，注册框架服务组件
+ * 组件列表
+ *   用户查询、机构查询、维护用户、维护机构、维护用户机构关系、维护用户角色、维护session数据、
+ *   消息与通知、日志写入、日志查询、
+ *   工作日查询、数据字典查询、序列号生成
  * @author codefan@sina.com
  */
 @Component

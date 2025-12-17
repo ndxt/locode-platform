@@ -84,11 +84,6 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
                 "userCode", userCode));
     }
 
-    @Transactional
-    public void deleteUserUnitByUnit(String unitCode) {
-        super.deleteObjectsByProperties(CollectionsOpt.createHashMap("unitCode", unitCode));
-    }
-
     public List<UserUnit> querySubUserUnits(Map<String, Object> filterDescMap, PageDesc pageDesc) {
         String sql = "select count(*) FROM F_USER_UNIT WHERE 1=1 " +
             "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]"+
@@ -133,9 +128,16 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
      * @return 用户个数
      */
     public int countUserByTopUnit(String topUnit) {
-        String sql = " SELECT COUNT(DISTINCT USER_CODE) USER_COUNTS FROM F_USER_UNIT A WHERE A.TOP_UNIT = :topUnit ";
+        String sql = " SELECT COUNT(DISTINCT USER_CODE) as USER_COUNTS FROM F_USER_UNIT A WHERE A.TOP_UNIT = ? ";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
-                this, sql, new Object[]{topUnit}));
+                this, sql, new Object[]{topUnit}), 0);
+    }
+
+    @Transactional
+    public int countUserUnitByUnit(String unitCode) {
+        String sql = " SELECT COUNT(*) as USER_COUNTS FROM F_USER_UNIT A WHERE A.UNIT_CODE = ?";
+        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
+                this, sql, new Object[]{unitCode}), 0);
     }
 
     public List<String> listUserTenantCodes(String userCode) {
