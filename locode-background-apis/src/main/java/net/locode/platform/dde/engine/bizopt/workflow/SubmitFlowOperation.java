@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.bizopt.workflow;
 
-import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -14,7 +13,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -102,30 +100,7 @@ public class SubmitFlowOperation implements BizOperation {
         submitOptOption.nodeInst(nodeInstId).grantor(grantorUser).optId(flowOptId).optTag(flowOptTag).unit(unitCode)
                 .user(userCode).optName(flowOptName);
 
-        submitOptOption.setClientLocale(dataOptContext.getLocale());
-        submitOptOption.setSessionUser(dataOptContext.getCurrentUser());
-        submitOptOption.setLoginInfo(dataOptContext.getCurrentLoginInfo());
-        //根据表达式    获取流程变量信息(非必填参数)
-        Map<String, Object> flowVariables = bizOptNode.getMapParam(varTrans, "variables");
-        submitOptOption.setVariables(flowVariables);
-        Map<String, Object> globalVariables = bizOptNode.getMapParam(varTrans, "globalVariables");
-        submitOptOption.setGlobalVariables(globalVariables);
-
-        //根据表达式    获取办件角色信息(非必填参数)
-        Map<String, Object> role = bizOptNode.getMapParam(varTrans, "workTeam");
-        Map<String, List<String>> flowRoleUsers = new HashMap<>();
-        for(Map.Entry<String, Object> entry : role.entrySet()){
-            flowRoleUsers.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
-        }
-        submitOptOption.setFlowRoleUsers(flowRoleUsers);
-        //根据表达式    获取流程机构
-        Map<String, Object> flowOrganize = bizOptNode.getMapParam(varTrans, "flowOrganize");
-        Map<String, List<String>> organize = new HashMap<>();
-        for(Map.Entry<String, Object> entry : flowOrganize.entrySet()){
-            organize.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
-        }
-        submitOptOption.setFlowOrganizes(organize);
-
+        CreateFlowOperation.fillSubmitOptOptions(submitOptOption, bizOptNode, varTrans, dataOptContext);
         //字段信息
         Map<String, Object> optParams = bizOptNode.getMapParam(varTrans, "optParams");
         submitOptOption.loadFromMap(optParams);
@@ -135,4 +110,5 @@ public class SubmitFlowOperation implements BizOperation {
         }
         return BizOptUtil.createResponseSuccessData(1);
     }
+
 }
