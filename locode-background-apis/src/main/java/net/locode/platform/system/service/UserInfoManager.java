@@ -42,4 +42,11 @@ public interface UserInfoManager {
 
     UserInfo getUserByCode(String userCode);
 
+    /**
+     * 删除用户 只有管理员创建的用户  userType =  ConstValueRepo.USER_TYPE_ADMIN_CREATE 的用户，并且仅仅属于 当前 topUnit 才可以删除
+     * @param topUnit 当前租户代码
+     * @param userCode 用户代码
+     * @param force 是否物理删除，默认为false 逻辑删除
+     */
+    void deleteUser(String topUnit, String userCode, boolean force);
 }
