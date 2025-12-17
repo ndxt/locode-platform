@@ -102,7 +102,6 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
     @Override
     public UserInfo createUser(UserInfo userInfo, UserUnit userUnit) {
-
         userInfo.setUserCode(UuidOpt.getUuidAsString22());
         userInfo.setUserPin("用户根据email或者phone找回密码");
         userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
