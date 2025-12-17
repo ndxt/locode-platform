@@ -31,11 +31,19 @@ public class ASystemOperationRegister {
     @Autowired
     protected UnitManagerOperation unitManagerOperation;
 
+    @Autowired
+    protected UserRoleOperation userRoleOperation;
+
+    @Autowired
+    protected UserUnitOperation userUnitOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("unitFilter", unitFilterOperation);
         bizOptFlow.registerOperation("userFilter", userFilterOperation);
         bizOptFlow.registerOperation("userManager", userManagerOperation);
         bizOptFlow.registerOperation("unitManager", unitManagerOperation);
+        bizOptFlow.registerOperation("userRole", userRoleOperation);
+        bizOptFlow.registerOperation("userUnit", userUnitOperation);
     }
 }

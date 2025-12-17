@@ -93,7 +93,10 @@ public class UserManagerOperation implements BizOperation {
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             dataOptContext.getI18nMessage("error.701.field_is_blank", "unitCode"));
                 }
-
+                String currentUserCode = dataOptContext.getCurrentUserCode();
+                userUnit.setLastUpdator(currentUserCode);
+                userInfo.setCreator(currentUserCode);
+                userInfo.setLastUpdator(currentUserCode);
                 UserInfo createdUser = userInfoManager.createUser(userInfo, userUnit);
                 bizModel.putDataSet(bizOptNode.getId(), JSON.toJSON(createdUser));
                 //logger.debug("User created successfully: {}", createdUser.getUserCode());
@@ -105,6 +108,7 @@ public class UserManagerOperation implements BizOperation {
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
                 }
+                userInfo.setLastUpdator(dataOptContext.getCurrentUserCode());
                 userInfoManager.updateUserInfo(userInfo);
                 bizModel.putDataSet(bizOptNode.getId(), JSON.toJSON(userInfo));
                 yield BizOptUtil.createResponseSuccessData(1);
