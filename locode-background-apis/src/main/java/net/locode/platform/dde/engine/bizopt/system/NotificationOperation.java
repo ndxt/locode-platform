@@ -39,7 +39,7 @@ public class NotificationOperation implements BizOperation { //notify
      * receivers: "接收用户代码列表，多个用逗号分隔或数组形式",
      * subject: "消息主题",
      * content: "消息内容",
-     * msgType: "消息类别: msg 消息、 notify 通知、 warning 警告，默认msg"
+     * msgType: "消息类别: message 消息、 notify 通知、 warning 警告，默认msg"
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
