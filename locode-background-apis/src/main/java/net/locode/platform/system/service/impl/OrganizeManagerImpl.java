@@ -1,37 +1,44 @@
 package net.locode.platform.system.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.system.dao.UnitInfoDao;
+import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.po.UnitInfo;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.OrganizeManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 @Transactional(rollbackFor = Exception.class)
 public class OrganizeManagerImpl implements OrganizeManager {
+
     @Autowired
     private UnitInfoDao unitInfoDao;
 
     @Autowired
     private UserUnitDao userUnitDao;
 
+    @Autowired
+    private UserInfoDao userInfoDao;
+
     // 机构管理接口实现
     @Override
     public void saveUnit(UnitInfo unitInfo) {
+        unitInfo.setUnitCode(UuidOpt.getUuidAsString22());
         if (unitInfo.getCreateTime() == null) {
             unitInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         }
@@ -48,7 +55,9 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Override
     public void deleteUnit(String unitCode) {
         // 先删除机构下的用户关系
-        userUnitDao.deleteUserUnitByUnit(unitCode);
+        if(userUnitDao.countUserUnitByUnit(unitCode)>0){
+            throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED, "机构下有用户，请先删除用户关系");
+        }
         // 再删除机构本身
         unitInfoDao.deleteObjectById(unitCode);
     }
@@ -65,66 +74,132 @@ public class OrganizeManagerImpl implements OrganizeManager {
         return unitInfoDao.listObjectsByProperties(filterParams, pageDesc);
     }
 
-    private TreeNode<UnitInfo> createUnitTreeNode(UnitInfo unit) {
+    @Override
+    public JSONArray mapUnitListToJsonArray(List<UnitInfo> unitInfos, boolean isIncludeUser) {
+        if(unitInfos==null || unitInfos.isEmpty()){
+            return null;
+        }
+        JSONArray unitJsonArray = new JSONArray();
+        for (UnitInfo unit : unitInfos) {
+            JSONObject unitJson = JSONObject.from(unit);
+            if(isIncludeUser) {
+                List<UserInfo> users = userInfoDao.listUsersByUnit(unit.getUnitCode());
+                if (users != null && !users.isEmpty()) {
+                    unitJson.put("unitUsers", JSON.toJSON(users));
+                }
+            }
+            unitJsonArray.add(unitJson);
+        }
+
+        return unitJsonArray;
+    }
+
+    @Override
+    public List<UnitInfo> listUnitInfosByParams(String topUnit, Map<String, Object> filterParams) {
+        // 添加租户过滤条件
+        filterParams.put("topUnit", topUnit);
+        return unitInfoDao.listObjectsByProperties(filterParams);
+    }
+
+    @Override
+    public List<UnitInfo> listUnitInfosByCodes(Collection<String> unitCodes) {
+        return  unitInfoDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("unitCode_in", unitCodes)
+        );
+    }
+
+    private TreeNode<UnitInfo> createUnitTreeNode(UnitInfo unit,
+                                                  Map<String, Boolean> unitStats, Map<String, TreeNode<UnitInfo>> unitNodes) {
+        if(unitNodes.containsKey(unit.getUnitCode())){
+            return unitNodes.get(unit.getUnitCode());
+        }
         TreeNode<UnitInfo> node = new TreeNode<>(unit);
         List<UnitInfo> children = unitInfoDao.listSubUnits(unit.getUnitCode());
         if (children != null && !children.isEmpty()) {
             List<TreeNode<UnitInfo>> treeNodes = new ArrayList<>();
             for (UnitInfo child : children) {
-                treeNodes.add(createUnitTreeNode(child));
+                if(unitStats.containsKey(child.getUnitCode())) {
+                    unitStats.put(child.getUnitCode(), false);
+                }
+                treeNodes.add(createUnitTreeNode(child, unitStats, unitNodes));
             }
             node.setChildren(treeNodes);
         }
+        unitNodes.put(unit.getUnitCode(), node);
         return node;
     }
 
-    @Override
-    public JSONArray listSubUnits(String topUnit, String[] parentUnitCodes) {
-        List<UnitInfo> units = unitInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap(
-                "topUnit", topUnit, "unitCode_in", parentUnitCodes) );
-        if(units == null || units.isEmpty()) return null;
-        // 根据父机构代码数组获取子机构，并组织成树形结构
-        List<TreeNode<UnitInfo>> treeNodes = new ArrayList<>();
-
-        for (UnitInfo unit : units) {
-            TreeNode<UnitInfo> node = createUnitTreeNode(unit);
-            treeNodes.add(node);
-        }
-        return TreeNode.toJSONArray(treeNodes);
-    }
-
-    private JSONObject createUnitUserTreeNode(UnitInfo unit) {
+    private void addUnitJsonNode(JSONArray treeNodes, JSONObject parentNode, TreeNode<UnitInfo> unitNode,
+                                 boolean isIncludeUser, boolean isAsTree){
+        UnitInfo unit = unitNode.getValue();
         JSONObject node = JSONObject.from(unit);
-
-        List<UnitInfo> children = unitInfoDao.listSubUnits(unit.getUnitCode());
-        if (children != null && !children.isEmpty()) {
-            JSONArray  treeNodes = new JSONArray();
-            for (UnitInfo child : children) {
-                treeNodes.add(createUnitUserTreeNode(child));
+        if(isIncludeUser){
+            List<UserInfo> users = userInfoDao.listUsersByUnit(unit.getUnitCode());
+            if (users != null && !users.isEmpty()) {
+                node.put("unitUsers", JSON.toJSON(users));
             }
-            node.put("children" , treeNodes);
         }
-        List<UserUnit> users = userUnitDao.listUnitUsersByUnitCode(unit.getUnitCode());
-        if (users != null && !users.isEmpty()) {
-            JSONArray userNodes = DictionaryMapUtils.objectsToJSONArray(unit.getTopUnit(), users);
-            node.put("unitUsers", userNodes);
+        if(parentNode == null || !isAsTree) {
+            treeNodes.add(node);
+        } else {
+            if(parentNode.containsKey("subUnits")){
+                JSONArray subUnits = parentNode.getJSONArray("subUnits");
+                subUnits.add(node);
+            } else {
+                JSONArray subUnits = new JSONArray();
+                subUnits.add(node);
+                parentNode.put("subUnits", subUnits);
+            }
         }
-        return node;
+        if(unitNode.getChildren() != null && !unitNode.getChildren().isEmpty()) {
+            for (TreeNode<UnitInfo> child : unitNode.getChildren()) {
+                addUnitJsonNode(treeNodes, node, child, isIncludeUser, isAsTree);
+            }
+        }
     }
 
+    /**
+     * 获取机构树形结构
+     * @param topUnit 顶级机构代码
+     * @param parentUnitCodes 父机构代码数组， 可以是多个。这个其中如果机构间有层级关系并且以树形结构返回，
+     *                        返回的数组中的长度可能少于parentUnitCodes的长度，
+     * @param isIncludeUser 是否包含用户， 如果包含用户，用户在 unitUsers属性中
+     * @param isAsTree 是否返回树形结构，是否以树形结构实现，子机构在subUnits属性中，
+     *                 否则为以数组形式返回，顺序为树型结构的深度优先遍历的结果
+     * @return 机构树形结构，或者数组结构
+     */
     @Override
-    public JSONArray listSubUnitsWithUser(String topUnit, String[] parentUnitCodes) {
+    public JSONArray listSubUnitAsJSONArray(String topUnit, Collection<String> parentUnitCodes, boolean isIncludeUser, boolean isAsTree) {
         List<UnitInfo> units = unitInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap(
                 "topUnit", topUnit, "unitCode_in", parentUnitCodes) );
         if(units == null || units.isEmpty()) return null;
-        // 根据父机构代码数组获取子机构，并组织成树形结构
-        JSONArray treeNodes = new JSONArray();
+        Map<String, Boolean> unitStats = new HashMap<>();
         for (UnitInfo unit : units) {
-            JSONObject node = createUnitUserTreeNode(unit);
-            treeNodes.add(node);
+            unitStats.put(unit.getUnitCode(), true);
         }
-
+        Map<String, TreeNode<UnitInfo>> unitNodes = new HashMap<>();
+        // 根据父机构代码数组获取子机构，并组织成树形结构
+        for (UnitInfo unit : units) {
+            createUnitTreeNode(unit, unitStats, unitNodes);
+        }
+        //sortAsTree | storeAsTree
+        JSONArray treeNodes = new JSONArray();
+        for(Map.Entry<String, Boolean> usEnt : unitStats.entrySet()){
+            if(usEnt.getValue()) {
+                addUnitJsonNode(treeNodes, null, unitNodes.get(usEnt.getKey()), isIncludeUser, isAsTree);
+            }
+        }
         return treeNodes;
+    }
+
+    @Override
+    public JSONArray listSubUnits(String topUnit, Collection<String> parentUnitCodes) {
+        return listSubUnitAsJSONArray(topUnit, parentUnitCodes, false, true);
+    }
+
+    @Override
+    public JSONArray listSubUnitsWithUser(String topUnit, Collection<String> parentUnitCodes) {
+        return listSubUnitAsJSONArray(topUnit, parentUnitCodes, true, true);
     }
 
     // 用户机构关系管理接口实现

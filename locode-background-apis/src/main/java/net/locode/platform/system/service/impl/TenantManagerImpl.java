@@ -2,6 +2,7 @@ package net.locode.platform.system.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
@@ -14,6 +15,7 @@ import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,6 +85,14 @@ public class TenantManagerImpl implements TenantManager {
             tenantInfo.setUnitNumberLimit(applicationProperties.getDefaultValues().getTenant().getUnitNumberLimit());
         }
         // 保存租户信息
+        if(StringUtils.isBlank(tenantInfo.getTopUnit())){
+            tenantInfo.setTopUnit(UuidOpt.getUuidAsString22());
+        } else {
+            if (tenantInfoDao.isExistTopUnit(tenantInfo.getTopUnit())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        "租户代码topUnit已存在：" + tenantInfo.getTopUnit());
+            }
+        }
         tenantInfoDao.saveNewObject(tenantInfo);
         WorkGroup workGroup = new WorkGroup();
         workGroup.setTopUnit(tenantInfo.getTopUnit());

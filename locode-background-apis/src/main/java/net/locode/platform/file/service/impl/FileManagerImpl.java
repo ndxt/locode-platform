@@ -9,6 +9,8 @@ import net.locode.platform.file.dao.*;
 import net.locode.platform.file.po.*;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
+import net.locode.platform.file.utils.AbstractOfficeToPdf;
+import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.WebOptUtils;
@@ -22,6 +24,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
 
 @Service("fileManager")
@@ -363,4 +367,25 @@ public class FileManagerImpl implements FileManager {
                 .content(fileInfo.getFileName()).newObject(fileInfo));
 
     }
+
+    @Override
+    public FileStoreInfo makePreviewFile(FileInfo fileInfo) throws IOException {
+        if(!AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType())){
+            return null;
+        }
+
+        FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
+        File originalTempFile = fileStore.getFile(fileStoreInfo);
+        String pdfTmpFile = SystemTempFileUtils.getTempDirectory() + fileInfo.getFileMd5() + "1.pdf";
+        if (AbstractOfficeToPdf.office2Pdf(fileInfo.getFileType(), originalTempFile.getPath(), pdfTmpFile)) {
+            FileStoreInfo pdfFileInfo = fileStore.saveFile(pdfTmpFile, false);
+            fileInfo.setPreviewFileMd5(pdfFileInfo.getFileMd5());
+            fileInfo.setPreviewType(AbstractOfficeToPdf.PDF);
+            this.updateFileInfo(fileInfo);
+            this.saveFileStoreInfo(pdfFileInfo);
+            return pdfFileInfo;
+        }
+        return null;
+    }
+
 }

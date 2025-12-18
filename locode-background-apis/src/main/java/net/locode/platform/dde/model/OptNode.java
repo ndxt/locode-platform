@@ -23,11 +23,14 @@ import java.util.List;
 
 /**
  * 业务处理节点描述
- * "id":"VKRRQwV5",
+ *   "id":"VKRRQwV5",
  *   "type":"crossCalc",
- *   "name":"跨行计算",
+ *   "name":"跨行计算，仅仅用于记录到日志中",
  *   "exceptionAsError":true,
  *   "logLevel": "debug",
+ *   "description":"组件的描述，这个属性后台并不需要",
+ *   "callParams": {
+ *   }
  */
 @Getter
 public class OptNode {
@@ -36,10 +39,11 @@ public class OptNode {
     private final String name;
     private final boolean exceptionAsError;
     private final int logLevel;
-    @Setter
+
     /**
      * 节点的入度， 默认为0，仅用于参数依赖时
      */
+    @Setter
     private int indegree;
     private final JSONObject callParams;
 
@@ -208,6 +212,16 @@ public class OptNode {
         return JSONObject.from(CollectionsOpt.objectToMap(obj));
     }
 
+    /* 如果前台无法输入字符串数组，则用这个方法获取参数
+      private static String extraStringValue(Object obj, String fieldName){
+        if(obj instanceof Map<?,?> objMap){
+            Object v = objMap.get(fieldName);
+            if(v != null) {
+                return StringBaseOpt.castObjectToString(v);
+            }
+        }
+        return StringBaseOpt.castObjectToString(obj);
+    }*/
     public List<String> getStringListParam(BizModelJSONTransform varTrains, String paramName){
         Object obj = getParam(varTrains, paramName);
         if(obj == null){
@@ -256,9 +270,9 @@ public class OptNode {
         return new DateTimeSpan(StringBaseOpt.castObjectToString(obj));
     }
 
-    private static FileDataSet fetchFileDataSetById(FileInfoOpt fileInfoOpt, String fileId, boolean throwException){
+    private static FileDataSet fetchFileDataSetById(FileInfoOpt fileInfoOpt, String topUnit, String fileId, boolean throwException){
         try{
-            JSONObject fileInfo = fileInfoOpt.loadFileContent(fileId);
+            JSONObject fileInfo = fileInfoOpt.loadFileContent(topUnit, fileId);
             if(fileInfo == null){
                 if(throwException) {
                     throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
@@ -279,23 +293,24 @@ public class OptNode {
     }
 
     public static FileDataSet fetchFileDataSet(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, Object obj, boolean throwException){
+        String topUnit = StringBaseOpt.castObjectToString(varTrains.getVarValue("__topUnit"));
         if(obj instanceof JSONObject jsonObject){
             if(jsonObject.containsKey("__type__") && "fileId".equals(jsonObject.getString("__type__"))){
                 String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
                 String fileId = StringBaseOpt.castObjectToString(JSONTransformer.transformer(variable, varTrains),
                         variable);
-                return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+                return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
             }
             if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
                 return DataSetOptUtil.mapDataToFile(jsonObject);
             }
             if(jsonObject.containsKey("fileId")) {
                 String fileId = StringBaseOpt.castObjectToString(jsonObject.get("fileId"));
-                return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+                return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
             }
         }
         if(obj instanceof String fileId){
-            return fetchFileDataSetById(fileInfoOpt, fileId, throwException);
+            return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
         }
         return null;
     }

@@ -57,7 +57,7 @@ framework:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: locode2
-    password: aescbc:AAQwy91LIyHoAdU2PwMs8A==
+    password: aescbc:k556Ug617iPVULItZldkOQ==
     validationQuery: select 1
   cacheRedis:
     host: cloud.centit.com

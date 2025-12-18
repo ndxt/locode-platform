@@ -20,14 +20,13 @@ import java.util.List;
 public class LoadFileOperation implements BizOperation {
 
     //private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
-
     @Autowired
     private FileInfoOpt fileInfoOpt;
 
     /**
      * 加载文件, 可以一次加载多个文件
      * fileId: [fileId1, fileId2, ...],  // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组
-     *
+     * isPreview: "true | false, 是否是获取预览文件， 默认值为false",
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
@@ -43,9 +42,12 @@ public class LoadFileOperation implements BizOperation {
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileId"));
         }
+        boolean isPreview = bizOptNode.getBooleanParam(varTrans, "isPreview", false);
         List<JSONObject> fileInfos = new ArrayList<>(files.size());
+        String topUnit = dataOptContext.fetchTopUnit();
         for(String fileId : files){
-            JSONObject fileInfo = fileInfoOpt.loadFileContent(fileId);
+            JSONObject fileInfo = isPreview ? fileInfoOpt.loadPreviewFileContent(topUnit, fileId)
+                    : fileInfoOpt.loadFileContent(topUnit, fileId);
             if(fileInfo!=null) {
                 fileInfos.add(fileInfo);
             }

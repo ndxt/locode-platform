@@ -118,6 +118,7 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
     }
 
     public void loadFromMap(Map<String, Object> optParams){
+        if(optParams == null || optParams.isEmpty()) return;
         for(Map.Entry<String, Object> entry : optParams.entrySet()){
             switch (entry.getKey()) {
                 //这部分需要重构到  FlowOptParamOptions 类中

@@ -2,6 +2,7 @@ package net.locode.platform.resource.service.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
@@ -12,21 +13,17 @@ import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.utils.*;
 import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.resource.dao.MetaPublishLogDao;
-import net.locode.platform.resource.dao.MetaTableDao;
-import net.locode.platform.resource.dao.ResourceInfoDao;
-import net.locode.platform.resource.dao.TableStructDao;
-import net.locode.platform.resource.po.MetaPublishLog;
-import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
-import net.locode.platform.resource.po.TableStruct;
+import net.locode.platform.resource.dao.*;
+import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
@@ -56,6 +53,12 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Autowired
     protected MetaTableDao metaTableDao;
+
+    @Autowired
+    protected MetaColumnDao metaColumnDao;
+
+    @Autowired
+    protected MetaRelationDao metaRelationDao;
 
     @Autowired
     protected MetaDataManager metaDataManager;
@@ -95,7 +98,7 @@ public class TableStructManagerImpl implements TableStructManager {
         tableStructDao.updateObject(tableStruct);
     }
 
-    private List<SimpleTableField> findTableColumns(Map<String, List<SimpleTableField>> allTables, String tableName){
+    private List<MetaColumn> findTableColumns(Map<String, List<MetaColumn>> allTables, String tableName){
         if(StringUtils.isBlank(tableName)){
             if(allTables.size()==1){
                 return allTables.values().iterator().next();
@@ -107,13 +110,13 @@ public class TableStructManagerImpl implements TableStructManager {
         return allTables.get(tableName.toUpperCase());
     }
 
-    private SimpleTableField searchTableColumn(Map<String, List<SimpleTableField>> allTables, String tableName, String columnName){
-        List<SimpleTableField> columns = findTableColumns(allTables, tableName);
+    private MetaColumn searchTableColumn(Map<String, List<MetaColumn>> allTables, String tableName, String columnName){
+        List<MetaColumn> columns = findTableColumns(allTables, tableName);
         if(columns != null){
             return findTableColumn(columns, columnName);
         }
-        for(List<SimpleTableField> cols : allTables.values()){
-            SimpleTableField column = findTableColumn(cols, columnName);
+        for(List<MetaColumn> cols : allTables.values()){
+            MetaColumn column = findTableColumn(cols, columnName);
             if(column != null){
                 return column;
             }
@@ -121,8 +124,8 @@ public class TableStructManagerImpl implements TableStructManager {
         return null;
     }
 
-    private SimpleTableField findTableColumn(List<SimpleTableField> columns, String columnName){
-        for(SimpleTableField column : columns){
+    private MetaColumn findTableColumn(List<MetaColumn> columns, String columnName){
+        for(MetaColumn column : columns){
             //字段名忽略大小写
             if(StringUtils.equalsAnyIgnoreCase(columnName, column.getColumnName())){
                 return column;
@@ -139,14 +142,14 @@ public class TableStructManagerImpl implements TableStructManager {
     @Override
     public TableStruct updateViewSql(TableStruct tableStruct) {
         String viewSql = tableStruct.extraViewSql();
-        List<SimpleTableField> oldColumns = tableStruct.toTableInfo(DBType.MySql).getColumns();
+        List<MetaColumn> oldColumns = tableStruct.toTableInfo(DBType.MySql).getColumns();
         Pair<List<Pair<String, String>>, Map<String, String>> viewQueryStruct = QueryUtils.extraFieldAndTable(viewSql);
 
         //检查是否正确解析了 sql语句，如果没有直接返回
         if(viewQueryStruct == null || viewQueryStruct.getLeft()==null || viewQueryStruct.getRight()==null)
             return tableStruct;
 
-        Map<String, List<SimpleTableField>> fromTables = new HashMap<>();
+        Map<String, List<MetaColumn>> fromTables = new HashMap<>();
         for(Map.Entry<String, String> table : viewQueryStruct.getRight().entrySet()){
             TableStruct struct = tableStructDao.getTableByName(tableStruct.getResourceId(), table.getKey());
             if(struct!=null && struct.getMetadataJson()!=null){
@@ -154,7 +157,7 @@ public class TableStructManagerImpl implements TableStructManager {
             }
         }
 
-        LinkedHashMap<String, SimpleTableField> newColumns = new LinkedHashMap<>();
+        LinkedHashMap<String, MetaColumn> newColumns = new LinkedHashMap<>();
         for (Pair<String, String> field : viewQueryStruct.getLeft()) {
             String fileDesc = field.getValue();
             String tableName, fieldFormula;
@@ -167,22 +170,22 @@ public class TableStructManagerImpl implements TableStructManager {
                 fieldFormula = fileDesc;
             }
             if("*".equals(fieldFormula)){
-                List<SimpleTableField> tableColumns = findTableColumns(fromTables, tableName);
+                List<MetaColumn> tableColumns = findTableColumns(fromTables, tableName);
                 if(tableColumns!=null && !tableColumns.isEmpty()) {
-                    for (SimpleTableField field1 : tableColumns) {
-                        SimpleTableField oldViewCol = findTableColumn(oldColumns, field1.getColumnName());
-                        SimpleTableField column = new SimpleTableField();
+                    for (MetaColumn field1 : tableColumns) {
+                        MetaColumn oldViewCol = findTableColumn(oldColumns, field1.getColumnName());
+                        MetaColumn column = new MetaColumn();
                         BeanUtils.copyProperties(Objects.requireNonNullElse(oldViewCol, field1), column);
                         newColumns.put(field1.getColumnName(), column);
                     }
                 }
             } else {
-                SimpleTableField column = new SimpleTableField();
-                SimpleTableField oldViewCol = findTableColumn(oldColumns, field.getKey());
+                MetaColumn column = new MetaColumn();
+                MetaColumn oldViewCol = findTableColumn(oldColumns, field.getKey());
                 if(oldViewCol!=null){
                     BeanUtils.copyProperties(oldViewCol, column);
                 } else {
-                    SimpleTableField tempCol = searchTableColumn(fromTables , tableName, fieldFormula);
+                    MetaColumn tempCol = searchTableColumn(fromTables , tableName, fieldFormula);
                     if(tempCol!=null){
                         BeanUtils.copyProperties(tempCol, column);
                     }
@@ -209,24 +212,23 @@ public class TableStructManagerImpl implements TableStructManager {
         if(StringUtils.isNotBlank(tableInfo.getTableName()))
             tableStruct.setTableName(tableInfo.getTableName());
 
-        SimpleTableInfo table = tableStruct.toTableInfo(DBType.MySql);
+        MetaTable table = tableStruct.toTableInfo(DBType.MySql);
 
         for(SimpleTableField column : tableInfo.getColumns()){
-            SimpleTableField col = table.findFieldByColumn(column.getColumnName());
-            if(col!=null){
-                col.setFieldLabelName(column.getFieldLabelName());
-                col.setColumnComment(column.getColumnComment());
-                col.setColumnType(column.getColumnType());
-                col.setMaxLength(column.getMaxLength());
-                col.setScale(column.getScale());
-                col.setMandatory(column.isMandatory());
-                col.setPrimaryKey(column.isPrimaryKey());
-                col.setDefaultValue(col.getDefaultValue());
-            } else {
-                table.addColumn(column);
+            MetaColumn col = table.findFieldByColumn(column.getColumnName());
+            if(col==null){
+                col = new MetaColumn();
             }
+            col.setFieldLabelName(column.getFieldLabelName());
+            col.setColumnComment(column.getColumnComment());
+            col.setColumnType(column.getColumnType());
+            col.setColumnLength(column.getMaxLength());
+            col.setScale(column.getScale());
+            col.setMandatory(column.isMandatory());
+            col.setPrimaryKey(column.isPrimaryKey());
+            //col.set(col.getDefaultValue());
+            table.addColumn(col);
         }
-
         tableStruct.setTableColumns(table.getColumns());
         // tableStructDao.mergeObject(tableStruct);
         return tableStruct;
@@ -290,56 +292,46 @@ public class TableStructManagerImpl implements TableStructManager {
     /**
      * 将表结构同步到元数据中
      * @param currentUser 操作用户
-     * @param struct 表结构
-     * @param ptable 表结构中的字段信息
+     * @param pendingTable 表结构中的字段信息
      */
-    private void pendingToMeta(UserInfo currentUser, TableStruct struct, SimpleTableInfo ptable) {
-        MetaTable metaTable = metaTableDao.getMetaTableByName(struct.getResourceId(), ptable.getTableName());
+    private void savePendingToMeta(UserInfo currentUser, MetaTable pendingTable) {
+        MetaTable metaTable = metaTableDao.getMetaTableByName(pendingTable.getResourceId(), pendingTable.getTableName());
         if (metaTable != null) {
             metaTable = metaTableDao.getMetaTableWithColumnsById(metaTable.getTableId());
             metaTable.setUpdator(currentUser.getUserCode());
             metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
             metaTableDao.mergeObject(metaTable);
-
-      /*      for (MetaColumn m : metaTable.getColumns()) {
-                for (SimpleTableField p : ptable.getColumns()) {
-                    if (m.getColumnName().equalsIgnoreCase(p.getColumnName())) {
-                        m.setColumnLength(p.getMaxLength());
-                        m.setFieldLabelName(p.getFieldLabelName());
-                        //m.setColumnOrder(p.getColumnOrder());
-                        m.setPrimaryKey(p.isPrimaryKey());
-                        m.setFieldType(p.getFieldType());
-                        m.setColumnType(FieldType.mapToDatabaseType(p.getFieldType(), m.getDatabaseType()));
-                        m.setScale(p.getScale());
-                        m.setMandatory(p.isMandatory());
-                        //p.setIsCompare(true);
-                        m.setIsCompare(true);
-                    }
-                }
+            final Triple<List<MetaColumn>, List<Pair<MetaColumn, MetaColumn>>, List<MetaColumn>> listListListTriple
+                    = CollectionsOpt.compareTwoList(metaTable.getColumns(), pendingTable.getColumns(),
+                            Comparator.comparing(MetaColumn::getColumnName));
+            for (Pair<MetaColumn, MetaColumn> colPair : listListListTriple.getMiddle()) {
+                MetaColumn dbCol = colPair.getLeft();
+                MetaColumn pendingCol = colPair.getRight();
+                dbCol.setColumnLength(pendingCol.getMaxLength());
+                dbCol.setFieldLabelName(pendingCol.getFieldLabelName());
+                dbCol.setColumnOrder(pendingCol.getColumnOrder());
+                dbCol.setPrimaryKey(pendingCol.isPrimaryKey());
+                dbCol.setFieldType(pendingCol.getFieldType());
+                dbCol.setColumnType(FieldType.mapToDatabaseType(pendingCol.getFieldType(), dbCol.getDatabaseType()));
+                dbCol.setScale(pendingCol.getScale());
+                dbCol.setMandatory(pendingCol.isMandatory());
+                dbCol.setDefaultValue(pendingCol.getDefaultValue());
+                metaColumnDao.updateObject(dbCol);
             }
-            for (MetaColumn m : setMetaColumn) {
-                if (m.getIsCompare() != null && m.getIsCompare()) {
-                    metaColumnDao.updateObject(m);
-                } else {
-                    metaColumnDao.deleteObject(m);
-                }
+            for (MetaColumn newCol : listListListTriple.getLeft()) {
+                metaColumnDao.saveNewObject(newCol);
             }
-            for (PendingMetaColumn p : setPendingMetaColumn) {
-                if (p.getIsCompare() == null || !p.getIsCompare()) {
-                    MetaColumn tmp = p.mapToMetaColumn();
-                    tmp.setTableId(metaTable.getTableId());
-                    metaColumnDao.saveNewObject(tmp);
-                }
+            for (MetaColumn del : listListListTriple.getRight()) {
+                metaColumnDao.deleteObject(del);
             }
         } else {
-            metaTableDao.saveNewObject(ptable.mapToMetaTable());
-            for (PendingMetaColumn p : ptable.getMdColumns()) {
-                metaColumnDao.saveNewObject(p.mapToMetaColumn());
+            metaTableDao.saveNewObject(pendingTable);
+            for (MetaColumn p : pendingTable.getColumns()) {
+                metaColumnDao.saveNewObject(p);
             }
-           */
        }
     }
-    public List<String> makeAlterTableSqlList(ResourceInfo databaseInfo, TableStruct struct, SimpleTableInfo pendingMetaTable) {
+    public List<String> makeAlterTableSqlList(ResourceInfo databaseInfo, TableStruct struct, MetaTable pendingMetaTable) {
         MetaTable metaTable = metaTableDao.getMetaTableByName(struct.getResourceId(), pendingMetaTable.getTableName());
         if (metaTable != null) {
             metaTable = metaTableDao.fetchObjectReferences(metaTable);
@@ -373,12 +365,21 @@ public class TableStructManagerImpl implements TableStructManager {
         return n;
     }
 
+    /**
+     * 发布表结构，更新表结构的发布状态
+     * @param tableId 表结构id
+     * @param recorder 操作者
+     * @return 发布结果
+     */
     @Override
     public ResponseData publishTable(String tableId, UserInfo recorder) {
+        TableStruct struct = tableStructDao.getObjectById(tableId);
+        if("S".equals(struct.getPublishStatus())){
+            return ResponseData.makeErrorMessageWithData("信息未变更，无需发布", 2, "信息未变更，无需发布");
+        }
+        ResourceInfo databaseInfo = resourceInfoDao.getObjectById(struct.getResourceId());
+        MetaTable pTable = struct.toTableInfo(databaseInfo.getDBType());
         try {
-            TableStruct struct = tableStructDao.getObjectById(tableId);
-            ResourceInfo databaseInfo = resourceInfoDao.getObjectById(struct.getResourceId());
-            SimpleTableInfo pTable = struct.toTableInfo(databaseInfo.getDBType());
             Pair<Integer, String> ret;
             if (VIEW.equals(pTable.getTableType())) {
                 ret = GeneralDDLOperations.checkViewWellDefined(pTable);
@@ -419,7 +420,7 @@ public class TableStructManagerImpl implements TableStructManager {
                     if (VIEW.equals(pTable.getTableType())) {
                         metaDataManager.syncSingleTable(struct.getResourceId(), recorder.getUserCode(), pTable.getTableName(), struct.getTableId());
                     } else {
-                        pendingToMeta(recorder, struct, pTable);
+                        savePendingToMeta(recorder, pTable);
                     }
                 }
                 return ResponseData.makeErrorMessageWithData(chgLog.getPublishId(), 0, "发布成功!");
@@ -433,16 +434,60 @@ public class TableStructManagerImpl implements TableStructManager {
         }
     }
 
+    private boolean checkRelationWellDefined(MetaRelation relation) {
+        return StringUtils.isNotBlank(relation.getRelationName()) &&
+                StringUtils.isNotBlank(relation.getParentTableId()) &&
+                StringUtils.isNotBlank(relation.getChildTableId()) &&
+                relation.getRelationDetail()!=null &&
+                !relation.getRelationDetail().isEmpty() &&
+                metaTableDao.isTableExist(relation.getParentTableId()) &&
+                metaTableDao.isTableExist(relation.getChildTableId());
+    }
+
     @Override
     public ResponseData publishModuleTables(String moduleId, UserInfo recorder) {
+        //获取模块下所有表或者视图
+        ModuleInfo curModule = moduleInfoDao.getModuleById(moduleId);
+        List<String> tableIds = curModule.extraReferenceTables("TV");
+        int successTable =0, failTable =0 , successRel =0, failRel =0;
+        if(tableIds!=null && !tableIds.isEmpty()) {
+            for (String tableId : tableIds) {
+                ResponseData res = publishTable(tableId, recorder);
+                if(res.getCode()==0){
+                    successTable++;
+                } else if(res.getCode() !=2) {
+                    failTable++;
+                }
+            }
+        }
+        //获取关联信息，根据是否同步属性更新元数据
+        List<MetaRelation> relations = curModule.extraReferenceRelations();
+        if(relations!=null && !relations.isEmpty()){
+            for(MetaRelation relation : relations){
+                if(checkRelationWellDefined(relation)){
+                    MetaRelation dbRel = metaRelationDao.getRelationByName(relation.getParentTableId(),
+                            relation.getChildTableId(),  relation.getRelationName());
+                    if(dbRel==null){
+                        metaRelationDao.saveNewObject(relation);
+                    }else{
+                        relation.setRelationId(dbRel.getRelationId());
+                        metaRelationDao.updateObject(relation);
+                    }
+                    successRel++;
+                }else{
+                    failRel++;
+                }
+            }
+        }
 
-        return null;
+        return  ResponseData.makeErrorMessageWithData(
+                CollectionsOpt.createHashMap("successTables", successTable,
+                        "failTables", failTable,
+                        "successRelations", successRel,
+                        "failRelations", failRel
+                        ), 0,
+                String.format("发布成功，成功发布表%d个，失败表%d个，成功发布关系%d个，失败关系%d个",
+                        successTable, failTable, successRel, failRel));
     }
-
-    @Override
-    public ResponseData publishDatabase(String resourceId, UserInfo recorder) {
-        return null;
-    }
-
 
 }

@@ -41,8 +41,9 @@ public class DeleteFileOperation implements BizOperation {
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileId"));
         }
+        String libraryId = dataOptContext.getOptApiInfo().getApplicationId();
         for(String fileId : files){
-            fileInfoOpt.deleteFile(fileId);
+            fileInfoOpt.deleteFile(libraryId, fileId);
         }
         return BizOptUtil.createResponseSuccessData(files.size());
     }

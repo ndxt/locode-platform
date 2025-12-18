@@ -1,6 +1,7 @@
 package net.locode.platform.system.service.impl;
 
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -10,7 +11,9 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.utils.DataValidateUtils;
 import net.locode.platform.framework.utils.PasswordEncoderUtils;
 import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.dao.UserUnitDao;
+import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
@@ -21,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -33,6 +37,12 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
     @Autowired
     protected UserInfoDao userInfoDao;
+
+    @Autowired
+    protected WorkGroupDao workGroupDao;
+
+    @Autowired
+    protected UserRoleDao userRoleDao;
 
     @Autowired
     protected UserUnitDao userUnitDao;
@@ -92,7 +102,6 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
     @Override
     public UserInfo createUser(UserInfo userInfo, UserUnit userUnit) {
-
         userInfo.setUserCode(UuidOpt.getUuidAsString22());
         userInfo.setUserPin("用户根据email或者phone找回密码");
         userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
@@ -224,8 +233,19 @@ public class UserInfoManagerImpl implements UserInfoManager {
     }
 
     @Override
-    public List<UserInfo> queryUsers(Map<String, Object> filter, PageDesc pageDesc) {
-        return userInfoDao.listUsersByProperties(filter, pageDesc);
+    public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap, PageDesc pageDesc) {
+        return userInfoDao.listUsersByProperties(filterMap, pageDesc);
+    }
+
+    @Override
+    public List<UserInfo> listUsersByProperties(Map<String, Object> filterMap) {
+        return userInfoDao.listObjectsByProperties(filterMap);
+    }
+
+    @Override
+    public List<UserInfo> listUsersByCodes(Collection<String> userCodes) {
+        return userInfoDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("userCode_is", userCodes));
     }
 
     @Override
@@ -233,6 +253,31 @@ public class UserInfoManagerImpl implements UserInfoManager {
         return userInfoDao.getUserByCode(userCode);
     }
 
-
+    @Override
+    public void deleteUser(String topUnit, String userCode, boolean force) {
+        UserInfo userInfo = userInfoDao.getUserByCode(userCode);
+        if(userInfo == null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "找不到对应的用户！");
+        }
+        if(!ConstValueRepo.USER_TYPE_ADMIN_CREATE.equals(userInfo.getUserType())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "只能删除管理员创建的用户！");
+        }
+        List<String> allTenants = userUnitDao.listUserTenantCodes(userCode);
+        if(allTenants == null || allTenants.size() > 1 || !allTenants.contains(topUnit)){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "用户属于多个租户，不能删除！");
+        }
+        if(force){
+            userUnitDao.deleteUserUnitByUser(topUnit, userCode);
+            workGroupDao.deleteUserFromTenant(topUnit, userCode);
+            userRoleDao.deleteUserRoleByUserCode(topUnit, userCode);
+            userInfoDao.deleteObjectById(userCode);
+        } else {
+            userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
+            userInfoDao.updateObject(new String[]{"userStatus"}, userInfo);
+        }
+    }
 
 }

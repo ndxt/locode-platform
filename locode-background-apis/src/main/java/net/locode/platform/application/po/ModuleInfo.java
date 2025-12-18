@@ -1,12 +1,19 @@
 package net.locode.platform.application.po;
 
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+import net.locode.platform.resource.po.MetaRelation;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
 @Data
 @Entity
@@ -65,7 +72,7 @@ public class ModuleInfo implements Serializable {
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "TABLE_DESIGN_JSON")
     @Schema(title = "表结构设计")
-    private String tableDesignJson;
+    private JSONObject tableDesignJson;
 
     @Column(name = "CREATE_TIME")
     @Schema(title = "创建时间")
@@ -85,5 +92,106 @@ public class ModuleInfo implements Serializable {
 
     public ModuleInfo() {
         moduleType = "O";
+    }
+
+    public List<String> extraReferenceTables(String tableType) {
+        if(tableDesignJson==null){
+            return null;
+        }
+        List<String> tableIds = new ArrayList<>();
+        if (tableType.indexOf('T') >= 0) {
+            List<Object> tables = tableDesignJson.getJSONArray("tables");
+            if (tables != null) {
+                for (Object table : tables) {
+                    if (table instanceof JSONObject tableMap) {
+                        JSONObject tableInfo = tableMap.getJSONObject("info");
+                        if (tableInfo!=null) {
+                            tableIds.add(
+                                    StringBaseOpt.castObjectToString(tableInfo.get("tableId")));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (tableType.indexOf('V') >= 0) {
+            List<Object> views = tableDesignJson.getJSONArray("views");
+            if (views != null) {
+                for (Object view : views) {
+                    if (view instanceof JSONObject viewMap) {
+                        JSONObject viewInfo = viewMap.getJSONObject("info");
+                        if (viewInfo != null) {
+                            tableIds.add(
+                                    StringBaseOpt.castObjectToString(viewInfo.get("viewId")));
+                        }
+                    }
+                }
+            }
+        }
+        return tableIds;
+    }
+
+    private String findTableId(String nodeId) {
+        List<Object> tables = tableDesignJson.getJSONArray("tables");
+        if (tables != null) {
+            for (Object table : tables) {
+                if (table instanceof JSONObject tableMap) {
+                    JSONObject tableInfo = tableMap.getJSONObject("info");
+                    JSONObject extInfo = tableMap.getJSONObject("extends");
+                    if (tableInfo!=null && extInfo!=null) {
+                        if(StringUtils.equals(extInfo.getString("id"), nodeId)) {
+                            return StringBaseOpt.castObjectToString(tableInfo.get("tableId"));
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    public List<MetaRelation> extraReferenceRelations(){
+        if(tableDesignJson==null){
+            return null;
+        }
+        List<MetaRelation> relations = new ArrayList<>();
+        List<Object> relJsons = tableDesignJson.getJSONArray("relations");
+        if(relJsons!=null){
+            for(Object rel : relJsons){
+                if(rel instanceof JSONObject relMap){
+                    JSONObject relInfo = relMap.getJSONObject("info");
+                    JSONObject extInfo = relMap.getJSONObject("extends");
+                    if (relInfo != null && extInfo != null) {
+                        //只获取需要同步的关联关系
+                        boolean isSyncMeta = BooleanBaseOpt.castObjectToBoolean(relInfo.get("syncToMetadata"), false);
+                        if(isSyncMeta) {
+                            MetaRelation relation = new MetaRelation();
+                            relation.setParentTableId(findTableId(
+                                    StringBaseOpt.castObjectToString(extInfo.get("targetNodeId"))));
+                            relation.setChildTableId(findTableId(
+                                    StringBaseOpt.castObjectToString(extInfo.get("sourceNodeId"))));
+
+                            relation.setRelationName(StringBaseOpt.castObjectToString(relInfo.get("relationsName")));
+                            relation.setRelationComment(StringBaseOpt.castObjectToString(relInfo.get("relationsDesc")));
+                            List<Object> detail = relInfo.getJSONArray("referenceColumns");
+                            if(detail!=null){
+                                JSONObject relationDetail = new JSONObject();
+                                for(Object col : detail){
+                                    if(col instanceof JSONObject colMap){
+                                        String parentCol = StringBaseOpt.castObjectToString(colMap.get("parentColumn"));
+                                        String childCol = StringBaseOpt.castObjectToString(colMap.get("childColumn"));
+                                        if(StringUtils.isNotBlank(parentCol) && StringUtils.isNotBlank(childCol)) {
+                                            relationDetail.put(parentCol,childCol);
+                                        }
+                                    }
+                                }
+                                relation.setRelationDetail(relationDetail);
+                            }
+                            relations.add(relation);
+                        }
+                    }
+                }
+            }
+        }
+        return relations;
     }
 }

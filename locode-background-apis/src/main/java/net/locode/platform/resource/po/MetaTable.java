@@ -193,6 +193,14 @@ public class MetaTable implements TableInfo, Serializable {
         return this.columns;
     }
 
+    public void addColumn(MetaColumn col) {
+         if(this.columns == null){
+             this.columns = new ArrayList<>();
+         }
+         col.setTableId(this.tableId);
+         this.columns.add(col);
+    }
+
     @Override
     @Schema(hidden = true)
     @JSONField(serialize = false)

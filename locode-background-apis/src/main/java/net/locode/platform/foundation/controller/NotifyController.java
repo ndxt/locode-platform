@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 @Tag(name = "系统通知", description = "系统通知维护接口")
 @Controller
-@RequestMapping("/notify")
+@RequestMapping("/sys/notify")
 public class NotifyController extends BaseController {
 
 }

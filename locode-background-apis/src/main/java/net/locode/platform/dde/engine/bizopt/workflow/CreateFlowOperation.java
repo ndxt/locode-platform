@@ -9,6 +9,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.commons.CreateFlowOptions;
+import net.locode.platform.workflow.commons.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.service.FlowEngine;
 import org.apache.commons.lang3.StringUtils;
@@ -20,10 +21,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 创建工作流节点
+ * 创建业务流程
+ * @author codefan@sina.com
  */
-@Service("createWorkFlowOperation")
-public class CreateWorkFlowOperation implements BizOperation {
+@Service("createFlowOperation")
+public class CreateFlowOperation implements BizOperation {
 
     @Autowired
     private FlowEngine flowEngine;
@@ -100,30 +102,7 @@ public class CreateWorkFlowOperation implements BizOperation {
         createFlowOptions.flow(flowCode).optId(flowOptId).optTag(flowOptTag).unit(unitCode)
                 .user(userCode).optName(flowOptName);
 
-        createFlowOptions.setClientLocale(dataOptContext.getLocale());
-        createFlowOptions.setSessionUser(dataOptContext.getCurrentUser());
-        createFlowOptions.setLoginInfo(dataOptContext.getCurrentLoginInfo());
-        //根据表达式    获取流程变量信息(非必填参数)
-        Map<String, Object> flowVariables = bizOptNode.getMapParam(varTrans, "variables");
-        createFlowOptions.setVariables(flowVariables);
-        Map<String, Object> globalVariables = bizOptNode.getMapParam(varTrans, "globalVariables");
-        createFlowOptions.setGlobalVariables(globalVariables);
-
-        //根据表达式    获取办件角色信息(非必填参数)
-        Map<String, Object> role = bizOptNode.getMapParam(varTrans, "workTeam");
-        Map<String, List<String>> flowRoleUsers = new HashMap<>();
-        for(Map.Entry<String, Object> entry : role.entrySet()){
-            flowRoleUsers.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
-        }
-        createFlowOptions.setFlowRoleUsers(flowRoleUsers);
-        //根据表达式    获取流程机构
-        Map<String, Object> flowOrganize = bizOptNode.getMapParam(varTrans, "flowOrganize");
-        Map<String, List<String>> organize = new HashMap<>();
-        for(Map.Entry<String, Object> entry : flowOrganize.entrySet()){
-            organize.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
-        }
-        createFlowOptions.setFlowOrganizes(organize);
-
+        CreateFlowOperation.fillSubmitOptOptions(createFlowOptions, bizOptNode, varTrans, dataOptContext);
         //字段信息
         Map<String, Object> optParams = bizOptNode.getMapParam(varTrans, "optParams");
         createFlowOptions.loadFromMap(optParams);
@@ -132,5 +111,31 @@ public class CreateWorkFlowOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), instance);
         }
         return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    public static void fillSubmitOptOptions(FlowOptParamOptions optParamOptions, OptNode bizOptNode,
+                                            BizModelJSONTransform varTrans, DataOptContext dataOptContext) {
+        optParamOptions.setClientLocale(dataOptContext.getLocale());
+        optParamOptions.setSessionUser(dataOptContext.getCurrentUser());
+        optParamOptions.setLoginInfo(dataOptContext.getCurrentLoginInfo());
+
+        Map<String, Object> flowVariables = bizOptNode.getMapParam(varTrans, "variables");
+        optParamOptions.setVariables(flowVariables);
+        Map<String, Object> globalVariables = bizOptNode.getMapParam(varTrans, "globalVariables");
+        optParamOptions.setGlobalVariables(globalVariables);
+
+        Map<String, Object> role = bizOptNode.getMapParam(varTrans, "workTeam");
+        Map<String, List<String>> flowRoleUsers = new HashMap<>();
+        for(Map.Entry<String, Object> entry : role.entrySet()){
+            flowRoleUsers.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
+        }
+        optParamOptions.setFlowRoleUsers(flowRoleUsers);
+
+        Map<String, Object> flowOrganize = bizOptNode.getMapParam(varTrans, "flowOrganize");
+        Map<String, List<String>> organize = new HashMap<>();
+        for(Map.Entry<String, Object> entry : flowOrganize.entrySet()){
+            organize.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
+        }
+        optParamOptions.setFlowOrganizes(organize);
     }
 }

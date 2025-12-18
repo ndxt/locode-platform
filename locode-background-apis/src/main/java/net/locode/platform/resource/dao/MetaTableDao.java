@@ -38,8 +38,10 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
         return DatabaseOptUtils.listObjectsByParamsDriverSqlAsJson(this, sql, parameters);
     }
 
-    public JSONArray listMetaTableByModule(String moduleId) {
-        return null;
+    public boolean isTableExist(String tableId) {
+        String sql = " SELECT COUNT(1) FROM F_META_TABLE WHERE TABLE_ID = ?";
+        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
+                this, sql, new Object[]{tableId})) >0;
     }
 
     public boolean isTableNameExist(String resourceId, String tableName) {

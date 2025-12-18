@@ -64,9 +64,9 @@ public class ADataOperationRegister {
     void registerOperation(){
         bizOptFlow.registerOperation("query", metadataQueryOperation);
         bizOptFlow.registerOperation("update", metadataUpdateOperation);
-        bizOptFlow.registerOperation("querySql", querySqlOperation);
-        bizOptFlow.registerOperation("runSql", runSqlOperation);
-        bizOptFlow.registerOperation("writeSql", writeSqlOperation);
+        bizOptFlow.registerOperation("sqlQuery", querySqlOperation);
+        bizOptFlow.registerOperation("sqlRun", runSqlOperation);
+        bizOptFlow.registerOperation("sqlWrite", writeSqlOperation);
         bizOptFlow.registerOperation("commit", commitTransactionOperation);
         bizOptFlow.registerOperation("http", httpServiceOperation);
         bizOptFlow.registerOperation("esQuery", esQueryOperation);

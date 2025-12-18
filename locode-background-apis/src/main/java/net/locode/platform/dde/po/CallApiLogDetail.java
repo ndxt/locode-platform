@@ -18,10 +18,10 @@ public class CallApiLogDetail implements java.io.Serializable {
     @Schema(title =  "执行步骤序号")
     private Integer stepNo;
 
-    @Schema(title =  "操作节点id", required = true)
+    @Schema(title =  "操作节点id")
     private String optNodeId;
 
-    @Schema(title =  "日志类别", required = true)
+    @Schema(title =  "日志类别，节点描述")
     private String logType;
 
     @Schema(title =  "执行开始时间")

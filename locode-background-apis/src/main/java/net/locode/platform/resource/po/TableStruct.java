@@ -9,7 +9,6 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.ddl.GeneralDDLOperations;
 import com.centit.support.database.metadata.SimpleTableField;
-import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -102,13 +101,12 @@ public class TableStruct implements Serializable {
         if(metadataJson==null)
             return null;
         JSONArray indexes = metadataJson.getJSONArray("indexes");
-        if(indexes==null || indexes.size()==0)
+        if(indexes==null || indexes.isEmpty())
             return null;
 
         List<TableIndexInfo> tableIndexes = new ArrayList<>();
         for(Object obj : indexes){
-            if(obj instanceof JSONObject){
-                JSONObject indJson = (JSONObject) obj;
+            if(obj instanceof JSONObject indJson){
                 TableIndexInfo ind = indJson.toJavaObject(TableIndexInfo.class);
                 tableIndexes.add(ind);
             }
@@ -117,30 +115,33 @@ public class TableStruct implements Serializable {
     }
 
     @SuppressWarnings("unchecked")
-    public SimpleTableInfo toTableInfo(DBType dt){
-        SimpleTableInfo tableInfo = new SimpleTableInfo();
+    public MetaTable toTableInfo(DBType dt){
+        MetaTable tableInfo = new MetaTable();
+        tableInfo.setTableId(this.tableId);
         tableInfo.setTableName(this.tableName.trim());
         tableInfo.setTableLabelName(this.tableLabelName);
         tableInfo.setTableComment(this.tableComment);
+        tableInfo.setResourceId(this.resourceId);
         tableInfo.setTableType(this.tableType);
         if(metadataJson!=null) {
             Object columns = metadataJson.get("columns");
             if (columns instanceof List) {
                 for (Object col : (List<Object>) columns) {
                     if (col instanceof Map) {
-                        SimpleTableField column = new SimpleTableField();
+                        MetaColumn column = new MetaColumn();
                         Map<String, Object> colMap = (Map<String, Object>) col;
                         column.setColumnName(StringBaseOpt.castObjectToString(colMap.get("columnName")));
                         column.setFieldLabelName(StringBaseOpt.castObjectToString(colMap.get("fieldLabelName")));
                         column.setColumnComment(StringBaseOpt.castObjectToString(colMap.get("columnComment")));
                         column.setMandatory(BooleanBaseOpt.castObjectToBoolean(colMap.get("mandatory"), false));
                         column.setFieldType(StringBaseOpt.castObjectToString(colMap.get("fieldType")));
-
-                        column.setMaxLength(NumberBaseOpt.castObjectToInteger(colMap.get("maxLength"), 0));
+                        column.setColumnLength(NumberBaseOpt.castObjectToInteger(colMap.get("maxLength"), 0));
                         column.setPrimaryKey(BooleanBaseOpt.castObjectToBoolean(colMap.get("primaryKey"), false));
+                        column.setDefaultValue(StringBaseOpt.castObjectToString(colMap.get("defaultValue")));
                         //公用属性
                         column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
                         column.setColumnType(FieldType.mapToDatabaseType(column.getFieldType(), dt));
+                        column.setColumnOrder(NumberBaseOpt.castObjectToLong(colMap.get("index"), 0L));
                         if(StringUtils.isNotBlank(column.getColumnName())) {
                             tableInfo.addColumn(column);
                         }
@@ -153,7 +154,7 @@ public class TableStruct implements Serializable {
 
     @JSONField(deserialize = false)
     @Schema(hidden = true)
-    public void setTableColumns(Collection<SimpleTableField> columns){
+    public void setTableColumns(Collection<MetaColumn> columns){
         if(metadataJson==null){
             metadataJson = new JSONObject();
         }
@@ -211,12 +212,11 @@ public class TableStruct implements Serializable {
 
     public void mapColumnsType(DBType dbtype){
         if(metadataJson!=null) {
-            Object columns = metadataJson.get("columns");
-            if (columns instanceof List) {
-                for (Object col : (List<Object>) columns) {
-                    if (col instanceof Map) {
+            JSONArray columns = metadataJson.getJSONArray("columns");
+            if (columns != null) {
+                for (Object col :  columns) {
+                    if (col instanceof JSONObject colMap) {
                         SimpleTableField column = new SimpleTableField();
-                        Map<String, Object> colMap = (Map<String, Object>) col;
                         column.setFieldType(StringBaseOpt.castObjectToString(colMap.get("fieldType")));
                         column.setMaxLength(NumberBaseOpt.castObjectToInteger(colMap.get("maxLength"), 0));
                         column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
@@ -257,12 +257,12 @@ public class TableStruct implements Serializable {
                     .append(this.extraViewSql()).append(";");
         } else {
             GeneralDDLOperations ddlOperations = GeneralDDLOperations.createDDLOperations(dbType);
-            SimpleTableInfo tableInfo = this.toTableInfo(dbType);
+            MetaTable tableInfo = this.toTableInfo(dbType);
             sqlBuilder.append(ddlOperations
                     .makeCreateTableSql(tableInfo, true)).append(";");
 
             List<TableIndexInfo> indexes = this.fetchIndexes();
-            if(indexes!=null && indexes.size()>0){
+            if(indexes!=null && !indexes.isEmpty()){
                 for(TableIndexInfo ind : indexes){
                     sqlBuilder.append("\r\n").append(
                             ind.buildCreateIndexSql(this.getTableName(), dbType)).append(";");

@@ -26,15 +26,9 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
         filterField.put("databaseName", CodeBook.LIKE_HQL_ID);
         filterField.put("applicationId", "resource_id in (select resource_id from m_application_resources " +
             "where application_id=:applicationId)");
-        filterField.put("databaseType", CodeBook.LIKE_HQL_ID);
-        filterField.put("hostPort", CodeBook.LIKE_HQL_ID);
         filterField.put("databaseUrl", CodeBook.LIKE_HQL_ID);
-        filterField.put("username", CodeBook.LIKE_HQL_ID);
-        filterField.put("password", CodeBook.LIKE_HQL_ID);
         filterField.put("dataDesc", CodeBook.LIKE_HQL_ID);
-        filterField.put("createTime", CodeBook.LIKE_HQL_ID);
-        filterField.put("created", CodeBook.LIKE_HQL_ID);
-        filterField.put("resourceIds","Database_Code in (:resourceIds)");
+        filterField.put("resourceIds","resource_id in (:resourceIds)");
         return filterField;
     }
 

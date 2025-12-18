@@ -7,6 +7,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 @Tag(name = "企业日历", description = "企业日历维护接口")
 @Controller
-@RequestMapping("/calender")
+@RequestMapping("/sys/calender")
 public class CalendarController extends BaseController {
 }

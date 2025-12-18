@@ -69,6 +69,10 @@ public class MetaColumn  implements TableField, Serializable {
     @Schema(title = "是否懒加载")
     private Boolean lazyFetch;
 
+    @Column(name = "DEFAULT_VALUE")
+    @Schema(title = "字段默认值")
+    private String defaultValue;
+
     @Column(name = "COLUMN_COMMENT")
     @Schema(title = "字段备注")
     private String columnComment;
@@ -124,9 +128,6 @@ public class MetaColumn  implements TableField, Serializable {
     @Transient
     @Schema(hidden = true)
     private DBType databaseType;
-
-    @Transient
-    private Boolean isCompare;
 
     public MetaColumn() {
         this.accessType = "N";
@@ -190,16 +191,10 @@ public class MetaColumn  implements TableField, Serializable {
         return 0;
     }
 
-    @Override
-    @Schema(hidden = true)
-    @JSONField(serialize = false)
-    public String getDefaultValue() {
-        return null;
-    }
 
     @Override
     public String getColumnType() {
-        return FieldType.mapToDatabaseType(this.columnType,this.databaseType);
+        return FieldType.mapToDatabaseType(this.columnType, this.databaseType);
     }
 
     /**

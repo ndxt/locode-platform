@@ -3,6 +3,7 @@ package net.locode.platform.system.dao;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.NumberBaseOpt;
 import net.locode.platform.system.po.TenantInfo;
 import org.springframework.stereotype.Repository;
 
@@ -21,6 +22,13 @@ public class TenantInfoDao extends BaseDaoImpl<TenantInfo,String> {
             "FROM F_TENANT_INFO A JOIN F_USER_UNIT B ON A.TOP_UNIT = B.TOP_UNIT" +
                 " WHERE B.USER_CODE = :userCode " ;
         return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, new Object[]{userCode});
+    }
+
+    public boolean isExistTopUnit(String topUnit){
+        return NumberBaseOpt.castObjectToInteger(
+                DatabaseOptUtils.getScalarObjectQuery(this,
+                        "select count(*) as unitSum from F_TENANT_INFO " +
+                                "where TOP_UNIT = ?", new Object[]{topUnit}),0) > 0;
     }
 
 }

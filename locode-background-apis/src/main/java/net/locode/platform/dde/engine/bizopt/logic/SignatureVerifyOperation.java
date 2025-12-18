@@ -7,18 +7,26 @@ import com.centit.support.security.SM2Util;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
 import org.bouncycastle.util.encoders.Hex;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
+@Service("signatureVerifyOperation")
 public class SignatureVerifyOperation  implements BizOperation {
 
+    @Autowired
+    private FileInfoOpt fileInfoOpt;
     /**
      * 数据签名与验证
+     * dataType : "file | data",
      * data:{
      *     "__type__": "variable",
      *     "value": "数据集名.变量名：待签名或者验证的数据"
@@ -39,13 +47,20 @@ public class SignatureVerifyOperation  implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         //SM2_WITH_SM3
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Object dataSet = bizOptNode.getParam(varTrans, "data");
-        String password = bizOptNode.getStringParam(varTrans, "password", "");
+        String dataType = bizOptNode.getStringParam(varTrans, "dataType", "data");
+        Object dataSet;
+        if ("file".equalsIgnoreCase(dataType)) {
+            FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+            dataSet = fileDataSet.getFileInputStream();
+        }else {
+            dataSet = bizOptNode.getParam(varTrans, "data");
+        }
         if (dataSet == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
         }
+        String password = bizOptNode.getStringParam(varTrans, "password", "");
         if(StringUtils.isBlank(password)){
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

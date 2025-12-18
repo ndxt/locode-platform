@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileType;
 import com.centit.support.image.ImageOpt;
+import com.centit.support.office.DocOptUtil;
 import com.centit.support.office.Watermark4Pdf;
 import com.itextpdf.text.Image;
 import net.locode.platform.dde.engine.BizOperation;
@@ -28,8 +29,8 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-@Service("waterMarkOperation")
-public class WaterMarkOperation  implements BizOperation {
+@Service("markAndShadeOperation")
+public class MarkAndShadeOperation implements BizOperation {
 
     //private static final Logger logger = LoggerFactory.getLogger(WaterMarkOperation.class);
 
@@ -37,8 +38,8 @@ public class WaterMarkOperation  implements BizOperation {
     private FileInfoOpt fileInfoOpt;
 
     /**
-     * 添加水印：给文件(s)添加水印
-     * optType : "imageText | pdfText | pdfImage",
+     * 添加水印：给文件(s) 添加水印或者底纹
+     * optType : "imageText | pdfText | pdfImage | textShade ",
      * fileData :{ // 需要添加水印文件(S)，目前仅支持图片和pdf
      *    "__type__": "variable",
      *    "value": "变量， 数据集就用这个",
@@ -68,6 +69,9 @@ public class WaterMarkOperation  implements BizOperation {
      * opacity : "string 水印透明度",
      * text : "string 水印文字",
      * isRepeat : "true | false 水印是否重复",
+     * //-- 以下是 optType = textShade 给pdf中的文字添加底色
+     * color : "string 水印颜色",
+     * text : "文字列表，可以是单个文字，也可以是一个文字列表"
      * @param bizModel 业务模型
      * @param bizOptNode 业务操作JSON
      * @param dataOptContext 数据操作上下文
@@ -91,6 +95,8 @@ public class WaterMarkOperation  implements BizOperation {
             return addPdfWaterMark(bizModel,varTrans, bizOptNode, files, dataOptContext);
         } else if("pdfImage".equalsIgnoreCase(optType)){
             return addImage2Pdf(bizModel, varTrans, bizOptNode, files, dataOptContext);
+        } else if("textShade".equalsIgnoreCase(optType)){
+            return addPdfShade(bizModel, varTrans, bizOptNode, files, dataOptContext);
         } else {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.FUNCTION_NOT_SUPPORT,
@@ -98,6 +104,13 @@ public class WaterMarkOperation  implements BizOperation {
         }
     }
 
+    private void checkFileType(String fileType, String[] fileTypes){
+        if(StringUtils.isNotBlank(fileType) || StringUtils.equalsAnyIgnoreCase(fileType, fileTypes )){
+           return;
+        }
+        throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
+                "File type not support: " + fileType);
+    }
 
     private ResponseData addImage2Pdf(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
                                       List<FileDataSet> files, DataOptContext dataOptContext) throws Exception{
@@ -116,6 +129,7 @@ public class WaterMarkOperation  implements BizOperation {
         Image image =  Watermark4Pdf.createPdfImage(FileIOOpt.readBytesFromInputStream(imageFile.getFileInputStream()));
         List<Object> imagePdfFiles = new ArrayList<>();
         for (FileDataSet fileDataSet : files){
+            checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
             Watermark4Pdf.addImage2Pdf(fileDataSet.getFileInputStream(),
                     pdfFile, page, image, opacity, x, y, w, h);
@@ -158,6 +172,7 @@ public class WaterMarkOperation  implements BizOperation {
             }else {
                 imageType = imageType.toLowerCase();
             }
+            checkFileType(imageType, new String[]{"png", "jpg", "jpeg", "gif"});
             ByteArrayOutputStream imageFile = new ByteArrayOutputStream();
             if(ImageOpt.addTextToImage(fileDataSet.getFileInputStream(), imageType, imageFile,
                     fontType, markColor, fontSize, textList)) {
@@ -189,6 +204,7 @@ public class WaterMarkOperation  implements BizOperation {
         }
         List<Object> pdfFiles = new ArrayList<>();
         for (FileDataSet fileDataSet : files){
+            checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
             Watermark4Pdf.addWatermark4Pdf(fileDataSet.getFileInputStream(),
                     pdfFile, waterMark, opacity, rotation, fontSize, isRepeat);
@@ -205,4 +221,29 @@ public class WaterMarkOperation  implements BizOperation {
         }
         return BizOptUtil.createResponseSuccessData(pdfFiles.size());
     }
+
+    private ResponseData addPdfShade(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
+                                         List<FileDataSet> files, DataOptContext dataOptContext) throws Exception{
+        //获取参数
+        List<String> keyWords = bizOptNode.getStringListParam(varTrans,"text");
+        Color shadeColor =  bizOptNode.getColorParam(varTrans, "color", Color.YELLOW);
+        List<Object> pdfFiles = new ArrayList<>();
+        for (FileDataSet fileDataSet : files){
+            checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
+            ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
+            DocOptUtil.pdfHighlightKeywords(fileDataSet.getFileInputStream(),
+                    pdfFile, keyWords, shadeColor);
+            FileDataSet pdfDataset = new FileDataSet(fileDataSet.getFileName(),
+                    pdfFile.size(), pdfFile);
+            pdfDataset.setFolderPath(fileDataSet.getFolderPath());
+            pdfFiles.add(pdfDataset.getData());
+        }
+        if(pdfFiles.size() == 1){
+            bizModel.putDataSet(bizOptNode.getId(), pdfFiles.get(0));
+        }else{
+            bizModel.putDataSet(bizOptNode.getId(), pdfFiles);
+        }
+        return BizOptUtil.createResponseSuccessData(pdfFiles.size());
+    }
+
 }

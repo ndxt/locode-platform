@@ -52,6 +52,7 @@ public class SubmitOptOptions extends FlowOptParamOptions implements Serializabl
     }
 
     public void loadFromMap(Map<String, Object> optParams){
+        if(optParams == null || optParams.isEmpty()) return;
         if(optParams.containsKey("grantorCode")){
             this.grantorCode = StringBaseOpt.castObjectToString(optParams.get("grantorCode"));
         }

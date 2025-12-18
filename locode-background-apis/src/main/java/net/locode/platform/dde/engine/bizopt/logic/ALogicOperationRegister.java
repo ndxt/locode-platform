@@ -1,7 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
 import jakarta.annotation.PostConstruct;
-import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.BizOptFlow;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -18,7 +17,11 @@ public class ALogicOperationRegister {
 
     @Autowired
     @Qualifier("checkRuleOperation")
-    protected BizOperation checkRuleOperation;
+    protected CheckRuleOperation checkRuleOperation;
+
+    @Autowired
+    @Qualifier("signatureVerifyOperation")
+    protected SignatureVerifyOperation signatureVerifyOperation;
 
     @PostConstruct
     void registerOperation(){
@@ -43,6 +46,6 @@ public class ALogicOperationRegister {
         bizOptFlow.registerOperation("script", new RunScriptOperation()); //JS Python 脚本
         bizOptFlow.registerOperation("encrypt", new EncryptOperation());
         bizOptFlow.registerOperation("decipher", new DecipherOperation());
-        bizOptFlow.registerOperation("signature", new SignatureVerifyOperation());
+        bizOptFlow.registerOperation("signature", signatureVerifyOperation);
     }
 }

@@ -42,8 +42,9 @@ public class UserRoleDao extends BaseDaoImpl<UserRole, JSONObject> {
     }
 
     @Transactional
-    public void deleteUserRoleByUserCode(String userCode) {
-        super.deleteObjectsByProperties(CollectionsOpt.createHashMap("userCode", userCode));
+    public void deleteUserRoleByUserCode(String topUnit, String userCode) {
+        super.deleteObjectsByProperties(CollectionsOpt.createHashMap(
+                "topUnit", topUnit, "userCode", userCode));
     }
 
     @Transactional

@@ -39,7 +39,7 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
     }
 
     @Transactional
-    public boolean isAppIdExists(String appId){
+    public boolean isExistApplication(String appId){
         return NumberBaseOpt.castObjectToInteger(
                 DatabaseOptUtils.getScalarObjectQuery(this,
             "select count(*) as appSum from F_APPLICATION_INFO " +

@@ -29,7 +29,7 @@ public abstract class AbstractOfficeToPdf {
     public final static String TXT = "txt";
     public final static String OFD = "ofd";
 
-    private static Logger logger = LoggerFactory.getLogger(AbstractOfficeToPdf.class);
+    private static final Logger logger = LoggerFactory.getLogger(AbstractOfficeToPdf.class);
     public static boolean office2Pdf(String inputFile, String pdfFile) throws Exception {
         return office2Pdf(FileType.getFileExtName(inputFile), inputFile, pdfFile);
     }
@@ -48,7 +48,7 @@ public abstract class AbstractOfficeToPdf {
     public static boolean office2Pdf(String suffix, String inputFile, String pdfFile)  {
         File file = new File(inputFile);
         if (!(file.exists())) {
-            logger.error(file.getAbsolutePath() + " not exists");
+            logger.error("{} not exists", file.getAbsolutePath());
             return false;
         }
         if (PDF.equalsIgnoreCase(suffix)) {

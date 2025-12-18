@@ -18,7 +18,15 @@ public interface FileInfoOpt {
      * @param fileId 文件ID
      * @return FileInfo 文件信息对象
      */
-    JSONObject loadFileContent(String fileId);
+    JSONObject loadFileContent(String topUnit, String fileId);
+
+
+    /**
+     * 根据文件ID加载预览文件信息，包括文件内容
+     * @param fileId 文件ID
+     * @return FileInfo 文件信息对象
+     */
+    JSONObject loadPreviewFileContent(String topUnit, String fileId);
 
     /**
      * 保存文件
@@ -35,23 +43,25 @@ public interface FileInfoOpt {
      * @param fileId 文件ID
      * @return 删除结果
      */
-    void deleteFile(String fileId);
+    void deleteFile(String libraryId, String fileId);
 
     /**
      * 获取文件流输入
+     * @param topUnit 租户代码，用于验证文件权限
      * @param fileId  文件的ID， 和 fileStore中的 fileStoreUrl 不一样
      * @return InputStream
      * @throws IOException IOException
      */
-    InputStream loadFileStream(String fileId) throws IOException;
+    InputStream loadFileStream(String topUnit, String fileId) throws IOException;
 
     /**
      * 获取文件对象
+     * @param topUnit 租户代码，用于验证文件权限
      * @param fileId  文件的ID， 和 fileStore中的 fileStoreUrl 不一样
      * @return File 文件句柄
      * @throws IOException io异常
      */
-    File loadFile(String fileId) throws IOException;
+    File loadFile(String topUnit, String fileId) throws IOException;
 
     /**
      * 文件权限控制

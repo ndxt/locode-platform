@@ -5,6 +5,9 @@ import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.metadata.TableReference;
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import com.centit.support.database.utils.FieldType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
@@ -32,6 +35,7 @@ public class MetaRelation implements TableReference, Serializable {
     @Id
     @Column(name = "RELATION_ID")
     @Schema(title = "关联ID")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String relationId;
 
     @Column(name = "PARENT_TABLE_ID")
@@ -47,7 +51,7 @@ public class MetaRelation implements TableReference, Serializable {
     private String relationName;
 
     @Column(name = "RELATION_DETAIL")
-    @Schema(title = "关联明细")
+    @Schema(title = "关联明细, 键值对，主表的主见，字表的外键")
     private JSONObject relationDetail;
 
     @Column(name = "RELATION_COMMENT")

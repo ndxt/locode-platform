@@ -40,6 +40,7 @@ public class BizModel implements  Serializable {
     /**
      * 模型数据
      */
+    @Getter
     private Map<String, Object> bizData;
 
     /**
@@ -133,7 +134,7 @@ public class BizModel implements  Serializable {
      * @param key 键值
      * @param value 值
      */
-    public void setStackData(String key, Object value) {
+    public void putStackData(String key, Object value) {
         if(key == null || !key.startsWith(ConstantValue.DOUBLE_UNDERLINE)){
             throw new ObjectException("内部堆栈数据必须以'__'开头");
         }
@@ -170,14 +171,6 @@ public class BizModel implements  Serializable {
                 this.stackData.put(ent.getKey(), ent.getValue());
             }
         }
-    }
-
-    /**
-     * 获取业务数据
-     * @return Map<String, Object> 业务数据映射
-     */
-    public Map<String, Object> getBizData() {
-        return this.bizData;
     }
 
     /**

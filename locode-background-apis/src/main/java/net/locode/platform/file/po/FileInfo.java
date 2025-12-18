@@ -31,6 +31,10 @@ public class FileInfo implements Serializable {
     @Schema(title = "文件MD5编码", description = "文件MD5编码")
     private String fileMd5;
 
+    @Column(name = "top_unit")
+    @Schema(title = "所属租户")
+    private String topUnit;
+
     @Column(name = "file_name")
     @Schema(title = "原始文件名称", description = "原始文件名称")
     private String fileName;
