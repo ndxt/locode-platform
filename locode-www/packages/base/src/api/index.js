@@ -5,6 +5,8 @@ const auth = '/apis/sys/auth'
 export const authApi = {
     currentUser: () => axios.get(`${auth}/currentUser`),
     login: (data = {}) => axios.post(`${auth}/login`, data),
+    loginInfo: () => axios.get(`${auth}/loginInfo`),
+    autoLogin: (data = {}) => axios.post(`${auth}/autoLogin`, data),
     logout: (data = {}) => axios.post(`${auth}/logout`, data),
     captcha: (data = {}) => axios.get(`${auth}/captcha?rand=${Math.random()}`, { responseType: 'blob' }),
     sendVerify: (data = {}) => axios.post(`${auth}/sendVerifyCode`, data),

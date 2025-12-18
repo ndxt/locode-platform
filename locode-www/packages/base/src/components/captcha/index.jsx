@@ -6,11 +6,7 @@ import { authApi } from '@/api'
 export default ({ ref }) => {
     const [captcha, setCaptcha] = useState(null)
     const getCaptcha = async () => {
-        const { request, data } = await authApi.captcha()
-        const accessToken = request.getResponseHeader('x-auth-token')
-        if (accessToken) {
-            localStorage.setItem('accessToken-locode', accessToken)
-        }
+        const { data } = await authApi.captcha()
         if (data) {
             setCaptcha(URL.createObjectURL(data))
         }

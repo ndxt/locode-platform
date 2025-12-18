@@ -53,33 +53,31 @@ export default () => {
 
     return (
         <div className="auth_bg">
-            <div className="auth_form retrieve">
-                <Form form={form} disabled={loading} onFinish={ok}>
-                    <Form.Item name="loginCode" rules={rules.loginCode}>
-                        <Input placeholder="手机号/邮箱" />
-                    </Form.Item>
-                    <Form.Item name="verifyCode" rules={rules.verifyCode}>
-                        <Input suffix={
-                            <SendVerify props={{
-                                sendValue,
-                                verifyType: 'F',
-                                checkValue: async () => form.validateFields(['loginCode']),
-                            }} />
-                        } placeholder="验证码" />
-                    </Form.Item>
-                    <Form.Item name="password" rules={rules.password}>
-                        <Input.Password placeholder="新密码" />
-                    </Form.Item>
-                    <Form.Item name="password2" rules={rules.password2}>
-                        <Input.Password placeholder="确认密码" />
-                    </Form.Item>
-                    <div className="other">
-                        <Button type="primary" htmlType="submit">确定</Button>
-                        <Button onClick={back}>返回</Button>
-                    </div>
-                </Form>
+            <Form form={form} className="retrieve" disabled={loading} onFinish={ok}>
+                <Form.Item name="loginCode" rules={rules.loginCode}>
+                    <Input placeholder="手机号/邮箱" />
+                </Form.Item>
+                <Form.Item name="verifyCode" rules={rules.verifyCode}>
+                    <Input suffix={
+                        <SendVerify props={{
+                            sendValue,
+                            verifyType: 'F',
+                            checkValue: async () => form.validateFields(['loginCode']),
+                        }} />
+                    } placeholder="验证码" />
+                </Form.Item>
+                <Form.Item name="password" rules={rules.password}>
+                    <Input.Password placeholder="新密码" />
+                </Form.Item>
+                <Form.Item name="password2" rules={rules.password2}>
+                    <Input.Password placeholder="确认密码" />
+                </Form.Item>
+                <div className="other">
+                    <Button type="primary" htmlType="submit">确定</Button>
+                    <Button onClick={back}>返回</Button>
+                </div>
                 {loading && <Spin />}
-            </div>
+            </Form>
         </div>
     )
 }

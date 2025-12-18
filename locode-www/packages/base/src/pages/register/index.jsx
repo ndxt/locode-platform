@@ -60,44 +60,42 @@ export default () => {
 
     return (
         <div className="auth_bg">
-            <div className="auth_form register">
-                <Form form={form} disabled={loading} onFinish={ok}>
-                    <Form.Item name="userName" rules={rules.userName}>
-                        <Input placeholder="姓名" />
-                    </Form.Item>
-                    <Form.Item name="loginName" rules={rules.loginName}>
-                        <Input placeholder="登录名" />
-                    </Form.Item>
-                    <Form.Item name="loginCode" rules={rules.loginCode}>
-                        <Input placeholder="手机号/邮箱" />
-                    </Form.Item>
-                    <Form.Item name="verifyCode" rules={rules.verifyCode}>
-                        <Input suffix={
-                            <SendVerify props={{
-                                sendValue,
-                                verifyType: 'R',
-                                checkValue: async () => form.validateFields(['loginCode']),
-                            }} />
-                        } placeholder="验证码" />
-                    </Form.Item>
-                    <Form.Item name="password" rules={rules.password}>
-                        <Input.Password placeholder="密码" />
-                    </Form.Item>
-                    <Form.Item name="password2" rules={rules.password2}>
-                        <Input.Password placeholder="确认密码" />
-                    </Form.Item>
-                    <Form.Item name="agree" valuePropName="checked">
-                        <Checkbox>
-                            <a href="javascript:void(0)" onClick={open} style={{ textDecoration: 'underline' }}>同意用户使用协议</a>
-                        </Checkbox>
-                    </Form.Item>
-                    <div className="other">
-                        <Button type="primary" htmlType="submit" disabled={!agreeValue}>确定</Button>
-                        <Button onClick={back}>返回</Button>
-                    </div>
-                </Form>
+            <Form form={form} className="register" disabled={loading} onFinish={ok}>
+                <Form.Item name="userName" rules={rules.userName}>
+                    <Input placeholder="姓名" />
+                </Form.Item>
+                <Form.Item name="loginName" rules={rules.loginName}>
+                    <Input placeholder="登录名" />
+                </Form.Item>
+                <Form.Item name="loginCode" rules={rules.loginCode}>
+                    <Input placeholder="手机号/邮箱" />
+                </Form.Item>
+                <Form.Item name="verifyCode" rules={rules.verifyCode}>
+                    <Input suffix={
+                        <SendVerify props={{
+                            sendValue,
+                            verifyType: 'R',
+                            checkValue: async () => form.validateFields(['loginCode']),
+                        }} />
+                    } placeholder="验证码" />
+                </Form.Item>
+                <Form.Item name="password" rules={rules.password}>
+                    <Input.Password placeholder="密码" />
+                </Form.Item>
+                <Form.Item name="password2" rules={rules.password2}>
+                    <Input.Password placeholder="确认密码" />
+                </Form.Item>
+                <Form.Item name="agree" valuePropName="checked">
+                    <Checkbox>
+                        <a href="javascript:void(0)" onClick={open} style={{ textDecoration: 'underline' }}>同意用户使用协议</a>
+                    </Checkbox>
+                </Form.Item>
+                <div className="other">
+                    <Button type="primary" htmlType="submit" disabled={!agreeValue}>确定</Button>
+                    <Button onClick={back}>返回</Button>
+                </div>
                 {loading && <Spin />}
-            </div >
-        </div >
+            </Form>
+        </div>
     )
 }
