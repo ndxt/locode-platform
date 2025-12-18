@@ -32,10 +32,37 @@ public class ASystemOperationRegister {
     protected UnitManagerOperation unitManagerOperation;
 
     @Autowired
-    protected UserRoleOperation userRoleOperation;
+    protected UserRoleManagerOperation userRoleManagerOperation;
 
     @Autowired
-    protected UserUnitOperation userUnitOperation;
+    protected UserUnitManagerOperation userUnitManagerOperation;
+
+    @Autowired
+    protected UserRoleQueryOperation userRoleQueryOperation;
+
+    @Autowired
+    protected UserUnitQueryOperation userUnitQueryOperation;
+
+    @Autowired
+    protected DictionaryOperation dictionaryOperation;
+
+    @Autowired
+    protected NotificationOperation notificationOperation;
+
+    @Autowired
+    protected LogWriteOperation logWriteOperation;
+
+    @Autowired
+    protected LogQueryOperation logQueryOperation;
+
+    @Autowired
+    protected SerialNumberOperation serialNumberOperation;
+
+    @Autowired
+    protected SessionDataOperation sessionDataOperation;
+
+    @Autowired
+    protected WorkCalendarOperation workCalendarOperation;
 
     @PostConstruct
     void registerOperation(){
@@ -43,7 +70,16 @@ public class ASystemOperationRegister {
         bizOptFlow.registerOperation("userFilter", userFilterOperation);
         bizOptFlow.registerOperation("userManager", userManagerOperation);
         bizOptFlow.registerOperation("unitManager", unitManagerOperation);
-        bizOptFlow.registerOperation("userRole", userRoleOperation);
-        bizOptFlow.registerOperation("userUnit", userUnitOperation);
+        bizOptFlow.registerOperation("userRoleM", userRoleManagerOperation);
+        bizOptFlow.registerOperation("userUnitM", userUnitManagerOperation);
+        bizOptFlow.registerOperation("userRoleQ", userRoleQueryOperation);
+        bizOptFlow.registerOperation("userUnitQ", userUnitQueryOperation);
+        bizOptFlow.registerOperation("dictionary", dictionaryOperation);
+        bizOptFlow.registerOperation("notification", notificationOperation);
+        bizOptFlow.registerOperation("logWrite", logWriteOperation);
+        bizOptFlow.registerOperation("logQuery", logQueryOperation);
+        bizOptFlow.registerOperation("serialNumber", serialNumberOperation);
+        bizOptFlow.registerOperation("sessionData", sessionDataOperation);
+        bizOptFlow.registerOperation("workCalendar", workCalendarOperation);
     }
 }

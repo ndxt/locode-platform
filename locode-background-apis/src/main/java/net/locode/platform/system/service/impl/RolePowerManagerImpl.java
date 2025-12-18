@@ -1,5 +1,7 @@
 package net.locode.platform.system.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
@@ -8,6 +10,7 @@ import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.service.RolePowerManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -113,7 +116,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
 
     @Override
     public List<UserRole> listUserRolesByUser(String topUnit, String userCode) {
-        return userRoleDao.listObjectsByProperties(Map.of("userCode", userCode));
+        return userRoleDao.listObjectsByProperties(Map.of("topUnit", topUnit, "userCode", userCode));
     }
 
     @Override
@@ -121,4 +124,20 @@ public class RolePowerManagerImpl implements RolePowerManager {
         return userRoleDao.listRoleUsers(roleCode);
     }
 
+    @Override
+    public JSONArray listUserRoleInfoByUser(String topUnit, String applicationId, String userCode){
+        if(StringUtils.isBlank(applicationId)){
+            return DatabaseOptUtils.listObjectsBySqlAsJson(userRoleDao,
+                    "select a.USER_CODE, a.ROLE_CODE, a.CHANGE_DESC, a.CREATE_TIME, a.creator," +
+                            " b.ROLE_NAME, b.TOP_UNIT, b.APPLICATION_ID " +
+                            " form F_USER_ROLE a join F_ROLE_INFO b on a.ROLE_CODE = b.ROLE_CODE " +
+                            " where b.TOP_UNIT = ? and a.USER_CODE = ? ", new Object[]{topUnit, userCode});
+        }
+        return DatabaseOptUtils.listObjectsBySqlAsJson(userRoleDao,
+                "select a.USER_CODE, a.ROLE_CODE, a.CHANGE_DESC, a.CREATE_TIME, a.creator," +
+                        " b.ROLE_NAME, b.TOP_UNIT, b.APPLICATION_ID " +
+                        " form F_USER_ROLE a join F_ROLE_INFO b on a.ROLE_CODE = b.ROLE_CODE " +
+                        " where b.TOP_UNIT = ?  and b.APPLICATION_ID = ? and a.USER_CODE = ? ",
+                new Object[]{topUnit, applicationId, userCode});
+    }
 }

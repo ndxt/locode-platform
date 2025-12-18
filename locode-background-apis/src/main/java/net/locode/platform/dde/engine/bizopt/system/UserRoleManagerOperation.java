@@ -24,10 +24,10 @@ import org.springframework.stereotype.Service;
  *    完成用户角色关系的增删功能
  * @author codefan@sina.com
  */
-@Service("userRoleOperation")
-public class UserRoleOperation implements BizOperation {
+@Service("userRoleManagerOperation")
+public class UserRoleManagerOperation implements BizOperation {
 
-    private static final Logger logger = LoggerFactory.getLogger(UserRoleOperation.class);
+    private static final Logger logger = LoggerFactory.getLogger(UserRoleManagerOperation.class);
 
     @Autowired
     private RolePowerManager rolePowerManager;

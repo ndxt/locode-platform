@@ -25,10 +25,10 @@ import java.util.List;
  * 支持工作日判断、计算和查询
  * @author codefan@sina.com
  */
-@Service("workDayOperation")
-public class WorkDayOperation implements BizOperation {
+@Service("workCalendarOperation")
+public class WorkCalendarOperation implements BizOperation {
 
-    private static final Logger logger = LoggerFactory.getLogger(WorkDayOperation.class);
+    private static final Logger logger = LoggerFactory.getLogger(WorkCalendarOperation.class);
 
     @Autowired
     private WorkCalendarManager workCalendarManager;
