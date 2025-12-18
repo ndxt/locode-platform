@@ -1,42 +1,44 @@
 import { create } from 'zustand'
-import { theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
+import { theme } from 'antd'
+import { authApi } from '@/api'
+import { setCache } from '@/utils'
 
 export default create((set, get) => ({
-    config: {},
-    theme: {
-        // algorithm: theme.darkAlgorithm,
-        token: {},
-        components: {
-            Icon: {
-                fontSize: 20,
-            },
-            Form: {},
-        },
+    config: {
+        CATCH_CODES: [404, 500, 622],
     },
     locale: zhCN,
-    waiting: false,
-    user: {
-        userInfo: {},
-        tenant: '',
+    theme: {
+        algorithm: [],
+        components: {},
     },
+    waiting: false,
 
-    reloadUser: user => set(state => {
-        debugger
+    reloadUser: async () => {
+        const { data: { code, data } } = await authApi.currentUser()
+        if (code === 0) {
+            setCache('currentUser_lc', data)
+            return data
+        }
+    },
+    logout: async () => {
+        const { data: { code } } = await authApi.logout()
+        if (code === 0) {
+            localStorage.removeItem('accessToken_lc')
+            localStorage.removeItem('currentUser_lc')
+            window.location.href = '/'
+        }
+    },
+    setTheme: ({ black, small }) => set(state => {
+        const algorithm = []
+        black && algorithm.push(theme.darkAlgorithm)
+        small && algorithm.push(theme.compactAlgorithm)
         return {
-            ...state.user,
-            user,
+            theme: {
+                ...state.theme,
+                algorithm,
+            },
         }
     }),
-    // 获取其他状态 (类似 Vuex 的 getters)
-    getCompletedTodos: () => {
-        const todos = get().todos;
-        return todos.filter(todo => todo.completed)
-    },
-    // 异步 action
-    fetchUser: async userId => {
-        const response = await fetch(`/api/users/${userId}`)
-        const user = await response.json()
-        set({ user })
-    }
 }))

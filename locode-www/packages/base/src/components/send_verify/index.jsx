@@ -1,8 +1,8 @@
 import './style.less'
 import { useRef, useState, useMemo, useEffect } from 'react'
 import { message, Form, Space, Input, Button } from 'antd'
-import zustand from '@/zustand'
 import { authApi } from '@/api'
+import { getCache } from '@/utils'
 import { Icons, Modal, Captcha } from '@/components'
 
 export default ({
@@ -12,7 +12,7 @@ export default ({
         checkValue = async () => null,
     } = {},
 }) => {
-    const { user: { userInfo: { userCode } } } = zustand.getState()
+    const { userCode } = getCache('currentUser_lc')
     const ModalRef = useRef(null)
     const CaptchaRef = useRef(null)
     const [form] = Form.useForm()

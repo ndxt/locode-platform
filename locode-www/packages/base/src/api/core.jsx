@@ -1,98 +1,108 @@
 import axios from 'axios'
-import { message, notification } from 'antd'
-// import { checkLogin } from '../components/commons/utils'
+import { message, notification, Tag } from 'antd'
+import zustand from '@/zustand'
+import { authApi } from '@/api'
+import { getCache } from '@/utils'
+import { Icons } from '@/components'
+
+const { config: { CATCH_CODES }, logout } = zustand.getState()
 
 axios.interceptors.request.use(res => {
     res.headers['Accept-Language'] = 'zh-CN'
-    const accessToken = localStorage.getItem('accessToken-locode')
-    if (accessToken) {
-        res.headers['x-auth-token'] = accessToken
-        res.params = {
-            ...res.params ?? {},
-            accessToken,
-        }
+    const token = localStorage.getItem('accessToken_lc')
+    if (token) {
+        res.headers['x-auth-token'] = token
+        // res.params = {
+        //     ...(res.params ?? {}),
+        //     accessToken: token,
+        // }
     }
-    if ((res.method === 'get' || typeof res.data === 'string') && !res.headers['Content-Type']) {
-        res.data = res.data ?? {}
-        res.headers['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8'
-    }
-    //   if (window.$PutDelConvertPost) {
-    //     const method = res.method.toLowerCase()
-    //     if (['put', 'delete'].includes(method)) {
-    //       res.method = 'post'
-    //       res.headers['X-HTTP-Method-Override'] = method
-    //     }
-    //   }
     return res
 })
-
-axios.interceptors.response.use(async res => {
-    // await checkLogin(res)
-    if (![0, 2].includes(res.data.code) && res.request.responseType !== 'blob') {
-        requestPrompt({
+axios.interceptors.response.use(res => {
+    const { config, headers, data: { code, data, message: msg } = {} } = res
+    if (headers['x-auth-token']) {
+        localStorage.setItem('accessToken_lc', headers['x-auth-token'])
+    }
+    if (code && code !== 0) {
+        if (code === 302) {
+            autoLogin()
+            return
+        }
+        resPrompt({
             response: {
-                config: res.config,
-                status: res.data.code,
-                statusText: '执行错误',
+                config,
+                status: code,
+                statusText: data?.originMessage,
             },
-            message: res.data.message
-        }, true)
+            message: msg,
+        })
     }
     return res
 }, e => {
-    const { url } = e?.response?.config || {}
-    if (url.indexOf('/logout') !== -1) {
-        return Promise.resolve(e)
-    }
-    if (JSON.stringify(e).indexOf('401') !== -1) {
-        message.error('您暂无权限查看')
-        return Promise.resolve(e)
-    }
-    requestPrompt(e)
+    resPrompt(e)
     return Promise.resolve(e)
 })
 
-const requestPrompt = e => {
-    const { config, status, statusText } = e?.response || {}
-    const { url, params, data, method } = config || {}
-    const list = [
-        { label: '请求地址', text: url },
-        { label: '请求参数', text: (<div className="more">{JSON.stringify(params || {})}<br />{data || ''}</div>) },
-        { label: '请求方式', text: method },
-        { label: '错误代码', text: status },
-        { label: '错误说明', text: statusText },
-        { label: '错误详情', text: (<div className="more">{e?.message || ''}</div>) },
-    ]
-    notification.error({
-        style: { width: '600px' },
-        placement: 'bottomRight',
-        bottom: 0,
-        title: '请求错误，请联系开发人员',
-        description: (
-            <div className="request_prompt">
-                {list.map((v, i) => (
-                    <div key={i}>
-                        <label>{v.label}：</label>{v.text}
-                    </div>
-                ))}
-            </div>
-        ),
-    })
+let autoShake = false
+const autoLogin = async () => {
+    if (autoShake) return
+    autoShake = true
+    setTimeout(() => autoShake = false, 2000)
+    const { loginName } = getCache('currentUser_lc')
+    const user = getCache('saveMe_lc')
+    if (user[loginName]) {
+        const { userCode, accessToken, loginSource } = user[loginName]
+        message.loading('登录已失效，即将自动登录...', 2, async () => {
+            const { data: { code, data } } = await authApi.autoLogin({
+                userCode,
+                accessToken,
+                loginSource,
+            })
+            if (code === 0) {
+                message.loading('自动登录成功，即将刷新...', 2, () => location.reload())
+            } else {
+                message.error('自动登录失败')
+                logout()
+            }
+        })
+    }
 }
-
-// requestPrompt({
-//     response: {
-//         config: {
-//             url: '这是请求地址',
-//             params: {
-//                 a: '参数1',
-//                 b: '参数2'
-//             },
-//             data: 'data 参数',
-//             method: 'post'
-//         },
-//         status: '错误代码',
-//         statusText: '错误说明',
-//     },
-//     message: '错误详情'
-// })
+const resPrompt = e => {
+    const { config, status, statusText } = e?.response ?? {}
+    const { method, url, params, data } = config ?? {}
+    if (CATCH_CODES.includes(status)) {
+        notification.error({
+            style: { width: '600px' },
+            placement: 'bottomRight',
+            icon: <Icons.ExclamationCircleOutlined style={{ color: '#dc4446' }} />,
+            title: (<>请求错误<Tag color="#ff0000" style={{ marginLeft: 10 }}>{status}</Tag></>),
+            description: (
+                <div className="request_prompt">
+                    <div>
+                        <label>地址：</label>
+                        <div className={method}>{url}</div>
+                    </div>
+                    <div>
+                        <label>参数：</label>
+                        <div>{params && `${JSON.stringify(params)}、`}{data}</div>
+                    </div>
+                    <div>
+                        <label>说明：</label>
+                        <div>{e?.message ?? ''}<br />{statusText}</div>
+                    </div>
+                </div>
+            ),
+        })
+    } else {
+        message.error({
+            icon: ' ',
+            content: (
+                <>
+                    <Tag color="#ff0000">{status}</Tag>
+                    <span style={{ marginLeft: 10 }}>{statusText ?? e?.message}</span>
+                </>
+            ),
+        })
+    }
+}
