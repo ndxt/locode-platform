@@ -48,10 +48,9 @@ public class NoticeMessage implements java.io.Serializable {
      * 扩展属性
      * 用于不同的消息类别提供不同的 发送消息参数
      */
-    private Map<String, Object> extProps;
+    private String extraParams;
 
     public NoticeMessage(){
-        this.extProps = null;
         this.msgType = defaultMsgType;
     }
 
@@ -99,19 +98,9 @@ public class NoticeMessage implements java.io.Serializable {
         return this;
     }
 
-    public NoticeMessage extProp(String skey, Object svalue){
-        if(this.extProps==null){
-            this.extProps = new HashMap<>();
-        }
-        this.extProps.put(skey, svalue);
+    public NoticeMessage extParams(String params){
+        this.extraParams = params;
         return this;
-    }
-
-    public Object getExtProp(String skey){
-        if(this.extProps==null){
-            return null;
-        }
-        return this.extProps.get(skey);
     }
 
     @Override

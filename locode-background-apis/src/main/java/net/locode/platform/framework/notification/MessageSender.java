@@ -57,15 +57,4 @@ public interface MessageSender {
         return ResponseData.makeErrorMessageWithData(result, resCode, msgStr);
     }
 
-    /**
-     * 广播信息
-     * @param sender 发送人内部用户编码
-     * @param message  消息主体
-     * @param userInline DoubleAspec.ON 在线用户  OFF 离线用户 BOTH 所有用户
-     * @return  默认没有实现
-     */
-    default ResponseData broadcastMessage(String sender, NoticeMessage message, DoubleAspect userInline){
-        return ResponseData.errorResponse;
-    }
-
 }

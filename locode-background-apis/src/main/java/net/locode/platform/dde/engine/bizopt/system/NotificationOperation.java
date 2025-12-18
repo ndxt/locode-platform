@@ -6,6 +6,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.foundation.service.SystemNoticeManager;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
@@ -27,19 +28,21 @@ public class NotificationOperation implements BizOperation { //notify
 
     private static final Logger logger = LoggerFactory.getLogger(NotificationOperation.class);
 
-    //private static final String SEND_TYPE_MAIL = "email";
-    private static final String SEND_TYPE_INNER = "inner";
-
     @Autowired
     private NotificationCenter notificationCenter;
 
+    @Autowired
+    private SystemNoticeManager systemNoticeManager;
     /**
      * 消息发送操作
      * sendType: "发送类型：email(邮件) | inner(内部消息)，默认I",
-     * receivers: "接收用户代码列表，多个用逗号分隔或数组形式",
+     * userType: " 接收用户类别：system(系统内用户) | extra 系统外用户，系统外用户只能单个发送",
+     * receivers: "接收用户代码列表，多个用逗号分隔或数组形式 ； userType = system",
      * subject: "消息主题",
      * content: "消息内容",
      * msgType: "消息类别: message 消息、 notify 通知、 warning 警告，默认msg"
+     * optTag: "关联业务主键，String",
+     * extraPrams: "其他参数，任意类型，转换为字符串长度不超过500"
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -51,28 +54,23 @@ public class NotificationOperation implements BizOperation { //notify
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String sendType = bizOptNode.getStringParam(varTrans, "sendType", SEND_TYPE_INNER);
-        List<String> receivers = bizOptNode.getStringListParam(varTrans, "receivers");
-        if(receivers == null || receivers.isEmpty()){
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "receivers"));
-        }
-
+        String sendType = bizOptNode.getStringParam(varTrans, "sendType", NotificationCenter.SEND_TYPE_INNER);
+        String userType = bizOptNode.getStringParam(varTrans, "userType", "system");
         String subject = bizOptNode.getStringParam(varTrans, "subject", null);
-        if(StringUtils.isBlank(subject)){
+        if (StringUtils.isBlank(subject)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     dataOptContext.getI18nMessage("error.701.field_is_blank", "subject"));
         }
 
         String content = bizOptNode.getStringParam(varTrans, "content", null);
-        if(StringUtils.isBlank(content)){
+        if (StringUtils.isBlank(content)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     dataOptContext.getI18nMessage("error.701.field_is_blank", "content"));
         }
+
         String msgType = bizOptNode.getStringParam(varTrans, "msgType", NoticeMessage.defaultMsgType);
         String topUnit = dataOptContext.fetchTopUnit();
         String sender = dataOptContext.getCurrentUserCode();
-
         NoticeMessage message = NoticeMessage.create()
                 .typeOf(msgType)
                 .subject(subject)
@@ -80,18 +78,42 @@ public class NotificationOperation implements BizOperation { //notify
                 .topUnit(topUnit)
                 .module(dataOptContext.getOptApiInfo().getModuleId())
                 .application(dataOptContext.getOptApiInfo().getApplicationId())
-                .method(dataOptContext.getOptApiInfo().getOptApiId());
-        int successed = 0; StringBuilder errorMsg = new StringBuilder();
-        for(String receiver : receivers){
-            ResponseData responseData  = notificationCenter.sendMessageAppointedType(sendType, sender, receiver, message);
-            if(responseData.getCode() == 0){
-                successed ++;
-            } else {
-                errorMsg.append("给：").append( receiver).append("发送消息时失败：").append(responseData.getMessage()).append(";");
+                .method(dataOptContext.getOptApiInfo().getOptApiId())
+                .tag(bizOptNode.getStringParam(varTrans, "optTag", null))
+                .extParams(bizOptNode.getStringParam(varTrans, "extraParams", null));
+
+        if ("system".equals(userType)) {
+            List<String> receivers = bizOptNode.getStringListParam(varTrans, "receivers");
+            if (receivers == null || receivers.isEmpty()) {
+                return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        dataOptContext.getI18nMessage("error.701.field_is_blank", "receivers"));
             }
+            if(notificationCenter.isRegistered(sendType)){
+
+            }else{
+
+            }
+
+
+
+
+
+            int successed = 0;
+            StringBuilder errorMsg = new StringBuilder();
+            for (String receiver : receivers) {
+                ResponseData responseData = notificationCenter.sendMessageAppointedType(sendType, sender, receiver, message);
+                if (responseData.getCode() == 0) {
+                    successed++;
+                } else {
+                    errorMsg.append("给：").append(receiver).append("发送消息时失败：").append(responseData.getMessage()).append(";");
+                }
+            }
+            return BizOptUtil.createResponseData(successed, 0, receivers.size() - successed,
+                    errorMsg.toString());
+        } else if ("extra".equals(userType)) {
+
         }
-        return BizOptUtil.createResponseData(successed, 0, receivers.size()-successed,
-                errorMsg.toString());
+        return BizOptUtil.createResponseSuccessData(0);
     }
 
 }
