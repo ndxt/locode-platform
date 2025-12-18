@@ -43,4 +43,14 @@ public class OptFlowNoPool implements Serializable {
     @Column(name = "Create_TIME")
     @Schema(title = "创建时间")
     private Date createTime;
+
+    public OptFlowNoPool() {
+    }
+
+    public OptFlowNoPool(String ownerCode, Date codeDate, String codeCode, Long curNo) {
+        this.ownerCode = ownerCode;
+        this.codeDate = codeDate;
+        this.codeCode = codeCode;
+        this.curNo = curNo;
+    }
 }

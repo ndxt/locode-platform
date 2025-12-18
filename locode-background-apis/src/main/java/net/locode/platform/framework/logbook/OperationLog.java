@@ -251,11 +251,11 @@ public class OperationLog implements ESDocument, java.io.Serializable {
         return this;
     }
 
-    public OperationLog makeDifference(Object oldObj, Object newObj){
+    public void makeDifference(Object oldObj, Object newObj){
         if(newObj==null || oldObj==null){
             this.newValue = castObjectToJsonStr(newObj);
             this.oldValue = castObjectToJsonStr(oldObj);
-            return this;
+            return;
         }
 
         Map<String,Object> oldObjMap = CollectionsOpt.objectToMap(oldObj);
@@ -281,7 +281,6 @@ public class OperationLog implements ESDocument, java.io.Serializable {
 
         this.newValue = JSON.toJSONString(newTempValue);
         this.oldValue = JSON.toJSONString(oldTempValue);
-        return this;
     }
 
 }

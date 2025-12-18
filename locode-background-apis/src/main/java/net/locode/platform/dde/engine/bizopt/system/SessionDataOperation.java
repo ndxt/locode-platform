@@ -1,0 +1,155 @@
+package net.locode.platform.dde.engine.bizopt.system;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.utils.BizModelJSONTransform;
+import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.session.CentitSessionRepo;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.LoginInfo;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.UserAuthManager;
+import net.locode.platform.system.service.UserInfoManager;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+/**
+ * 会话数据操作组件
+ * 支持登录、登出、踢人、修改会话数据
+ * @author codefan@sina.com
+ */
+@Service("sessionDataOperation")
+public class SessionDataOperation implements BizOperation {
+
+    private static final Logger logger = LoggerFactory.getLogger(SessionDataOperation.class);
+
+    @Autowired
+    private UserInfoManager userInfoManager;
+
+    @Autowired
+    private UserAuthManager userAuthManager;
+
+    @Autowired
+    private CentitSessionRepo centitSessionRepo;
+    /**
+     * 会话数据操作
+     * optType: "操作类型：login(登录) | logout(登出) | kickOthers(踢掉其他会话) | sessionData(修改会话数据)",
+     * userId: "用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作",
+     * sessionData: "会话数据JSON，用于sessionData操作"
+     *
+     * @param bizModel 业务模型数据
+     * @param bizOptNode 操作节点配置信息
+     * @param dataOptContext 数据操作上下文
+     * @return 运行结果 操作成功与否
+     * @throws Exception 这个方法没有异常
+     */
+    @Override
+    public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
+
+        String sessionDataType = bizOptNode.getStringParam(varTrans, "optType", "sessionData");
+        HttpServletRequest request = getCurrentRequest();
+        if(request == null && !sessionDataType.equals("sessionData")){
+            logger.warn("Cannot perform session operation without HTTP request");
+            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "HTTP request"));
+        }
+
+        return switch (sessionDataType) {
+            case "logout" -> handleLogout(request, dataOptContext);
+            case "kickOthers" -> handleKickOthers(dataOptContext);
+            case "login" -> handleLogin(bizOptNode, varTrans, request, dataOptContext);
+            case "sessionData" -> handleSessionData(bizModel, bizOptNode, varTrans, request, dataOptContext);
+            default -> {
+                logger.error("Unknown operation type: {}", sessionDataType);
+                yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        dataOptContext.getI18nMessage("error.703.invalid_operation_type", sessionDataType));
+            }
+        };
+    }
+
+    private ResponseData handleLogout(HttpServletRequest request, DataOptContext dataOptContext) {
+        if(request == null){
+            return BizOptUtil.createResponseSuccessData(0);
+        }
+        SessionDataUtils.clearSessionData(request);
+        logger.debug("User logged out successfully");
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private ResponseData handleKickOthers(DataOptContext dataOptContext) {
+        String sessionId = dataOptContext.getSessionId();
+        String loginName = dataOptContext.getCurrentUser().getLoginName();
+        centitSessionRepo.kickSessionByName(loginName, sessionId);
+        logger.debug("Kicked other sessions for user: {}", loginName);
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private ResponseData handleLogin(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                     HttpServletRequest request, DataOptContext dataOptContext) {
+        String userId = bizOptNode.getStringParam(varTrans, "userId", null);
+        if (StringUtils.isBlank(userId)) {
+            return ResponseData.makeErrorMessage(
+                ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                dataOptContext.getI18nMessage("error.701.field_is_blank", "userId"));
+        }
+
+        UserInfo userInfo = userInfoManager.getUserByCode(userId);
+        if (userInfo == null) {
+            userInfo = userAuthManager.fetchLoginUser(userId);
+        }
+
+        if (userInfo == null) {
+            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", userId));
+        }
+        if(request != null) {
+            SessionDataUtils.setSessionUser(request, userInfo);
+            LoginInfo loginInfo = new LoginInfo();
+            loginInfo.setUserCode(userInfo.getUserCode());
+            //loginInfo.setLoginName(userInfo.getLoginName());
+            loginInfo.setTopUnit(dataOptContext.fetchTopUnit());
+            SessionDataUtils.setSessionLoginInfo(request, loginInfo);
+        }
+        logger.debug("User logged in: {}", userInfo.getUserCode());
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private ResponseData handleSessionData(BizModel bizModel, OptNode bizOptNode,
+                                           BizModelJSONTransform varTrans,
+                                           HttpServletRequest request, DataOptContext dataOptContext) {
+        JSONObject sessionJson = bizOptNode.getJsonObjectParam(varTrans, "sessionData");
+        if (sessionJson == null) {
+            return ResponseData.makeErrorMessage(
+                ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                dataOptContext.getI18nMessage("error.701.field_is_blank", "sessionData"));
+        }
+
+        UserInfo userInfo = sessionJson.toJavaObject(UserInfo.class);
+        if(request != null) {
+            SessionDataUtils.setSessionUser(request, userInfo);
+        }
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private HttpServletRequest getCurrentRequest() {
+        try {
+            ServletRequestAttributes attributes =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+            return attributes != null ? attributes.getRequest() : null;
+        } catch (IllegalStateException e) {
+            return null;
+        }
+    }
+}

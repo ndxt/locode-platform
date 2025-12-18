@@ -19,9 +19,9 @@ public interface OperationLogWriter {
 
     void save(List<OperationLog> optLogs);
 
-    List<OperationLog>  listOptLog(String moduleId, Map<String, Object> filterMap, int startPos, int maxRows);
+    List<OperationLog>  listOptLog(String topUnit, Map<String, Object> filterMap, int startPos, int maxRows);
 
-    int countOptLog(String moduleId, Map<String, Object> filter);
+    int countOptLog(String topUnit, Map<String, Object> filter);
 
     OperationLog getOptLogById(String logId);
 

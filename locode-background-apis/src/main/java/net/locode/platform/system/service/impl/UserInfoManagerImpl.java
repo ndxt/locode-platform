@@ -260,9 +260,12 @@ public class UserInfoManagerImpl implements UserInfoManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "找不到对应的用户！");
         }
-        if(!ConstValueRepo.USER_TYPE_ADMIN_CREATE.equals(userInfo.getUserType())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "只能删除管理员创建的用户！");
+        if(ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
+            //自行组册的用户从租户中移除
+            userUnitDao.deleteUserUnitByUser(topUnit, userCode);
+            workGroupDao.deleteUserFromTenant(topUnit, userCode);
+            userRoleDao.deleteUserRoleByUserCode(topUnit, userCode);
+            return;
         }
         List<String> allTenants = userUnitDao.listUserTenantCodes(userCode);
         if(allTenants == null || allTenants.size() > 1 || !allTenants.contains(topUnit)){

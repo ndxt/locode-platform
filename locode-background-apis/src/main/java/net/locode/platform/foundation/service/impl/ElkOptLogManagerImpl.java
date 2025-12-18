@@ -87,10 +87,10 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
     }
 
     @Override
-    public List<OperationLog> listOptLog(String optId, Map<String, Object> filterMap, int startPos, int maxRows) {
+    public List<OperationLog> listOptLog(String topUnit, Map<String, Object> filterMap, int startPos, int maxRows) {
         BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
 
-        buildQueryFilter(optId, filterMap, boolQueryBuilder);
+        buildQueryFilter(topUnit, filterMap, boolQueryBuilder);
         Pair<Long, List<Map<String, Object>>> longListPair = elkOptLogSearcher.esSearch(
             boolQueryBuilder.build()._toQuery(), createSortBuilder(filterMap), startPos, maxRows);
         List<OperationLog> operationLogList = new ArrayList<>();
@@ -108,12 +108,12 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
      * 查询日志数量
      */
     @Override
-    public int countOptLog(String optId, Map<String, Object> filter) {
+    public int countOptLog(String topUnit, Map<String, Object> filter) {
         try {
             BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
-            buildQueryFilter(optId, filter, boolQueryBuilder);
+            buildQueryFilter(topUnit, filter, boolQueryBuilder);
             BoolQuery.Builder countBoolQuery = new BoolQuery.Builder();
-            buildQueryFilter(optId, filter, countBoolQuery);
+            buildQueryFilter(topUnit, filter, countBoolQuery);
             Pair<Long, List<Map<String, Object>>> searchResult = elkOptLogSearcher.esSearch(
                 countBoolQuery.build()._toQuery(), new ArrayList<>(), 0, 0);
             return searchResult != null ? NumberBaseOpt.castObjectToInteger(searchResult.getKey()) : 0;
@@ -234,9 +234,9 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
         }
     }
 
-    private void buildQueryFilter(String optId, Map<String, Object> filter, BoolQuery.Builder boolQueryBuilder) {
-        if (StringUtils.isNotBlank(optId)) {
-            boolQueryBuilder.must(q -> q.term(t -> t.field("optId").value(optId)));
+    private void buildQueryFilter(String topUnit, Map<String, Object> filter, BoolQuery.Builder boolQueryBuilder) {
+        if (StringUtils.isNotBlank(topUnit)) {
+            boolQueryBuilder.must(q -> q.term(t -> t.field("topUnit").value(topUnit)));
         }
         if (filter == null || filter.isEmpty()) {
             boolQueryBuilder.must(q -> q.matchAll(m -> m));
@@ -270,7 +270,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
             optSuffix = "_eq";
         }
         if(!StringUtils.equalsAnyIgnoreCase(field, "optTime", "topUnit", "optTag", "userCode", "unitCode", "optMethod",
-            "osId", "optId", "logLevel", "loginIp", "correlationId", "logId")){
+            "applicationId", "moduleId", "logLevel", "loginIp", "correlationId", "logId")){
             return ;
         }
         if("optTime".equals(field)){

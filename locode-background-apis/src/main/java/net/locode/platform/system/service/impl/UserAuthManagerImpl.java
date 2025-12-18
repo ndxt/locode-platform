@@ -54,7 +54,6 @@ public class UserAuthManagerImpl implements UserAuthManager {
     @Autowired
     private RolePowerDao rolePowerDao;
 
-
     @Override
     public UserInfo fetchLoginUser(String userId) {
         if(userId.indexOf('@') >=0 ){//邮箱
