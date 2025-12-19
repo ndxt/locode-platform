@@ -13,10 +13,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.service.UserSettingManager;
+import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.system.service.PersonalSettingManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -30,11 +32,11 @@ import java.util.List;
 
 @Tag(name = "应用设置接口", description = "用户可以在服务端存储针对这应用的设置信息，设置信息有一个json保存内容由客户端定义")
 @Controller
-@RequestMapping("/sys/setting")
-public class UserSettingController extends BaseController {
+@RequestMapping("/sys/personal")
+public class PersonalSettingController extends BaseController {
 
     @Autowired
-    private UserSettingManager userSettingManager;
+    private PersonalSettingManager personalSettingManager;
 
     @Operation(
         summary = "获取当前用户应用设置信息",
@@ -48,21 +50,21 @@ public class UserSettingController extends BaseController {
         @ApiResponse(responseCode = "404", description = "应用不存在"),
         @ApiResponse(responseCode = "403", description = "用户无权限访问该应用")
     })
-    @RequestMapping(value = "/{applicationId}", method = RequestMethod.GET)
+    @RequestMapping(value = "/appSet/{applicationId}", method = RequestMethod.GET)
     @WrapUpResponseBody
     public JSONObject currentAppSetting(
         @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
         @PathVariable String applicationId,
         HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return userSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId);
+        return personalSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId);
     }
 
     @Operation(
         summary = "设置当前用户应用设置信息",
         description = "保存或更新当前登录用户在指定应用下的个人设置信息，设置信息会覆盖原有数据"
     )
-    @RequestMapping(value = "/{applicationId}", method = RequestMethod.POST)
+    @RequestMapping(value = "/appSet/{applicationId}", method = RequestMethod.POST)
     @WrapUpResponseBody
     public void updateAppSetting(
         @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
@@ -73,7 +75,7 @@ public class UserSettingController extends BaseController {
         @RequestBody JSONObject userSetUp,
         HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        userSettingManager.saveUserAppSetUp(userInfo.getUserCode(), applicationId, userSetUp);
+        personalSettingManager.saveUserAppSetUp(userInfo.getUserCode(), applicationId, userSetUp);
     }
 
     //-----------------------------绑定相关接口------------------------------------------------------------------
@@ -88,7 +90,7 @@ public class UserSettingController extends BaseController {
             @RequestParam String deviceId,
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        userSettingManager.bindClient(userInfo.getUserCode(), deviceType, deviceId);
+        personalSettingManager.bindClient(userInfo.getUserCode(), deviceType, deviceId);
     }
 
     @Operation(summary = "解绑设备|客户端", description = "解除用户与指定设备的绑定关系")
@@ -102,7 +104,7 @@ public class UserSettingController extends BaseController {
             @RequestParam String deviceId,
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        userSettingManager.unbindClient(userInfo.getUserCode(), deviceType, deviceId);
+        personalSettingManager.unbindClient(userInfo.getUserCode(), deviceType, deviceId);
     }
 
     @Operation(summary = "获取用户绑定信息", description = "获取当前用户的所有绑定信息，包括设备和第三方账号")
@@ -111,6 +113,52 @@ public class UserSettingController extends BaseController {
     @CertificateFilter
     public List<UserBindInfo> getUserBindInfos(HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return userSettingManager.getUserBindInfos(userInfo.getUserCode());
+        return personalSettingManager.getUserBindInfos(userInfo.getUserCode());
     }
+
+    /*---------------------------社区功能------------------------------------------
+     * 社区功能只有自行创建的租户才能使用，系统创建的租户不能使用下面的功能
+    --*/
+
+    @Operation(summary = "创建个人租户", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")
+    @PostMapping(value = "/createTenant")
+    @WrapUpResponseBody
+    public void crateTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+    }
+
+    @Operation(summary = "申请加入租户", description = "输入租户ID：topUnit，和申请理由")
+    @PostMapping(value = "/applyJoinTenant")
+    @WrapUpResponseBody
+    public void joinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+    }
+
+    @Operation(summary = "撤销加入租户申请", description = "撤销加入租户申请，在租户管理员审批前可以撤销")
+    @PostMapping(value = "/cancelJoinTenant")
+    @WrapUpResponseBody
+    public void cancelApplyJoinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+    }
+
+    @Operation(summary = "接受/拒绝租户邀请", description = "输入租户ID：topUnit，和申请理由")
+    @PutMapping(value = "/replyTenant")
+    @WrapUpResponseBody
+    public void replyJoinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+    }
+
+    @Operation(summary = "退出租户", description = "租户编号")
+    @PutMapping(value = "/exitTenant")
+    @WrapUpResponseBody
+    public void exitTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+
+    }
+
 }

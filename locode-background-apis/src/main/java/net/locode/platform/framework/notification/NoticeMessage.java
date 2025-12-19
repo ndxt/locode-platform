@@ -4,8 +4,6 @@ import com.alibaba.fastjson2.JSON;
 import lombok.Data;
 
 import java.io.Serial;
-import java.util.HashMap;
-import java.util.Map;
 
 @Data
 public class NoticeMessage implements java.io.Serializable {

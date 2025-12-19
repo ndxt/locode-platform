@@ -1,6 +1,5 @@
 package net.locode.platform.framework.notification;
 
-import com.centit.support.common.DoubleAspect;
 import net.locode.platform.framework.common.ResponseData;
 
 import java.util.Collection;

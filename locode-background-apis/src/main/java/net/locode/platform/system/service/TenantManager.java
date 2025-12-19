@@ -70,10 +70,4 @@ public interface TenantManager {
      */
     void configureResources(TenantInfo tenantInfo);
 
-    /**
-     * 删除租户的管理员组
-     * @param topUnit 租户代码
-     * @param userCode 用户代码
-     */
-    void removeUserFromTenant(String topUnit, String userCode);
 }

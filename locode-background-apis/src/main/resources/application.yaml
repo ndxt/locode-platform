@@ -111,10 +111,10 @@ framework:
     aiModel: qwq
   defaultValues:
     tenant:
-      useLimitDays: 30
+      useLimitDays: 365
       databaseNumberLimit: 2
-      userNumberLimit: 5
+      userNumberLimit: 10
       unitNumberLimit: 5
       dataSpaceLimit: 5
-      appNumberLimit: 5
+      appNumberLimit: 2
       fileSpaceLimit: 5

@@ -35,7 +35,7 @@ public class TenantMemberApply implements Serializable {
     private String inviterUserCode;
 
     @Column(name = "apply_type")
-    @Schema(title = "申请类型", description = "A：用户找租户， B租户找用户")
+    @Schema(title = "申请类型, U：用户申请加入租户， T 租户邀请用户")
     private String applyType;
 
     @Column(name = "apply_time")
@@ -43,7 +43,7 @@ public class TenantMemberApply implements Serializable {
     private Date applyTime;
 
     @Column(name = "apply_state")
-    @Schema(title = "申请状态")
+    @Schema(title = "申请状态, A 申请中 apply， R 拒绝 reject ， C 接受 Accept ，D delete 撤销（soft delete 删除） ")
     private String applyState;
 
     @Column(name = "apply_remark")

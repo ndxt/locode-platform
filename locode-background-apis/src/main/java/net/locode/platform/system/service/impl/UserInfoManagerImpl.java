@@ -18,8 +18,11 @@ import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.UserInfoManager;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +35,7 @@ import java.util.Map;
 @Transactional
 public class UserInfoManagerImpl implements UserInfoManager {
 
+    private final static Logger logger = LoggerFactory.getLogger(UserInfoManagerImpl.class);
     @Autowired
     private ApplicationProperties applicationProperties;
 
@@ -132,10 +136,6 @@ public class UserInfoManagerImpl implements UserInfoManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "用户不是自行组册的，不能注销！");
         }
-        //userInfo.setLoginName(null);
-        //userInfo.setPhoneNumber(null);
-        //userInfo.setEmailId(null);
-        //"loginName", "phoneNumber", "emailId",
         userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
         userInfoDao.updateObject(new String[]{"lastAccessToken", "userStatus"}, userInfo);
     }
@@ -245,7 +245,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
     @Override
     public List<UserInfo> listUsersByCodes(Collection<String> userCodes) {
         return userInfoDao.listObjectsByProperties(
-                CollectionsOpt.createHashMap("userCode_is", userCodes));
+                CollectionsOpt.createHashMap("userCode_in", userCodes));
     }
 
     @Override
@@ -253,6 +253,12 @@ public class UserInfoManagerImpl implements UserInfoManager {
         return userInfoDao.getUserByCode(userCode);
     }
 
+    /**
+     * 删除用户 或者将 用户从租户中移除
+     * @param topUnit 租户代码
+     * @param userCode 用户代码
+     * @param force 强制删除
+     */
     @Override
     public void deleteUser(String topUnit, String userCode, boolean force) {
         UserInfo userInfo = userInfoDao.getUserByCode(userCode);
@@ -260,17 +266,27 @@ public class UserInfoManagerImpl implements UserInfoManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "找不到对应的用户！");
         }
+        //判断用户和租户的关系
+        WorkGroup workGroup = workGroupDao.getMember(topUnit, userCode);
+        if(workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "不能移出租户归属人！");
+        }
+
         if(ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
-            //自行组册的用户从租户中移除
             userUnitDao.deleteUserUnitByUser(topUnit, userCode);
             workGroupDao.deleteUserFromTenant(topUnit, userCode);
             userRoleDao.deleteUserRoleByUserCode(topUnit, userCode);
+            logger.info("自行注册的用户已从本租户中移除，不能直接删除！");
             return;
         }
         List<String> allTenants = userUnitDao.listUserTenantCodes(userCode);
         if(allTenants == null || allTenants.size() > 1 || !allTenants.contains(topUnit)){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户属于多个租户，不能删除！");
+            userUnitDao.deleteUserUnitByUser(topUnit, userCode);
+            workGroupDao.deleteUserFromTenant(topUnit, userCode);
+            userRoleDao.deleteUserRoleByUserCode(topUnit, userCode);
+            logger.info("用户属于多个租户，已从本租户中移除，不能直接删除！");
+            return;
         }
         if(force){
             userUnitDao.deleteUserUnitByUser(topUnit, userCode);
