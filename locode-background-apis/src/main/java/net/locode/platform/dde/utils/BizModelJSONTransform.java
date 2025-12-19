@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * @author zhf
+ * @author codefan@sina.com
  */
 public class BizModelJSONTransform implements JSONTransformDataSupport {
 

@@ -25,7 +25,6 @@ public class HelpDoc implements Serializable {
     @Schema(title = "文档ID", description = "文档ID")
     private String docId;
 
-    @Id
     @Column(name = "CATALOG_ID")
     @Schema(title = "类别ID", description = "类别ID")
     private String catalogId;
@@ -45,6 +44,10 @@ public class HelpDoc implements Serializable {
     @Column(name = "DOC_FILE")
     @Schema(title = "富文本 CLOB", description = "副文本 CLOB")
     private String docFile;
+
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "所属租户")
+    private String topUnit;
 
     @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统ID", description = "业务系统ID")

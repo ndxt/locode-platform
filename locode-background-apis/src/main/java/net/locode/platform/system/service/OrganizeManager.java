@@ -2,6 +2,7 @@ package net.locode.platform.system.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.system.po.TenantMemberApply;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserUnit;
 
@@ -46,5 +47,21 @@ public interface OrganizeManager {
     List<UserUnit> listUserUnits(String topUnit, String userCode);
 
     List<UserUnit> listUnitUsers(String unitCode);
+    // ----------------邀请用户加入租户-------------
 
+    void inviteUserJoinTenant(TenantMemberApply tenantMemberApply);
+
+    void cancelInviteUserJoinTenant(TenantMemberApply tenantMemberApply);
+
+    void acceptUserApplyJoinTenant(TenantMemberApply tenantMemberApply);
+
+    void rejectUserApplyJoinTenant(TenantMemberApply tenantMemberApply);
+    /**
+     * 查询待审核或者接受的 申请信息
+     * @param topUnit 租户代阿明
+     * @param applyType  U 用户申请，T 租户邀请
+     * @param pageDesc 分页信息
+     * @return 用户租户申请信息
+     */
+    List<TenantMemberApply> listTenantInviteUser(String topUnit, String applyType, PageDesc pageDesc);
 }

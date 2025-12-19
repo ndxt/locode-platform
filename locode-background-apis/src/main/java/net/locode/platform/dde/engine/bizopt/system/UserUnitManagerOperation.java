@@ -24,10 +24,10 @@ import org.springframework.stereotype.Service;
  *    完成用户机构关系的增删改功能
  * @author codefan@sina.com
  */
-@Service("userUnitOperation")
-public class UserUnitOperation implements BizOperation {
+@Service("userUnitManagerOperation")
+public class UserUnitManagerOperation implements BizOperation {
 
-    private static final Logger logger = LoggerFactory.getLogger(UserUnitOperation.class);
+    private static final Logger logger = LoggerFactory.getLogger(UserUnitManagerOperation.class);
 
     @Autowired
     private OrganizeManager organizeManager;

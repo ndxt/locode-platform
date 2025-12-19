@@ -42,13 +42,6 @@ public class OptLogController extends BaseController {
     @Autowired
     private OperationLogWriter optLogManager;
 
-
-    /*
-     * 查询系统日志
-     * @param field    需要显示的字段
-     * @param pageDesc 分页信息
-     * @param request  HttpServletRequest
-     */
     @Operation(summary = "查询系统日志列表", description = "查询系统日志列表。")
     @GetMapping
     @WrapUpResponseBody

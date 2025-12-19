@@ -1,14 +1,11 @@
 package net.locode.platform.foundation.service.impl;
 
-
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.DateTimeSpan;
 import net.locode.platform.foundation.dao.WorkCalendarDao;
 import net.locode.platform.foundation.po.WorkCalendar;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +18,7 @@ import java.util.List;
 @Transactional
 public class WorkCalendarManagerImpl implements WorkCalendarManager {
 
-    private static Logger logger = LoggerFactory.getLogger(WorkCalendarManagerImpl.class);
+    //private static Logger logger = LoggerFactory.getLogger(WorkCalendarManagerImpl.class);
 
     @Autowired
     private WorkCalendarDao workCalendarDao;

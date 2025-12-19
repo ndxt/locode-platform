@@ -2,8 +2,10 @@ package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
@@ -14,10 +16,12 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.TenantMemberApply;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.OrganizeManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -159,7 +163,58 @@ public class OrganizeController extends BaseController {
         List<UserUnit> userUnits = organizeManager.listUnitUsers(unitCode);
         return DictionaryMapUtils.objectsToJSONArray(topUnit, userUnits);
     }
+
     /*---------------------------社区功能--------------------------------------------*/
-    // 邀请用户、审核（通过/拒绝）用户的加入申请  和用户管理中的接口呼应
+
+    @GetMapping("/applyList")
+    @WrapUpResponseBody
+    @Operation(summary = "查询租户邀请和用户申请列表", description = "查询指定租户的邀请和用户申请信息")
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "topUnit")
+    public PageQueryResult<TenantMemberApply> listTenantInviteUser(
+            @Parameter(description = "租户代码", required = true, example = "tenant001")
+            @RequestParam String topUnit,
+            @Parameter(description = "申请类型：U-用户申请加入，T-租户邀请用户", example = "U")
+            @RequestParam(required = false) String applyType,
+            PageDesc pageDesc) {
+        List<TenantMemberApply> applies = organizeManager.listTenantInviteUser(topUnit, applyType, pageDesc);
+        return PageQueryResult.createResult(applies, pageDesc);
+    }
+
+    @PostMapping("/inviteUser")
+    @WrapUpResponseBody
+    @Operation(summary = "邀请用户加入租户", description = "租户管理员邀请用户加入租户")
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    public void inviteUserJoinTenant(
+            @RequestBody TenantMemberApply tenantMemberApply) {
+        if(StringUtils.isBlank(tenantMemberApply.getUserCode())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR , "用户代码不能为空");
+        }
+        organizeManager.inviteUserJoinTenant(tenantMemberApply);
+    }
+
+    @PostMapping("/cancelInvite")
+    @WrapUpResponseBody
+    @Operation(summary = "取消邀请", description = "租户管理员取消对用户的邀请")
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    public void cancelInviteUserJoinTenant(@RequestBody TenantMemberApply tenantMemberApply) {
+        organizeManager.cancelInviteUserJoinTenant(tenantMemberApply);
+    }
+
+    @PostMapping("/acceptApply")
+    @WrapUpResponseBody
+    @Operation(summary = "接受用户加入申请", description = "租户管理员接受用户的加入申请")
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    public void acceptUserApplyJoinTenant(@RequestBody TenantMemberApply tenantMemberApply) {
+        organizeManager.acceptUserApplyJoinTenant(tenantMemberApply);
+    }
+
+    @PostMapping("/rejectApply")
+    @WrapUpResponseBody
+    @Operation(summary = "拒绝用户加入申请", description = "租户管理员拒绝用户的加入申请")
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    public void rejectUserApplyJoinTenant(@RequestBody TenantMemberApply tenantMemberApply) {
+        tenantMemberApply.setApplyState("R");
+        organizeManager.rejectUserApplyJoinTenant(tenantMemberApply);
+    }
 
 }

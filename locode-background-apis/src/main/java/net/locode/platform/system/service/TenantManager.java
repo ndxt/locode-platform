@@ -17,12 +17,20 @@ public interface TenantManager {
      */
     List<TenantInfo> listTenants(Map<String, Object> filterMap, PageDesc pageDesc);
 
+    JSONArray listTenantsName(Map<String, Object> filterMap, PageDesc pageDesc);
     /**
      * 获取用户租户类别
      * @param userCode 过滤条件
      * @return 租户数量
      */
     JSONArray listUserTenants(String userCode);
+
+    /**
+     * 获取用户租户数量
+     * @param userCode 筛选条件
+     * @return 租户数量
+     */
+    int countOwnerTenant(String userCode);
 
     /**
      * 新建租户
@@ -70,10 +78,4 @@ public interface TenantManager {
      */
     void configureResources(TenantInfo tenantInfo);
 
-    /**
-     * 删除租户的管理员组
-     * @param topUnit 租户代码
-     * @param userCode 用户代码
-     */
-    void removeUserFromTenant(String topUnit, String userCode);
 }

@@ -1,5 +1,6 @@
 package net.locode.platform.system.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserRole;
@@ -40,5 +41,7 @@ public interface RolePowerManager {
     List<UserRole> listUserRolesByUser(String topUnit, String userCode);
 
     List<UserRole> listUserRolesByRole(String roleCode);
+
+    JSONArray listUserRoleInfoByUser(String topUnit, String applicationId, String userCode);
 
 }

@@ -29,6 +29,7 @@ public class UserUnit implements Serializable {
 
     @Column(name = "UNIT_CODE")
     @Schema(title = "机构代码")
+    @DictionaryMap(value = "unitCode", fieldName = "unitName")
     private String unitCode;
 
     @Column(name = "USER_CODE")

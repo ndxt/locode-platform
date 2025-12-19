@@ -64,7 +64,7 @@ public class UserFilterOperation implements BizOperation {
         List<UserInfo> userList = null;
         if ("properties".equals(filterType)) {
             Map<String, Object> propertyFilter = bizOptNode.getMapParam(varTrans, "propertyFilter");
-            propertyFilter.put("topUnit", "topUnit");
+            propertyFilter.put("topUnit", topUnit);
             userList = userInfoManager.listUsersByProperties(propertyFilter);
         } else {
             String userFilter = bizOptNode.getStringParam(varTrans, "userFilter", null);

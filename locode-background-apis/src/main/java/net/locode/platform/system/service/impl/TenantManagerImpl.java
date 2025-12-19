@@ -1,18 +1,18 @@
 package net.locode.platform.system.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.dao.TenantInfoDao;
-import net.locode.platform.system.dao.UserInfoDao;
-import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.TenantInfo;
-import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
@@ -36,12 +36,6 @@ public class TenantManagerImpl implements TenantManager {
     @Autowired
     private WorkGroupDao workGroupDao;
 
-    @Autowired
-    protected UserInfoDao userInfoDao;
-
-    @Autowired
-    protected UserUnitDao userUnitDao;
-
     @Override
     public List<TenantInfo> listTenants(Map<String, Object> filterMap, PageDesc pageDesc) {
         // 查询所有租户信息，支持分页
@@ -49,8 +43,22 @@ public class TenantManagerImpl implements TenantManager {
     }
 
     @Override
+    public JSONArray listTenantsName(Map<String, Object> filterMap, PageDesc pageDesc) {
+        return DatabaseOptUtils.listObjectsByParamsDriverSqlAsJson(tenantInfoDao,
+               "select top_unit, tenant_name, tenant_desc from f_tenant_info" +
+                       " where 1=1 [ :(like)tenantName | and tenant_name like :tenantName] " +
+                       "[ :(like)tenantDesc | and tenant_desc like :tenantDesc]",
+                filterMap, pageDesc);
+    }
+
+    @Override
     public JSONArray listUserTenants(String userCode) {
         return tenantInfoDao.listUserTenants(userCode);
+    }
+
+    @Override
+    public int countOwnerTenant(String userCode) {
+        return tenantInfoDao.countOwnerTenant(userCode);
     }
 
     @Override
@@ -141,6 +149,16 @@ public class TenantManagerImpl implements TenantManager {
             workGroup.setAuthDesc("租户转移时指定");
         }
         workGroupDao.leaderHandOver(workGroup, ownerUser, ConstValueRepo.GROUP_ROLE_TENANT_ADMIN);
+        OperationLogCenter.log(
+                OperationLog.create().level(OperationLog.LEVEL_INFO)
+                        .user(ownerUser)//.getString("userCode"))
+                        .unit(topUnit)
+                        .topUnit(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
+                        //.correlation(WebOptUtils.getCorrelationId(request))
+                        .module("tenant").tag(topUnit).method("transfer")
+                        .application("system")
+                        .content("租户转移: "+ownerUser+" 将租户转移给 "+ownerUser+"。").newObject(newOwnerUser)
+                        .oldObject(ownerUser));
     }
 
     @Override
@@ -170,25 +188,4 @@ public class TenantManagerImpl implements TenantManager {
                 tenantInfo );
     }
 
-    @Override
-    public void removeUserFromTenant(String topUnit, String userCode) {
-        UserInfo userInfo = userInfoDao.getUserByCode(userCode);
-        if(userInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,"用户不存在");
-        }
-        WorkGroup workGroup = workGroupDao.getMember(topUnit, userCode);
-        if(workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "不能移出租户归属人！");
-        }
-        userUnitDao.deleteUserUnitByUser(topUnit, userCode);
-        workGroupDao.deleteUserFromTenant(topUnit, userCode);
-        //TODO 删除所有角色
-
-        if(ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())) return;
-        List<String> userTenants = userUnitDao.listUserTenantCodes(userCode);
-        if(userTenants.isEmpty()){
-            userInfoDao.deleteObject(userInfo);
-        }
-    }
 }

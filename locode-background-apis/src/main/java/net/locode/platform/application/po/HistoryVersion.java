@@ -1,10 +1,7 @@
 package net.locode.platform.application.po;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Data;
 
 import java.io.Serial;
@@ -21,44 +18,49 @@ public class HistoryVersion implements Serializable {
     private static final long serialVersionUID = 1L;
 
     @Id
-    @Column(name = "history_id")
+    @Column(name = "version_id")
     @Schema(title = "主键id", description = "主键id")
-    private String historyId;
+    private String versionId;
 
     @Column(name = "relation_id")
     @Schema(title = "关联表id", description = "关联表id")
     private String relationId;
 
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "所属租户")
+    private String topUnit;
+
     @Column(name = "application_id")
     @Schema(title = "业务系统ID", description = "应用id")
     private String applicationId;
 
-    @Column(name = "type")
-    @Schema(title = "类型 1：工作流 2：页面设计 3：api网关", description = "类型 1：工作流 2：页面设计 3：api网关")
+    @Column(name = "content_type")
+    @Schema(title = "类型 W：工作流 P：页面设计  I ：api网关; D 文档", description = "W：工作流 P：页面设计  I ：api网关; D 文档")
     private String type;
 
-    @Column(name = "history_sha")
+    @Column(name = "version_sha")
     @Schema(title = "版本校验码")
-    private String historySha;
+    private String versionSha;
 
+    @Basic(fetch = FetchType.LAZY)
     @Column(name = "content")
     @Schema(title = "内容", description = "内容")
     private String content;
 
-    @Column(name = "label")
+    @Column(name = "version_tag")
     @Schema(title = "标签", description = "标签")
-    private String label;
+    private String versionTag;
 
-    @Column(name = "memo")
+    @Column(name = "version_memo")
     @Schema(title = "备注", description = "备注")
-    private String memo;
+    private String versionMemo;
 
-    @Column(name = "push_time")
+    @Column(name = "create_time")
     @Schema(title = "提交时间", description = "提交时间")
-    private Date pushTime;
+    private Date createTime;
 
-    @Column(name = "push_user")
+    @Column(name = "creator")
     @Schema(title = "提交人", description = "提交人")
-    private String pushUser;
+    private String creator;
 
 }
