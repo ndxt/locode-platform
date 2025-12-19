@@ -45,12 +45,8 @@ public class HelpDocManagerImpl implements HelpDocManager {
         if (helpDoc.getDocId() == null) {
             helpDoc.setDocId(UuidOpt.getUuidAsString22());
         }
-
-        if (helpDoc.getDocOrder() == null) {
-            int childCount = helpDocDao.countChildrenDocs(helpDoc.getApplicationId(), helpDoc.getParentDocId());
-            helpDoc.setDocOrder(childCount + 1);
-        }
-
+        int childCount = helpDocDao.countChildrenDocs(helpDoc.getApplicationId(), helpDoc.getParentDocId());
+        helpDoc.setDocOrder(childCount + 1);
         helpDoc.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         helpDocDao.saveHelpDoc(helpDoc);
     }
@@ -70,43 +66,35 @@ public class HelpDocManagerImpl implements HelpDocManager {
     }
 
     @Override
-    public void deleteHelpDoc(String docId) {
-        HelpDoc doc = helpDocDao.getHelpDoc(docId);
+    public void deleteHelpDoc(HelpDoc doc) {
         if (doc == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档不存在");
         }
-        int childCount = helpDocDao.countChildrenDocs(doc.getApplicationId(), docId);
+        int childCount = helpDocDao.countChildrenDocs(doc.getApplicationId(), doc.getParentDocId());
         if (childCount > 0) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 "该文档存在子文档，不能删除");
         }
-        helpDocDao.moveDocsOrder(doc.getApplicationId(), docId, doc.getDocOrder(), 10000000);
-        helpDocDao.deleteHelpDoc(docId);
+        helpDocDao.moveDocsOrder(doc.getApplicationId(), doc.getParentDocId(), doc.getDocOrder(), 10000000);
+        helpDocDao.deleteHelpDoc(doc.getDocId());
     }
 
     @Override
-    public void moveHelpDoc(String docId, String newParentDocId, Integer docOrder) {
-        HelpDoc doc = helpDocDao.getHelpDoc(docId);
+    public void moveHelpDoc(HelpDoc doc, String newParentDocId, Integer docOrder) {
         if (doc == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档不存在");
         }
-
-        if (docId.equals(newParentDocId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "不能将文档移动到自身下");
-        }
-
         String oldParentDocId = doc.getParentDocId();
         int oldOrder = doc.getDocOrder();
 
         if (StringUtils.equals(oldParentDocId, newParentDocId) ||
                 ( StringUtils.isBlank(newParentDocId) && StringUtils.isBlank(oldParentDocId)) ){
             helpDocDao.moveDocsOrder(doc.getApplicationId(), oldParentDocId, oldOrder, docOrder);
-            helpDocDao.updateDocOrder(docId, docOrder);
+            helpDocDao.updateDocOrder(doc.getDocId(), docOrder);
         } else {
             helpDocDao.moveDocsOrder(doc.getApplicationId(), oldParentDocId, oldOrder, 10000000);
             helpDocDao.moveDocsOrder(doc.getApplicationId(), newParentDocId, 10000000, docOrder);
-            helpDocDao.updateDocParent(docId, newParentDocId, docOrder);
+            helpDocDao.updateDocParent(doc.getDocId(), newParentDocId, docOrder);
         }
     }
 }

@@ -15,7 +15,7 @@ public interface HelpDocManager {
 
     void updateHelpDocContent(String docId, String docFile);
 
-    void deleteHelpDoc(String docId);
+    void deleteHelpDoc(HelpDoc doc);
 
-    void moveHelpDoc(String docId, String newParentDocId, Integer docOrder);
+    void moveHelpDoc(HelpDoc doc, String newParentDocId, Integer docOrder);
 }
