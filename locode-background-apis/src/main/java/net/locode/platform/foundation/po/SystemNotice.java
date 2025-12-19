@@ -38,7 +38,7 @@ public class SystemNotice implements Serializable {
     private String userCode;
 
     @Column(name = "SEND_TYPE")
-    @Schema(title = "发送类别", description = "WEB、APP_PUSH、IM、")
+    @Schema(title = "发送类别", description = "WEB、APP_PUSH、IM、inner")
     private String sendType;
 
     @Column(name = "NOTICE_STATUS")
