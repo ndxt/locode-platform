@@ -100,7 +100,6 @@ public class HelpDocController extends BaseController {
     @Operation(summary = "删除项目文档", description = "删除指定的项目文档，如果存在子文档则不能删除")
     @DeleteMapping("/{docId}")
     @WrapUpResponseBody
-    @CertificateFilter
     public void deleteHelpDoc(
             @Parameter(description = "文档ID", required = true, example = "doc123")
             @PathVariable String docId, HttpServletRequest request) {
@@ -112,7 +111,6 @@ public class HelpDocController extends BaseController {
     @Operation(summary = "移动项目文档", description = "移动文档到新的父文档下，并设置排序")
     @PutMapping("/move")
     @WrapUpResponseBody
-    @CertificateFilter
     public void moveHelpDoc(
             @Parameter(description = "文档ID", required = true, example = "doc123")
             @RequestParam String docId,
