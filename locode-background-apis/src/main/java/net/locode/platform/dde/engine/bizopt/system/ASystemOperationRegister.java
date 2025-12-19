@@ -75,7 +75,7 @@ public class ASystemOperationRegister {
         bizOptFlow.registerOperation("userRoleQ", userRoleQueryOperation);
         bizOptFlow.registerOperation("userUnitQ", userUnitQueryOperation);
         bizOptFlow.registerOperation("dictionary", dictionaryOperation);
-        bizOptFlow.registerOperation("notification", notificationOperation);
+        bizOptFlow.registerOperation("notice", notificationOperation);
         bizOptFlow.registerOperation("logWrite", logWriteOperation);
         bizOptFlow.registerOperation("logQuery", logQueryOperation);
         bizOptFlow.registerOperation("serialNumber", serialNumberOperation);

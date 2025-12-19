@@ -2,13 +2,9 @@ package net.locode.platform.foundation.service.impl;
 
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
-import com.centit.support.common.DoubleAspect;
 import net.locode.platform.foundation.dao.SystemNoticeDao;
 import net.locode.platform.foundation.po.SystemNotice;
 import net.locode.platform.foundation.service.SystemNoticeManager;
-import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.notification.NoticeMessage;
-import net.locode.platform.framework.notification.NotificationCenter;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,7 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collection;
+import java.util.Map;
 
 /**
  * 系统通知管理服务实现
@@ -29,95 +25,53 @@ public class SystemNoticeManagerImpl implements SystemNoticeManager {
 
     private static final Logger logger = LoggerFactory.getLogger(SystemNoticeManagerImpl.class);
 
-    private static final String SEND_STATUS_SUCCESS = "S";
-    private static final String READ_STATUS_UNREAD = "U";
-
     @Autowired
     private SystemNoticeDao systemNoticeDao;
 
-
-    public ResponseData sendMessage(String sender, String receiver, NoticeMessage message) {
-        if(StringUtils.isBlank(receiver)){
-            logger.warn("Receiver is empty, skip sending message");
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "接收人不能为空");
+    @Override
+    public void saveSystemNotice(SystemNotice notice) {
+        if(notice == null) {
+            return;
         }
-
-        try {
-            SystemNotice notify = createSystemNotify(sender, receiver, message);
-            systemNoticeDao.saveNewObject(notify);
-
-            logger.debug("Message saved to database: notifyId={}, receiver={}",
-                    notify.getNoticeId(), receiver);
-
-            return ResponseData.makeSuccessResponse("消息发送成功");
-        } catch (Exception e) {
-            logger.error("Failed to save message to database", e);
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
-                    "保存消息失败: " + e.getMessage());
+        if(StringUtils.isBlank(notice.getNoticeId())) {
+            notice.setNoticeId(UuidOpt.getUuidAsString22());
         }
+        if(notice.getCreateTime() == null) {
+            notice.setCreateTime(DatetimeOpt.currentUtilDate());
+        }
+        if(StringUtils.isBlank(notice.getNoticeStatus())) {
+            notice.setNoticeStatus(SystemNotice.NOTICE_STATUS_UNSENT);
+        }
+        systemNoticeDao.saveNewObject(notice);
     }
 
-
-    public ResponseData sendMessage(String sender, Collection<String> receivers, NoticeMessage message) {
-        if(receivers == null || receivers.isEmpty()){
-            logger.warn("Receivers is empty, skip sending message");
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    "接收人列表不能为空");
+    @Override
+    public void updateNoticeStatus(String noticeId, String userCode, String noticeStatus) {
+        if(StringUtils.isBlank(noticeId) || StringUtils.isBlank(userCode)) {
+            logger.warn("更新通知状态失败: noticeId或userCode为空");
+            return;
         }
-
-        int successCount = 0;
-        int failCount = 0;
-        StringBuilder errors = new StringBuilder();
-        SystemNotice notify = createSystemNotify(sender, "receiver", message);
-        for(String receiver : receivers){
-            if(StringUtils.isBlank(receiver)){
-                continue;
+        SystemNotice notice = systemNoticeDao.getObjectById(Map.of(
+                "noticeId", noticeId,"userCode", userCode));
+        if(notice != null) {
+            notice.setNoticeStatus(noticeStatus);
+            if(SystemNotice.NOTICE_STATUS_SEND_SUCCEED.equals(noticeStatus)) {
+                notice.setNoticeTime(DatetimeOpt.currentUtilDate());
             }
-            try {
-                notify.setUserCode(receiver);
-                systemNoticeDao.saveNewObject(notify);
-                successCount++;
-            } catch (Exception e) {
-                failCount++;
-                errors.append(receiver).append(":").append(e.getMessage()).append("; ");
-                logger.error("Failed to save message for receiver: {}", receiver, e);
-            }
-        }
-
-        logger.debug("Batch message saved: total={}, success={}, fail={}",
-                receivers.size(), successCount, failCount);
-
-        if(failCount == 0){
-            return ResponseData.makeSuccessResponse("成功发送" + successCount + "条消息");
-        } else if(successCount == 0){
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
-                    "全部发送失败: " + errors);
+            systemNoticeDao.updateObject(notice);
         } else {
-            return ResponseData.makeErrorMessageWithData(
-                    errors.toString(),
-                    ResponseData.ERROR_PROCESS_FAILED,
-                    "部分发送成功，成功" + successCount + "条，失败" + failCount + "条");
+            logger.warn("未找到通知记录: noticeId={}, userCode={}", noticeId, userCode);
         }
     }
 
-
-    public ResponseData broadcastMessage(String sender, NoticeMessage message, DoubleAspect userInline) {
-        logger.warn("Broadcast message is not implemented yet");
-        return ResponseData.makeErrorMessage(ResponseData.ERROR_METHOD_DISABLED,
-                "广播消息功能暂未实现");
+    @Override
+    public void deleteSystemNotice(String noticeId, String userCode) {
+        if(StringUtils.isBlank(noticeId) || StringUtils.isBlank(userCode)) {
+            logger.warn("删除通知失败: noticeId或userCode为空");
+            return;
+        }
+        systemNoticeDao.deleteObjectById(Map.of(
+                "noticeId", noticeId,"userCode", userCode));
     }
 
-    private SystemNotice createSystemNotify(String sender, String receiver, NoticeMessage message) {
-        SystemNotice notify = new SystemNotice();
-        notify.setNoticeId(UuidOpt.getUuidAsString32());
-        notify.setSendUser(sender);
-        notify.setUserCode(receiver);
-        notify.setSendType(NotificationCenter.SEND_TYPE_INNER);
-        notify.setNoticeStatus(SEND_STATUS_SUCCESS);
-        notify.setNoticeTime(DatetimeOpt.currentUtilDate());
-        notify.copyFromMsg(message);
-        notify.setCreateTime(DatetimeOpt.currentUtilDate());
-        return notify;
-    }
 }

@@ -18,6 +18,12 @@ import java.util.Date;
 @Schema(title = "系统通知信息")
 public class SystemNotice implements Serializable {
 
+    public static final String NOTICE_STATUS_UNSENT = "U";
+    public static final String NOTICE_STATUS_UNREAD = NOTICE_STATUS_UNSENT;
+    public static final String NOTICE_STATUS_SEND_FAIL = "F";
+    public static final String NOTICE_STATUS_SEND_SUCCEED = "S";
+    public static final String NOTICE_STATUS_READ = NOTICE_STATUS_SEND_SUCCEED;
+
     @Serial
     private static final long serialVersionUID = 1L;
 
@@ -31,16 +37,12 @@ public class SystemNotice implements Serializable {
     @Schema(title = "接收用户代码", description = "用户代码")
     private String userCode;
 
-    @Column(name = "SEND_USER")
-    @Schema(title = "发送人")
-    private String sendUser;
-
     @Column(name = "SEND_TYPE")
     @Schema(title = "发送类别", description = "WEB、APP_PUSH、IM、")
     private String sendType;
 
     @Column(name = "NOTICE_STATUS")
-    @Schema(title = "通知状态 N 未发送（未读） F 发送失败  S 发送成功（已读）")
+    @Schema(title = "通知状态 U 未发送（未读） F 发送失败  S 发送成功（已读）")
     private String noticeStatus;
 
     @Column(name = "EXTRA_PARAMS")
@@ -82,6 +84,10 @@ public class SystemNotice implements Serializable {
     @Column(name = "rel_opt_tag")
     @Schema(title = "关联业务主键", description = "复合主键用json")
     private String relOptTag;
+
+    @Column(name = "CREATOR")
+    @Schema(title = "发送人, 创建人")
+    private String creator;
 
     @Column(name = "CREATE_TIME")
     @Schema(title = "创建时间")

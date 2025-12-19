@@ -1,11 +1,14 @@
 package net.locode.platform.dde.engine.bizopt.system;
 
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.foundation.po.SystemNotice;
 import net.locode.platform.foundation.service.SystemNoticeManager;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.notification.NoticeMessage;
@@ -82,38 +85,54 @@ public class NotificationOperation implements BizOperation { //notify
                 .tag(bizOptNode.getStringParam(varTrans, "optTag", null))
                 .extParams(bizOptNode.getStringParam(varTrans, "extraParams", null));
 
+        SystemNotice notify = createSystemNotify(sender,  message);
+        int successed = 0, errorCount = 0;
+        StringBuilder errorMsg = new StringBuilder();
         if ("system".equals(userType)) {
             List<String> receivers = bizOptNode.getStringListParam(varTrans, "receivers");
             if (receivers == null || receivers.isEmpty()) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         dataOptContext.getI18nMessage("error.701.field_is_blank", "receivers"));
             }
-            if(notificationCenter.isRegistered(sendType)){
-
-            }else{
-
-            }
-
-
-
-
-
-            int successed = 0;
-            StringBuilder errorMsg = new StringBuilder();
             for (String receiver : receivers) {
-                ResponseData responseData = notificationCenter.sendMessageAppointedType(sendType, sender, receiver, message);
-                if (responseData.getCode() == 0) {
+                notify.setUserCode(receiver);
+                if(notificationCenter.isRegistered(sendType)){
+                    ResponseData responseData = notificationCenter.sendMessageAppointedType(sendType, sender, receiver, message);
+                    if (responseData.getCode() == 0) {
+                        successed++;
+                        notify.setNoticeStatus(SystemNotice.NOTICE_STATUS_SEND_SUCCEED);
+                    } else {
+                        errorCount++;
+                        notify.setNoticeStatus(SystemNotice.NOTICE_STATUS_SEND_FAIL);
+                        errorMsg.append("给：").append(receiver).append("发送消息时失败：").append(responseData.getMessage()).append(";");
+                    }
+                }else{
+                    notify.setNoticeStatus(SystemNotice.NOTICE_STATUS_UNSENT);
                     successed++;
-                } else {
-                    errorMsg.append("给：").append(receiver).append("发送消息时失败：").append(responseData.getMessage()).append(";");
                 }
+                systemNoticeManager.saveSystemNotice(notify);
             }
-            return BizOptUtil.createResponseData(successed, 0, receivers.size() - successed,
-                    errorMsg.toString());
         } else if ("extra".equals(userType)) {
-
+            successed =1;
+            notify.setUserCode("extra");
+            if (StringUtils.isBlank(message.getExtraParams())) {
+                return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        dataOptContext.getI18nMessage("error.701.field_is_blank", "extraParams"));
+            }
+            notify.setNoticeStatus(SystemNotice.NOTICE_STATUS_UNSENT);
+            systemNoticeManager.saveSystemNotice(notify);
         }
-        return BizOptUtil.createResponseSuccessData(0);
+        return BizOptUtil.createResponseData(successed, errorCount, errorCount + successed,
+                errorMsg.toString());
     }
 
+    private SystemNotice createSystemNotify(String creator, NoticeMessage message) {
+        SystemNotice notify = new SystemNotice();
+        notify.setNoticeId(UuidOpt.getUuidAsString22());
+        notify.setCreator(creator);
+        notify.copyFromMsg(message);
+        notify.setCreateTime(DatetimeOpt.currentUtilDate());
+        notify.setNoticeTime(DatetimeOpt.currentUtilDate());
+        return notify;
+    }
 }
