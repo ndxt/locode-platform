@@ -1,4 +1,105 @@
-.auth_bg {
+::-webkit-scrollbar {
+  width: 3px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: #b9c3cc;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9dacb9;
+}
+* {
+  list-style: none;
+  outline: none;
+  font-family:
+    '微软雅黑',
+    Alibaba PuHuiTi;
+}
+body,
+ul,
+p {
+  margin: 0;
+  padding: 0;
+}
+#root {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.ant-notification-notice-wrapper {
+  background: transparent !important;
+  .ant-notification-notice {
+    background: #fff !important;
+    &.black {
+      background: #1f1f1f !important;
+      .ant-notification-notice-title,
+      .request_prompt {
+        color: #fff;
+      }
+      .ant-notification-notice-close {
+        color: #b5b5b5;
+        &:hover {
+          background-color: #ffffff1f;
+          color: #fff;
+        }
+      }
+    }
+    progress {
+      height: 3px !important;
+    }
+  }
+}
+.request_prompt {
+  margin-left: -35px;
+  font-size: 13px;
+  div {
+    display: flex;
+    label {
+      color: #b5b5b5;
+      flex: none;
+    }
+    div {
+      max-height: 150px;
+      overflow: auto;
+      word-break: break-all;
+      padding-right: 5px;
+    }
+  }
+}
+.ant-layout-content {
+  display: flex;
+  flex-direction: column;
+}
+.res_404 {
+  flex: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: url('@/image/login_bg.png') no-repeat center / cover;
+  .ant-result-icon {
+    margin: 0;
+  }
+}
+.blue,
+.get {
+  color: #1668dc;
+}
+.green,
+.post {
+  color: #49cc90;
+}
+.orange,
+.put {
+  color: #fca130;
+}
+.red,
+.delete {
+  color: #dc4446;
+}
+.noAuth_bg {
   display: flex;
   flex: auto;
   background: url('@/image/login_bg.png') no-repeat;

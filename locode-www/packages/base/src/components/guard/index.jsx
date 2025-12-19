@@ -1,32 +1,31 @@
 import './style.less'
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { message, Spin } from 'antd'
-import { getRoute } from '@/router'
+import { useEffect } from 'react'
+import { message, notification, Layout, Spin } from 'antd'
 import zustand from '@/zustand'
-import { setCache } from '@/utils'
+import { getCache } from '@/utils'
+import { Icons } from '@/components'
 
 export default ({ children }) => {
-    const navigate = useNavigate()
-    const lastRoute = getRoute()
-    const [loading, setLoading] = useState(true)
+    const theme_lc = getCache('theme_lc')
+    const { setTheme } = zustand.getState()
+    const { black } = zustand(state => state.theme)
+    notification.config({ className: { black } })
 
     useEffect(() => {
-        const { reloadUser } = zustand.getState()
-        reloadUser().then(res => {
-            if (res) {
-                setLoading(false)
-                setCache('lastRoute_lc', lastRoute)
-            } else {
-                message.error('暂无当前用户信息')
-                navigate(-1)
-            }
+        theme_lc && setTheme(theme_lc)
+        message.config({ top: '30px' })
+        notification.config({
+            duration: 20,
+            placement: 'bottomRight',
+            showProgress: true,
+            style: { width: 600 },
         })
-    }, [lastRoute.pathname])
+        Spin.setDefaultIndicator(<Icons.LoadingOutlined style={{ fontSize: 30 }} />)
+    }, [])
 
-    if (loading) {
-        return <Spin fullscreen />
-    }
-
-    return children
+    return (
+        <Layout>
+            <Layout.Content>{children}</Layout.Content>
+        </Layout>
+    )
 }

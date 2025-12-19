@@ -38,10 +38,10 @@ axios.interceptors.response.use(res => {
             message: msg,
         })
     }
-    return res
+    return res.data
 }, e => {
     resPrompt(e)
-    return Promise.resolve(e)
+    return e?.response?.data
 })
 
 let autoShake = false
@@ -54,7 +54,7 @@ const autoLogin = async () => {
     if (user[loginName]) {
         const { userCode, accessToken, loginSource } = user[loginName]
         message.loading('登录已失效，即将自动登录...', 2, async () => {
-            const { data: { code, data } } = await authApi.autoLogin({
+            const { code } = await authApi.autoLogin({
                 userCode,
                 accessToken,
                 loginSource,
@@ -73,8 +73,6 @@ const resPrompt = e => {
     const { method, url, params, data } = config ?? {}
     if (CATCH_CODES.includes(status)) {
         notification.error({
-            style: { width: '600px' },
-            placement: 'bottomRight',
             icon: <Icons.ExclamationCircleOutlined style={{ color: '#dc4446' }} />,
             title: (<>请求错误<Tag color="#ff0000" style={{ marginLeft: 10 }}>{status}</Tag></>),
             description: (

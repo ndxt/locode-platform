@@ -6,9 +6,9 @@ import { authApi } from '@/api'
 export default ({ ref }) => {
     const [captcha, setCaptcha] = useState(null)
     const getCaptcha = async () => {
-        const { data } = await authApi.captcha()
-        if (data) {
-            setCaptcha(URL.createObjectURL(data))
+        const res = await authApi.captcha()
+        if (res) {
+            setCaptcha(URL.createObjectURL(res))
         }
     }
 

@@ -1,4 +1,3 @@
-import '../style.less'
 import './style.less'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -46,8 +45,8 @@ export default () => {
             params.verifyChannel = 'P'
             params.phoneNumber = loginCode
         }
-        const res = await userApi.register(params)
-        if (res.data.code === 0) {
+        const { code } = await userApi.register(params)
+        if (code === 0) {
             message.success('注册成功')
             back()
         }
@@ -59,7 +58,7 @@ export default () => {
     const back = () => navigate('/')
 
     return (
-        <div className="auth_bg">
+        <div className="noAuth_bg">
             <Form form={form} className="register" disabled={loading} onFinish={ok}>
                 <Form.Item name="userName" rules={rules.userName}>
                     <Input placeholder="姓名" />

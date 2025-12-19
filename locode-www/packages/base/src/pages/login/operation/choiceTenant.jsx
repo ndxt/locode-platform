@@ -8,7 +8,7 @@ export default ({
     props: {
         userInfo,
         ok = () => null,
-    },
+    } = {},
 }) => {
     const ModalRef = useRef(null)
     const [form] = Form.useForm()
@@ -19,7 +19,7 @@ export default ({
     }
     const before = async () => {
         if (!userInfo || !userInfo?.topUnit) return
-        const { data: { code, data } } = await userApi.listTenant()
+        const { code, data } = await userApi.listTenant()
         if (code === 0 && data.length) {
             setTenantOptions(data)
             return true
@@ -30,11 +30,11 @@ export default ({
         await form.validateFields()
         setLoading(true)
         const { topUnit } = form.getFieldsValue()
-        const res = await userApi.setTenantUser({
+        const { code } = await userApi.setTenantUser({
             ...userInfo,
             topUnit,
         })
-        if (res.data.code === 0) {
+        if (code === 0) {
             ok()
             return true
         }
