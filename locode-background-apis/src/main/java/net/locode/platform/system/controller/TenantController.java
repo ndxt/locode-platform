@@ -1,5 +1,6 @@
 package net.locode.platform.system.controller;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -47,6 +48,16 @@ public class TenantController extends BaseController {
     public PageQueryResult<TenantInfo> listTenants(PageDesc pageDesc, HttpServletRequest request) {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         List<TenantInfo> tenants = tenantManager.listTenants(filterMap, pageDesc);
+        return PageQueryResult.createResult(tenants, pageDesc);
+    }
+
+    @Operation(summary = "查询租户名，供申请加入租户使用")
+    @GetMapping("/listTopUnit")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public PageQueryResult<Object> listTenantsName(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        JSONArray tenants = tenantManager.listTenantsName(filterMap, pageDesc);
         return PageQueryResult.createResult(tenants, pageDesc);
     }
 

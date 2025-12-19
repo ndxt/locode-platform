@@ -55,6 +55,7 @@ public interface OrganizeManager {
 
     void acceptUserApplyJoinTenant(TenantMemberApply tenantMemberApply);
 
+    void rejectUserApplyJoinTenant(TenantMemberApply tenantMemberApply);
     /**
      * 查询待审核或者接受的 申请信息
      * @param topUnit 租户代阿明

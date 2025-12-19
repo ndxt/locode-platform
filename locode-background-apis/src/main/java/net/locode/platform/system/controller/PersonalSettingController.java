@@ -13,11 +13,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.TenantInfo;
+import net.locode.platform.system.po.TenantMemberApply;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.PersonalSettingManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -120,45 +120,82 @@ public class PersonalSettingController extends BaseController {
      * 社区功能只有自行创建的租户才能使用，系统创建的租户不能使用下面的功能
     --*/
 
+    @Operation(summary = "查询用户申请和邀请信息", description = "查询当前用户的租户申请信息和租户邀请信息")
+    @GetMapping(value = "/applyList")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public List<TenantMemberApply> listUserApplyJoinTenant(
+            @Parameter(description = "申请类型：U-用户申请加入租户，T-租户邀请用户", example = "U")
+            @RequestParam String applyType,
+            @Parameter(description = "申请状态：A-申请中，C-已接受，R-已拒绝，D-已撤销", example = "A")
+            @RequestParam(required = false) String applyState,
+            HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return personalSettingManager.listUserApplyJoinTenant(userInfo.getUserCode(), applyType, applyState);
+    }
+
     @Operation(summary = "创建个人租户", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")
     @PostMapping(value = "/createTenant")
     @WrapUpResponseBody
-    public void crateTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+    @CertificateFilter
+    public void crateTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+        //assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+        tenantInfo.setOwnUser(userInfo.getUserCode());
+        tenantInfo.setCreator(userInfo.getUserCode());
+        personalSettingManager.createUserTenant(tenantInfo);
     }
 
     @Operation(summary = "申请加入租户", description = "输入租户ID：topUnit，和申请理由")
     @PostMapping(value = "/applyJoinTenant")
     @WrapUpResponseBody
-    public void joinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+    @CertificateFilter
+    public void applyJoinTenant(@RequestBody TenantMemberApply tenantMemberApply, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+        //assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+        tenantMemberApply.setUserCode(userInfo.getUserCode());
+        tenantMemberApply.setInviterUserCode(userInfo.getUserCode());
+        personalSettingManager.applyJoinTenant(tenantMemberApply);
     }
 
     @Operation(summary = "撤销加入租户申请", description = "撤销加入租户申请，在租户管理员审批前可以撤销")
     @PostMapping(value = "/cancelJoinTenant")
     @WrapUpResponseBody
-    public void cancelApplyJoinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+    @CertificateFilter
+    public void cancelApplyJoinTenant(@RequestBody TenantMemberApply tenantMemberApply, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+        tenantMemberApply.setUserCode(userInfo.getUserCode());
+        personalSettingManager.cancelApplyJoinTenant(tenantMemberApply);
     }
 
-    @Operation(summary = "接受/拒绝租户邀请", description = "输入租户ID：topUnit，和申请理由")
+    @Operation(summary = "接受/拒绝租户邀请", description = "回复租户邀请，isAccept为true表示接受，false表示拒绝")
     @PutMapping(value = "/replyTenant")
     @WrapUpResponseBody
-    public void replyJoinTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+    @CertificateFilter
+    public void replyJoinTenant(
+            @RequestBody TenantMemberApply tenantMemberApply,
+            @Parameter(description = "是否接受邀请", required = true, example = "true")
+            @RequestParam boolean isAccept,
+            HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
+        tenantMemberApply.setUserCode(userInfo.getUserCode());
+        personalSettingManager.replyTenantInvite(tenantMemberApply, isAccept);
     }
 
-    @Operation(summary = "退出租户", description = "租户编号")
-    @PutMapping(value = "/exitTenant")
+   /* @Operation(summary = "退出租户", description = "退出指定租户，解除用户与租户的关联关系")
+    @DeleteMapping(value = "/exitTenant")
     @WrapUpResponseBody
-    public void exitTenant(@RequestBody UserUnit teamMember, HttpServletRequest request) {
+    @CertificateFilter
+    public void exitTenant(
+            @Parameter(description = "租户代码", required = true, example = "tenant001")
+            @RequestParam String topUnit,
+            HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
-
-    }
+        TenantMemberApply tenantMemberApply = new TenantMemberApply();
+        tenantMemberApply.setUserCode(userInfo.getUserCode());
+        tenantMemberApply.setTopUnit(topUnit);
+        personalSettingManager.cancelApplyJoinTenant(tenantMemberApply);
+    }*/
 
 }

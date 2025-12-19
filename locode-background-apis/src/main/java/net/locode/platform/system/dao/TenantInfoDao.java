@@ -8,7 +8,7 @@ import net.locode.platform.system.po.TenantInfo;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public class TenantInfoDao extends BaseDaoImpl<TenantInfo,String> {
+public class TenantInfoDao extends BaseDaoImpl<TenantInfo, String> {
 
     /**
      * 获取用户所在租户
@@ -29,6 +29,13 @@ public class TenantInfoDao extends BaseDaoImpl<TenantInfo,String> {
                 DatabaseOptUtils.getScalarObjectQuery(this,
                         "select count(*) as unitSum from F_TENANT_INFO " +
                                 "where TOP_UNIT = ?", new Object[]{topUnit}),0) > 0;
+    }
+
+    public int countOwnerTenant(String userCode){
+        return NumberBaseOpt.castObjectToInteger(
+                DatabaseOptUtils.getScalarObjectQuery(this,
+                        "select count(*) as unitSum from F_TENANT_INFO " +
+                                "where own_user = ?", new Object[]{userCode}),0);
     }
 
 }

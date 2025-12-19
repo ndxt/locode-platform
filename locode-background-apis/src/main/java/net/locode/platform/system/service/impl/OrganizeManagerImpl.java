@@ -259,6 +259,8 @@ public class OrganizeManagerImpl implements OrganizeManager {
         if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
             throw new ObjectException("邀请信息不完整");
         }
+        TenantMemberApply existApply = tenantMemberApplyDao.getObjectById(tenantMemberApply);
+        assert "T".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
 
         tenantMemberApply.setApplyState("D");
         tenantMemberApplyDao.updateObject(tenantMemberApply);
@@ -269,26 +271,37 @@ public class OrganizeManagerImpl implements OrganizeManager {
         if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
             throw new ObjectException("申请信息不完整");
         }
-
         TenantMemberApply existApply = tenantMemberApplyDao.getObjectById(tenantMemberApply);
         if (existApply == null) {
             throw new ObjectException("申请记录不存在");
         }
+        assert "U".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
 
-        existApply.setApplyState("C");
-        tenantMemberApplyDao.updateObject(existApply);
+        tenantMemberApply.setApplyState("C");
+        tenantMemberApplyDao.updateObject(tenantMemberApply);
 
         UserUnit userUnit = new UserUnit();
         userUnit.setUserUnitId(UuidOpt.getUuidAsString22());
         userUnit.setTopUnit(existApply.getTopUnit());
         userUnit.setUserCode(existApply.getUserCode());
-        userUnit.setUnitCode(existApply.getUnitCode());
-        userUnit.setUserStation(existApply.getUserStation());
-        userUnit.setUserRank(existApply.getUserRank());
-        userUnit.setPostRank(existApply.getPostRank());
+        userUnit.setUnitCode(tenantMemberApply.getUnitCode());
+        userUnit.setUserStation(tenantMemberApply.getUserStation());
+        userUnit.setUserRank(tenantMemberApply.getUserRank());
+        userUnit.setPostRank(tenantMemberApply.getPostRank());
         userUnit.setRelType("T");
         userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         userUnitDao.mergeObject(userUnit);
+    }
+
+    @Override
+    public void rejectUserApplyJoinTenant(TenantMemberApply tenantMemberApply) {
+        if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
+            throw new ObjectException("邀请信息不完整");
+        }
+        TenantMemberApply existApply = tenantMemberApplyDao.getObjectById(tenantMemberApply);
+        assert "U".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
+        tenantMemberApply.setApplyState("R");
+        tenantMemberApplyDao.updateObject(tenantMemberApply);
     }
 
     @Override

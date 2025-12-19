@@ -1,6 +1,7 @@
 package net.locode.platform.system.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -42,8 +43,22 @@ public class TenantManagerImpl implements TenantManager {
     }
 
     @Override
+    public JSONArray listTenantsName(Map<String, Object> filterMap, PageDesc pageDesc) {
+        return DatabaseOptUtils.listObjectsByParamsDriverSqlAsJson(tenantInfoDao,
+               "select top_unit, tenant_name, tenant_desc from f_tenant_info" +
+                       " where 1=1 [ :(like)tenantName | and tenant_name like :tenantName] " +
+                       "[ :(like)tenantDesc | and tenant_desc like :tenantDesc]",
+                filterMap, pageDesc);
+    }
+
+    @Override
     public JSONArray listUserTenants(String userCode) {
         return tenantInfoDao.listUserTenants(userCode);
+    }
+
+    @Override
+    public int countOwnerTenant(String userCode) {
+        return tenantInfoDao.countOwnerTenant(userCode);
     }
 
     @Override

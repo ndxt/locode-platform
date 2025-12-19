@@ -111,6 +111,12 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         if (tenantInfo == null) {
             throw new ObjectException("租户信息不能为空");
         }
+
+        if(tenantManager.countOwnerTenant(tenantInfo.getOwnUser()) > 0){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "用户只能创建一个租户!");
+        }
+
         tenantManager.createTenant(tenantInfo);
     }
 
@@ -146,6 +152,8 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         if (existApply == null) {
             throw new ObjectException("申请记录不存在");
         }
+        assert "T".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
+        existApply.setApplyRemark(tenantMemberApply.getApplyRemark());
         if (isAccept) {
             existApply.setApplyState("C");
             tenantMemberApplyDao.updateObject(existApply);
