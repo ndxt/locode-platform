@@ -1,6 +1,7 @@
 package net.locode.platform.pm.controller;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import net.locode.platform.application.service.HistoryManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.pm.service.HelpDocManager;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,9 @@ public class HelpDocController extends BaseController {
 
     @Autowired
     private HelpDocManager helpDocManager;
+
+    @Autowired
+    private HistoryManager historyManager;
 
     // TODO: 待迁移, 接口包括以下功能
     // 1. 获取项目文档，树状结构目录
