@@ -1,4 +1,3 @@
-import '../style.less'
 import './style.less'
 import { useRef, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -16,10 +15,10 @@ export default () => {
     const [loading, setLoading] = useState(false)
     const [userInfo, setUserInfo] = useState({})
     const onChangeName = () => {
+        const user = getCache('saveMe_lc')
         const { username } = form.getFieldsValue()
         form.setFieldValue('password', '')
         form.setFieldValue('autoLogin', false)
-        const user = getCache('saveMe_lc')
         if (user && user[username]) {
             form.setFieldValue('password', getSecret(user[username]?.pwd))
             form.setFieldValue('autoLogin', true)
@@ -34,7 +33,7 @@ export default () => {
         setLoading(true)
         const { username, password, checkCode, autoLogin, inner } = form.getFieldsValue()
         const prefix = window.$AESLogin ? 'aescbc:' : 'encode:'
-        const { data: { code, data } } = await authApi.login({
+        const { code, data } = await authApi.login({
             username: prefix + setSecret(username),
             password: prefix + setSecret(password),
             checkCode,
@@ -59,7 +58,7 @@ export default () => {
     const saveMe = async () => {
         const { autoLogin, username, password } = form.getFieldsValue()
         if (autoLogin) {
-            const { data: { code, data } } = await authApi.loginInfo()
+            const { code, data } = await authApi.loginInfo()
             if (code === 0) {
                 setCache('saveMe_lc', {
                     [username]: {
@@ -88,7 +87,7 @@ export default () => {
     }, [])
 
     return (
-        <div className="auth_bg">
+        <div className="noAuth_bg">
             <Form form={form} className="login" disabled={loading} onFinish={ok}>
                 <Form.Item name="username" rules={rules.username}>
                     <Input placeholder="登录名/手机号/邮箱" onChange={onChangeName} />

@@ -1,4 +1,3 @@
-import '../style.less'
 import './style.less'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -42,8 +41,8 @@ export default () => {
             params.verifyChannel = 'P'
             params.phoneNumber = loginCode
         }
-        const res = await userApi.resetPassword(params)
-        if (res.data.code === 0) {
+        const { code } = await userApi.resetPassword(params)
+        if (code === 0) {
             message.success('密码已重置')
             back()
         }
@@ -52,7 +51,7 @@ export default () => {
     const back = () => navigate('/')
 
     return (
-        <div className="auth_bg">
+        <div className="noAuth_bg">
             <Form form={form} className="retrieve" disabled={loading} onFinish={ok}>
                 <Form.Item name="loginCode" rules={rules.loginCode}>
                     <Input placeholder="手机号/邮箱" />

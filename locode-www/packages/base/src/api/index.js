@@ -19,3 +19,10 @@ export const userApi = {
     resetPassword: (data = {}) => axios.put(`${user}/resetPassword`, data),
     listTenant: () => axios.get(`${user}/listTenant`),
 }
+
+const org = '/apis/sys/org'
+export const orgApi = {
+    list: ({ params, page, sort } = {}) => {
+        return axios.get(`${org}/list/unit`, { params, page, sort })
+    },
+}

@@ -55,8 +55,8 @@ export default ({
                 params.phoneNumber = sendValue
             }
         }
-        const res = await authApi.sendVerify(params)
-        if (res.data.code === 0) {
+        const { code } = await authApi.sendVerify(params)
+        if (code === 0) {
             setText('已发送 60')
             interval = setInterval(() => {
                 time--

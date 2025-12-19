@@ -1,17 +1,21 @@
 import { createBrowserRouter, useLocation, useParams, useSearchParams, useLoaderData, useMatches } from 'react-router-dom'
 import { Result } from 'antd'
-import { Guard } from '@/components'
-import { Login, Retrieve, Register, Application } from '@/pages'
+import { Guard, Auth } from '@/components'
+import { Login, Retrieve, Register, Application, Unit } from '@/pages'
 
 const router = createBrowserRouter([
-    { path: '*', element: <Result status="404" title="404" subTitle="您访问的页面不存在！" /> },
-    { path: '/', element: <Login /> },
-    { path: '/login', element: <Login /> },
-    { path: '/retrieve', element: <Retrieve /> },
-    { path: '/register', element: <Register /> },
+    { path: '*', element: (<Guard><Result className="res_404" status="404" title="404" subTitle="您访问的页面不存在！" /></Guard>) },
+    { path: '/', element: (<Guard><Login /></Guard>) },
+    { path: '/login', element: (<Guard><Login /></Guard>) },
+    { path: '/retrieve', element: (<Guard><Retrieve /></Guard>) },
+    { path: '/register', element: (<Guard><Register /></Guard>) },
     {
         path: 'application',
-        element: (<Guard><Application /></Guard>),
+        element: (<Guard><Auth><Application /></Auth></Guard>),
+    },
+    {
+        path: 'unit',
+        element: (<Guard><Auth><Unit /></Auth></Guard>),
     },
     // {
     //     path: '/',
