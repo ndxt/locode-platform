@@ -70,7 +70,7 @@ public class HelpDocManagerImpl implements HelpDocManager {
         if (doc == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档不存在");
         }
-        int childCount = helpDocDao.countChildrenDocs(doc.getApplicationId(), doc.getParentDocId());
+        int childCount = helpDocDao.countChildrenDocs(doc.getApplicationId(), doc.getDocId());
         if (childCount > 0) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 "该文档存在子文档，不能删除");
