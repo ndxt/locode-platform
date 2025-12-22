@@ -1,14 +1,25 @@
 package net.locode.platform.pm.controller;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.common.ObjectException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import net.locode.platform.application.service.HistoryManager;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.pm.po.HelpDoc;
 import net.locode.platform.pm.service.HelpDocManager;
+import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "项目文档", description = "项目帮助文档、操作手册 和 开发指南")
+@Tag(name = "项目文档", description = "项目帮助文档、操作手册和开发指南")
 @Controller
 @RequestMapping("/pm/document")
 public class HelpDocController extends BaseController {
@@ -16,19 +27,100 @@ public class HelpDocController extends BaseController {
     @Autowired
     private HelpDocManager helpDocManager;
 
-    @Autowired
-    private HistoryManager historyManager;
+    //匿名访问接口
+    @Operation(summary = "获取项目文档树", description = "获取项目的文档树状结构目录")
+    @GetMapping("/tree/{applicationId}")
+    @WrapUpResponseBody
+    public JSONArray getDocTree(
+            @Parameter(description = "应用ID", required = true, example = "app123")
+            @PathVariable String applicationId) {
+        return helpDocManager.getDocTree(applicationId);
+    }
 
-    // TODO: 待迁移, 接口包括以下功能
-    // 1. 获取项目文档，树状结构目录
-    // 2. 获取项目文档内容
-    // 3. 创建项目文档
-    // 4. 更新项目文档信息
-    // 5. 更新项目文档内容
-    // 6. 删除项目文档
-    // 7. 移动项目文档
-    // 8. 保存项目文档历史信息
-    // 9. 获取文档历史信息列表
-    // 10. 恢复历史版本
+    //匿名访问接口
+    @Operation(summary = "获取文档内容", description = "获取指定文档的详细内容")
+    @GetMapping("/{docId}")
+    @WrapUpResponseBody
+    public HelpDoc getHelpDoc(
+            @Parameter(description = "文档ID", required = true, example = "doc123")
+            @PathVariable String docId) {
+        return helpDocManager.getHelpDoc(docId);
+    }
+
+    @Operation(summary = "创建项目文档", description = "创建新的项目文档")
+    @PostMapping
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
+            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    public void createHelpDoc(
+            @Parameter(description = "文档信息", required = true)
+            @RequestBody HelpDoc helpDoc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        helpDoc.setLastUpdator(currentUser.getUserCode());
+        helpDocManager.createHelpDoc(helpDoc);
+    }
+
+    @Operation(summary = "更新文档信息", description = "更新文档的标题、归属等信息，不包括内容")
+    @PutMapping
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
+            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    public void updateHelpDoc(
+            @Parameter(description = "文档信息", required = true)
+            @RequestBody HelpDoc helpDoc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        helpDoc.setLastUpdator(currentUser.getUserCode());
+        helpDocManager.updateHelpDoc(helpDoc);
+    }
+
+
+    private void assertUserCanEditDoc(HelpDoc helpDoc, HttpServletRequest request){
+        if(helpDoc == null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档不存在");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertAdminOrDeveloper(helpDoc.getTopUnit(), helpDoc.getApplicationId(), currentUser.getUserCode());
+    }
+
+    @Operation(summary = "更新文档内容", description = "更新文档的具体内容")
+    @PutMapping("/content")
+    @WrapUpResponseBody
+    public void updateHelpDocContent(
+            @Parameter(description = "文档ID", required = true, example = "doc123")
+            @RequestParam String docId,
+            @Parameter(description = "文档内容，富文本", required = true)
+            @RequestBody String docFile, HttpServletRequest request) {
+        HelpDoc helpDoc = helpDocManager.getHelpDoc(docId);
+        assertUserCanEditDoc(helpDoc, request);
+        helpDocManager.updateHelpDocContent(docId, docFile);
+    }
+
+    @Operation(summary = "删除项目文档", description = "删除指定的项目文档，如果存在子文档则不能删除")
+    @DeleteMapping("/{docId}")
+    @WrapUpResponseBody
+    public void deleteHelpDoc(
+            @Parameter(description = "文档ID", required = true, example = "doc123")
+            @PathVariable String docId, HttpServletRequest request) {
+        HelpDoc helpDoc = helpDocManager.getHelpDoc(docId);
+        assertUserCanEditDoc(helpDoc, request);
+        helpDocManager.deleteHelpDoc(helpDoc);
+    }
+
+    @Operation(summary = "移动项目文档", description = "移动文档到新的父文档下，并设置排序")
+    @PutMapping("/move")
+    @WrapUpResponseBody
+    public void moveHelpDoc(
+            @Parameter(description = "文档ID", required = true, example = "doc123")
+            @RequestParam String docId,
+            @Parameter(description = "新的父文档ID", example = "parentDoc123")
+            @RequestParam(required = false) String newParentDocId,
+            @Parameter(description = "文档排序号", example = "1")
+            @RequestParam(required = false) Integer docOrder, HttpServletRequest request) {
+        HelpDoc helpDoc = helpDocManager.getHelpDoc(docId);
+        assertUserCanEditDoc(helpDoc, request);
+        helpDocManager.moveHelpDoc(helpDoc, newParentDocId, docOrder);
+    }
 
 }
