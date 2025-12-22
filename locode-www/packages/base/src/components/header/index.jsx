@@ -29,6 +29,7 @@ export default () => {
         <Layout.Header className={{ black }}>
             <div style={{ flex: 'auto' }}>Header</div>
             <div className="other">
+                <Icons.HomeOutlined onClick={() => navigate('/application')} />
                 <Icons.SettingOutlined onClick={() => navigate('/unit')} />
                 <Dropdown menu={themeMenus} placement="bottom" styles={{ itemContent: { fontSize: 18 } }}>
                     <Icons.BgColorsOutlined />

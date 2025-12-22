@@ -61,7 +61,7 @@ export default () => {
         <div className="noAuth_bg">
             <Form form={form} className="register" disabled={loading} onFinish={ok}>
                 <Form.Item name="userName" rules={rules.userName}>
-                    <Input placeholder="姓名" />
+                    <Input autoFocus placeholder="姓名" />
                 </Form.Item>
                 <Form.Item name="loginName" rules={rules.loginName}>
                     <Input placeholder="登录名" />
