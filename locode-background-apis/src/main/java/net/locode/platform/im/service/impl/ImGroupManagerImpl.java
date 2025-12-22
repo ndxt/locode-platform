@@ -1,6 +1,5 @@
 package net.locode.platform.im.service.impl;
 
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.im.dao.ImGroupDao;

@@ -55,6 +55,8 @@ public class ImWebSocketController {
                 logger.warn("发送者或接收者为空: sender={}, receiver={}", sender, receiver);
                 return;
             }
+            message.setSender(sender);
+            message.setReceiver(receiver);
             // 保存消息到数据库
             imMessageManager.sendChatMessage(message);
             // 发送消息给接收者
@@ -96,17 +98,15 @@ public class ImWebSocketController {
                 logger.warn("用户不是群成员，无法发送消息: user={}, groupId={}", sender, groupId);
                 return;
             }
+            message.setSender(sender);
             // 保存群聊消息到数据库
             List<ImMessage> savedMessages = imMessageManager.sendGroupMessage(message);
-            if (!savedMessages.isEmpty()) {
-                for(ImMessage savedMessage : savedMessages) {
-                    simpMessagingTemplate.convertAndSendToUser(savedMessage.getReceiver(), "/queue/messages", savedMessage);
-                }
-                // 广播消息到群组
-                // simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, message);
-                logger.info("群聊消息发送成功: {} -> group {}", sender, groupId);
+            for(ImMessage savedMessage : savedMessages) {
+                simpMessagingTemplate.convertAndSendToUser(savedMessage.getReceiver(), "/queue/messages", savedMessage);
             }
-
+            // 广播消息到群组
+            // simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, message);
+            logger.info("群聊消息发送成功: {} -> group {}", sender, groupId);
         } catch (Exception e) {
             logger.error("处理群聊消息失败", e);
             // 发送错误消息给发送者

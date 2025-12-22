@@ -35,27 +35,6 @@ public class ImMessageController extends BaseController {
     @Autowired
     private ImGroupManager imGroupManager;
     // ===== 消息管理接口 =====
-
-    @Operation(summary = "发送私聊消息")
-    @PostMapping("/chat")
-    @WrapUpResponseBody
-    @CertificateFilter
-    public ImMessage sendChatMessage(@RequestBody ImMessage message, HttpServletRequest request) {
-        String currentUser = SessionDataUtils.getSessionUserCode(request);
-        message.setSender(currentUser);
-        return imMessageManager.sendChatMessage(message);
-    }
-
-    @Operation(summary = "发送群聊消息")
-    @PostMapping("/group")
-    @WrapUpResponseBody
-    @CertificateFilter
-    public List<ImMessage> sendGroupMessage(@RequestBody ImMessage message, HttpServletRequest request) {
-        String currentUser = SessionDataUtils.getSessionUserCode(request);
-        message.setSender(currentUser);
-        return imMessageManager.sendGroupMessage(message);
-    }
-
     @Operation(summary = "获取私聊消息列表")
     @GetMapping("/chat")
     @WrapUpResponseBody
@@ -143,17 +122,14 @@ public class ImMessageController extends BaseController {
                                               HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         Map<String, Object> result = new HashMap<>();
-
         if (StringUtils.isNotBlank(otherUser)) {
             Object lastMessage = imMessageManager.getLastMessage(currentUser, otherUser);
             result.put("lastChatMessage", lastMessage);
         }
-
         if (StringUtils.isNotBlank(groupId)) {
             Object lastMessage = imMessageManager.getLastGroupMessage(groupId);
             result.put("lastGroupMessage", lastMessage);
         }
-
         return result;
     }
 }

@@ -49,8 +49,6 @@ public class ImMessageManagerImpl implements ImMessageManager {
         if (senderUser == null || receiverUser == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人或接收人不存在");
         }
-
-        message.setMsgId(UuidOpt.getUuidAsString32());
         message.setMsgType("C");
         message.setSenderName(senderUser.getUserName());
         if(StringUtils.isBlank(message.getContentType()))
@@ -58,37 +56,39 @@ public class ImMessageManagerImpl implements ImMessageManager {
         message.setMsgState("U");
         Date now = new Date();
         message.setSendTime(now);
-        message.setCreator(message.getSender());
-        message.setCreateTime(now);
-
         imMessageDao.saveMessage(message);
         return message;
     }
 
     @Override
-    public List<ImMessage> sendGroupMessage(ImMessage  gpMessage) {
+    public List<ImMessage> sendGroupMessage(ImMessage gpMessage) {
         if (StringUtils.isBlank(gpMessage.getSender()) || StringUtils.isBlank(gpMessage.getGroupId())
                 || StringUtils.isBlank(gpMessage.getContent())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人、群组ID和消息内容不能为空");
         }
-
         // 验证发送人是否是群成员
         if (!imGroupMemberDao.isGroupMember(gpMessage.getGroupId(), gpMessage.getSender())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "您不是群成员，无法发送消息");
         }
-
         UserInfo senderUser = userInfoDao.getUserByCode(gpMessage.getSender());
         if (senderUser == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人不存在");
         }
-
         // 获取所有群成员
         List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(gpMessage.getGroupId());
         List<ImMessage> messages = new ArrayList<>();
         Date now = new Date();
-
+        gpMessage.setContentType(StringUtils.isBlank(gpMessage.getContentType()) ? "text" : gpMessage.getContentType());
+        gpMessage.setMsgState("R");
+        gpMessage.setSenderName(senderUser.getUserName());
+        gpMessage.setReceiver(gpMessage.getSender());
+        gpMessage.setSendTime(now);
+        gpMessage.setReadTime(now);
+        imMessageDao.saveMessage(gpMessage);
+        messages.add(gpMessage);
         // 为每个群成员创建一条消息记录
         for (String memberUserCode : memberUserCodes) {
+            if(memberUserCode.equals(gpMessage.getSender())) continue;
             ImMessage message = new ImMessage();
             message.setMsgId(UuidOpt.getUuidAsString32());
             message.setMsgType("G");
@@ -97,17 +97,13 @@ public class ImMessageManagerImpl implements ImMessageManager {
             message.setSenderName(senderUser.getUserName());
             message.setReceiver(memberUserCode);
             message.setContent(gpMessage.getContent());
-            message.setContentType(StringUtils.isBlank(gpMessage.getContentType()) ? "text" : gpMessage.getContentType());
+            message.setContentType(gpMessage.getContentType());
             // 发送人自己的消息标记为已读，其他人标记为未读
-            message.setMsgState(memberUserCode.equals(gpMessage.getSender()) ? "R" : "U");
+            message.setMsgState("U");
             message.setSendTime(now);
-            message.setCreator(gpMessage.getSender());
-            message.setCreateTime(now);
-
             imMessageDao.saveMessage(message);
             messages.add(message);
         }
-
         return messages;
     }
 
@@ -128,8 +124,6 @@ public class ImMessageManagerImpl implements ImMessageManager {
         message.setMsgState("U");
         Date now = new Date();
         message.setSendTime(now);
-        message.setCreator("SYSTEM");
-        message.setCreateTime(now);
 
         imMessageDao.saveMessage(message);
         return message;

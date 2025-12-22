@@ -1,13 +1,11 @@
 package net.locode.platform.im.dao;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.im.po.ImMessage;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,14 +41,14 @@ public class ImMessageDao extends BaseDaoImpl<ImMessage, String> {
 
     @Transactional
     public void markMessagesAsRead(String receiver, String sender, Date readTime) {
-        String sql = "UPDATE f_im_message SET MSG_STATE = 'R' WHERE RECEIVER = ? AND SENDER = ? AND MSG_STATE = 'U'";
-        DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{receiver, sender});
+        String sql = "UPDATE f_im_message SET MSG_STATE = 'R', READ_TIME = ? WHERE RECEIVER = ? AND SENDER = ? AND MSG_STATE = 'U'";
+        DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{readTime, receiver, sender});
     }
 
     @Transactional
     public void markGroupMessagesAsRead(String groupId, String receiver, Date readTime) {
-        String sql = "UPDATE f_im_message SET MSG_STATE = 'R' WHERE GROUP_ID = ? AND RECEIVER = ? AND MSG_STATE = 'U'";
-        DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{groupId, receiver});
+        String sql = "UPDATE f_im_message SET MSG_STATE = 'R', READ_TIME = ? WHERE GROUP_ID = ? AND RECEIVER = ? AND MSG_STATE = 'U'";
+        DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{readTime, groupId, receiver});
     }
 
     public JSONArray listChatMessages(String sender, String receiver, PageDesc pageDesc) {
