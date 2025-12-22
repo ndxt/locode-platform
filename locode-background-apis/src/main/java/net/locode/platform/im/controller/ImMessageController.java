@@ -40,26 +40,20 @@ public class ImMessageController extends BaseController {
     @PostMapping("/chat")
     @WrapUpResponseBody
     @CertificateFilter
-    public ImMessage sendChatMessage(@RequestBody JSONObject requestBody, HttpServletRequest request) {
+    public ImMessage sendChatMessage(@RequestBody ImMessage message, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
-        String receiver = requestBody.getString("receiver");
-        String content = requestBody.getString("content");
-        String contentType = requestBody.getString("contentType");
-
-        return imMessageManager.sendChatMessage(currentUser, receiver, content, contentType);
+        message.setSender(currentUser);
+        return imMessageManager.sendChatMessage(message);
     }
 
     @Operation(summary = "发送群聊消息")
     @PostMapping("/group")
     @WrapUpResponseBody
     @CertificateFilter
-    public List<ImMessage> sendGroupMessage(@RequestBody JSONObject requestBody, HttpServletRequest request) {
+    public List<ImMessage> sendGroupMessage(@RequestBody ImMessage message, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
-        String groupId = requestBody.getString("groupId");
-        String content = requestBody.getString("content");
-        String contentType = requestBody.getString("contentType");
-
-        return imMessageManager.sendGroupMessage(currentUser, groupId, content, contentType);
+        message.setSender(currentUser);
+        return imMessageManager.sendGroupMessage(message);
     }
 
     @Operation(summary = "获取私聊消息列表")

@@ -58,25 +58,13 @@ public class ImWebSocketController {
             }
 
             // 保存消息到数据库
-            ImMessage savedMessage = imMessageManager.sendChatMessage(sender, receiver,
-                message.getContent(), message.getContentType());
-
-            // 创建要发送的消息对象
-            ImMessage responseMessage = new ImMessage();
-            responseMessage.setMsgId(savedMessage.getMsgId());
-            responseMessage.setMsgType("C");
-            responseMessage.setSender(sender);
-            responseMessage.setSenderName(savedMessage.getSenderName());
-            responseMessage.setReceiver(receiver);
-            responseMessage.setContent(savedMessage.getContent());
-            responseMessage.setContentType(savedMessage.getContentType());
-            responseMessage.setSendTime(savedMessage.getSendTime());
+            imMessageManager.sendChatMessage(message);
 
             // 发送消息给接收者
-            simpMessagingTemplate.convertAndSendToUser(receiver, "/queue/messages", responseMessage);
+            simpMessagingTemplate.convertAndSendToUser(receiver, "/queue/messages", message);
 
             // 也发送给发送者（用于确认消息已发送）
-            simpMessagingTemplate.convertAndSendToUser(sender, "/queue/messages", responseMessage);
+            simpMessagingTemplate.convertAndSendToUser(sender, "/queue/messages", message);
 
             logger.info("私聊消息发送成功: {} -> {}", sender, receiver);
 
@@ -119,26 +107,14 @@ public class ImWebSocketController {
             }
 
             // 保存群聊消息到数据库
-            List<ImMessage> savedMessages = imMessageManager.sendGroupMessage(sender, groupId,
-                message.getContent(), message.getContentType());
+            List<ImMessage> savedMessages = imMessageManager.sendGroupMessage(message);
 
             if (!savedMessages.isEmpty()) {
-                ImMessage firstMessage = savedMessages.get(0);
-
-                // 创建要广播的消息对象
-                ImMessage responseMessage = new ImMessage();
-                responseMessage.setMsgId(firstMessage.getMsgId());
-                responseMessage.setMsgType("G");
-                responseMessage.setGroupId(groupId);
-                responseMessage.setSender(sender);
-                responseMessage.setSenderName(firstMessage.getSenderName());
-                responseMessage.setContent(firstMessage.getContent());
-                responseMessage.setContentType(firstMessage.getContentType());
-                responseMessage.setSendTime(firstMessage.getSendTime());
-
+                for(ImMessage savedMessage : savedMessages) {
+                    simpMessagingTemplate.convertAndSendToUser(message.getReceiver(), "/queue/messages", message);
+                }
                 // 广播消息到群组
-                simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, responseMessage);
-
+                // simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, savedMessage);
                 logger.info("群聊消息发送成功: {} -> group {}", sender, groupId);
             }
 

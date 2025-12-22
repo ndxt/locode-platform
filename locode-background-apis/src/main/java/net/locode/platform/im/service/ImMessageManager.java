@@ -11,23 +11,17 @@ public interface ImMessageManager {
 
     /**
      * 发送单聊消息
-     * @param sender 发送人
-     * @param receiver 接收人
-     * @param content 消息内容
-     * @param contentType 消息类型（text/image/file等）
+     * @param message 消息类型（text/image/file等）
      * @return 消息对象
      */
-    ImMessage sendChatMessage(String sender, String receiver, String content, String contentType);
+    ImMessage sendChatMessage(ImMessage  message);
 
     /**
      * 发送群聊消息
-     * @param sender 发送人
-     * @param groupId 群组ID
-     * @param content 消息内容
-     * @param contentType 消息类型
+     * @param message 消息类型（text/image/file等）
      * @return 发送的消息列表（每个群成员一条）
      */
-    List<ImMessage> sendGroupMessage(String sender, String groupId, String content, String contentType);
+    List<ImMessage> sendGroupMessage(ImMessage  message);
 
     /**
      * 发送系统消息

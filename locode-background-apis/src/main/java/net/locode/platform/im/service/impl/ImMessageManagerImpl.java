@@ -37,30 +37,28 @@ public class ImMessageManagerImpl implements ImMessageManager {
     private UserInfoDao userInfoDao;
 
     @Override
-    public ImMessage sendChatMessage(String sender, String receiver, String content, String contentType) {
-        if (StringUtils.isBlank(sender) || StringUtils.isBlank(receiver) || StringUtils.isBlank(content)) {
+    public ImMessage sendChatMessage(ImMessage  message) {
+        if (StringUtils.isBlank(message.getSender()) || StringUtils.isBlank(message.getReceiver())
+                || StringUtils.isBlank(message.getContent())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人、接收人和消息内容不能为空");
         }
 
         // 验证用户存在性
-        UserInfo senderUser = userInfoDao.getUserByCode(sender);
-        UserInfo receiverUser = userInfoDao.getUserByCode(receiver);
+        UserInfo senderUser = userInfoDao.getUserByCode(message.getSender());
+        UserInfo receiverUser = userInfoDao.getUserByCode(message.getReceiver());
         if (senderUser == null || receiverUser == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人或接收人不存在");
         }
 
-        ImMessage message = new ImMessage();
         message.setMsgId(UuidOpt.getUuidAsString32());
         message.setMsgType("C");
-        message.setSender(sender);
         message.setSenderName(senderUser.getUserName());
-        message.setReceiver(receiver);
-        message.setContent(content);
-        message.setContentType(StringUtils.isBlank(contentType) ? "text" : contentType);
+        if(StringUtils.isBlank(message.getContentType()))
+            message.setContentType("text");
         message.setMsgState("U");
         Date now = new Date();
         message.setSendTime(now);
-        message.setCreator(sender);
+        message.setCreator(message.getSender());
         message.setCreateTime(now);
 
         imMessageDao.saveMessage(message);
@@ -68,23 +66,24 @@ public class ImMessageManagerImpl implements ImMessageManager {
     }
 
     @Override
-    public List<ImMessage> sendGroupMessage(String sender, String groupId, String content, String contentType) {
-        if (StringUtils.isBlank(sender) || StringUtils.isBlank(groupId) || StringUtils.isBlank(content)) {
+    public List<ImMessage> sendGroupMessage(ImMessage  gpMessage) {
+        if (StringUtils.isBlank(gpMessage.getSender()) || StringUtils.isBlank(gpMessage.getGroupId())
+                || StringUtils.isBlank(gpMessage.getContent())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人、群组ID和消息内容不能为空");
         }
 
         // 验证发送人是否是群成员
-        if (!imGroupMemberDao.isGroupMember(groupId, sender)) {
+        if (!imGroupMemberDao.isGroupMember(gpMessage.getGroupId(), gpMessage.getSender())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "您不是群成员，无法发送消息");
         }
 
-        UserInfo senderUser = userInfoDao.getUserByCode(sender);
+        UserInfo senderUser = userInfoDao.getUserByCode(gpMessage.getSender());
         if (senderUser == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人不存在");
         }
 
         // 获取所有群成员
-        List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(groupId);
+        List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(gpMessage.getGroupId());
         List<ImMessage> messages = new ArrayList<>();
         Date now = new Date();
 
@@ -93,16 +92,16 @@ public class ImMessageManagerImpl implements ImMessageManager {
             ImMessage message = new ImMessage();
             message.setMsgId(UuidOpt.getUuidAsString32());
             message.setMsgType("G");
-            message.setGroupId(groupId);
-            message.setSender(sender);
+            message.setGroupId(gpMessage.getGroupId());
+            message.setSender(gpMessage.getSender());
             message.setSenderName(senderUser.getUserName());
             message.setReceiver(memberUserCode);
-            message.setContent(content);
-            message.setContentType(StringUtils.isBlank(contentType) ? "text" : contentType);
+            message.setContent(gpMessage.getContent());
+            message.setContentType(StringUtils.isBlank(gpMessage.getContentType()) ? "text" : gpMessage.getContentType());
             // 发送人自己的消息标记为已读，其他人标记为未读
-            message.setMsgState(memberUserCode.equals(sender) ? "R" : "U");
+            message.setMsgState(memberUserCode.equals(gpMessage.getSender()) ? "R" : "U");
             message.setSendTime(now);
-            message.setCreator(sender);
+            message.setCreator(gpMessage.getSender());
             message.setCreateTime(now);
 
             imMessageDao.saveMessage(message);
