@@ -70,7 +70,7 @@ public class ImMessage implements Serializable {
 
     @Size(max = 32)
     @Column(name = "CONTENT_TYPE", length = 32)
-    @Schema(title = "消息内容类型", description = "text文本 image图片 file文件 video视频 audio音频等")
+    @Schema(title = "消息内容类型", description = "text文本 json数据 html页面  form表单 image图片 file文件 video视频 audio音频等")
     private String contentType;
 
     @Size(max = 4000)
