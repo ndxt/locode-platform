@@ -1,0 +1,89 @@
+package net.locode.platform.im.po;
+
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Date;
+
+@Data
+@Entity
+@Table(name = "f_im_message")
+@Schema(title = "聊天消息")
+public class ImMessage implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
+    @Column(name = "MSG_ID", length = 32)
+    @Schema(title = "消息ID")
+    private String msgId;
+
+    @NotBlank
+    @Size(max = 1)
+    @Column(name = "MSG_TYPE", nullable = false, length = 1)
+    //description = "chat私聊 group群聊 system系统 read_receipt已读回执 user_online用户上线 user_offline用户下线 error错误")
+    @Schema(title = "消息类别", description = "C chat  G Group S 系统通知，E error， R 回执 O online  F offline  ")
+    private String msgType;
+
+    @Column(name = "GROUP_ID", length = 32)
+    @Schema(title = "群ID", description = "群聊消息时必填，单聊时为空")
+    private String groupId;
+
+    @NotBlank
+    @Size(max = 32)
+    @Column(name = "SENDER", nullable = false, length = 32)
+    @Schema(title = "发送人")
+    private String sender;
+
+    @Size(max = 300)
+    @Column(name = "SENDER_NAME", length = 300)
+    @Schema(title = "发送人名称")
+    private String senderName;
+
+    @NotBlank
+    @Size(max = 32)
+    @Column(name = "RECEIVER", nullable = false, length = 32)
+    @Schema(title = "接收人")
+    private String receiver;
+
+    @NotNull
+    @Column(name = "SEND_TIME", nullable = false)
+    @Schema(title = "发送时间")
+    private Date sendTime;
+
+    @NotBlank
+    @Size(max = 1)
+    @Column(name = "MSG_STATE", nullable = false, length = 1)
+    @Schema(title = "阅读状态", description = "U 未读 R 已读")
+    private String msgState;
+
+    @Size(max = 32)
+    @Column(name = "CONTENT_TYPE", length = 32)
+    @Schema(title = "消息内容类型", description = "text文本 image图片 file文件 video视频 audio音频等")
+    private String contentType;
+
+    @Size(max = 4000)
+    @Column(name = "CONTENT", length = 4000)
+    @Schema(title = "消息内容")
+    private String content;
+
+    @Size(max = 32)
+    @Column(name = "CREATOR", length = 32)
+    @Schema(title = "创建人", description = "通常与发送人相同")
+    private String creator;
+
+    @Column(name = "CREATE_TIME")
+    @Schema(title = "创建时间", description = "通常与发送时间相同")
+    private Date createTime;
+}

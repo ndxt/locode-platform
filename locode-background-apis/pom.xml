@@ -53,6 +53,13 @@
             <artifactId>spring-session-data-redis</artifactId>
         </dependency>
 
+        <!-- WebSocket and STOMP support for IM -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
+        </dependency>
+
+        <!-- spring 接口文档管理 -->
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
