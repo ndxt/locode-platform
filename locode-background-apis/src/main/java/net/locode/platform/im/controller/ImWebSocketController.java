@@ -51,30 +51,23 @@ public class ImWebSocketController {
         try {
             // 从会话中获取发送者信息（实际项目中应该从认证信息中获取）
             String sender = principal != null ? principal.getName() : message.getSender();
-
             if (StringUtils.isBlank(sender) || StringUtils.isBlank(receiver)) {
                 logger.warn("发送者或接收者为空: sender={}, receiver={}", sender, receiver);
                 return;
             }
-
             // 保存消息到数据库
             imMessageManager.sendChatMessage(message);
-
             // 发送消息给接收者
             simpMessagingTemplate.convertAndSendToUser(receiver, "/queue/messages", message);
-
             // 也发送给发送者（用于确认消息已发送）
             simpMessagingTemplate.convertAndSendToUser(sender, "/queue/messages", message);
-
             logger.info("私聊消息发送成功: {} -> {}", sender, receiver);
-
         } catch (Exception e) {
             logger.error("处理私聊消息失败", e);
             // 发送错误消息给发送者
             ImMessage errorMessage = new ImMessage();
             errorMessage.setMsgType("E");
             errorMessage.setContent("消息发送失败: " + e.getMessage());
-
             String sender = principal != null ? principal.getName() : message.getSender();
             if (StringUtils.isNotBlank(sender)) {
                 simpMessagingTemplate.convertAndSendToUser(sender, "/queue/errors", errorMessage);
@@ -94,27 +87,23 @@ public class ImWebSocketController {
                                   Principal principal) {
         try {
             String sender = principal != null ? principal.getName() : message.getSender();
-
             if (StringUtils.isBlank(sender) || StringUtils.isBlank(groupId)) {
                 logger.warn("发送者或群组ID为空: sender={}, groupId={}", sender, groupId);
                 return;
             }
-
             // 验证发送者是否是群成员
             if (!imGroupManager.isGroupMember(groupId, sender)) {
                 logger.warn("用户不是群成员，无法发送消息: user={}, groupId={}", sender, groupId);
                 return;
             }
-
             // 保存群聊消息到数据库
             List<ImMessage> savedMessages = imMessageManager.sendGroupMessage(message);
-
             if (!savedMessages.isEmpty()) {
                 for(ImMessage savedMessage : savedMessages) {
-                    simpMessagingTemplate.convertAndSendToUser(message.getReceiver(), "/queue/messages", message);
+                    simpMessagingTemplate.convertAndSendToUser(savedMessage.getReceiver(), "/queue/messages", savedMessage);
                 }
                 // 广播消息到群组
-                // simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, savedMessage);
+                // simpMessagingTemplate.convertAndSend("/topic/group/" + groupId, message);
                 logger.info("群聊消息发送成功: {} -> group {}", sender, groupId);
             }
 
@@ -124,7 +113,6 @@ public class ImWebSocketController {
             ImMessage errorMessage = new ImMessage();
             errorMessage.setMsgType("E");
             errorMessage.setContent("消息发送失败: " + e.getMessage());
-
             String sender = principal != null ? principal.getName() : message.getSender();
             if (StringUtils.isNotBlank(sender)) {
                 simpMessagingTemplate.convertAndSendToUser(sender, "/queue/errors", errorMessage);
@@ -141,22 +129,18 @@ public class ImWebSocketController {
         try {
             String reader = principal != null ? principal.getName() : readInfo.getString("reader");
             String msgType = readInfo.getString("msgType");
-
             if (StringUtils.isBlank(reader) || StringUtils.isBlank(msgType)) {
                 return;
             }
-
             if ("chat".equals(msgType)) {
                 String sender = readInfo.getString("sender");
                 if (StringUtils.isNotBlank(sender)) {
                     imMessageManager.markChatMessagesAsRead(reader, sender);
-
                     // 通知发送者消息已读
                     ImMessage readNotification = new ImMessage();
                     readNotification.setMsgType("R");
                     readNotification.setReceiver(reader);
                     readNotification.setContent("已读");
-
                     simpMessagingTemplate.convertAndSendToUser(sender, "/queue/receipts", readNotification);
                 }
             } else if ("group".equals(msgType)) {
@@ -165,9 +149,7 @@ public class ImWebSocketController {
                     imMessageManager.markGroupMessagesAsRead(groupId, reader);
                 }
             }
-
             logger.info("标记消息已读: reader={}, msgType={}", reader, msgType);
-
         } catch (Exception e) {
             logger.error("处理消息已读状态失败", e);
         }
@@ -181,7 +163,6 @@ public class ImWebSocketController {
     @SendTo("/topic/online")
     public ImMessage handleUserOnline(@Payload ImMessage message, Principal principal) {
         String userCode = principal != null ? principal.getName() : message.getSender();
-
         if (StringUtils.isNotBlank(userCode)) {
             UserInfo user = userInfoDao.getUserByCode(userCode);
             if (user != null) {
@@ -191,7 +172,6 @@ public class ImWebSocketController {
                 onlineMessage.setSenderName(user.getUserName());
                 onlineMessage.setContent("用户上线");
                 onlineMessage.setSendTime(new java.util.Date());
-
                 logger.info("用户上线: {}", userCode);
                 return onlineMessage;
             }
@@ -207,7 +187,6 @@ public class ImWebSocketController {
     @SendTo("/topic/online")
     public ImMessage handleUserOffline(@Payload ImMessage message, Principal principal) {
         String userCode = principal != null ? principal.getName() : message.getSender();
-
         if (StringUtils.isNotBlank(userCode)) {
             UserInfo user = userInfoDao.getUserByCode(userCode);
             if (user != null) {
@@ -217,7 +196,6 @@ public class ImWebSocketController {
                 offlineMessage.setSenderName(user.getUserName());
                 offlineMessage.setContent("用户下线");
                 offlineMessage.setSendTime(new java.util.Date());
-
                 logger.info("用户下线: {}", userCode);
                 return offlineMessage;
             }
