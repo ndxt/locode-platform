@@ -1,5 +1,5 @@
 import './style.less'
-import { useRef, useState, useEffect } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Spin, Form, Input, Checkbox, Button } from 'antd'
 import { authApi } from '@/api'
@@ -82,15 +82,11 @@ export default () => {
         }
     }
 
-    useEffect(() => {
-        setTimeout(() => document.getElementById('username')?.focus(), 300)
-    }, [])
-
     return (
         <div className="noAuth_bg">
             <Form form={form} className="login" disabled={loading} onFinish={ok}>
                 <Form.Item name="username" rules={rules.username}>
-                    <Input placeholder="登录名/手机号/邮箱" onChange={onChangeName} />
+                    <Input autoFocus placeholder="登录名/手机号/邮箱" onChange={onChangeName} />
                 </Form.Item>
                 <Form.Item name="password" rules={rules.password}>
                     <Input.Password placeholder="密码" />

@@ -54,7 +54,7 @@ export default () => {
         <div className="noAuth_bg">
             <Form form={form} className="retrieve" disabled={loading} onFinish={ok}>
                 <Form.Item name="loginCode" rules={rules.loginCode}>
-                    <Input placeholder="手机号/邮箱" />
+                    <Input autoFocus placeholder="手机号/邮箱" />
                 </Form.Item>
                 <Form.Item name="verifyCode" rules={rules.verifyCode}>
                     <Input suffix={
