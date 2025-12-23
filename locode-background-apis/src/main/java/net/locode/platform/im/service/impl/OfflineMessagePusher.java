@@ -138,6 +138,12 @@ public class OfflineMessagePusher implements MessageSender {
         JSONObject extraParams = ImMessage.buildExtraParams(message.getExtraParams());
         extraParams.put("sender", sender);
         extraParams.put("receiver", receiver);
+        extraParams.put("topUnit", message.getTopUnit());
+        extraParams.put("moduleId", message.getModuleId());
+        extraParams.put("optMethod", message.getOptMethod());
+        extraParams.put("applicationId", message.getApplicationId());
+        extraParams.put("optTag", message.getOptTag());
+
         // 设置安卓相关参数
         pushRequest.setAndroidExtParameters(extraParams.toJSONString());
         pushRequest.setAndroidPopupTitle(message.getMsgSubject());
