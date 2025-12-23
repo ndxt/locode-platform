@@ -63,7 +63,6 @@ public class DictionaryController extends BaseController {
      * @return PageQueryResult
      */
     @Operation(summary = "查询所有字典目录列表", description = "查询所有字典目录列表。")
-
     @RequestMapping(method = RequestMethod.GET)
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "topUnit")
