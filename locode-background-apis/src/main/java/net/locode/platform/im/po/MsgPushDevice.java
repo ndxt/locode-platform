@@ -19,6 +19,7 @@ public class MsgPushDevice implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
     @Id
     @Column(name = "user_code")
     @Schema(title = "用户代码")
@@ -32,4 +33,12 @@ public class MsgPushDevice implements Serializable {
     @Column(name = "LAST_ACTIVITY_TIME")
     @Schema(title = "最后活跃时间")
     private Date lastActivityTime;
+
+    @Column(name = "device_type")
+    @Schema(title = "设备类别", description = "android / ios / harmony / ipados")
+    private String deviceType;
+
+    @Column(name = "device_name")
+    @Schema(title = "设备名称")
+    private String deviceName;
 }
