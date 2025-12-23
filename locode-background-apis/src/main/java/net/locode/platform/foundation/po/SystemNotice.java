@@ -53,9 +53,9 @@ public class SystemNotice implements Serializable {
     @Schema(title = "发送时间， 内部消息的阅读时间", description = "发送时间")
     private Date noticeTime;
 
-    @Column(name = "MSG_TYPE")
-    @Schema(title = "通知类别， 消息、通知、警告", description = "通知类别")
-    private String msgType;
+    @Column(name = "CONTENT_TYPE")
+    @Schema(title = "通知内容类别", description = "通知内容类别")
+    private String contentType;
 
     @Column(name = "MSG_SUBJECT")
     @Schema(title = "主题", description = "主题")
@@ -101,7 +101,7 @@ public class SystemNotice implements Serializable {
         if(noticeMessage == null) {
             return;
         }
-        this.msgType = noticeMessage.getMsgType();
+        this.contentType = noticeMessage.getContentType();
         this.msgSubject = noticeMessage.getMsgSubject();
         this.msgContent = noticeMessage.getMsgContent();
         this.topUnit = noticeMessage.getTopUnit();

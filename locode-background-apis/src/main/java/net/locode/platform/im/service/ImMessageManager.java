@@ -3,11 +3,13 @@ package net.locode.platform.im.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.im.po.ImMessage;
+import net.locode.platform.im.po.MsgPushDevice;
 
 import java.util.List;
 
 public interface ImMessageManager {
 
+    void registerUserDevice(MsgPushDevice device);
     /**
      * 发送单聊消息
      * @param message 消息类型（text/image/file等）

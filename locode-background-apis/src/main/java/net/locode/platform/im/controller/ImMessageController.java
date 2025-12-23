@@ -13,6 +13,7 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.im.po.ImMessage;
+import net.locode.platform.im.po.MsgPushDevice;
 import net.locode.platform.im.service.ImGroupManager;
 import net.locode.platform.im.service.ImMessageManager;
 import org.apache.commons.lang3.StringUtils;
@@ -34,6 +35,18 @@ public class ImMessageController extends BaseController {
 
     @Autowired
     private ImGroupManager imGroupManager;
+
+    // 注册消息推送接口
+    @Operation(summary = "注册用户接收推送信息的设备")
+    @PostMapping("/registerDevice")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public void registerUserDevice(@RequestBody MsgPushDevice device, HttpServletRequest request) {
+        String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
+        device.setUserCode(currentUser);
+        imMessageManager.registerUserDevice(device);
+    }
+
     // ===== 消息管理接口 =====
     @Operation(summary = "获取私聊消息列表")
     @GetMapping("/chat")

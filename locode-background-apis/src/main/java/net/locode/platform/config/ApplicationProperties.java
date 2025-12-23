@@ -99,6 +99,10 @@ public class ApplicationProperties {
         private String accessKey;
         private String accessSecret;
         private String endpoint;
+        private String xiaomiChannel;
+        private String androidActivity;
+        private String androidPopupActivity;
+        private String oppoMsgTemplate;
     }
 
     @Data

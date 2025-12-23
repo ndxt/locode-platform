@@ -6,13 +6,13 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.im.dao.ImGroupMemberDao;
 import net.locode.platform.im.dao.ImMessageDao;
+import net.locode.platform.im.dao.MsgPushDeviceDao;
 import net.locode.platform.im.po.ImMessage;
+import net.locode.platform.im.po.MsgPushDevice;
 import net.locode.platform.im.service.ImMessageManager;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +25,7 @@ import java.util.List;
 @Transactional
 public class ImMessageManagerImpl implements ImMessageManager {
 
-    private static final Logger logger = LoggerFactory.getLogger(ImMessageManagerImpl.class);
+    //private static final Logger logger = LoggerFactory.getLogger(ImMessageManagerImpl.class);
 
     @Autowired
     private ImMessageDao imMessageDao;
@@ -35,6 +35,20 @@ public class ImMessageManagerImpl implements ImMessageManager {
 
     @Autowired
     private UserInfoDao userInfoDao;
+
+    @Autowired
+    private MsgPushDeviceDao msgPushDeviceDao;
+
+    @Override
+    public void registerUserDevice(MsgPushDevice device) {
+        // 验证用户存在性
+        UserInfo user = userInfoDao.getUserByCode(device.getUserCode());
+        if (user == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在");
+        }
+        // 验证设备存在性
+        msgPushDeviceDao.saveMsgPushDevice( device);
+    }
 
     @Override
     public ImMessage sendChatMessage(ImMessage  message) {

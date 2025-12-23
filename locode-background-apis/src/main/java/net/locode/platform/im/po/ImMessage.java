@@ -1,5 +1,8 @@
 package net.locode.platform.im.po;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
@@ -12,6 +15,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.notification.NoticeMessage;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -89,4 +95,51 @@ public class ImMessage implements Serializable {
     @Column(name = "EXTRA_PARAMS")
     @Schema(title = "扩展参数，只有发送系统通知时才有效， msgType = 'S'")
     private String extraParams;
+
+    public NoticeMessage toNoticeMessage() {
+        JSONObject extraParams = new JSONObject();
+        extraParams.put("msgType", this.getMsgType());
+        extraParams.put("msgId", this.getMsgId());
+        extraParams.put("extraParams", this.getExtraParams());
+        return NoticeMessage.create().typeOf(this.getContentType())
+                .subject( this.getSenderName() + " 给您发送了一条消息，请查看")
+                .content(this.getContent())
+                .tag(this.getMsgId()).topUnit(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
+                .module("IM").method("sendMessage")
+                .application("IM")
+                .extParams(extraParams.toJSONString());
+    }
+
+    public static JSONObject buildExtraParams(String extraParams) {
+        if(StringUtils.isBlank(extraParams)){
+            return new JSONObject();
+        }
+        Object obj = JSON.parse(extraParams);
+        if(obj instanceof JSONObject extraJson){
+            return extraJson;
+        }
+        JSONObject extraJson = new JSONObject();
+        extraJson.put("extraParams", extraParams);
+        return extraJson;
+    }
+
+    public static ImMessage fromNoticeMessage(NoticeMessage noticeMessage) {
+        ImMessage message = new ImMessage();
+        message.setMsgId(UuidOpt.getUuidAsString22());
+        message.setMsgType("S");
+        message.setSender("system");
+        message.setSenderName("系统通知");
+        message.setContent(noticeMessage.getMsgContent());
+        message.setContentType(noticeMessage.getContentType());
+        message.setSendTime(new Date());
+        message.setMsgState("U");
+        JSONObject extraParams = buildExtraParams(noticeMessage.getExtraParams());
+        extraParams.put("topUnit", noticeMessage.getTopUnit());
+        extraParams.put("moduleId", noticeMessage.getModuleId());
+        extraParams.put("optMethod", noticeMessage.getOptMethod());
+        extraParams.put("applicationId", noticeMessage.getApplicationId());
+        extraParams.put("optTag", noticeMessage.getOptTag());
+        message.setExtraParams(extraParams.toJSONString());
+        return message;
+    }
 }

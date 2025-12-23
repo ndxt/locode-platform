@@ -6,19 +6,20 @@ import com.aliyun.push20160801.models.PushRequest;
 import com.aliyun.push20160801.models.PushResponse;
 import com.aliyun.tea.TeaException;
 import com.aliyun.teautil.models.RuntimeOptions;
+import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseMapData;
 import net.locode.platform.framework.notification.MessageSender;
 import net.locode.platform.framework.notification.NoticeMessage;
+import net.locode.platform.im.dao.MsgPushDeviceDao;
+import net.locode.platform.im.po.ImMessage;
+import net.locode.platform.im.po.MsgPushDevice;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.TimeZone;
+import java.util.*;
 import java.util.concurrent.Semaphore;
 
 @Service
@@ -37,6 +38,9 @@ public class OfflineMessagePusher implements MessageSender {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+
+    @Autowired
+    private MsgPushDeviceDao msgPushDeviceDao;
     /**
      * 批量推送接口
      * 支持每分钟1000次并发请求
@@ -46,15 +50,27 @@ public class OfflineMessagePusher implements MessageSender {
     @Override
     public ResponseData sendMessage(String sender, String receiver, NoticeMessage message) {
         ResponseMapData result = new ResponseMapData();
+        if(!applicationProperties.getMsgPushConfig().isEnable()) {
+            result.setMessage("推送功能未启用，无法发送离线信息！");
+            return result;
+        }
+        //只发送三日内注册的设备
+        List<MsgPushDevice> userDevices =  msgPushDeviceDao.listUserActivityDevice(receiver,
+                DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(), -3));
+        if(userDevices == null || !userDevices.isEmpty()) {
+            result.setMessage("用户没有对应的设备！");
+            return result;
+        }
         try {
             // 获取阿里云推送客户端
             Client client = this.createClient();
             // 获取信号量，限制并发
             semaphore.acquire();
-            // 构建推送请求
-            PushRequest pushRequest = buildPushRequest(sender, receiver, message);
-            // 执行推送
-            PushResponse pushResponse = client.pushWithOptions(pushRequest, new RuntimeOptions());
+            for(MsgPushDevice device : userDevices) {
+                // 执行推送
+                PushResponse pushResponse = client.pushWithOptions(buildPushRequest(sender, receiver, device.getDeviceId(), message),
+                        new RuntimeOptions());
+            }
         } catch (Exception e) {
             result.setCode(500);
             result.setMessage(e.getMessage());
@@ -68,6 +84,7 @@ public class OfflineMessagePusher implements MessageSender {
         return result;
     }
 
+
     /**
      * 构建推送请求对象
      * @param sender 发送人
@@ -75,7 +92,7 @@ public class OfflineMessagePusher implements MessageSender {
      * @param message 消息
      * @return PushRequest对象
      */
-    private PushRequest buildPushRequest(String sender, String receiver, NoticeMessage message) {
+    private PushRequest buildPushRequest(String sender, String receiver, String deviceId, NoticeMessage message) {
         PushRequest pushRequest = new PushRequest();
         Map<String, String> title = new HashMap<>();
         title.put("title", message.getMsgSubject());
@@ -84,11 +101,11 @@ public class OfflineMessagePusher implements MessageSender {
         // 设置基本参数
         pushRequest.setTitle(message.getMsgSubject());
         pushRequest.setBody(message.getMsgContent());
-        pushRequest.setTargetValue("TargetValue， 这个可能需要在数据库中存储用户和设备的对应关系");
+        pushRequest.setTargetValue(deviceId);
         Date expireTime = new Date(System.currentTimeMillis() + 8 * 60 * 60 * 1000L);
         pushRequest.setExpireTime(UTC_FORMAT.format(expireTime));
 
-        JSONObject extraParams = JSONObject.parseObject(message.getExtraParams());
+        JSONObject extraParams = ImMessage.buildExtraParams(message.getExtraParams());
         extraParams.put("sender", sender);
         extraParams.put("receiver", receiver);
         // 设置安卓相关参数
@@ -112,12 +129,12 @@ public class OfflineMessagePusher implements MessageSender {
         pushRequest.setAndroidNotificationHonorChannel("NORMAL");
         pushRequest.setAndroidMessageVivoCategory("TODO");
         pushRequest.setAndroidMeizuNoticeMsgType(1);
-        pushRequest.setAndroidNotificationXiaomiChannel("142653");
-        pushRequest.setAndroidActivity("com.centit.water.ui.activity.PopupPushActivity");
-        pushRequest.setAndroidPopupActivity("com.centit.water.ui.activity.PopupPushActivity");
+        pushRequest.setAndroidNotificationXiaomiChannel(applicationProperties.getMsgPushConfig().getXiaomiChannel());
+        pushRequest.setAndroidActivity(applicationProperties.getMsgPushConfig().getAndroidActivity());
+        pushRequest.setAndroidPopupActivity(applicationProperties.getMsgPushConfig().getAndroidPopupActivity());
         pushRequest.setAndroidMessageOppoCategory("TODO");
         pushRequest.setAndroidMessageOppoNotifyLevel(2);
-        pushRequest.setAndroidOppoPrivateMsgTemplateId("691a70d06eded50139342aa7");
+        pushRequest.setAndroidOppoPrivateMsgTemplateId(applicationProperties.getMsgPushConfig().getOppoMsgTemplate());
         pushRequest.setAndroidOppoPrivateTitleParameters(title);
         pushRequest.setAndroidOppoPrivateContentParameters(body);
         return pushRequest;
