@@ -7,6 +7,7 @@ import com.aliyun.push20160801.models.PushResponse;
 import com.aliyun.tea.TeaException;
 import com.aliyun.teautil.models.RuntimeOptions;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.security.SecurityOptUtils;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseMapData;
@@ -15,6 +16,7 @@ import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.im.dao.MsgPushDeviceDao;
 import net.locode.platform.im.po.ImMessage;
 import net.locode.platform.im.po.MsgPushDevice;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -41,6 +43,26 @@ public class OfflineMessagePusher implements MessageSender {
 
     @Autowired
     private MsgPushDeviceDao msgPushDeviceDao;
+
+    private boolean isPushSuccessful(PushResponse pushResponse) {
+        if (pushResponse == null) {
+            return false;
+        }
+        // 1. 检查HTTP状态码
+        if (pushResponse.getStatusCode() == null || pushResponse.getStatusCode() != 200) {
+            return false;
+        }
+        // 2. 检查响应体
+        if (pushResponse.getBody() == null) {
+            return false;
+        }
+        // 3. 检查关键字段
+        String requestId = pushResponse.getBody().getRequestId();
+        String messageId = pushResponse.getBody().getMessageId();
+        return StringUtils.isNotBlank(requestId) && StringUtils.isNotBlank(messageId);
+    }
+
+
     /**
      * 批量推送接口
      * 支持每分钟1000次并发请求
@@ -61,6 +83,7 @@ public class OfflineMessagePusher implements MessageSender {
             result.setMessage("用户没有对应的设备！");
             return result;
         }
+        boolean success = false;
         try {
             // 获取阿里云推送客户端
             Client client = this.createClient();
@@ -70,6 +93,13 @@ public class OfflineMessagePusher implements MessageSender {
                 // 执行推送
                 PushResponse pushResponse = client.pushWithOptions(buildPushRequest(sender, receiver, device.getDeviceId(), message),
                         new RuntimeOptions());
+                if(isPushSuccessful(pushResponse)){
+                    success = true;
+                }
+            }
+            if(!success){
+                result.setCode(500);
+                result.setMessage("消息推送失败");
             }
         } catch (Exception e) {
             result.setCode(500);
@@ -142,7 +172,6 @@ public class OfflineMessagePusher implements MessageSender {
 
     /**
      * 创建阿里云推送客户端-centitGaoc123
-     *
      * @return Client
      * @throws Exception
      */
@@ -151,8 +180,10 @@ public class OfflineMessagePusher implements MessageSender {
             // 工程代码建议使用更安全的无AK方式，凭据配置方式请参见：https://help.aliyun.com/document_detail/378657.html。
             com.aliyun.credentials.models.Config credentialConfig = new com.aliyun.credentials.models.Config();
             credentialConfig.setType("access_key");
-            credentialConfig.setAccessKeyId(applicationProperties.getMsgPushConfig().getAccessKey());
-            credentialConfig.setAccessKeySecret(applicationProperties.getMsgPushConfig().getAccessSecret());
+            credentialConfig.setAccessKeyId(SecurityOptUtils.decodeSecurityString(
+                    applicationProperties.getMsgPushConfig().getAccessKey()));
+            credentialConfig.setAccessKeySecret(SecurityOptUtils.decodeSecurityString(
+                    applicationProperties.getMsgPushConfig().getAccessSecret()));
             com.aliyun.credentials.Client credentialClient = new com.aliyun.credentials.Client(credentialConfig);
             pushConfig = new com.aliyun.teaopenapi.models.Config()
                     .setCredential(credentialClient);
