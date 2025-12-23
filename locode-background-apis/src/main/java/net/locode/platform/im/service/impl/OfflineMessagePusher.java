@@ -62,7 +62,6 @@ public class OfflineMessagePusher implements MessageSender {
         return StringUtils.isNotBlank(requestId) && StringUtils.isNotBlank(messageId);
     }
 
-
     /**
      * 批量推送接口
      * 支持每分钟1000次并发请求
@@ -91,7 +90,7 @@ public class OfflineMessagePusher implements MessageSender {
             semaphore.acquire();
             for(MsgPushDevice device : userDevices) {
                 // 执行推送
-                PushResponse pushResponse = client.pushWithOptions(buildPushRequest(sender, receiver, device.getDeviceId(), message),
+                PushResponse pushResponse = client.pushWithOptions(buildPushRequest(sender, receiver, device, message),
                         new RuntimeOptions());
                 if(isPushSuccessful(pushResponse)){
                     success = true;
@@ -114,7 +113,6 @@ public class OfflineMessagePusher implements MessageSender {
         return result;
     }
 
-
     /**
      * 构建推送请求对象
      * @param sender 发送人
@@ -122,7 +120,7 @@ public class OfflineMessagePusher implements MessageSender {
      * @param message 消息
      * @return PushRequest对象
      */
-    private PushRequest buildPushRequest(String sender, String receiver, String deviceId, NoticeMessage message) {
+    private PushRequest buildPushRequest(String sender, String receiver, MsgPushDevice device, NoticeMessage message) {
         PushRequest pushRequest = new PushRequest();
         Map<String, String> title = new HashMap<>();
         title.put("title", message.getMsgSubject());
@@ -131,7 +129,7 @@ public class OfflineMessagePusher implements MessageSender {
         // 设置基本参数
         pushRequest.setTitle(message.getMsgSubject());
         pushRequest.setBody(message.getMsgContent());
-        pushRequest.setTargetValue(deviceId);
+        pushRequest.setTargetValue(device.getDeviceId());
         Date expireTime = new Date(System.currentTimeMillis() + 8 * 60 * 60 * 1000L);
         pushRequest.setExpireTime(UTC_FORMAT.format(expireTime));
 
@@ -153,7 +151,7 @@ public class OfflineMessagePusher implements MessageSender {
         pushRequest.setAndroidRenderStyle(0);
         pushRequest.setAppKey(applicationProperties.getMsgPushConfig().getAppId());
         pushRequest.setPushType("NOTICE");
-        pushRequest.setDeviceType("ANDROID");
+        pushRequest.setDeviceType(device.getDeviceType());//"ANDROID");
         pushRequest.setTarget("DEVICE");
         pushRequest.setStoreOffline(true);
         pushRequest.setAndroidOpenType("APPLICATION");

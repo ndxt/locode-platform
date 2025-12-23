@@ -35,7 +35,7 @@ public class MsgPushDevice implements Serializable {
     private Date lastActivityTime;
 
     @Column(name = "device_type")
-    @Schema(title = "设备类别", description = "android / ios / harmony / ipados")
+    @Schema(title = "设备类别", description = "ANDROID / IOS / HARMONY / IPADOS")
     private String deviceType;
 
     @Column(name = "device_name")
