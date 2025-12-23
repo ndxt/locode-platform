@@ -10,12 +10,12 @@ public class NoticeMessage implements java.io.Serializable {
 
     @Serial
     private static final long serialVersionUID = 1;
-    public final static String defaultMsgType = "message";
+    public final static String defaultMsgType = "text";
     /**
-     * 消息类别 默认值 msg
+     * 消息类别 默认值 "text文本 json数据 html页面  form表单 image图片 file文件 video视频 audio音频等",
      * 客户端可以根据不同的消息类别提供不同的 响应方式 或者 展示方式
       */
-    private String msgType;
+    private String contentType;
     /** 消息主题 这不是必须的
      * */
     private String msgSubject;
@@ -49,15 +49,19 @@ public class NoticeMessage implements java.io.Serializable {
     private String extraParams;
 
     public NoticeMessage(){
-        this.msgType = defaultMsgType;
+        this.contentType = defaultMsgType;
     }
 
     public static NoticeMessage create(){
         return new NoticeMessage();
     }
 
+    /**
+     * 消息类别 默认值 description = "C chat, G Group, S System Notice，E error, R 回执 , O online,  F offline,
+     * 客户端可以根据不同的消息类别提供不同的 响应方式 或者 展示方式
+     */
     public NoticeMessage typeOf(String type){
-        this.msgType = type;
+        this.contentType = type;
         return this;
     }
 

@@ -1,0 +1,235 @@
+package net.locode.platform.im.service.impl;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.im.dao.ImGroupMemberDao;
+import net.locode.platform.im.dao.ImMessageDao;
+import net.locode.platform.im.dao.MsgPushDeviceDao;
+import net.locode.platform.im.po.ImMessage;
+import net.locode.platform.im.po.MsgPushDevice;
+import net.locode.platform.im.service.ImMessageManager;
+import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+@Service
+@Transactional
+public class ImMessageManagerImpl implements ImMessageManager {
+
+    //private static final Logger logger = LoggerFactory.getLogger(ImMessageManagerImpl.class);
+
+    @Autowired
+    private ImMessageDao imMessageDao;
+
+    @Autowired
+    private ImGroupMemberDao imGroupMemberDao;
+
+    @Autowired
+    private UserInfoDao userInfoDao;
+
+    @Autowired
+    private MsgPushDeviceDao msgPushDeviceDao;
+
+    @Override
+    public void registerUserDevice(MsgPushDevice device) {
+        // 验证用户存在性
+        UserInfo user = userInfoDao.getUserByCode(device.getUserCode());
+        if (user == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在");
+        }
+        // 验证设备存在性
+        msgPushDeviceDao.saveMsgPushDevice( device);
+    }
+
+    @Override
+    public ImMessage sendChatMessage(ImMessage  message) {
+        if (StringUtils.isBlank(message.getSender()) || StringUtils.isBlank(message.getReceiver())
+                || StringUtils.isBlank(message.getContent())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人、接收人和消息内容不能为空");
+        }
+
+        // 验证用户存在性
+        UserInfo senderUser = userInfoDao.getUserByCode(message.getSender());
+        UserInfo receiverUser = userInfoDao.getUserByCode(message.getReceiver());
+        if (senderUser == null || receiverUser == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人或接收人不存在");
+        }
+        message.setMsgType("C");
+        message.setSenderName(senderUser.getUserName());
+        if(StringUtils.isBlank(message.getContentType()))
+            message.setContentType("text");
+        message.setMsgState("U");
+        Date now = new Date();
+        message.setSendTime(now);
+        imMessageDao.saveMessage(message);
+        return message;
+    }
+
+    @Override
+    public List<ImMessage> sendGroupMessage(ImMessage gpMessage) {
+        if (StringUtils.isBlank(gpMessage.getSender()) || StringUtils.isBlank(gpMessage.getGroupId())
+                || StringUtils.isBlank(gpMessage.getContent())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人、群组ID和消息内容不能为空");
+        }
+        // 验证发送人是否是群成员
+        if (!imGroupMemberDao.isGroupMember(gpMessage.getGroupId(), gpMessage.getSender())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "您不是群成员，无法发送消息");
+        }
+        UserInfo senderUser = userInfoDao.getUserByCode(gpMessage.getSender());
+        if (senderUser == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人不存在");
+        }
+        // 获取所有群成员
+        List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(gpMessage.getGroupId());
+        List<ImMessage> messages = new ArrayList<>();
+        Date now = new Date();
+        gpMessage.setContentType(StringUtils.isBlank(gpMessage.getContentType()) ? "text" : gpMessage.getContentType());
+        gpMessage.setMsgState("R");
+        gpMessage.setSenderName(senderUser.getUserName());
+        gpMessage.setReceiver(gpMessage.getSender());
+        gpMessage.setSendTime(now);
+        gpMessage.setReadTime(now);
+        imMessageDao.saveMessage(gpMessage);
+        messages.add(gpMessage);
+        // 为每个群成员创建一条消息记录
+        for (String memberUserCode : memberUserCodes) {
+            if(memberUserCode.equals(gpMessage.getSender())) continue;
+            ImMessage message = new ImMessage();
+            message.setMsgId(UuidOpt.getUuidAsString32());
+            message.setMsgType("G");
+            message.setGroupId(gpMessage.getGroupId());
+            message.setSender(gpMessage.getSender());
+            message.setSenderName(senderUser.getUserName());
+            message.setReceiver(memberUserCode);
+            message.setContent(gpMessage.getContent());
+            message.setContentType(gpMessage.getContentType());
+            // 发送人自己的消息标记为已读，其他人标记为未读
+            message.setMsgState("U");
+            message.setSendTime(now);
+            imMessageDao.saveMessage(message);
+            messages.add(message);
+        }
+        return messages;
+    }
+
+    @Override
+    public ImMessage sendSystemMessage(String receiver, String content) {
+        if (StringUtils.isBlank(receiver) || StringUtils.isBlank(content)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接收人和消息内容不能为空");
+        }
+
+        ImMessage message = new ImMessage();
+        message.setMsgId(UuidOpt.getUuidAsString32());
+        message.setMsgType("S");
+        message.setSender("SYSTEM");
+        message.setSenderName("系统消息");
+        message.setReceiver(receiver);
+        message.setContent(content);
+        message.setContentType("text");
+        message.setMsgState("U");
+        Date now = new Date();
+        message.setSendTime(now);
+
+        imMessageDao.saveMessage(message);
+        return message;
+    }
+
+    @Override
+    public void markMessageAsRead(String msgId) {
+        if (StringUtils.isBlank(msgId)) {
+            return;
+        }
+        imMessageDao.updateMessageState(msgId, "R");
+    }
+
+    @Override
+    public void markChatMessagesAsRead(String receiver, String sender) {
+        if (StringUtils.isBlank(receiver) || StringUtils.isBlank(sender)) {
+            return;
+        }
+        imMessageDao.markMessagesAsRead(receiver, sender, new Date());
+    }
+
+    @Override
+    public void markGroupMessagesAsRead(String groupId, String receiver) {
+        if (StringUtils.isBlank(groupId) || StringUtils.isBlank(receiver)) {
+            return;
+        }
+        imMessageDao.markGroupMessagesAsRead(groupId, receiver, new Date());
+        // 同时更新群成员的最后阅读时间
+        imGroupMemberDao.updateLastReadTime(groupId, receiver, new Date());
+    }
+
+    @Override
+    public JSONArray listChatMessages(String sender, String receiver, PageDesc pageDesc) {
+        if (StringUtils.isBlank(sender) || StringUtils.isBlank(receiver)) {
+            return new JSONArray();
+        }
+        return imMessageDao.listChatMessages(sender, receiver, pageDesc);
+    }
+
+    @Override
+    public List<ImMessage> listGroupMessages(String groupId, PageDesc pageDesc) {
+        if (StringUtils.isBlank(groupId)) {
+            return new ArrayList<>();
+        }
+        return imMessageDao.listGroupMessages(groupId, pageDesc);
+    }
+
+    @Override
+    public List<ImMessage> listUnreadMessages(String receiver) {
+        if (StringUtils.isBlank(receiver)) {
+            return new ArrayList<>();
+        }
+        return imMessageDao.listUnreadMessages(receiver);
+    }
+
+    @Override
+    public int countUnreadMessages(String receiver, String sender) {
+        if (StringUtils.isBlank(receiver) || StringUtils.isBlank(sender)) {
+            return 0;
+        }
+        return imMessageDao.countUnreadMessages(receiver, sender);
+    }
+
+    @Override
+    public int countUnreadGroupMessages(String groupId, String receiver) {
+        if (StringUtils.isBlank(groupId) || StringUtils.isBlank(receiver)) {
+            return 0;
+        }
+        return imMessageDao.countUnreadGroupMessages(groupId, receiver);
+    }
+
+    @Override
+    public Object getLastMessage(String sender, String receiver) {
+        if (StringUtils.isBlank(sender) || StringUtils.isBlank(receiver)) {
+            return null;
+        }
+        return imMessageDao.getLastMessage(sender, receiver);
+    }
+
+    @Override
+    public ImMessage getLastGroupMessage(String groupId) {
+        if (StringUtils.isBlank(groupId)) {
+            return null;
+        }
+        return imMessageDao.getLastGroupMessage(groupId);
+    }
+
+    @Override
+    public ImMessage getMessageById(String msgId) {
+        if (StringUtils.isBlank(msgId)) {
+            return null;
+        }
+        return imMessageDao.getObjectById(msgId);
+    }
+}
