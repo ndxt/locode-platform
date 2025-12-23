@@ -28,12 +28,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // 注册一个STOMP的endpoint，并指定使用SockJS协议
         // 客户端和服务端进行连接的地址
-        registry.addEndpoint("/im-websocket")
+        registry.addEndpoint("/imws")// im-websocket
                 .setAllowedOriginPatterns("*")  // 允许跨域
                 .withSockJS();  // 支持sockjs客户端
-        
-        // 注册一个原生WebSocket端点
-        registry.addEndpoint("/im-websocket")
-                .setAllowedOriginPatterns("*");  // 允许跨域
     }
 }
