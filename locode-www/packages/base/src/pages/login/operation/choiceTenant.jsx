@@ -5,10 +5,8 @@ import { Modal } from '@/components'
 
 export default ({
     ref,
-    props: {
-        userInfo,
-        ok = () => null,
-    } = {},
+    userInfo,
+    ok = () => null,
 }) => {
     const ModalRef = useRef(null)
     const [form] = Form.useForm()
@@ -46,7 +44,10 @@ export default ({
     })
 
     return (
-        <Modal ref={ModalRef} attrs={{ title: '选择租户', }} props={{ before, submit }}>
+        <Modal
+            attrs={{ title: '选择租户', }}
+            props={{ ref: ModalRef, before, submit }}
+        >
             <Form form={form} disabled={loading}>
                 <Form.Item name="topUnit" rules={rules.topUnit}>
                     <div style={{ textAlign: 'center' }}>

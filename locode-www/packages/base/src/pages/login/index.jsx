@@ -5,7 +5,7 @@ import { Spin, Form, Input, Checkbox, Button } from 'antd'
 import { authApi } from '@/api'
 import { getCache, setCache, delCache, getSecret, setSecret } from '@/utils'
 import { Captcha } from '@/components'
-import ChoiceTenant from './operation/choiceTenant'
+import ChoiceTenant from './operation/ChoiceTenant'
 
 export default () => {
     const navigate = useNavigate()
@@ -94,14 +94,9 @@ export default () => {
                 <Form.Item name="checkCode" rules={rules.checkCode}>
                     <Input suffix={<Captcha ref={CaptchaRef} />} placeholder="验证码" />
                 </Form.Item>
-                <div className="checkbox">
-                    <Form.Item noStyle name="inner" valuePropName="checked">
-                        <Checkbox>内部账号登录</Checkbox>
-                    </Form.Item>
-                    <Form.Item noStyle name="autoLogin" valuePropName="checked">
-                        <Checkbox>记住我</Checkbox>
-                    </Form.Item>
-                </div>
+                <Form.Item name="autoLogin" valuePropName="checked">
+                    <Checkbox>记住我</Checkbox>
+                </Form.Item>
                 <Form.Item>
                     <Button block type="primary" htmlType="submit">登录</Button>
                 </Form.Item>
@@ -111,7 +106,7 @@ export default () => {
                 </div>
                 {loading && <Spin />}
             </Form>
-            <ChoiceTenant ref={TenantRef} props={{ userInfo, ok: go }} />
+            <ChoiceTenant ref={TenantRef} userInfo={userInfo} ok={go} />
         </div>
     )
 }

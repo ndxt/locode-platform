@@ -3,15 +3,15 @@ import { useState, useImperativeHandle } from 'react'
 import { message, Modal } from 'antd'
 
 export default ({
-    ref,
     attrs,
+    children,
     props: {
+        ref = null,
         icon = null,
         before = async () => true,
         after = async read => read(),
         submit = async () => false,
     } = {},
-    children,
 }) => {
     const [visible, setVisible] = useState(false)
     const [reading, setReading] = useState(false)
@@ -65,8 +65,8 @@ export default ({
         <>
             {icon && <span onClick={open} style={{ cursor: 'pointer' }}>{icon}</span>}
             <Modal
-                centered
                 {...attrs}
+                centered
                 maskClosable={false}
                 open={visible}
                 afterOpenChange={afterOpenChange}

@@ -2,7 +2,7 @@ import { RouterProvider } from 'react-router-dom'
 import { ConfigProvider } from 'antd'
 import router from '@/router'
 import zustand from '@/zustand'
-import { Footer } from '@/components'
+import { Guard, Footer } from '@/components'
 
 export default () => {
     const theme = zustand(state => state.theme)
@@ -10,7 +10,9 @@ export default () => {
 
     return (
         <ConfigProvider theme={theme} locale={locale}>
-            <RouterProvider router={router} />
+            <Guard>
+                <RouterProvider router={router} />
+            </Guard>
             <Footer />
         </ConfigProvider>
     )

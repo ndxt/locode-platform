@@ -11,12 +11,23 @@ export default create((set, get) => ({
     locale: zhCN,
     theme: {
         algorithm: [],
-        components: {},
+        token: {},
+        components: {
+            Tabs: {
+                horizontalItemGutter: 10,
+                horizontalItemPadding: '8px 10px',
+            },
+            Descriptions: {
+                titleMarginBottom: 10,
+            },
+        },
     },
+    userInfo: {},
 
     reloadUser: async () => {
         const { code, data } = await authApi.currentUser()
         if (code === 0) {
+            set({ userInfo: data })
             setCache('currentUser_lc', data)
             return data
         }
@@ -31,6 +42,9 @@ export default create((set, get) => ({
                 theme: {
                     ...state.theme,
                     algorithm,
+                    token: {
+                        colorBgBase: black ? '#141414' : '',
+                    },
                     black,
                     small,
                 },
@@ -40,6 +54,7 @@ export default create((set, get) => ({
     logout: async () => {
         const { code } = await authApi.logout()
         if (code === 0) {
+            set({ userInfo: {} })
             localStorage.removeItem('accessToken_lc')
             localStorage.removeItem('currentUser_lc')
             window.location.href = '/'

@@ -40,6 +40,10 @@ axios.interceptors.response.use(res => {
     }
     return res.data
 }, e => {
+    if ([401, 302].includes(e?.status)) {
+        autoLogin()
+        return
+    }
     resPrompt(e)
     return e?.response?.data
 })
@@ -65,6 +69,10 @@ const autoLogin = async () => {
                 message.error('自动登录失败')
                 logout()
             }
+        })
+    } else {
+        message.loading('登录已失效，即将返回登录页...', 2, async () => {
+            logout()
         })
     }
 }

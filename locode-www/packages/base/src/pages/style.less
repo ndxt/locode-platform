@@ -21,12 +21,18 @@ ul,
 p {
   margin: 0;
   padding: 0;
+  overflow: hidden;
 }
 #root {
   width: 100vw;
   height: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+.anticon {
+  font-size: 20px;
+  margin: 0 5px;
 }
 .ant-notification-notice-wrapper {
   background: transparent !important;
@@ -51,6 +57,24 @@ p {
     }
   }
 }
+.ant-layout,
+header {
+  transition: all 0.5s;
+}
+.ant-layout-content {
+  display: flex;
+  flex-direction: column;
+}
+.ant-spin-fullscreen {
+  background: none;
+  backdrop-filter: blur(2px);
+}
+
+.black_scheme {
+  header {
+    background-image: linear-gradient(to right, #00bc6a, #141414) !important;
+  }
+}
 .request_prompt {
   margin-left: -35px;
   font-size: 13px;
@@ -67,10 +91,6 @@ p {
       padding-right: 5px;
     }
   }
-}
-.ant-layout-content {
-  display: flex;
-  flex-direction: column;
 }
 .res_404 {
   flex: auto;

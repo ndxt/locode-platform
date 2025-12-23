@@ -9,20 +9,28 @@ export const authApi = {
     autoLogin: (data = {}) => axios.post(`${auth}/autoLogin`, data),
     logout: (data = {}) => axios.post(`${auth}/logout`, data),
     captcha: (data = {}) => axios.get(`${auth}/captcha?rand=${Math.random()}`, { responseType: 'blob' }),
-    sendVerify: (data = {}) => axios.post(`${auth}/sendVerifyCode`, data),
+    sendVerifyCode: (data = {}) => axios.post(`${auth}/sendVerifyCode`, data),
 }
 
 const user = '/apis/sys/user'
 export const userApi = {
     checkId: (userId = '') => axios.get(`${user}/checkId/${userId}`),
+    create: (data = {}) => axios.post(`${user}/create`, data),
     register: (data = {}) => axios.post(`${user}/register`, data),
+    get: (userCode = '') => axios.get(`${user}/get/${userCode}`),
+    updateSelf: (data = {}) => axios.put(`${user}/updateSelf`, data),
+    changeLoginName: (data = {}) => axios.put(`${user}/changeLoginName`, data),
+    changePhone: (data = {}) => axios.put(`${user}/changePhone`, data),
+    changeEmail: (data = {}) => axios.put(`${user}/changeEmail`, data),
     resetPassword: (data = {}) => axios.put(`${user}/resetPassword`, data),
+    changePassword: (data = {}) => axios.put(`${user}/changePassword`, data),
+    changeUserPassword: (data = {}) => axios.put(`${user}/changeUserPassword`, data),
     listTenant: () => axios.get(`${user}/listTenant`),
+    blankOut: () => axios.post(`${user}/blankOut`),
+    remove: (topUnit = '', userCode = '') => axios.delete(`${user}/remove/${topUnit}/${userCode}`),
 }
 
-const org = '/apis/sys/org'
-export const orgApi = {
-    list: ({ params, page, sort } = {}) => {
-        return axios.get(`${org}/list/unit`, { params, page, sort })
-    },
+const file = '/apis/file'
+export const fileApi = {
+    preview: (fileId = '') => axios.get(`${file}/download/preview/${fileId}`),
 }

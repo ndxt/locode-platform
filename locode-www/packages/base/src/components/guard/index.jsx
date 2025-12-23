@@ -24,7 +24,7 @@ export default ({ children }) => {
     }, [])
 
     return (
-        <Layout>
+        <Layout className={{ black_scheme: black }}>
             <Layout.Content>{children}</Layout.Content>
         </Layout>
     )

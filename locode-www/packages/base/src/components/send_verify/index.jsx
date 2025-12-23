@@ -1,19 +1,17 @@
 import './style.less'
 import { useRef, useState, useMemo, useEffect } from 'react'
 import { message, Form, Space, Input, Button } from 'antd'
+import zustand from '@/zustand'
 import { authApi } from '@/api'
 import { getCache } from '@/utils'
 import { Icons, Modal, Captcha } from '@/components'
 
 export default ({
-    props: {
-        sendValue,
-        verifyType,
-        checkValue = async () => null,
-    } = {},
+    verifyType,
+    sendValue,
+    checkValue = async () => null,
 }) => {
     const { userCode } = getCache('currentUser_lc')
-    const ModalRef = useRef(null)
     const CaptchaRef = useRef(null)
     const [form] = Form.useForm()
     const title = useMemo(() => {
@@ -28,6 +26,11 @@ export default ({
     }, [sendValue])
     const [loading, setLoading] = useState(false)
     const [text, setText] = useState('获取验证码')
+    const icon = (
+        <span className={`send${loading ? ' loading' : ''}`}>
+            {loading && <Icons.LoadingOutlined />}{text}
+        </span>
+    )
     const before = async () => {
         if (loading || !await checkValue()) return
         return true
@@ -55,7 +58,7 @@ export default ({
                 params.phoneNumber = sendValue
             }
         }
-        const { code } = await authApi.sendVerify(params)
+        const { code } = await authApi.sendVerifyCode(params)
         if (code === 0) {
             setText('已发送 60')
             interval = setInterval(() => {
@@ -82,16 +85,8 @@ export default ({
 
     return (
         <Modal
-            ref={ModalRef}
             attrs={{ title: `发送验证码 - ${title}`, width: 300, footer: null }}
-            props={{
-                icon: (
-                    <span className={`send${loading ? ' loading' : ''}`}>
-                        {loading && <Icons.LoadingOutlined />}{text}
-                    </span>
-                ),
-                before,
-            }}>
+            props={{ icon, before }}>
             <Form form={form} disabled={loading}>
                 <Form.Item name="captchaCode" rules={rules.captchaCode}>
                     <Space.Compact>

@@ -71,11 +71,7 @@ export default () => {
                 </Form.Item>
                 <Form.Item name="verifyCode" rules={rules.verifyCode}>
                     <Input suffix={
-                        <SendVerify props={{
-                            sendValue,
-                            verifyType: 'R',
-                            checkValue: async () => form.validateFields(['loginCode']),
-                        }} />
+                        <SendVerify verifyType="R" sendValue={sendValue} checkValue={async () => form.validateFields(['loginCode'])} />
                     } placeholder="验证码" />
                 </Form.Item>
                 <Form.Item name="password" rules={rules.password}>

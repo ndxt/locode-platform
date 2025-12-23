@@ -1,12 +1,16 @@
 import './style.less'
 import { useNavigate } from 'react-router-dom'
-import { Layout, Dropdown } from 'antd'
+import { Layout, Tooltip, Dropdown, Avatar } from 'antd'
+import { getRoute } from '@/router'
 import zustand from '@/zustand'
+import { fileApi } from '@/api'
 import { Icons } from '@/components'
 
 export default () => {
     const navigate = useNavigate()
+    const { handle } = getRoute()
     const { setTheme, logout } = zustand.getState()
+    const { userName, avatarImage } = zustand(state => state.userInfo)
     const { black, small } = zustand(state => state.theme)
     const themeMenus = {
         items: [
@@ -26,15 +30,29 @@ export default () => {
     }
 
     return (
-        <Layout.Header className={{ black }}>
-            <div style={{ flex: 'auto' }}>Header</div>
+        <Layout.Header>
+            <div style={{ flex: 'auto' }}>{handle?.title ?? '开发平台'}</div>
             <div className="other">
-                <Icons.HomeOutlined onClick={() => navigate('/application')} />
-                <Icons.SettingOutlined onClick={() => navigate('/unit')} />
+                <Tooltip title="应用">
+                    <Icons.HomeOutlined onClick={() => navigate('/application')} />
+                </Tooltip>
+                <Tooltip title="系统">
+                    <Icons.SettingOutlined onClick={() => navigate('/unit')} />
+                </Tooltip>
+                <Tooltip title="个人设置">
+                    <span onClick={() => navigate('/personal')} style={{ cursor: 'pointer' }} >
+                        <span style={{ marginRight: 5 }}>{userName}</span>
+                        {avatarImage
+                            ? <Avatar src={fileApi.preview(avatarImage)} />
+                            : <Icons.UserOutlined onClick={() => navigate('/personal')} />}
+                    </span>
+                </Tooltip>
                 <Dropdown menu={themeMenus} placement="bottom" styles={{ itemContent: { fontSize: 18 } }}>
                     <Icons.BgColorsOutlined />
                 </Dropdown>
-                <Icons.LogoutOutlined onClick={logout} />
+                <Tooltip title="退出">
+                    <Icons.LogoutOutlined onClick={logout} />
+                </Tooltip>
             </div>
         </Layout.Header>
     )
