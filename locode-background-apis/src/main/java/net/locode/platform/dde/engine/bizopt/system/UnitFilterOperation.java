@@ -12,6 +12,8 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.userunitengine.ObjectUserUnitTranslate;
 import net.locode.platform.framework.userunitengine.SysUnitFilterEngine;
+import net.locode.platform.resource.dao.RoleFormulaDao;
+import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.service.OrganizeManager;
 import org.apache.commons.lang3.StringUtils;
@@ -38,9 +40,12 @@ public class UnitFilterOperation implements BizOperation {
     @Autowired
     private OrganizeManager organizeManager;
 
+    @Autowired
+    private RoleFormulaDao foleFormulaDao;
+
     /**
      * 机构过滤操作
-     * filterType: "查询方式：express | properties ,表达式、关键字、属性过滤"
+     * filterType: "查询方式：express | properties | roleFormula ,表达式、关键字、属性过滤"
      * unitFilter: "机构过滤表达式，支持模板变量 queryType = express",
      * propertyFilter: {//"机构属性过滤，支持模板变量 queryType = properties",
      *    "__type__": "list-as-map",
@@ -50,6 +55,15 @@ public class UnitFilterOperation implements BizOperation {
      *      }
      *    ]
      * }，
+     * formulaCode: // "角色公式ID， queryType = roleFormula ",
+     * calcParams :{ // "参数列表，支持模板变量 queryType = roleFormula | express",
+     *    "__type__": "list-as-map",
+     *   "value": [
+     *    {  key: "参数名"，
+     *       value: "参数值",
+     *     }
+     *   ]
+     *}，
      * includeSubUnits: "true | false 是否包含子机构",
      * includeUsers : "true | false 是否包含用户列表",
      * asTree: "true | false 是否返回树形结构"
@@ -86,17 +100,28 @@ public class UnitFilterOperation implements BizOperation {
                     unitArray = organizeManager.mapUnitListToJsonArray(unitInfos, isIncludeUsers);
                 }
             }
-        } else if("express".equals(filterType)) {
-            String unitFilter = bizOptNode.getStringParam(varTrans, "unitFilter", null);
+        } else if(StringUtils.equalsAny(filterType, "express", "roleFormula")){
+            String unitFilter = null;
+            if("roleFormula".equals(filterType)){
+                String formulaCode = bizOptNode.getStringParam(varTrans, "formulaCode", null);
+                if(StringUtils.isBlank(formulaCode)){
+                    RoleFormula flowRole =foleFormulaDao.getFormulaByCode(topUnit, formulaCode);
+                    if(flowRole!=null){
+                        unitFilter = flowRole.getRoleFormula();
+                    }
+                }
+            } else {
+                unitFilter = bizOptNode.getStringParam(varTrans, "unitFilter", null);
+            }
+
             if (StringUtils.isBlank(unitFilter)) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         dataOptContext.getI18nMessage("error.701.field_is_blank", "unitFilter"));
             }
-
+            Map<String, Object> calcParams = bizOptNode.getMapParam(varTrans, "calcParams");
             Set<String> units = SysUnitFilterEngine.calcSystemUnitsByExp(unitFilter,
-                    topUnit, null, new ObjectUserUnitTranslate(JSON.toJSON(dataOptContext.getCurrentUser()))
-            );
+                    topUnit, null, new ObjectUserUnitTranslate(calcParams));
             if (units != null && !units.isEmpty()) {
                 if (isIncludeSubUnits) {
                     unitArray = organizeManager.listSubUnitAsJSONArray(topUnit, units,

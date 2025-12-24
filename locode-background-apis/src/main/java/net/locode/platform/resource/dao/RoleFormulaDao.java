@@ -21,13 +21,20 @@ public class RoleFormulaDao extends BaseDaoImpl<RoleFormula, String> {
      * 读取工作定义的业务操作
      * @return Map String, String
      */
-    public Map<String, String> listAllRoleMsg(String topUnit) {
+    public Map<String, String> listRoleFormulaMap(String topUnit) {
         List<RoleFormula> flowRoles = this.listObjectsByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
         Map<String, String> roleMap = new HashMap<>();
         for (RoleFormula flowRole : flowRoles) {
-            roleMap.put(flowRole.getFormulaCode(),flowRole.getFormulaName());
+            roleMap.put(flowRole.getFormulaCode(), flowRole.getFormulaName());
         }
         return roleMap;
     }
+    public RoleFormula getFormulaByCode(String formulaCode) {
+        return this.getObjectByProperties(CollectionsOpt.createHashMap("formulaCode", formulaCode));
+    }
 
+    public RoleFormula getFormulaByCode(String topUnit, String formulaCode) {
+        return this.getObjectByProperties(CollectionsOpt.createHashMap(
+                "topUnit", topUnit, "formulaCode", formulaCode));
+    }
 }

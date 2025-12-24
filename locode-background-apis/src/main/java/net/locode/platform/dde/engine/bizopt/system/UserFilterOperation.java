@@ -10,6 +10,8 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.userunitengine.ObjectUserUnitTranslate;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
+import net.locode.platform.resource.dao.RoleFormulaDao;
+import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserInfoManager;
 import org.apache.commons.lang3.StringUtils;
@@ -37,9 +39,11 @@ public class UserFilterOperation implements BizOperation {
     @Autowired
     private UserInfoManager userInfoManager;
 
+    @Autowired
+    private RoleFormulaDao foleFormulaDao;
     /**
      * 用户过滤操作
-     * filterType: "过滤类型：properties(按属性查询) | express(表达式过滤)",
+     * filterType: "过滤类型：properties(按属性查询) | express(表达式过滤) | roleFormula（内置权限表达式）",
      * userFilter: "用户过滤表达式，支持模板变量 queryType = express",
      * propertyFilter: {//"用户属性过滤，支持模板变量 queryType = properties",
      *    "__type__": "list-as-map",
@@ -49,7 +53,15 @@ public class UserFilterOperation implements BizOperation {
      *      }
      *    ]
      * }，
-     *
+     * formulaCode: // "角色公式ID， queryType = roleFormula ",
+     * calcParams :{ // "参数列表，支持模板变量 queryType = roleFormula | express",
+     *    "__type__": "list-as-map",
+     *   "value": [
+     *    {  key: "参数名"，
+     *       value: "参数值",
+     *     }
+     *   ]
+     *}，
      * @param bizModel       业务模型数据
      * @param bizOptNode     操作节点配置信息
      * @param dataOptContext 数据操作上下文
@@ -66,21 +78,33 @@ public class UserFilterOperation implements BizOperation {
             Map<String, Object> propertyFilter = bizOptNode.getMapParam(varTrans, "propertyFilter");
             propertyFilter.put("topUnit", topUnit);
             userList = userInfoManager.listUsersByProperties(propertyFilter);
-        } else {
-            String userFilter = bizOptNode.getStringParam(varTrans, "userFilter", null);
+        } else if(StringUtils.equalsAny(filterType, "express", "roleFormula")){
+            String userFilter = null;
+            if("roleFormula".equals(filterType)){
+                String formulaCode = bizOptNode.getStringParam(varTrans, "formulaCode", null);
+                if(StringUtils.isBlank(formulaCode)){
+                    RoleFormula flowRole =foleFormulaDao.getFormulaByCode(topUnit, formulaCode);
+                    if(flowRole!=null){
+                        userFilter = flowRole.getRoleFormula();
+                    }
+                }
+            } else {
+                userFilter = bizOptNode.getStringParam(varTrans, "userFilter", null);
+            }
             if (StringUtils.isBlank(userFilter)) {
                 logger.error("User filter expression is required");
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         dataOptContext.getI18nMessage("error.701.field_is_blank", "userFilter"));
             }
 
+            Map<String, Object> calcParams = bizOptNode.getMapParam(varTrans, "calcParams");
             Set<String> userCodes = SysUserFilterEngine.calcSystemOperators(
                     StringEscapeUtils.unescapeHtml4(userFilter),
                     topUnit,
                     null,
                     null,
                     null,
-                    new ObjectUserUnitTranslate(JSON.toJSON(dataOptContext.getCurrentUser()))
+                    new ObjectUserUnitTranslate(calcParams)
             );
 
             if (userCodes != null && !userCodes.isEmpty()) {

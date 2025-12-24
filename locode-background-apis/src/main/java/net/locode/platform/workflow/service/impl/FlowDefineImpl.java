@@ -588,7 +588,7 @@ public class FlowDefineImpl implements FlowDefine {
         roleList.put(SysUserFilterEngine.ROLE_TYPE_XZ /*"xz"*/, context.listAllRank());
         //roleList.put(SysUserFilterEngine.ROLE_TYPE_ITEM /*"bj"*/, context.listAllProjectRole());
         //roleList.put(SysUserFilterEngine.ROLE_TYPE_SYSTEM /*"ro"*/, context.listAllSystemRole());
-        roleList.put(SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA /*"sf"*/, roleFormulaDao.listAllRoleMsg(topUnit));
+        roleList.put(SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA /*"sf"*/, roleFormulaDao.listRoleFormulaMap(topUnit));
         return roleList;
     }
 
@@ -609,7 +609,7 @@ public class FlowDefineImpl implements FlowDefine {
         } else if (SysUserFilterEngine.ROLE_TYPE_SYSTEM.equalsIgnoreCase(stype)) {
             return context.listAllSystemRole();
         } */ else if (SysUserFilterEngine.ROLE_TYPE_ENGINE_FORMULA.equalsIgnoreCase(stype)) {
-            return roleFormulaDao.listAllRoleMsg(topUnit);
+            return roleFormulaDao.listRoleFormulaMap(topUnit);
         } else {
             return null;
         }
