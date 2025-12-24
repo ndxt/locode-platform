@@ -163,7 +163,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Override
     public void userLogout(LoginInfo loginInfo){
-        loginInfoDao.closeAutoLogin(loginInfo.getUserCode());
+        loginInfoDao.closeAutoLogin(loginInfo.getUserCode(), loginInfo.getLoginSource());
     }
 
     @Override

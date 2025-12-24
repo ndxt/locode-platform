@@ -59,6 +59,7 @@ public abstract class UploadDownloadUtils {
     public static final String MULTIPART = "multipart/";
 
     public static boolean hasSensitiveExtName(String fileName){
+        if(StringUtils.isBlank(fileName)) return false;
         return StringUtils.endsWithAny(fileName.trim().toLowerCase(),
                 ".js", ".jsp",".jspx", ".asp", ".php", ".exe", ".html", ".htm",
                 ".py", ".py3", ".sh", ".vbs", ".wsh");

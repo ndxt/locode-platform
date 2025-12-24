@@ -31,6 +31,7 @@ public abstract class ConstValueRepo {
     /** 自动登录 A */
     public static final String USER_LOGIN_TYPE_AUTO_LOGIN= "A";
 
+    public static final String LOCODE_APPLICATION_ID = "locode";
     //系统管理员、系统维护相关业务的租户为 system；称为系统租户代码
     public static final String SYSTEM_TENANT_TOP_UNIT = "system";
     public static final String ANY_TENANT_TOP_UNIT = "any";

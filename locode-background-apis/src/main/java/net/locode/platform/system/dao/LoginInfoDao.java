@@ -27,8 +27,9 @@ public class LoginInfoDao extends BaseDaoImpl<LoginInfo, JSONObject> {
                 "userCode", userCode, "accessToken", accessToken, "autoLogin", ConstValueRepo.DATA_VALID_STATUS_TRUE));
     }
 
-    public void closeAutoLogin(String userCode) {
+    public void closeAutoLogin(String userCode, String loginSource) {
         DatabaseOptUtils.doExecuteSql(this,
-                "update F_LOGIN_INFO set = AUTO_LOGIN= 'F' where USER_CODE = ?", new Object[]{userCode});
+                "update F_LOGIN_INFO set AUTO_LOGIN= 'F' where USER_CODE = ? and  LOGIN_SOURCE = ?",
+                new Object[]{userCode, loginSource});
     }
 }
