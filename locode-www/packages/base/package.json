@@ -16,7 +16,8 @@
     ],
     "scripts": {
         "dev": "vite --mode production",
-        "build": "vite build --mode testline"
+        "build": "vite build --mode testline",
+        "publish_cloud": "pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-ecccf426-31dd-4c48-94d1-9f0bb841e201"
     },
     "keywords": [],
     "author": "",
@@ -26,6 +27,7 @@
         "antd": "^6.0.0",
         "axios": "^1.13.2",
         "crypto-js": "^4.2.0",
+        "dayjs": "^1.11.19",
         "js-base64": "^3.7.8",
         "less": "^4.4.2",
         "lodash": "^4.17.21",

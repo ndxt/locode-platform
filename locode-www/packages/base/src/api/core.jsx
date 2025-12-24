@@ -65,15 +65,14 @@ const autoLogin = async () => {
             })
             if (code === 0) {
                 message.loading('自动登录成功，即将刷新...', 2, () => location.reload())
-            } else {
-                message.error('自动登录失败')
-                logout()
+                return
             }
-        })
-    } else {
-        message.loading('登录已失效，即将返回登录页...', 2, async () => {
+            message.error('自动登录失败')
             logout()
         })
+    } else {
+        message.error('登录已失效')
+        logout()
     }
 }
 const resPrompt = e => {
@@ -91,7 +90,7 @@ const resPrompt = e => {
                     </div>
                     <div>
                         <label>参数：</label>
-                        <div>{params && `${JSON.stringify(params)}、`}{data}</div>
+                        <div>{params && `${JSON.stringify(params)}、`}{data instanceof FormData ? 'FileData' : data}</div>
                     </div>
                     <div>
                         <label>说明：</label>

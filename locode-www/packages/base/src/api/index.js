@@ -33,4 +33,10 @@ export const userApi = {
 const file = '/apis/file'
 export const fileApi = {
     preview: (fileId = '') => axios.get(`${file}/download/preview/${fileId}`),
+    download: (fileId = '') => `${file}/download/file/${fileId}`,
+    whole: (data = {}) => {
+        const formData = new FormData()
+        formData.append('file', data)
+        return axios.post(`${file}/upload/whole`, formData)
+    },
 }

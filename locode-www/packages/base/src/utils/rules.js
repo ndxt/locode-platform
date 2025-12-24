@@ -52,6 +52,6 @@ export default (type, value, wrong) => {
         const reg = new RegExp(rules[type].rule)
         return reg.test(value) ? Promise.resolve(true) : Promise.reject(rules[type].message)
     } else {
-        return Promise.reject(wrong ?? `请输入${rules[type]?.text ?? '内容'}`)
+        return Promise.reject(`请输入${wrong ?? rules[type]?.text ?? '内容'}`)
     }
 }

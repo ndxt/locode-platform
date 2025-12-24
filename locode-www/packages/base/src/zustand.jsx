@@ -7,18 +7,24 @@ import { setCache } from '@/utils'
 export default create((set, get) => ({
     config: {
         CATCH_CODES: [404, 500, 622, 611],
+        UPLOAD_SIZE: 120, // mb
+        UPLOAD_IMAGE_SUFFIX: '.jpg,.jpeg,.png',
+        UPLOAD_IMAGE_TYPE: ['image/jpg', 'image/jpeg', 'image/png'],
     },
     locale: zhCN,
     theme: {
         algorithm: [],
         token: {},
         components: {
+            Form: {
+                labelColor: '#878787',
+            },
             Tabs: {
                 horizontalItemGutter: 10,
                 horizontalItemPadding: '8px 10px',
             },
             Descriptions: {
-                titleMarginBottom: 10,
+                // titleMarginBottom: 10,
             },
         },
     },
