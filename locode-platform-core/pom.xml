@@ -19,9 +19,8 @@
 
     <dependencies>
         <dependency>
-            <groupId>net.locode</groupId>
-            <artifactId>locode-platform-adaptor</artifactId>
-            <version>${project.version}</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
         </dependency>
 
         <dependency>
@@ -60,10 +59,15 @@
             <artifactId>spring-session-core</artifactId>
         </dependency>
 
-
         <dependency>
             <groupId>org.springframework.session</groupId>
             <artifactId>spring-session-data-redis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>net.locode</groupId>
+            <artifactId>locode-platform-adaptor</artifactId>
+            <version>${project.version}</version>
         </dependency>
 
         <!-- WebSocket and STOMP support for IM -->

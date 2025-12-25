@@ -4,10 +4,11 @@ import com.centit.search.service.ElasticConfig;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 
-@Configuration
-//@ConfigurationProperties(ApplicationProperties.PREFIX)
 @Data
+@Configuration
+@ConfigurationProperties(ApplicationProperties.PREFIX)
 public class ApplicationProperties {
     public static final String PREFIX = "framework";
 

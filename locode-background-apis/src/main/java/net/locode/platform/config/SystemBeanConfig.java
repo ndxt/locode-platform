@@ -8,8 +8,6 @@ import net.locode.platform.framework.certification.DefaultPasswordEncoder;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.notification.EmailMessageSender;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
@@ -25,8 +23,7 @@ import javax.sql.DataSource;
 @Configuration
 @EnableTransactionManagement(proxyTargetClass = true)//启用注解事物管理
 public class SystemBeanConfig {
-
-    protected Logger logger = LoggerFactory.getLogger(SystemBeanConfig.class);
+    //protected Logger logger = LoggerFactory.getLogger(SystemBeanConfig.class);
 
     @Autowired
     private ApplicationProperties applicationProperties;
