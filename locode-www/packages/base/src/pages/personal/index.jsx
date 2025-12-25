@@ -1,48 +1,57 @@
 import './style.less'
 import { useState, useMemo } from 'react'
-import { Descriptions, Tag } from 'antd'
+import { Divider, Descriptions, Tag, Tabs } from 'antd'
 import zustand from '@/zustand'
-import { authApi } from '@/api'
+import { fileApi } from '@/api'
 import { getCache } from '@/utils'
 import { Icons } from '@/components'
-import SetInfo from './operation/SetInfo'
+import SetInfo from './operation/setInfo'
+import SetPassword from './operation/setPassword'
+import SetLoginName from './operation/setLoginName'
+import SetPhone from './operation/setPhone'
+import SetEmail from './operation/setEmail'
 
 export default () => {
-    const { userName, loginName, phoneNumber, emailId, userStatus, userDesc } = zustand(state => state.userInfo)
+    const { reloadUser } = zustand.getState()
+    const userInfo = zustand(state => state.userInfo)
     const userTag = useMemo(() => {
-        switch (userStatus) {
+        let text = '失效', color = 'purple'
+        switch (userInfo.userStatus) {
             case 'T':
-                return { text: '正常', color: 'green' }
+                text = '正常'
+                color = 'green'
+                break
             case 'F':
-                return { text: '禁用', color: 'red' }
+                text = '禁用'
+                color = 'red'
+                break
         }
-    }, [userStatus])
-    const userTitle = (
-        <>基本信息
-            <div>
-                <SetInfo />
-                <Icons.LockOutlined className="orange" />
-            </div>
-        </>
-    )
+        return <Tag color={color} >{text}</Tag>
+    }, [userInfo.userStatus])
     const userItems = [
-        { label: '姓名', children: userName },
-        {
-            label: '登录名', children: (
-                <>
-                    {loginName}<Tag color={userTag?.color}>{userTag?.text}</Tag>
-                </>
-            )
-        },
-        { label: '手机', children: phoneNumber },
-        { label: '邮箱', children: emailId },
-        { label: '描述', children: userDesc },
+        { label: '姓名', children: userInfo.userName },
+        { label: '登录名', children: (<>{userInfo.loginName}<SetLoginName ok={reloadUser} /></>) },
+        { label: '手机', children: (<>{userInfo?.phoneNumber ?? '暂无'}<SetPhone ok={reloadUser} /></>) },
+        { label: '邮箱', children: (<>{userInfo?.emailId ?? '暂无'}<SetEmail ok={reloadUser} /></>) },
+        { label: '描述', children: userInfo?.userDesc ?? '暂无' },
     ]
-
+    const orgItems = [
+        { key: 1, label: '机构/组织/团队', children: <>1</> },
+        { key: 2, label: '待审核租户', children: <>2</> },
+        { key: 3, label: '待确认租户', children: <>3</> },
+    ]
 
     return (
         <div className="personal_panel">
-            <Descriptions title={userTitle} items={userItems} />
+            <div className="title">
+                <div>基本信息 {userTag}</div>
+                <div>
+                    <SetInfo ok={reloadUser} />
+                    <SetPassword />
+                </div>
+            </div>
+            <Descriptions items={userItems} style={{ marginBottom: 30 }} />
+            <Tabs defaultActiveKey="1" items={orgItems} />
         </div>
     )
 }

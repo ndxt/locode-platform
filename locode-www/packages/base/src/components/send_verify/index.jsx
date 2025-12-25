@@ -26,11 +26,6 @@ export default ({
     }, [sendValue])
     const [loading, setLoading] = useState(false)
     const [text, setText] = useState('获取验证码')
-    const icon = (
-        <span className={`send${loading ? ' loading' : ''}`}>
-            {loading && <Icons.LoadingOutlined />}{text}
-        </span>
-    )
     const before = async () => {
         if (loading || !await checkValue()) return
         return true
@@ -86,7 +81,15 @@ export default ({
     return (
         <Modal
             attrs={{ title: `发送验证码 - ${title}`, width: 300, footer: null }}
-            props={{ icon, before }}>
+            props={{
+                icon: (
+                    <span className={`send${loading ? ' loading' : ''}`}>
+                        {loading && <Icons.LoadingOutlined />}{text}
+                    </span>
+                ),
+                before,
+            }}
+        >
             <Form form={form} disabled={loading}>
                 <Form.Item name="captchaCode" rules={rules.captchaCode}>
                     <Space.Compact>

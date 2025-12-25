@@ -40,11 +40,9 @@ export default () => {
                     <Icons.SettingOutlined onClick={() => navigate('/unit')} />
                 </Tooltip>
                 <Tooltip title="个人设置">
-                    <span onClick={() => navigate('/personal')} style={{ cursor: 'pointer' }} >
+                    <span onClick={() => navigate('/personal')} className="self" >
                         <span style={{ marginRight: 5 }}>{userName}</span>
-                        {avatarImage
-                            ? <Avatar src={fileApi.preview(avatarImage)} />
-                            : <Icons.UserOutlined onClick={() => navigate('/personal')} />}
+                        <Avatar size="small" src={avatarImage && fileApi.preview(avatarImage)} icon={<Icons.UserOutlined />} />
                     </span>
                 </Tooltip>
                 <Dropdown menu={themeMenus} placement="bottom" styles={{ itemContent: { fontSize: 18 } }}>

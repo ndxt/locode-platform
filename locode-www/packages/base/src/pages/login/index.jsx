@@ -5,7 +5,7 @@ import { Spin, Form, Input, Checkbox, Button } from 'antd'
 import { authApi } from '@/api'
 import { getCache, setCache, delCache, getSecret, setSecret } from '@/utils'
 import { Captcha } from '@/components'
-import ChoiceTenant from './operation/ChoiceTenant'
+import ChoiceTenant from './operation/choiceTenant'
 
 export default () => {
     const navigate = useNavigate()

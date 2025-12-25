@@ -1,6 +1,6 @@
 import './style.less'
 import { useState, useImperativeHandle } from 'react'
-import { message, Modal } from 'antd'
+import { message, Modal, Tooltip } from 'antd'
 
 export default ({
     attrs,
@@ -8,6 +8,7 @@ export default ({
     props: {
         ref = null,
         icon = null,
+        tip = '',
         before = async () => true,
         after = async read => read(),
         submit = async () => false,
@@ -63,7 +64,11 @@ export default ({
 
     return (
         <>
-            {icon && <span onClick={open} style={{ cursor: 'pointer' }}>{icon}</span>}
+            {icon && (
+                <Tooltip title={tip}>
+                    <span className="open_span" onClick={open}>{icon}</span>
+                </Tooltip>
+            )}
             <Modal
                 {...attrs}
                 centered
