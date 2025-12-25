@@ -9,7 +9,7 @@ import com.centit.support.common.ObjectException;
 import lombok.Getter;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 
@@ -71,7 +71,7 @@ public class BizModel implements  Serializable {
     public String fetchLocalLang(){
         Object appObj = this.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
         return StringBaseOpt.castObjectToString(
-                ReflectionOpt.attainExpressionValue(appObj, SessionDataUtils.REQUEST_LOCAL_LANG),
+                ReflectionOpt.attainExpressionValue(appObj, ConstValueRepo.REQUEST_LOCAL_LANG),
                 "zh_CN");
     }
     /**

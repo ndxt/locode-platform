@@ -154,7 +154,7 @@ public abstract class DoApiController extends BaseController {
         Map<String, Object> params = new HashMap<>(optApiInfo.getApiDefaultParams());
         params.putAll(collectRequestParameters(request));
         //保存内部逻辑变量，有些时候需要将某些值传递到其它标签节点，这时候需要用到它
-        DataOptContext dataOptContext = new DataOptContext(this.messageSource, WebOptUtils.getCurrentLocale(request));
+        DataOptContext dataOptContext = new DataOptContext(WebOptUtils.getCurrentLocale(request));
         dataOptContext.setRunType(runType);
         Object obj =  params.get("debugId");
         if(obj!=null) {
@@ -268,8 +268,8 @@ public abstract class DoApiController extends BaseController {
             }
         }
 
-        params.put(SessionDataUtils.SecurityContextTokenName, request.getSession().getId());
-        params.put(SessionDataUtils.REQUEST_LOCAL_LANG, WebOptUtils.getCurrentLang(request));
+        params.put(ConstValueRepo.SecurityContextTokenName, request.getSession().getId());
+        params.put(ConstValueRepo.REQUEST_LOCAL_LANG, WebOptUtils.getCurrentLang(request));
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, params);
         if(urlParams != null && !urlParams.isEmpty()) {
             dataOptContext.setStackData(ConstantValue.REQUEST_URL_PARAMS_TAG, urlParams);

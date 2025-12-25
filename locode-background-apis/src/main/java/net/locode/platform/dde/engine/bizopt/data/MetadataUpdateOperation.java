@@ -16,6 +16,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -35,6 +36,9 @@ public class MetadataUpdateOperation implements BizOperation {
 
     @Autowired
     private DataScopePowerManager dataScopePowerManager;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 根据元数据更新数据库

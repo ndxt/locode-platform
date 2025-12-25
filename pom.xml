@@ -19,6 +19,7 @@
         <module>locode-platform-adaptor</module>
         <module>locode-timed-task-agent</module>
         <module>locode-file-backup</module>
+        <module>locode-platform-core</module>
     </modules>
 
     <properties>

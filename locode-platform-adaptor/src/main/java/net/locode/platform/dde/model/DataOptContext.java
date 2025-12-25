@@ -9,11 +9,10 @@ import lombok.Setter;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.utils.ConstantValue;
-import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.context.MessageSource;
 
 import java.net.InetAddress;
 import java.util.HashMap;
@@ -38,21 +37,13 @@ public class DataOptContext {
     private Map<String, Object> callStackData;
 
     @Setter(lombok.AccessLevel.NONE)
-    private MessageSource messageSource;
-
-    @Setter(lombok.AccessLevel.NONE)
     private Locale locale;
 
-    public DataOptContext(MessageSource messageSource, Locale locale) {
+    public DataOptContext(Locale locale) {
         this.callStackData = new HashMap<>(8);
-        this.messageSource = messageSource;
         this.locale = locale;
         breakStepNo = -1;
         debugId = null;
-    }
-
-    public String getI18nMessage(String code, Object ... args) {
-        return messageSource.getMessage(code, args, "Message:" + code, locale);
     }
 
     public String getLogId() {
@@ -118,12 +109,12 @@ public class DataOptContext {
     public String getSessionId(){
         Map<String, String> headers = (Map<String, String>) getStackData(ConstantValue.REQUEST_HEADERS_TAG);
         if(headers != null) {
-            String sid = headers.get(SessionDataUtils.SESSION_ID_TOKEN);
+            String sid = headers.get(ConstValueRepo.SESSION_ID_TOKEN);
             if(StringUtils.isNotBlank(sid))
                 return sid;
         }
         Map<String, Object> params = (Map<String, Object>) getStackData(ConstantValue.REQUEST_PARAMS_TAG);
-        return StringBaseOpt.castObjectToString(params.get(SessionDataUtils.SecurityContextTokenName));
+        return StringBaseOpt.castObjectToString(params.get(ConstValueRepo.SecurityContextTokenName));
     }
 
     public String getLoginIp(){

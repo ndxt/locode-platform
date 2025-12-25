@@ -5,7 +5,7 @@ import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.json.JSONTransformDataSupport;
 import net.locode.platform.dde.model.BizModel;
-import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -92,7 +92,7 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
         if("__topUnit".equals(labelName)){
             return this.bizModel.fetchTopUnit();
         }
-        if(SessionDataUtils.REQUEST_LOCAL_LANG.equals(labelName)){
+        if(ConstValueRepo.REQUEST_LOCAL_LANG.equals(labelName)){
             return this.bizModel.fetchLocalLang();
         }
         if (labelName.startsWith(ConstantValue.ROOT_NODE_TAG)) {

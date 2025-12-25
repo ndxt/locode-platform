@@ -117,7 +117,7 @@ public class LdapUserController extends BaseController {
     @WrapUpResponseBody
     public JSONObject enterpriseLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         boolean ajaxCheckResult = BooleanBaseOpt.castObjectToBoolean(
-                request.getSession().getAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT), false);
+                request.getSession().getAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT), false);
         if(! ajaxCheckResult) {
             String sessionCheckCode = StringBaseOpt.castObjectToString(
                     request.getSession().getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
@@ -126,7 +126,7 @@ public class LdapUserController extends BaseController {
                 throw new ObjectException(701, getI18nMessage("error.701.invalid_check_code", request));
             }
         } else {
-            request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
+            request.getSession().setAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT, false);
         }
         // 记录日志 - 登录
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));

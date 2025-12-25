@@ -10,11 +10,6 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 
 public abstract class SessionDataUtils {
 
-    public static final String AJAX_CHECK_CAPTCHA_RESULT = "ajaxCheckCaptchaResult";
-    public static final String SESSION_ID_TOKEN     = "x-auth-token";
-    public static final String SecurityContextTokenName = "accessToken";
-    public static final String REQUEST_LOCAL_LANG = "__local_lang";
-
     public static void setSessionUser(HttpServletRequest request, UserInfo userInfo){
         request.getSession().setAttribute("userInfo", userInfo);
         request.getSession().setAttribute(

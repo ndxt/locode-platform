@@ -26,6 +26,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.VerifyCodeDto;
@@ -69,7 +70,7 @@ public class AuthController extends BaseController {
     public RenderedImage captchaImage(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-cache");
         String sType = request.getParameter("imageType");
-        request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
+        request.getSession().setAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT, false);
         if("formula".equals(sType)){
             Random random = new Random();
             int a = random.nextInt(100);
@@ -112,7 +113,7 @@ public class AuthController extends BaseController {
         request.getSession().setAttribute(
                 CaptchaImageUtil.SESSIONCHECKCODE, CaptchaImageUtil.getRandomString(6));
 
-        request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT,
+        request.getSession().setAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT,
                 checkResult);
         return ResponseData.makeResponseData(checkResult);
     }
@@ -125,14 +126,14 @@ public class AuthController extends BaseController {
     public String beginSlide(HttpServletRequest request, HttpServletResponse response,
                              @RequestBody String dateEnc) {
         response.setHeader("Cache-Control", "no-cache");
-        response.setHeader(SessionDataUtils.SESSION_ID_TOKEN, request.getSession().getId());
+        response.setHeader(ConstValueRepo.SESSION_ID_TOKEN, request.getSession().getId());
         Date submitTime = DatetimeOpt.castObjectToDate(SecurityOptUtils.decodeSecurityString(dateEnc));
         if(submitTime != null && DateTimeSpan.calcDateTimeSpanAsAbs(submitTime, DatetimeOpt.currentUtilDate())
                 .compareTo( DateTimeSpan.MINUTE_MILLISECONDS * 5) < 0){
             String randomStr =  UuidOpt.randomString(12);
 
             request.getSession().setAttribute(
-                    SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
+                    ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT, false);
             request.getSession().setAttribute(
                     CaptchaImageUtil.SESSIONCHECKCODE, randomStr);
             return randomStr;
@@ -150,7 +151,7 @@ public class AuthController extends BaseController {
     @WrapUpResponseBody
     public JSONObject login(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         boolean ajaxCheckResult = BooleanBaseOpt.castObjectToBoolean(
-                request.getSession().getAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT), false);
+                request.getSession().getAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT), false);
         if(! ajaxCheckResult) {
             String sessionCheckCode = StringBaseOpt.castObjectToString(
                     request.getSession().getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
@@ -159,7 +160,7 @@ public class AuthController extends BaseController {
                 throw new ObjectException(701, getI18nMessage("error.701.invalid_check_code", request));
             }
         } else {
-            request.getSession().setAttribute(SessionDataUtils.AJAX_CHECK_CAPTCHA_RESULT, false);
+            request.getSession().setAttribute(ConstValueRepo.AJAX_CHECK_CAPTCHA_RESULT, false);
         }
         // 记录日志 - 登录
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));

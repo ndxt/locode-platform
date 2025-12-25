@@ -5,7 +5,7 @@ import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.compiler.VariableTranslate;
 import lombok.Setter;
-import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -62,7 +62,7 @@ public class DataRowGroupVariableTranslate
         }
 
         if(varName.startsWith(ConstantValue.ROOT_NODE_TAG) ||
-                StringUtils.equalsAny(varName, "topUnit", SessionDataUtils.REQUEST_LOCAL_LANG) ) {
+                StringUtils.equalsAny(varName, "topUnit", ConstValueRepo.REQUEST_LOCAL_LANG) ) {
             return this.bizModelJSONTransform.fetchRootData(varName.substring(3));
         }
 
