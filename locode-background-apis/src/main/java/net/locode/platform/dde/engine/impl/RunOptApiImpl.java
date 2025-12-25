@@ -53,9 +53,6 @@ public class RunOptApiImpl implements RunOptApi {
     @Autowired
     private TaskLogManager taskLogManager;
 
-    @Autowired
-    private MessageSource messageSource;
-
     private static final Logger logger = LoggerFactory.getLogger(RunOptApiImpl.class);
     private DataOptResult innerRunApi(IOptApiInfo optApiInfo, DataOptContext optContext){
         //设置 调用的接口信息
@@ -134,7 +131,7 @@ public class RunOptApiImpl implements RunOptApi {
         if(apiInfo==null){
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "配置信息有误，找不到对应的模块:" + apiId);
         }
-        DataOptContext dataOptContext = new DataOptContext(messageSource, Locale.SIMPLIFIED_CHINESE);
+        DataOptContext dataOptContext = new DataOptContext(Locale.SIMPLIFIED_CHINESE);
         //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
         //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, queryParams);
@@ -149,7 +146,7 @@ public class RunOptApiImpl implements RunOptApi {
             logger.error("定时任务：{}，已被禁用不能执行，请联系开发人员。", optApiInfo.getOptName());
             return;
         }
-        DataOptContext optContext = new DataOptContext(messageSource, Locale.SIMPLIFIED_CHINESE);
+        DataOptContext optContext = new DataOptContext(Locale.SIMPLIFIED_CHINESE);
         //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
         //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
         optContext.setOptApiInfo(optApiInfo);

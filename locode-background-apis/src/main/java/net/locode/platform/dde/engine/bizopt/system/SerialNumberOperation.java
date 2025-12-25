@@ -15,6 +15,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
@@ -34,6 +35,9 @@ public class SerialNumberOperation implements BizOperation {
 
     @Autowired
     private OptFlowNoInfoManager optFlowNoInfoManager;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 序列号操作
@@ -60,7 +64,7 @@ public class SerialNumberOperation implements BizOperation {
         if (StringUtils.isBlank(codeCode)) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "codeCode"));
+                messageSource.getMessage("error.701.field_is_blank", new Object[]{"codeCode"}, dataOptContext.getLocale()));
         }
 
         String optTye = bizOptNode.getStringParam(varTrans, "optTye", "new");

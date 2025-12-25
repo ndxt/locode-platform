@@ -11,6 +11,7 @@ import net.locode.platform.workflow.commons.SubmitOptOptions;
 import net.locode.platform.workflow.service.FlowEngine;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -25,6 +26,9 @@ public class SubmitFlowOperation implements BizOperation {
 
     @Autowired
     private FlowEngine flowEngine;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 提交流程节点
@@ -89,7 +93,7 @@ public class SubmitFlowOperation implements BizOperation {
 
         if (StringUtils.isBlank(nodeInstId) || StringUtils.isBlank(userCode)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "nodeInstId ｜ userCode "));
+                messageSource.getMessage("error.701.field_is_blank", new String[]{"nodeInstId ｜ userCode "}, dataOptContext.getLocale()));
         }
         String unitCode = bizOptNode.getStringParam(varTrans,"unitCode", null);
         String flowOptName = bizOptNode.getStringParam(varTrans,"flowOptName", null);

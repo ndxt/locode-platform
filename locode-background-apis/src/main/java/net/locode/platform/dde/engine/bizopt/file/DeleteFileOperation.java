@@ -10,6 +10,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,6 +22,9 @@ public class DeleteFileOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 删除文件，删除不可恢复，物理删除
@@ -39,7 +43,7 @@ public class DeleteFileOperation implements BizOperation {
         if(files==null || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileId"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileId"}, dataOptContext.getLocale()));
         }
         String libraryId = dataOptContext.getOptApiInfo().getApplicationId();
         for(String fileId : files){

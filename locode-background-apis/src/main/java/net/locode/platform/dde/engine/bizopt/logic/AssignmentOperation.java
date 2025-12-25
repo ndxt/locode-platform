@@ -13,12 +13,19 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+@Service("assignmentOperation")
 public class AssignmentOperation implements BizOperation {
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 赋值运算
@@ -48,7 +55,7 @@ public class AssignmentOperation implements BizOperation {
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
         if(".".equals(targetId.getLeft())){ // 不能直接对bizModel赋值
             return BizOptUtil.createResponseData(0,1, ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", targetId.getLeft()+"，"+targetId.getRight()));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{targetId.getLeft()+"，"+targetId.getRight()}, dataOptContext.getLocale()));
         }
         //assignType 赋值类型， assign 直接赋值， property 对属性复制 ， append 追加元素, merge 合并属性
         String assignType = bizOptNode.getStringParam(varTrans, "assignType", "assign");
@@ -73,7 +80,7 @@ public class AssignmentOperation implements BizOperation {
         Object valueData = bizOptNode.getParam(varTrans, "data");
         if(valueData==null){ // 不能直接对bizModel赋值
             return BizOptUtil.createResponseData(0,1, ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", targetId.getLeft()+"，"+targetId.getRight()));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{targetId.getLeft()+"，"+targetId.getRight()}, dataOptContext.getLocale()));
         }
         if("property".equals(assignType)) { // 对属性赋值
             Object tData = targetData.getRight();

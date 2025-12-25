@@ -26,6 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 import org.sqlite.JDBC;
 
@@ -53,6 +54,9 @@ public class SqliteImportOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * SQLite 文件导入操作
@@ -74,12 +78,12 @@ public class SqliteImportOperation implements BizOperation {
         FileDataSet fileInfo = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
         if (fileInfo == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
         InputStream inputStream = fileInfo.getFileInputStream();
         if (inputStream == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
 
         String dbFileName =applicationProperties.getApp().getFileDbDir() + File.separatorChar
@@ -94,7 +98,7 @@ public class SqliteImportOperation implements BizOperation {
                 if (StringUtils.isBlank(tableName)) {
                     return ResponseData.makeErrorMessage(
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "tableName"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"tableName"}, dataOptContext.getLocale()));
                 }
                 resObj = readDataFormTable(dbFileName, tableName);
             } else if ("sql".equals(readType)) {
@@ -102,7 +106,7 @@ public class SqliteImportOperation implements BizOperation {
                 if (StringUtils.isBlank(querySQL)) {
                     return ResponseData.makeErrorMessage(
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "querySQL"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"querySQL"}, dataOptContext.getLocale()));
                 }
                 resObj = readDataUsingSql(dbFileName, querySQL);
             } else if ("multiTables".equals(readType)) {
@@ -110,7 +114,7 @@ public class SqliteImportOperation implements BizOperation {
                 if (StringUtils.isBlank(tableNames)) {
                     return ResponseData.makeErrorMessage(
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "tableNames"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"tableNames"}, dataOptContext.getLocale()));
                 }
                 resObj = readDataFormTables(dbFileName, tableNames);
             } else { // allTables

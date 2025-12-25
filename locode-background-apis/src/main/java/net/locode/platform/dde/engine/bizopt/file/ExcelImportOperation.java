@@ -14,6 +14,7 @@ import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
@@ -26,6 +27,9 @@ public class ExcelImportOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 读取Excel文件中的数据
@@ -59,7 +63,7 @@ public class ExcelImportOperation implements BizOperation {
         if (excelFile == null){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                    messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
 
         String sheetName = bizOptNode.getStringParam(varTrans, "sheet", null);
@@ -114,7 +118,7 @@ public class ExcelImportOperation implements BizOperation {
         if(datas==null){
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_POSTCONDITION_FAILED,
-                    dataOptContext.getI18nMessage("dde.705.no_data_was_generated"));
+                    messageSource.getMessage("dde.705.no_data_was_generated", null, dataOptContext.getLocale()));
         }
         bizModel.putDataSet(bizOptNode.getId(), datas);
         return BizOptUtil.createResponseSuccessData(datas.size());

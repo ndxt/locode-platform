@@ -20,6 +20,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -42,6 +43,9 @@ public class SessionDataOperation implements BizOperation {
 
     @Autowired
     private CentitSessionRepo centitSessionRepo;
+    
+    @Autowired
+    private MessageSource messageSource;
     /**
      * 会话数据操作
      * optType: "操作类型：login(登录) | logout(登出) | kickOthers(踢掉其他会话) | sessionData(修改会话数据)",
@@ -63,7 +67,7 @@ public class SessionDataOperation implements BizOperation {
         if(request == null && !sessionDataType.equals("sessionData")){
             logger.warn("Cannot perform session operation without HTTP request");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "HTTP request"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new Object[]{"HTTP request"}, dataOptContext.getLocale()));
         }
 
         return switch (sessionDataType) {
@@ -74,7 +78,7 @@ public class SessionDataOperation implements BizOperation {
             default -> {
                 logger.error("Unknown operation type: {}", sessionDataType);
                 yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.703.invalid_operation_type", sessionDataType));
+                        messageSource.getMessage("error.703.invalid_operation_type", new Object[]{sessionDataType}, dataOptContext.getLocale()));
             }
         };
     }
@@ -102,7 +106,7 @@ public class SessionDataOperation implements BizOperation {
         if (StringUtils.isBlank(userId)) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "userId"));
+                messageSource.getMessage("error.701.field_is_blank", new Object[]{"userId"}, dataOptContext.getLocale()));
         }
 
         UserInfo userInfo = userInfoManager.getUserByCode(userId);
@@ -112,7 +116,7 @@ public class SessionDataOperation implements BizOperation {
 
         if (userInfo == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", userId));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new Object[]{userId}, dataOptContext.getLocale()));
         }
         if(request != null) {
             SessionDataUtils.setSessionUser(request, userInfo);
@@ -133,7 +137,7 @@ public class SessionDataOperation implements BizOperation {
         if (sessionJson == null) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "sessionData"));
+                messageSource.getMessage("error.701.field_is_blank", new Object[]{"sessionData"}, dataOptContext.getLocale()));
         }
 
         UserInfo userInfo = sessionJson.toJavaObject(UserInfo.class);

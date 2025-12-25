@@ -15,6 +15,9 @@ import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -28,9 +31,13 @@ import java.util.Map;
  *
  * @author codefan@sina.com
  */
+@Service("writeCsvOperation")
 public class WriteCsvOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(WriteCsvOperation.class);
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 将数据集转换为 CSV 文件
@@ -54,7 +61,7 @@ public class WriteCsvOperation implements BizOperation {
         if (dataSource == null) {
             logger.error("Data source not found for parameter 'data'");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
         // 转换为数据列表
         List<Map<String, Object>> dataList = DataSetOptUtil.objectToDataList(dataSource);
@@ -82,7 +89,8 @@ public class WriteCsvOperation implements BizOperation {
             logger.error("Failed to create CSV file: {}", fileName, e);
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_PROCESS_FAILED,
-                    dataOptContext.getI18nMessage("error.process.failed", e.getMessage()));
+                    messageSource.getMessage("error.process.failed", new String[]{e.getMessage()}, dataOptContext.getLocale()));
+
         }
     }
 }

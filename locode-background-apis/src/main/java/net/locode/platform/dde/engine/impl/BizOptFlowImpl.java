@@ -27,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -58,6 +59,9 @@ public class BizOptFlowImpl implements BizOptFlow {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+
+    @Autowired
+    private MessageSource messageSource;
 
     private final Map<String, BizOperation> allOperations;
 
@@ -180,7 +184,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 if (currentNodeData == null) {
                     currentNodeData =
                         CollectionsOpt.createHashMap("message",
-                            dataOptContext.getI18nMessage("dde.705.no_data_was_generated"));
+                            messageSource.getMessage("dde.705.no_data_was_generated", null, dataOptContext.getLocale()));
                 }
                 bizData.put("currentNodeData", currentNodeData);
                 bizData.put("dump", dump);
@@ -225,10 +229,10 @@ public class BizOptFlowImpl implements BizOptFlow {
             if (returnData == null) {
                 bizModel.getOptResult().setStepResponse(stepNode.getId(),
                     ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                        dataOptContext.getI18nMessage("dde.604.data_source_not_found")));
+                        messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale())));
                 //添加错误日志
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
-                detailLog.setLogInfo(dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                detailLog.setLogInfo(messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
                 return;
             }
             bizModel.getOptResult().setResultObject(returnData);
@@ -245,9 +249,9 @@ public class BizOptFlowImpl implements BizOptFlow {
             FileDataSet fileInfo = stepNode.getFileParam(varTrains, fileInfoOpt, "returnData");
             if (fileInfo == null) {
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
-                detailLog.setLogInfo(dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                detailLog.setLogInfo(messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
                 throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.file_dataset_not_found"));
+                    messageSource.getMessage("dde.604.file_dataset_not_found", null, dataOptContext.getLocale()));
             }
             bizModel.getOptResult().setResultFile(fileInfo.getData());
             return;
@@ -286,7 +290,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         List<LinkEdge> linksJson = dataOptStep.getNextLinks(stepId);
         if (linksJson == null || linksJson.isEmpty()) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                dataOptContext.getI18nMessage("dde.604.opt_flow_next_node_missing", stepId));
+                messageSource.getMessage("dde.604.opt_flow_next_node_missing", new Object[]{stepId}, dataOptContext.getLocale()));
         }
         boolean found = false;
         String stepTag = null;
@@ -318,7 +322,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         // logger.error("当前分支节点("+stepId+")的" + linksJson.size() + "个分支中没有符合业务逻辑的分支、也没有else分支。");
         throw new ObjectException(stepNode,
             ResponseData.ERROR_POSTCONDITION_FAILED, //705
-            dataOptContext.getI18nMessage("dde.705.no_follow_up_node", stepId));
+            messageSource.getMessage("dde.705.no_follow_up_node", new Object[]{stepId}, dataOptContext.getLocale()));
     }
 
     private Integer getRangeSet(String expression, BizModelJSONTransform varTrains, Integer defaultValue) {
@@ -451,7 +455,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         BizOperation opt = allOperations.get(optType);
         if (opt == null) {
             throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
-                dataOptContext.getI18nMessage("dde.613.component_not_found", optType));
+                messageSource.getMessage("dde.613.component_not_found", new Object[]{optType}, dataOptContext.getLocale()));
         }
         ResponseData responseData;
         try {
@@ -536,7 +540,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         String taskType = subApiInfo.getTaskType();
         if (ConstantValue.TASK_TYPE_TIMER.equals(taskType) || ConstantValue.TASK_TYPE_MSG.equals(taskType)) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                dataOptContext.getI18nMessage("dde.405.cant_request_schedule_task"));
+                messageSource.getMessage("dde.405.cant_request_schedule_task", null, dataOptContext.getLocale()));
         }
         if (subApiInfo.isDeleted() != null && subApiInfo.isDeleted()) {
             String errorApi = apiId;
@@ -544,9 +548,9 @@ public class BizOptFlowImpl implements BizOptFlow {
                 errorApi ="接口："+subApiInfo.getOptName() + "("+ apiId + ")在回收站中。";
             }
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                dataOptContext.getI18nMessage("dde.405.api_is_disable", errorApi));
+                messageSource.getMessage("dde.405.api_is_disable", new Object[]{errorApi}, dataOptContext.getLocale()));
         }
-        DataOptContext moduleOptContext = new DataOptContext(dataOptContext.getMessageSource(), dataOptContext.getLocale());
+        DataOptContext moduleOptContext = new DataOptContext(dataOptContext.getLocale());
         moduleOptContext.setCallApiLog(dataOptContext.getCallApiLog());
         moduleOptContext.setOptApiInfo(subApiInfo);
         moduleOptContext.setNeedRollback(dataOptContext.getNeedRollback());

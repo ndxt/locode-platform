@@ -22,6 +22,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.awt.*;
@@ -36,6 +37,9 @@ public class MarkAndShadeOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 添加水印：给文件(s) 添加水印或者底纹
@@ -85,7 +89,7 @@ public class MarkAndShadeOperation implements BizOperation {
         if (files == null || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileData"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileData"}, dataOptContext.getLocale()));
         }
         // imageText / pdfText / pdfImage
         String optType = bizOptNode.getStringParam(varTrans, "optType", "unknown");
@@ -100,7 +104,7 @@ public class MarkAndShadeOperation implements BizOperation {
         } else {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.FUNCTION_NOT_SUPPORT,
-                    dataOptContext.getI18nMessage("dde.613.file_type_not_support"));
+                    messageSource.getMessage("dde.613.file_type_not_support", null, dataOptContext.getLocale()));
         }
     }
 
@@ -124,7 +128,7 @@ public class MarkAndShadeOperation implements BizOperation {
         FileDataSet imageFile = bizOptNode.getFileParam(varTrans, fileInfoOpt, "imageFile");
         if (imageFile == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.img_file_not_found"));
+                    messageSource.getMessage("dde.604.img_file_not_found", null, dataOptContext.getLocale()));
         }
         Image image =  Watermark4Pdf.createPdfImage(FileIOOpt.readBytesFromInputStream(imageFile.getFileInputStream()));
         List<Object> imagePdfFiles = new ArrayList<>();

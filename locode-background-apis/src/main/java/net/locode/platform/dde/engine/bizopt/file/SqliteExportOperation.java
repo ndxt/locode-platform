@@ -32,6 +32,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 import org.sqlite.JDBC;
 
@@ -55,6 +56,9 @@ public class SqliteExportOperation implements BizOperation {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 将数据集导出为 SQLite 数据库文件
@@ -87,7 +91,7 @@ public class SqliteExportOperation implements BizOperation {
         if (dataSet == null) {
             logger.error("Data set '{}' not found in bizModel", "data");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                    messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
         // 创建临时数据库文件
         String dbFileName = applicationProperties.getApp().getFileDbDir() + File.separatorChar
@@ -107,7 +111,7 @@ public class SqliteExportOperation implements BizOperation {
                 if (StringUtils.isBlank(tableName)) {
                     logger.error("Table name is required for listAsTable mode");
                     return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "tableName"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"tableName"}, dataOptContext.getLocale()));
                 }
                 String primaryKey = bizOptNode.getStringParam(varTrans, "primaryKey", "id");
                 writeTableData2DB(dbFileName, DataSetOptUtil.objectToDataList(dataSet), tableName, primaryKey);
@@ -138,13 +142,14 @@ public class SqliteExportOperation implements BizOperation {
             FileSystemOpt.deleteFile(dbFileName);
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_PROCESS_FAILED,
-                    dataOptContext.getI18nMessage("error.database.sql_error", e.getMessage()));
+                    messageSource.getMessage("error.database.sql_error", new String[]{e.getMessage()}, dataOptContext.getLocale()));
         } catch (IOException e) {
             logger.error("IO error during SQLite export: {}", e.getMessage(), e);
             FileSystemOpt.deleteFile(dbFileName);
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_PROCESS_FAILED,
-                    dataOptContext.getI18nMessage("error.file.io_error", e.getMessage()));
+                    messageSource.getMessage("error.file.io_error", new String[]{e.getMessage()}, dataOptContext.getLocale()));
+
         }
     }
 

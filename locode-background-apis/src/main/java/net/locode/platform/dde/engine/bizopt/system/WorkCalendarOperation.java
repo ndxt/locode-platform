@@ -15,6 +15,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
@@ -32,6 +33,9 @@ public class WorkCalendarOperation implements BizOperation {
 
     @Autowired
     private WorkCalendarManager workCalendarManager;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 工作日操作
@@ -55,14 +59,14 @@ public class WorkCalendarOperation implements BizOperation {
                 "calcWorkingDeadline", "rangeHolidays", "rangeWorkDays")) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.703.invalid_calc_type", calcType));
+                messageSource.getMessage("error.703.invalid_calc_type", new Object[]{calcType}, dataOptContext.getLocale()));
         }
 
         Date startDate = bizOptNode.getDateParam(varTrans, "startDate", null);
         if(startDate == null) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.711.invalid_date", "startDate"));
+                messageSource.getMessage("error.711.invalid_date", new Object[]{"startDate"}, dataOptContext.getLocale()));
         }
         String topUnit = dataOptContext.fetchTopUnit();
         return switch (calcType) {
@@ -79,7 +83,7 @@ public class WorkCalendarOperation implements BizOperation {
                     topUnit, startDate, dataOptContext);
             default -> ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.703.invalid_calc_type", calcType));
+                messageSource.getMessage("error.703.invalid_calc_type", new Object[]{calcType}, dataOptContext.getLocale()));
         };
     }
 
@@ -100,7 +104,7 @@ public class WorkCalendarOperation implements BizOperation {
         if(StringUtils.isBlank(timeLimit)) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "timeLimit"));
+                messageSource.getMessage("error.701.field_is_blank", new Object[]{"timeLimit"}, dataOptContext.getLocale()));
         }
 
         Date deadlineDate = workCalendarManager.calcWorkingDeadline(topUnit, startDate,
@@ -120,7 +124,7 @@ public class WorkCalendarOperation implements BizOperation {
         if(endDate == null) {
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "endDate"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"endDate"}, dataOptContext.getLocale()));
         }
 
         int holidays = workCalendarManager.calcHolidays(topUnit, startDate, endDate);
@@ -139,7 +143,7 @@ public class WorkCalendarOperation implements BizOperation {
         if(endDate == null) {
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "endDate"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"endDate"}, dataOptContext.getLocale()));
         }
 
         int workdays = workCalendarManager.calcWorkDays(topUnit, startDate, endDate);
@@ -158,7 +162,7 @@ public class WorkCalendarOperation implements BizOperation {
         if(endDate == null) {
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "endDate"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"endDate"}, dataOptContext.getLocale()));
         }
 
         List<WorkCalendar> workdays = workCalendarManager.rangeHolidays(topUnit, startDate, endDate);
@@ -177,7 +181,7 @@ public class WorkCalendarOperation implements BizOperation {
         if(endDate == null) {
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "endDate"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"endDate"}, dataOptContext.getLocale()));
         }
 
         List<WorkCalendar> workdays = workCalendarManager.rangeWorkDays(topUnit, startDate, endDate);

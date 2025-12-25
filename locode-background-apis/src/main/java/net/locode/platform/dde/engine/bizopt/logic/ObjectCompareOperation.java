@@ -10,12 +10,19 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+@Service("objectCompareOperation")
 public class ObjectCompareOperation implements BizOperation {
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 数据对比，对比两个数据的差异，一般用于写入日志，只能对比两个Map ｜ JSONObject 类型的数据
@@ -45,7 +52,7 @@ public class ObjectCompareOperation implements BizOperation {
         if(oldDataSet==null || newDataSet==null || DataSetOptUtil.fetchDataSize(oldDataSet) != 1
                 || DataSetOptUtil.fetchDataSize(newDataSet) !=1 ){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_POSTCONDITION_FAILED,
-                    dataOptContext.getI18nMessage("dde.705.bad_data_for_compare"));
+                    messageSource.getMessage("dde.705.bad_data_for_compare", null, dataOptContext.getLocale()));
         }
         Map<String,Object> oldObject = DataSetOptUtil.fetchFirstRow(oldDataSet);
         boolean oldIsEmpty = oldObject.isEmpty();

@@ -16,6 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 
@@ -31,6 +32,9 @@ public class UserUnitManagerOperation implements BizOperation {
 
     @Autowired
     private OrganizeManager organizeManager;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 用户机构维护操作
@@ -62,7 +66,7 @@ public class UserUnitManagerOperation implements BizOperation {
         JSONObject userUnitJson = bizOptNode.getJsonObjectParam(varTrans, "userUnit");
         if(userUnitJson == null){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "userUnit"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"userUnit"}, dataOptContext.getLocale()));
         }
         String topUnit = dataOptContext.fetchTopUnit();
 
@@ -71,11 +75,11 @@ public class UserUnitManagerOperation implements BizOperation {
                 UserUnit userUnit = JSON.to(UserUnit.class, userUnitJson);
                 if(StringUtils.isBlank(userUnit.getUserCode())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));
                 }
                 if(StringUtils.isBlank(userUnit.getUnitCode())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "unitCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitCode"}, dataOptContext.getLocale()));
                 }
                 userUnit.setTopUnit(topUnit);
                 userUnit.setLastUpdator(dataOptContext.getCurrentUserCode());
@@ -87,7 +91,7 @@ public class UserUnitManagerOperation implements BizOperation {
                 UserUnit userUnit = JSON.to(UserUnit.class, userUnitJson);
                 if(StringUtils.isBlank(userUnit.getUserUnitId())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userUnitId"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"userUnitId"}, dataOptContext.getLocale()));
                 }
                 organizeManager.updateUserUnit(userUnit);
                 bizModel.putDataSet(bizOptNode.getId(), JSON.toJSON(userUnit));
@@ -97,7 +101,7 @@ public class UserUnitManagerOperation implements BizOperation {
                 String userUnitId = userUnitJson.getString("userUnitId");
                 if(StringUtils.isBlank(userUnitId)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userUnitId"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"userUnitId"}, dataOptContext.getLocale()));
                 }
                 organizeManager.deleteUserUnit(userUnitId);
                 bizModel.putDataSet(bizOptNode.getId(), userUnitJson);
@@ -106,7 +110,7 @@ public class UserUnitManagerOperation implements BizOperation {
             default -> {
                 logger.error("Unknown operation type: {}", optType);
                 yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.703.invalid_operation_type", optType));
+                        messageSource.getMessage("error.703.invalid_operation_type", new Object[]{optType}, dataOptContext.getLocale()));
             }
         };
     }

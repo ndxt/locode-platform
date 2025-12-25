@@ -10,6 +10,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -20,6 +21,9 @@ public class AuthFileAccessOperation implements BizOperation {
     //private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 授予文件访问权限，可以一次授予多个用户，也可以一次授予多个文件
@@ -41,7 +45,7 @@ public class AuthFileAccessOperation implements BizOperation {
         if(users==null || files==null || users.isEmpty() || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "userCode or file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"userCode or file"}, dataOptContext.getLocale()));
         }
         String author = dataOptContext.getCurrentUserCode();
         String autoDesc = bizOptNode.getStringParam(varTrans, "autoDesc", "业务端授权");

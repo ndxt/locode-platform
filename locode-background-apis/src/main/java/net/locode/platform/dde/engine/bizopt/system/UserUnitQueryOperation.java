@@ -15,6 +15,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -32,6 +33,9 @@ public class UserUnitQueryOperation implements BizOperation {
 
     @Autowired
     private OrganizeManager organizeManager;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 用户机构查询 ｜ 机构用户查询 ，只能查询一个用户或者一个机构
@@ -56,7 +60,7 @@ public class UserUnitQueryOperation implements BizOperation {
                 String userCode = bizOptNode.getStringParam(varTrans, "userCode", null);
                 if(StringUtils.isBlank(userCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));
                 }
                 List<UserUnit> userUnits = organizeManager.listUserUnits(topUnit, userCode);
                 bizModel.putDataSet(bizOptNode.getId(), DictionaryMapUtils.objectsToJSONArray(topUnit, userUnits));
@@ -66,7 +70,7 @@ public class UserUnitQueryOperation implements BizOperation {
                 String unitCode = bizOptNode.getStringParam(varTrans, "userCode", null);
                 if(StringUtils.isBlank(unitCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "unitCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitCode"}, dataOptContext.getLocale()));
                 }
                 List<UserUnit> userUnits = organizeManager.listUnitUsers(unitCode);
                 bizModel.putDataSet(bizOptNode.getId(), DictionaryMapUtils.objectsToJSONArray(topUnit, userUnits));
@@ -75,7 +79,7 @@ public class UserUnitQueryOperation implements BizOperation {
             default -> {
                 logger.error("Unknown operation type: {}", queryType);
                 yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.703.invalid_operation_type", queryType));
+                        messageSource.getMessage("error.703.invalid_operation_type", new Object[]{queryType}, dataOptContext.getLocale()));
             }
         };
     }

@@ -15,6 +15,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 
@@ -30,6 +31,9 @@ public class UserRoleQueryOperation implements BizOperation {
 
     @Autowired
     private RolePowerManager rolePowerManager;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 用户角色查询，只能查询一个用户的角色
@@ -50,7 +54,7 @@ public class UserRoleQueryOperation implements BizOperation {
         String userCode = bizOptNode.getStringParam(varTrans, "userCode", null);
         if(StringUtils.isBlank(userCode)){
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));
         }
         return switch (queryType) {
             case "topUnit" -> {
@@ -68,7 +72,7 @@ public class UserRoleQueryOperation implements BizOperation {
             default -> {
                 logger.error("Unknown operation type: {}", queryType);
                 yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.703.invalid_operation_type", queryType));
+                        messageSource.getMessage("error.703.invalid_operation_type", new Object[]{queryType}, dataOptContext.getLocale()));
             }
         };
     }

@@ -18,6 +18,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.sql.Connection;
@@ -28,6 +29,9 @@ public class RunSqlOperation implements BizOperation {
 
     @Autowired
     private MetaDataCache metaDataCache;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 运行sql语句，可以是delete、update、insert、 merge 或者 存储过程
@@ -50,13 +54,13 @@ public class RunSqlOperation implements BizOperation {
         String runSql = bizOptNode.getStringParam(varTrans, "runSql", null);
         if(StringUtils.isBlank(databaseCode) || StringUtils.isBlank(runSql)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "databaseId or runSql"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseId or runSql"}, dataOptContext.getLocale()));
         }
         if(bizOptNode.getBooleanParam(varTrans, "isBatch", false)) {
             JSONArray queryParams = bizOptNode.getArrayParam(varTrans, "runParams");
             if(queryParams==null || queryParams.isEmpty()){
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "runParams"));
+                        messageSource.getMessage("error.701.field_is_blank", new String[]{"runParams"}, dataOptContext.getLocale()));
             }
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getResourceInfo(databaseCode));
             int count = 0;
@@ -73,7 +77,7 @@ public class RunSqlOperation implements BizOperation {
             }
             if(queryParams==null || queryParams.isEmpty()){
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "runParams"));
+                        messageSource.getMessage("error.701.field_is_blank", new String[]{"runParams"}, dataOptContext.getLocale()));
             }
             QueryAndNamedParams qap = QueryUtils.translateQuery(runSql, queryParams);
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getResourceInfo(databaseCode));

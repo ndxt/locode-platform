@@ -65,7 +65,8 @@ public class MetadataUpdateOperation implements BizOperation {
         Object data = bizOptNode.getParam(varTrans, "data");
         if(data==null){
             return ResponseData.makeErrorMessage(ObjectException.PARAMETER_NOT_CORRECT,
-                    dataOptContext.getI18nMessage("dde.614.parameter_not_correct", "data, 要保存的数据为空"));
+                    messageSource.getMessage("dde.614.parameter_not_correct",
+                            new Object[]{"data, 要保存的数据为空"}, dataOptContext.getLocale()));
         }
         List<Map<String, Object>> optData = DataSetOptUtil.objectToDataList(data);
         UserInfo currentUserDetails = dataOptContext.getCurrentUser();
@@ -82,7 +83,8 @@ public class MetadataUpdateOperation implements BizOperation {
                 for(Map<String, Object> objectMap : optData) {
                     if (tableInfo != null && !dataPowerFilter.checkObject(objectMap, tableInfo.getTableName(), filters)) {
                         throw new ObjectException(ResponseData.ERROR_BAD_PROCESS_DATASCOPE,
-                                dataOptContext.getI18nMessage("dde.707.bad_process_data_scope", JSON.toJSONString(filters)));
+                                messageSource.getMessage("dde.707.bad_process_data_scope",
+                                        new Object[]{JSON.toJSONString(filters)}, dataOptContext.getLocale()));
                     }
                 }
             }
@@ -136,7 +138,7 @@ public class MetadataUpdateOperation implements BizOperation {
                 yield BizOptUtil.createResponseSuccessData(updateCount);
             }
             default -> ResponseData.makeErrorMessage(ObjectException.PARAMETER_NOT_CORRECT,
-                    dataOptContext.getI18nMessage("dde.614.parameter_not_correct", "updateType"));
+                    messageSource.getMessage("dde.614.parameter_not_correct", new Object[]{"updateType"}, dataOptContext.getLocale()));
         };
     }
 }

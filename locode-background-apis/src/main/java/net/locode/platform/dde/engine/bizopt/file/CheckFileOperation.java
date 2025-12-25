@@ -19,6 +19,7 @@ import net.locode.platform.framework.common.ResponseData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
@@ -43,6 +44,9 @@ public class CheckFileOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 文件合法性检查
@@ -64,7 +68,7 @@ public class CheckFileOperation implements BizOperation {
         FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
         if (fileDataSet == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
         String checkType = bizOptNode.getStringParam(varTrans, "checkType", "fileSize");
         ResponseData responseData = null;
@@ -83,7 +87,7 @@ public class CheckFileOperation implements BizOperation {
                     logger.error("Unknown check type: {}", checkType);
                     return BizOptUtil.createResponseData(0, 1,
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.unknown_check_type", checkType));
+                            messageSource.getMessage("error.701.unknown_check_type", new String[]{checkType}, dataOptContext.getLocale()));
             }
 
             if (responseData == null) {
@@ -129,7 +133,7 @@ public class CheckFileOperation implements BizOperation {
         FileDataSet schemaFile = bizOptNode.getFileParam(varTrans,  fileInfoOpt, "schemaFile");
         if (schemaFile == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "schemaFileId"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"schemaFileId"}, dataOptContext.getLocale()));
         }
 
         try {

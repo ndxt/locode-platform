@@ -18,6 +18,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -36,6 +37,9 @@ public class DocToPdfOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 将文档转换为 PDF 文件
@@ -55,7 +59,7 @@ public class DocToPdfOperation implements BizOperation {
         List<FileDataSet> fileDataList = bizOptNode.getFileListParam(varTrans, fileInfoOpt, "file");
         if (fileDataList == null || fileDataList.isEmpty()) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
 
         String fileType = bizOptNode.getStringParam(varTrans, "fileType", null);

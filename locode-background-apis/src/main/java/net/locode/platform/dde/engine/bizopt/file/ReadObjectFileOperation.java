@@ -17,6 +17,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -35,6 +36,9 @@ public class ReadObjectFileOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 读取对象文件（JSON 或 XML 格式）
@@ -55,7 +59,7 @@ public class ReadObjectFileOperation implements BizOperation {
         if (fileDataSet == null) {
             logger.error("File data source not found: file");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
         // 获取文件类型参数，默认为 json
         String fileType = bizOptNode.getStringParam(varTrans, "fileType", "json");
@@ -63,7 +67,7 @@ public class ReadObjectFileOperation implements BizOperation {
             if (inputStream == null) {
                 logger.error("File input stream is null for file: {}", fileDataSet.getFileName());
                 return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                        dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                        messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
             }
             // 读取文件内容为字符串
             String objString = FileIOOpt.readStringFromInputStream(inputStream);
@@ -88,12 +92,12 @@ public class ReadObjectFileOperation implements BizOperation {
             logger.error("Failed to read object file: {}", fileDataSet.getFileName(), e);
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_PROCESS_FAILED,
-                    dataOptContext.getI18nMessage("error.file_read_failed", fileDataSet.getFileName()));
+                    messageSource.getMessage("error.file_read_failed", new String[]{fileDataSet.getFileName()}, dataOptContext.getLocale()));
         } catch (Exception e) {
             logger.error("Failed to parse object file: {}", fileDataSet.getFileName(), e);
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_PROCESS_FAILED,
-                    dataOptContext.getI18nMessage("error.file_parse_failed", fileDataSet.getFileName()));
+                    messageSource.getMessage("error.file_parse_failed", new String[]{fileDataSet.getFileName()}, dataOptContext.getLocale()));
         }
     }
 }

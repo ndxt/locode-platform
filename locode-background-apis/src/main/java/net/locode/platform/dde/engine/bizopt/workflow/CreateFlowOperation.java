@@ -14,6 +14,7 @@ import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.service.FlowEngine;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
@@ -29,6 +30,9 @@ public class CreateFlowOperation implements BizOperation {
 
     @Autowired
     private FlowEngine flowEngine;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 创建业务流程
@@ -96,7 +100,7 @@ public class CreateFlowOperation implements BizOperation {
 
         if (StringUtils.isBlank(flowCode) || StringUtils.isBlank(flowOptId) || StringUtils.isBlank(userCode)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "flowCode ｜ userCode ｜ flowOptId"));
+                messageSource.getMessage("error.701.field_is_blank", new String[]{"flowCode ｜ userCode ｜ flowOptId"}, dataOptContext.getLocale()));
         }
         CreateFlowOptions createFlowOptions = CreateFlowOptions.create();
         createFlowOptions.flow(flowCode).optId(flowOptId).optTag(flowOptTag).unit(unitCode)

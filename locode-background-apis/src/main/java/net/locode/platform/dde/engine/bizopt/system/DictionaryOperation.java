@@ -16,6 +16,8 @@ import net.locode.platform.resource.po.DataDictionary;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -30,6 +32,9 @@ import java.util.List;
 public class DictionaryOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(DictionaryOperation.class);
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 数据字典操作
@@ -52,7 +57,7 @@ public class DictionaryOperation implements BizOperation {
         String catalog = bizOptNode.getStringParam(varTrans, "catalog", null);
         if(StringUtils.isBlank(catalog)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "catalog"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"catalog"}, dataOptContext.getLocale()));
         }
 
         // 获取是否返回树形结构
@@ -63,7 +68,7 @@ public class DictionaryOperation implements BizOperation {
             logger.warn("Dictionary not found for catalog: {}", catalog);
             return ResponseData.makeErrorMessage(
                 ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                dataOptContext.getI18nMessage("error.604.dictionary_not_found", catalog));
+                messageSource.getMessage("error.604.dictionary_not_found", new Object[]{catalog}, dataOptContext.getLocale()));
         }
 
         // 根据asTree参数返回不同格式的数据

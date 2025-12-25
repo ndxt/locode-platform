@@ -20,6 +20,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -42,6 +43,9 @@ public class UnitFilterOperation implements BizOperation {
 
     @Autowired
     private RoleFormulaDao foleFormulaDao;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 机构过滤操作
@@ -88,7 +92,7 @@ public class UnitFilterOperation implements BizOperation {
             if (propertyFilter == null || propertyFilter.isEmpty()) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "propertyFilter"));
+                        messageSource.getMessage("error.701.field_is_blank", new Object[]{"propertyFilter"}, dataOptContext.getLocale()));
             }
             List<UnitInfo> unitInfos = organizeManager.listUnitInfosByParams(topUnit, propertyFilter);
             if (unitInfos != null) {
@@ -117,7 +121,7 @@ public class UnitFilterOperation implements BizOperation {
             if (StringUtils.isBlank(unitFilter)) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "unitFilter"));
+                        messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitFilter"}, dataOptContext.getLocale()));
             }
             Map<String, Object> calcParams = bizOptNode.getMapParam(varTrans, "calcParams");
             Set<String> units = SysUnitFilterEngine.calcSystemUnitsByExp(unitFilter,

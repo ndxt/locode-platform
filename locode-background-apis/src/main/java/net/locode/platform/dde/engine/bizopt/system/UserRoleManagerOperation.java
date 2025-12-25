@@ -16,6 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 
@@ -31,6 +32,9 @@ public class UserRoleManagerOperation implements BizOperation {
 
     @Autowired
     private RolePowerManager rolePowerManager;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 用户角色维护操作
@@ -60,7 +64,7 @@ public class UserRoleManagerOperation implements BizOperation {
         JSONObject userRoleJson = bizOptNode.getJsonObjectParam(varTrans, "userRole");
         if(userRoleJson == null){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "userRole"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"userRole"}, dataOptContext.getLocale()));
         }
         String topUnit = dataOptContext.fetchTopUnit();
 
@@ -69,11 +73,11 @@ public class UserRoleManagerOperation implements BizOperation {
                 UserRole userRole = JSON.to(UserRole.class, userRoleJson);
                 if(StringUtils.isBlank(userRole.getUserCode())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));
                 }
                 if(StringUtils.isBlank(userRole.getRoleCode())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "roleCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"roleCode"}, dataOptContext.getLocale()));
                 }
                 userRole.setCreator(dataOptContext.getCurrentUserCode());
                 userRole.setTopUnit(topUnit);
@@ -86,11 +90,11 @@ public class UserRoleManagerOperation implements BizOperation {
                 String roleCode = userRoleJson.getString("roleCode");
                 if(StringUtils.isBlank(userCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));
                 }
                 if(StringUtils.isBlank(roleCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "roleCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"roleCode"}, dataOptContext.getLocale()));
                 }
                 rolePowerManager.deleteUserRole(userCode, roleCode);
                 bizModel.putDataSet(bizOptNode.getId(), userRoleJson);
@@ -99,7 +103,7 @@ public class UserRoleManagerOperation implements BizOperation {
             default -> {
                 logger.error("Unknown operation type: {}", optType);
                 yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.703.invalid_operation_type", optType));
+                        messageSource.getMessage("error.703.invalid_operation_type", new Object[]{optType}, dataOptContext.getLocale()));
             }
         };
     }

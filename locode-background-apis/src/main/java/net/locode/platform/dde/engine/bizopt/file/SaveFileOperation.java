@@ -14,6 +14,7 @@ import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 @Service("saveFileOperation")
@@ -23,6 +24,9 @@ public class SaveFileOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 将文件保存到文件服务其中
@@ -50,7 +54,7 @@ public class SaveFileOperation implements BizOperation {
         if (fileData == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                    messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
         FileInfo fileInfo = new FileInfo();
         fileInfo.setFileName(fileData.getFileName());

@@ -24,6 +24,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
@@ -44,6 +45,9 @@ public class QrCodeOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 创建二维码文件：可以是多文件，也可以合并成 pdf，或者多个二维码一个图片
@@ -82,12 +86,12 @@ public class QrCodeOperation implements BizOperation {
         Object qrData = bizOptNode.getParam(varTrans, "data");
         if (qrData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
 
         String contentTemplate = bizOptNode.getStringParam(varTrans,"content", null);
         if (StringUtils.isBlank(contentTemplate))
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "content"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"content"}, dataOptContext.getLocale()));
 
         String fileType = bizOptNode.getStringParam(varTrans, "fileType", "single");
         String topTextTemplate = bizOptNode.getStringParam(varTrans,"topText", null);
@@ -114,7 +118,7 @@ public class QrCodeOperation implements BizOperation {
         }
         if(imageList.isEmpty()){
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
 
         if("single".equals(fileType)){ // 每个二维码创建一个文件

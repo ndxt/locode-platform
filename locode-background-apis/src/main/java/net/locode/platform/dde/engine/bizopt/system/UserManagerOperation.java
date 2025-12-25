@@ -17,6 +17,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 
@@ -32,6 +33,9 @@ public class UserManagerOperation implements BizOperation {
 
     @Autowired
     private UserInfoManager userInfoManager;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 用户维护操作
@@ -69,7 +73,7 @@ public class UserManagerOperation implements BizOperation {
         JSONObject userInfoJson = bizOptNode.getJsonObjectParam(varTrans, "userInfo");
         if(userInfoJson == null){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "userInfo"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"userInfo"}, dataOptContext.getLocale()));
         }
         String topUnit = dataOptContext.fetchTopUnit();
 
@@ -78,20 +82,20 @@ public class UserManagerOperation implements BizOperation {
                 JSONObject userUnitJson = bizOptNode.getJsonObjectParam(varTrans, "userUnit");
                 if(userUnitJson == null){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userUnit"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"userUnit"}, dataOptContext.getLocale()));
                 }
 
                 UserInfo userInfo = JSON.to(UserInfo.class, userInfoJson);
                 if(StringUtils.isBlank(userInfo.getUserName())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userName"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"userName"}, dataOptContext.getLocale()));
                 }
 
                 UserUnit userUnit = JSON.to(UserUnit.class, userUnitJson);
                 userUnit.setTopUnit(topUnit);
                 if(StringUtils.isBlank(userUnit.getUnitCode())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "unitCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"unitCode"}, dataOptContext.getLocale()));
                 }
                 String currentUserCode = dataOptContext.getCurrentUserCode();
                 userUnit.setLastUpdator(currentUserCode);
@@ -106,7 +110,7 @@ public class UserManagerOperation implements BizOperation {
                 UserInfo userInfo = JSON.to(UserInfo.class, userInfoJson);
                 if(StringUtils.isBlank(userInfo.getUserCode())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"userCode"}, dataOptContext.getLocale()));
                 }
                 userInfo.setLastUpdator(dataOptContext.getCurrentUserCode());
                 userInfoManager.updateUserInfo(userInfo);
@@ -118,7 +122,7 @@ public class UserManagerOperation implements BizOperation {
                 String userCode = userInfoJson.getString("userCode");
                 if(StringUtils.isBlank(userCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "userCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new String[]{"userCode"}, dataOptContext.getLocale()));
                 }
                 userInfoManager.deleteUser(topUnit, userCode, force);
                 bizModel.putDataSet(bizOptNode.getId(), userInfoJson);
@@ -127,7 +131,7 @@ public class UserManagerOperation implements BizOperation {
             default -> {
                 logger.error("Unknown operation type: {}", optType);
                 yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.703.invalid_operation_type", optType));
+                        messageSource.getMessage("error.703.invalid_operation_type", new String[]{optType}, dataOptContext.getLocale()));
             }
         };
     }

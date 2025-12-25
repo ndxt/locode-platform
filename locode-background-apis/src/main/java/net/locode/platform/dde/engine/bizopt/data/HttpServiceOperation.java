@@ -38,6 +38,7 @@ import org.apache.http.entity.mime.HttpMultipartMode;
 import org.apache.http.entity.mime.MultipartEntityBuilder;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -53,6 +54,10 @@ public class HttpServiceOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
+
     /**
      * HTTP(S) 服务调用
      * serverId : "HTTP(S) 服务资源ID",
@@ -111,7 +116,7 @@ public class HttpServiceOperation implements BizOperation {
         if (StringUtils.isBlank(serverIpAddressId))
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "http service Id"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"http service Id"}, dataOptContext.getLocale()));
         //请求接口
         String interfaceAddress = bizOptNode.getStringParam(varTrans,  "url", null);
         if (StringUtils.isBlank(interfaceAddress))
@@ -232,7 +237,7 @@ public class HttpServiceOperation implements BizOperation {
                     if (fileInfo == null){
                         return BizOptUtil.createResponseData(0, 1,
                                 ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                                dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                                messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
                     }
                     InputStream fileIS = fileInfo.getFileInputStream();
                     saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, fileInfo);

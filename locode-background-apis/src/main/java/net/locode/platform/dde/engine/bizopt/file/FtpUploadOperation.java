@@ -16,6 +16,7 @@ import org.apache.commons.net.ftp.FTPClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 @Service("ftpUploadOperation")
@@ -25,6 +26,9 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 上传文件到 FTP 服务器
@@ -45,17 +49,17 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
         String ftpServiceId = bizOptNode.getStringParam(varTrans, "ftpService", null);
         if (StringUtils.isBlank(ftpServiceId)) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "ftpService"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpService"}, dataOptContext.getLocale()));
         }
         ResourceInfo ftpService = metaDataCache.getResourceInfo(ftpServiceId);
         if (ftpService == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "serverId"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"serverId"}, dataOptContext.getLocale()));
         }
         FileDataSet fileData = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
         if (fileData == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
         String filePath = bizOptNode.getStringParam(varTrans, "filePath", null);
         try {
@@ -66,7 +70,8 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
                 logger.error("Failed to upload file: {} to FTP path: {}", fileData.getFileName(), filePath);
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_PROCESS_FAILED,
-                        dataOptContext.getI18nMessage("error.upload.failed"));
+                        messageSource.getMessage("error.upload.failed", null, dataOptContext.getLocale()));
+
             }
             bizModel.putDataSet(bizOptNode.getId(), fileData.getData());
             return BizOptUtil.createResponseSuccessData(1);

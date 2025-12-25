@@ -31,6 +31,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.awt.*;
@@ -43,6 +44,9 @@ public class EsQueryOperation implements BizOperation {
 
     @Autowired
     private MetaDataCache metaDataCache;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 查询elastic search数据库
@@ -91,7 +95,7 @@ public class EsQueryOperation implements BizOperation {
         String indexName = bizOptNode.getStringParam(varTrans, "index", null);
         if (StringUtils.isBlank(indexName)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "index"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"index"}, dataOptContext.getLocale()));
         }
 
         BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();

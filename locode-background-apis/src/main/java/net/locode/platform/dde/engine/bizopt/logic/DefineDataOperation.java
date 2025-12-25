@@ -10,8 +10,15 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
 
+@Service("defineDataOperation")
 public class DefineDataOperation  implements BizOperation {
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 创建数据集
@@ -34,7 +41,7 @@ public class DefineDataOperation  implements BizOperation {
         }else {
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "SetsName"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"SetsName"}, dataOptContext.getLocale()));
         }
         return BizOptUtil.createResponseSuccessData(1);
     }

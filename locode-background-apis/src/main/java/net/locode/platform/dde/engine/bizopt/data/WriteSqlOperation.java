@@ -28,6 +28,7 @@ import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolde
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -54,6 +55,9 @@ public class WriteSqlOperation implements BizOperation {
 
     @Autowired
     private MetaDataCache metaDataCache;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 使用sql更改数据库中的数据
@@ -90,32 +94,32 @@ public class WriteSqlOperation implements BizOperation {
         if (databaseCode == null || tableId == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.metadata_not_found", databaseCode, tableId));
+                    messageSource.getMessage("dde.604.metadata_not_found", new String[]{databaseCode, tableId}, dataOptContext.getLocale()));
         }
         ResourceInfo databaseInfo = metaDataCache.getResourceInfo(databaseCode);
         if (databaseInfo == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.database_not_found", databaseCode));
+                    messageSource.getMessage("dde.604.database_not_found", new String[]{databaseCode}, dataOptContext.getLocale()));
         }
         Object writeData = bizOptNode.getParam(varTrans, "data");
         if (writeData == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         if (tableInfo == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.metadata_not_found", databaseCode, tableId));
+                    messageSource.getMessage("dde.604.metadata_not_found", new String[]{databaseCode, tableId}, dataOptContext.getLocale()));
         }
 
         Map<String, String> fieldMap = bizOptNode.getStringMapParam(varTrans, "fieldMap");
         if (fieldMap == null || fieldMap.isEmpty()) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.PARAMETER_NOT_CORRECT,
-                    dataOptContext.getI18nMessage("dde.614.parameter_not_correct", "fieldMap"));
+                    messageSource.getMessage("dde.614.parameter_not_correct", new String[]{"fieldMap"}, dataOptContext.getLocale()));
         }
 
         List<Map<String, Object>> optData = DataSetOptUtil.objectToDataList(writeData);

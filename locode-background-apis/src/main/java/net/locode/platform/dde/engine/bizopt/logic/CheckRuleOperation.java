@@ -16,6 +16,7 @@ import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
 import net.locode.platform.resource.utils.DataCheckResult;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
@@ -27,6 +28,9 @@ public class CheckRuleOperation implements BizOperation {
 
     @Autowired
     private DataCheckRuleManager dataCheckRuleManager;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 校验数据集
@@ -65,7 +69,7 @@ public class CheckRuleOperation implements BizOperation {
         boolean appendMsg = bizOptNode.getBooleanParam(varTrans, "appendMsg", false);
         if(!appendResult && !appendMsg){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "必须附加校验结果信息"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"必须附加校验结果信息"}, dataOptContext.getLocale()));
         }
         String resultFieldName = bizOptNode.getStringParam(varTrans, "resultFieldName", "__check_rule_result");
         String msgFieldName = bizOptNode.getStringParam(varTrans, "msgFieldName", "__check_rule_result_msg");

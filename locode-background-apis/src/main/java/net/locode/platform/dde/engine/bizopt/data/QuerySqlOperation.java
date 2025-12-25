@@ -29,6 +29,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.sql.Connection;
@@ -45,6 +46,9 @@ public class QuerySqlOperation implements BizOperation {
 
     @Autowired
     private MetaDataCache metaDataCache;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 使用sql查询数据库
@@ -83,7 +87,7 @@ public class QuerySqlOperation implements BizOperation {
         String querySql = bizOptNode.getStringParam(varTrans, "querySql", null);
         if(StringUtils.isBlank(databaseCode) || StringUtils.isBlank(querySql)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "databaseCode or querySql"));
+                messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseCode or querySql"}, dataOptContext.getLocale()));
         }
         boolean isPaging = bizOptNode.getBooleanParam(varTrans, "isPaging", false);
         Map<String, Object> queryParams = bizOptNode.getMapParam(varTrans, "queryParams");

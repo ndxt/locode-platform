@@ -17,6 +17,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -36,6 +37,9 @@ public class NotificationOperation implements BizOperation { //notify
 
     @Autowired
     private SystemNoticeManager systemNoticeManager;
+
+    @Autowired
+    private MessageSource messageSource;
     /**
      * 消息发送操作
      * sendType: "发送类型：email(邮件) | inner(内部消息)，默认I",
@@ -62,13 +66,13 @@ public class NotificationOperation implements BizOperation { //notify
         String subject = bizOptNode.getStringParam(varTrans, "subject", null);
         if (StringUtils.isBlank(subject)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "subject"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"subject"}, dataOptContext.getLocale()));
         }
 
         String content = bizOptNode.getStringParam(varTrans, "content", null);
         if (StringUtils.isBlank(content)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "content"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"content"}, dataOptContext.getLocale()));
         }
 
         String msgType = bizOptNode.getStringParam(varTrans, "msgType", NoticeMessage.defaultMsgType);
@@ -92,7 +96,7 @@ public class NotificationOperation implements BizOperation { //notify
             List<String> receivers = bizOptNode.getStringListParam(varTrans, "receivers");
             if (receivers == null || receivers.isEmpty()) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "receivers"));
+                        messageSource.getMessage("error.701.field_is_blank", new Object[]{"receivers"}, dataOptContext.getLocale()));
             }
             for (String receiver : receivers) {
                 notify.setUserCode(receiver);
@@ -117,7 +121,7 @@ public class NotificationOperation implements BizOperation { //notify
             notify.setUserCode("extra");
             if (StringUtils.isBlank(message.getExtraParams())) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "extraParams"));
+                        messageSource.getMessage("error.701.field_is_blank", new Object[]{"extraParams"}, dataOptContext.getLocale()));
             }
             notify.setNoticeStatus(SystemNotice.NOTICE_STATUS_UNSENT);
             systemNoticeManager.saveSystemNotice(notify);

@@ -15,15 +15,22 @@ import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
 
 /**
  * 生成对象文件操作
  * 将业务对象转换为文件（JSON、XML等格式）
  * @author codefan@sina.com
  */
+@Service("writeObjectFileOperation")
 public class WriteObjectFileOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(WriteObjectFileOperation.class);
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 将对象数据转换为文件
@@ -47,7 +54,7 @@ public class WriteObjectFileOperation implements BizOperation {
         Object data = bizOptNode.getParam(varTrans, "data");
         if (data == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
         // 获取文件类型，默认为 json
         String fileType = bizOptNode.getStringParam(varTrans, "fileType", "json");

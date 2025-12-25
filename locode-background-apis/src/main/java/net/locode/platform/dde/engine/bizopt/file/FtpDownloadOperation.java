@@ -14,6 +14,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.net.ftp.FTPClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -23,6 +25,9 @@ import java.io.IOException;
 public class FtpDownloadOperation extends FtpOperationUtil implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(FtpDownloadOperation.class);
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 从 FTP 服务器下载文件
@@ -43,18 +48,18 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
         String ftpServiceId = bizOptNode.getStringParam(varTrans, "serverId", null);
         if (StringUtils.isBlank(ftpServiceId)) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "serverId"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"serverId"}, dataOptContext.getLocale()));
         }
         ResourceInfo ftpService = metaDataCache.getResourceInfo(ftpServiceId);
         if (ftpService == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "serverId"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"serverId"}, dataOptContext.getLocale()));
         }
         String filePath = bizOptNode.getStringParam(varTrans, "filePath", null);
         String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
         if (StringUtils.isBlank(fileName)) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileName"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileName"}, dataOptContext.getLocale()));
         }
 
         try {
@@ -66,7 +71,8 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
                 logger.error("Failed to download file: {} from FTP path: {}", fileName, filePath);
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_PROCESS_FAILED,
-                        dataOptContext.getI18nMessage("error.download.failed"));
+                        messageSource.getMessage("error.download.failed", null, dataOptContext.getLocale()));
+
             }
 
             FileDataSet fileDataSet = new FileDataSet(fileName, outputStream.size(), outputStream);

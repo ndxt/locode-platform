@@ -14,15 +14,22 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Map;
 
+@Service("chartImageOperation")
 public class ChartImageOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(ChartImageOperation.class);
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 生成统计图图片文件
@@ -53,7 +60,7 @@ public class ChartImageOperation implements BizOperation {
         JSONObject chartData = bizOptNode.getJsonObjectParam(varTrans, "data");
         if (chartData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
 
         Map<String, Object> chartStyle = bizOptNode.getMapParam(varTrans, "style");
         try {

@@ -19,6 +19,7 @@ import org.apache.commons.text.StringEscapeUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -41,6 +42,9 @@ public class UserFilterOperation implements BizOperation {
 
     @Autowired
     private RoleFormulaDao foleFormulaDao;
+
+    @Autowired
+    private MessageSource messageSource;
     /**
      * 用户过滤操作
      * filterType: "过滤类型：properties(按属性查询) | express(表达式过滤) | roleFormula（内置权限表达式）",
@@ -94,7 +98,7 @@ public class UserFilterOperation implements BizOperation {
             if (StringUtils.isBlank(userFilter)) {
                 logger.error("User filter expression is required");
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "userFilter"));
+                        messageSource.getMessage("error.701.field_is_blank", new Object[]{"userFilter"}, dataOptContext.getLocale()));
             }
 
             Map<String, Object> calcParams = bizOptNode.getMapParam(varTrans, "calcParams");

@@ -15,6 +15,7 @@ import net.locode.platform.framework.common.ResponseData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
@@ -32,6 +33,9 @@ public class ReadCsvOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 读取 CSV 文件并解析为数据集
@@ -54,21 +58,21 @@ public class ReadCsvOperation implements BizOperation {
         if (fileDataSet == null) {
             logger.error("CSV file not found for parameter 'file'");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
 
         InputStream inputStream = fileDataSet.getFileInputStream();
         if (inputStream == null) {
             logger.error("Failed to get input stream from CSV file: {}", fileDataSet.getFileName());
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", fileDataSet.getFileName()));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{fileDataSet.getFileName()}, dataOptContext.getLocale()));
         }
         List<String> headers = bizOptNode.getStringListParam(varTrans, "header");
         boolean firstRowAsHeader = bizOptNode.getBooleanParam(varTrans, "firstRowAsHeader",
                 headers==null || headers.isEmpty());
         if(!firstRowAsHeader && (headers==null || headers.isEmpty())){
             return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "header"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"header"}, dataOptContext.getLocale()));
         }
         String charset = bizOptNode.getStringParam(varTrans, "charset", "UTF-8");
         try {
@@ -81,7 +85,8 @@ public class ReadCsvOperation implements BizOperation {
             logger.error("Failed to parse CSV file: {}", fileDataSet.getFileName(), e);
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_PROCESS_FAILED,
-                    dataOptContext.getI18nMessage("error.process.failed", e.getMessage()));
+                    messageSource.getMessage("error.process.failed", new String[]{e.getMessage()}, dataOptContext.getLocale()));
+
         }
     }
 }

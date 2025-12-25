@@ -23,6 +23,7 @@ import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.*;
@@ -33,6 +34,9 @@ public class DocReportOperation  implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 生成格式化文书（报告）
@@ -59,7 +63,7 @@ public class DocReportOperation  implements BizOperation {
         if (templateFile == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "template file(docx)"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"template file(docx)"}, dataOptContext.getLocale()));
         }
         boolean transToPdf = bizOptNode.getBooleanParam(varTrans,"toPdf",false);
         String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
@@ -85,7 +89,7 @@ public class DocReportOperation  implements BizOperation {
         }
         if(docData == null){
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
 
         ByteArrayInputStream in = generateWord(varTrans, docData, templateFile, pictures);

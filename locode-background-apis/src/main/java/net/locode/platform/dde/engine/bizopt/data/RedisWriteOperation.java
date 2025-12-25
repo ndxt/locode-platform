@@ -16,12 +16,16 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 @Service("redisWriteOperation")
 public class RedisWriteOperation implements BizOperation {
     @Autowired
     private MetaDataCache metaDataCache;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 写入redis数据
@@ -47,13 +51,13 @@ public class RedisWriteOperation implements BizOperation {
         if (redisInfo == null ) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.redis_db_not_found", "databaseId"));
+                    messageSource.getMessage("dde.604.redis_db_not_found", new String[]{"databaseId"}, dataOptContext.getLocale()));
         }
 
         String redisKey = bizOptNode.getStringParam(varTrans, "key", null);
         if (StringUtils.isBlank(redisKey)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "key"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"key"}, dataOptContext.getLocale()));
         }
 
         long expireTime = bizOptNode.getLongParam(varTrans, "expireTime", 30L);
@@ -61,7 +65,8 @@ public class RedisWriteOperation implements BizOperation {
         Object writeData = bizOptNode.getParam(varTrans, "data");
         if (writeData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                    messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
+
         try(StatefulRedisConnection<String, String> rc = AbstractSourceConnectThreadHolder.fetchRedisConnect(redisInfo)) {
             RedisCommands<String, String> commands = rc.sync();
             //按分

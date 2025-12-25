@@ -17,6 +17,7 @@ import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
 import org.bouncycastle.util.encoders.Hex;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 @Service("signatureVerifyOperation")
@@ -24,6 +25,10 @@ public class SignatureVerifyOperation  implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
+
     /**
      * 数据签名与验证
      * dataType : "file | data",
@@ -58,13 +63,13 @@ public class SignatureVerifyOperation  implements BizOperation {
         if (dataSet == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                    messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
         String password = bizOptNode.getStringParam(varTrans, "password", "");
         if(StringUtils.isBlank(password)){
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "password"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"password"}, dataOptContext.getLocale()));
         }
         String encodeType = bizOptNode.getStringParam(varTrans, "encodeType", "HEX").toUpperCase();
         String optType = bizOptNode.getStringParam(varTrans, "optType", "sign");
@@ -75,7 +80,7 @@ public class SignatureVerifyOperation  implements BizOperation {
             if(signatureValue == null){
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "signatureValue"));
+                        messageSource.getMessage("error.701.field_is_blank", new String[]{"signatureValue"}, dataOptContext.getLocale()));
             }
             byte[] signatureBytes = switch (encodeType) {
                 case "BASE64" -> Base64.decodeBase64(StringBaseOpt.castObjectToString(signatureValue));

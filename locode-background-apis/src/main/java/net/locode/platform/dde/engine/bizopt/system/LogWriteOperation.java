@@ -14,6 +14,8 @@ import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 /**
@@ -25,6 +27,9 @@ import org.springframework.stereotype.Service;
 public class LogWriteOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(LogWriteOperation.class);
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 日志写入操作
@@ -54,7 +59,7 @@ public class LogWriteOperation implements BizOperation {
         String optContent = bizOptNode.getStringParam(varTrans, "optContent", null);
         if(StringUtils.isBlank(optTag) || StringUtils.isBlank(optContent)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "optTag or optContent"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"optTag or optContent"}, dataOptContext.getLocale()));
         }
         IOptApiInfo optApiInfo = dataOptContext.getOptApiInfo();
         String optMethod = bizOptNode.getStringParam(varTrans, "optMethod", optApiInfo.getOptApiId());

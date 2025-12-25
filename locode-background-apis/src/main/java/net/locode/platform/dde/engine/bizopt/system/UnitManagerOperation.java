@@ -16,6 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 
@@ -31,6 +32,9 @@ public class UnitManagerOperation implements BizOperation {
 
     @Autowired
     private OrganizeManager organizeManager;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 机构维护操作
@@ -62,7 +66,7 @@ public class UnitManagerOperation implements BizOperation {
         JSONObject unitInfoJson = bizOptNode.getJsonObjectParam(varTrans, "unitInfo");
         if(unitInfoJson == null){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "unitInfo"));
+                    messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitInfo"}, dataOptContext.getLocale()));
         }
         String topUnit = dataOptContext.fetchTopUnit();
         return switch (optType) {
@@ -70,7 +74,7 @@ public class UnitManagerOperation implements BizOperation {
                 UnitInfo unitInfo = JSON.to(UnitInfo.class, unitInfoJson);
                 if(StringUtils.isBlank(unitInfo.getUnitName())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "unitName"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitName"}, dataOptContext.getLocale()));
                 }
                 unitInfo.setTopUnit(topUnit);
                 organizeManager.saveUnit(unitInfo);
@@ -82,7 +86,7 @@ public class UnitManagerOperation implements BizOperation {
                 UnitInfo unitInfo = JSON.to(UnitInfo.class, unitInfoJson);
                 if(StringUtils.isBlank(unitInfo.getUnitCode())){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "unitCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitCode"}, dataOptContext.getLocale()));
                 }
                 organizeManager.updateUnit(unitInfo);
                 bizModel.putDataSet(bizOptNode.getId(), JSON.toJSON(unitInfo));
@@ -93,7 +97,7 @@ public class UnitManagerOperation implements BizOperation {
                 String unitCode = unitInfoJson.getString("unitCode");
                 if(StringUtils.isBlank(unitCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                            dataOptContext.getI18nMessage("error.701.field_is_blank", "unitCode"));
+                            messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitCode"}, dataOptContext.getLocale()));
                 }
                 organizeManager.deleteUnit(unitCode);
                 bizModel.putDataSet(bizOptNode.getId(), unitInfoJson);
@@ -103,7 +107,7 @@ public class UnitManagerOperation implements BizOperation {
             default -> {
                 logger.error("Unknown operation type: {}", optType);
                 yield ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.703.invalid_operation_type", optType));
+                        messageSource.getMessage("error.703.invalid_operation_type", new Object[]{optType}, dataOptContext.getLocale()));
             }
         };
     }

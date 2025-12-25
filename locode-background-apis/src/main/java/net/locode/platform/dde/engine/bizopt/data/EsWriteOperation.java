@@ -24,6 +24,7 @@ import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -35,6 +36,9 @@ import java.util.Map;
 public class EsWriteOperation implements BizOperation {
     @Autowired
     private MetaDataCache metaDataCache;
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 修改elastic search数据库
@@ -60,30 +64,30 @@ public class EsWriteOperation implements BizOperation {
         if (StringUtils.isBlank(esDatabaseId))
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "databaseId"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseId"}, dataOptContext.getLocale()));
 
         ResourceInfo esInfo = metaDataCache.getResourceInfo(esDatabaseId);
         String indexName = bizOptNode.getStringParam(varTrans, "index", null);
         if (StringUtils.isBlank(indexName)) return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                dataOptContext.getI18nMessage("error.701.field_is_blank", "index"));
+                messageSource.getMessage("error.701.field_is_blank", new String[]{"index"}, dataOptContext.getLocale()));
         ElasticsearchClient esClient = AbstractSourceConnectThreadHolder.fetchESClient(esInfo);
         String operationType = bizOptNode.getStringParam(varTrans, "optType", "insert");
         if ("delete".equals(operationType)) {
             String documentId = bizOptNode.getStringParam(varTrans, "documentId",null);
             if (StringUtils.isBlank(documentId))
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "documentId"));
+                        messageSource.getMessage("error.701.field_is_blank", new String[]{"documentId"}, dataOptContext.getLocale()));
             return deleteCustomDocument(esClient, indexName, documentId);
         }
         Object writeData = bizOptNode.getParam(varTrans, "data");
         if (writeData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                    messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         String primaryKeyName = bizOptNode.getStringParam(varTrans, "documentId",null);
         if (StringUtils.isBlank(primaryKeyName))
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    dataOptContext.getI18nMessage("error.701.field_is_blank", "keyField"));
+                    messageSource.getMessage("error.701.field_is_blank", new String[]{"keyField"}, dataOptContext.getLocale()));
         return batchSaveDocuments(esClient, DataSetOptUtil.objectToDataList(writeData), indexName, primaryKeyName, operationType, dataOptContext);
 
     }
@@ -111,7 +115,7 @@ public class EsWriteOperation implements BizOperation {
             if (StringUtils.isBlank(documentId))
                 return ResponseData.makeErrorMessage(
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "documentId"));
+                        messageSource.getMessage("error.701.field_is_blank", new String[]{"documentId"}, dataOptContext.getLocale()));
 
             switch (operationType) {
                 case "insert":

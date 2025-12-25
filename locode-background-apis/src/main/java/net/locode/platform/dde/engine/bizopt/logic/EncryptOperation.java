@@ -21,12 +21,19 @@ import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+@Service("encryptOperation")
 public class EncryptOperation  implements BizOperation {
+
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 加密： 对数据进行加密
@@ -53,7 +60,7 @@ public class EncryptOperation  implements BizOperation {
         if (cipherData == null){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found"));
+                    messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
         //AES / SM4 / AES_CBC (CBC)  / SM4(EBC) / SM4_CBC(CBC)
         String algorithm = bizOptNode.getStringParam(varTrans, "algorithm", "AES");
@@ -78,7 +85,7 @@ public class EncryptOperation  implements BizOperation {
             if (StringUtils.isBlank(plainField) || StringUtils.isBlank(cipherField)) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "plainField | cipherField"));
+                        messageSource.getMessage("error.701.field_is_blank", new String[]{"plainField | cipherField"}, dataOptContext.getLocale()));
             }
 
             List<Map<String, Object>> encryptData = DataSetOptUtil.objectToDataList(cipherData);

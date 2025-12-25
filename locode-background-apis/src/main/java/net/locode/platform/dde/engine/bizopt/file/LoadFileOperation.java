@@ -11,6 +11,7 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.ResponseData;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -22,6 +23,9 @@ public class LoadFileOperation implements BizOperation {
     //private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 加载文件, 可以一次加载多个文件
@@ -40,7 +44,7 @@ public class LoadFileOperation implements BizOperation {
         if(files==null || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileId"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileId"}, dataOptContext.getLocale()));
         }
         boolean isPreview = bizOptNode.getBooleanParam(varTrans, "isPreview", false);
         List<JSONObject> fileInfos = new ArrayList<>(files.size());
@@ -55,7 +59,7 @@ public class LoadFileOperation implements BizOperation {
         if(fileInfos.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "fileIds"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileIds"}, dataOptContext.getLocale()));
         }
         if(fileInfos.size()==1){
             bizModel.putDataSet(bizOptNode.getId(), fileInfos.get(0));

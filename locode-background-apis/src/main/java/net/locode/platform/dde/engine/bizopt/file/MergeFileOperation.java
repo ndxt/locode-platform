@@ -16,6 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -33,6 +34,9 @@ public class MergeFileOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 合并文件操作
@@ -53,7 +57,7 @@ public class MergeFileOperation implements BizOperation {
         List<FileDataSet> fileDataList = bizOptNode.getFileListParam(varTrans, fileInfoOpt, "file");
         if (fileDataList == null || fileDataList.isEmpty()) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
         // 文件类型 pdf、 txt、 jpeg ; 目前支持 pdf
         String fileType = bizOptNode.getStringParam(varTrans, "fileType", "pdf");
@@ -73,7 +77,7 @@ public class MergeFileOperation implements BizOperation {
                 }
                 if (osPdfs.isEmpty()) {
                     return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                            dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "file"));
+                            messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
                 }
                 DocOptUtil.mergePdfFiles(bytesOS, osPdfs);
                 FileDataSet mergedFile = new FileDataSet(fileName, bytesOS.size(), bytesOS);

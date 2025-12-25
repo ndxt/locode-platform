@@ -19,6 +19,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
@@ -34,6 +35,9 @@ public class ExcelExportOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
+    
+    @Autowired
+    private MessageSource messageSource;
 
     /**
      * 导出Excel文件
@@ -72,14 +76,14 @@ public class ExcelExportOperation implements BizOperation {
         Object writeData = bizOptNode.getParam(varTrans, "data");
         if (writeData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "data"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         /* optType（生成方式） ： blank, append, template, jxls；*/
         String optType = bizOptNode.getStringParam(varTrans, "optType", "blank");
         Map<String, String> columnFieldMap = bizOptNode.getStringMapParam(varTrans, "columnFieldMap");
         if(!"jxls".equals(optType) && (columnFieldMap == null || columnFieldMap.isEmpty())){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "columnDescValue"));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"columnDescValue"}, dataOptContext.getLocale()));
         }
         String sheetName = bizOptNode.getStringParam(varTrans, "sheetName", "Sheet1");
         boolean transToPdf = bizOptNode.getBooleanParam(varTrans,"toPdf",false);
@@ -91,7 +95,7 @@ public class ExcelExportOperation implements BizOperation {
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_USER_CONFIG,
-                        dataOptContext.getI18nMessage("dde.604.data_source_not_found2", "excelFile"));
+                        messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"excelFile"}, dataOptContext.getLocale()));
             }
             XSSFWorkbook xssfWorkbook = new XSSFWorkbook(fileDataSet.getFileInputStream());
             XSSFSheet sheet = xssfWorkbook.getSheet(sheetName);
@@ -141,7 +145,7 @@ public class ExcelExportOperation implements BizOperation {
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                        dataOptContext.getI18nMessage("error.701.field_is_blank", "excel template"));
+                        messageSource.getMessage("error.701.field_is_blank", new String[]{"excel template"}, dataOptContext.getLocale()));
             }
             ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
             if ("jxls".equals(optType)) {
@@ -155,7 +159,7 @@ public class ExcelExportOperation implements BizOperation {
                 if (sheet == null) {
                     return BizOptUtil.createResponseData(0, 1,
                             ObjectException.NULL_EXCEPTION,
-                            dataOptContext.getI18nMessage("dde.604.data_source_not_found2", sheetName));
+                            messageSource.getMessage("dde.604.data_source_not_found2", new String[]{sheetName}, dataOptContext.getLocale()));
                 }
                 Map<Integer, String> mapInfo = ExcelImportUtil.mapColumnIndex(columnFieldMap);
                 ExcelExportUtil.saveObjectsToExcelSheet(sheet, DataSetOptUtil.objectToDataList(writeData),
