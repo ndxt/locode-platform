@@ -47,7 +47,6 @@ public class NotificationCenterImpl implements NotificationCenter {
      * 如果 MessageSender 是spring托管类请
      * MessageSender msgManager =
      * ContextLoaderListener.getCurrentWebApplicationContext().
-     * getBean("optLogManager",  OperationLogWriter.class);
      * // 这个地方不能直接用 this， this不是spring管理的bean，必须从容器中获取托管的 bean
      * notificationCenter.registerMessageSender("type",msgManager);
      */

@@ -1,10 +1,8 @@
 package net.locode.platform.im.service.impl;
 
-import jakarta.annotation.PostConstruct;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.notification.MessageSender;
 import net.locode.platform.framework.notification.NoticeMessage;
-import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.im.po.ImMessage;
 import net.locode.platform.im.service.ImMessageManager;
 import net.locode.platform.im.service.ImMessageSender;
@@ -37,13 +35,6 @@ public class ImMessageSenderImpl implements ImMessageSender, MessageSender {
     @Autowired
     private OfflineMessagePusher offlineMessagePusher;
 
-    @Autowired
-    private NotificationCenter notificationCenter;
-
-    @PostConstruct
-    void registerMessageSender(){
-        notificationCenter.registerMessageSender("IM", this);
-    }
 
     private void sendErrorFeedbackMessage(ImMessage message, Exception error) {
         ImMessage errorMessage = new ImMessage();

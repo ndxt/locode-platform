@@ -7,6 +7,7 @@ import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import lombok.Data;
+import net.locode.platform.framework.utils.DataValidateUtils;
 import net.locode.platform.resource.po.DataCheckRule;
 
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ public class DataCheckResult {
     public static final  Map<String, ExtendFunc> extraFunc = new HashMap<>();
     static {
         extraFunc.put("checkIdCardNo",
-            (trans,d) -> DataCheckUtils.checkIdCardNo(StringBaseOpt.castObjectToString(d[0])));
+            (trans,d) -> DataValidateUtils.checkIdCardNo(StringBaseOpt.castObjectToString(d[0])));
     }
 
     /**

@@ -7,9 +7,9 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.utils.DataValidateUtils;
-import net.locode.platform.framework.utils.PasswordEncoderUtils;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.dao.UserUnitDao;
@@ -50,6 +50,9 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
     @Autowired
     protected UserUnitDao userUnitDao;
+
+    @Autowired
+    protected PasswordEncoder passwordEncoder;
     private static void checkLoginName(String loginName) {
         if(loginName.contains("@")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -94,8 +97,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
 
         newUser.setUserCode(UuidOpt.getUuidAsString22());
-        newUser.setUserPin(PasswordEncoderUtils.encodePassword( newUser, userInfo.getPassword(),
-                applicationProperties.getApp().getPswEncryptType()));
+        newUser.setUserPin(passwordEncoder.encodePassword( newUser, userInfo.getPassword()));
         newUser.setUserType(ConstValueRepo.USER_TYPE_SELF_REGISTER);
         newUser.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
                 applicationProperties.getApp().getPswValidityPeriod()));
@@ -194,17 +196,15 @@ public class UserInfoManagerImpl implements UserInfoManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "找不到对应的用户！");
         }
-        if(changType == 1  && !PasswordEncoderUtils.checkPassword(userInfo, loginDto.getPassword(),
-                applicationProperties.getApp().getPswEncryptType())){
+        if(changType == 1  && !passwordEncoder.checkPassword(userInfo, loginDto.getPassword())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "用户名和密码不匹配！");
         }
 
-        if (PasswordEncoderUtils.checkPasswordStrength(loginDto.getNewPassword(), 6 ) < 3) {
+        if (!passwordEncoder.checkPasswordStrength(loginDto.getNewPassword(), 6 )) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
         }
-        userInfo.setUserPin(PasswordEncoderUtils.encodePassword(userInfo, loginDto.getNewPassword(),
-                        applicationProperties.getApp().getPswEncryptType()));
+        userInfo.setUserPin(passwordEncoder.encodePassword(userInfo, loginDto.getNewPassword()));
         if(changType == 2) {
             userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(), -1));
         } else {

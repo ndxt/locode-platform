@@ -13,6 +13,7 @@ import com.centit.support.security.SecurityOptUtils;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.notification.EmailMessageSender;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dao.VerifyCodeDao;
 import net.locode.platform.system.dto.UserInfoDto;
@@ -21,8 +22,6 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.VerifyCode;
 import net.locode.platform.system.service.CodeVerifyManager;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.mail.EmailException;
-import org.apache.commons.mail.MultiPartEmail;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -118,38 +117,6 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         }
     }
 
-    private String sendEmail(String mailTo,
-                          String msgSubject, String msgContent) {
-        try {
-            MultiPartEmail multMail = new MultiPartEmail();
-            // SMTP
-            multMail.setHostName(applicationProperties.getEmailService().getSmtpHost());
-            multMail.setSmtpPort(applicationProperties.getEmailService().getSmtpPort());
-            // 需要提供公用的邮件用户名和密码
-            String sendFrom = SecurityOptUtils.decodeSecurityString(
-                    applicationProperties.getEmailService().getSmtpUser());
-            multMail.setAuthentication(sendFrom,
-                    SecurityOptUtils.decodeSecurityString(
-                            applicationProperties.getEmailService().getSmtpPassword()));
-            //multMail.setFrom(CodeRepositoryUtil.getRight("SysMail", "admin_email"));
-            multMail.setFrom(sendFrom);
-            multMail.addTo(mailTo);
-            multMail.setCharset("utf-8");
-            multMail.setSubject(msgSubject);
-            msgContent = msgContent.trim();
-            if (msgContent.endsWith("</html>") || msgContent.endsWith("</HTML>")) {
-                multMail.addPart(msgContent, "text/html;charset=utf-8");
-            } else {
-                multMail.setContent(msgContent, "text/plain;charset=gb2312");
-            }
-            multMail.send();
-            return  "OK";
-        } catch (EmailException e) {
-            log.error("邮件发送失败", e);
-            return e.getMessage();
-        }
-    }
-
     private ResponseData sendEmailVerificationCode(String email, String code, String subject) {
         String message = "您的验证码为:" + code + "，该码有效期为10分钟，有效期内可以多次输入!\n" +
                 "Your verify code is :" + code + ", validity period is 10 minutes!";
@@ -159,12 +126,20 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         verifyCode.setSendParams(JSON.toJSONString(CollectionsOpt.createHashMap("code", code, "subject", subject)));
         verifyCode.setSendTime(DatetimeOpt.currentUtilDate());
         verifyCodeDao.saveVerifyCode(verifyCode);
-        String str = sendEmail(email, subject, message);
-
-        if ("OK".equals(str)) {
+        try {
+            String sendUser = SecurityOptUtils.decodeSecurityString(
+                    applicationProperties.getEmailService().getSmtpUser());
+            EmailMessageSender.sendEmail(applicationProperties.getEmailService().getSmtpHost(),
+                    applicationProperties.getEmailService().getSmtpPort(),
+                    sendUser,
+                    SecurityOptUtils.decodeSecurityString(
+                            applicationProperties.getEmailService().getSmtpPassword()),
+                    email, sendUser, subject, message);
             return ResponseData.makeSuccessResponse();
+        } catch (Exception e) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED, e.getMessage());
         }
-        return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED, str);
+
     }
 
     private ResponseData sendRegisterEmailCode(String email, String code) {

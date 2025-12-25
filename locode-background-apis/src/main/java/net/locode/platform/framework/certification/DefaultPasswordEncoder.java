@@ -1,22 +1,30 @@
-package net.locode.platform.framework.utils;
+package net.locode.platform.framework.certification;
 
 import com.centit.support.security.SM3Util;
 import com.centit.support.security.Sha1Encoder;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.utils.BCrypt;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
 
-public abstract class PasswordEncoderUtils {
+public class DefaultPasswordEncoder implements PasswordEncoder{
 
-    public static int checkPasswordStrength(String password, int minLength){
+    private final String pswEncryptType;
+
+    public DefaultPasswordEncoder(String encryptType){
+        this.pswEncryptType = encryptType;
+    }
+
+    @Override
+    public boolean checkPasswordStrength(String password, int minLength){
         if(StringUtils.isBlank(password)){
-            return -1;
+            return false;
         }
-        int passwrodLen = password.length();
-        int mathLength = passwrodLen>=minLength? 1 : -1;
+        int passwordLen = password.length();
+        int mathLength = passwordLen>=minLength? 1 : -1;
         int hasDigit = 0, hasLowLetter = 0, hasUpLetter = 0, hasOtherLetter = 0;
-        for(int i=0; i<passwrodLen; i++){
+        for(int i=0; i<passwordLen; i++){
             char c = password.charAt(i);
             if(c>='0' && c<='9'){
                 hasDigit = 1;
@@ -28,7 +36,7 @@ public abstract class PasswordEncoderUtils {
                 hasOtherLetter = 1;
             }
         }
-        return mathLength * (hasDigit + hasLowLetter + hasUpLetter + hasOtherLetter);
+        return mathLength * (hasDigit + hasLowLetter + hasUpLetter + hasOtherLetter) >= 3;
     }
 
     private static String encodePasswordUsShaCodeAsSalt(UserInfo userInfo, String password){
@@ -72,7 +80,8 @@ public abstract class PasswordEncoderUtils {
         return BCrypt.checkpw(password, userInfo.getUserPin());
     }
 
-    public static String encodePassword(UserInfo userInfo, String password, String pswEncryptType){
+    @Override
+    public String encodePassword(UserInfo userInfo, String password){
         return switch (pswEncryptType) {
             case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3 -> encodePasswordUsSM3(userInfo, password);
             case ConstValueRepo.PSW_ENCRYPT_TYPE_SM3_SALT -> encodePasswordUsSM3CodeAsSalt(userInfo, password);
@@ -80,10 +89,12 @@ public abstract class PasswordEncoderUtils {
             default -> encodePasswordUsShaCodeAsSalt(userInfo, password);
         };
     }
-    public static boolean checkPassword(UserInfo userInfo, String password, String pswEncryptType){
+
+    @Override
+    public boolean checkPassword(UserInfo userInfo, String password){
         return StringUtils.equals(
                 userInfo.getUserPin(),
-                encodePassword(userInfo, password, pswEncryptType));
+                encodePassword(userInfo, password));
     }
 
 }

@@ -15,11 +15,9 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
-import jakarta.annotation.PostConstruct;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
-import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.OperationLogWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -46,12 +44,6 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
     public ElkOptLogManagerImpl(@Autowired ApplicationProperties applicationProperties) {
         this.elkOptLogIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getSystemLogEs(), OperationLog.class);
         this.elkOptLogSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getSystemLogEs(), OperationLog.class);
-    }
-
-    @PostConstruct
-    public void init() {
-        //注册日志写入器
-        OperationLogCenter.registerOperationLogWriter(this);
     }
 
     @Override

@@ -6,8 +6,8 @@ import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.dao.RolePowerDao;
+import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
@@ -15,7 +15,6 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.CheckFailLogs;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.framework.utils.DataValidateUtils;
-import net.locode.platform.framework.utils.PasswordEncoderUtils;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.UserBindInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
@@ -37,9 +36,6 @@ import java.util.Set;
 public class UserAuthManagerImpl implements UserAuthManager {
 
     @Autowired
-    private ApplicationProperties applicationProperties;
-
-    @Autowired
     protected UserInfoDao userInfoDao;
 
     @Autowired
@@ -53,6 +49,9 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Autowired
     private RolePowerDao rolePowerDao;
+
+    @Autowired
+    protected PasswordEncoder passwordEncoder;
 
     @Override
     public UserInfo fetchLoginUser(String userId) {
@@ -88,8 +87,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                     "该用户因多次输入错误密码，已被锁定，请稍后再试！");
         }
-        if(!PasswordEncoderUtils.checkPassword(userInfo, loginUser.getPassword(),
-                applicationProperties.getApp().getPswEncryptType())){
+        if(!passwordEncoder.checkPassword(userInfo, loginUser.getPassword())){
 
             CheckFailLogs.plusCheckFail(userInfo.getUserCode());
             int hasTryTimes = CheckFailLogs.getHasTriedTimes(userInfo.getUserCode());

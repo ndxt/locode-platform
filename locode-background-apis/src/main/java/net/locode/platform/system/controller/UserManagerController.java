@@ -10,13 +10,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.framework.utils.PasswordEncoderUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
@@ -56,6 +56,9 @@ public class UserManagerController extends BaseController {
     @Autowired
     protected CodeVerifyManager codeVerifyManager;
 
+    @Autowired
+    protected PasswordEncoder passwordEncoder;
+
     //---  用户注册接口----
     @Operation(summary = "验证用户输入的关键字是否可用")
     @GetMapping(value = "/checkId/{userId}")
@@ -74,7 +77,7 @@ public class UserManagerController extends BaseController {
     public UserInfo registerUser(@RequestBody UserInfoDto userInfo) {
         userInfo.setLoginName(SecurityOptUtils.decodeSecurityString(userInfo.getLoginName()));
         userInfo.setPassword(SecurityOptUtils.decodeSecurityString(userInfo.getPassword()));
-        if (PasswordEncoderUtils.checkPasswordStrength(userInfo.getPassword(), 6 ) < 3) {
+        if (!passwordEncoder.checkPasswordStrength(userInfo.getPassword(), 6 )) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "密码强度太低，请输入符合要求的密码！");
         }
         codeVerifyManager.checkVerifyCode(userInfo, false);
@@ -100,8 +103,7 @@ public class UserManagerController extends BaseController {
     public void changeUserPassword(@RequestBody LoginDto loginDto) {
         loginDto.setUsername(SecurityOptUtils.decodeSecurityString(loginDto.getUsername()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
-
-        if (PasswordEncoderUtils.checkPasswordStrength(loginDto.getNewPassword(), 6 ) < 3) {
+        if (!passwordEncoder.checkPasswordStrength(loginDto.getNewPassword(), 6 )) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
         }
         UserInfo dbUser = userAuthManager.fetchLoginUser(loginDto.getUsername());

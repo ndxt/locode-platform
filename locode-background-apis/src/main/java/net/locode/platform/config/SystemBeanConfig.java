@@ -4,6 +4,9 @@ import com.centit.support.database.utils.DBType;
 import com.centit.support.security.SecurityOptUtils;
 import com.zaxxer.hikari.HikariDataSource;
 import io.lettuce.core.RedisClient;
+import net.locode.platform.framework.certification.DefaultPasswordEncoder;
+import net.locode.platform.framework.certification.PasswordEncoder;
+import net.locode.platform.framework.notification.EmailMessageSender;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +30,18 @@ public class SystemBeanConfig {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+
+    @Bean
+    public PasswordEncoder passwordEncoder(){
+        return new DefaultPasswordEncoder(applicationProperties.getApp().getPswEncryptType());
+    }
+
+    @Bean("emailMessageSender")
+    public EmailMessageSender emailMessageSender(){
+        ApplicationProperties.EmailService emailService = applicationProperties.getEmailService();
+        return new EmailMessageSender(emailService.getSmtpHost(), emailService.getSmtpPort(),
+            emailService.getSmtpUser(), emailService.getSmtpPassword());
+    }
 
     @Bean(destroyMethod = "close")
     public HikariDataSource dataSource() {
