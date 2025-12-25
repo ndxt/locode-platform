@@ -11,9 +11,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.notification.NoticeMessage;
@@ -38,8 +35,6 @@ public class ImMessage implements Serializable {
     @Schema(title = "消息ID")
     private String msgId;
 
-    @NotBlank
-    @Size(max = 1)
     @Column(name = "MSG_TYPE", nullable = false, length = 1)
     //description = "chat私聊 group群聊 system系统 read_receipt已读回执 user_online用户上线 user_offline用户下线 error错误")
     @Schema(title = "消息类别", description = "C chat  G Group S 系统通知，E error， R 回执 O online  F offline  ")
@@ -49,30 +44,22 @@ public class ImMessage implements Serializable {
     @Schema(title = "群ID", description = "群聊消息时必填，单聊时为空")
     private String groupId;
 
-    @NotBlank
-    @Size(max = 32)
     @Column(name = "SENDER", nullable = false, length = 32)
     @Schema(title = "发送人")
     private String sender;
 
-    @Size(max = 300)
     @Column(name = "SENDER_NAME", length = 300)
     @Schema(title = "发送人名称")
     private String senderName;
 
-    @NotBlank
-    @Size(max = 32)
     @Column(name = "RECEIVER", nullable = false, length = 32)
     @Schema(title = "接收人")
     private String receiver;
 
-    @NotNull
     @Column(name = "SEND_TIME", nullable = false)
     @Schema(title = "发送时间")
     private Date sendTime;
 
-    @NotBlank
-    @Size(max = 1)
     @Column(name = "MSG_STATE", nullable = false, length = 1)
     @Schema(title = "阅读状态", description = "U 未读 R 已读")
     private String msgState;
@@ -81,17 +68,14 @@ public class ImMessage implements Serializable {
     @Schema(title = "阅读时间", description = "阅读时间或者送达时间")
     private Date readTime;
 
-    @Size(max = 32)
     @Column(name = "CONTENT_TYPE", length = 32)
     @Schema(title = "消息内容类型", description = "text文本 json数据 html页面  form表单 image图片 file文件 video视频 audio音频等")
     private String contentType;
 
-    @Size(max = 1000)
     @Column(name = "CONTENT", length = 4000)
     @Schema(title = "消息内容")
     private String content;
 
-    @Size(max = 400)
     @Column(name = "EXTRA_PARAMS")
     @Schema(title = "扩展参数，只有发送系统通知时才有效， msgType = 'S'")
     private String extraParams;

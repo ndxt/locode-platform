@@ -16,7 +16,6 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.JsonResultUtils;
@@ -122,7 +121,7 @@ public class DictionaryController extends BaseController {
             tag = "{loginUser.userCode}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
-    public void createCatalog(@Valid DataCatalog dataCatalog) {
+    public void createCatalog(DataCatalog dataCatalog) {
         dictionaryManager.saveNewObject(dataCatalog);
     }
 
@@ -149,7 +148,7 @@ public class DictionaryController extends BaseController {
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
     public ResponseData updateCatalog(
             @Parameter(description = "数据字典的类别代码", required = true) @ParamName("catalogCode") @PathVariable String catalogCode,
-            @Valid DataCatalog dataCatalog, HttpServletRequest request) {
+            DataCatalog dataCatalog, HttpServletRequest request) {
         DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
         if (null == dbDataCatalog) {
             return ResponseData.makeErrorMessage(604,

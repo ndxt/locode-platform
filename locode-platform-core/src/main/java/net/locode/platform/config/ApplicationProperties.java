@@ -3,11 +3,10 @@ package net.locode.platform.config;
 import com.centit.search.service.ElasticConfig;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-@ConfigurationProperties(ApplicationProperties.PREFIX)
+//@ConfigurationProperties(ApplicationProperties.PREFIX)
 @Data
 public class ApplicationProperties {
     public static final String PREFIX = "framework";

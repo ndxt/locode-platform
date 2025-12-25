@@ -15,10 +15,7 @@
     <version>1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
     <modules>
-        <module>locode-background-apis</module>
         <module>locode-platform-adaptor</module>
-        <module>locode-timed-task-agent</module>
-        <module>locode-file-backup</module>
         <module>locode-platform-core</module>
     </modules>
 
