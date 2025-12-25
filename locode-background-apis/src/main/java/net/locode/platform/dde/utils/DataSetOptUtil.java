@@ -346,15 +346,4 @@ public abstract class DataSetOptUtil {
         data.sort((o1, o2) -> compareTwoRow(o1, o2, fields, nullAsFirst));
     }
 
-    public static FileDataSet mapDataToFile(Map<String, Object> objectMap) {
-        if (objectMap == null)
-            return null;
-        if (objectMap.containsKey(ConstantValue.FILE_CONTENT) && objectMap.containsKey(ConstantValue.FILE_NAME)) {
-            FileDataSet fileDataset = new FileDataSet();
-            fileDataset.setFileInfo(objectMap);
-            return fileDataset;
-        }
-        return null;
-    }
-
 }

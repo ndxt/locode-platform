@@ -1,4 +1,4 @@
-package net.locode.platform.dde.model;
+package net.locode.platform.dde.utils;
 
 import lombok.Getter;
 import lombok.Setter;

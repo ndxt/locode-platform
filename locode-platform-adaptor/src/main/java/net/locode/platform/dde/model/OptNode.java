@@ -8,12 +8,11 @@ import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.image.ImageOpt;
+import com.centit.support.json.JSONTransformDataSupport;
 import com.centit.support.json.JSONTransformer;
 import lombok.Getter;
 import lombok.Setter;
-import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.ConstantValue;
-import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import org.apache.commons.lang3.StringUtils;
 
@@ -98,7 +97,7 @@ public class OptNode {
      * @param value 参数值
      * @return 参数值
      */
-    private Object fetchValue(BizModelJSONTransform varTrains, Object value){
+    private Object fetchValue(JSONTransformDataSupport varTrains, Object value){
         if(value instanceof JSONObject jsonObject){
             String type = jsonObject.getString("__type__");
             if(StringUtils.isBlank(type)){
@@ -160,41 +159,41 @@ public class OptNode {
         return value;
     }
 
-    public Object getParam(BizModelJSONTransform varTrains, String paramName) {
+    public Object getParam(JSONTransformDataSupport varTrains, String paramName) {
         return fetchValue(varTrains, callParams.get(paramName));
     }
 
-    public String getStringParam(BizModelJSONTransform varTrains, String paramName, String defaultValue) {
+    public String getStringParam(JSONTransformDataSupport varTrains, String paramName, String defaultValue) {
         return StringBaseOpt.castObjectToString(getParam(varTrains, paramName), defaultValue);
     }
-    public Number getNumberParam(BizModelJSONTransform varTrains, String paramName, Number defaultValue) {
+    public Number getNumberParam(JSONTransformDataSupport varTrains, String paramName, Number defaultValue) {
         Number num =  NumberBaseOpt.castObjectToNumber(getParam(varTrains, paramName));
         return num == null ? defaultValue : num;
     }
-    public int getIntParam(BizModelJSONTransform varTrains, String paramName, int defaultValue) {
+    public int getIntParam(JSONTransformDataSupport varTrains, String paramName, int defaultValue) {
         return NumberBaseOpt.castObjectToInteger(getParam(varTrains, paramName), defaultValue);
     }
-    public long getLongParam(BizModelJSONTransform varTrains, String paramName, long defaultValue) {
+    public long getLongParam(JSONTransformDataSupport varTrains, String paramName, long defaultValue) {
         return NumberBaseOpt.castObjectToLong(getParam(varTrains, paramName), defaultValue);
     }
-    public double getDoubleParam(BizModelJSONTransform varTrains, String paramName, double defaultValue){
+    public double getDoubleParam(JSONTransformDataSupport varTrains, String paramName, double defaultValue){
         return NumberBaseOpt.castObjectToDouble(getParam(varTrains, paramName), defaultValue);
     }
-    public float getFloatParam(BizModelJSONTransform varTrains, String paramName, float defaultValue){
+    public float getFloatParam(JSONTransformDataSupport varTrains, String paramName, float defaultValue){
         return NumberBaseOpt.castObjectToFloat(getParam(varTrains, paramName), defaultValue);
     }
-    public Date getDateParam(BizModelJSONTransform varTrains, String paramName, Date defaultValue){
+    public Date getDateParam(JSONTransformDataSupport varTrains, String paramName, Date defaultValue){
         Date date = DatetimeOpt.castObjectToDate(getParam(varTrains, paramName));
         return date == null ? defaultValue : date;
     }
-    public Boolean getBooleanParam(BizModelJSONTransform varTrains, String paramName, Boolean defaultValue){
+    public Boolean getBooleanParam(JSONTransformDataSupport varTrains, String paramName, Boolean defaultValue){
         return BooleanBaseOpt.castObjectToBoolean(getParam(varTrains, paramName), defaultValue);
     }
-    public Color getColorParam(BizModelJSONTransform varTrains, String paramName, Color defaultValue){
+    public Color getColorParam(JSONTransformDataSupport varTrains, String paramName, Color defaultValue){
         return ImageOpt.castObjectToColor(getParam(varTrains, paramName), defaultValue);
     }
 
-    public Map<String, Object> getMapParam(BizModelJSONTransform varTrains, String paramName){
+    public Map<String, Object> getMapParam(JSONTransformDataSupport varTrains, String paramName){
          Object obj = getParam(varTrains, paramName);
          if(obj == null) return null;
          if(obj instanceof JSONObject jsonObject){
@@ -203,7 +202,7 @@ public class OptNode {
          return CollectionsOpt.objectToMap(obj);
     }
 
-    public JSONObject getJsonObjectParam(BizModelJSONTransform varTrains, String paramName){
+    public JSONObject getJsonObjectParam(JSONTransformDataSupport varTrains, String paramName){
         Object obj = getParam(varTrains, paramName);
         if(obj == null) return null;
         if(obj instanceof JSONObject jsonObject){
@@ -222,7 +221,7 @@ public class OptNode {
         }
         return StringBaseOpt.castObjectToString(obj);
     }*/
-    public List<String> getStringListParam(BizModelJSONTransform varTrains, String paramName){
+    public List<String> getStringListParam(JSONTransformDataSupport varTrains, String paramName){
         Object obj = getParam(varTrains, paramName);
         if(obj == null){
             return  null;
@@ -242,7 +241,7 @@ public class OptNode {
         return list;
     }
 
-    public JSONArray getArrayParam(BizModelJSONTransform varTrains, String paramName){
+    public JSONArray getArrayParam(JSONTransformDataSupport varTrains, String paramName){
         Object obj = getParam(varTrains, paramName);
         if(obj instanceof JSONArray jsonArray){
             return  jsonArray;
@@ -256,7 +255,7 @@ public class OptNode {
         return null;
     }
 
-    public Map<String, String> getStringMapParam(BizModelJSONTransform varTrains, String paramName){
+    public Map<String, String> getStringMapParam(JSONTransformDataSupport varTrains, String paramName){
         Map<String, Object> obj = getMapParam(varTrains, paramName);
         if(obj== null){
             return  null;
@@ -264,7 +263,7 @@ public class OptNode {
         return CollectionsOpt.objectMapToStringMap(obj);
     }
 
-    public DateTimeSpan getDateTimeSpanParam(BizModelJSONTransform varTrains, String paramName, DateTimeSpan defaultValue){
+    public DateTimeSpan getDateTimeSpanParam(JSONTransformDataSupport varTrains, String paramName, DateTimeSpan defaultValue){
         Object obj = getParam(varTrains, paramName);
         if(obj ==null) return defaultValue;
         return new DateTimeSpan(StringBaseOpt.castObjectToString(obj));
@@ -292,7 +291,7 @@ public class OptNode {
         }
     }
 
-    public static FileDataSet fetchFileDataSet(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, Object obj, boolean throwException){
+    public static FileDataSet fetchFileDataSet(JSONTransformDataSupport varTrains, FileInfoOpt fileInfoOpt, Object obj, boolean throwException){
         String topUnit = StringBaseOpt.castObjectToString(varTrains.getVarValue("__topUnit"));
         if(obj instanceof JSONObject jsonObject){
             if(jsonObject.containsKey("__type__") && "fileId".equals(jsonObject.getString("__type__"))){
@@ -302,7 +301,7 @@ public class OptNode {
                 return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
             }
             if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
-                return DataSetOptUtil.mapDataToFile(jsonObject);
+                return FileDataSet.mapDataToFile(jsonObject);
             }
             if(jsonObject.containsKey("fileId")) {
                 String fileId = StringBaseOpt.castObjectToString(jsonObject.get("fileId"));
@@ -330,7 +329,7 @@ public class OptNode {
      * @param paramName 参数名
      * @return 文件值
      */
-    public FileDataSet getFileParam(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, String paramName) {
+    public FileDataSet getFileParam(JSONTransformDataSupport varTrains, FileInfoOpt fileInfoOpt, String paramName) {
         Object obj = this.getParam(varTrains, paramName);
         return fetchFileDataSet(varTrains, fileInfoOpt, obj, true);
     }
@@ -342,7 +341,7 @@ public class OptNode {
      * @param paramName 参数名
      * @return 文件列表
      */
-    public List<FileDataSet> getFileListParam(BizModelJSONTransform varTrains, FileInfoOpt fileInfoOpt, String paramName) {
+    public List<FileDataSet> getFileListParam(JSONTransformDataSupport varTrains, FileInfoOpt fileInfoOpt, String paramName) {
         JSONArray objs = getArrayParam(varTrains, paramName);
         List<FileDataSet> files = new ArrayList<>();
         for(Object obj : objs) {
@@ -365,7 +364,7 @@ public class OptNode {
      * @param paramName 参数名
      * @return 用于赋值的变量
      */
-    public LeftRightPair<String, Object> getRightValue(BizModelJSONTransform varTrains, String paramName) {
+    public LeftRightPair<String, Object> getRightValue(JSONTransformDataSupport varTrains, String paramName) {
         Object obj = callParams.get(paramName);
         if(obj instanceof String str){
             if(StringUtils.isNotBlank(str)) {

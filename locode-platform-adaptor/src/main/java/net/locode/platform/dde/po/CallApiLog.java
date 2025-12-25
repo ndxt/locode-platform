@@ -7,7 +7,6 @@ import com.centit.search.annotation.ESField;
 import com.centit.search.annotation.ESType;
 import com.centit.search.document.ESDocument;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -27,7 +26,6 @@ public class CallApiLog implements ESDocument, Serializable {
 
     @ESField(type = "keyword") //(name="log_id")
     @Schema(title =  "日志ID", hidden = true)
-    @NotBlank
     private String logId;
 
     @ESField(type = "keyword") //(name="task_id")

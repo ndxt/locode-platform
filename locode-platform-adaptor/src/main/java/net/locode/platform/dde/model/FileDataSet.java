@@ -166,4 +166,15 @@ public class FileDataSet  {
         }
         return JSON.toJSONString(obj);
     }
+
+    public static FileDataSet mapDataToFile(Map<String, Object> objectMap) {
+        if (objectMap == null)
+            return null;
+        if (objectMap.containsKey(ConstantValue.FILE_CONTENT) && objectMap.containsKey(ConstantValue.FILE_NAME)) {
+            FileDataSet fileDataset = new FileDataSet();
+            fileDataset.setFileInfo(objectMap);
+            return fileDataset;
+        }
+        return null;
+    }
 }

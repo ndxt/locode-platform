@@ -6,7 +6,7 @@ import com.centit.support.common.CachedMap;
 import com.centit.support.common.ICachedObject;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.RouteMetadata;
-import net.locode.platform.dde.model.ApiRouteTree;
+import net.locode.platform.dde.utils.ApiRouteTree;
 import net.locode.platform.dde.utils.ConstantValue;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
