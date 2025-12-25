@@ -3,7 +3,6 @@ package net.locode.platform.config;
 import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.support.config.FastJsonConfig;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
-import com.centit.support.json.JSONOpt;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -16,7 +15,6 @@ import java.util.List;
 public class JsonMessageConverterConfigurer implements WebMvcConfigurer {
     @Override
     public void configureMessageConverters(List<HttpMessageConverter<?>> converters) {
-        JSONOpt.fastjsonGlobalConfig();
         FastJsonHttpMessageConverter converter = MvcConfigUtil.fastJsonHttpMessageConverter();
         // 自定义配置...
         FastJsonConfig config = new FastJsonConfig();
