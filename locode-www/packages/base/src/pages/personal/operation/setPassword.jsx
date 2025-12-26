@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { message, Form, Input } from 'antd'
+import { message, Button, Form, Input } from 'antd'
 import zustand from '@/zustand'
 import { userApi } from '@/api'
 import { setSecret, checkRule } from '@/utils'
-import { Icons, Modal } from '@/components'
+import { Modal } from '@/components'
 
 export default () => {
     const { logout } = zustand.getState()
@@ -46,8 +46,7 @@ export default () => {
         <Modal
             attrs={{ title: '修改密码', width: 400 }}
             props={{
-                icon: <Icons.LockOutlined className="orange" />,
-                tip: '修改密码',
+                icon: <Button size="small" variant="filled" color="orange">修改密码</Button>,
                 submit,
             }}
         >

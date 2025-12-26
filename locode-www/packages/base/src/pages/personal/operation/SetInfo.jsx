@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Form, Input, Radio, DatePicker } from 'antd'
+import { message, Button, Form, Input, Radio, DatePicker } from 'antd'
 import dayjs from 'dayjs'
 import zustand from '@/zustand'
-import { userApi } from '@/api'
-import { Icons, Modal, Upload } from '@/components'
+import { userApi, personalApi } from '@/api'
+import { Modal, Upload } from '@/components'
 
 export default ({
     ok = () => null,
@@ -14,18 +14,19 @@ export default ({
     const rules = {
         userName: [{ required: true, message: '请输入姓名' }],
     }
-    // const after = async () => {
-    // data.value = Object.assign({}, user.value)
-    // }
+    const after = async read => {
+        setLoading(false)
+        form.setFieldsValue(Object.assign({}, userInfo))
+        await personalApi.getAppSet('locode')
+        read()
+    }
     const submit = async () => {
         await form.validateFields()
         setLoading(true)
-        const { topUnit } = form.getFieldsValue()
-        const { code } = await userApi.updateSelf({
-            ...userInfo,
-            topUnit,
-        })
+        const params = form.getFieldsValue()
+        const { code } = await userApi.updateSelf(params)
         if (code === 0) {
+            message.success('保存成功')
             ok()
             return true
         }
@@ -36,8 +37,8 @@ export default ({
         <Modal
             attrs={{ title: '修改信息' }}
             props={{
-                icon: <Icons.EditOutlined className="blue" />,
-                tip: '修改信息',
+                icon: <Button size="small" variant="filled" color="blue">修改信息</Button>,
+                after,
                 submit,
             }}
         >
@@ -47,7 +48,7 @@ export default ({
                     <Input />
                 </Form.Item>
                 <Form.Item label="性别" name="userSex">
-                    <Radio.Group options={[{ value: 1, label: '男' }, { value: 0, label: '女' }]} />
+                    <Radio.Group options={[{ value: 'M', label: '男' }, { value: 'W', label: '女' }]} />
                 </Form.Item>
                 <Form.Item label="生日" name="userBirthday">
                     <DatePicker disabledDate={v => v && v >= dayjs().endOf('day')} />
@@ -55,8 +56,8 @@ export default ({
                 <Form.Item label="描述" name="userDesc" labelCol={{ span: 3 }} style={{ flex: '100%' }}>
                     <Input.TextArea rows={3} />
                 </Form.Item>
-                <Form.Item label="头像" name="userDesc" labelCol={{ span: 3 }} style={{ flex: '100%' }}>
-                    <Upload listType="picture-circle" />
+                <Form.Item label="头像" name="avatarImage" labelCol={{ span: 3 }} style={{ flex: '100%' }}>
+                    <Upload osId="locode" path="avatar" listType="picture-circle" />
                 </Form.Item>
             </Form>
         </Modal>
