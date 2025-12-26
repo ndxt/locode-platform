@@ -353,7 +353,7 @@ public class UploadController extends BaseController {
         fileInfo.setApplicationId(request.getParameter("applicationId"));//*
         fileInfo.setModuleId(request.getParameter("moduleId"));
         fileInfo.setOptTag(request.getParameter("optTag"));
-        fileInfo.setFolderPath(request.getParameter("fileDirectory"));
+        fileInfo.setFolderPath(request.getParameter("folderPath"));
         fileInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         return fileInfo;
     }
