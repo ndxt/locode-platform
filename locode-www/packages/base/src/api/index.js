@@ -10,6 +10,8 @@ export const authApi = {
     logout: (data = {}) => axios.post(`${auth}/logout`, data),
     captcha: (data = {}) => axios.get(`${auth}/captcha?rand=${Math.random()}`, { responseType: 'blob' }),
     sendVerifyCode: (data = {}) => axios.post(`${auth}/sendVerifyCode`, data),
+    userPower: (topUnit = '') => axios.get(`${auth}/userPower/${topUnit}`),
+    userAppPower: (appId = '') => axios.get(`${auth}/power/${appId}`),
 }
 
 const user = '/apis/sys/user'
@@ -30,13 +32,37 @@ export const userApi = {
     remove: (topUnit = '', userCode = '') => axios.delete(`${user}/remove/${topUnit}/${userCode}`),
 }
 
+const org = '/apis/sys/org'
+export const orgApi = {
+    // applyList: ({ params, page, sort } = {}) => {
+    //     return axios.get(`${org}/applyList`, { params: { ...params, ...page, ...sort } })
+    // },
+}
+
+const tenant = '/apis/sys/tenant'
+export const tenantApi = {
+    listTopUnit: ({ params, page, sort } = {}) => {
+        return axios.get(`${tenant}/listTopUnit`, { params: { ...params, ...page, ...sort } })
+    },
+}
+
+const personal = '/apis/sys/personal'
+export const personalApi = {
+    getAppSet: (appId = '') => axios.get(`${personal}/appSet/${appId}`),
+    setAppSet: (data = {}) => axios.post(`${personal}/appSet/${data.appId}`, data),
+    applyList: (params = {}) => axios.get(`${personal}/applyList`, { params }),
+    quitTenant: (data = {}) => axios.post(`${personal}/quitTenant`, data),
+    cancelJoinTenant: (data = {}) => axios.post(`${personal}/cancelJoinTenant`, data),
+    applyJoinTenant: (data = {}) => axios.post(`${personal}/applyJoinTenant`, data),
+    replyTenant: (data = {}) => axios.put(`${personal}/replyTenant`, data),
+    bindInfos: () => axios.get(`${personal}/bindInfos`),
+}
+
 const file = '/apis/file'
 export const fileApi = {
     preview: (fileId = '') => axios.get(`${file}/download/preview/${fileId}`),
     download: (fileId = '') => `${file}/download/file/${fileId}`,
-    whole: (data = {}) => {
-        const formData = new FormData()
-        formData.append('file', data)
-        return axios.post(`${file}/upload/whole`, formData)
+    whole: ({ libraryId, folderPath, fileName, formData }) => {
+        return axios.post(`${file}/upload/whole?libraryId=${libraryId}&folderPath=${folderPath}&fileName=${fileName}`, formData)
     },
 }

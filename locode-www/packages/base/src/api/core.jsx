@@ -42,9 +42,9 @@ axios.interceptors.response.use(res => {
 }, e => {
     if ([401, 302].includes(e?.status)) {
         autoLogin()
-        return
+    } else {
+        resPrompt(e)
     }
-    resPrompt(e)
     return e?.response?.data
 })
 
@@ -58,13 +58,14 @@ const autoLogin = async () => {
     if (user[loginName]) {
         const { userCode, accessToken, loginSource } = user[loginName]
         message.loading('登录已失效，即将自动登录...', 2, async () => {
-            const { code } = await authApi.autoLogin({
+            const { code, data } = await authApi.autoLogin({
                 userCode,
                 accessToken,
                 loginSource,
             })
+            debugger
             if (code === 0) {
-                message.loading('自动登录成功，即将刷新...', 2, () => location.reload())
+                message.loading('自动登录成功，即将刷新...', 1, () => location.reload())
                 return
             }
             message.error('自动登录失败')

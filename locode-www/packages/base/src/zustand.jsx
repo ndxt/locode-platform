@@ -1,12 +1,12 @@
 import { create } from 'zustand'
 import zhCN from 'antd/locale/zh_CN'
 import { theme } from 'antd'
-import { authApi } from '@/api'
+import { authApi, personalApi } from '@/api'
 import { setCache } from '@/utils'
 
 export default create((set, get) => ({
     config: {
-        CATCH_CODES: [404, 500, 622, 611],
+        CATCH_CODES: [404, 500, 622, 611, 601],
         UPLOAD_SIZE: 120, // mb
         UPLOAD_IMAGE_SUFFIX: '.jpg,.jpeg,.png',
         UPLOAD_IMAGE_TYPE: ['image/jpg', 'image/jpeg', 'image/png'],
@@ -23,6 +23,9 @@ export default create((set, get) => ({
                 horizontalItemGutter: 10,
                 horizontalItemPadding: '8px 10px',
             },
+            Card: {
+                headerPadding: 10,
+            },
             Descriptions: {
                 // titleMarginBottom: 10,
             },
@@ -33,6 +36,7 @@ export default create((set, get) => ({
     reloadUser: async () => {
         const { code, data } = await authApi.currentUser()
         if (code === 0) {
+            await personalApi.getAppSet('locode')
             set({ userInfo: data })
             setCache('currentUser_lc', data)
             return data
@@ -58,8 +62,9 @@ export default create((set, get) => ({
         })
     },
     logout: async () => {
-        const { code } = await authApi.logout()
+        const { code, data } = await authApi.logout()
         if (code === 0) {
+            debugger
             set({ userInfo: {} })
             localStorage.removeItem('accessToken_lc')
             localStorage.removeItem('currentUser_lc')
