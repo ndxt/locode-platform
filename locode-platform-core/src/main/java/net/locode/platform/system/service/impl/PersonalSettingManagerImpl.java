@@ -7,8 +7,6 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.framework.certification.SecurityMetadata;
-import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.*;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.PersonalSettingManager;
@@ -21,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 public class PersonalSettingManagerImpl implements PersonalSettingManager {
@@ -58,12 +55,14 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         if (applicationInfo == null) {
             throw new ObjectException("应用不存在：" + applicationId);
         }
+        /* 这个地方不做权限检查，仅检查用户是否登录就可以
         if(!ConstValueRepo.LOCODE_APPLICATION_ID.equals(applicationId)){
+            //SecurityMetadata.isTenantUser(applicationInfo.getTopUnit(), userCode)；
             Set<String> userApps = SecurityMetadata.getUserAppsByTopUnit(applicationInfo.getTopUnit(), userCode);
             if (userApps == null || !userApps.contains(applicationId)) {
                 throw new ObjectException("用户无权限操作此应用的设置：" + applicationId);
             }
-        }
+        }*/
         userAppSetUpDao.saveUserAppSetUp(userCode, applicationId, userSetUp);
     }
 
