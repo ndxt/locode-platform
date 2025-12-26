@@ -138,14 +138,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         itemFolder.setLibraryId(fileLibraryInfo.getLibraryId());
         itemFolder.setCreator(fileLibraryInfo.getCreator());
         itemFolder.setLastUpdator(fileLibraryInfo.getCreator());
-        // 创建 根路径，主要用于设置默认的权限
-        itemFolder.setFolderId(fileLibraryInfo.getLibraryId());
-        itemFolder.setFolderName("root");
-        itemFolder.setParentFolder("/");
-        itemFolder.setReadPower("P"); // 默认只有通过显式授权才可以访问
-        itemFolder.setWritePower("W"); // 只有开发人员可以更新
-        fileManager.saveFileFolderInfo(itemFolder);
-        //下面的目录都放在根目录下
+        // 创建 项目的默认目录
         itemFolder.setParentFolder(fileLibraryInfo.getLibraryId());
         // 创建 项目静态资源文件夹
         itemFolder.setFolderId(UuidOpt.getUuidAsString22());

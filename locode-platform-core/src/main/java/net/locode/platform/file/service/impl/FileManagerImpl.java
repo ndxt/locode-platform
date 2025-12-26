@@ -160,8 +160,11 @@ public class FileManagerImpl implements FileManager {
         FileFolderInfo rootFolder = new FileFolderInfo();
         rootFolder.setFolderId(fileLibraryInfo.getLibraryId());
         rootFolder.setLibraryId(fileLibraryInfo.getLibraryId());
+        rootFolder.setFolderName("root");
+        rootFolder.setParentFolder("/");
+        rootFolder.setReadPower("P");// 默认只有显式授权才可以访问
+        rootFolder.setWritePower("W"); // 默认只有项目组成员可以写
         rootFolder.setCreator(fileLibraryInfo.getCreator());
-        rootFolder.setFolderName(fileLibraryInfo.getLibraryName() + "的根目录");
         rootFolder.setLastUpdator(fileLibraryInfo.getCreator());
         saveFileFolderInfo(rootFolder);
     }
