@@ -7,6 +7,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.*;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.PersonalSettingManager;
@@ -43,6 +44,15 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
 
     @Autowired
     private UserUnitDao userUnitDao;
+
+    @Autowired
+    private UserInfoDao userInfoDao;
+
+    @Autowired
+    private WorkGroupDao workGroupDao;
+
+    @Autowired
+    private UserRoleDao userRoleDao;
 
     @Override
     public JSONObject getUserAppSetUp(String userCode, String applicationId) {
@@ -183,6 +193,22 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
             filterMap.put("applyState", applyStaus);
         }
         return tenantMemberApplyDao.listObjectsByProperties(filterMap);
+    }
+
+    @Override
+    public void exitTenant(String topUnit, UserInfo userInfo) {
+        if(!ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
+            return;
+        }
+        //判断用户和租户的关系
+        WorkGroup workGroup = workGroupDao.getMember(topUnit, userInfo.getUserCode());
+        if(workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "不能移出租户归属人！");
+        }
+        userUnitDao.deleteUserUnitByUser(topUnit, userInfo.getUserCode());
+        workGroupDao.deleteUserFromTenant(topUnit, userInfo.getUserCode());
+        userRoleDao.deleteUserRoleByUserCode(topUnit, userInfo.getUserCode());
     }
 
 }
