@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSONReader;
 import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.support.config.FastJsonConfig;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
-import com.centit.support.json.JSONOpt;
 import net.locode.platform.framework.controller.WrapUpResponseBodyReturnValueHandler;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
@@ -32,8 +31,6 @@ public abstract class MvcConfigUtil {
         //supportedMediaTypes.add(MediaType.APPLICATION_JSON_UTF8);
 
         fastJsonHttpMessageConverter.setSupportedMediaTypes(supportedMediaTypes);
-
-        JSONOpt.fastjsonGlobalConfig();
         FastJsonConfig fastJsonConfig = new FastJsonConfig();
         //Feature.AllowArbitraryCommas, Feature.DisableCircularReferenceDetect
         fastJsonConfig.setReaderFeatures(JSONReader.Feature.AllowUnQuotedFieldNames);

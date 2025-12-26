@@ -9,7 +9,7 @@ server:
     contextPath: /apis
 spring:
   application:
-    name: locode
+    name: locode-apis
   servlet:
     multipart:
       max-file-size: 100MB
