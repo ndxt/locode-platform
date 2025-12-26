@@ -17,12 +17,14 @@ public class DefaultPasswordEncoder implements PasswordEncoder{
     }
 
     @Override
-    public boolean checkPasswordStrength(String password, int minLength){
+    public boolean isWeakPassword(String password, int minLength){
         if(StringUtils.isBlank(password)){
-            return false;
+            return true;
         }
         int passwordLen = password.length();
-        int mathLength = passwordLen>=minLength? 1 : -1;
+        if(passwordLen < minLength){
+            return true;
+        }
         int hasDigit = 0, hasLowLetter = 0, hasUpLetter = 0, hasOtherLetter = 0;
         for(int i=0; i<passwordLen; i++){
             char c = password.charAt(i);
@@ -36,7 +38,7 @@ public class DefaultPasswordEncoder implements PasswordEncoder{
                 hasOtherLetter = 1;
             }
         }
-        return mathLength * (hasDigit + hasLowLetter + hasUpLetter + hasOtherLetter) >= 3;
+        return hasDigit + hasLowLetter + hasUpLetter + hasOtherLetter < 3;
     }
 
     private static String encodePasswordUsShaCodeAsSalt(UserInfo userInfo, String password){

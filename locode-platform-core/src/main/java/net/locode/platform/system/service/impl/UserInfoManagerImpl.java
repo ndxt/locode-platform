@@ -201,7 +201,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
                     "用户名和密码不匹配！");
         }
 
-        if (!passwordEncoder.checkPasswordStrength(loginDto.getNewPassword(), 6 )) {
+        if (passwordEncoder.isWeakPassword(loginDto.getNewPassword(), 6)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
         }
         userInfo.setUserPin(passwordEncoder.encodePassword(userInfo, loginDto.getNewPassword()));

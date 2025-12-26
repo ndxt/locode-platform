@@ -77,7 +77,7 @@ public class UserManagerController extends BaseController {
     public UserInfo registerUser(@RequestBody UserInfoDto userInfo) {
         userInfo.setLoginName(SecurityOptUtils.decodeSecurityString(userInfo.getLoginName()));
         userInfo.setPassword(SecurityOptUtils.decodeSecurityString(userInfo.getPassword()));
-        if (!passwordEncoder.checkPasswordStrength(userInfo.getPassword(), 6 )) {
+        if (passwordEncoder.isWeakPassword(userInfo.getPassword(), 6)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "密码强度太低，请输入符合要求的密码！");
         }
         codeVerifyManager.checkVerifyCode(userInfo, false);
@@ -103,7 +103,7 @@ public class UserManagerController extends BaseController {
     public void changeUserPassword(@RequestBody LoginDto loginDto) {
         loginDto.setUsername(SecurityOptUtils.decodeSecurityString(loginDto.getUsername()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
-        if (!passwordEncoder.checkPasswordStrength(loginDto.getNewPassword(), 6 )) {
+        if (passwordEncoder.isWeakPassword(loginDto.getNewPassword(), 6)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
         }
         UserInfo dbUser = userAuthManager.fetchLoginUser(loginDto.getUsername());

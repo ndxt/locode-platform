@@ -9,7 +9,7 @@ public interface PasswordEncoder {
      * @param minLength 密码的最小长度
      * @return 强度值是否达标
      */
-    boolean checkPasswordStrength(String password, int minLength);
+    boolean isWeakPassword(String password, int minLength);
     /**
      * 对密码进行加密
      * @param userInfo 用户信息
