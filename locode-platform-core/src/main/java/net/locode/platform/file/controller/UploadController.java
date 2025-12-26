@@ -132,13 +132,13 @@ public class UploadController extends BaseController {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定文件目录！");
             }
             folderInfo = fileManager.getExistFolderByPath(libraryInfo, fileInfo.getFolderPath());
-            if(fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
+            if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限上传文件！");
             }
             folderInfo = fileManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFolderPath());
             fileInfo.setFolderId(folderInfo.getFolderId());
         } else {
-            if(fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
+            if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限上传文件！");
             }
         }
