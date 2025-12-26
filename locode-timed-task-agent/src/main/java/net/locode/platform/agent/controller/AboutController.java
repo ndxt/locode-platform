@@ -2,11 +2,12 @@ package net.locode.platform.agent.controller;
 
 import com.alibaba.fastjson2.JSON;
 import net.locode.platform.agent.config.AgentConfig;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.beans.factory.annotation.Autowired;
 
 /**
+ * @author zhf
  * @author codefan@sina.com
  */
 @RestController

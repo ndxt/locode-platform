@@ -1,6 +1,7 @@
 package net.locode.platform.agent;
 
 
+import net.locode.platform.agent.service.ContextUtils;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -21,8 +22,8 @@ public class AgentApplication {
      * @param args 为 任务分组号
      */
     public static void main(String[] args) {
-        /*ConfigurableApplicationContext context =*/ SpringApplication.run(AgentApplication.class, args);
-        //ContextUtils.setApplicationContext(context);
+        ConfigurableApplicationContext context = SpringApplication.run(AgentApplication.class, args);
+        ContextUtils.setApplicationContext(context);
     }
 
 }

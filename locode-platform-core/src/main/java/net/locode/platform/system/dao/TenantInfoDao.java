@@ -16,12 +16,11 @@ public class TenantInfoDao extends BaseDaoImpl<TenantInfo, String> {
      * @return List
      */
     public JSONArray listUserTenants(String userCode){
-        String sql = " SELECT " +
-            "DISTINCT " +
-            "A.TOP_UNIT, A.tenant_name, A.tenant_route, A.OWN_USER, A.tenant_desc, A.LOGO_FILE_ID " +
-            "FROM F_TENANT_INFO A JOIN F_USER_UNIT B ON A.TOP_UNIT = B.TOP_UNIT" +
-                " WHERE B.USER_CODE = :userCode " ;
-        return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, new Object[]{userCode});
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this,
+                " SELECT DISTINCT " +
+                "A.TOP_UNIT, A.tenant_name, A.tenant_route, A.OWN_USER, A.tenant_desc, A.LOGO_FILE_ID " +
+                "FROM F_TENANT_INFO A JOIN F_USER_UNIT B ON A.TOP_UNIT = B.TOP_UNIT" +
+                " WHERE B.USER_CODE = ?" , new Object[]{userCode});
     }
 
     public boolean isExistTopUnit(String topUnit){

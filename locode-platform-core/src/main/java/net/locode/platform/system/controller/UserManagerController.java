@@ -277,7 +277,7 @@ public class UserManagerController extends BaseController {
         userInfoManager.deleteUser(topUnit, userCode, true);
     }
 
-    @Operation(summary = "查询用户所在租户", description = "查询用户所在租户")
+    @Operation(summary = "查询用户所有租户", description = "查询用户所有租户")
     @GetMapping(value = "/listTenant")
     @WrapUpResponseBody
     @CertificateFilter
