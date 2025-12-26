@@ -108,7 +108,6 @@ public class FileInfo implements Serializable {
     private String previewType;
 
     @Schema(title = "文件夹路径", description = "文件夹路径")
-    @Transient
     private String folderPath;
 
     public String getFileType() {

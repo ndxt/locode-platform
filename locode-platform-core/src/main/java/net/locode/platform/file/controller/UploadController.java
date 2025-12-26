@@ -367,18 +367,15 @@ public class UploadController extends BaseController {
         for (Map.Entry<String, MultipartFile> entry : map.entrySet()) {
             MultipartFile cMultipartFile = entry.getValue();
             org.springframework.core.io.Resource resource = cMultipartFile.getResource();
-            if (resource.isFile()) {
-                String fileName = resource.getFilename();
-                if (StringUtils.isNotBlank(fileName)) {
-                    fileInfo.setFileName(fileName);
+            String resourceName = resource.getFilename();
+            if ("fileInfo".equals(resourceName)) { // 获取文件信息
+                FileInfo info = JSON.parseObject(cMultipartFile.getInputStream(), FileInfo.class);
+                fileInfo.copyNotNullProperty(info);
+            } else { // 文件流
+                if (StringUtils.isNotBlank(resourceName)) {
+                    fileInfo.setFileName(resourceName);
                 }
                 fis = cMultipartFile.getInputStream();
-            } else {
-                String resourceName = resource.getFilename();
-                if ("fileInfo".equals(resourceName)) {
-                    FileInfo info = JSON.parseObject(cMultipartFile.getInputStream(), FileInfo.class);
-                    fileInfo.copyNotNullProperty(info);
-                }
             }
         }
         return fis;

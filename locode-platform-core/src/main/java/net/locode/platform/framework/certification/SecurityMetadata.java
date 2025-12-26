@@ -7,7 +7,6 @@ import com.centit.support.common.ICachedObject;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.UserUnit;
@@ -28,11 +27,11 @@ public class SecurityMetadata {
     public static CachedDataSupplier cachedDataSupplier;
 
     public static void setCachedDataSupplier(CachedDataSupplier cachedDataSupplier) {
-        CodeRepositoryCache.cachedDataSupplier = cachedDataSupplier;
+        SecurityMetadata.cachedDataSupplier = cachedDataSupplier;
     }
 
     private final static CachedMap<String, List<String>> apiSecurityMetadata
-            = new CachedMap<>( (apiId) -> CodeRepositoryCache.cachedDataSupplier.listRoleCodesByApiId(apiId),
+            = new CachedMap<>( (apiId) -> SecurityMetadata.cachedDataSupplier.listRoleCodesByApiId(apiId),
             ICachedObject.DEFAULT_REFRESH_PERIOD);
 
     private final static ConcurrentMap<String, CachedMap<String, UserPowerInfo>> userRolesRepo
