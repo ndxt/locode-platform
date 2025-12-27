@@ -3,6 +3,9 @@ package net.locode.platform.application.po;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -27,6 +30,7 @@ public class ModuleInfo implements Serializable {
     @Id
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块ID")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW_UPDATE)
     private String moduleId;
 
     @Column(name = "APPLICATION_ID")

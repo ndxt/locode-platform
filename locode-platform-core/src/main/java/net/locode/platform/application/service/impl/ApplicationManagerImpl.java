@@ -60,14 +60,10 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Override
     public String createApplication(ApplicationInfo applicationInfo, UserInfo currentUser) {
-        String applicationId = applicationInfo.getApplicationId();
-        if(StringUtils.isBlank(applicationId)){
-            applicationId = UuidOpt.getUuidAsString22();
-            applicationInfo.setApplicationId(applicationId);
-        } else {
-            if (applicationInfoDao.isExistApplication(applicationId)) {
+        if(StringUtils.isNotBlank(applicationInfo.getApplicationId())){
+            if (applicationInfoDao.isExistApplication(applicationInfo.getApplicationId())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "应用ID已存在：" + applicationId);
+                        "应用ID已存在：" + applicationInfo.getApplicationId());
             }
         }
         // 生成应用ID
@@ -80,12 +76,12 @@ public class ApplicationManagerImpl implements ApplicationManager {
         // 保存应用信息
         applicationInfoDao.saveNewObject(applicationInfo);
         // 创建内置模块（应用入口和通用模块）
-        createDefaultModules(applicationId, currentUser);
+        createDefaultModules(applicationInfo.getApplicationId(), currentUser);
         //设置项目经
         setApplicationManager(applicationInfo, applicationInfo.getProjectManager(), currentUser);
         //创建文件库和默认目录
         createFileLibrary(applicationInfo, currentUser);
-        return applicationId;
+        return applicationInfo.getApplicationId();
     }
 
     private void setApplicationManager(ApplicationInfo applicationInfo, String projectManager, UserInfo currentUser) {
@@ -103,7 +99,6 @@ public class ApplicationManagerImpl implements ApplicationManager {
         Date currentTime = DatetimeOpt.currentUtilDate();
         // 创建应用入口模块
         ModuleInfo moduleInfo = new ModuleInfo();
-        moduleInfo.setModuleId(UuidOpt.getUuidAsString22());
         moduleInfo.setApplicationId(applicationId);
         moduleInfo.setModuleName("应用入口");
         moduleInfo.setModuleType("A");
@@ -116,7 +111,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         moduleInfoDao.saveNewObject(moduleInfo);
 
         // 创建通用模块
-        moduleInfo.setModuleId(UuidOpt.getUuidAsString22());
+        moduleInfo.setModuleId(null);
         moduleInfo.setModuleName("通用模块");
         moduleInfo.setModuleType("C");
         moduleInfo.setOrderInd(2L);

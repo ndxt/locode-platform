@@ -55,7 +55,7 @@ public class DataDictionary implements Serializable {
 
     @Column(name = "DATA_ORDER")
     @Schema(title = "数据排序", description = "排序字段")
-    private Long dataOrder;
+    private Integer dataOrder;
 
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "最后修改时间")

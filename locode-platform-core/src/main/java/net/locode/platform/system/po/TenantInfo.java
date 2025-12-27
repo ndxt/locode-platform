@@ -1,5 +1,7 @@
 package net.locode.platform.system.po;
 
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,6 +25,7 @@ public class TenantInfo implements Serializable {
     @Id
     @Column(name = "top_unit")
     @Schema(title = "租户机构代码")
+    @ValueGenerator(strategy = GeneratorType.RANDOM_ID, value = "7:T")
     private String topUnit;
 
     @Column(name = "tenant_name")

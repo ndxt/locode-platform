@@ -1,6 +1,5 @@
 package net.locode.platform.file.po;
 
-import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,7 +25,7 @@ public class FileLibraryInfo implements Serializable {
     @Id
     @Column(name = "library_id")
     @Schema(title = "库id", description = "库id")
-    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
+    @ValueGenerator(strategy = GeneratorType.RANDOM_ID, value = "7:L")
     private String libraryId;
 
     @Column(name = "library_name")

@@ -546,7 +546,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
             if(StringUtils.isNotBlank(parentTableId) && StringUtils.isNotBlank(childTableId)) {
                 List<MetaRelation> relations = metaRelationDao.listRelationByTables(parentTableId, childTableId);
                 if(relations==null || relations.size()==0){ // saveNew
-                    String relationId = UuidOpt.getUuidAsString22();
                     ref.setRelationId(relationId);
                     ref.setParentTableId(parentTableId);
                     ref.setChildTableId(childTableId);

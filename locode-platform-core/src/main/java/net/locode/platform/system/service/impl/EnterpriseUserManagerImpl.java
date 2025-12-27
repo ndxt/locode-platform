@@ -220,7 +220,6 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                 int c = synchroniseUserUnits(attrs, userUnitField, userInfo, topUnit, now, directory, allUnits);
                 if(c == 0 && isNewUser){ // 没有对应的机构，则默认加入租户，供管理员处理
                     UserUnit userUnit = new UserUnit();
-                    userUnit.setUserUnitId(UuidOpt.getUuidAsString());
                     userUnit.setUnitCode(directory.getTopUnit());
                     userUnit.setUserCode(userInfo.getUserCode());
                     userUnit.setLastUpdateTime(now);
@@ -244,8 +243,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             }
             unitInfo.setTopUnit(topUnit);
             unitInfo.setCreateTime(now);
-            unitInfo.setUnitPath("/" + unitInfo.getUnitCode());
-            unitInfoDao.saveNewObject(unitInfo);
+            unitInfoDao.saveNewUnitInfo(unitInfo);
         } else {
             if(StringUtils.isNotBlank(unitMap.get("unitName")) &&
                     !StringUtils.equals(unitInfo.getUnitName(), unitMap.get("unitName"))) {
