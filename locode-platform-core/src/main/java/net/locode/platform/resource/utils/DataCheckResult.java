@@ -7,6 +7,7 @@ import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.utils.DataValidateUtils;
 import net.locode.platform.resource.po.DataCheckRule;
 
@@ -30,6 +31,16 @@ public class DataCheckResult {
     static {
         extraFunc.put("checkIdCardNo",
             (trans,d) -> DataValidateUtils.checkIdCardNo(StringBaseOpt.castObjectToString(d[0])));
+        extraFunc.put("inDictionary",
+            (trans,d) -> {
+            if(d == null || d.length < 2){
+                return false;
+            }
+            String dataCatalog = StringBaseOpt.castObjectToString(d[0]);
+            String key = StringBaseOpt.castObjectToString(d[1]);
+            String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("__topUnit"));
+            return CodeRepositoryUtil.getValue(topUnit, dataCatalog, key,"zh_CN", null) != null;
+        });
     }
 
     /**
