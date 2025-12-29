@@ -260,15 +260,17 @@ public class TenantManagerImpl implements TenantManager {
 
     @Override
     public void deregisterTenant(String topUnit) {
+        throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
+                "系统暂时不支持注销租户，如果您不想继续使用本系统，请在资源管理和应用管理中删除所有的资源和应用。");
         // 注销租户，将租户状态设置为已注销
-        TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
+        /*TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
         if (tenantInfo != null) {
             tenantInfo.setTenantStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // F表示已注销状态
             // 更新最后修改时间
             tenantInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
             // 保存更新
             tenantInfoDao.updateObject(tenantInfo);
-        }
+        }*/
     }
 
     @Override
