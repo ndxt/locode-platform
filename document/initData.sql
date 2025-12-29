@@ -1,4 +1,4 @@
--- 初始化用户 admin， 密码 abc@Locode
+-- 初始化用户 admin， 密码 ABC#lOCODE
 INSERT INTO f_user_info
 (user_code, USER_NAME, LOGIN_NAME, ENGLISH_NAME, USER_TYPE, USER_STATUS, USER_PIN, user_sex, AVATAR_IMAGE, USER_BIRTHDAY, PHONE_NUMBER, PWD_Expired_Time, email_id, ID_CARD_NO, USER_WORD, USER_TAG, USER_ORDER, USER_DESC, creator, CREATE_TIME, last_last_updator, last_update_time)
 VALUES('U0000000', '平台管理员', 'admin', 'admin', 'M', 'T', 'i52yx6PRMveNe6oDRTq0I721-sI', 'M', NULL, NULL, '13030303300', '2099-12-31', NULL, NULL, NULL, NULL, 1000, '平台唯一管理员', NULL, '2025-11-12 00:00:00', NULL, '2025-11-12 00:00:00');
@@ -64,4 +64,40 @@ VALUES('system-RT', 'YG', '', NULL, 'T', '普通员工', 'U', '', '2023-08-09 13
 INSERT INTO f_data_dictionary
 (CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_TAG, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
 VALUES('system-ST', 'PT', NULL, NULL, 'T', '日常岗位', 'U', '', '2022-06-13 14:16:59',  1);
+
+-- 初始化内置校验规则
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('between', 'system', 'sz', '数值范围', 'checkValue >= param1 and checkValue<=param2', 0, '{"param1":{"name":"最小值","type":"double"},"param2":{"name":"最大值","type":"double"}}', '数值{checkValue}需要介于{param1}与{param2}之间', '数值范围校验', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('email', 'system', 'yw', 'email', 'regexMatch( ''^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$'', checkValue)', 0, '{}', '字符串{checkValue}不符合email格式', '', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('idCard', 'system', 'yw', '身份证号码', 'checkIdCardNo(ckeckValue)', 0, '{}', '字符串{checkValue}不符合身份证号码的规律', '', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('isInDictionary', 'system', 'sz', '是否在数据字典中', 'inDictionary(checkValue, param1)', 0, '{"param1":{"name":"数据字典类别代码","type":"string"}}', '数值{checkValue}不在数据字典{param1}中', '', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('length', 'system', 'sc', '字符串长度范围', 'strlen(checkValue) >  param1 and strlen( checkValue) <  param2', 2, '{"param1":{"name":"最小长度","type":"integer"},"param2":{"name":"最大长度","type":"integer"}}', '字符串{checkValue}的长度要介于{param1}和{param2}之间', '', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('match', 'system', 'sc', '通配符匹配', 'match(param1, checkValue)', 1, '{"param1":{"name":"匹配模式","type":"string"}}', '字符串{checkValue}不匹配模式{param1}', '匹配模式中*/%  ?/_ 为通配符', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('max', 'system', 'sz', '最大值', 'checkValue <= param1', 1, '{"param1":{"name":"最大值","type":"integer"}}', '数值{checkValue}超过了最大值{param1}', '', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('min', 'system', 'sz', '最小值', 'checkValue >= param1', 1, '{"param1":{"name":"最小值","type":"integer"}}', '数值{checkValue}需要大于{param1}', '', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('mobile', 'system', 'yw', '电话号码', 'regexMatch(''0\\d{2,3}[-]?\\d{7,8}|0\\d{2,3}\\s?\\d{7,8}|1[3-9]\\d{9}'',  checkValue)', 0, '{}', '字符串{checkValue}不符合电话号码格式。', '固定电话，手机号码都可以', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('regexMatch', 'system', 'sc', '自定义正则表达式', ' regexMatch(param1,checkValue)', 1, '{"param1":{"name":"正则表达式","type":"string"}}', '字符串{checkValue}不匹配{param1}。', '', NULL);
+INSERT INTO f_data_check_rule
+(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+VALUES('telephone', 'system', 'yw', '手机号码', 'regexMatch( ''^1[3-9]\\d(9)$'', checkValue)', 1, '{}', '字符串{checkValue}不符合手机号码格式。', '', NULL);
+
 
