@@ -323,7 +323,6 @@ public abstract class CodeRepositoryUtil {
      */
     private static String transformTenantInitCatalog(String topUnit, String sCatalog) {
         return switch (sCatalog) {
-            case ConstValueRepo.DATA_CATALOG_UESR_TYPE -> topUnit + ConstValueRepo.DATA_CATALOG_UESR_TYPE_SUFFIX;
             case ConstValueRepo.DATA_CATALOG_UNIT_TYPE -> topUnit + ConstValueRepo.DATA_CATALOG_UNIT_TYPE_SUFFIX;
             case ConstValueRepo.DATA_CATALOG_RANK -> topUnit + ConstValueRepo.DATA_CATALOG_RANK_SUFFIX;
             case ConstValueRepo.DATA_CATALOG_STATION -> topUnit + ConstValueRepo.DATA_CATALOG_STATION_SUFFIX;

@@ -2,7 +2,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.office.DocOptUtil;
+import com.centit.support.office.PdfUtil;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -79,7 +79,7 @@ public class MergeFileOperation implements BizOperation {
                     return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                             messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
                 }
-                DocOptUtil.mergePdfFiles(bytesOS, osPdfs);
+                PdfUtil.mergePdfFiles(bytesOS, osPdfs);
                 FileDataSet mergedFile = new FileDataSet(fileName, bytesOS.size(), bytesOS);
                 bizModel.putDataSet(bizOptNode.getId(), mergedFile.getData());
                 return BizOptUtil.createResponseSuccessData(1);

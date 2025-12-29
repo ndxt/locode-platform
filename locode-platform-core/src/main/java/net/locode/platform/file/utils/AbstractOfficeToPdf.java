@@ -2,7 +2,7 @@ package net.locode.platform.file.utils;
 
 import com.centit.support.file.FileSystemOpt;
 import com.centit.support.file.FileType;
-import com.centit.support.office.OfdUtils;
+import com.centit.support.office.OfdUtil;
 import com.centit.support.office.OfficeToPdf;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -67,7 +67,7 @@ public abstract class AbstractOfficeToPdf {
         } else if (XLS.equalsIgnoreCase(suffix) || XLSX.equalsIgnoreCase(suffix)) {
             return OfficeToPdf.excel2Pdf(inputFile, pdfFile);
         } else if (OFD.equalsIgnoreCase(suffix)) {
-            return OfdUtils.ofd2Pdf(inputFile, pdfFile);
+            return OfdUtil.ofd2Pdf(inputFile, pdfFile);
         }
         return false;
     }

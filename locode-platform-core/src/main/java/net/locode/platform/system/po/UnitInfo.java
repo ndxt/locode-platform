@@ -1,5 +1,7 @@
 package net.locode.platform.system.po;
 
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,6 +25,7 @@ public class UnitInfo implements Serializable {
     @Id
     @Column(name = "UNIT_CODE")
     @Schema(title = "机构代码")
+    @ValueGenerator(strategy = GeneratorType.RANDOM_ID, value = "7:D")
     private String unitCode;
 
     @Column(name = "TOP_UNIT")
@@ -42,7 +45,7 @@ public class UnitInfo implements Serializable {
     private String unitType;
 
     @Column(name = "UNIT_STATUS")
-    @Schema(title = "机构状态", description = "T:生效 F:无效")
+    @Schema(title = "机构状态", description = "是否生效 T:生效 F:失效 A:新建可以删除")
     private String unitStatus;
 
     @Column(name = "UNIT_NAME")

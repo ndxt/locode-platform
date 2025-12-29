@@ -7,7 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileType;
 import com.centit.support.image.ImageOpt;
-import com.centit.support.office.DocOptUtil;
+import com.centit.support.office.PdfUtil;
 import com.centit.support.office.Watermark4Pdf;
 import com.itextpdf.text.Image;
 import net.locode.platform.dde.engine.BizOperation;
@@ -235,7 +235,7 @@ public class MarkAndShadeOperation implements BizOperation {
         for (FileDataSet fileDataSet : files){
             checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
-            DocOptUtil.pdfHighlightKeywords(fileDataSet.getFileInputStream(),
+            PdfUtil.pdfHighlightKeywords(fileDataSet.getFileInputStream(),
                     pdfFile, keyWords, shadeColor);
             FileDataSet pdfDataset = new FileDataSet(fileDataSet.getFileName(),
                     pdfFile.size(), pdfFile);

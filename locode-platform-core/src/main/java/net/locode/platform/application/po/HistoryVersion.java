@@ -1,5 +1,8 @@
 package net.locode.platform.application.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -20,6 +23,7 @@ public class HistoryVersion implements Serializable {
     @Id
     @Column(name = "version_id")
     @Schema(title = "主键id", description = "主键id")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String versionId;
 
     @Column(name = "relation_id")

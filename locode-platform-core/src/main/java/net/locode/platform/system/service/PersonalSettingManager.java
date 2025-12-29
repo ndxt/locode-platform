@@ -1,10 +1,7 @@
 package net.locode.platform.system.service;
 
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.system.po.LoginInfo;
-import net.locode.platform.system.po.TenantInfo;
-import net.locode.platform.system.po.TenantMemberApply;
-import net.locode.platform.system.po.UserBindInfo;
+import net.locode.platform.system.po.*;
 
 import java.util.List;
 
@@ -56,4 +53,6 @@ public interface PersonalSettingManager {
      * @return 用户申请加入租户信息
      */
     List<TenantMemberApply> listUserApplyJoinTenant(String userCode, String applyType, String applyStaus);
+
+    void exitTenant(String topUnit, UserInfo userInfo);
 }

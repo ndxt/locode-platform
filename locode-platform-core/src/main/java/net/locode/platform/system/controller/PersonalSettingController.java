@@ -1,6 +1,7 @@
 package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -10,9 +11,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.TenantMemberApply;
@@ -82,7 +83,6 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "绑定设备|客户端", description = "将用户与指定设备进行绑定，支持PC、手机等设备类型")
     @PostMapping(value = "/bindClient")
     @WrapUpResponseBody
-    @CertificateFilter
     public void bindClient(
             @Parameter(description = "设备类型，如PC、CP(手机)等", required = true, example = "PC")
             @RequestParam String deviceType,
@@ -96,7 +96,6 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "解绑设备|客户端", description = "解除用户与指定设备的绑定关系")
     @PostMapping(value = "/unbindClient")
     @WrapUpResponseBody
-    @CertificateFilter
     public void unbindClient(
             @Parameter(description = "设备类型，如PC、CP(手机)等", required = true, example = "PC")
             @RequestParam String deviceType,
@@ -110,7 +109,6 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "获取用户绑定信息", description = "获取当前用户的所有绑定信息，包括设备和第三方账号")
     @GetMapping(value = "/bindInfos")
     @WrapUpResponseBody
-    @CertificateFilter
     public List<UserBindInfo> getUserBindInfos(HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         return personalSettingManager.getUserBindInfos(userInfo.getUserCode());
@@ -123,7 +121,6 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "查询用户申请和邀请信息", description = "查询当前用户的租户申请信息和租户邀请信息")
     @GetMapping(value = "/applyList")
     @WrapUpResponseBody
-    @CertificateFilter
     public List<TenantMemberApply> listUserApplyJoinTenant(
             @Parameter(description = "申请类型：U-用户申请加入租户，T-租户邀请用户", example = "U")
             @RequestParam String applyType,
@@ -137,7 +134,6 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "创建个人租户", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")
     @PostMapping(value = "/createTenant")
     @WrapUpResponseBody
-    @CertificateFilter
     public void crateTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         //assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
@@ -149,7 +145,6 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "申请加入租户", description = "输入租户ID：topUnit，和申请理由")
     @PostMapping(value = "/applyJoinTenant")
     @WrapUpResponseBody
-    @CertificateFilter
     public void applyJoinTenant(@RequestBody TenantMemberApply tenantMemberApply, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         //assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
@@ -161,7 +156,6 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "撤销加入租户申请", description = "撤销加入租户申请，在租户管理员审批前可以撤销")
     @PostMapping(value = "/cancelJoinTenant")
     @WrapUpResponseBody
-    @CertificateFilter
     public void cancelApplyJoinTenant(@RequestBody TenantMemberApply tenantMemberApply, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         tenantMemberApply.setUserCode(userInfo.getUserCode());
@@ -171,7 +165,6 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "接受/拒绝租户邀请", description = "回复租户邀请，isAccept为true表示接受，false表示拒绝")
     @PutMapping(value = "/replyTenant")
     @WrapUpResponseBody
-    @CertificateFilter
     public void replyJoinTenant(
             @RequestBody TenantMemberApply tenantMemberApply,
             @Parameter(description = "是否接受邀请", required = true, example = "true")
@@ -182,20 +175,19 @@ public class PersonalSettingController extends BaseController {
         personalSettingManager.replyTenantInvite(tenantMemberApply, isAccept);
     }
 
-   /* @Operation(summary = "退出租户", description = "退出指定租户，解除用户与租户的关联关系")
+    @Operation(summary = "退出租户", description = "退出指定租户，解除用户与租户的关联关系")
     @DeleteMapping(value = "/exitTenant")
     @WrapUpResponseBody
-    @CertificateFilter
     public void exitTenant(
             @Parameter(description = "租户代码", required = true, example = "tenant001")
             @RequestParam String topUnit,
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        assert ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType());
-        TenantMemberApply tenantMemberApply = new TenantMemberApply();
-        tenantMemberApply.setUserCode(userInfo.getUserCode());
-        tenantMemberApply.setTopUnit(topUnit);
-        personalSettingManager.cancelApplyJoinTenant(tenantMemberApply);
-    }*/
+        if(!ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "非自行注册用户不能退出租户！");
+        }
+        personalSettingManager.exitTenant(topUnit, userInfo);
+    }
 
 }

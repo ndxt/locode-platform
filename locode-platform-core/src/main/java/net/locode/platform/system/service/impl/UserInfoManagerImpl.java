@@ -3,7 +3,6 @@ package net.locode.platform.system.service.impl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
@@ -96,7 +95,6 @@ public class UserInfoManagerImpl implements UserInfoManager {
             newUser.setEmailId(userInfo.getEmailId());
         }
 
-        newUser.setUserCode(UuidOpt.getUuidAsString22());
         newUser.setUserPin(passwordEncoder.encodePassword( newUser, userInfo.getPassword()));
         newUser.setUserType(ConstValueRepo.USER_TYPE_SELF_REGISTER);
         newUser.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
@@ -108,7 +106,6 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
     @Override
     public UserInfo createUser(UserInfo userInfo, UserUnit userUnit) {
-        userInfo.setUserCode(UuidOpt.getUuidAsString22());
         userInfo.setUserPin("用户根据email或者phone找回密码");
         userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
         userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
@@ -119,9 +116,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
                 applicationProperties.getApp().getPswValidityPeriod()));
 
         userInfoDao.saveUserInfo(userInfo);
-        userUnit.setUserUnitId(UuidOpt.getUuidAsString22()) ;
         userUnit.setUserCode(userInfo.getUserCode());
-
         userUnitDao.saveNewObject(userUnit);
         return userInfo;
     }

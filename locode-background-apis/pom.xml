@@ -17,6 +17,12 @@
             <artifactId>locode-platform-core</artifactId>
             <version>${project.version}</version>
         </dependency>
+
+        <dependency>
+            <groupId>net.locode</groupId>
+            <artifactId>locode-ai-support</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!--SpringWeb依赖：包含了SpringMVC、Tomcat服务器-->
         <dependency>
             <groupId>org.springframework.boot</groupId>

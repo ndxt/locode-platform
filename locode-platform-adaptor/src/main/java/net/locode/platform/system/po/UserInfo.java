@@ -2,6 +2,8 @@ package net.locode.platform.system.po;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import com.centit.support.security.DesensitizeOptUtils;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -28,6 +30,7 @@ public class UserInfo implements Serializable {
     @Id
     @Column(name = "user_code")
     @Schema(title = "用户id")
+    @ValueGenerator(strategy = GeneratorType.RANDOM_ID, value = "7:U")
     private String userCode;
 
     @Column(name = "USER_NAME")
@@ -43,7 +46,7 @@ public class UserInfo implements Serializable {
     private String englishName;
 
     @Column(name = "USER_TYPE")
-    @Schema(title = "用户类别：管理员创建用户账号 M，用户自行注册账号 R")
+    @Schema(title = "用户类别：管理员创建用户账号 M，用户自行注册账号 R， 并且不能自定义")
     private String userType;
 
     @Column(name = "USER_STATUS")

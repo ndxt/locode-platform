@@ -3,16 +3,23 @@ package net.locode.platform.system.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.resource.dao.DataCatalogDao;
+import net.locode.platform.resource.dao.DataDictionaryDao;
+import net.locode.platform.resource.po.DataCatalog;
+import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.dao.TenantInfoDao;
+import net.locode.platform.system.dao.UnitInfoDao;
+import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.TenantInfo;
+import net.locode.platform.system.po.UnitInfo;
+import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
@@ -35,6 +42,19 @@ public class TenantManagerImpl implements TenantManager {
 
     @Autowired
     private WorkGroupDao workGroupDao;
+
+    @Autowired
+    private UnitInfoDao unitInfoDao;
+
+    @Autowired
+    private UserUnitDao userUnitDao;
+
+    @Autowired
+    private DataCatalogDao dataCatalogDao;
+
+    @Autowired
+    private DataDictionaryDao dataDictionaryDao;
+
 
     @Override
     public List<TenantInfo> listTenants(Map<String, Object> filterMap, PageDesc pageDesc) {
@@ -59,6 +79,82 @@ public class TenantManagerImpl implements TenantManager {
     @Override
     public int countOwnerTenant(String userCode) {
         return tenantInfoDao.countOwnerTenant(userCode);
+    }
+
+    private UnitInfo saveUnitInfoByTenantInfo(TenantInfo tenantInfo) {
+        UnitInfo unitInfo = new UnitInfo();
+        unitInfo.setCreateTime(tenantInfo.getCreateTime());
+        unitInfo.setCreator(tenantInfo.getCreator());
+        unitInfo.setUnitStatus("T");
+        unitInfo.setTopUnit(tenantInfo.getTopUnit());
+        unitInfo.setUnitCode(tenantInfo.getTopUnit());
+        unitInfo.setUnitWord(tenantInfo.getTopUnit());
+        unitInfo.setUnitName(tenantInfo.getTenantName());
+        unitInfo.setUnitShortName(tenantInfo.getTenantName());
+        unitInfo.setUnitOrder(1L);
+        unitInfo.setUnitType("A");
+        unitInfoDao.saveNewUnitInfo(unitInfo);
+        return unitInfo;
+    }
+    private void saveUserUnitByTenantAndUnit(String userCode, UnitInfo unitInfo) {
+        UserUnit userUnit = new UserUnit();
+        userUnit.setUserCode(userCode);
+        userUnit.setUserOrder(1L);
+        userUnit.setUnitCode(unitInfo.getUnitCode());
+        userUnit.setTopUnit(unitInfo.getTopUnit());
+        userUnit.setLastUpdateTime(unitInfo.getCreateTime());
+        userUnit.setLastUpdator(userCode);
+        userUnit.setUserStation("PT");
+        userUnit.setUserRank("YG");
+        userUnit.setPostRank("A0");
+        userUnit.setRelType("T");
+        userUnitDao.saveNewObject(userUnit);
+    }
+
+    private void saveDataDictionary(String catalogCode, String dataCode, String dataValue) {
+        DataDictionary dataDictionary = new DataDictionary();
+        dataDictionary.setCatalogCode(catalogCode);
+        dataDictionary.setDataCode(dataCode);
+        dataDictionary.setDataValue(dataValue);
+        dataDictionary.setDataStyle("S");
+        dataDictionary.setDataTag("T");
+        dataDictionary.setDataOrder(1);
+        dataDictionaryDao.saveNewObject(dataDictionary);
+    }
+
+    private DataCatalog defaultDataCatalog(String createUser, String topUnitCode,
+                                           String catalogCodeSuffix, String catalogName, String catalogDesc) {
+        DataCatalog dataCatalog = new DataCatalog();
+        dataCatalog.setCreator(createUser);
+        dataCatalog.setCatalogName(catalogName);
+        dataCatalog.setTopUnit(topUnitCode);
+        dataCatalog.setCatalogCode(topUnitCode + catalogCodeSuffix);
+        dataCatalog.setCatalogDesc(catalogDesc);
+        dataCatalog.setCatalogType("L");
+        dataCatalog.setCatalogStyle("S");
+        dataCatalog.setCreateTime(DatetimeOpt.currentUtilDate());
+        dataCatalogDao.saveNewObject(dataCatalog);
+        return dataCatalog;
+    }
+
+    private void initTenantDictionary(String topUnit, String userCode) {
+        //机构类型数据字典unitType
+        DataCatalog unitTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
+                ConstValueRepo.DATA_CATALOG_UNIT_TYPE_SUFFIX, "机构类别", "平台内置的字典，用于创建子机构时指定");
+        saveDataDictionary(unitTypeDataCatalog.getCatalogCode(), "A", "一般机构");
+        //用户职务类型字典 RankType
+        DataCatalog rankTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
+                ConstValueRepo.DATA_CATALOG_RANK_SUFFIX, "行政职务", "平台内置的字典，用于关联用户和单位时指定");
+        saveDataDictionary(rankTypeDataCatalog.getCatalogCode(), "YG", "普通员工");
+        //用户岗位类型字典 stationType
+        DataCatalog stationTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
+                ConstValueRepo.DATA_CATALOG_STATION_SUFFIX, "用户岗位", "平台内置的字典，用于关联用户和单位时指定");
+        saveDataDictionary(stationTypeDataCatalog.getCatalogCode(), "PT", "日常岗位");
+        //初始化职级字典 PostRank
+        DataCatalog postRankDataCatalog = defaultDataCatalog(userCode, topUnit,
+                ConstValueRepo.DATA_CATALOG_POSTRANK_SUFFIX, "职级", "平台内置的字典，用于关联用户和单位时指定");
+        dataCatalogDao.saveNewObject(postRankDataCatalog);
+        saveDataDictionary(postRankDataCatalog.getCatalogCode(), "A0", "普通等级");
     }
 
     @Override
@@ -93,9 +189,7 @@ public class TenantManagerImpl implements TenantManager {
             tenantInfo.setUnitNumberLimit(applicationProperties.getDefaultValues().getTenant().getUnitNumberLimit());
         }
         // 保存租户信息
-        if(StringUtils.isBlank(tenantInfo.getTopUnit())){
-            tenantInfo.setTopUnit(UuidOpt.getUuidAsString22());
-        } else {
+        if(StringUtils.isNotBlank(tenantInfo.getTopUnit())){
             if (tenantInfoDao.isExistTopUnit(tenantInfo.getTopUnit())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         "租户代码topUnit已存在：" + tenantInfo.getTopUnit());
@@ -112,6 +206,9 @@ public class TenantManagerImpl implements TenantManager {
         workGroup.setUserOrder(1);
         workGroup.setAuthDesc("创建租户时指定");
         workGroupDao.saveNewObject(workGroup);
+        UnitInfo unitInfo = saveUnitInfoByTenantInfo(tenantInfo);
+        saveUserUnitByTenantAndUnit(tenantInfo.getOwnUser(), unitInfo);
+        initTenantDictionary(tenantInfo.getTopUnit(), tenantInfo.getOwnUser());
     }
 
     @Override
@@ -163,15 +260,17 @@ public class TenantManagerImpl implements TenantManager {
 
     @Override
     public void deregisterTenant(String topUnit) {
+        throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
+                "系统暂时不支持注销租户，如果您不想继续使用本系统，请在资源管理和应用管理中删除所有的资源和应用。");
         // 注销租户，将租户状态设置为已注销
-        TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
+        /*TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
         if (tenantInfo != null) {
             tenantInfo.setTenantStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // F表示已注销状态
             // 更新最后修改时间
             tenantInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
             // 保存更新
             tenantInfoDao.updateObject(tenantInfo);
-        }
+        }*/
     }
 
     @Override

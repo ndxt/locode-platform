@@ -30,7 +30,7 @@ public class DataCatalog implements Serializable {
     private String catalogName;
 
     @Column(name = "CATALOG_STYLE")
-    @Schema(title = "类别状态", description = "F : 框架固有的 D:租户 S：系统  G国标")
+    @Schema(title = "类别状态", description = "F : 框架固有的  D:租户 S：系统  G国标")
     private String catalogStyle;
 
     @Column(name = "CATALOG_TYPE")
@@ -38,7 +38,7 @@ public class DataCatalog implements Serializable {
     private String catalogType;
 
     @Column(name = "CATALOG_DESC")
-    @Schema(title = "类别描述")
+    @Schema(title = "字典类别描述")
     private String catalogDesc;
 
     @Column(name = "FIELD_DESC")

@@ -156,7 +156,6 @@ public  class TestLdap {
         }
         unitInfo.setTopUnit(topUnit);
         unitInfo.setCreateTime(now);
-        unitInfo.setUnitPath("/" + unitInfo.getUnitCode());
         System.out.println(JSON.toJSONString(unitInfo));
         return unitInfo;
     }
@@ -192,7 +191,6 @@ public  class TestLdap {
                 UnitInfo unit = allUnits.get(groupName);
                 if (unit != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(unit.getUnitStatus())) {
                         UserUnit userUnit = new UserUnit();
-                        userUnit.setUserUnitId(UuidOpt.getUuidAsString());
                         userUnit.setUnitCode(unit.getUnitCode());
                         userUnit.setUserCode(userInfo.getUserCode());
                         userUnit.setLastUpdateTime(now);
@@ -377,7 +375,6 @@ public  class TestLdap {
                     continue;
                 }
                 UserUnit userUnit = new UserUnit();
-                userUnit.setUserUnitId(UuidOpt.getUuidAsString());
                 userUnit.setUnitCode(groupName);
                 userUnit.setUserCode(userInfo.getUserCode());
                 userUnit.setLastUpdateTime(now);

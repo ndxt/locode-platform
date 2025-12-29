@@ -1,5 +1,7 @@
 package net.locode.platform.application.po;
 
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -20,6 +22,7 @@ public class ApplicationInfo implements Serializable {
     @Id
     @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统ID")
+    @ValueGenerator(strategy = GeneratorType.RANDOM_ID, value = "7:P")
     private String applicationId;
 
     @Column(name = "APP_NAME")

@@ -2,7 +2,6 @@ package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
@@ -69,17 +68,8 @@ public class TenantController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public void createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
-        if(StringUtils.isBlank(tenantInfo.getTopUnit())){
-            tenantInfo.setTopUnit(UuidOpt.getUuidAsString22());
-        }else{
-            if(tenantManager.getTenant(tenantInfo.getTopUnit()) != null){
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "租户机构代码已经存在!");
-            }
-        }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         tenantInfo.setCreator(currentUser.getUserCode());
-        tenantInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         tenantInfo.setTenantStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
         tenantManager.createTenant(tenantInfo);
     }

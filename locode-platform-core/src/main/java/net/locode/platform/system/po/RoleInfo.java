@@ -1,5 +1,7 @@
 package net.locode.platform.system.po;
 
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,6 +25,7 @@ public class RoleInfo implements Serializable {
     @Id
     @Column(name = "ROLE_CODE")
     @Schema(title = "角色代码")
+    @ValueGenerator(strategy = GeneratorType.RANDOM_ID, value = "7:R")
     private String roleCode;
 
     @Column(name = "ROLE_NAME")

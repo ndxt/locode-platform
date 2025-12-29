@@ -7,6 +7,7 @@ import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.utils.DataValidateUtils;
 import net.locode.platform.resource.po.DataCheckRule;
 
@@ -24,12 +25,22 @@ public class DataCheckResult {
     /**
      * 验证错误消息提示
      */
-    private List<String> errorMsgs;
+    private List<String> errorMsgList;
 
     public static final  Map<String, ExtendFunc> extraFunc = new HashMap<>();
     static {
         extraFunc.put("checkIdCardNo",
             (trans,d) -> DataValidateUtils.checkIdCardNo(StringBaseOpt.castObjectToString(d[0])));
+        extraFunc.put("inDictionary",
+            (trans,d) -> {
+            if(d == null || d.length < 2){
+                return false;
+            }
+            String dataCatalog = StringBaseOpt.castObjectToString(d[0]);
+            String key = StringBaseOpt.castObjectToString(d[1]);
+            String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("__topUnit"));
+            return CodeRepositoryUtil.getValue(topUnit, dataCatalog, key,"zh_CN", null) != null;
+        });
     }
 
     /**
@@ -40,7 +51,7 @@ public class DataCheckResult {
             return null;
         }
         StringBuilder sb = new StringBuilder();
-        for(String msg : errorMsgs){
+        for(String msg : errorMsgList){
             sb.append(msg).append("\r\n");
         }
         return sb.toString();
@@ -48,12 +59,12 @@ public class DataCheckResult {
 
     public DataCheckResult(){
         result = true;
-        errorMsgs = new ArrayList<>(4);
+        errorMsgList = new ArrayList<>(4);
     }
 
     public void reset(){
         result = true;
-        errorMsgs.clear();
+        errorMsgList.clear();
     }
 
     public static DataCheckResult create(){
@@ -67,14 +78,14 @@ public class DataCheckResult {
             if(!nullAsTrue) {
                 result = false;
                 if (makeErrorMessage) {
-                    errorMsgs.add(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams));
+                    errorMsgList.add(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams));
                 }
             }
         } else if(!BooleanBaseOpt.castObjectToBoolean(
             VariableFormula.calculate(rule.getRuleFormula(), new ObjectTranslate(realParams), extraFunc), false)){
             result = false;
             if(makeErrorMessage) {
-                errorMsgs.add(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams));
+                errorMsgList.add(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams));
             }
         }
     }

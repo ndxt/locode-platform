@@ -43,12 +43,11 @@ public class OrganizeManagerImpl implements OrganizeManager {
     // 机构管理接口实现
     @Override
     public void saveUnit(UnitInfo unitInfo) {
-        unitInfo.setUnitCode(UuidOpt.getUuidAsString22());
         if (unitInfo.getCreateTime() == null) {
             unitInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         }
         unitInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        unitInfoDao.saveNewObject(unitInfo);
+        unitInfoDao.saveNewUnitInfo(unitInfo);
     }
 
     @Override
@@ -221,6 +220,12 @@ public class OrganizeManagerImpl implements OrganizeManager {
 
     @Override
     public void deleteUserUnit(String userUnitId) {
+        UserUnit userUnit = userUnitDao.getObjectById(userUnitId);
+        if(userUnit==null) return;
+        if(userUnitDao.countUserUnitByUser(userUnit.getTopUnit(), userUnit.getUserCode())<=1){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "这是该用户在本租户下最后一个单位，不能删除，如果需要删除该用户请在用户管理中删除。");
+        }
         userUnitDao.deleteObjectById(userUnitId);
     }
 

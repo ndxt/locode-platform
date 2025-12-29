@@ -1,5 +1,8 @@
 package net.locode.platform.system.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,6 +28,7 @@ public class UserUnit implements Serializable {
     @Id
     @Column(name = "USER_UNIT_ID")
     @Schema(title = "用户机构编码")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String userUnitId;
 
     @Column(name = "UNIT_CODE")

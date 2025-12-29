@@ -3,7 +3,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileType;
-import com.centit.support.office.OfdUtils;
+import com.centit.support.office.OfdUtil;
 import com.centit.support.office.OfficeToPdf;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -101,7 +101,7 @@ public class DocToPdfOperation implements BizOperation {
         } else if ("xls".equalsIgnoreCase(extName) || "xlsx".equalsIgnoreCase(extName)) {
             OfficeToPdf.excel2Pdf(fileDataSet.getFileInputStream(), pdfFile);
         } else if ("ofd".equalsIgnoreCase(extName)) {
-            OfdUtils.ofd2Pdf(fileDataSet.getFileInputStream(), pdfFile);
+            OfdUtil.ofd2Pdf(fileDataSet.getFileInputStream(), pdfFile);
         } else if ("pdf".equalsIgnoreCase(extName)) {
             FileIOOpt.writeInputStreamToOutputStream(fileDataSet.getFileInputStream(), pdfFile);
         } else {

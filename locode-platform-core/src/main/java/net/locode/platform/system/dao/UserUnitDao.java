@@ -134,6 +134,14 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
     }
 
     @Transactional
+    public int countUserUnitByUser(String topUnit, String userCode) {
+        String sql = " SELECT COUNT(*) as USER_COUNTS FROM F_USER_UNIT A " +
+                " WHERE A.TOP_UNIT = ? and  A.USER_CODE = ?";
+        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
+                this, sql, new Object[]{topUnit, userCode}), 0);
+    }
+
+    @Transactional
     public int countUserUnitByUnit(String unitCode) {
         String sql = " SELECT COUNT(*) as USER_COUNTS FROM F_USER_UNIT A WHERE A.UNIT_CODE = ?";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(

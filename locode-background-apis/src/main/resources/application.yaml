@@ -75,10 +75,10 @@ framework:
     database: 4
   systemLogEs:
     serverHostIp: 192.168.134.250
-    serverHostPort: 32590
+    serverHostPort: 32641
     clusterName: elastic
-    username: elastic
-    password: MrGehkgo
+    username:
+    password:
     minScore: 0.5
   # encrypt: 这个暂未启用，这个需要后期增强
   encrypt:

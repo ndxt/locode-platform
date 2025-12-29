@@ -34,6 +34,21 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
     }
 
     @Transactional
+    public void saveNewUnitInfo(UnitInfo unitInfo){
+        super.saveNewObject(unitInfo);
+        if(StringUtils.isNotBlank(unitInfo.getParentUnit())) {
+            UnitInfo parentUnit = super.getObjectById(unitInfo.getParentUnit());
+            if(parentUnit != null){
+                unitInfo.setUnitPath(parentUnit.getUnitPath() + "/" + unitInfo.getUnitCode());
+            } else {
+                unitInfo.setUnitPath("/" + unitInfo.getUnitCode());
+            }
+        } else {
+            unitInfo.setUnitPath("/" + unitInfo.getUnitCode());
+        }
+        super.updateObject(new String[] {"unitPath"} , unitInfo);
+    }
+    @Transactional
     public List<UnitInfo> listUserTopUnits(String userCode){
         String sql = "select a.* " +
                 "from F_UNIT_INFO a join F_USER_UNIT b on (a.UNIT_CODE = b.UNIT_CODE) " +
