@@ -39,12 +39,6 @@ export default () => {
         { label: '邮箱', children: (<>{userInfo?.emailId ?? '暂无'}<SetEmail ok={reloadUser} /></>) },
         { label: '描述', children: userInfo?.userDesc ?? '暂无' },
     ]
-    const save = async () => {
-        await personalApi.setAppSet({
-            appId: 'locode',
-            userInfo,
-        })
-    }
     const orgTabs = [
         { key: 'O', label: '机构/组织/团队' },
         { key: 'U', label: '待审核租户' },
@@ -60,7 +54,7 @@ export default () => {
             const { code, data } = await personalApi.applyList({
                 topUnit: userInfo.topUnit,
                 applyType: key,
-                // applyState_in: '1,2', // A-申请中，C-已接受，R-已拒绝，D-已撤销
+                // applyState_in: key === 'U' ? 'A' : '', // A-申请中，C-已接受，R-已拒绝，D-已撤销
             })
             code === 0 && setOrgList(data)
         }
@@ -73,7 +67,7 @@ export default () => {
     const orgTabsOperate = (
         <>
             <Button size="small" variant="filled" color="blue" style={{ margin: '0 5px' }} onClick={() => reloadOrg()}>刷新</Button>
-            <JoinTenant ok={reloadOrg} />
+            <JoinTenant ok={() => reloadOrg('U')} />
         </>
     )
     const quitOrg = async topUnit => {
@@ -91,14 +85,21 @@ export default () => {
         }
     }
     const revokeOrg = async topUnit => {
-        const { code } = await personalApi.cancelJoinTenant({ topUnit })
+        const { code } = await personalApi.cancelJoinTenant({
+            topUnit,
+            userCode: userInfo.userCode,
+        })
         if (code === 0) {
             message.success('已撤销')
             reloadOrg()
         }
     }
     const replyOrg = async (topUnit, isAccept) => {
-        const { code } = await personalApi.replyTenant({ topUnit, isAccept })
+        const { code } = await personalApi.replyTenant({
+            topUnit,
+            isAccept,
+            userCode: userInfo.userCode,
+        })
         if (code === 0) {
             message.success(isAccept ? '已同意' : '已拒绝')
             reloadOrg()
@@ -124,7 +125,6 @@ export default () => {
                 <div>
                     <SetInfo ok={reloadUser} />
                     <SetPassword />
-                    <Button size="small" variant="filled" color="default" onClick={save}>保存</Button>
                 </div>
             </div>
             <Descriptions items={userItems} style={{ marginBottom: 30 }} />

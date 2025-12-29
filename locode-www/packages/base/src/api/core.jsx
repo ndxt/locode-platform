@@ -58,22 +58,20 @@ const autoLogin = async () => {
     if (user[loginName]) {
         const { userCode, accessToken, loginSource } = user[loginName]
         message.loading('登录已失效，即将自动登录...', 2, async () => {
-            const { code, data } = await authApi.autoLogin({
+            const { code, data, message: msg } = await authApi.autoLogin({
                 userCode,
                 accessToken,
                 loginSource,
             })
-            debugger
             if (code === 0) {
                 message.loading('自动登录成功，即将刷新...', 1, () => location.reload())
                 return
             }
-            message.error('自动登录失败')
-            logout()
+            debugger
+            logout(() => message.error(msg))
         })
     } else {
-        message.error('登录已失效')
-        logout()
+        logout(() => message.error('登录已失效'))
     }
 }
 const resPrompt = e => {

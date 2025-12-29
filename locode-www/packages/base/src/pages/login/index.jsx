@@ -47,7 +47,7 @@ export default () => {
             //     setLoading(false)
             //     return
             // }
-            saveMe()
+            await saveMe()
             go()
         } else {
             form.setFieldValue('checkCode', '')
@@ -56,19 +56,20 @@ export default () => {
         setLoading(false)
     }
     const saveMe = async () => {
-        const { autoLogin, username, password } = form.getFieldsValue()
-        if (autoLogin) {
-            const { code, data } = await authApi.loginInfo()
-            if (code === 0) {
+        const { code, data } = await authApi.loginInfo()
+        if (code === 0) {
+            setCache('currentUser_lc', { topUnit: data.topUnit })
+            const { autoLogin, username, password } = form.getFieldsValue()
+            if (autoLogin) {
                 setCache('saveMe_lc', {
                     [username]: {
                         ...data,
                         pwd: setSecret(password),
                     },
                 })
+            } else {
+                delCache('saveMe_lc', username)
             }
-        } else {
-            delCache('saveMe_lc', username)
         }
     }
     const go = () => {

@@ -1,5 +1,4 @@
 import './style.less'
-import { useState } from 'react'
 import { message, Upload, Button } from 'antd'
 import zustand from '@/zustand'
 import { fileApi } from '@/api'
@@ -11,12 +10,11 @@ export default ({
     listType = 'text',
     maxCount = 1,
     multiple = false,
+    ok = () => null,
 }) => {
     const { config: { UPLOAD_SIZE, UPLOAD_IMAGE_SUFFIX, UPLOAD_IMAGE_TYPE } } = zustand.getState()
-    const [list, setList] = useState([])
     const accept = listType !== 'text' ? UPLOAD_IMAGE_SUFFIX : ''
     const before = ({ size, type }) => {
-        // setList([])
         if (!osId || !path) {
             message.error('组件参数osId或path为空，暂无上传权限')
             return false
@@ -31,33 +29,24 @@ export default ({
         }
         return true
     }
-    const change = (res) => {
-        // const { status, response } = file
-        // if (['uploading', 'removed'].includes(status)) return
-        // if (status === 'done') {
-        // if (response.code === 0) {
-        //     // list.value = [file]
-        //     message.success('上传成功')
-        // } else {
-        //     // list.value.pop()
-        //     message.error('上传失败')
-        // }
-        // }
-    }
-    const submit = async ({ file }) => {
+    const submit = async ({ file, onProgress, onSuccess }) => {
         const formData = new FormData()
         formData.append('file', file)
-        const { code } = await fileApi.whole({
+        const { code, data: { fileId } } = await fileApi.whole({
             libraryId: osId,
             folderPath: path,
             fileName: file.name,
             formData,
-        })
+        }, onProgress)
+        if (code === 0) {
+            onSuccess()
+            ok(fileId)
+            message.success('上传成功')
+        }
     }
 
     return (
         <Upload
-            fileList={list}
             accept={accept}
             listType={listType}
             maxCount={maxCount}

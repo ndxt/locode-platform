@@ -15,7 +15,7 @@ export default defineConfig({
     //   symbolId: '[dir]/[name]',
     // }),
   ],
-  base: process.env.NODE_ENV === 'production' ? '/locode' : '',
+  base: process.env.NODE_ENV === 'production' ? '/' : '',
   resolve: {
     alias: {
       '@': path.resolve(projectRootDir, 'src'),
@@ -28,8 +28,8 @@ export default defineConfig({
     proxy: {
       '/apis': {
         // target: 'https://cloud.centit.com',
-        // target: 'http://192.168.134.250:31175',
-        target: 'http://192.168.133.15:8080', // 杨
+        target: 'http://192.168.134.250:31175',
+        // target: 'http://192.168.133.15:8080', // 杨
         changeOrigin: true,
       },
     },

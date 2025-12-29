@@ -24,7 +24,7 @@
     "license": "ISC",
     "dependencies": {
         "@ant-design/icons": "^6.1.0",
-        "antd": "^6.0.0",
+        "antd": "^6.1.2",
         "axios": "^1.13.2",
         "crypto-js": "^4.2.0",
         "dayjs": "^1.11.19",

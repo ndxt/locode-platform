@@ -28,6 +28,7 @@ export default () => {
             }
         },
     }
+    console.log('header', avatarImage)
 
     return (
         <Layout.Header>
@@ -42,7 +43,7 @@ export default () => {
                 <Tooltip title="个人设置">
                     <span onClick={() => navigate('/personal')} className="self" >
                         <span style={{ marginRight: 5 }}>{userName}</span>
-                        <Avatar size="small" src={avatarImage && fileApi.preview(avatarImage)} icon={<Icons.UserOutlined />} />
+                        {/* <Avatar size="small" src={avatarImage && fileApi.preview(avatarImage)} icon={<Icons.UserOutlined />} /> */}
                     </span>
                 </Tooltip>
                 <Dropdown menu={themeMenus} placement="bottom" styles={{ itemContent: { fontSize: 18 } }}>

@@ -62,7 +62,15 @@ const file = '/apis/file'
 export const fileApi = {
     preview: (fileId = '') => axios.get(`${file}/download/preview/${fileId}`),
     download: (fileId = '') => `${file}/download/file/${fileId}`,
-    whole: ({ libraryId, folderPath, fileName, formData }) => {
-        return axios.post(`${file}/upload/whole?libraryId=${libraryId}&folderPath=${folderPath}&fileName=${fileName}`, formData)
+    whole: ({ libraryId, folderPath, fileName, formData }, onProgress = () => null) => {
+        return axios.post(`${file}/upload/whole?libraryId=${libraryId}&folderPath=${folderPath}&fileName=${fileName}`, formData, {
+            onUploadProgress: ({ loaded, total }) => {
+                if (total) {
+                    const percent = Math.round((loaded * 100) / total)
+                    onProgress({ percent })
+                    console.log(`文件上传进度：${percent}%`)
+                }
+            },
+        })
     },
 }

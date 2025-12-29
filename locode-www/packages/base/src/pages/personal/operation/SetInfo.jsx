@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { message, Button, Form, Input, Radio, DatePicker } from 'antd'
 import dayjs from 'dayjs'
 import zustand from '@/zustand'
-import { userApi, personalApi } from '@/api'
+import { userApi } from '@/api'
 import { Modal, Upload } from '@/components'
 
 export default ({
@@ -16,15 +16,19 @@ export default ({
     }
     const after = async read => {
         setLoading(false)
-        form.setFieldsValue(Object.assign({}, userInfo))
-        await personalApi.getAppSet('locode')
         read()
+        setTimeout(() => {
+            form.setFieldsValue(Object.assign({}, userInfo, { userBirthday: dayjs(userInfo.userBirthday) }))
+        }, 0)
     }
     const submit = async () => {
         await form.validateFields()
         setLoading(true)
         const params = form.getFieldsValue()
-        const { code } = await userApi.updateSelf(params)
+        const { code } = await userApi.updateSelf({
+            ...params,
+            userBirthday: dayjs(params.userBirthday).format('YYYY-MM-DD'),
+        })
         if (code === 0) {
             message.success('保存成功')
             ok()
@@ -51,13 +55,13 @@ export default ({
                     <Radio.Group options={[{ value: 'M', label: '男' }, { value: 'W', label: '女' }]} />
                 </Form.Item>
                 <Form.Item label="生日" name="userBirthday">
-                    <DatePicker disabledDate={v => v && v >= dayjs().endOf('day')} />
+                    <DatePicker format="YYYY-MM-DD" disabledDate={v => v && v >= dayjs().endOf('day')} />
                 </Form.Item>
                 <Form.Item label="描述" name="userDesc" labelCol={{ span: 3 }} style={{ flex: '100%' }}>
                     <Input.TextArea rows={3} />
                 </Form.Item>
                 <Form.Item label="头像" name="avatarImage" labelCol={{ span: 3 }} style={{ flex: '100%' }}>
-                    <Upload osId="locode" path="avatar" listType="picture-circle" />
+                    <Upload osId="locode" path="avatar" listType="picture-circle" ok={fileId => form.setFieldValue('avatarImage', fileId)} />
                 </Form.Item>
             </Form>
         </Modal>

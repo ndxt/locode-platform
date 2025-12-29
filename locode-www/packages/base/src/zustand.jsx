@@ -36,7 +36,6 @@ export default create((set, get) => ({
     reloadUser: async () => {
         const { code, data } = await authApi.currentUser()
         if (code === 0) {
-            await personalApi.getAppSet('locode')
             set({ userInfo: data })
             setCache('currentUser_lc', data)
             return data
@@ -61,14 +60,14 @@ export default create((set, get) => ({
             }
         })
     },
-    logout: async () => {
+    logout: async cb => {
         const { code, data } = await authApi.logout()
         if (code === 0) {
-            debugger
             set({ userInfo: {} })
             localStorage.removeItem('accessToken_lc')
             localStorage.removeItem('currentUser_lc')
             window.location.href = '/'
+            if (cb && cb instanceof Function) { cb() }
         }
     },
 }))
