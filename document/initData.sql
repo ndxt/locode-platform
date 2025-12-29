@@ -95,7 +95,7 @@ INSERT INTO f_data_check_rule
 VALUES('mobile', 'system', 'yw', '电话号码', 'regexMatch(''0\\d{2,3}[-]?\\d{7,8}|0\\d{2,3}\\s?\\d{7,8}|1[3-9]\\d{9}'',  checkValue)', 0, '{}', '字符串{checkValue}不符合电话号码格式。', '固定电话，手机号码都可以', NULL);
 INSERT INTO f_data_check_rule
 (RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
-VALUES('regexMatch', 'system', 'sc', '自定义正则表达式', ' regexMatch(param1,checkValue)', 1, '{"param1":{"name":"正则表达式","type":"string"}}', '字符串{checkValue}不匹配{param1}。', '', NULL);
+VALUES('regexMatch', 'system', 'sc', '自定义正则表达式', 'regexMatch(param1,checkValue)', 1, '{"param1":{"name":"正则表达式","type":"string"}}', '字符串{checkValue}不匹配{param1}。', '', NULL);
 INSERT INTO f_data_check_rule
 (RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
 VALUES('telephone', 'system', 'yw', '手机号码', 'regexMatch( ''^1[3-9]\\d(9)$'', checkValue)', 1, '{}', '字符串{checkValue}不符合手机号码格式。', '', NULL);
