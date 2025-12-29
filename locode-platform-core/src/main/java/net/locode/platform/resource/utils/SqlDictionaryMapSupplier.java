@@ -19,8 +19,8 @@ public class SqlDictionaryMapSupplier implements Supplier<Map<String, String>> {
 
     private static final Logger logger = LoggerFactory.getLogger(SqlDictionaryMapSupplier.class);
 
-    private ResourceInfo sourceInfo;
-    private String sqlSen;
+    private final ResourceInfo sourceInfo;
+    private final String sqlSen;
 
     public SqlDictionaryMapSupplier(ResourceInfo sourceInfo, String sqlSen) {
         this.sourceInfo = sourceInfo;
@@ -30,12 +30,11 @@ public class SqlDictionaryMapSupplier implements Supplier<Map<String, String>> {
     @Override
     public Map<String, String> get() {
         try {
-            List<Object[]> datas;
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
-            datas = DatabaseAccess.findObjectsBySql(conn, sqlSen);
-            if (datas != null) {
-                Map<String, String> dictionary = new HashMap<>(datas.size() * 5 / 4 + 1);
-                for (Object[] objs : datas) {
+            List<Object[]> data = DatabaseAccess.findObjectsBySql(conn, sqlSen);
+            if (data != null) {
+                Map<String, String> dictionary = new HashMap<>(data.size() * 5 / 4 + 1);
+                for (Object[] objs : data) {
                     if (objs != null && objs.length > 1) {
                         dictionary.put(StringBaseOpt.castObjectToString(objs[0]),
                             StringBaseOpt.castObjectToString(objs[1]));
