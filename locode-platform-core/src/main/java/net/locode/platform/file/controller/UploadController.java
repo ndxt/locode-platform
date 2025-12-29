@@ -10,7 +10,7 @@ import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
 import com.centit.support.image.SvgUtils;
-import com.centit.support.office.DocOptUtil;
+import com.centit.support.office.PdfUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -151,7 +151,7 @@ public class UploadController extends BaseController {
             SvgUtils.removeSvgJSAction(tempFilePath, tempFilePath);
             retMsg = "文件上传成功！但SVG文件中有Script脚本，已经被移除";
         } else if(StringUtils.endsWithIgnoreCase(fileInfo.getFileName(), ".pdf") ) {
-            if(DocOptUtil.pdfContainsJSAction(tempFilePath)){
+            if(PdfUtil.pdfContainsJSAction(tempFilePath)){
                 fileInfo.setFileName(fileInfo.getFileName()+".rn");
                 retMsg = "PDF文件包含JavaScript代码为避免XSS漏洞文件已被重命名为"+fileInfo.getFileName();
             }
