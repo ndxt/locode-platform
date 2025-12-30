@@ -13,7 +13,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @EnableScheduling
 @SpringBootApplication
-@ComponentScan(basePackages = {"com.centit"})
+@ComponentScan(basePackages = "net.locode.platform")
 public class AgentApplication {
     //protected static Logger logger = LoggerFactory.getLogger(AgentApplication.class);
     /**
