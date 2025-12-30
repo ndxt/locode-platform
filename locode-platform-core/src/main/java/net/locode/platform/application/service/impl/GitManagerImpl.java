@@ -11,7 +11,6 @@ import org.eclipse.jgit.api.AddCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.PullCommand;
 import org.eclipse.jgit.api.PushCommand;
-import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
@@ -28,7 +27,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
@@ -36,15 +34,17 @@ import java.util.List;
 @Service
 public class GitManagerImpl implements GitManager {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(GitManagerImpl.class);
-    // TODO 这个全局变量不合适
-    private String gitlabUrl;
-    private String gitlabToken;
-    private String githubUrl;
-    private String githubToken;
-    private String gitlabBranch = "master";  // 默认分支
-    private String githubBranch = "master";  // 默认分支
 
     private final ApplicationProperties applicationProperties;
+
+    private static class GitConfigInfo {
+        String gitlabUrl;
+        String gitlabToken;
+        String githubUrl;
+        String githubToken;
+        String gitlabBranch = "master";
+        String githubBranch = "master";
+    }
 
     public GitManagerImpl(@Autowired ApplicationProperties applicationProperties) {
         this.applicationProperties = applicationProperties;
@@ -92,7 +92,7 @@ public class GitManagerImpl implements GitManager {
     /**
      * 目录结构设计如下：
      * 根目录：gitdir/
-     * 应用目录：应用名称+应用ID/
+     * 应用目录：应用名称(应用ID)/
      * 功能分类子目录：
      * apps/ - 应用相关文件
      * apis/ - API相关文件
@@ -110,12 +110,10 @@ public class GitManagerImpl implements GitManager {
      * @return 推送结果
      */
     public String createCommit(ApplicationInfo applicationInfo, List<String> filePaths, String commitMessage) throws Exception {
-        setGitConfig(applicationInfo.getGitConfig());
-
+        GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
         if (StringBaseOpt.isNvl(commitMessage)) {
             commitMessage = "Batch add files:" + filePaths.toString();
         }
-
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         initLocalRepository(localRepoPath);
         StringBuilder pushMessage = new StringBuilder();
@@ -148,13 +146,17 @@ public class GitManagerImpl implements GitManager {
             git.commit().setMessage(commitMessage).call();
 
             // 推送到GitLab
-            if (!StringBaseOpt.isNvl(gitlabUrl) && !StringBaseOpt.isNvl(gitlabToken)) {
-                performPushAndPull(git, "origin", gitlabUrl, gitlabBranch, new UsernamePasswordCredentialsProvider("oauth2", gitlabToken), pushMessage, "gitlab");
+            if (!StringBaseOpt.isNvl(configInfo.gitlabUrl) && !StringBaseOpt.isNvl(configInfo.gitlabToken)) {
+                performPushAndPull(git, "origin", configInfo.gitlabUrl, configInfo.gitlabBranch,
+                        new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitlabToken),
+                        pushMessage, "gitlab");
             }
 
             // 推送到GitHub
-            if (!StringBaseOpt.isNvl(githubUrl) && !StringBaseOpt.isNvl(githubToken)) {
-                performPushAndPull(git, "github", githubUrl, githubBranch, new UsernamePasswordCredentialsProvider("token", githubToken), pushMessage, "github");
+            if (!StringBaseOpt.isNvl(configInfo.githubUrl) && !StringBaseOpt.isNvl(configInfo.githubToken)) {
+                performPushAndPull(git, "github", configInfo.githubUrl, configInfo.githubBranch,
+                        new UsernamePasswordCredentialsProvider("token", configInfo.githubToken),
+                        pushMessage, "github");
             }
 
         } catch (Exception e) {
@@ -175,22 +177,22 @@ public class GitManagerImpl implements GitManager {
      */
     public String rollbackToVersion(ApplicationInfo applicationInfo, String commitId) throws Exception {
         String localRepoPath = buildLocalRepoPath(applicationInfo);
-        setGitConfig(applicationInfo.getGitConfig());
+        GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
         StringBuilder pushMessage = new StringBuilder();
         try (Git git = Git.open(new File(localRepoPath))) {
             boolean hasRemoteOperation = false;
 
             // 处理GitLab远程回滚操作
-            if (!StringBaseOpt.isNvl(gitlabUrl) && !StringBaseOpt.isNvl(gitlabToken)) {
+            if (!StringBaseOpt.isNvl(configInfo.gitlabUrl) && !StringBaseOpt.isNvl(configInfo.gitlabToken)) {
                 hasRemoteOperation = true;
-                performRemoteRollback(git, commitId, "origin", gitlabUrl, gitlabBranch,
-                        new UsernamePasswordCredentialsProvider("oauth2", gitlabToken), pushMessage, "gitlab");
+                performRemoteRollback(git, commitId, "origin", configInfo.gitlabUrl, configInfo.gitlabBranch,
+                        new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitlabToken), pushMessage, "gitlab");
             }
             // 处理GitHub远程回滚操作
-            else if (!StringBaseOpt.isNvl(githubUrl) && !StringBaseOpt.isNvl(githubToken)) {
+            else if (!StringBaseOpt.isNvl(configInfo.githubUrl) && !StringBaseOpt.isNvl(configInfo.githubToken)) {
                 hasRemoteOperation = true;
-                performRemoteRollback(git, commitId, "github", githubUrl, githubBranch,
-                        new UsernamePasswordCredentialsProvider("token", githubToken), pushMessage, "github");
+                performRemoteRollback(git, commitId, "github", configInfo.githubUrl, configInfo.githubBranch,
+                        new UsernamePasswordCredentialsProvider("token", configInfo.githubToken), pushMessage, "github");
             }
 
             // 如果没有配置远程仓库，则只在本地执行回滚操作
@@ -201,6 +203,7 @@ public class GitManagerImpl implements GitManager {
         }
         return pushMessage.toString();
     }
+
     // 添加状态检查功能
     public String checkRepositoryStatus(ApplicationInfo applicationInfo) throws Exception {
         String localRepoPath = buildLocalRepoPath(applicationInfo);
@@ -208,6 +211,7 @@ public class GitManagerImpl implements GitManager {
             return git.status().call().toString();
         }
     }
+
     // 添加文件差异比较
     public JSONArray getDiff(ApplicationInfo applicationInfo, String commitOldId, String commitNewId) throws Exception {
         String localRepoPath = buildLocalRepoPath(applicationInfo);
@@ -244,7 +248,27 @@ public class GitManagerImpl implements GitManager {
     }
 
     private void performPushAndPull(Git git, String remoteName, String remoteUrl, String branch,
-                                    CredentialsProvider credentialsProvider, StringBuilder messageBuffer, String platformLabel) throws IOException, GitAPIException {
+                                    CredentialsProvider credentialsProvider, StringBuilder messageBuffer, String platformLabel) throws Exception {
+
+        performGitOperation(git, remoteName, remoteUrl, branch, credentialsProvider,
+                messageBuffer, platformLabel, null);
+
+    }
+
+    /**
+     * 执行远程回滚操作
+     */
+    private void performRemoteRollback(Git git, String commitId, String remoteName,
+                                       String remoteUrl, String branch, UsernamePasswordCredentialsProvider credentials, StringBuilder messageBuffer, String platformLabel) throws Exception {
+        performGitOperation(git, remoteName, remoteUrl, branch, credentials,
+                messageBuffer, platformLabel,
+                () -> executeReset(git, commitId));
+    }
+
+    private void performGitOperation(Git git, String remoteName, String remoteUrl, String branch,
+                                     CredentialsProvider credentialsProvider, StringBuilder messageBuffer,
+                                     String platformLabel, GitOperation operation) throws Exception {
+        // 设置远程配置
         StoredConfig config = git.getRepository().getConfig();
         config.setString("remote", remoteName, "url", remoteUrl);
         config.setString("remote", remoteName, "fetch", "+refs/heads/*:refs/remotes/" + remoteName + "/*");
@@ -257,6 +281,11 @@ public class GitManagerImpl implements GitManager {
         pullCommand.setCredentialsProvider(credentialsProvider);
         pullCommand.call();
 
+        // 执行特定操作（提交或回滚）
+        if (operation != null) {
+            operation.execute();
+        }
+
         // 执行推送
         PushCommand pushCommand = git.push();
         pushCommand.setCredentialsProvider(credentialsProvider);
@@ -264,6 +293,11 @@ public class GitManagerImpl implements GitManager {
         pushCommand.setRefSpecs(new RefSpec("refs/heads/" + branch + ":refs/heads/" + branch));
         Iterable<PushResult> results = pushCommand.call();
 
+        // 处理推送结果
+        handlePushResults(results, messageBuffer, platformLabel);
+    }
+
+    private void handlePushResults(Iterable<PushResult> results, StringBuilder messageBuffer, String platformLabel) {
         messageBuffer.append(platformLabel).append("推送结果:\n");
         for (PushResult result : results) {
             messageBuffer.append("To ").append(result.getURI()).append("\n");
@@ -279,47 +313,10 @@ public class GitManagerImpl implements GitManager {
         }
     }
 
-    /**
-     * 执行远程回滚操作
-     */
-    private void performRemoteRollback(Git git, String commitId, String remoteName,
-                                       String remoteUrl, String branch, UsernamePasswordCredentialsProvider credentials,StringBuilder messageBuffer, String platformLabel) throws Exception {
-        // 设置远程配置
-        StoredConfig config = git.getRepository().getConfig();
-        config.setString("remote", remoteName, "url", remoteUrl);
-        config.setString("remote", remoteName, "fetch", "+refs/heads/*:refs/remotes/" + remoteName + "/*");
-        config.save();
-
-        // 执行拉取
-        PullCommand pullCommand = git.pull();
-        pullCommand.setRemote(remoteName);
-        pullCommand.setRemoteBranchName(branch);
-        pullCommand.setCredentialsProvider(credentials);
-        pullCommand.call();
-
-        // 执行回滚
-        executeReset(git, commitId);
-
-        // 执行推送
-        PushCommand pushCommand = git.push();
-        pushCommand.setCredentialsProvider(credentials);
-        pushCommand.setRemote(remoteName);
-        pushCommand.setRefSpecs(new RefSpec("refs/heads/" + branch + ":refs/heads/" + branch));
-        Iterable<PushResult> results = pushCommand.call();
-
-        messageBuffer.append(platformLabel).append("推送结果:\n");
-        for (PushResult result : results) {
-            messageBuffer.append("To ").append(result.getURI()).append("\n");
-            for (RemoteRefUpdate update : result.getRemoteUpdates()) {
-                messageBuffer.append("  ")
-                        .append(update.getStatus())
-                        .append(" ")
-                        .append(update.getSrcRef())
-                        .append(" -> ")
-                        .append(update.getRemoteName())
-                        .append("\n");
-            }
-        }
+    // 定义函数式接口用于执行特定操作
+    @FunctionalInterface
+    private interface GitOperation {
+        void execute() throws Exception;
     }
 
     /**
@@ -372,7 +369,8 @@ public class GitManagerImpl implements GitManager {
         }
     }
 
-    private void setGitConfig(String gitConfig) {
+    private GitConfigInfo parseGitConfig(String gitConfig) {
+        GitConfigInfo configInfo = new GitConfigInfo();
         try {
             Object parsedObject = JSON.parse(gitConfig);
             // 处理数组情况
@@ -381,17 +379,19 @@ public class GitManagerImpl implements GitManager {
                     if (element instanceof JSONObject config) {
                         String type = config.getString("type");
                         if ("gitLab".equals(type)) {
-                            gitlabUrl = config.getString("url");
-                            gitlabToken = config.getString("token");
-                            if (config.containsKey("branch")) {
-                                gitlabBranch = config.getString("branch");
+                            configInfo.gitlabUrl = config.getString("url");
+                            configInfo.gitlabToken = config.getString("token");
+                            configInfo.gitlabBranch = config.getString("branch");
+                            if (StringBaseOpt.isNvl(configInfo.gitlabBranch)) {
+                                configInfo.gitlabBranch = "master";
                             }
                         }
                         if ("gitHub".equals(type)) {
-                            githubUrl = config.getString("url");
-                            githubToken = config.getString("token");
-                            if (config.containsKey("branch")) {
-                                githubBranch = config.getString("branch");
+                            configInfo.githubUrl = config.getString("url");
+                            configInfo.githubToken = config.getString("token");
+                            configInfo.githubBranch = config.getString("branch");
+                            if (StringBaseOpt.isNvl(configInfo.githubBranch)) {
+                                configInfo.githubBranch = "master";
                             }
                         }
                     }
@@ -401,51 +401,25 @@ public class GitManagerImpl implements GitManager {
             else if (parsedObject instanceof JSONObject config) {
                 String type = config.getString("type");
                 if ("gitLab".equals(type)) {
-                    gitlabUrl = config.getString("url");
-                    gitlabToken = config.getString("token");
-                    if (config.containsKey("branch")) {
-                        gitlabBranch = config.getString("branch");
+                    configInfo.gitlabUrl = config.getString("url");
+                    configInfo.gitlabToken = config.getString("token");
+                    configInfo.gitlabBranch = config.getString("branch");
+                    if (StringBaseOpt.isNvl(configInfo.gitlabBranch)) {
+                        configInfo.gitlabBranch = "master";
                     }
                 }
                 if ("gitHub".equals(type)) {
-                    githubUrl = config.getString("url");
-                    githubToken = config.getString("token");
-                    if (config.containsKey("branch")) {
-                        githubBranch = config.getString("branch");
+                    configInfo.githubUrl = config.getString("url");
+                    configInfo.githubToken = config.getString("token");
+                    configInfo.githubBranch = config.getString("branch");
+                    if (StringBaseOpt.isNvl(configInfo.githubBranch)) {
+                        configInfo.githubBranch = "master";
                     }
                 }
             }
         } catch (Exception e) {
-            throw new RuntimeException("GitLab配置解析失败");
+            throw new RuntimeException("Git配置解析失败");
         }
-    }
-
-    // TODO 移动到 测试类中
-    public static void main(String[] args) {
-        // 替换为你的GitLab服务器地址和私人令牌
-        String config = "{\"type\":\"gitLab\",\"url\":\"http://gitlab.centit.com/gitlab/ctm/thirdparty/git4javatest.git\",\"token\":\"Eiy4tu-7SVHhYU7efm5Y\",\"project\":\"ctm/thirdparty/git4javatest\",\"branch\":\"master\"}";
-        ApplicationProperties properties = new ApplicationProperties();
-        ApplicationProperties.AppConfig app = new ApplicationProperties.AppConfig();
-        app.setGitDir("d:\\git\\repository");
-        app.setHome("d:");
-        properties.setApp(app);
-        ApplicationInfo applicationInfo = new ApplicationInfo();
-        applicationInfo.setApplicationId("test");
-        applicationInfo.setAppName("测试");
-        applicationInfo.setGitConfig(config);
-        GitManager manager = new GitManagerImpl(properties);
-        List<String> files = Arrays.asList(
-                "d:\\BaiduNetdiskDownload\\test.json"
-        );
-        try {
-
-
-//            System.out.println(manager.createCommit(applicationInfo, files, null));
-//            System.out.println(manager.rollbackToVersion(applicationInfo, "5e39a6147e84f1451a2048bd978b96f7569cd519"));
-//            System.out.println(manager.getLocalRepositoryInfo(applicationInfo, 10));
-            System.out.println(manager.checkRepositoryStatus(applicationInfo));
-        } catch (Exception e) {
-            logger.error("执行Git操作时发生异常", e);
-        }
+        return configInfo;
     }
 }
