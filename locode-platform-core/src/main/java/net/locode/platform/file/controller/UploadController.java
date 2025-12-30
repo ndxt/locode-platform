@@ -57,7 +57,6 @@ import java.util.Map;
 @RequestMapping("/file/upload")
 @Tag(name = "文件断点上传，并且保存文件信息接口", description = "文件断点上传，并且保存文件信息接口")
 public class UploadController extends BaseController {
-    public static final String UPLOAD_FILE_TOKEN_NAME = "uploadToken";
     protected Logger logger = LoggerFactory.getLogger(UploadController.class);
 
     @Autowired
@@ -305,7 +304,6 @@ public class UploadController extends BaseController {
         fileInfo.setTopUnit(libraryInfo.getTopUnit());
         // 判断权限
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
-
         fileManager.saveFileInfo(fileInfo);
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo != null) { // 文件已存在

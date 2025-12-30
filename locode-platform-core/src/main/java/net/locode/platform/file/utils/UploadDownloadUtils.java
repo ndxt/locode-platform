@@ -2,7 +2,6 @@ package net.locode.platform.file.utils;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
@@ -11,10 +10,8 @@ import com.centit.support.file.FileType;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
-import net.locode.platform.framework.session.SessionDataUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -376,42 +373,6 @@ public abstract class UploadDownloadUtils {
                                     HttpServletRequest request, HttpServletResponse response)
         throws IOException {
         innerDownloadFile(downloadFile, fileName, response, request.getCharacterEncoding());
-    }
-
-    public static FileInfo createFileBaseInfo(HttpServletRequest request){
-        FileInfo fileInfo = new FileInfo();
-        fileInfo.setFileMd5(WebOptUtils
-            .getRequestFirstOneParameter(request, "token", "fileMd5"));
-        fileInfo.setFileName(WebOptUtils
-            .getRequestFirstOneParameter(request,"name", "fileName"));
-        fileInfo.setApplicationId(request.getParameter("applicationId"));
-        fileInfo.setFileOwner(SessionDataUtils.getSessionUserCode(request));
-        String fileUnit = WebOptUtils.getRequestFirstOneParameter(request,"topUnit","fileUnit");
-        fileInfo.setFileUnit(fileUnit);
-        Long fileSize = NumberBaseOpt.parseLong(
-            WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1L);
-        fileInfo.setFileSize(fileSize);
-        return fileInfo;
-    }
-
-    public static FileInfo createFileBaseInfo(HttpServletRequest request, String fileMd5, long fileSize){
-        FileInfo fileInfo = createFileBaseInfo(request);
-        if(StringUtils.isNotBlank(fileMd5)) {
-            fileInfo.setFileMd5(fileMd5);
-        }
-        if(fileSize>0) {
-            fileInfo.setFileSize(fileSize);
-        }
-        return fileInfo;
-    }
-
-    public static FileInfo createFileBaseInfo(String fileIdIncludeMd5AndSize){
-        Pair<String, Long> md5Size = SystemTempFileUtils.fetchMd5AndSize(fileIdIncludeMd5AndSize);
-        FileInfo fileInfo = new FileInfo();
-        fileInfo.setFileId (fileIdIncludeMd5AndSize);
-        fileInfo.setFileMd5(md5Size.getLeft());
-        fileInfo.setFileSize(md5Size.getRight());
-        return fileInfo;
     }
 
 }
