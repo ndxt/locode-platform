@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.4.9</version>
+        <version>3.5.9</version>
     </parent>
 
     <groupId>net.locode</groupId>
@@ -27,10 +27,10 @@
         <lombok.version>1.18.30</lombok.version>
         <mysql.version>8.0.33</mysql.version>
         <servlet-api.version>6.0.0</servlet-api.version>
-        <fastjson.version>2.0.41</fastjson.version>
+        <fastjson.version>2.0.59</fastjson.version>
         <druid.version>1.2.20</druid.version>
         <springdoc.version>2.2.0</springdoc.version>
-        <tika.version>2.9.0</tika.version>
+        <tika.version>3.2.3</tika.version>
     </properties>
 
     <distributionManagement>
