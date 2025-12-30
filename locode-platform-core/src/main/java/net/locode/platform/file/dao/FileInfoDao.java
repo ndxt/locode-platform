@@ -29,7 +29,7 @@ public class FileInfoDao extends BaseDaoImpl<FileInfo, String> {
                 Map.of(
                 "fileMd5", fileInfo.getFileMd5(),
                 "fileName", fileInfo.getFileName(),
-                "folderId", fileInfo.getFileType(),
+                "folderId", fileInfo.getFolderId(),
                 "fileOwner", fileInfo.getFileOwner()
                 )
         );

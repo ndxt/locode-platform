@@ -144,6 +144,9 @@ public class FileManagerImpl implements FileManager {
     public void saveFileFolderInfo(FileFolderInfo fileFolderInfo) {
         fileFolderInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         fileFolderInfo.setCreateTime(DatetimeOpt.currentUtilDate());
+        if(fileFolderInfoDao.isExistFolder(fileFolderInfo.getParentFolder(), fileFolderInfo.getFolderName())){
+            throw new ObjectException("文件夹已存在");
+        }
         fileFolderInfoDao.saveNewObject(fileFolderInfo);
     }
 
