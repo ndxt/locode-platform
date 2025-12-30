@@ -128,15 +128,12 @@ public class DownloadController extends BaseController {
                 UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
                 return ;
             }
-            //TODO 需要重构
+            
             String fileType = FileType.getFileExtName(fileName);
             if (StringUtils.equalsIgnoreCase(fileType,"pdf")) {
                 String optType = request.getParameter("optType");
                 if("pdfToImage".equals(optType)){
                     String fileName = FileType.truncateFileExtName(fileInfo.getFileName()) + ".png";
-                        response.setHeader("Content-Disposition", "inline; filename="
-                            + URLEncoder.encode(fileName, "UTF-8"));
-                        response.setContentType(FileType.mapExtNameToMimeType("png"));
                     int rotate = NumberBaseOpt.castObjectToInteger(request.getParameter("rotate"), 0);
                     try(InputStream pdfFileStream = fileStore.loadFileStream(fileStoreInfo)) {
                         BufferedImage image = ImageOpt.mergeImages(
@@ -144,8 +141,9 @@ public class DownloadController extends BaseController {
                         if(rotate != 0){
                             image = ImageOpt.rotateImage(image, rotate);
                         }
-                        //UploadDownloadUtils.downloadFile(
-                        ImageIO.write(image, "png", response.getOutputStream());
+                        ByteArrayInputStream  byteInputStream =  ImageOpt.imageToInputStream(image);
+                        UploadDownloadUtils.downFileRange(request, response, byteInputStream,
+                            byteInputStream.size(), fileInfo.getFileName(), "inline", charset);
                         return;
                     }
                 }
