@@ -36,19 +36,17 @@ import java.util.List;
 @Service
 public class GitManagerImpl implements GitManager {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(GitManagerImpl.class);
+    // TODO 这个全局变量不合适
     private String gitlabUrl;
     private String gitlabToken;
     private String githubUrl;
     private String githubToken;
     private String gitlabBranch = "master";  // 默认分支
     private String githubBranch = "master";  // 默认分支
-    @Autowired
-    private ApplicationProperties applicationProperties;
 
-    public GitManagerImpl() {
-    }
+    private final ApplicationProperties applicationProperties;
 
-    public GitManagerImpl(ApplicationProperties applicationProperties) {
+    public GitManagerImpl(@Autowired ApplicationProperties applicationProperties) {
         this.applicationProperties = applicationProperties;
     }
 
@@ -91,8 +89,6 @@ public class GitManagerImpl implements GitManager {
         }
     }
 
-
-
     /**
      * 目录结构设计如下：
      * 根目录：gitdir/
@@ -102,7 +98,7 @@ public class GitManagerImpl implements GitManager {
      * apis/ - API相关文件
      * pages/ - 页面相关文件
      * flows/ - 流程相关文件
-     * dics/ - 字典相关文件
+     * dict/ - 字典相关文件
      * metas/ - 元数据相关文件
      * files/ - 静态文件相关文件
      * 文件存储：每个记录对应一个JSON文件
@@ -424,6 +420,7 @@ public class GitManagerImpl implements GitManager {
         }
     }
 
+    // TODO 移动到 测试类中
     public static void main(String[] args) {
         // 替换为你的GitLab服务器地址和私人令牌
         String config = "{\"type\":\"gitLab\",\"url\":\"http://gitlab.centit.com/gitlab/ctm/thirdparty/git4javatest.git\",\"token\":\"Eiy4tu-7SVHhYU7efm5Y\",\"project\":\"ctm/thirdparty/git4javatest\",\"branch\":\"master\"}";
