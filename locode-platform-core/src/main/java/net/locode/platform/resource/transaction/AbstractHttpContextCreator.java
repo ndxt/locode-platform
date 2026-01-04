@@ -1,13 +1,11 @@
 package net.locode.platform.resource.transaction;
 
 import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.network.HttpExecutor;
 import com.centit.support.network.HttpExecutorContext;
 import net.locode.platform.resource.po.ResourceInfo;
-import org.apache.http.client.protocol.HttpClientContext;
-import org.apache.http.impl.client.BasicCookieStore;
-import org.apache.http.impl.client.CloseableHttpClient;
-import org.apache.http.impl.client.HttpClients;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,9 +21,9 @@ public abstract class AbstractHttpContextCreator {
         throw new IllegalAccessError("Utility class");
     }
 
-    private static void loginOpt(ResourceInfo dsDesc, HttpClientContext context, CloseableHttpClient httpClient) throws IOException {
+    private static void loginOpt(ResourceInfo dsDesc, HttpExecutorContext context) throws IOException {
         if (dsDesc.getExtProps() != null && dsDesc.getExtProps().get("loginUrl")!=null) {
-            HttpExecutor.formPost(HttpExecutorContext.create(httpClient).context(context),
+            HttpExecutor.formPost(context,
                 (String) dsDesc.getExtProps().get("loginUrl"),
                 dsDesc.getExtProps(), false);
         }
@@ -33,17 +31,19 @@ public abstract class AbstractHttpContextCreator {
 
     static synchronized HttpExecutorContext createHttpConnect(ResourceInfo dsDesc) throws Exception {
         Map<String, Object> extProps = dsDesc.getExtProps();
-        if(extProps.containsKey("SSL") && BooleanBaseOpt.castObjectToBoolean(extProps.get("SSL"))){
-            CloseableHttpClient keepSessionHttpsClient = HttpExecutor.createKeepSessionHttpsClient();
-            return HttpExecutorContext.create(keepSessionHttpsClient);
-        }else {
-            HttpClientContext context = HttpClientContext.create();
-            BasicCookieStore cookieStore = new BasicCookieStore();
-            CloseableHttpClient httpClient = HttpClients.custom().setDefaultCookieStore(cookieStore).build();
-            loginOpt(dsDesc, context, httpClient);
-            context.setCookieStore(cookieStore);
-            return HttpExecutorContext.create(httpClient).context(context).header("Connection", "close").timout(10000);
+        HttpExecutorContext context =  HttpExecutorContext.create();
+
+        if(BooleanBaseOpt.castObjectToBoolean(extProps.get("useSSL"), false)) {
+            context.enableSSL(true);
         }
+        if(BooleanBaseOpt.castObjectToBoolean(extProps.get("storeCookie"),false)) {
+            context.enableCookie(true);
+        }
+        context.timeout(NumberBaseOpt.castObjectToInteger(extProps.get("connectTimeout"), -1));
+        CloseableHttpClient httpClient = HttpExecutor.createHttpClient(context);
+        context.client(httpClient);
+        loginOpt(dsDesc, context);
+        return context;
     }
 
     static void closeHttpConnect(HttpExecutorContext  context)  {
@@ -51,7 +51,7 @@ public abstract class AbstractHttpContextCreator {
            try {
                context.getHttpclient().close();
            } catch (IOException e) {
-               logger.error("关闭http连接异常:" +e.getMessage(), e);
+               logger.error("关闭http连接异常:{}", e.getMessage(), e);
            }
        }
     }

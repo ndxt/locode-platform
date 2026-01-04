@@ -25,28 +25,28 @@ public class CompileProblems implements Serializable {
     @Schema(title = "主键", description = "主键")
     private String problemId;
 
-    @Column(name = "relation_id")
-    @Schema(title = "关联表id", description = "关联表id")
-    private String relationId;
-
-    @Column(name = "application_id")
-    @Schema(title = "应用id", description = "应用id")
-    private String applicationId;
-
     @Column(name = "problem_type")
     @Schema(title = "关联表类型 1：工作流 2：页面设计 3：api网关", description = "关联表类型 1：工作流 2：页面设计 3：api网关")
     private String problemType;
+
+    @Column(name = "relation_id")
+    @Schema(title = "关联表(对象)id", description = "关联表id")
+    private String relationId;
+
+    @Column(name = "APPLICATION_ID")
+    @Schema(title = "业务系统ID", description = "应用id")
+    private String applicationId;
 
     @Column(name = "problem_level")
     @Schema(title = "问题等级", description = "警告、错误、致命错误")
     private String problemLevel;
 
-    @Column(name = "problem_label")
-    @Schema(title = "问题类型", description = "问题类型")
-    private String problemLabel;
+    @Column(name = "problem_location")
+    @Schema(title = "问题定位", description = "问题类型")
+    private String problemLocation;
 
     @Column(name = "problem_content")
-    @Schema(title = "问题备注", description = "问题备注")
+    @Schema(title = "问题描述", description = "问题描述")
     private String problemContent;
 
     @Column(name = "problem_state")
@@ -56,9 +56,4 @@ public class CompileProblems implements Serializable {
     @Column(name = "check_time")
     @Schema(title = "检查时间", description = "检查时间")
     private Date checkTime;
-
-    @Column(name = "check_user")
-    @Schema(title = "检查人", description = "检查人")
-    private String checkUser;
-
 }

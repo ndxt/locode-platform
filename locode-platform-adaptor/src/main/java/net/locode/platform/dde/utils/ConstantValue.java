@@ -23,88 +23,30 @@ public class ConstantValue {
     public static final String ELSE = "else";
     public static final String FALSE = "F";
     public static final String TRUE = "T";
-    public static final String CONFIG = "config";
+
     public static final String FILE_CONTENT = "fileContent";
     public static final String FILE_FOLDER_PATH = "folderPath";
     public static final String FILE_SIZE = "fileSize";
     public static final String FILE_NAME = "fileName";
-    public static final String FILE_ID = "fileId";
 
-    public static final String CURRENT_USER = "currentUser";
-    public static final String DATASET_SIZE = "dataSetSize";
+    public static final String DATASET_SIZE = "__data_size";
     public static final String RUN_TYPE_NORMAL = "N";
     public static final String RUN_TYPE_DEBUG = "D";
+
+    public static final String OPT_TYPE_START = "start";
+    public static final String OPT_TYPE_CYCLE = "cycle";
     public static final String CYCLE_TYPE_RANGE = "range";
     public static final String CYCLE_TYPE_FOR_EACH = "forEach";
     public static final String CYCLE_TYPE_TRAVERSE_TREE = "traverseTree";
-    public static final String CYCLE = "cycle";
-    public static final String CYCLE_JUMP_OUT = "jumpCycle";
+    public static final String OPT_TYPE_JUMP_OUT_CYCLE = "jumpCycle";
 
     public static final String CYCLE_JUMP_CONTINUE = "continue";
     public static final String CYCLE_JUMP_BREAK = "break";
-    public static final String CYCLE_FINISH = "finishCycle";
-    public static final String RESULTS = "results";
-    public static final String SCHEDULER = "schedule";
-    public static final String BRANCH = "branch";
-    //生成json文件组件
-    public static final String GENERATE_JSON = "generateJson";
-    //解密组件
-    public static final String DECIPHER = "decipher";
-    //加密组件
-    public static final String ENCRYPT = "encrypt";
-    //生成CSV文件组件
-    public static final String GENERATE_CSV= "generateCsv";
-    //生成EXCEL文件组件
-    public static final String GENERAT_EXCEL= "generateExcel";
-    //文件上传组件
-    public static final String FILE_UPLOAD = "fileUpload";
-    //文件下载组件
-    public static final String FILE_DOWNLOAD = "fileDownload";
-    //定义JSON数据组件
-    public static final String DEFINE_JSON_DATA = "defineJsonData";
-    //元数据操作查询组件
-    public static final String METADATA_OPERATION ="metadata";
-    //元数据操作查询组件
-    public static final String METADATA_OPERATION_QUERY ="metadataQuery";
-    //元数据操作查询组件
-    public static final String METADATA_OPERATION_UPDATE ="metadataUpdate";
-    //创建工作流组件
-    public static final String CREATE_WORKFLOW = "createWorkflow";
-    //提交工作流组件
-    public static final String SUBMIT_WORKFLOW ="submitWorkflow";
-    //删除工作流组件
-    public static final String DELETE_WORKFLOW ="deleteWorkflow";
-    public static final String MANAGER_WORKFLOW ="managerWorkflow";
-    //获取流程待办组件
-    public static final String USER_TASK_WORKFLOW = "userTaskWorkflow";
-    public static final String INST_NODES_WORKFLOW = "instNodesWorkFlow";
-    public static final String FLOW_INSTANCE_TEAM_VAR= "flowTeamVar";
-    public static final String WF_TASK_MANAGER ="taskManager";
-    //赋值组件
-    public static final String ASSIGNMENT = "assignment";
+    public static final String OPT_TYPE_FINISH_CYCLE = "finishCycle";
+    public static final String OPT_TYPE_RETURN_RESULT = "results";
+    public static final String OPT_TYPE_CALL_MODULE = "callModule";
+    public static final String OPT_TYPE_BRANCH = "branch";
 
-    //ftp文件下载组件
-    public static final String FTP_FILE_DOWNLOAD = "ftpDownload";
-
-    //ftp文件上传组件
-    public static final String FTP_FILE_UPLOAD = "ftpUpload";
-
-    //
-    public static final String COMPARE_SOURCE="compareSource";
-    //获取session数据
-    //public static final String SESSION_DATA="sessionData";
-
-    public static final String ELASTICSEARCH_QUERY = "esQuery";
-    public static final String ELASTICSEARCH_WRITE = "esWrite";
-
-    public static final String DOCUMENT_TO_PDF = "docToPdf";
-    public static final String ADD_WATER_MARK = "waterMark";
-    //dde手动提交事物
-    public static final String  COMMIT_TRANSACTION="commitTransaction";
-    //交集
-    public static final String  INTERSECT_DATASET="intersect";
-    //差集
-    public static final String  MINUS_DATASET="minus";
 
     //日志记录级别
     public static final int LOGLEVEL_TYPE_ERROR= 1; //ERROR
@@ -150,12 +92,6 @@ public class ConstantValue {
     public static final String LAST_ERROR_TAG = "__last_error";
 
     public static final String LAST_RETURN_TAG = "__last_return";
-    public static final int STOP_FLOW_INST=1;
-    public static final int SUSPEND_FLOW_INST=2;
-    public static final int ACTIVE_FLOW_INST=3;
-    public static final int ROLLBACK_NODE=4;
-    public static final int RECLAIM_NODE=5;
-    public static final int RESET_NODE=6;
 
     public static final String DOUBLE_UNDERLINE = "__";
     public static final String FILE_REQUEST_TYPE="file";
@@ -165,9 +101,5 @@ public class ConstantValue {
     public static final String SOAP_REQUEST_TYPE="soap";
 
     public static final String HTTP_REQUEST_PREFIX="://";
-
-    public static final String HEADERS = "headers";
-
-    public static final String MSG_SEND="msgSend";
 
 }

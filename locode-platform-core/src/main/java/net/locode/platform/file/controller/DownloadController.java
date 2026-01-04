@@ -123,11 +123,32 @@ public class DownloadController extends BaseController {
             if(fileStoreInfo == null) { // 这一步不可能为null
                 fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
             }
-            String fileType = FileType.getFileExtName(fileName);
+            
             if(fileStoreInfo.getFileSize() == 0){
                 UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
                 return ;
             }
+            String fileType = FileType.getFileExtName(fileName);
+            /*if (StringUtils.equalsIgnoreCase(fileType, "pdf")) {
+                // extOpt 额外的操作，目的是为了兼容一些比较特殊的移动端设备，必能很好的预览图片化的pdf文件
+                // 这不是一个完美的解决方案
+                String optType = request.getParameter("extOpt");
+                if("pdfToImage".equals(optType)){
+                    String fileName = FileType.truncateFileExtName(fileInfo.getFileName()) + ".png";
+                    int rotate = NumberBaseOpt.castObjectToInteger(request.getParameter("rotate"), 0);
+                    try(InputStream pdfFileStream = fileStore.loadFileStream(fileStoreInfo)) {
+                        BufferedImage image = ImageOpt.mergeImages(
+                            PdfUtil.fetchPdfImages(pdfFileStream), 1, 0);
+                        if(rotate != 0){
+                            image = ImageOpt.rotateImage(image, rotate);
+                        }
+                        ByteArrayInputStream byteInputStream =  ImageOpt.imageToInputStream(image);
+                        UploadDownloadUtils.downFileRange(request, response, byteInputStream,
+                            byteInputStream.available(), fileInfo.getFileName(), "inline", charset);
+                        return;
+                    }
+                }
+            }*/
             String charset = null;
             if (StringUtils.equalsAnyIgnoreCase(fileType,
                 "txt", "csv")) {

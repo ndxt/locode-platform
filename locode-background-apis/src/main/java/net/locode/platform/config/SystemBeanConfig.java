@@ -4,6 +4,7 @@ import com.centit.support.database.utils.DBType;
 import com.centit.support.security.SecurityOptUtils;
 import com.zaxxer.hikari.HikariDataSource;
 import io.lettuce.core.RedisClient;
+import net.locode.platform.file.service.impl.SystemFileStore;
 import net.locode.platform.framework.certification.DefaultPasswordEncoder;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.notification.EmailMessageSender;
@@ -71,6 +72,11 @@ public class SystemBeanConfig {
         DataSourceTransactionManager transactionManager = new DataSourceTransactionManager();
         transactionManager.setDataSource(dataSource);
         return transactionManager;
+    }
+
+    @Bean("fileStore")
+    public SystemFileStore fileStore(){
+        return new SystemFileStore(applicationProperties);
     }
 
     @Lazy

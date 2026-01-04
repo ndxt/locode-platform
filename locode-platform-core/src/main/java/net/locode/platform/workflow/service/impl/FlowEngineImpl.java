@@ -1711,13 +1711,19 @@ public class FlowEngineImpl implements FlowEngine {
         }
 //      return -2;//d大小于
         // 当前节点状态必需不能为正常，如果是正常则没有必要重置
-        if ("N".equals(thisNode.getNodeState())) {
+        if (NodeInstance.NODE_STATE_NORMAL.equals(thisNode.getNodeState())) {
             //先将流程实例的状态变为正常
-            flowInst.setInstState("N");
+            flowInst.setInstState(NodeInstance.NODE_STATE_NORMAL);
             flowInstanceDao.updateObject(flowInst);
             return null;
 //            return -6;
         }
+
+        if(StringUtils.equalsAny(thisNode.getNodeState(), NodeInstance.NODE_STATE_SUSPEND,
+                NodeInstance.NODE_STATE_WAITE_SUBPROCESS, NodeInstance.NODE_STATE_PAUSE)){
+            throw new ObjectException("当前节点状态为暂停、挂起、等待为，不能从该节点从新运行！");
+        }
+
         NodeInfo nodedef = nodeInfoDao.getObjectById(thisNode.getNodeId());
         if (NodeInfo.NODE_TYPE_START.equals(nodedef.getNodeType())
                 || NodeInfo.NODE_TYPE_END.equals(nodedef.getNodeType())) {

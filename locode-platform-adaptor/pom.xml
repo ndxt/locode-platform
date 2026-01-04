@@ -16,7 +16,7 @@
         <dependency>
             <groupId>com.centit.support</groupId>
             <artifactId>centit-es-client</artifactId>
-            <version>JDK21-SNAPSHOT</version>
+            <version>${centit-support.version}</version>
             <exclusions>
                 <exclusion>
                     <artifactId>elasticsearch-java</artifactId>
@@ -32,17 +32,17 @@
         <dependency>
             <groupId>com.centit.support</groupId>
             <artifactId>centit-database</artifactId>
-            <version>JDK21-SNAPSHOT</version>
+            <version>${centit-support.version}</version>
         </dependency>
         <dependency>
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-annotations</artifactId>
-            <version>2.2.15</version>
+            <version>${swagger.version}</version>
         </dependency>
         <dependency>
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-annotations-jakarta</artifactId>
-            <version>2.2.15</version>
+            <version>${swagger.version}</version>
         </dependency>
 
         <dependency>

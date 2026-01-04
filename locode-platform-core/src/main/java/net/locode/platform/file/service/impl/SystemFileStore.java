@@ -5,13 +5,10 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
 import com.centit.support.file.FileSystemOpt;
-import jakarta.annotation.PostConstruct;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileStore;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -21,24 +18,22 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 
-@Service("fileStore")
+
 public class SystemFileStore implements FileStore {
 
-    private String fileRoot;
+    private final String fileRoot;
 
-    @Autowired
-    private ApplicationProperties applicationProperties;
 
-    @PostConstruct
-    public void initFileRoot(){
-        fileRoot = applicationProperties.getApp().getFileDbDir();
-        if(StringUtils.isBlank(fileRoot)){
-            fileRoot =applicationProperties.getApp().getHome() + File.separatorChar + "files" + File.separatorChar;
+    public SystemFileStore(ApplicationProperties applicationProperties){
+        String tempFileRoot = applicationProperties.getApp().getFileDbDir();
+        if(StringUtils.isBlank(tempFileRoot)){
+            tempFileRoot =applicationProperties.getApp().getHome() + File.separatorChar + "files" + File.separatorChar;
         }else {
-            if (!fileRoot.endsWith("/") && !fileRoot.endsWith("\\")) {
-                fileRoot = fileRoot + File.separatorChar;
+            if (!tempFileRoot.endsWith("/") && !tempFileRoot.endsWith("\\")) {
+                tempFileRoot = tempFileRoot + File.separatorChar;
             }
         }
+        fileRoot = tempFileRoot;
     }
 
     private String calcFilePath(String fileStoreUrl) {
@@ -80,9 +75,8 @@ public class SystemFileStore implements FileStore {
         if(keepSourceFile) {
             FileSystemOpt.fileCopy(sourFilePath, filePath);
         }else{
-            Files.move(Paths.get(sourFilePath),  Paths.get(filePath), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(Paths.get(sourFilePath), Paths.get(filePath), StandardCopyOption.REPLACE_EXISTING);
         }
-
         FileStoreInfo fileInfo = new FileStoreInfo();
         fileInfo.setFileMd5(fileMd5);
         fileInfo.setFileStorePath(fileStoreUrl);
@@ -96,7 +90,6 @@ public class SystemFileStore implements FileStore {
         String fileMd5 = FileMD5Maker.makeFileMD5(new File(sourFilePath));
         return saveFile(fileMd5, sourFilePath, keepSourceFile);
     }
-
 
     @Override
     public boolean checkFile(String fileMd5) {

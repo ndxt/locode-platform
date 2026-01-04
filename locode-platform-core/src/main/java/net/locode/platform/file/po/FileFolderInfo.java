@@ -72,6 +72,10 @@ public class FileFolderInfo implements Serializable {
     @Schema(title = "修改时间", description = "修改时间")
     private Date lastUpdateTime;
 
+    @Column(name = "source_id")
+    @Schema(title = "源文件夹id", description = "源文件夹id")
+    private String sourceId;
+
     public FileFolderInfo(){
         readPower = "T";
         writePower = "W";

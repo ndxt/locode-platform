@@ -27,16 +27,15 @@ import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.http.Consts;
-import org.apache.http.Header;
-import org.apache.http.client.methods.CloseableHttpResponse;
-import org.apache.http.client.methods.HttpGet;
-import org.apache.http.client.methods.HttpPost;
-import org.apache.http.client.methods.HttpPut;
-import org.apache.http.entity.ContentType;
-import org.apache.http.entity.mime.HttpMultipartMode;
-import org.apache.http.entity.mime.MultipartEntityBuilder;
-import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.classic.methods.HttpPut;
+import org.apache.hc.client5.http.entity.mime.HttpMultipartMode;
+import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.HttpException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -44,6 +43,7 @@ import org.springframework.stereotype.Service;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -54,7 +54,7 @@ public class HttpServiceOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -149,7 +149,7 @@ public class HttpServiceOperation implements BizOperation {
                 soapNameSpace = soapNameSpace.substring(0, soapNameSpace.length() - 1);
             }
         }
-        httpExecutorContext.timout(timeOut);
+        httpExecutorContext.timeout(timeOut);
         boolean inheritHeader = bizOptNode.getBooleanParam(varTrans, "inheritHeader", false);
         if(inheritHeader){
             Map<String, String> parentHeaders = (Map<String, String>) dataOptContext.getStackData(ConstantValue.REQUEST_HEADERS_TAG);
@@ -372,45 +372,50 @@ public class HttpServiceOperation implements BizOperation {
         return HttpExecutorContext.create();
     }
 
+    private static FileDataSet fetchFileDataFromResponse(final ClassicHttpResponse response) throws IOException, HttpException {
+        org.apache.hc.core5.http.Header[] contentTypeHeader = response.getHeaders("Content-Type");
+        if (contentTypeHeader == null || contentTypeHeader.length < 1 ||
+                StringUtils.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
+            String responseContent = StringResponseHandler.UTF8StringHandler
+                    .handleResponse(response);
+            throw new ObjectException(responseContent);
+        }
+        String fileName = HttpExecutor.extraFileName(response);
+        FileDataSet fileDataSet = new FileDataSet();
+        try (InputStream inputStream = InputStreamResponseHandler.INSTANCE
+                .handleResponse(response)) {
+            int fileSize = inputStream.available();
+            if(fileSize<0){
+                fileSize = 10485760;
+            } else {
+                fileSize += 10;
+            }
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream(fileSize);
+            FileIOOpt.writeInputStreamToOutputStream(inputStream, outputStream);
+            fileDataSet.setFileContent(fileName, outputStream.size(), outputStream);
+        }
+        return fileDataSet;
+    }
+
     private FileDataSet fetchFileDataSetByUrl(HttpExecutorContext executorContext, String uri, Map<String, Object> queryParam) throws IOException {
         HttpGet httpGet = new HttpGet(UrlOptUtils.appendParamsToUrl(uri, queryParam));
         CloseableHttpClient httpClient = null;
         boolean createSelfClient = executorContext.getHttpclient() == null;
         if (createSelfClient) {
-            httpClient = executorContext.getHttpProxy() == null ?
-                    HttpExecutor.createHttpClient() :
-                    HttpExecutor.createHttpClient(executorContext.getHttpProxy());
+            httpClient = HttpExecutor.createHttpClient(executorContext);
         } else {
             httpClient = executorContext.getHttpclient();
         }
         // 添加对应的参数设置
         HttpExecutor.prepareHttpRequest(executorContext, httpGet);
-        try (CloseableHttpResponse response = httpClient.execute(httpGet, executorContext.getHttpContext())) {
-            Header[] contentTypeHeader = response.getHeaders("Content-Type");
-            if (contentTypeHeader == null || contentTypeHeader.length < 1 ||
-                    StringUtils.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
-                String responseContent = Utf8ResponseHandler.INSTANCE
-                        .handleResponse(response);
-                throw new ObjectException(responseContent);
-            }
-            String fileName = HttpExecutor.extraFileName(response);
-            if(StringUtils.isBlank(fileName)){
-                fileName = UrlOptUtils.fetchFilenameFromUrl(uri);
-            }
-            FileDataSet fileDataSet = new FileDataSet();
-            try (InputStream inputStream = InputStreamResponseHandler.INSTANCE
-                    .handleResponse(response)) {
-                int fileSize = inputStream.available();
-                if(fileSize<0){
-                    fileSize = 10485760;
-                } else {
-                    fileSize += 10;
-                }
-                ByteArrayOutputStream outputStream = new ByteArrayOutputStream(fileSize);
-                FileIOOpt.writeInputStreamToOutputStream(inputStream, outputStream);
-                fileDataSet.setFileContent(fileName, outputStream.size(), outputStream);
+        try {
+            FileDataSet fileDataSet = httpClient.execute(httpGet, executorContext.getHttpContext(), HttpServiceOperation::fetchFileDataFromResponse);
+            if(StringUtils.isBlank(fileDataSet.getFileName())){
+                fileDataSet.setFileName(UrlOptUtils.fetchFilenameFromUrl(uri));
             }
             return fileDataSet;
+        } catch (IOException e) {
+            throw new ObjectException(e.getMessage(), e);
         } finally {
             if (createSelfClient) {
                 httpClient.close();
@@ -420,12 +425,12 @@ public class HttpServiceOperation implements BizOperation {
 
     private static MultipartEntityBuilder buildMultiPartEntity(Object requestBody, Map<String, FileDataSet> files) {
         MultipartEntityBuilder builder = MultipartEntityBuilder.create();
-        builder.setMode(HttpMultipartMode.RFC6532);
+        builder.setMode(HttpMultipartMode.LEGACY);
         builder.setBoundary(HttpExecutor.BOUNDARY);
         if(requestBody instanceof Map) {
             Map<String, Object> formObjects = CollectionsOpt.objectToMap(requestBody);
             if (formObjects != null) {
-                ContentType contentType = ContentType.create("text/plain", Consts.UTF_8);
+                ContentType contentType = ContentType.create("text/plain", StandardCharsets.UTF_8);
                 for (Map.Entry<String, Object> param : formObjects.entrySet()) {
                     builder.addTextBody(param.getKey(),
                             JSONOpt.objectToJSONString(param.getValue()), contentType);

@@ -61,6 +61,13 @@ public class FileManagerImpl implements FileManager {
     @Override
     public void saveFileInfo(FileInfo fileInfo) {
         if(StringUtils.isBlank(fileInfo.getFileId())){
+            //检测重复文件
+            FileInfo dbFileInfo = fileInfoDao.fetchFileInfoByContent(fileInfo);
+            if(dbFileInfo!=null){
+                fileInfo.setFileId(dbFileInfo.getFileId());
+                updateFileInfo(fileInfo);
+                return;
+            }
             fileInfo.setFileId(UuidOpt.getUuidAsString32());
             fileInfoDao.saveNewObject(fileInfo);
             return;
@@ -93,8 +100,7 @@ public class FileManagerImpl implements FileManager {
     public void updateFileInfo(FileInfo fileInfo) {
         FileInfo oldFileInfo = fileInfoDao.getObjectById(fileInfo.getFileId());
         if(oldFileInfo==null){ //不应该运行到这儿
-            fileInfoDao.saveNewObject(fileInfo);
-            return;
+            throw new ObjectException("文件不存在");
         }
         if(StringUtils.isNotBlank(oldFileInfo.getFileMd5()) &&
                 !oldFileInfo.getFileMd5().equals(fileInfo.getFileMd5())) {
@@ -138,6 +144,9 @@ public class FileManagerImpl implements FileManager {
     public void saveFileFolderInfo(FileFolderInfo fileFolderInfo) {
         fileFolderInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         fileFolderInfo.setCreateTime(DatetimeOpt.currentUtilDate());
+        if(fileFolderInfoDao.isExistFolder(fileFolderInfo.getParentFolder(), fileFolderInfo.getFolderName())){
+            throw new ObjectException("文件夹已存在");
+        }
         fileFolderInfoDao.saveNewObject(fileFolderInfo);
     }
 

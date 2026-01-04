@@ -2,7 +2,6 @@ package net.locode.platform.file.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileMD5Maker;
@@ -80,7 +79,8 @@ public class FileInfoOptImpl implements FileInfoOpt {
                     "文件ID:"+fileId+" 非本租户文件, 读取文件信息失败");
         }
         FileStoreInfo fileStoreInfo = null;
-        if(AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType()) && StringUtils.isBlank(fileInfo.getPreviewFileMd5())){
+        if(AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType()) &&
+                StringUtils.isBlank(fileInfo.getPreviewFileMd5())){
             try {
                 fileStoreInfo = fileManager.makePreviewFile(fileInfo);
                 fileInfo.setFileName(FileType.truncateFileExtName(fileInfo.getFileName())
@@ -119,20 +119,8 @@ public class FileInfoOptImpl implements FileInfoOpt {
 
     @Override
     public String saveFile(FileInfo fileInfo, InputStream is) throws IOException {
-        boolean isNewFile = true;
-        if(StringUtils.isBlank(fileInfo.getFileId())){
-            fileInfo.setFileId(UuidOpt.getUuidAsString32());
-        } else {
-            if(fileInfoDao.isFileIdExists(fileInfo.getFileId())){
-                isNewFile = false;
-            }
-        }
         storeFileContent(fileInfo, is);
-        if(isNewFile) {
-            fileInfoDao.saveNewObject(fileInfo);
-        }else{
-            fileManager.updateFileInfo(fileInfo);
-        }
+        fileManager.saveFileInfo(fileInfo);
         return fileInfo.getFileId();
     }
 
