@@ -71,8 +71,7 @@ public class BizOptFlowImpl implements BizOptFlow {
 
     @PostConstruct
     public void init() {
-        //allOperations.put(ConstantValue.SCHEDULER, (bizModel1, bizOptNode1, dataOptContext) -> BuiltInOperation.runStart(bizModel1, bizOptNode1));//模块调度
-        allOperations.put("start", (bizModel, bizOptNode, dataOptContext) -> ResponseData.successResponse);
+        allOperations.put(ConstantValue.OPT_TYPE_START, (bizModel, bizOptNode, dataOptContext) -> ResponseData.successResponse);
         //--------添加 文件获取函数，用于 excel中的图片加载
         DataSetOptUtil.extendFuncs.put("loadFile", (trans,a) -> {
             try {
@@ -135,7 +134,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         OptNode stepNode = dataOptStep.peekCurrentStep();//.getJSONObject("properties");
         String stepType = stepNode.getType();
         //返回节点 return
-        if (ConstantValue.RESULTS.equals(stepType)) {
+        if (ConstantValue.OPT_TYPE_RETURN_RESULT.equals(stepType)) {
             //bizModel.getOptResult().setResultObject(returnResult(bizModel, dataOptStep));
             returnResult(bizModel, dataOptStep, dataOptContext);
             //debug 时把返回结果也记录到日志中
@@ -147,18 +146,18 @@ public class BizOptFlowImpl implements BizOptFlow {
             return;
         }
         //分支节点
-        if (ConstantValue.BRANCH.equals(stepType)) {
+        if (ConstantValue.OPT_TYPE_BRANCH.equals(stepType)) {
             calcBranchStep(bizModel, dataOptStep, dataOptContext);
             return;
         }
         // 模块调用
-        if (ConstantValue.SCHEDULER.equals(stepType)) {
+        if (ConstantValue.OPT_TYPE_CALL_MODULE.equals(stepType)) {
             // 先将第一个api的请求数据暂存起来，等模块调度结束后需要恢复回去，
             // 这样做的目的是为了解决另第二个api的参数不能影响到第一个api的参数 参数的作用域不同
             Map<String, Object> stackData = bizModel.dumpStackData();
             moduleSchedule(bizModel, dataOptStep, dataOptContext);
             bizModel.restoreStackData(stackData);
-        } else if (ConstantValue.CYCLE.equals(stepType)) {
+        } else if (ConstantValue.OPT_TYPE_CYCLE.equals(stepType)) {
             //当节点为“结束循环”时，将对应的循环节点信息set到json中
             runCycle(bizModel, dataOptStep, dataOptContext);
         } else {
@@ -410,13 +409,13 @@ public class BizOptFlowImpl implements BizOptFlow {
                 }
                 OptNode step = dataOptStep.peekCurrentStep();
                 String stepType = step.getType();
-                if (ConstantValue.CYCLE_FINISH.equals(stepType)) {
+                if (ConstantValue.OPT_TYPE_FINISH_CYCLE.equals(stepType)) {
                     // 这儿记录循环结束节点
                     dataOptStep.popCurrentStep();
                     cycleEndNode = step;
                     break; // 一个循环结束（内循环）， 继续下一个循环
                 }
-                if (ConstantValue.CYCLE_JUMP_OUT.equals(stepType)) {
+                if (ConstantValue.OPT_TYPE_JUMP_OUT_CYCLE.equals(stepType)) {
                     // break or continue
                     String breakType = step.getStringParam(varTrains, "endType", ConstantValue.CYCLE_JUMP_CONTINUE);
                     endCycle = ConstantValue.CYCLE_JUMP_BREAK.equals(breakType);
@@ -482,7 +481,6 @@ public class BizOptFlowImpl implements BizOptFlow {
                 throw runOptException;
             }
         }
-
         // 记录日志 debug 模式下的 日志 需要特殊处理的 分散到各个 业务节点中
         if ( (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
@@ -491,8 +489,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 detailLog.setSuccessPieces(NumberBaseOpt.castObjectToInteger(jsonObject.get("success"), 0));
                 detailLog.setErrorPieces(NumberBaseOpt.castObjectToInteger(jsonObject.get("error"), 0));
             }
-
-            if ("start".equals(optType)) {
+            if (ConstantValue.OPT_TYPE_START.equals(optType)) {
                 detailLog.setLogInfo(dataOptContext.toDebugString());
             } else {
                 Object dataSet = bizModel.getDataSet(bizOptNode.getId());
@@ -515,7 +512,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         bizModel.getOptResult().setStepResponse(bizOptNode.getId(), responseData);
     }
 
-    /**
+    /*
      * 模块调度
      */
     private void moduleSchedule(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) throws Exception {

@@ -14,4 +14,6 @@ public interface BizOptFlow {
 
     DataOptResult run(IOptApiInfo apiInfo, DataOptContext dataOptContext) throws Exception;
 
+    //TODO 添加业务逻辑定义格式检查接口？
+
 }

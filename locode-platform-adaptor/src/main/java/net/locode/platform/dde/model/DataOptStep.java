@@ -100,14 +100,14 @@ public class DataOptStep {
                     hasAddedNode.add(n.getEndNodeId());
                     OptNode nextNode = nodeMap.get(n.getEndNodeId());
                     //String stepType = nextNode.getString("type");
-                    if (ConstantValue.CYCLE_FINISH.equals(nextNode.getType())) {
+                    if (ConstantValue.OPT_TYPE_FINISH_CYCLE.equals(nextNode.getType())) {
                         if (cascade == 0) {
                             currentSteps.push(nextNode);
                             return;
                         } else {
                             branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade-1));;
                         }
-                    } else if (ConstantValue.CYCLE.equals(nextNode.getType())) {
+                    } else if (ConstantValue.OPT_TYPE_CYCLE.equals(nextNode.getType())) {
                         branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade+1));;
                     } else {
                         branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade));
