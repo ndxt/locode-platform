@@ -96,7 +96,7 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
     private Date nextRunTime;
 
     @Column(name = "opt_status")
-    @Schema(title = "业务状态（是否禁用）")
+    @Schema(title = "业务状态（ N normal / F forbidden）")
     private String optStatus;
 
     @Column(name = "publish_time")

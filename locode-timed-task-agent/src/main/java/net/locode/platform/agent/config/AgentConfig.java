@@ -14,8 +14,8 @@ public class AgentConfig {
 
     private String name;
     private String logPath;
-    private String[] includeOs;
-    private String[] excludeOs;
-    private String[] includeOpt;
-    private String[] excludeOpt;
+    private String[] includeApps;
+    private String[] excludeApps;
+    private String[] includeModules;
+    private String[] excludeModules;
 }

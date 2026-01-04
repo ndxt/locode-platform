@@ -58,19 +58,19 @@ public class TaskSchedulers {
         this.scheduler = schedulerFactoryBean.getScheduler();
         this.operationLogWriter = operationLogWriter;
         queryParams.put("taskType", ConstantValue.TASK_TYPE_TIMER);
-        queryParams.put("isValid", true);
-        queryParams.put("isDisable", false);
-        if (agentConfig.getIncludeOs() != null && agentConfig.getIncludeOs().length > 0) {
-            queryParams.put("osId_in", agentConfig.getIncludeOs());
+        queryParams.put("optStatus", "N"); // normal
+        queryParams.put("deleted", false);
+        if (agentConfig.getIncludeApps() != null && agentConfig.getIncludeApps().length > 0) {
+            queryParams.put("applicationId_in", agentConfig.getIncludeApps());
         }
-        if (agentConfig.getIncludeOpt() != null && agentConfig.getIncludeOpt().length > 0) {
-            queryParams.put("optId_in", agentConfig.getIncludeOpt());
+        if (agentConfig.getIncludeModules() != null && agentConfig.getIncludeModules().length > 0) {
+            queryParams.put("moduleId_in", agentConfig.getIncludeModules());
         }
-        if (agentConfig.getExcludeOs() != null && agentConfig.getExcludeOs().length > 0) {
-            queryParams.put("osId_ni", agentConfig.getExcludeOs());
+        if (agentConfig.getExcludeApps() != null && agentConfig.getExcludeApps().length > 0) {
+            queryParams.put("applicationId_ni", agentConfig.getExcludeApps());
         }
-        if (agentConfig.getExcludeOpt() != null && agentConfig.getExcludeOpt().length > 0) {
-            queryParams.put("optId_ni", agentConfig.getExcludeOpt());
+        if (agentConfig.getExcludeModules() != null && agentConfig.getExcludeModules().length > 0) {
+            queryParams.put("moduleId_ni", agentConfig.getExcludeModules());
         }
     }
 

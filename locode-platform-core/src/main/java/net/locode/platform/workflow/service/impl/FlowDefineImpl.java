@@ -163,7 +163,7 @@ public class FlowDefineImpl implements FlowDefine {
             if (StringUtils.isBlank(node.getModuleId())) {
                 node.setModuleId(flow.getModuleId());
             }
-            // 节点的osId默认和流程的osId一致。
+            // 节点的applicationId默认和流程的applicationId一致。
             if (StringUtils.isBlank(node.getApplicationId())) {
                 node.setApplicationId(flow.getApplicationId());
             }

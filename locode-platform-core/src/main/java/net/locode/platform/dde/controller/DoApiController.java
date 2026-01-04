@@ -139,11 +139,13 @@ public abstract class DoApiController extends BaseController {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 getI18nMessage("dde.405.request_type_not_match", request, optApiId));
         }
+
         if (ConstantValue.RUN_TYPE_NORMAL.equals(runType)  && ! optApiInfo.canRunAsNormal()) {
             String errorApi=optApiId;
             if(optApiInfo.isDeleted()){
                 errorApi="在回收站：("+optApiId+")"+optApiInfo.getOptName();
             }
+
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 getI18nMessage("dde.405.api_is_disable", request, errorApi));
         }

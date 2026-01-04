@@ -18,14 +18,14 @@ spring:
 agent:
   name: agent-ip-192.168.133.15
   log-path: /Users/codefan/projects/RunData/locode/logs
-  include-os:
+  include-apps:
     - 档案系统ID
-  include-opt:
+  include-modules:
     - 模块名称
-  exclude-opt:
-    - 模块名称
-  exclude-os:
+  exclude-apps:
     - 档案系统ID
+  exclude-modules:
+    - 模块名称
 # keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
 # D:/Projects/RunData/demo_home
 framework:
