@@ -37,9 +37,9 @@ public class DataDictionary implements Serializable {
     @Schema(title = "附加代码2", description = "默认的排序字段")
     private String extraCode;
 
-    @Column(name = "DATA_TAG")
-    @Schema(title = "标志符", description = "N正常，D已停用，用户可以自解释这个字段")
-    private String dataTag;
+    @Column(name = "DATA_STATUS")
+    @Schema(title = "标志状态", description = "T 正常，F 已停用，用户可以自解释这个字段")
+    private String dataStatus;
 
     @Column(name = "DATA_VALUE")
     @Schema(title = "数据值")

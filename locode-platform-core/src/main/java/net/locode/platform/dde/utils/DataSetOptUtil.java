@@ -57,9 +57,9 @@ public abstract class DataSetOptUtil {
                 String str = tempStr.trim();
                 String value = null;
                 switch (dictField){
-                    case "dataTag":
+                    case "dataStatus":
                         dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
-                        if(dataPiece!=null) value = dataPiece.getDataTag();
+                        if(dataPiece!=null) value = dataPiece.getDataStatus();
                         break;
 
                     case "extraCode":

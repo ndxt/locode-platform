@@ -203,6 +203,7 @@ public class DictionaryController extends BaseController {
 
     }
 
+    // TODO 这个接口需要重新设计
     @Operation(summary = "导入excel到数据字典明细")
     @RequestMapping(value = "/excelData/{catalogCode}", method = {RequestMethod.POST})
     @WrapUpResponseBody
@@ -219,7 +220,7 @@ public class DictionaryController extends BaseController {
                 DataDictionary dataDictionary = (DataDictionary) javaBeanMetaData.createBeanObjectFromMap(map);
                 dataDictionary.setCatalogCode(catalogCode);
                 dataDictionary.setDataStyle("U");
-                dataDictionary.setDataTag("T");
+                dataDictionary.setDataStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
                 dataDictionary.setLastUpdateTime(DatetimeOpt.currentUtilDate());
                 object.add(dataDictionary);
             }
@@ -235,6 +236,7 @@ public class DictionaryController extends BaseController {
         }
         return null;
     }
+
     @Operation(summary = "导出数据字典明细", description = "导出数据字典明细")
     @Parameter(name = "catalogCode", description= "字典代码")
     @GetMapping("/export/{catalogCode}")
