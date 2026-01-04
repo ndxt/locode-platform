@@ -33,7 +33,7 @@ import org.apache.hc.client5.http.classic.methods.HttpPut;
 import org.apache.hc.client5.http.entity.mime.HttpMultipartMode;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
+import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -372,6 +372,31 @@ public class HttpServiceOperation implements BizOperation {
         return HttpExecutorContext.create();
     }
 
+    private static FileDataSet fetchFileDataFromResponse(final ClassicHttpResponse response) throws IOException, HttpException {
+        org.apache.hc.core5.http.Header[] contentTypeHeader = response.getHeaders("Content-Type");
+        if (contentTypeHeader == null || contentTypeHeader.length < 1 ||
+                StringUtils.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
+            String responseContent = StringResponseHandler.UTF8StringHandler
+                    .handleResponse(response);
+            throw new ObjectException(responseContent);
+        }
+        String fileName = HttpExecutor.extraFileName(response);
+        FileDataSet fileDataSet = new FileDataSet();
+        try (InputStream inputStream = InputStreamResponseHandler.INSTANCE
+                .handleResponse(response)) {
+            int fileSize = inputStream.available();
+            if(fileSize<0){
+                fileSize = 10485760;
+            } else {
+                fileSize += 10;
+            }
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream(fileSize);
+            FileIOOpt.writeInputStreamToOutputStream(inputStream, outputStream);
+            fileDataSet.setFileContent(fileName, outputStream.size(), outputStream);
+        }
+        return fileDataSet;
+    }
+
     private FileDataSet fetchFileDataSetByUrl(HttpExecutorContext executorContext, String uri, Map<String, Object> queryParam) throws IOException {
         HttpGet httpGet = new HttpGet(UrlOptUtils.appendParamsToUrl(uri, queryParam));
         CloseableHttpClient httpClient = null;
@@ -383,33 +408,13 @@ public class HttpServiceOperation implements BizOperation {
         }
         // 添加对应的参数设置
         HttpExecutor.prepareHttpRequest(executorContext, httpGet);
-        try (CloseableHttpResponse response = httpClient.execute(httpGet, executorContext.getHttpContext())) {
-            org.apache.hc.core5.http.Header[] contentTypeHeader = response.getHeaders("Content-Type");
-            if (contentTypeHeader == null || contentTypeHeader.length < 1 ||
-                    StringUtils.indexOf( contentTypeHeader[0].getValue(), "text/") >= 0) {
-                String responseContent = Utf8ResponseHandler.INSTANCE
-                        .handleResponse(response);
-                throw new ObjectException(responseContent);
-            }
-            String fileName = HttpExecutor.extraFileName(response);
-            if(StringUtils.isBlank(fileName)){
-                fileName = UrlOptUtils.fetchFilenameFromUrl(uri);
-            }
-            FileDataSet fileDataSet = new FileDataSet();
-            try (InputStream inputStream = InputStreamResponseHandler.INSTANCE
-                    .handleResponse(response)) {
-                int fileSize = inputStream.available();
-                if(fileSize<0){
-                    fileSize = 10485760;
-                } else {
-                    fileSize += 10;
-                }
-                ByteArrayOutputStream outputStream = new ByteArrayOutputStream(fileSize);
-                FileIOOpt.writeInputStreamToOutputStream(inputStream, outputStream);
-                fileDataSet.setFileContent(fileName, outputStream.size(), outputStream);
+        try {
+            FileDataSet fileDataSet = httpClient.execute(httpGet, executorContext.getHttpContext(), HttpServiceOperation::fetchFileDataFromResponse);
+            if(StringUtils.isBlank(fileDataSet.getFileName())){
+                fileDataSet.setFileName(UrlOptUtils.fetchFilenameFromUrl(uri));
             }
             return fileDataSet;
-        } catch (HttpException e) {
+        } catch (IOException e) {
             throw new ObjectException(e.getMessage(), e);
         } finally {
             if (createSelfClient) {

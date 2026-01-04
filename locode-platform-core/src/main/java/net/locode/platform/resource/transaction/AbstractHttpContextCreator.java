@@ -1,6 +1,7 @@
 package net.locode.platform.resource.transaction;
 
 import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.network.HttpExecutor;
 import com.centit.support.network.HttpExecutorContext;
 import net.locode.platform.resource.po.ResourceInfo;
@@ -32,12 +33,13 @@ public abstract class AbstractHttpContextCreator {
         Map<String, Object> extProps = dsDesc.getExtProps();
         HttpExecutorContext context =  HttpExecutorContext.create();
 
-        if(BooleanBaseOpt.castObjectToBoolean(extProps.get("SSL"), false)) {
+        if(BooleanBaseOpt.castObjectToBoolean(extProps.get("useSSL"), false)) {
             context.enableSSL(true);
         }
-        if(BooleanBaseOpt.castObjectToBoolean(extProps.get("cookie"),false)) {
+        if(BooleanBaseOpt.castObjectToBoolean(extProps.get("storeCookie"),false)) {
             context.enableCookie(true);
         }
+        context.timeout(NumberBaseOpt.castObjectToInteger(extProps.get("connectTimeout"), -1));
         CloseableHttpClient httpClient = HttpExecutor.createHttpClient(context);
         context.client(httpClient);
         loginOpt(dsDesc, context);
@@ -49,7 +51,7 @@ public abstract class AbstractHttpContextCreator {
            try {
                context.getHttpclient().close();
            } catch (IOException e) {
-               logger.error("关闭http连接异常:" +e.getMessage(), e);
+               logger.error("关闭http连接异常:{}", e.getMessage(), e);
            }
        }
     }
