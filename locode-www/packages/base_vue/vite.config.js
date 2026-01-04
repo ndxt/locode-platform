@@ -1,0 +1,28 @@
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import path from 'path'
+// import {createSvgIconsPlugin} from 'vite-plugin-svg-icons'
+
+const projectRootDir = path.resolve(__dirname)
+
+export default defineConfig({
+  plugins: [vue()],
+  base: process.env.NODE_ENV === 'production' ? '/' : '',
+  resolve: {
+    alias: {
+      '@': path.resolve(projectRootDir, 'src'),
+    },
+  },
+  server: {
+    // https: true,
+    host: '0.0.0.0',
+    port: 8080,
+    proxy: {
+      '/apis': {
+        target: 'http://192.168.134.250:31175',
+        // target: 'http://192.168.133.15:8080', // 杨
+        changeOrigin: true,
+      },
+    },
+  },
+})
