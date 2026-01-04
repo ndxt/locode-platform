@@ -1,0 +1,29 @@
+{
+    "name": "@locode/base",
+    "version": "0.0.1",
+    "description": "乐扣2",
+    "scripts": {
+        "dev": "vite --mode production",
+        "build": "vite build --mode testline",
+        "publish": "pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-ecccf426-31dd-4c48-94d1-9f0bb841e201"
+    },
+    "dependencies": {
+        "@ant-design/icons-vue": "^6.1.0",
+        "ant-design-vue": "^4.2.1",
+        "axios": "^1.13.2",
+        "crypto-js": "^4.2.0",
+        "dayjs": "^1.11.19",
+        "js-base64": "^3.7.8",
+        "less": "^4.4.2",
+        "lodash": "^4.17.21",
+        "qs": "^6.14.0",
+        "tiny-emitter": "^2.1.0",
+        "vue": "^3.5.26",
+        "vue-router": "^4.3.0",
+        "vuex": "^4.1.0"
+    },
+    "devDependencies": {
+        "@vitejs/plugin-vue": "^6.0.3",
+        "vite": "^7.2.6"
+    }
+}

@@ -1,0 +1,87 @@
+<template>
+    <span class="open_span" @click.stop="open">
+        <slot name="icon" />
+    </span>
+    <a-modal v-bind="attrs" centered :maskClosable="false" :open="visible" @ok="ok" @cancel="cancel">
+        <slot v-if="reading" />
+        <a-skeleton v-else active />
+        <template v-if="$slots.footer" #footer>
+            <slot name="footer" />
+        </template>
+    </a-modal>
+</template>
+
+<script setup>
+import { h, ref, defineProps, defineExpose } from 'vue'
+import { message } from 'ant-design-vue'
+
+const props = defineProps({
+    attrs: { type: Object, default: {} },
+    before: { type: Function, default: async () => true },
+    after: { type: Function, default: async read => read() },
+    submit: { type: Function, default: async () => true },
+    close: { type: Function, default: async () => null },
+})
+const visible = ref(false)
+const reading = ref(false)
+const loading = ref(false)
+const open = async () => {
+    const { before, after } = props
+    if (!await before()) return
+    visible.value = true
+    await after(() => reading.value = true)
+}
+const ok = async () => {
+    loading.value = true
+    try {
+        if (!await props.submit()) {
+            loading.value = false
+            return
+        }
+        cancel()
+    } catch ({ errorFields }) {
+        loading.value = false
+        if (errorFields && errorFields.length) {
+            const errorMsg = errorFields.map(m => m.errors?.join('、'))
+            if (errorMsg.length) {
+                const msg = []
+                errorMsg.forEach(v => msg.push(h('div', v)))
+                message.error({
+                    content: () => h('div', msg),
+                })
+                return
+            }
+        }
+        message.error('请检查表单项')
+    }
+}
+const cancel = async () => {
+    await props.close()
+    visible.value = false
+    // setTimeout(() => {
+    reading.value = false
+    loading.value = false
+    // }, 100)
+}
+
+defineExpose({
+    open,
+    cancel,
+})
+</script>
+
+<style scoped lang="less">
+.open_span {
+    line-height: normal;
+    cursor: pointer;
+
+    :deep(.anticon) {
+        font-size: 18px;
+        margin: 0 5px;
+    }
+
+    :deep(.ant-btn) {
+        margin: 0 5px;
+    }
+}
+</style>

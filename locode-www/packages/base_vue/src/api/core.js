@@ -1,0 +1,116 @@
+import axios from 'axios'
+import { h } from 'vue'
+import store from '@/store'
+import { message, notification, Tag } from 'ant-design-vue'
+import { ExclamationCircleOutlined } from '@ant-design/icons-vue'
+import { authApi } from '@/api'
+import { getCache } from '@/utils'
+// import { Icons } from '@/components'
+
+const { config: { CATCH_CODES } } = store.state
+
+axios.interceptors.request.use(res => {
+    res.headers['Accept-Language'] = 'zh-CN'
+    const token = localStorage.getItem('accessToken_lc')
+    if (token) {
+        res.headers['x-auth-token'] = token
+        // res.params = {
+        //     ...(res.params ?? {}),
+        //     accessToken: token,
+        // }
+    }
+    return res
+})
+axios.interceptors.response.use(res => {
+    const { config, headers, data: { code, data, message: msg } = {} } = res
+    if (headers['x-auth-token']) {
+        localStorage.setItem('accessToken_lc', headers['x-auth-token'])
+    }
+    if (code && code !== 0) {
+        if (code === 302) {
+            autoLogin()
+            return
+        }
+        resPrompt({
+            response: {
+                config,
+                status: code,
+                statusText: data?.originMessage,
+            },
+            message: msg,
+        })
+    }
+    return res.data
+}, e => {
+    if ([401, 302].includes(e?.status)) {
+        autoLogin()
+    } else {
+        resPrompt(e)
+    }
+    return e?.response?.data
+})
+
+let autoShake = false
+const autoLogin = async () => {
+    if (autoShake) return
+    autoShake = true
+    setTimeout(() => autoShake = false, 2000)
+    const { loginName } = getCache('currentUser_lc')
+    const user = getCache('saveMe_lc')
+    if (user[loginName]) {
+        const { userCode, accessToken, loginSource } = user[loginName]
+        message.loading('登录已失效，即将自动登录...', 2, async () => {
+            const { code, data, message: msg } = await authApi.autoLogin({
+                userCode,
+                accessToken,
+                loginSource,
+            })
+            if (code === 0) {
+                // localStorage.setItem('accessToken-lc', data.lastAccessToken)
+                message.loading('自动登录成功，即将刷新...', 1, () => location.reload())
+            }
+        })
+    }
+}
+const resPrompt = e => {
+    const { config, status, statusText } = e?.response ?? {}
+    const { method, url, params, data } = config ?? {}
+    if (CATCH_CODES.includes(status)) {
+        notification.error({
+            style: { width: '600px' },
+            icon: () => h(ExclamationCircleOutlined, { style: { color: '#dc4446' } }),
+            message: () =>
+                h('div', [
+                    h('span', { style: { marginRight: '10px' } }, '请求错误'),
+                    h(Tag, { color: 'red', bordered: false }, () => status),
+                ]),
+            description: () =>
+                h('div', { class: 'request_prompt' }, [
+                    h('div', [
+                        h('label', '地址：'),
+                        h('div', { class: method }, url),
+                    ]),
+                    h('div', [
+                        h('label', '参数：'),
+                        h('div', params && `${JSON.stringify(params)}、` + data instanceof FormData ? 'FileData' : data),
+                    ]),
+                    h('div', [
+                        h('label', '说明：'),
+                        h('div', [
+                            h('div', e?.message ?? ''),
+                            h('div', statusText),
+                        ]),
+                    ]),
+                ]),
+        })
+    } else {
+        message.error({
+            icon: () => ' ',
+            content: () =>
+                h('div', [
+                    h(Tag, { color: 'red', bordered: false }, () => status),
+                    h('span', statusText ?? e?.message),
+                ]),
+        })
+    }
+}
