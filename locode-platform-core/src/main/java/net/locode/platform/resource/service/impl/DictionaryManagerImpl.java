@@ -8,6 +8,7 @@ import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.service.DictionaryManager;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +45,11 @@ public class DictionaryManagerImpl implements DictionaryManager {
     }
 
     @Override
-    public void saveNewObject(DataCatalog dataCatalog) {
+    public void saveDataCatalog(DataCatalog dataCatalog) {
+        if(StringUtils.isNotBlank(dataCatalog.getCatalogCode()) &&
+                dataCatalogDao.checkObjectExistsById(dataCatalog.getCatalogCode())>0){
+            throw new RuntimeException("字典类别代码已存在!");
+        }
         dataCatalogDao.saveNewObject(dataCatalog);
     }
 
@@ -83,7 +88,7 @@ public class DictionaryManagerImpl implements DictionaryManager {
     }
 
     @Override
-    public List<DataDictionary> listDataDictionarys(Map<String, Object> searchColumn) {
+    public List<DataDictionary> listDataDictionaries(Map<String, Object> searchColumn) {
         return dataDictionaryDao.listObjectsByProperties(searchColumn);
     }
 

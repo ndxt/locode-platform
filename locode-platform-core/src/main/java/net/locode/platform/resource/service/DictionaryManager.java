@@ -35,7 +35,7 @@ public interface DictionaryManager {
      * 保存新的数据字典类别
      * @param dataCatalog 数据字典类别
      */
-    void saveNewObject(DataCatalog dataCatalog);
+    void saveDataCatalog(DataCatalog dataCatalog);
 
     /**
      * 保存数据字典类别（包含数据项）
@@ -55,7 +55,7 @@ public interface DictionaryManager {
      * @param searchColumn 查询条件
      * @return 数据字典项列表
      */
-    List<DataDictionary> listDataDictionarys(Map<String, Object> searchColumn);
+    List<DataDictionary> listDataDictionaries(Map<String, Object> searchColumn);
 
     /**
      * 获取数据字典项

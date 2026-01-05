@@ -69,6 +69,7 @@ public class DictionaryController extends BaseController {
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
+        //searchColumn.put("topUnit", topUnit);
         List<DataCatalog> listObjects = dictionaryManager.listDataCatalogs(searchColumn, pageDesc);
 
         return PageQueryResult.createResult(
@@ -104,7 +105,7 @@ public class DictionaryController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public boolean isExistsCatalogCode(@PathVariable String catalogCode, String topUnit) {
         DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
-        return null != dbDataCatalog;
+        return dbDataCatalog != null;
     }
 
     @Operation(
@@ -122,7 +123,7 @@ public class DictionaryController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
     public void createCatalog(DataCatalog dataCatalog) {
-        dictionaryManager.saveNewObject(dataCatalog);
+        dictionaryManager.saveDataCatalog(dataCatalog);
     }
 
     /**
@@ -172,7 +173,7 @@ public class DictionaryController extends BaseController {
             HttpServletRequest request) {
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
         searchColumn.put("catalogCode", catalogCode);
-        List<DataDictionary> datas = dictionaryManager.listDataDictionarys(searchColumn);
+        List<DataDictionary> datas = dictionaryManager.listDataDictionaries(searchColumn);
         DataCatalog catalog = dictionaryManager.getDataCatalog(catalogCode);
         if (catalog !=null && "T".equals(catalog.getCatalogType())) {
             CollectionsOpt.sortAsTree(datas,
@@ -246,7 +247,7 @@ public class DictionaryController extends BaseController {
             throws IOException{
         Map<String, Object> searchColumn = new HashMap<>();
         searchColumn.put("catalogCode", catalogCode);
-        List<DataDictionary> data = dictionaryManager.listDataDictionarys(searchColumn);
+        List<DataDictionary> data = dictionaryManager.listDataDictionaries(searchColumn);
         InputStream inputStream = ExcelExportUtil.generateExcelStream(data, DataDictionary.class);
         UploadDownloadUtils.downloadFile(inputStream, catalogCode+"数据字典明细.xlsx", request, response);
     }
