@@ -6,7 +6,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 
 import java.util.List;
 
-public interface GitManager {
+public interface GitRepoManager {
 
     public String createCommit(ApplicationInfo applicationInfo, List<String> filePath, String commitMessage) throws Exception;
     String rollbackToVersion(ApplicationInfo applicationInfo, String commitId) throws Exception;

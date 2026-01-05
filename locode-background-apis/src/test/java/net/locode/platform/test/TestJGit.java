@@ -1,8 +1,8 @@
 package net.locode.platform.test;
 
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.service.GitManager;
-import net.locode.platform.application.service.impl.GitManagerImpl;
+import net.locode.platform.application.service.GitRepoManager;
+import net.locode.platform.application.service.impl.GitRepoManagerImpl;
 import net.locode.platform.config.ApplicationProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,7 +24,7 @@ public class TestJGit {
         applicationInfo.setApplicationId("test");
         applicationInfo.setAppName("测试");
         applicationInfo.setGitConfig(config);
-        GitManager manager = new GitManagerImpl(properties);
+        GitRepoManager manager = new GitRepoManagerImpl(properties);
         List<String> files = Arrays.asList(
                 "d:\\BaiduNetdiskDownload\\test.json"
         );

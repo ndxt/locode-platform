@@ -5,7 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.service.GitManager;
+import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.config.ApplicationProperties;
 import org.eclipse.jgit.api.AddCommand;
 import org.eclipse.jgit.api.Git;
@@ -31,9 +31,9 @@ import java.util.Date;
 import java.util.List;
 
 
-@Service
-public class GitManagerImpl implements GitManager {
-    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(GitManagerImpl.class);
+@Service("gitRepoManager")
+public class GitRepoManagerImpl implements GitRepoManager {
+    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(GitRepoManagerImpl.class);
 
     private final ApplicationProperties applicationProperties;
 
@@ -46,7 +46,7 @@ public class GitManagerImpl implements GitManager {
         String githubBranch = "master";
     }
 
-    public GitManagerImpl(@Autowired ApplicationProperties applicationProperties) {
+    public GitRepoManagerImpl(@Autowired ApplicationProperties applicationProperties) {
         this.applicationProperties = applicationProperties;
     }
 
