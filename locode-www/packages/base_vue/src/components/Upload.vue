@@ -1,16 +1,20 @@
 <template>
     <a-upload v-bind="attrs" :accept="accept" :listType="listType" :maxCount="maxCount" :beforeUpload="before"
-        :customRequest="submit">
+        :customRequest="submit" @preview="preview">
         <a-button v-if="listType === 'text'">{{ text }}</a-button>
         <template v-else>{{ text }}</template>
     </a-upload>
+    <Modal ref="ImageRef" :attrs="{ footer: null, bodyStyle: { textAlign: 'center' } }">
+        <a-image style="max-height: 90vh;" :src="view" :preview="false" />
+    </Modal>
 </template>
 
 <script setup>
-import { defineProps } from 'vue'
+import { ref, defineProps } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { fileApi } from '@/api'
+import { Modal } from '@/components'
 
 const props = defineProps({
     attrs: { type: Object, default: {} },
@@ -21,9 +25,11 @@ const props = defineProps({
     path: { type: String, default: '', required: true },
     ok: { type: Function, default: () => null },
 })
+const ImageRef = ref(null)
 const store = useStore()
 const { UPLOAD_SIZE, UPLOAD_IMAGE_SUFFIX, UPLOAD_IMAGE_TYPE } = store.state.config
 const accept = props.listType !== 'text' ? UPLOAD_IMAGE_SUFFIX : ''
+const view = ref('')
 const before = file => {
     const { osId, path, listType } = props
     const { size, type } = file
@@ -64,6 +70,19 @@ const submit = async ({ file, onProgress, onSuccess, onError }) => {
         onError(e)
         message.error('上传失败')
     }
+}
+const preview = async ({ url, preview, originFileObj }) => {
+    if (props.listType === 'text') return
+    if (!url && !preview) {
+        preview = await new Promise((resolve, reject) => {
+            const reader = new FileReader()
+            reader.readAsDataURL(originFileObj)
+            reader.onload = () => resolve(reader.result)
+            reader.onerror = error => reject(error)
+        })
+    }
+    view.value = url ?? preview
+    ImageRef.value.open()
 }
 </script>
 

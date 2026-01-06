@@ -43,10 +43,10 @@
                         <span v-if="userInfo.topUnit === v.topUnit" class="current">当前登录</span>
                     </a-card-grid>
                 </template>
-                <a-empty v-else :image="Empty.PRESENTED_IMAGE_SIMPLE" />
+                <Empty v-else />
             </template>
             <div v-else style="margin: 30px 0; text-align: center">
-                <a-spin tip="正在加载..." />
+                <a-spin />
             </div>
         </a-card>
     </div>
@@ -55,8 +55,9 @@
 <script setup>
 import { h, ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
-import { message, Empty } from 'ant-design-vue'
+import { message } from 'ant-design-vue'
 import { userApi, personalApi } from '@/api'
+import { Empty } from '@/components'
 import SetInfo from './operation/setInfo.vue'
 import SetPassword from './operation/setPassword.vue'
 import SetLoginName from './operation/setLoginName.vue'
@@ -125,7 +126,6 @@ const revokeOrg = async topUnit => {
         reloadOrg()
     }
 }
-
 const replyOrg = async (topUnit, isAccept) => {
     const { code } = await personalApi.replyTenant({
         topUnit,

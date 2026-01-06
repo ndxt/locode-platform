@@ -42,9 +42,7 @@ const formRule = {
 }
 const search = async () => {
   const { unitName } = formData
-  await TableRef.value.reload({
-    params: { unitName },
-  })
+  await TableRef.value.reload({ unitName })
 }
 const apply = async topUnit => {
   const { code, data, message: msg } = await tenantApi.applyJoinTenant({

@@ -1,0 +1,117 @@
+export const unitUserSystemColumn = [
+    {
+        title: '序号',
+        dataIndex: 'index',
+        key: 'index',
+        width: 60,
+        align: 'center',
+    },
+    {
+        title: '用户名',
+        dataIndex: 'userName',
+        key: 'userName',
+        ellipsis: true,
+        align: 'center',
+        sorter: true,
+    },
+    {
+        title: '职务',
+        dataIndex: 'userRank',
+        key: 'userRank',
+        ellipsis: true,
+        align: 'center',
+        sorter: true,
+    },
+    {
+        title: '岗位',
+        dataIndex: 'userStation',
+        key: 'userStation',
+        ellipsis: true,
+        align: 'center',
+        sorter: true,
+    },
+    {
+        title: '关系',
+        dataIndex: 'relType',
+        key: 'relType',
+        ellipsis: true,
+        align: 'center',
+        sorter: true,
+    },
+    {
+        title: '职级',
+        dataIndex: 'userPostText',
+        key: 'userPostText',
+        ellipsis: true,
+        align: 'center',
+    },
+    {
+        title: '操作',
+        dataIndex: 'operation',
+        width: 80,
+    },
+]
+export const unitUserSystemColumnHideO = [
+    {
+        title: '序号',
+        dataIndex: 'index',
+        key: 'index',
+        width: 60,
+        align: 'center',
+    },
+    {
+        title: '用户名',
+        dataIndex: 'userName',
+        key: 'userName',
+        ellipsis: true,
+        align: 'center',
+    },
+    {
+        title: '职务',
+        dataIndex: 'userRankText',
+        key: 'userRankText',
+        ellipsis: true,
+        align: 'center',
+    },
+    {
+        title: '岗位',
+        dataIndex: 'userStationText',
+        key: 'userStationText',
+        ellipsis: true,
+        align: 'center',
+    },
+    {
+        title: '关系',
+        dataIndex: 'relTypeText',
+        key: 'relTypeText',
+        ellipsis: true,
+        align: 'center',
+    },
+    {
+        title: '职级',
+        dataIndex: 'userPostText',
+        key: 'userPostText',
+        ellipsis: true,
+        align: 'center',
+    },
+]
+export const unitLDAPSystemColumn = [
+    {
+        title: '序号',
+        dataIndex: 'index',
+        key: 'index',
+        width: 60,
+        align: 'center',
+    },
+    {
+        title: '名称',
+        dataIndex: 'name',
+        key: 'name',
+        ellipsis: true,
+    },
+    {
+        title: '操作',
+        dataIndex: 'operation',
+        width: 110,
+    },
+]

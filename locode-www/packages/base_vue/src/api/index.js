@@ -8,7 +8,7 @@ export const authApi = {
     loginInfo: () => axios.get(`${auth}/loginInfo`),
     autoLogin: (data = {}) => axios.post(`${auth}/autoLogin`, data),
     logout: (data = {}) => axios.post(`${auth}/logout`, data),
-    captcha: (data = {}) => axios.get(`${auth}/captcha?rand=${Math.random()}`, { responseType: 'blob' }),
+    captcha: () => axios.get(`${auth}/captcha?rand=${Math.random()}`, { responseType: 'blob' }),
     sendVerifyCode: (data = {}) => axios.post(`${auth}/sendVerifyCode`, data),
     userPower: (topUnit = '') => axios.get(`${auth}/userPower/${topUnit}`),
     userAppPower: (appId = '') => axios.get(`${auth}/power/${appId}`),
@@ -16,6 +16,7 @@ export const authApi = {
 
 const user = '/apis/sys/user'
 export const userApi = {
+    list: (params = {}) => axios.get(user, { params }),
     checkId: (userId = '') => axios.get(`${user}/checkId/${userId}`),
     create: (data = {}) => axios.post(`${user}/create`, data),
     register: (data = {}) => axios.post(`${user}/register`, data),
@@ -34,16 +35,17 @@ export const userApi = {
 
 const org = '/apis/sys/org'
 export const orgApi = {
-    // applyList: ({ params, page, sort } = {}) => {
-    //     return axios.get(`${org}/applyList`, { params: { ...params, ...page, ...sort } })
-    // },
+    listUnit: (params = {}) => axios.get(`${org}/list/unit`, { params }),
+    setUnit: (data = {}) => axios.put(`${org}/unit`, data),
+    removeUnit: (unitCode = '') => axios.delete(`${org}/unit/${unitCode}`),
+    listSubUnit: (params = {}) => axios.get(`${org}/list/subUnit`, { params }),
+    listUnitUser: (params = {}) => axios.get(`${org}/unitUsers/${params.topUnit}/${params.unitCode}`),
+    removeUserUnit: (userUnitId = '') => axios.delete(`${org}/userUnit/${userUnitId}`),
 }
 
 const tenant = '/apis/sys/tenant'
 export const tenantApi = {
-    listTopUnit: ({ params, page, sort } = {}) => {
-        return axios.get(`${tenant}/listTopUnit`, { params: { ...params, ...page, ...sort } })
-    },
+    listTopUnit: (params = {}) => axios.get(`${tenant}/listTopUnit`, { params }),
 }
 
 const personal = '/apis/sys/personal'
@@ -73,4 +75,45 @@ export const fileApi = {
             },
         })
     },
+}
+
+const dict = '/apis/res/dict'
+export const dictApi = {
+    list: (params = {}) => axios.get(dict, { params }),
+    get: (params = {}) => axios.get(`${dict}/${params.catalogCode}`, { params }),
+    getDetail: (params = {}) => axios.get(`${dict}/dictionary/${params.catalogCode}`, { params }),
+    set: (data = {}) => axios.put(`${dict}/${data.catalogCode}`, data),
+    remove: (params = {}) => axios.delete(`${dict}/${params.catalogCode}`, { params }),
+}
+
+const rule = '/apis/sys/metadata'
+export const ruleApi = {
+    list: (params = {}) => axios.get(rule, { params }),
+    get: (ruleId = '') => axios.get(`${rule}/dataCheckRule/${ruleId}`),
+    getCurrent: () => axios.get(`${rule}/dataCheckRule/listByTopUnit`),
+    add: (data = {}) => axios.post(`${rule}/dataCheckRule`, data),
+    set: (data = {}) => axios.put(`${rule}/dataCheckRule/${data.ruleId}`, data),
+    calc: (data = {}) => axios.post(`${rule}/dataCheckRule/testformula`, data),
+    remove: (ruleId = '') => axios.delete(`${rule}/dataCheckRule/${ruleId}`),
+}
+
+const group = '/apis/sys/group'
+export const groupApi = {
+    list: (params = {}) => axios.get(group, { params }),
+    add: (data = {}) => axios.post(group, data),
+    set: (data = {}) => axios.put(group, data),
+    handover: (data = {}) => axios.post(`${group}/handover`, data),
+    remove: (params = {}) => axios.delete(`${group}/${params.groupId}/${params.userCode}`, { params }),
+}
+
+const power = '/apis/sys/power'
+export const powerApi = {
+    listRole: (topUnit = '') => axios.get(`${power}/topUnitRole/${topUnit}`),
+    appRole: (params = {}) => axios.get(`${power}/appRole/${params.appId}`, { params }),
+}
+
+const app = '/apis/app/info'
+export const appApi = {
+    list: (params = {}) => axios.get(app, { params }),
+    listPage: (params = {}) => axios.get(`${app}/page`, { params }),
 }

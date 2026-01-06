@@ -43,9 +43,8 @@ const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const useDark = computed(() => store.getters.useDark)
 const clickDark = () => store.dispatch('setTheme', !useDark.value)
-const to = path => router.push(path)
+const to = name => router.push({ name })
 const logout = () => store.dispatch('logout')
-
 </script>
 
 <style scoped lang="less">

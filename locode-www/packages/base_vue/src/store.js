@@ -3,7 +3,7 @@ import router from '@/router'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { theme } from 'ant-design-vue'
 import { authApi, personalApi } from '@/api'
-import { setCache } from '@/utils'
+import { getCache, setCache } from '@/utils'
 
 export default createStore({
     state: {
@@ -17,8 +17,11 @@ export default createStore({
         locale: zhCN,
         theme: {
             algorithm: [],
+            token: {},
         },
         userInfo: {},
+        isSystem: false,
+        isAdmin: false,
     },
     getters: {
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
@@ -46,9 +49,10 @@ export default createStore({
                 return data
             }
         },
-        setTheme({ commit }, dark) {
+        setTheme({ commit, state }, dark) {
             commit('setState', {
                 theme: {
+                    ...state.theme,
                     algorithm: dark ? [theme.darkAlgorithm] : [],
                 },
             })
