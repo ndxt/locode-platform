@@ -1,6 +1,5 @@
 package net.locode.platform.resource.service.impl;
 
-import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.resource.dao.DataCatalogDao;
@@ -9,13 +8,10 @@ import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.service.DictionaryManager;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 

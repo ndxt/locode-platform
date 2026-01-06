@@ -27,10 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * @author codefan@sina.com
@@ -193,14 +190,14 @@ public class ExchangeManagerImpl implements ExchangeManager {
     }
 
     /**
-     * 导出元数据 4
+     * 导出元数据 4 导出的是metaTable中和数据库表结构一致的元数据，而不是设计中的表结构
      * @param tableIds 表id列表，这个可以通过 moduleInfo.extraReferenceTables("TV") 获取
      *                 在应用导出时根据模块信息循环获取
      * @return 元数据: List of MetaTable
      *   保存文件时，一个表一个文件
      */
     @Override
-    public JSONArray exportMetaData(List<String> tableIds) {
+    public JSONArray exportMetaData(Collection<String> tableIds) {
         JSONArray json = new JSONArray();
         for(String tableId : tableIds){
             MetaTable metaTable = metaTableDao.getMetaTableWithColumnsById(tableId);
@@ -220,12 +217,13 @@ public class ExchangeManagerImpl implements ExchangeManager {
      */
     @Override
     public LeftRightPair<String, String> importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser){
-        //TODO 待实现
+        //TODO 待实现 需要先导入 tableStruct 然后 发布数据表 再导入元数据metaData
         //导入表信息
         //导入字段信息
-        //更新模块中的表ID信息：这个可能需要移动到应用导入导出模块中
+        //整理一个导入顺序，先处理元数据，再处理 模块，再 处理 页面、api、工作流 尽量避免两次数据库操作
         return LeftRightPair.of("", "");
     }
+
     /**
      * 导出数据字典 5 ;
      * @param appId 应用ID

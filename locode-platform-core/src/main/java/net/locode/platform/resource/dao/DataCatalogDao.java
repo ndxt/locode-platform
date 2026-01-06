@@ -1,6 +1,5 @@
 package net.locode.platform.resource.dao;
 
-import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -8,7 +7,6 @@ import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.resource.po.DataCatalog;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
 import java.util.List;

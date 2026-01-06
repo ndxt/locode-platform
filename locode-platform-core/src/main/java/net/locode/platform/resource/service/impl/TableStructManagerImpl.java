@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.ddl.DDLOperations;
 import com.centit.support.database.ddl.GeneralDDLOperations;
@@ -245,27 +244,6 @@ public class TableStructManagerImpl implements TableStructManager {
     }
 
     @Override
-    public TableStruct forkTable(UserInfo userDetails, String tableId, String projectId) {
-       // if(!moduleInfoDao.checkMember(projectId, userDetails.getUserCode())){
-       //     throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户 "+ userDetails.getUserCode()+" 无权操作 " + projectId+" 项目。");
-        //}
-        TableStruct ts = tableStructDao.getObjectById(tableId);
-        if(ts == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "表 "+ tableId+" 不存在。");
-        }
-        //更新排序评分
-        //ResourceInfo projectInfo = resourceInfoDao.getObjectById(ts.getResourceId());
-        //projectInfo.setTableForkedTimes(projectInfo.getTableForkedTimes()+1);
-        //resourceInfoDao.updateSortScore(projectInfo, 0);
-
-        //复制表
-        ts.setTableId(UuidOpt.getUuidAsString22());
-        ts.setUpdator(userDetails.getUserCode());
-        //ts.setCreatorName(userDetails.getUserInfo().getUserName());
-        return tableStructDao.mergeTable(ts, projectId);
-    }
-
-    @Override
     public List<TableStruct> listProjectTables(String projectId, Map<String, Object> filterMap, PageDesc pageDesc) {
         filterMap.put("projectId", projectId);
         return tableStructDao.listObjectsByProperties(filterMap, pageDesc);
@@ -351,7 +329,7 @@ public class TableStructManagerImpl implements TableStructManager {
         return sqlList;
     }
 
-    private int runDdlSql(List<String> sqlList, List<String> errors, Connection conn) throws SQLException {
+    private int runDdlSql(List<String> sqlList, List<String> errors, Connection conn) {
         int n=0;
         for (String sql : sqlList) {
             try {
@@ -359,7 +337,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 n++;
             } catch (SQLException se) {
                 errors.add(se.getMessage());
-                logger.error("执行sql失败:" + sql, se);
+                logger.error("执行sql失败:{}", sql, se);
             }
         }
         return n;
@@ -367,13 +345,12 @@ public class TableStructManagerImpl implements TableStructManager {
 
     /**
      * 发布表结构，更新表结构的发布状态
-     * @param tableId 表结构id
+     * @param struct TableStruct 表结构
      * @param recorder 操作者
      * @return 发布结果
      */
     @Override
-    public ResponseData publishTable(String tableId, UserInfo recorder) {
-        TableStruct struct = tableStructDao.getObjectById(tableId);
+    public ResponseData publishTable(TableStruct struct, UserInfo recorder) {
         if("S".equals(struct.getPublishStatus())){
             return ResponseData.makeErrorMessageWithData("信息未变更，无需发布", 2, "信息未变更，无需发布");
         }
@@ -452,7 +429,8 @@ public class TableStructManagerImpl implements TableStructManager {
         int successTable =0, failTable =0 , successRel =0, failRel =0;
         if(tableIds!=null && !tableIds.isEmpty()) {
             for (String tableId : tableIds) {
-                ResponseData res = publishTable(tableId, recorder);
+                TableStruct struct = tableStructDao.getObjectById(tableId);
+                ResponseData res = publishTable(struct, recorder);
                 if(res.getCode()==0){
                     successTable++;
                 } else if(res.getCode() !=2) {

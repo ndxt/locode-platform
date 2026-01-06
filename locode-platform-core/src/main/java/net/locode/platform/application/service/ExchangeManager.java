@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.LeftRightPair;
 
-import java.util.List;
+import java.util.Collection;
 import java.util.Map;
 
 /**
@@ -45,10 +45,10 @@ public interface ExchangeManager {
 
     /**
      * 导出元数据 4 数据库元数据
-     * @param tableIds 数据表IDs
+     * @param tableIds 数据表IDs 需要用Set String 排重
      * @return 数据库元数据: List of MetaTable with details
      */
-    JSONArray exportMetaData(List<String> tableIds);
+    JSONArray exportMetaData(Collection<String> tableIds);
 
     /**
      * 导入元数据 4
