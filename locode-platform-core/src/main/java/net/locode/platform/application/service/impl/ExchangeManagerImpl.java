@@ -214,7 +214,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         String oldCatalogCode = dataCatalog.getCatalogCode();
         Date toDay = DatetimeOpt.currentUtilDate();
         boolean isNew;
-        String newCatalogCode = dataCatalogDao.findSimilarCatalog(appId, dataCatalog.getSourceId(), dataCatalog.getCatalogName());
+        String newCatalogCode = dataCatalogDao.findSimilarCatalog(topUnit, dataCatalog.getSourceId(), dataCatalog.getCatalogName());
         if(StringUtils.isBlank(newCatalogCode)){
             String dbTopUnit= dataCatalogDao.findTopUnit(oldCatalogCode);
             if(StringUtils.isBlank(dbTopUnit)){ // 不存在不用改变id
