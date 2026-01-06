@@ -46,40 +46,6 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     }
 
     @Override
-    public int[] batchUpdateTeamByModuleId(String moduleId, List<String> optTeamRoleIds) {
-        String sql = "UPDATE wf_opt_team_role SET opt_id=?  WHERE opt_team_role_id = ? ";
-        return flowRoleDefineDao.getJdbcTemplate().batchUpdate(sql, new BatchPreparedStatementSetter() {
-            @Override
-            public void setValues(PreparedStatement ps, int i) throws SQLException {
-                ps.setString(1, moduleId);
-                ps.setString(2, optTeamRoleIds.get(i));
-            }
-
-            @Override
-            public int getBatchSize() {
-                return optTeamRoleIds.size();
-            }
-        });
-    }
-
-    @Override
-    public int[] batchUpdateVariableByModuleId(String moduleId, List<String> optVariableIds) {
-        String sql = "UPDATE wf_opt_variable_define SET opt_id=?  WHERE opt_variable_id = ? ";
-        return flowRoleDefineDao.getJdbcTemplate().batchUpdate(sql, new BatchPreparedStatementSetter() {
-            @Override
-            public void setValues(PreparedStatement ps, int i) throws SQLException {
-                ps.setString(1, moduleId);
-                ps.setString(2, optVariableIds.get(i));
-            }
-
-            @Override
-            public int getBatchSize() {
-                return optVariableIds.size();
-            }
-        });
-    }
-
-    @Override
     @Transactional
     public void updateFlowRoleDefine(FlowRoleDefine optTeamRole) {
         flowRoleDefineDao.updateObject(optTeamRole);

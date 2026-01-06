@@ -5611,7 +5611,7 @@
         },
         {
           "columnComment": "模块，或者表",
-          "columnName": "OPT_ID",
+          "columnName": "MODULE_ID",
           "columnType": "varchar(64)",
           "fieldLabelName": "模块，或者表",
           "fieldType": "string",
@@ -6135,7 +6135,7 @@
         },
         {
           "columnComment": "业务分类，使用数据字典DICTIONARYTYPE中数据",
-          "columnName": "OPT_ID",
+          "columnName": "MODULE_ID",
           "columnType": "varchar(16)",
           "fieldLabelName": "业务分类",
           "fieldType": "string",
@@ -6715,7 +6715,7 @@
           "index": 16
         },
         {
-          "columnName": "OPT_ID",
+          "columnName": "MODULE_ID",
           "columnType": "varchar(32)",
           "fieldType": "string",
           "javaType": "java.lang.String",
@@ -9182,7 +9182,7 @@
         },
         {
           "columnComment": "模块，或者表",
-          "columnName": "opt_id",
+          "columnName": "MODULE_ID",
           "columnType": "varchar(64)",
           "fieldLabelName": "模块，或者表",
           "fieldType": "string",
