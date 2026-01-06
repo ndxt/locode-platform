@@ -19,6 +19,7 @@ import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
+import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.workflow.dao.*;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -115,7 +116,10 @@ public class ExchangeManagerImpl implements ExchangeManager {
         }
         ApplicationInfo appInfo = json.getObject("applicationInfo", ApplicationInfo.class);
         appInfo.setApplicationId(appId);
-        appInfo.setAppName(appInfo.getAppName());
+        //设置不变的量
+        appInfo.setAppName(applicationInfo.getAppName());
+        appInfo.setLogoFileId(applicationInfo.getLogoFileId());
+        //设置操作信息
         appInfo.setLastUpdator(optUser);
         Date toDay = DatetimeOpt.currentUtilDate();
         appInfo.setLastUpdateTime(toDay);
@@ -179,6 +183,40 @@ public class ExchangeManagerImpl implements ExchangeManager {
     }
 
     /**
+     * 导出元数据 4
+     * @param tableIds 表id列表，这个可以通过 moduleInfo.extraReferenceTables("TV") 获取
+     *                 在应用导出时根据模块信息循环获取
+     * @return 元数据: List of MetaTable
+     *   保存文件时，一个表一个文件
+     */
+    @Override
+    public JSONArray exportMetaData(List<String> tableIds) {
+        JSONArray json = new JSONArray();
+        for(String tableId : tableIds){
+            MetaTable metaTable = metaTableDao.getMetaTableWithColumnsById(tableId);
+            metaTableDao.fetchObjectReference(metaTable, "relations");
+            json.add(metaTable);
+        }
+        return json;
+    }
+
+    /**
+     * 导入元数据 4
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param tableJson 元数据: MetaTable with columns and relations
+     * @param optUser 操作人
+     * @return importTableId（old）， dbTableId（new）
+     */
+    @Override
+    public LeftRightPair<String, String> importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser){
+        //TODO 待实现
+        //导入表信息
+        //导入字段信息
+        //更新模块中的表ID信息：这个可能需要移动到应用导入导出模块中
+        return LeftRightPair.of("", "");
+    }
+    /**
      * 导出数据字典 5 ;
      * @param appId 应用ID
      * @return 数据字典: List of DataCatalog with details，
@@ -207,7 +245,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
      * @param optUser 操作人
      * @return 数据字典导入前后 主键的映射关系 importCatalogCode（old）， dbCatalogCode（new）
      */
-    private LeftRightPair<String, String> importDataDictionary(String topUnit, String appId, JSONObject json, String optUser){
+    public LeftRightPair<String, String> importDataDictionary(String topUnit, String appId, JSONObject json, String optUser){
         DataCatalog dataCatalog = json.toJavaObject(DataCatalog.class);
         List<DataDictionary> dataDictionaries = json.getList("details", DataDictionary.class);
         dataCatalog.setTopUnit(topUnit);

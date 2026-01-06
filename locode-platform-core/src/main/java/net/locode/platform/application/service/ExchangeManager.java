@@ -2,7 +2,9 @@ package net.locode.platform.application.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.LeftRightPair;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -42,6 +44,22 @@ public interface ExchangeManager {
     JSONObject exportResourceInfo(String appId);
 
     /**
+     * 导出元数据 4 数据库元数据
+     * @param tableIds 数据表IDs
+     * @return 数据库元数据: List of MetaTable with details
+     */
+    JSONArray exportMetaData(List<String> tableIds);
+
+    /**
+     * 导入元数据 4
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param tableJson 数据表信息
+     * @param optUser 操作人
+     * @return 数据表导入前后 主键的映射关系 importTableId（old）， dbTableId（new）
+     */
+    LeftRightPair<String, String> importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser);
+    /**
      * 导出数据字典 5 ;
      * @param appId 应用ID
      * @return 数据字典: List of DataCatalog with details，
@@ -49,6 +67,15 @@ public interface ExchangeManager {
      */
     JSONArray exportDataDictionary(String appId);
 
+    /**
+     * 导入单个数据字典 5
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param json 数据字典: DataCatalog with details
+     * @param optUser 操作人
+     * @return 数据字典导入前后 主键的映射关系 importCatalogCode（old）， dbCatalogCode（new）
+     */
+    LeftRightPair<String, String> importDataDictionary(String topUnit, String appId, JSONObject json, String optUser);
     /**
      * 导入数据字典 5
      * @param topUnit 租户ID
