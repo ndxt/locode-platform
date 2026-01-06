@@ -7,6 +7,7 @@ import {
     Retrieve,
     Register,
     Personal,
+    System,
     Unit,
     Application,
 } from '@/pages'
@@ -15,13 +16,20 @@ const router = createRouter({
     history: createWebHistory(),
     routes: [
         { path: '/:pathMatch(.*)*', component: NotFound },
-        { path: '/', component: Login },
-        { path: '/login', component: Login },
-        { path: '/retrieve', component: Retrieve },
-        { path: '/register', component: Register },
-        { path: '/personal', component: Personal },
-        { path: '/unit', component: Unit },
-        { path: '/application', component: Application },
+        { path: '/', name: '/', component: Login },
+        { path: '/login', name: 'login', component: Login },
+        { path: '/retrieve', name: 'retrieve', component: Retrieve },
+        { path: '/register', name: 'register', component: Register },
+        { path: '/personal', name: 'personal', component: Personal, meta: { title: '个人设置' } },
+        { path: '/application', name: 'application', component: Application, meta: { title: '平台与应用' } },
+        {
+            path: '/system',
+            name: 'system',
+            component: System,
+            children: [
+                { path: 'unit', name: 'unit', component: Unit, meta: { title: '机构维护' } },
+            ],
+        },
     ],
 })
 

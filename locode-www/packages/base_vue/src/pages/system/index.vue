@@ -1,0 +1,113 @@
+<template>
+    <div class="system_panel">
+        <a-menu mode="inline" v-model:selectedKeys="selected" v-model:openKeys="openKey" @select="select">
+            <div v-for="(v, i) in menu" :key="i">
+                <a-sub-menu v-if="!v.disabled" :key="v.key">
+                    <template #icon>
+                        <component :is="v.icon" style="font-size: 18px;" />
+                    </template>
+                    <template #title>{{ v.title }}</template>
+                    <div v-for="j in v.childrens" :key="j.key">
+                        <a-menu-item v-if="!j.disabled" :key="j.key">
+                            <template #icon>
+                                <component :is="j.icon" style="font-size: 18px;" />
+                            </template>
+                            {{ j.title }}
+                        </a-menu-item>
+                    </div>
+                </a-sub-menu>
+            </div>
+        </a-menu>
+        <router-view></router-view>
+    </div>
+</template>
+
+<script setup>
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useStore } from 'vuex'
+import { message } from 'ant-design-vue'
+
+const route = useRoute()
+const router = useRouter()
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
+const isSystem = computed(() => store.state.isSystem)
+const isAdmin = computed(() => store.state.isAdmin)
+const isSA = computed(() => isSystem.value || isAdmin.value)
+const selected = ref([route.name || 'Unit'])
+const openKey = ref(['1', '2', '3', '4'])
+const menu = computed(() => [
+    {
+        key: '1',
+        icon: 'AlignLeftOutlined',
+        title: '基础信息',
+        childrens: [
+            { key: 'Unit', icon: 'DeploymentUnitOutlined', title: '机构维护' },
+            { key: 'User', icon: 'IdcardOutlined', title: '用户管理' },
+            { key: 'Log', icon: 'FileSearchOutlined', title: '系统日志' },
+            { key: 'Calendar', icon: 'CalendarOutlined', title: '企业日历' },
+        ],
+    },
+    {
+        key: '2',
+        icon: 'ApartmentOutlined',
+        title: '部门管理',
+        // disabled: userInfo.value.tenantRole.indexOf('orgadmin') === -1,
+        childrens: [
+            { key: 'UnitDept', icon: 'ShareAltOutlined', title: '部门管理' },
+            { key: 'UserDept', icon: 'MehOutlined', title: '部门用户管理' },
+        ],
+    },
+    {
+        key: '3',
+        icon: 'ControlOutlined',
+        title: '系统管理',
+        // disabled: !isSA.value,
+        childrens: [
+            { key: 'Menu', icon: 'MenuOutlined', title: '菜单管理' },
+            { key: 'Role', icon: 'SkinOutlined', title: '角色管理' },
+            { key: 'Versions', icon: 'AppstoreOutlined', title: 'App管理' },
+        ],
+    },
+    {
+        key: '4',
+        icon: 'TeamOutlined',
+        title: '租户信息',
+        // disabled: !isSA.value,
+        childrens: [
+            { key: 'Lessee', icon: 'UserOutlined', title: '当前租户' },
+            { key: 'Tenant', icon: 'UserSwitchOutlined', title: '租户管理' } //, disabled: !isSystem.value },
+        ],
+    },
+])
+const select = value => {
+    router.push({
+        name: value.key,
+    })
+}
+
+// watch(() => userInfo.value.topUnit,
+//     () => {
+//         if (!isSystem.value && (route.path.indexOf('tenant') !== -1)) {
+//             message.error('您暂无权限查看此页面')
+//             selected.value = ['Unit']
+//             select({ key: 'Unit' })
+//         }
+//     },
+//     { immediate: true },
+// )
+</script>
+
+<style scoped lang="less">
+.system_panel {
+    display: flex;
+    flex: auto;
+    overflow: hidden;
+
+    .ant-menu {
+        width: 200px;
+        overflow: hidden auto;
+    }
+}
+</style>

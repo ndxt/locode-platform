@@ -21,8 +21,8 @@
                 <a-button block type="primary" htmlType="submit">登录</a-button>
             </a-form-item>
             <div class="other">
-                <a @click="router.push('retrieve')">忘记密码？</a>
-                <a @click="router.push('register')">注册账号</a>
+                <a @click="router.push({ name: 'retrieve' })">忘记密码？</a>
+                <a @click="router.push({ name: 'register' })">注册账号</a>
             </div>
             <a-spin v-if="loading" />
         </a-form>
@@ -82,7 +82,7 @@ const ok = async () => {
 const saveMe = async () => {
     const { code, data } = await authApi.loginInfo()
     if (code === 0) {
-        const tu =  { topUnit: data.topUnit }
+        const tu = { topUnit: data.topUnit }
         store.commit('setState', { userInfo: tu })
         setCache('currentUser_lc', tu)
         const { autoLogin, username, password } = formData
@@ -103,7 +103,7 @@ const go = () => {
     if (route) {
         router.push(JSON.parse(route))
     } else {
-        router.push('application')
+        router.push({ name: 'application' })
     }
 }
 </script>

@@ -32,8 +32,8 @@ const columns = computed(() => {
     return col
 })
 const loading = ref(false)
-const parameter = ref({})
 const dataSource = ref([])
+const parameter = ref({})
 const pagination = reactive({
     current: 1,
     pageSize: 20,
@@ -41,13 +41,20 @@ const pagination = reactive({
     showTotal: total => `总共 ${total} 条`,
     hideOnSinglePage: true,
 })
-const reload = async ({ params, page, sort } = {}) => {
+const sequence = ref({
+    sort: '',
+    order: '',
+})
+const reload = async (params, page, sort) => {
     loading.value = true
     parameter.value = params ?? parameter.value
+    const { current: pageNo, pageSize } = page ?? pagination
+    sequence.value = sort ?? sequence.value
     const { code, data: { objList = [], pageDesc = {} } = {} } = await props.query({
-        params: parameter.value,
-        page,
-        sort,
+        ...parameter.value,
+        pageNo,
+        pageSize,
+        ...sequence.value,
     })
     if (code === 0) {
         dataSource.value = objList
@@ -61,14 +68,12 @@ const reload = async ({ params, page, sort } = {}) => {
 const change = ({ current, pageSize }, filters, { field, order }) => {
     pagination.current = current
     pagination.pageSize = pageSize
-    const sortParams = {}
-    if (field && order) {
-        const sortOrder = order === 'ascend' ? 'asc' : 'desc'
-        sortParams[field] = sortOrder
+    pagination.total = 0
+    if (field) {
+        sequence.sort = order ? field : ''
+        sequence.order = order ? order.replace('end', '') : ''
     }
-    reload({
-        page: pagination
-    })
+    reload()
 }
 
 defineExpose({
