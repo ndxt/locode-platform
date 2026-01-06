@@ -82,11 +82,9 @@ const ok = async () => {
 const saveMe = async () => {
     const { code, data } = await authApi.loginInfo()
     if (code === 0) {
-        const tu = { topUnit: data.topUnit }
-        store.commit('setState', { userInfo: tu })
-        setCache('currentUser_lc', tu)
-        const { autoLogin, username, password } = formData
+        const { autoLogin, loginName, username, password } = formData
         if (autoLogin) {
+            localStorage.setItem('loginName_lc', loginName)
             setCache('saveMe_lc', {
                 [username]: {
                     ...data,

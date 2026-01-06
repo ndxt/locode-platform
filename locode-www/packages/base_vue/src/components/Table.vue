@@ -1,21 +1,33 @@
 <template>
     <a-table v-bind="attrs" size="small" :loading="loading" :columns="columns" :dataSource="dataSource"
-        :pagination="pagination" @change="change" />
+        :pagination="pagination" :expandedRowKeys="expandedRowKeys" @change="change" @expand="expand">
+        <template v-if="attrs?.expandRowByClick" #expandIcon="{ record }">
+            <CaretDownOutlined v-if="record.expand" />
+            <CaretRightOutlined v-else />
+        </template>
+        <template v-if="slots?.expandedRowRender" #expandedRowRender="{ record }">
+            <slot name="expandedRowRender" :row="record" />
+        </template>
+    </a-table>
 </template>
 
 <script setup>
-import { ref, reactive, computed, useSlots, defineProps, defineExpose } from 'vue'
+import { ref, reactive, computed, useSlots, defineProps, defineEmits, defineExpose } from 'vue'
 
 const props = defineProps({
     attrs: { type: Object, default: {} },
     column: { type: String, default: '', required: true },
     query: { type: Function, default: async () => [], required: true },
 })
+const emits = defineEmits(['choice', 'expand'])
 const colData = reactive({})
 const colJs = import.meta.glob('@/pages/**/columns.js')
 for (const [key, module] of Object.entries(colJs)) {
     module().then(col => {
-        Object.keys(col).forEach(name => colData[name] = col[name])
+        Object.keys(col).forEach(name => {
+            colData[name] = [{ title: '序', dataIndex: 'index', width: 40, align: 'center' }]
+                .concat(col[name].map(m => ({ ...m, ellipsis: true })))
+        })
     })
 }
 const slots = useSlots()
@@ -57,7 +69,10 @@ const reload = async (params, page, sort) => {
         ...sequence.value,
     })
     if (code === 0) {
-        dataSource.value = objList
+        dataSource.value = objList.map((m, i) => {
+            i++
+            return { ...m, key: i, index: i }
+        })
         const { totalRows } = pageDesc
         pagination.total = totalRows || 0
         pagination.showSizeChanger = totalRows > 20
@@ -70,10 +85,25 @@ const change = ({ current, pageSize }, filters, { field, order }) => {
     pagination.pageSize = pageSize
     pagination.total = 0
     if (field) {
-        sequence.sort = order ? field : ''
-        sequence.order = order ? order.replace('end', '') : ''
+        sequence.value.sort = order ? field : ''
+        sequence.value.order = order ? order.replace('end', '') : ''
     }
     reload()
+}
+const expandedRowKeys = ref([])
+const expand = (expand, record) => {
+    if (record.children === undefined) {
+        dataSource.value.forEach(v => v.expand = false)
+        record.expand = expand
+        expandedRowKeys.value = [expand ? record.key : '']
+    } else {
+        if (expand) {
+            expandedRowKeys.value.push(record.key)
+        } else {
+            expandedRowKeys.value.splice(expandedRowKeys.value.indexOf(record.key), 1)
+        }
+    }
+    emits('expand', record)
 }
 
 defineExpose({
@@ -82,8 +112,10 @@ defineExpose({
 </script>
 
 <style scoped lang="less">
-:deep(.anticon) {
-    font-size: 18px;
-    margin: 0 5px;
+:deep(.ant-table-tbody) {
+    .anticon {
+        font-size: 18px;
+        margin: 0 5px;
+    }
 }
 </style>

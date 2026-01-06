@@ -1,19 +1,19 @@
 <template>
   <Modal :attrs="{ title: '搜索并加入租户', width: 600, footer: null }">
     <template #icon>
-      <a-button size="small">加入租户</a-button>
+      <a-button class="green" size="small">加入租户</a-button>
     </template>
 
-    <a-form :model="formData" layout="inline" :rules="formRule" @finish="search" style="margin-bottom: 10px">
+    <a-form :model="formData" :rules="formRule" layout="inline" @finish="search" style="margin-bottom: 10px">
       <a-form-item name="unitName" label="租户名称">
         <a-input v-model:value="formData.unitName" />
       </a-form-item>
       <a-form-item>
-        <a-button type="primary" htmlType="submit">搜索</a-button>
+        <a-button class="blue" htmlType="submit">搜索</a-button>
       </a-form-item>
     </a-form>
 
-    <Table ref="TableRef" :attrs="{ rowKey: 'topUnit' }" column="personalTenantColumn" :query="tenantApi.listTopUnit">
+    <Table ref="TableRef" column="personalTenantColumn" :query="tenantApi.listTopUnit">
       <template #operate="row">
         <a-popconfirm :title="`申请加入租户（${row.tenantName}）?`" @confirm="apply(row.topUnit)">
           <a-tooltip title="申请加入" placement="right">

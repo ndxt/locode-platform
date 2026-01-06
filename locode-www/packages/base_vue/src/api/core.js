@@ -55,7 +55,7 @@ const autoLogin = async () => {
     if (autoShake) return
     autoShake = true
     setTimeout(() => autoShake = false, 2000)
-    const { loginName } = getCache('currentUser_lc')
+    const loginName = localStorage.getItem('loginName_lc')
     const user = getCache('saveMe_lc')
     if (user[loginName]) {
         const { userCode, accessToken, loginSource } = user[loginName]
@@ -70,6 +70,8 @@ const autoLogin = async () => {
                 message.loading('自动登录成功，即将刷新...', 1, () => location.reload())
             }
         })
+    } else {
+        message.loading('登录已失效，即将返回登录页...', 2, () => store.dispatch('logout'))
     }
 }
 const resPrompt = e => {

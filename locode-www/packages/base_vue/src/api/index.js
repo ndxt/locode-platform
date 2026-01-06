@@ -117,3 +117,10 @@ export const appApi = {
     list: (params = {}) => axios.get(app, { params }),
     listPage: (params = {}) => axios.get(`${app}/page`, { params }),
 }
+
+const log = '/apis/sys/log'
+export const logApi = {
+    list: (params = {}) => axios.get(log, { params }),
+    get: (logId = '') => axios.get(`${rule}/${logId}`),
+    remove: (beginDate = '') => axios.delete(`${log}/delete/${beginDate}`),
+}

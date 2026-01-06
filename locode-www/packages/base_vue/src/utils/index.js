@@ -48,3 +48,23 @@ export function getImgUrl(name) {
     if (!name) return
     return new URL(`../image/${name}`, import.meta.url).href
 }
+export function formatDate(value, type = 'D') {
+    if (!value) return ''
+    const date = new Date(value)
+    const y = date.getFullYear()
+    const m = date.getMonth() + 1 < 10 ? `0${date.getMonth() + 1}` : date.getMonth() + 1
+    const d = date.getDate() < 10 ? `0${date.getDate()}` : date.getDate()
+    const H = date.getHours() < 10 ? `0${date.getHours()}` : date.getHours()
+    const M = date.getMinutes() < 10 ? `0${date.getMinutes()}` : date.getMinutes()
+    const S = date.getSeconds() < 10 ? `0${date.getSeconds()}` : date.getSeconds()
+    switch (type) {
+        case 'D':
+            return `${y}-${m}-${d}`
+        case 'T':
+            return `${y}-${m}-${d} ${H}:${M}:${S}`
+        case 'H':
+            return `${H}:${M}:${S}`
+        default:
+            return ''
+    }
+}

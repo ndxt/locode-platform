@@ -9,6 +9,7 @@ import {
     Personal,
     System,
     Unit,
+    Log,
     Application,
 } from '@/pages'
 
@@ -28,6 +29,7 @@ const router = createRouter({
             component: System,
             children: [
                 { path: 'unit', name: 'unit', component: Unit, meta: { title: '机构维护' } },
+                { path: 'log', name: 'log', component: Log, meta: { title: '系统日志' } },
             ],
         },
     ],
