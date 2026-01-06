@@ -155,7 +155,7 @@ public abstract class CodeRepositoryUtil {
                 List<DataDictionary> dcMap = getDictionary(sCatalog);
                 if (dcMap != null) {
                     for (DataDictionary value : dcMap) {
-                        if (allItem || (value.getDataTag() != null && !"D".equals(value.getDataTag()))) {
+                        if (allItem || ! ConstValueRepo.DATA_VALID_STATUS_FALSE.equals(value.getDataStatus())) {
                             lbvs.put(value.getDataCode(), value.getLocalDataValue(localLang));
                         }
                     }

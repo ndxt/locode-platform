@@ -283,42 +283,52 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         return roleRelegateDao.getObjectById(relegateNo);
     }
 
-
+    /**
+     *  1, 查出 所有的 fromUserCode 的待办， 可能在 wf_node_instance 也可能在 actiontask 表中
+     *      但是不包括 委托的
+     *  2, 每个任务 都需要在 actionlog 记录一条 任务转移的记录
+     *
+     * @param topUnit      所属租户
+     * @param fromUserCode 任务属主
+     * @param toUserCode   新的属主
+     * @param managerUser  操作人员
+     * @param moveDesc     迁移描述
+     * @return 迁移的任务数量
+     */
     @Override
     public int moveUserTaskTo(String topUnit, String fromUserCode, String toUserCode,
                               UserInfo managerUser, String moveDesc) {
-        /**
-         *  1, 查出 所有的 fromUserCode 的待办， 可能在 wf_node_instance 也可能在 actiontask 表中
-         *      但是不包括 委托的
-         *  2, 每个任务 都需要在 actionlog 记录一条 任务转移的记录
-         */
-        //wf_node_instance 中的待办
         Map<String, Object> filterMap = new HashMap<>();
         filterMap.put("taskAssigned", "S");
         filterMap.put("userCode", fromUserCode);
-        filterMap.put("nodeState", "N");
+        filterMap.put("nodeState_in", new String[]{"N","P","W","S"});
         filterMap.put("topUnit", topUnit);
         List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(filterMap);
+        if(nodeInstances==null || nodeInstances.isEmpty()){
+            return 0;
+        }
         innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
-        return 0;
+        return nodeInstances.size();
     }
+
     @Override
     public void moveUserTaskTo(Map<String, Object> params, String fromUserCode, String toUserCode, UserInfo managerUser, String moveDesc){
         params.put("taskAssigned", "S");
         params.put("userCode", fromUserCode);
-        params.put("nodeState", "N");
+        params.put("nodeState_in", new String[]{"N","P","W","S"});
         assert (params.containsKey("topUnit"));
         List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(params);
         innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
     }
+
     @Override
-    public int moveUserTaskToByOs(String osId, String fromUserCode, String toUserCode,
+    public int moveUserTaskToByOs(String applicationId, String fromUserCode, String toUserCode,
                                   UserInfo managerUser, String moveDesc) {
         Map<String, Object> filterMap = new HashMap<>();
         filterMap.put("taskAssigned", "S");
         filterMap.put("userCode", fromUserCode);
-        filterMap.put("nodeState", "N");
-        filterMap.put("osId", osId);
+        filterMap.put("nodeState_in", new String[]{"N","P","W","S"});
+        filterMap.put("applicationId", applicationId);
         List<NodeInstance> nodeInstances = nodeInstanceDao.listObjectsByProperties(filterMap);
         innerMoveUserTaskTo(nodeInstances, fromUserCode, toUserCode, managerUser, moveDesc);
         return 0;

@@ -54,9 +54,9 @@ public interface TaskLogManager {
 
     void saveTaskLog(CallApiLog callApiLog, int logLevel);
 
-    JSONObject statApplicationInfo(String osId);
+    JSONObject statApplicationInfo(String applicationId);
 
-    JSONArray statTopActive(String osId, int topSize, Date startDate, Date endDate);
+    JSONArray statTopActive(String applicationId, int topSize, Date startDate, Date endDate);
 
-    JSONArray statTopFailed(String osId, int topSize, Date startDate, Date endDate);
+    JSONArray statTopFailed(String applicationId, int topSize, Date startDate, Date endDate);
 }

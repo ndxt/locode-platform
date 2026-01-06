@@ -226,9 +226,9 @@ public class CallApiLogDao {
         return result;
     }
 
-    public JSONArray statCallSumByOs(String osId, Date startDate, Date endDate){
+    public JSONArray statCallSumByOs(String applicationId, Date startDate, Date endDate){
         BoolQuery boolQuery = BoolQuery.of(b -> b
-                .must(TermQuery.of(t -> t.field("applicationId").value(osId))._toQuery())
+                .must(TermQuery.of(t -> t.field("applicationId").value(applicationId))._toQuery())
                 .must(RangeQuery.of(r -> r
                         .field("runBeginTime")
                         .gte(JsonData.of(startDate))
@@ -262,14 +262,14 @@ public class CallApiLogDao {
             }
         } catch (Exception e) {
             logger.error("Error occurred while processing application: {}, start date: {}, end date: {}",
-                    osId, startDate, endDate, e);
+                    applicationId, startDate, endDate, e);
         }
         return result;
     }
 
-    public JSONArray statTopTask(String osId, String countType, int topSize, Date startDate, Date endDate)  {
+    public JSONArray statTopTask(String applicationId, String countType, int topSize, Date startDate, Date endDate)  {
         BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder()
-                .must(TermQuery.of(t -> t.field("applicationId").value(osId))._toQuery())
+                .must(TermQuery.of(t -> t.field("applicationId").value(applicationId))._toQuery())
                 .must(RangeQuery.of(r -> r
                         .field("runBeginTime")
                         .gte(JsonData.of(startDate))
@@ -303,7 +303,7 @@ public class CallApiLogDao {
             }
         } catch (Exception e) {
             logger.error("Error occurred while processing application: {}, countType: {}, start date: {}, end date: {}",
-                    osId, countType, startDate, endDate, e);
+                    applicationId, countType, startDate, endDate, e);
         }
         return result;
     }

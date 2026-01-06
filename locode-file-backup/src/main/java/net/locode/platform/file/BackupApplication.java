@@ -73,10 +73,10 @@ public class BackupApplication {
     }
 
     private static void writeErrorLog(){
-        System.out.println("Usage: java -jar backup.jar backupId=<backupId> destPath=<destPath> osId=<osId> beginTime=<beginTime> endTime=<endTime>");
+        System.out.println("Usage: java -jar backup.jar backupId=<backupId> destPath=<destPath> applicationId=<applicationId> beginTime=<beginTime> endTime=<endTime>");
         System.out.println();
         System.out.println("backupId: 备份ID，继续上次没有完成的备份");
-        System.out.println("osId: 应用ID，备份指定应用的附件");
+        System.out.println("applicationId: 应用ID，备份指定应用的附件");
         System.out.println("beginTime: 新增附件的时间，从指定时间开始备份");
         System.out.println("endTime: 新增附件的时间，备份指定时间前的文件");
     }

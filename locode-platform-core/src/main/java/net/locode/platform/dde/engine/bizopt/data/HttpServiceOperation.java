@@ -152,6 +152,7 @@ public class HttpServiceOperation implements BizOperation {
         httpExecutorContext.timeout(timeOut);
         boolean inheritHeader = bizOptNode.getBooleanParam(varTrans, "inheritHeader", false);
         if(inheritHeader){
+            //noinspection unchecked
             Map<String, String> parentHeaders = (Map<String, String>) dataOptContext.getStackData(ConstantValue.REQUEST_HEADERS_TAG);
             if(parentHeaders!=null) {
                 for(Map.Entry<String, String> ent : parentHeaders.entrySet()) {
@@ -189,6 +190,7 @@ public class HttpServiceOperation implements BizOperation {
         Map<String, String> cookies = new HashMap<>();
         boolean inheritCookies = bizOptNode.getBooleanParam(varTrans, "inheritCookie", false);
         if(inheritCookies){
+            //noinspection unchecked
             Map<String, String> parentCookies = (Map<String, String>) dataOptContext.getStackData(ConstantValue.REQUEST_COOKIES_TAG);
             if(parentCookies!=null)
                 cookies.putAll(parentCookies);

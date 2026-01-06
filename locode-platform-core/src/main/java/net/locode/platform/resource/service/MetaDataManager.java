@@ -48,10 +48,10 @@ public interface MetaDataManager {
 
     /**
      * 列举业务系统关联的数据源信息
-     * @param osId 业务系统id
+     * @param applicationId 业务系统id
      * @return 数据源信息
      */
-    List<ResourceInfo> listDatabase(String osId);
+    List<ResourceInfo> listDatabase(String applicationId);
 
     /**
      * 根据传入的过滤条件获取资源库信息

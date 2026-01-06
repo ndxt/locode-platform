@@ -1,0 +1,153 @@
+[
+  {
+    "catalogCode": "9BjKZm73RGOa8MttLJBaeQ",
+    "catalogName": "变更类型",
+    "catalogStyle": "U",
+    "catalogType": "L",
+    "catalogDesc": "",
+    "fieldDesc": "{\"dataCode\":{\"isUse\":\"T\",\"value\":\"编码\"},\"dataOrder\":{\"isUse\":\"T\",\"value\":\"排序\"},\"dataValue\":{\"isUse\":\"T\",\"value\":\"名称\"},\"dataStatus\":{\"isUse\":\"T\",\"value\":\"启用\"},\"dataDesc\":{\"isUse\":\"T\",\"value\":\"描述\"},\"extraCode\":{\"isUse\":\"F\",\"value\":\"扩展编码\"}}",
+    "lastUpdateTime": "2023-03-09 10:00:16",
+    "createTime": "2023-03-09 09:59:53",
+    "moduleId": "h6THeP1rSruaBmoVo41eYQ",
+    "needCache": "1",
+    "creator": "UkBTbun7",
+    "lastUpdator": "UkBTbun7",
+    "topUnit": "DxxkJ664",
+    "applicationId": "dk1c_PAuQ8ie2bcFtS4o-w",
+    "sourceId": "9BjKZm73RGOa8MttLJBaeQ",
+    "details": [
+      {
+        "catalogCode": "9BjKZm73RGOa8MttLJBaeQ",
+        "dataCode": "all",
+        "extraCode": "",
+        "dataStatus": "T",
+        "dataValue": "全部",
+        "dataStyle": "U",
+        "dataDesc": "",
+        "lastUpdateTime": "2023-03-09 10:00:16"
+      },
+      {
+        "catalogCode": "9BjKZm73RGOa8MttLJBaeQ",
+        "dataCode": "wkpsr",
+        "extraCode": "",
+        "dataStatus": "T",
+        "dataValue": "未开票确认收入",
+        "dataStyle": "U",
+        "dataDesc": "",
+        "lastUpdateTime": "2023-03-09 10:00:16"
+      },
+      {
+        "catalogCode": "9BjKZm73RGOa8MttLJBaeQ",
+        "dataCode": "ykpbsr",
+        "extraCode": "",
+        "dataStatus": "T",
+        "dataValue": "已开票不确认收入",
+        "dataStyle": "U",
+        "dataDesc": "",
+        "lastUpdateTime": "2023-03-09 10:00:16"
+      }
+    ]
+  },
+  {
+    "catalogCode": "SdKJG50iQIC90Fp-7-i4vQ",
+    "catalogName": "行业分类",
+    "catalogStyle": "U",
+    "catalogType": "L",
+    "catalogDesc": "fieldId",
+    "fieldDesc": "{\"dataCode\":{\"isUse\":\"T\",\"value\":\"编码\"},\"dataOrder\":{\"isUse\":\"T\",\"value\":\"排序\"},\"dataValue\":{\"isUse\":\"T\",\"value\":\"名称\"},\"dataStatus\":{\"isUse\":\"T\",\"value\":\"启用\"},\"dataDesc\":{\"isUse\":\"T\",\"value\":\"描述\"},\"extraCode\":{\"isUse\":\"F\",\"value\":\"扩展编码\"}}",
+    "lastUpdateTime": "2022-04-22 15:53:58",
+    "moduleId": "Rw6_kgLKRnWGe9WfPVV35Q",
+    "needCache": "1",
+    "topUnit": "DxxkJ664",
+    "details": [
+      {
+        "catalogCode": "SdKJG50iQIC90Fp-7-i4vQ",
+        "dataCode": "DZSW",
+        "dataStatus": "T",
+        "dataValue": "电子商务",
+        "dataStyle": "U",
+        "dataDesc": "",
+        "lastUpdateTime": "2022-04-22 15:53:58",
+        "dataOrder": 2
+      },
+      {
+        "catalogCode": "SdKJG50iQIC90Fp-7-i4vQ",
+        "dataCode": "JT",
+        "dataStatus": "T",
+        "dataValue": "交通水利行业",
+        "dataStyle": "U",
+        "dataDesc": "",
+        "lastUpdateTime": "2022-04-22 15:53:58",
+        "dataOrder": 1
+      }
+    ]
+  },
+  {
+    "catalogCode": "t_7hj3w8SDWu3a-7MY_qxg",
+    "catalogName": "合同附件类型",
+    "catalogStyle": "U",
+    "catalogType": "L",
+    "catalogDesc": "",
+    "fieldDesc": "{\"dataCode\":{\"isUse\":\"T\",\"value\":\"编码\"},\"dataOrder\":{\"isUse\":\"T\",\"value\":\"排序\"},\"dataValue\":{\"isUse\":\"T\",\"value\":\"名称\"},\"dataStatus\":{\"isUse\":\"T\",\"value\":\"启用\"},\"dataDesc\":{\"isUse\":\"T\",\"value\":\"描述\"},\"extraCode\":{\"isUse\":\"F\",\"value\":\"扩展编码\"}}",
+    "lastUpdateTime": "2022-07-11 10:52:52",
+    "moduleId": "h6THeP1rSruaBmoVo41eYQ",
+    "needCache": "1",
+    "topUnit": "DxxkJ664",
+    "details": [
+      {
+        "catalogCode": "t_7hj3w8SDWu3a-7MY_qxg",
+        "dataCode": "001",
+        "dataStatus": "T",
+        "dataValue": "验收文档",
+        "dataStyle": "U",
+        "lastUpdateTime": "2022-07-14 15:15:24"
+      },
+      {
+        "catalogCode": "t_7hj3w8SDWu3a-7MY_qxg",
+        "dataCode": "1",
+        "dataStatus": "T",
+        "dataValue": "1",
+        "dataStyle": "U",
+        "lastUpdateTime": "2022-07-11 17:41:25"
+      },
+      {
+        "catalogCode": "t_7hj3w8SDWu3a-7MY_qxg",
+        "dataCode": "3",
+        "dataStatus": "T",
+        "dataValue": "3",
+        "dataStyle": "U",
+        "lastUpdateTime": "2022-07-14 16:26:08"
+      },
+      {
+        "catalogCode": "t_7hj3w8SDWu3a-7MY_qxg",
+        "dataCode": "a",
+        "extraCode": "",
+        "dataStatus": "T",
+        "dataValue": "申请书",
+        "dataStyle": "U",
+        "dataDesc": "",
+        "lastUpdateTime": "2022-07-11 10:52:52"
+      },
+      {
+        "catalogCode": "t_7hj3w8SDWu3a-7MY_qxg",
+        "dataCode": "doc",
+        "extraCode": "",
+        "dataStatus": "T",
+        "dataValue": "文档",
+        "dataStyle": "U",
+        "dataDesc": "",
+        "lastUpdateTime": "2022-07-11 10:52:52"
+      },
+      {
+        "catalogCode": "t_7hj3w8SDWu3a-7MY_qxg",
+        "dataCode": "png",
+        "extraCode": "",
+        "dataStatus": "T",
+        "dataValue": "图片",
+        "dataStyle": "U",
+        "dataDesc": "",
+        "lastUpdateTime": "2022-07-11 10:52:52"
+      }
+    ]
+  }
+]

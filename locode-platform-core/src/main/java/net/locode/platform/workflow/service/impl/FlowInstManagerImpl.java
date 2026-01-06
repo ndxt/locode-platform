@@ -705,7 +705,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
                 continue;
             nodeInst.setNodeName(node.getNodeName());
             nodeInst.setOptUrl(JSON.toJSONString(
-                CollectionsOpt.createHashMap("osId", node.getApplicationId(),
+                CollectionsOpt.createHashMap("applicationId", node.getApplicationId(),
                     "moduleId", node.getModuleId(),
                     "optApiId", node.getOptApiId(),
                     "optParam", node.getOptParam(),

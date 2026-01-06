@@ -35,7 +35,7 @@ public class ExcelExportOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -99,6 +99,10 @@ public class ExcelExportOperation implements BizOperation {
             }
             XSSFWorkbook xssfWorkbook = new XSSFWorkbook(fileDataSet.getFileInputStream());
             XSSFSheet sheet = xssfWorkbook.getSheet(sheetName);
+            if (sheet == null) {
+                sheet = xssfWorkbook.createSheet(sheetName);
+            }
+
             boolean asTemplate = bizOptNode.getBooleanParam(varTrans,"asTemplate",false);
             List<Map<String, Object>> dataAsList = DataSetOptUtil.objectToDataList(writeData);
             if (asTemplate) {

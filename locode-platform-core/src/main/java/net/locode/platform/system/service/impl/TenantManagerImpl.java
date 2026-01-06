@@ -117,7 +117,7 @@ public class TenantManagerImpl implements TenantManager {
         dataDictionary.setDataCode(dataCode);
         dataDictionary.setDataValue(dataValue);
         dataDictionary.setDataStyle("S");
-        dataDictionary.setDataTag("T");
+        dataDictionary.setDataStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
         dataDictionary.setDataOrder(1);
         dataDictionaryDao.saveNewObject(dataDictionary);
     }
