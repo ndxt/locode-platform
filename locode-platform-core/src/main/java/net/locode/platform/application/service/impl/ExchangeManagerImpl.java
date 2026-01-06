@@ -2,6 +2,7 @@ package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.LeftRightPair;
@@ -96,7 +97,11 @@ public class ExchangeManagerImpl implements ExchangeManager {
         moduleInfoDao.updateSourceId(appId);
         JSONObject json = new JSONObject();
         json.put("applicationInfo", applicationInfo);
-        json.put("modules", moduleInfoDao.listModulesWithDesignByApp(appId));
+        JSONArray modules = moduleInfoDao.listModulesWithDesignByApp(appId);
+        //树状排序，确保父模块在子模块之前
+        CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
+                (o) -> ((JSONObject) o).get("moduleId"), (o) -> ((JSONObject) o).get("preModuleId")));
+        json.put("modules", modules);
         return json;
     }
 
@@ -153,6 +158,10 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 moduleInfo.setModuleId(newModuleId);
                 moduleInfo.setLastUpdator(optUser);
                 moduleInfo.setLastUpdateTime(toDay);
+                //导出的地方排序已经保证了父模块在子模块之前，git文件中也要保持这个顺序
+                if(moduleIdMap.containsKey(moduleInfo.getPreModuleId())) {
+                    moduleInfo.setPreModuleId(moduleIdMap.get(moduleInfo.getPreModuleId()));
+                }
                 if(isNew){
                     moduleInfo.setCreator(optUser);
                     moduleInfo.setCreateTime(toDay);
@@ -166,6 +175,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 }
             }
         }
+        //TODO 再页面导入后，需要更改模块入口页面id
         return moduleIdMap;
     }
 

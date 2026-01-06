@@ -53,7 +53,10 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
     }
 
     public List<ModuleInfo> listModulesByApp(String applicationId){
-        return this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
+        List<ModuleInfo> modules = this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
+        CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
+                ModuleInfo::getModuleId , ModuleInfo::getPreModuleId));
+        return modules;
     }
 
     public JSONArray listModulesWithDesignByApp(String applicationId){
