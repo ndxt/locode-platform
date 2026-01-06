@@ -1,5 +1,6 @@
 package net.locode.platform.application.po;
 
+import com.centit.support.algorithm.BooleanBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -53,4 +54,8 @@ public class ApplicationResources implements Serializable {
     @Column(name = "as_default")
     @Schema(title = "是否为默认关系数据库", description = "是否为默认关系数据库")
     private String asDefault;
+
+    public ApplicationResources() {
+        asDefault = BooleanBaseOpt.ONE_CHAR_FALSE;
+    }
 }

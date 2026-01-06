@@ -1,9 +1,17 @@
 package net.locode.platform.application.dao;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.database.orm.JpaMetadata;
+import com.centit.support.database.orm.TableMapInfo;
 import net.locode.platform.application.po.ModuleInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
+
+import java.util.List;
 
 @Repository("moduleInfoDao")
 public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
@@ -16,4 +24,44 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
                 "applicationId", applicationId, "moduleName", moduleName));
     }
 
+    /**
+     * 导出应用前，设置moduleSourceId
+     * @param applicationId 应用ID
+     */
+    public void updateSourceId(String applicationId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_MODULE_INFO set SOURCE_ID = MODULE_ID where APPLICATION_ID = ? and SOURCE_ID is null",
+                new Object[]{applicationId});
+    }
+
+    public String findSimilarModule(String applicationId, String sourceId, String moduleName){
+        String moduleId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select MODULE_ID from F_MODULE_INFO where APPLICATION_ID = ? and SOURCE_ID = ?",
+                new Object[]{applicationId, sourceId}));
+        if(StringUtils.isNotBlank(moduleId)){
+            return moduleId;
+        }
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select MODULE_ID from F_MODULE_INFO where APPLICATION_ID = ? and SOURCE_ID is null and MODULE_NAME = ?",
+                new Object[]{applicationId, moduleName}));
+    }
+
+    public String findApplicationId(String moduleId){
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select APPLICATION_ID from F_MODULE_INFO where MODULE_ID = ?",
+                new Object[]{moduleId}));
+    }
+
+    public List<ModuleInfo> listModulesByApp(String applicationId){
+        List<ModuleInfo> modules = this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
+        CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
+                ModuleInfo::getModuleId , ModuleInfo::getPreModuleId));
+        return modules;
+    }
+
+    public JSONArray listModulesWithDesignByApp(String applicationId){
+        TableMapInfo mapInfo = JpaMetadata.fetchTableMapInfo(ModuleInfo.class);
+        return this.listObjectsPartFieldByPropertiesAsJson(CollectionsOpt.createHashMap("applicationId", applicationId),
+                mapInfo.getAllFieldsName());
+    }
 }

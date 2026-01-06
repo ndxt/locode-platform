@@ -29,18 +29,7 @@ public interface FlowModuleManager {
      * @param optTeamRole 角色定义
      */
     void saveFlowRoleDefine(FlowRoleDefine optTeamRole);
-    /**
-     * 批量改变角色菜单
-     * @param moduleId 菜单id
-     * @param optTeamRoleIds 角色id集合
-     */
-    int[] batchUpdateTeamByModuleId(String moduleId, List<String> optTeamRoleIds);
-    /**
-     * 批量改变变量菜单
-     * @param moduleId 菜单id
-     * @param optVariableIds 变量id集合
-     */
-    int[] batchUpdateVariableByModuleId(String moduleId, List<String> optVariableIds);
+
     /**
      * 更新角色定义
      * @param optTeamRole 角色定义

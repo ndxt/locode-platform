@@ -57,13 +57,9 @@ public class DataCatalog implements Serializable {
     @Schema(title = "顶级机构")
     private String topUnit;
 
-    @Column(name = "APPLICATION_ID")
-    @Schema(title = "归属系统")
-    private String applicationId;
-
-    @Column(name = "MODULE_ID")
-    @Schema(title = "业务分类", description = "业务分类，使用数据字典DICTIONARY-TYPE中数据")
-    private String moduleId;
+    @Column(name = "OPT_TYPE")
+    @Schema(title = "字典业务类别", description = "业务分类，使用数据字典DICTIONARY-TYPE中数据")
+    private String optType;
 
     @Column(name = "CREATE_TIME")
     @Schema(title = "创建时间")
@@ -80,5 +76,9 @@ public class DataCatalog implements Serializable {
     @Column(name = "last_updator")
     @Schema(title = "更新人")
     private String lastUpdator;
+
+    @Column(name = "SOURCE_ID")
+    @Schema(title = "导入导出跟踪id")
+    private String sourceId;
 
 }

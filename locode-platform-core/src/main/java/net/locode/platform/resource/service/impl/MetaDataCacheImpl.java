@@ -1,13 +1,11 @@
 package net.locode.platform.resource.service.impl;
 
-
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.CachedObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
 import net.locode.platform.resource.dao.ResourceInfoDao;
-import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.resource.service.MetaDataCache;
@@ -17,7 +15,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class MetaDataCacheImpl implements MetaDataCache {
-
 
     private final CachedMap<String, ResourceInfo> resourceInfoCache =
             new CachedMap<>(this::loadResourceInfo, CachedObject.DEFAULT_REFRESH_PERIOD);
@@ -72,26 +69,6 @@ public class MetaDataCacheImpl implements MetaDataCache {
         return metaTable;
     }
 
-    private MetaTable fetchTableRelations(MetaTable metaTable){
-        metaTableDao.fetchObjectReference(metaTable, "mdRelations");
-        if (!metaTable.getRelations().isEmpty()) {
-            for (MetaRelation mr : metaTable.getRelations()) {
-                metaRelationDao.fetchObjectReference(mr, "relationDetails");
-            }
-        }
-        return metaTable;
-    }
-
-    private MetaTable fetchTableParents(MetaTable metaTable){
-        metaTableDao.fetchObjectReference(metaTable, "parents");
-        if(!metaTable.getParents().isEmpty()) {
-            for (MetaRelation parent : metaTable.getParents()){
-                metaRelationDao.fetchObjectReference(parent, "relationDetails");
-            }
-        }
-        return metaTable;
-    }
-
     @Override
     public MetaTable getTableInfoWithRelations(String tableId){
         MutablePair<Integer, MetaTable> tablePair = metaTableCache.getCachedValue(tableId);
@@ -105,7 +82,7 @@ public class MetaDataCacheImpl implements MetaDataCache {
                 "没有对应的表结构元数据：" + tableId);
         }
         if(tablePair.getLeft() % 10 == 0){
-            fetchTableRelations(metaTable);
+            metaTableDao.fetchObjectReference(metaTable, "relations");
             tablePair.setLeft(tablePair.getLeft() + 1);
         }
         return metaTable;
@@ -116,7 +93,7 @@ public class MetaDataCacheImpl implements MetaDataCache {
         MutablePair<Integer, MetaTable> tablePair = metaTableCache.getCachedValue(tableId);
         MetaTable metaTable = tablePair.getRight();
         if(tablePair.getLeft() / 10 == 0){
-            fetchTableParents(metaTable);
+            metaTableDao.fetchObjectReference(metaTable, "parents");
             tablePair.setLeft(tablePair.getLeft() +10);
         }
         return metaTable;
@@ -126,12 +103,11 @@ public class MetaDataCacheImpl implements MetaDataCache {
     public MetaTable getTableInfoAll(String tableId){
         MutablePair<Integer, MetaTable> tablePair = metaTableCache.getCachedValue(tableId);
         MetaTable metaTable = tablePair.getRight();
-
         if(tablePair.getLeft() % 10 == 0){
-            fetchTableRelations(metaTable);
+            metaTableDao.fetchObjectReference(metaTable, "relations");
         }
         if(tablePair.getLeft() / 10 == 0){
-            fetchTableParents(metaTable);
+            metaTableDao.fetchObjectReference(metaTable, "parents");
         }
         tablePair.setLeft(11);
         return metaTable;

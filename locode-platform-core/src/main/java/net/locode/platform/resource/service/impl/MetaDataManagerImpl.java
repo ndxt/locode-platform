@@ -586,12 +586,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             String databaseCode = filter.getString("databaseId");
             return metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
         }
-        if("opt".equals(filterType)){
-            String optId = filter.getString("optId");
-            return metaTableDao.listObjectsByFilter("where TABLE_ID in " +
-                    "(select table_id from f_table_opt_relation where OPT_ID = ?)",
-                new Object[]{optId});
-        }
+
         if("select".equals(filterType)){
             List<String> tableIds = filter.getList("tableIds", String.class);
             return metaTableDao.listObjectsByFilter("where TABLE_ID in (:tableIds)",

@@ -16,18 +16,9 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Map;
 
 @Repository
 public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
-
-    @Override
-    public Map<String, String> getFilterField() {
-        /*Map<String, String> filterField = new HashMap<>();
-        filterField.put("fulltextIndex" , "match(FULLTEXT_INDEX) against(:fulltextIndex)");
-        return filterField;*/
-        return null;
-    }
 
     public static String pretreatmentQueryWord(String strQuery){
         Lexer lexer = new Lexer(strQuery);
@@ -69,7 +60,6 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
                 new Object[] {pretreatmentQueryWord(keyWords)});
     }
 
-
     public JSONArray searchTables(String keyWords, String industryCategory, PageDesc pageDesc){
         /**
          * 目前只做MySql的版本
@@ -104,10 +94,6 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
         return jsonArray;
     }
 
-    public void deleteProjectTable(String resourceId) {
-        super.deleteObjectsByProperties(CollectionsOpt.createHashMap("resourceId", resourceId));
-    }
-
     // 这个tableName 就是 tableCode 需要忽略大小写
     // listObjectsBySql 默认不包括lob字段
     public TableStruct getTableByName(String resourceId, String tableName){
@@ -117,12 +103,12 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
 
         List<TableStruct> tables = this.listObjectsBySql(querySql.getLeft(),
                 new Object[] {resourceId, tableName.toLowerCase()});
-        if(tables==null || tables.size()<1)
+        if(tables==null || tables.isEmpty())
             return null;
         return tables.get(0);
     }
 
-    public List<TableStruct> listProjectTableWithColumn(String resourceId){
+    public List<TableStruct> listTablesByDatabase(String resourceId){
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
                 JpaMetadata.fetchTableMapInfo(this.getPoClass()),
                 null, false, "RESOURCE_ID = ?", false, null);
@@ -135,24 +121,7 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
                 JpaMetadata.fetchTableMapInfo(this.getPoClass()),
                 null, false, "TABLE_ID in (:ids)", false, null);
 
-        return this.listObjectsBySql(querySql.getLeft(), CollectionsOpt.createHashMap("ids",tableIds));
+        return this.listObjectsBySql(querySql.getLeft(), CollectionsOpt.createHashMap("ids", tableIds));
     }
 
-    public TableStruct mergeTable(TableStruct ts, String resourceId) {
-        //复制表
-        TableStruct dbTS = this.getTableByName(resourceId, ts.getTableName());
-        if(dbTS!=null){
-            dbTS.setTableLabelName(ts.getTableLabelName());
-            dbTS.setTableComment(ts.getTableComment());
-            dbTS.setTableType(ts.getTableType());
-            dbTS.setMetadataJson(ts.getMetadataJson());
-            this.updateObject(dbTS);
-            return dbTS;
-        } else {
-            //检查是否有同名的表 TODO 待完善
-            ts.setResourceId(resourceId);
-            this.saveNewObject(ts);
-            return ts;
-        }
-    }
 }

@@ -1,11 +1,12 @@
 package net.locode.platform.resource.dao;
 
-import com.centit.framework.core.dao.CodeBook;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.resource.po.DataCatalog;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
 import java.util.List;
@@ -17,35 +18,59 @@ public class DataCatalogDao extends BaseDaoImpl<DataCatalog, String>{
     @Override
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
-        filterField.put("catalogCode", CodeBook.LIKE_HQL_ID);
-        filterField.put("catalogName", CodeBook.LIKE_HQL_ID);
-        filterField.put("catalogStyle", CodeBook.EQUAL_HQL_ID);
-        filterField.put("catalogType", CodeBook.EQUAL_HQL_ID);
-        filterField.put("moduleId", CodeBook.EQUAL_HQL_ID);
-        filterField.put("topUnit", CodeBook.EQUAL_HQL_ID);
         filterField.put("applicationId",
-            "CATALOG_CODE in (select dictionary_id from m_application_dictionary where APPLICATION_ID = :applicationId)");
-
+            "CATALOG_CODE in (select resource_id from f_application_resources " +
+                    " where APPLICATION_ID = :applicationId and resource_type = '2')");
         return filterField;
     }
 
-    @Transactional
     public DataCatalog getCatalog(String catalogCode) {
         return super.getObjectById(catalogCode);
     }
 
-    @Transactional
     public void deleteCatalog(String catalogCode) {
         super.deleteObjectById(catalogCode);
     }
 
-    @Transactional
     public void updateCatalog(DataCatalog dataCatalog){
         super.updateObject(dataCatalog);
     }
 
-    @Transactional
     public List<DataCatalog> listCatalogByTenant(String topUnit){
         return super.listObjectsByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
+    }
+
+    public List<DataCatalog> listCatalogByApp(String applicationId){
+        return super.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
+    }
+
+    /**
+     * 导出应用前，设置Catalog SourceId
+     * @param applicationId 应用ID
+     */
+    public void updateSourceId(String applicationId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_DATA_CATALOG set SOURCE_ID = CATALOG_CODE where " +
+                        "CATALOG_CODE in ( select ar.resource_id from f_application_resources ar" +
+                        " where ar.APPLICATION_ID = ? and resource_type = '2') and SOURCE_ID is null",
+                new Object[]{applicationId});
+    }
+
+    public String findSimilarCatalog(String topUnit, String sourceId, String catalogName){
+        String catalogCode = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select CATALOG_CODE from F_DATA_CATALOG where TOP_UNIT = ? and SOURCE_ID = ?",
+                new Object[]{topUnit, sourceId}));
+        if(StringUtils.isNotBlank(catalogCode)){
+            return catalogCode;
+        }
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select CATALOG_CODE from F_DATA_CATALOG where TOP_UNIT = ? and SOURCE_ID is null and CATALOG_NAME = ?",
+                new Object[]{topUnit, catalogName}));
+    }
+
+    public String findTopUnit(String catalogCode){
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select TOP_UNIT from F_DATA_CATALOG where CATALOG_CODE = ?",
+                new Object[]{catalogCode}));
     }
 }

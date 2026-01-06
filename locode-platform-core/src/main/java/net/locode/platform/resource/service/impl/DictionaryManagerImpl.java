@@ -1,6 +1,5 @@
 package net.locode.platform.resource.service.impl;
 
-import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.resource.dao.DataCatalogDao;
@@ -9,13 +8,10 @@ import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.service.DictionaryManager;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -55,30 +51,7 @@ public class DictionaryManagerImpl implements DictionaryManager {
 
     @Override
     public void saveDataDictionaryPiece(String catalogCode, List<DataDictionary> newDictionaries) {
-        List<DataDictionary> oldData = dataDictionaryDao.listDataDictionary(catalogCode);
-        Triple<List<DataDictionary>, List<Pair<DataDictionary, DataDictionary>>, List<DataDictionary>>
-                dbOptList = CollectionsOpt.compareTwoList(oldData, newDictionaries,
-                Comparator.comparing(DataDictionary::getDataCode));
-
-        if (dbOptList.getRight() != null) {
-            for (DataDictionary dp : dbOptList.getRight()) {
-                dataDictionaryDao.deleteObject(dp);
-            }
-        }
-        if (dbOptList.getLeft() != null) {
-            for (DataDictionary dp : dbOptList.getLeft()) {
-                //if ((isAdmin || !"F".equals(dp.getDataStyle()))) {
-                dataDictionaryDao.saveNewObject(dp);
-                //}
-            }
-        }
-
-        if (null != dbOptList.getMiddle()) {
-            for (Pair<DataDictionary, DataDictionary> updateDp : dbOptList.getMiddle()) {
-                DataDictionary newD = updateDp.getRight();
-                dataDictionaryDao.updateDictionary(newD);
-            }
-        }
+        dataDictionaryDao.mergeDictionaries(catalogCode, newDictionaries);
         CodeRepositoryCache.evictCache("DataDictionary", catalogCode);
     }
 

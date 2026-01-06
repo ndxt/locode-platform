@@ -25,15 +25,13 @@ public interface TableStructManager {
 
     TableStruct getTableStruct(String tableId);
 
-    TableStruct forkTable(UserInfo userDetails, String tableId, String projectId);
-
     List<TableStruct> listProjectTables(String projectId, Map<String, Object> filterMap, PageDesc pageDesc);
 
     JSONArray statTables(String keyWord);
 
     JSONArray searchTables(String keyWord, String industryCategory, PageDesc pageDesc);
 
-    ResponseData publishTable(String tableId, UserInfo recorder);
+    ResponseData publishTable(TableStruct struct, UserInfo recorder);
 
     ResponseData publishModuleTables(String moduleId, UserInfo recorder);
 
