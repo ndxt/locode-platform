@@ -40,17 +40,17 @@ VALUES('locode-static', 'locode', 'static', 'locode', 'A', 'W', 'U0000000', '202
 
 -- 初始化数据字典
 INSERT INTO f_data_catalog
-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_ID, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, APPLICATION_ID)
-VALUES('system-DT', '机构类别', 'S', 'L', '平台内置的字典，用于创建子机构时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-27 14:31:33', NULL, 'public', '1', 'U0MudzXA', NULL, 'system', "locode");
+(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+VALUES('system-DT', '机构类别', 'S', 'L', '平台内置的字典，用于创建子机构时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-27 14:31:33', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
 INSERT INTO f_data_catalog
-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_ID, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, APPLICATION_ID)
-VALUES('system-PR', '职位级别', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-30 14:40:54', NULL, NULL, NULL, NULL, NULL, 'system', "locode");
+(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+VALUES('system-PR', '职位级别', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-30 14:40:54', NULL, NULL, NULL, NULL, NULL, 'system');
 INSERT INTO f_data_catalog
-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_ID, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, APPLICATION_ID)
-VALUES('system-RT', '行政职务', 'F', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2023-08-09 13:56:11', NULL, 'public', '1', 'U0MudzXA', NULL, 'system', "locode");
+(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+VALUES('system-RT', '行政职务', 'F', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2023-08-09 13:56:11', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
 INSERT INTO f_data_catalog
-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_ID, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, APPLICATION_ID)
-VALUES('system-ST', '用户岗位', 'F', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-06-13 14:16:59', NULL, 'public', '1', 'U0MudzXA', NULL, 'system', "locode");
+(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+VALUES('system-ST', '用户岗位', 'F', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-06-13 14:16:59', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
 
 INSERT INTO f_data_dictionary
 (CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_TAG, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)

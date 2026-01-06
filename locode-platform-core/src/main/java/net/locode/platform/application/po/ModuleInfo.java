@@ -94,6 +94,10 @@ public class ModuleInfo implements Serializable {
     @Schema(title = "更新时间")
     private Date lastUpdateTime;
 
+    @Column(name = "SOURCE_ID")
+    @Schema(title = "导入导出跟踪id")
+    private String sourceId;
+
     public ModuleInfo() {
         moduleType = "O";
     }

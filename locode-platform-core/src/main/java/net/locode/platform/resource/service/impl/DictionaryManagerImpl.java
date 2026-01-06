@@ -55,30 +55,7 @@ public class DictionaryManagerImpl implements DictionaryManager {
 
     @Override
     public void saveDataDictionaryPiece(String catalogCode, List<DataDictionary> newDictionaries) {
-        List<DataDictionary> oldData = dataDictionaryDao.listDataDictionary(catalogCode);
-        Triple<List<DataDictionary>, List<Pair<DataDictionary, DataDictionary>>, List<DataDictionary>>
-                dbOptList = CollectionsOpt.compareTwoList(oldData, newDictionaries,
-                Comparator.comparing(DataDictionary::getDataCode));
-
-        if (dbOptList.getRight() != null) {
-            for (DataDictionary dp : dbOptList.getRight()) {
-                dataDictionaryDao.deleteObject(dp);
-            }
-        }
-        if (dbOptList.getLeft() != null) {
-            for (DataDictionary dp : dbOptList.getLeft()) {
-                //if ((isAdmin || !"F".equals(dp.getDataStyle()))) {
-                dataDictionaryDao.saveNewObject(dp);
-                //}
-            }
-        }
-
-        if (null != dbOptList.getMiddle()) {
-            for (Pair<DataDictionary, DataDictionary> updateDp : dbOptList.getMiddle()) {
-                DataDictionary newD = updateDp.getRight();
-                dataDictionaryDao.updateDictionary(newD);
-            }
-        }
+        dataDictionaryDao.mergeDictionaries(catalogCode, newDictionaries);
         CodeRepositoryCache.evictCache("DataDictionary", catalogCode);
     }
 

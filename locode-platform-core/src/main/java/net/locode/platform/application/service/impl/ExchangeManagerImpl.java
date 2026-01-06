@@ -1,25 +1,44 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ExchangeManager;
 import net.locode.platform.dde.dao.OptApiDraftDao;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.resource.dao.*;
+import net.locode.platform.resource.po.DataCatalog;
+import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.workflow.dao.*;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * @author codefan@sina.com
- * 所有的应用相关的信息交换（导入导出）接口， 导入导出的格式包括：json、xlsx两种。
- * 内容包括：1 应用配置信息、2 模块定义信息、3 数据与服务信息、4 数据库元数据、
- *          5 数据字典信息(json、xlsx)、6 校验规则、7 权限表达式
+ * 所有的应用相关的信息交换（导入导出）接口， 导入导出的格式为json。
+ * 内容包括：1 应用配置信息、2 模块定义信息、3 数据与服务信息（这个应该只有导出）、4 数据库元数据、
+ *          5 数据字典信息(json)、6 校验规则、7 权限表达式
  *          8 页面定义信息、9 接口定义信息、10 流程配置信息（包括：2 应用和流程数据交换定义信息）
  */
 @Service
+@Transactional
 public class ExchangeManagerImpl implements ExchangeManager {
 
     @Autowired
@@ -63,13 +82,203 @@ public class ExchangeManagerImpl implements ExchangeManager {
 
     /**
      * 导出应用信息
-     * 1 & 2 应用配置信息、模块定义信息
+     * 1 and 2 应用配置信息、模块定义信息
      * applicationInfo modules
      * @param appId 应用ID
      * @return JSON
      */
-    public JSONObject exportApplication(String appId) {
-        return null;
+    @Override
+    public JSONObject exportApplicationInfo(String appId) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
+        if(applicationInfo == null) return null;
+        //设置导入导出跟踪id
+        moduleInfoDao.updateSourceId(appId);
+        JSONObject json = new JSONObject();
+        json.put("applicationInfo", applicationInfo);
+        json.put("modules", moduleInfoDao.listModulesWithDesignByApp(appId));
+        return json;
     }
 
+    /**
+     * 导入应用信息 1 and 2
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param json  应用信息 包括 applicationInfo modules
+     * @param optUser 操作人
+     * @return 模块导入前后 主键的映射关系 importModuleId（old）， dbModuleId（new）
+     */
+    @Override
+    public Map<String, String> importApplicationInfo(String topUnit, String appId, JSONObject json, String optUser) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
+        if(applicationInfo == null) {
+            throw new ObjectException("应用不存在：" + appId);
+        }
+        ApplicationInfo appInfo = json.getObject("applicationInfo", ApplicationInfo.class);
+        appInfo.setApplicationId(appId);
+        appInfo.setAppName(appInfo.getAppName());
+        appInfo.setLastUpdator(optUser);
+        Date toDay = DatetimeOpt.currentUtilDate();
+        appInfo.setLastUpdateTime(toDay);
+        appInfo.setTopUnit(topUnit);
+        applicationInfoDao.updateObject(appInfo);
+        List<ModuleInfo> modules = json.getList("modules", ModuleInfo.class);
+        Map<String, String> moduleIdMap = new HashMap<>();
+        if(modules != null){
+            for(ModuleInfo moduleInfo : modules){
+                moduleInfo.setApplicationId(appId);
+                //check moduleId : 这部分代码是一个模式代码，多个模块有点类似但又不完全一样
+                String oldModuleId = moduleInfo.getModuleId();
+                boolean isNew;
+                String newModuleId = moduleInfoDao.findSimilarModule(appId, moduleInfo.getSourceId(), moduleInfo.getModuleName());
+                if(StringUtils.isBlank(newModuleId)){
+                    String dbAppId = moduleInfoDao.findApplicationId(oldModuleId);
+                    if(StringUtils.isBlank(dbAppId)){ // 不存在不用改变id
+                        isNew = true;
+                        newModuleId = oldModuleId;
+                    } else if(appId.equals(dbAppId)){ // 存在并且在同一个应用中，覆盖，也不用改变id
+                        isNew = false;
+                        newModuleId = oldModuleId;
+                    } else { // 存在在其他应用中，新创建
+                        isNew = true;
+                        newModuleId = UuidOpt.getUuidAsString22();
+                    }
+                } else {
+                    isNew = false;
+                }
+                //end of check
+                moduleInfo.setModuleId(newModuleId);
+                moduleInfo.setLastUpdator(optUser);
+                moduleInfo.setLastUpdateTime(toDay);
+                if(isNew){
+                    moduleInfo.setCreator(optUser);
+                    moduleInfo.setCreateTime(toDay);
+                    moduleInfoDao.saveNewObject(moduleInfo);
+                }else{
+                    moduleInfoDao.updateObject(moduleInfo);
+                }
+                //仅仅记录id变化的对应关系，用于后续的变换
+                if(!StringUtils.equals(oldModuleId, newModuleId)){
+                    moduleIdMap.put(oldModuleId, newModuleId);
+                }
+            }
+        }
+        return moduleIdMap;
+    }
+
+    /**
+     * 导出资源信息 3 数据与服务信息（这个应该只有导出）
+     * 这个不需要导入，这个导入应用时需要手动配置对应关系，因为一般情况开发环境和正式环境的资源配置完全不一样，导入没有意义。
+     * @param appId 应用ID
+     * @return resources: List of ResourceInfo
+     */
+    @Override
+    public JSONObject exportResourceInfo(String appId) {
+        JSONObject json = new JSONObject();
+        json.put("resources", resourceInfoDao.listResourcesByAppId(appId));
+        return json;
+    }
+
+    /**
+     * 导出数据字典 5 ;
+     * @param appId 应用ID
+     * @return 数据字典: List of DataCatalog with details，
+     *          导出到文件时需要一个字典保存到一个文件中，可以以 数据字典名称 为文件名
+     */
+    @Override
+    public JSONArray exportDataDictionary(String appId){
+        dataCatalogDao.updateSourceId(appId);
+        List<DataCatalog> dataCatalogs = dataCatalogDao.listCatalogByApp(appId);
+        if(dataCatalogs == null || dataCatalogs.isEmpty()){
+            return null;
+        }
+        JSONArray jsonArray = new JSONArray();
+        for(DataCatalog dataCatalog : dataCatalogs){
+            JSONObject json = JSONObject.from(dataCatalog);
+            json.put("details", dataDictionaryDao.listDataDictionary(dataCatalog.getCatalogCode()));
+        }
+        return jsonArray;
+    }
+
+    /**
+     * 导入单个数据字典 5
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param json 数据字典: DataCatalog with details
+     * @param optUser 操作人
+     * @return 数据字典导入前后 主键的映射关系 importCatalogCode（old）， dbCatalogCode（new）
+     */
+    private LeftRightPair<String, String> importDataDictionary(String topUnit, String appId, JSONObject json, String optUser){
+        DataCatalog dataCatalog = json.toJavaObject(DataCatalog.class);
+        List<DataDictionary> dataDictionaries = json.getList("details", DataDictionary.class);
+        dataCatalog.setTopUnit(topUnit);
+        String oldCatalogCode = dataCatalog.getCatalogCode();
+        Date toDay = DatetimeOpt.currentUtilDate();
+        boolean isNew;
+        String newCatalogCode = dataCatalogDao.findSimilarCatalog(appId, dataCatalog.getSourceId(), dataCatalog.getCatalogName());
+        if(StringUtils.isBlank(newCatalogCode)){
+            String dbTopUnit= dataCatalogDao.findTopUnit(oldCatalogCode);
+            if(StringUtils.isBlank(dbTopUnit)){ // 不存在不用改变id
+                isNew = true;
+                newCatalogCode = oldCatalogCode;
+            } else if(topUnit.equals(dbTopUnit)){ // 存在并且在同一个租户中，覆盖，也不用改变id
+                isNew = false;
+                newCatalogCode = oldCatalogCode;
+            } else { // 存在在其他租户中，新创建
+                isNew = true;
+                newCatalogCode = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //end of check
+        dataCatalog.setCatalogCode(newCatalogCode);
+        dataCatalog.setLastUpdator(optUser);
+        dataCatalog.setLastUpdateTime(toDay);
+        if(isNew){
+            dataCatalog.setCreator(optUser);
+            dataCatalog.setCreateTime(toDay);
+            dataCatalogDao.saveNewObject(dataCatalog);
+        }else{
+            dataCatalogDao.updateObject(dataCatalog);
+        }
+        for(DataDictionary dataDictionary : dataDictionaries){
+            dataDictionary.setCatalogCode(newCatalogCode);
+        }
+        //merge data dictionaries
+        dataDictionaryDao.mergeDictionaries(newCatalogCode, dataDictionaries);
+        //update application_resources
+        ApplicationResources ar = new ApplicationResources();
+        ar.setTopUnit(topUnit);
+        ar.setApplicationId(appId);
+        ar.setResourceId(newCatalogCode);
+        ar.setResourceType("2"); // 数据字典
+        ar.setAssociationType("W");
+        ar.setAllotTime(toDay);
+        ar.setAllotUser(optUser);
+        applicationResourcesDao.mergeApplicationResource(ar);
+        CodeRepositoryCache.evictCache("DataDictionary", newCatalogCode);
+        return LeftRightPair.of(oldCatalogCode, newCatalogCode);
+    }
+
+    /**
+     * 导入数据字典 5
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray 数据字典: List of DataCatalog with details
+     * @param optUser 操作人
+     * @return 数据字典导入前后 主键的映射关系 importCatalogCode（old）， dbCatalogCode（new）
+     */
+    @Override
+    public Map<String, String> importDataDictionaries(String topUnit, String appId, JSONArray jsonArray, String optUser){
+        Map<String, String> catalogMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject  json){
+                LeftRightPair<String, String> pair = importDataDictionary(topUnit, appId, json, optUser);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    catalogMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return catalogMap;
+    }
 }
