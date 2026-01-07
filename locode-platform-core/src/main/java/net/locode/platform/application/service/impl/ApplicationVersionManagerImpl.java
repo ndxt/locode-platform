@@ -37,7 +37,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
     //5. 从文件版本导入开发环境
 
-    //6. 从文件版本导入运行环境
+    //6. 从文件版本导入运行环境 : 调用导入到开发环境，然后调用 页面、接口 和 流程的发布操作
 
     //7. 下载版本
 

@@ -136,15 +136,21 @@ public interface ExchangeManager {
     JSONArray exportPageDrafts(String appId);
 
     /**
+     * 导出页面定义草稿 8-1
+     * @param moduleId 应用模块ID
+     * @return 页面定义草稿: List of PageDraft
+     */
+    JSONArray exportPageDraftsByModule(String moduleId);
+    /**
      * 导入页面定义草稿 8-1
      * @param topUnit 租户ID
      * @param appId 应用ID
      * @param jsonArray 页面定义草稿: List of PageDraft
      * @param optUser 操作人
-     * @param moduleIdMap 模块ID映射关系
+     *     moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
      * @return 页面定义草稿导入前后 主键的映射关系 importPageId（old）， dbPageId（new）
      */
-    Map<String, String> importPageDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap);
+    Map<String, String> importPageDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser);
 
     /**
      * 导出页面定义 8-2
@@ -154,15 +160,11 @@ public interface ExchangeManager {
     JSONArray exportPageDefines(String appId);
 
     /**
-     * 导入页面定义 8-2
-     * @param topUnit 租户ID
-     * @param appId 应用ID
-     * @param jsonArray 页面定义: List of PageDefine
-     * @param optUser 操作人
-     * @param moduleIdMap 模块ID映射关系
-     * @return 页面定义导入前后 主键的映射关系 importPageId（old）， dbPageId（new）
+     * 导出页面定义 8-2
+     * @param moduleId 应用模块ID
+     * @return 页面定义: List of PageDefine
      */
-    Map<String, String> importPageDefines(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap);
+    JSONArray exportPageDefinesByModule(String moduleId);
 
     /**
      * 导出API定义草稿 9-1
@@ -172,15 +174,22 @@ public interface ExchangeManager {
     JSONArray exportOptApiDrafts(String appId);
 
     /**
+     * 导出API定义草稿 9-1
+     * @param moduleId 应用模块ID
+     * @return API定义草稿: List of OptApiDraft
+     */
+    JSONArray exportOptApiDraftsByModule(String moduleId);
+
+    /**
      * 导入API定义草稿 9-1
      * @param topUnit 租户ID
      * @param appId 应用ID
      * @param jsonArray API定义草稿: List of OptApiDraft
      * @param optUser 操作人
-     * @param moduleIdMap 模块ID映射关系
+     *     moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
      * @return API定义草稿导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
      */
-    Map<String, String> importOptApiDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap);
+    Map<String, String> importOptApiDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser);
 
     /**
      * 导出API定义信息 9-2
@@ -190,13 +199,10 @@ public interface ExchangeManager {
     JSONArray exportOptApiInfos(String appId);
 
     /**
-     * 导入API定义信息 9-2
-     * @param topUnit 租户ID
-     * @param appId 应用ID
-     * @param jsonArray API定义信息: List of OptApiInfo
-     * @param optUser 操作人
-     * @param moduleIdMap 模块ID映射关系
-     * @return API定义信息导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
+     * 导出API定义信息 9-2
+     * @param moduleId 应用模块ID
+     * @return API定义信息: List of OptApiInfo
      */
-    Map<String, String> importOptApiInfos(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap);
+    JSONArray exportOptApiInfosByModule(String moduleId);
+
 }

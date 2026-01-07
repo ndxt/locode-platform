@@ -27,6 +27,12 @@ public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
                 new Object[]{applicationId});
     }
 
+    public void updateSourceIdByModule(String moduleId) {
+        DatabaseOptUtils.doExecuteSql(this,
+                "update f_page_draft set SOURCE_ID = page_id where module_ID = ? and SOURCE_ID is null",
+                new Object[]{moduleId});
+    }
+
     public String findSimilarPage(String applicationId, String sourceId, String pageName) {
         String pageId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select page_id from f_page_draft where APPLICATION_ID = ? and SOURCE_ID = ?",

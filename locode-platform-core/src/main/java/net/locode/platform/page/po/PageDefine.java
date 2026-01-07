@@ -41,6 +41,10 @@ public class PageDefine implements Serializable {
     @Schema(title = "应用id", description = "应用id")
     private String applicationId;
 
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "租户(顶级)机构")
+    private String topUnit;
+
     @Column(name = "Model_Comment")
     @Schema(title = "注释", description = "注释")
     private String modelComment;
