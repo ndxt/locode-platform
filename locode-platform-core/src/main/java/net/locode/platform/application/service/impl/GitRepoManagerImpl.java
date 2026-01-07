@@ -25,9 +25,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Git仓库管理服务实现类
@@ -53,6 +52,8 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private static final String COMMIT_MSG_PREFIX = "Batch add files: ";
 
     private final ApplicationProperties applicationProperties;
+    private final Set<String> createdDirectories = ConcurrentHashMap.newKeySet();
+
 
     /**
      * Git配置信息封装类
@@ -235,6 +236,8 @@ public class GitRepoManagerImpl implements GitRepoManager {
      */
     private List<String> copyFilesToRepo(List<String> filePaths, String localRepoPath) throws IOException {
         List<String> relativePaths = new ArrayList<>();
+        Set<String> createdDirsInThisOperation = new HashSet<>(); // 记录本次操作中已创建的目录
+
         for (String filePath : filePaths) {
             File sourceFile = new File(filePath);
             if (!sourceFile.exists()) {
@@ -245,9 +248,16 @@ public class GitRepoManagerImpl implements GitRepoManager {
             String relativePath = getRelativePath(filePath);
             File destFile = new File(localRepoPath, relativePath);
 
-            // 确保目标目录存在
-            if (destFile.getParentFile() != null) {
-                Files.createDirectories(destFile.getParentFile().toPath());
+            // 获取目标目录路径
+            String destDirPath = destFile.getParent();
+            if (destDirPath != null) {
+                // 检查是否已创建过此目录（本次操作或之前操作）
+                if (!createdDirectories.contains(destDirPath) && !createdDirsInThisOperation.contains(destDirPath)) {
+                    Files.createDirectories(new File(destDirPath).toPath());
+                    createdDirectories.add(destDirPath);      // 添加到全局缓存
+                    createdDirsInThisOperation.add(destDirPath); // 添加到本次操作缓存
+                    log.debug("创建目录: {}", destDirPath);
+                }
             }
 
             // 复制文件
@@ -262,6 +272,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         return relativePaths;
     }
+
 
     /**
      * 批量添加文件到Git索引
@@ -279,6 +290,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
      * 执行远程推送操作
      */
     private void performRemotePush(Git git, GitConfigInfo configInfo, StringBuilder pushMessage) throws Exception {
+        validateRemoteUrl(configInfo.gitUrl);
         String remoteName = configInfo.getRemoteName();
         CredentialsProvider credentials = configInfo.getCredentialsProvider();
 
@@ -291,6 +303,22 @@ public class GitRepoManagerImpl implements GitRepoManager {
         // 推送更改
         pushToRemote(git, remoteName, configInfo.remoteBranch, credentials, pushMessage,
                 configInfo.isGitHub() ? "GitHub" : "GitLab");
+    }
+
+    /**
+     * 验证远程URL有效性
+     */
+    private void validateRemoteUrl(String remoteUrl) {
+        if (StringBaseOpt.isNvl(remoteUrl)) {
+            throw new IllegalArgumentException("远程URL不能为空");
+        }
+
+        // 基本URL格式验证
+        if (!remoteUrl.matches("^(https?://|git@).*")) {
+            throw new IllegalArgumentException("无效的Git URL格式: " + remoteUrl);
+        }
+
+        log.debug("远程URL验证通过: {}", remoteUrl);
     }
 
     /**
@@ -605,7 +633,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private boolean isValidGitRepository(String localRepoPath) {
         File repoDir = new File(localRepoPath);
         File gitDir = new File(repoDir, ".git");
-        return !repoDir.exists() || !gitDir.exists();
+        return repoDir.exists() && gitDir.exists();
     }
 
     /**
