@@ -22,7 +22,7 @@ import java.util.Map;
 @Data
 @Entity
 @Table(name = "F_OPT_API_DRAFT")
-@Schema(title = "操作定义草稿")
+@Schema(title = "操作定义草稿，开发环境中的接口定义")
 public class OptApiDraft implements IOptApiInfo, Serializable {
 
     @Serial
@@ -56,7 +56,6 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Column(name = "route_url")
     @Schema(title = "路由 URL", description = "路由 URL")
     private String routeUrl;
-
 
     @Column(name = "OPT_ORDER")
     @Schema(title = "方法排序", description = "方法排序")
@@ -150,6 +149,10 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "更新时间", description = "更新时间")
     private Date lastUpdateTime;
+
+    @Column(name = "SOURCE_ID")
+    @Schema(title = "导入导出跟踪id")
+    private String sourceId;
 
     public Boolean isDeleted() {
         return deleted;

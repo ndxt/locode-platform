@@ -15,7 +15,9 @@ import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ExchangeManager;
 import net.locode.platform.dde.dao.OptApiDraftDao;
+import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
+import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
@@ -61,7 +63,11 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Autowired
     private PageDraftDao pageDraftDao;
     @Autowired
+    private PageDefineDao pageDefineDao;
+    @Autowired
     private OptApiDraftDao optApiDraftDao;
+    @Autowired
+    private OptApiInfoDao optApiInfoDao;
     @Autowired
     private FlowInfoDao flowInfoDao;
     @Autowired
@@ -273,7 +279,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
         MetaTable metaTable = tableJson.toJavaObject(MetaTable.class);
         metaTableDao.updateOrmConfigField(metaTable);
     }
-
 
     /**
      * 导出数据字典 5 ;

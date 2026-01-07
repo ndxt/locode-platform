@@ -26,7 +26,7 @@ import java.util.Map;
 @Data
 @Entity
 @Table(name = "F_OPT_API_INFO")
-@Schema(title = "操作接口定义")
+@Schema(title = "操作接口定义，运行环境中的接口定义")
 public class OptApiInfo implements IOptApiInfo, Serializable {
 
     @Serial
@@ -154,6 +154,10 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "更新时间")
     private Date lastUpdateTime;
+
+    @Column(name = "SOURCE_ID")
+    @Schema(title = "导入导出跟踪id")
+    private String sourceId;
 
     public OptApiInfo(){
         bufferFreshPeriodType = -1;

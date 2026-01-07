@@ -17,7 +17,7 @@ import java.util.Date;
 @Data
 @Entity
 @Table(name = "f_page_draft")
-@Schema(title = "页面定义草稿")
+@Schema(title = "页面定义草稿，开发环境中的页面定义")
 public class PageDraft implements Serializable {
 
     @Serial

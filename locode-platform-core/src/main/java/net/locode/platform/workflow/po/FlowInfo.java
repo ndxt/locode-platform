@@ -16,7 +16,7 @@ import java.util.List;
 @Data
 @Entity
 @Table(name = "f_flow_define")
-@Schema(title = "流程定义")
+@Schema(title = "流程定义，flowVersion=0 为草稿（开发环境），flowVersion>0为正式版本，运行环境，默认启动版本号最大的流程 ")
 public class FlowInfo implements Serializable {
 
     @Serial
@@ -79,10 +79,6 @@ public class FlowInfo implements Serializable {
     @Schema(title = "模块代码")
     private String moduleId;
 
-    @Column(name = "AT_PUBLISH_DATE")
-    @Schema(title = "定时发布时间")
-    private Date atPublishDate;
-
     @Column(name = "TOP_UNIT")
     @Schema(title = "所属租户")
     private String topUnit;
@@ -102,6 +98,14 @@ public class FlowInfo implements Serializable {
     @Column(name = "FLOW_DESC")
     @Schema(title = "流程描述")
     private String flowDesc;
+
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
+
+    @Column(name = "last_update_time")
+    @Schema(title = "最后更新时间", description = "最后更新时间")
+    private Date lastUpdateTime;
 
     @Column(name = "SOURCE_ID")
     @Schema(title = "源头追踪ID-用于备份")
@@ -229,12 +233,10 @@ public class FlowInfo implements Serializable {
         this.timeLimit = other.getTimeLimit();
         this.expireOpt = other.getExpireOpt();
         this.expireCallApi = other.getExpireCallApi();
-        this.atPublishDate = other.getAtPublishDate();
         //this.replaceFlowStages(other.getFlowStages());
     }
 
     public void copyNotNullProperty(FlowInfo other) {
-
         if (other.getFlowVersion() != null)
             this.setFlowVersion(other.getFlowVersion());
         if (other.getFlowCode() != null)
@@ -263,8 +265,6 @@ public class FlowInfo implements Serializable {
             this.expireOpt = other.getExpireOpt();
         if (other.getExpireCallApi() != null)
             this.expireCallApi = other.getExpireCallApi();
-        if (other.getAtPublishDate() != null)
-            this.atPublishDate = other.getAtPublishDate();
         if (other.getWarningParam()!=null)
             this.warningParam=other.getWarningParam();
         /*if(other.getFlowStages() !=null)
@@ -298,8 +298,6 @@ public class FlowInfo implements Serializable {
             this.timeLimit = other.getTimeLimit();
         if (this.getExpireOpt() == null)
             this.expireOpt = other.getExpireOpt();
-        if (this.getAtPublishDate() == null)
-            this.atPublishDate = other.getAtPublishDate();
         if (this.getWarningParam()==null)
             this.warningParam=other.getWarningParam();
         /*if(null==this.getFlowStages())
@@ -321,7 +319,6 @@ public class FlowInfo implements Serializable {
         this.timeLimit = null;
         this.expireOpt = null;
         this.expireCallApi = null;
-        this.atPublishDate = null;
         this.warningParam=null;
     }
 }
