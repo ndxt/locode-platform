@@ -15,12 +15,16 @@ import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ExchangeManager;
 import net.locode.platform.dde.dao.OptApiDraftDao;
+import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.po.OptApiDraft;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
+import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
+import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.resource.dao.*;
-import net.locode.platform.resource.po.DataCatalog;
-import net.locode.platform.resource.po.DataDictionary;
-import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.*;
 import net.locode.platform.workflow.dao.*;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,17 +61,17 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Autowired
     private MetaTableDao metaTableDao;
     @Autowired
-    private MetaRelationDao metaRelationDao;
-    @Autowired
-    private MetaColumnDao metaColumnDao;
-    @Autowired
     private DataCheckRuleDao dataCheckRuleDao;
     @Autowired
     private RoleFormulaDao roleFormulaDao;
     @Autowired
     private PageDraftDao pageDraftDao;
     @Autowired
+    private PageDefineDao pageDefineDao;
+    @Autowired
     private OptApiDraftDao optApiDraftDao;
+    @Autowired
+    private OptApiInfoDao optApiInfoDao;
     @Autowired
     private FlowInfoDao flowInfoDao;
     @Autowired
@@ -172,7 +176,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 }
             }
         }
-        //TODO 再页面导入后，需要更改模块入口页面id
+        //TODO 在页面导入后，需要更改模块入口页面id ModuleInfo::pageCode
         return moduleIdMap;
     }
 
@@ -208,20 +212,76 @@ public class ExchangeManagerImpl implements ExchangeManager {
     }
 
     /**
-     * 导入元数据 4
+     * 导入元数据 4 - 1 更改表结构设计信息
      * @param topUnit 租户ID
      * @param appId 应用ID
-     * @param tableJson 元数据: MetaTable with columns and relations
+     * @param tableJson 元数据: MetaTable with columns and relations ；
+     *                  更新前需要映射 resourceId 数据库id
      * @param optUser 操作人
      * @return importTableId（old）， dbTableId（new）
      */
     @Override
-    public LeftRightPair<String, String> importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser){
-        //TODO 待实现 需要先导入 tableStruct 然后 发布数据表 再导入元数据metaData
-        //导入表信息
-        //导入字段信息
-        //整理一个导入顺序，先处理元数据，再处理 模块，再 处理 页面、api、工作流 尽量避免两次数据库操作
-        return LeftRightPair.of("", "");
+    public LeftRightPair<String, String> importTableStruct(String topUnit, String appId, JSONObject tableJson, String optUser){
+        MetaTable metaTable = tableJson.toJavaObject(MetaTable.class);
+        String newTableId; boolean isNew;
+        TableStruct tableStruct = tableStructDao.getObjectById(metaTable.getTableId());
+        //这个地方无法精确判断表结构是否更改，统一修改为更改，发布的时候会再次检查的
+        if(tableStruct != null){
+            //同一个库 更新
+            if(StringUtils.equals(tableStruct.getResourceId(), metaTable.getResourceId())){
+                isNew = false;
+                tableStruct.copyMetaTable(metaTable);
+                tableStruct.setPublishStatus("W");
+                newTableId = metaTable.getTableId();
+            } else { // 不同库 新建
+                isNew = true;
+                tableStruct = new TableStruct();
+                tableStruct.copyMetaTable(metaTable);
+                tableStruct.setPublishStatus("N");
+                newTableId = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            tableStruct = new TableStruct();
+            tableStruct.copyMetaTable(metaTable);
+            MetaTable dbMetaTable = metaTableDao.getObjectById(metaTable.getTableId());
+            if(dbMetaTable != null){
+                if(StringUtils.equals(dbMetaTable.getResourceId(), metaTable.getResourceId())){
+                    isNew = true;
+                    tableStruct.setPublishStatus("W");
+                    newTableId = metaTable.getTableId();
+                } else {
+                    isNew = true;
+                    newTableId = UuidOpt.getUuidAsString22();
+                    tableStruct.setPublishStatus("N");
+                }
+            }else{
+                isNew = true;
+                newTableId = metaTable.getTableId();
+                tableStruct.setPublishStatus("N");
+            }
+        }
+        tableStruct.setTableId(newTableId);
+        tableJson.put("tableId", newTableId);
+        if(isNew){
+            tableStructDao.saveNewObject(tableStruct);
+        }else{
+            tableStructDao.updateObject(tableStruct);
+        }
+        return LeftRightPair.of(metaTable.getTableId(), newTableId);
+    }
+
+    /**
+     * 导入元数据 4 - 2 表结构设计发布后 更新元数据配置信息，确保元数据配置信息与数据库一致
+     *          为了保证元数据和数据库一致，只保存ORM相关配置信息
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param tableJson 元数据: MetaTable with columns and relations
+     * @param optUser 操作人
+     */
+    @Override
+    public void importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser){
+        MetaTable metaTable = tableJson.toJavaObject(MetaTable.class);
+        metaTableDao.updateOrmConfigField(metaTable);
     }
 
     /**
@@ -327,4 +387,407 @@ public class ExchangeManagerImpl implements ExchangeManager {
         }
         return catalogMap;
     }
+
+    /**
+     * 导出数据校验规则 6
+     * @param topUnit 租户 ID
+     * @return 数据校验规则: List of DataCheckRule
+     */
+    @Override
+    public JSONArray exportDataCheckRules(String topUnit) {
+        dataCheckRuleDao.updateSourceId(topUnit);
+        List<DataCheckRule> rules = dataCheckRuleDao.listRulesByTopUnit(topUnit);
+        if(rules == null || rules.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(rules);
+    }
+
+    /**
+     * 导入数据校验规则 6
+     * @param topUnit 租户ID
+     * @param jsonArray 数据校验规则: List of DataCheckRule
+     * @param optUser 操作人
+     * @return 数据校验规则导入前后 主键的映射关系 importRuleId（old）， dbRuleId（new）
+     */
+    @Override
+    public Map<String, String> importDataCheckRules(String topUnit, JSONArray jsonArray, String optUser) {
+        Map<String, String> ruleIdMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importDataCheckRule(topUnit, json, optUser);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    ruleIdMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return ruleIdMap;
+    }
+
+    /**
+     * 导入单个数据校验规则 6
+     * @param topUnit 租户ID
+     * @param json 数据校验规则: DataCheckRule
+     * @param optUser 操作人
+     * @return 数据校验规则导入前后 主键的映射关系 importRuleId（old）， dbRuleId（new）
+     */
+    private LeftRightPair<String, String> importDataCheckRule(String topUnit, JSONObject json, String optUser){
+        DataCheckRule dataCheckRule = json.toJavaObject(DataCheckRule.class);
+        dataCheckRule.setTopUnit(topUnit);
+        dataCheckRule.setLastUpdator(optUser);
+        String oldRuleId = dataCheckRule.getRuleId();
+        dataCheckRule.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        boolean isNew;
+        String newRuleId = dataCheckRuleDao.findSimilarRule(topUnit, dataCheckRule.getSourceId(), dataCheckRule.getRuleName());
+        if(StringUtils.isBlank(newRuleId)){
+            String dbTopUnit = dataCheckRuleDao.findTopUnit(oldRuleId);
+            if(StringUtils.isBlank(dbTopUnit)){ // 不存在不用改变id
+                isNew = true;
+                newRuleId = oldRuleId;
+            } else if(topUnit.equals(dbTopUnit)){ // 存在并且在同一个租户中，覆盖，也不用改变id
+                isNew = false;
+                newRuleId = oldRuleId;
+            } else { // 存在在其他租户中，新创建
+                isNew = true;
+                newRuleId = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //end of check
+        dataCheckRule.setRuleId(newRuleId);
+        if(isNew){
+            dataCheckRuleDao.saveNewObject(dataCheckRule);
+        }else{
+            dataCheckRuleDao.updateObject(dataCheckRule);
+        }
+        return LeftRightPair.of(oldRuleId, newRuleId);
+    }
+
+    /**
+     * 导出权限表达式 7
+     * @param topUnit 租户ID
+     * @return 权限表达式: List of RoleFormula
+     */
+    @Override
+    public JSONArray exportRoleFormulas(String topUnit) {
+        roleFormulaDao.updateSourceId(topUnit);
+        List<RoleFormula> formulas = roleFormulaDao.listFormulasByTopUnit(topUnit);
+        if(formulas == null || formulas.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(formulas);
+    }
+
+    /**
+     * 导入权限表达式 7
+     * @param topUnit 租户ID
+     * @param jsonArray 权限表达式: List of RoleFormula
+     * @param optUser 操作人
+     * @return 权限表达式导入前后 主键的映射关系 importFormulaCode（old）， dbFormulaCode（new）
+     */
+    @Override
+    public Map<String, String> importRoleFormulas(String topUnit, JSONArray jsonArray, String optUser) {
+        Map<String, String> formulaCodeMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importRoleFormula(topUnit, json, optUser);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    formulaCodeMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return formulaCodeMap;
+    }
+
+    /**
+     * 导入单个权限表达式 7
+     * @param topUnit 租户ID
+     * @param json 权限表达式: RoleFormula
+     * @param optUser 操作人
+     * @return 权限表达式导入前后 主键的映射关系 importFormulaCode（old）， dbFormulaCode（new）
+     */
+    private LeftRightPair<String, String> importRoleFormula(String topUnit, JSONObject json, String optUser){
+        RoleFormula roleFormula = json.toJavaObject(RoleFormula.class);
+        roleFormula.setTopUnit(topUnit);
+        String oldFormulaCode = roleFormula.getFormulaCode();
+        boolean isNew;
+        String newFormulaCode = roleFormulaDao.findSimilarFormula(topUnit, roleFormula.getSourceId(), roleFormula.getFormulaName());
+        if(StringUtils.isBlank(newFormulaCode)){
+            String dbTopUnit = roleFormulaDao.findTopUnit(oldFormulaCode);
+            if(StringUtils.isBlank(dbTopUnit)){ // 不存在不用改变id
+                isNew = true;
+                newFormulaCode = oldFormulaCode;
+            } else if(topUnit.equals(dbTopUnit)){ // 存在并且在同一个租户中，覆盖，也不用改变id
+                isNew = false;
+                newFormulaCode = oldFormulaCode;
+            } else { // 存在在其他租户中，新创建
+                isNew = true;
+                newFormulaCode = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //end of check
+        roleFormula.setFormulaCode(newFormulaCode);
+        roleFormula.setLastUpdator(optUser);
+        roleFormula.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        if(isNew){
+            roleFormulaDao.saveNewObject(roleFormula);
+        }else{
+            roleFormulaDao.updateObject(roleFormula);
+        }
+        return LeftRightPair.of(oldFormulaCode, newFormulaCode);
+    }
+// --------------------------------------------------------------------------------------------------------------------
+    /**
+     * 导出页面定义草稿 8-1
+     * @param appId 应用ID
+     * @return 页面定义草稿: List of PageDraft
+     */
+    @Override
+    public JSONArray exportPageDrafts(String appId) {
+        pageDraftDao.updateSourceId(appId);
+        List<PageDraft> pages = pageDraftDao.listPagesByApplicationId(appId);
+        if(pages == null || pages.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(pages);
+    }
+
+    /**
+     * 导出页面定义草稿 8-1
+     * @param moduleId 应用模块ID
+     * @return 页面定义草稿: List of PageDraft
+     */
+    @Override
+    public JSONArray exportPageDraftsByModule(String moduleId) {
+        pageDraftDao.updateSourceIdByModule(moduleId);
+        List<PageDraft> pages = pageDraftDao.listPagesByModuleId(moduleId);
+        if(pages == null || pages.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(pages);
+    }
+
+    /**
+     * 导入页面定义草稿 8-2
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray 页面定义草稿: List of PageDraft
+     * @param optUser 操作人
+     *     moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
+     * @return 页面定义草稿导入前后 主键的映射关系 importPageId（old）， dbPageId（new）
+     */
+    @Override
+    public Map<String, String> importPageDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser) {
+        Map<String, String> pageIdMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importPageDraft(topUnit, appId, json, optUser);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    pageIdMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return pageIdMap;
+    }
+
+    private LeftRightPair<String, Boolean> fetchPageDraftId(String appId, String pageId, String sourceId, String pageName){
+        String newPageId = pageDraftDao.findSimilarPage(appId, sourceId, pageName);
+        if(StringUtils.isBlank(newPageId)){
+            newPageId = pageDefineDao.findSimilarPage(appId, sourceId, pageName);
+        }
+        if(StringUtils.isNotBlank(newPageId)){
+            return LeftRightPair.of(newPageId, false);
+        }
+        String dbAppId = pageDraftDao.findApplicationId(pageId);
+        if(StringUtils.isBlank(dbAppId)) {
+            dbAppId = pageDefineDao.findApplicationId(pageId);
+        }
+        if(StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
+            return LeftRightPair.of(pageId, true);
+        }
+        if(appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
+            return LeftRightPair.of(pageId, false);
+        }
+        // 存在在其他应用中，新创建
+        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+    }
+
+    private LeftRightPair<String, String> importPageDraft(String topUnit, String appId, JSONObject json, String optUser){
+        PageDraft pageDraft = json.toJavaObject(PageDraft.class);
+        pageDraft.setTopUnit(topUnit);
+        pageDraft.setApplicationId(appId);
+        String oldPageId = pageDraft.getPageId();
+        Date toDay = DatetimeOpt.currentUtilDate();
+        LeftRightPair<String, Boolean> pair = fetchPageDraftId(appId, oldPageId, pageDraft.getSourceId(), pageDraft.getPageName());
+
+        pageDraft.setPageId(pair.getLeft());
+        pageDraft.setLastUpdator(optUser);
+        pageDraft.setLastUpdateTime(toDay);
+        if(pair.getRight()){
+            pageDraftDao.saveNewObject(pageDraft);
+        }else{
+            pageDraftDao.updateObject(pageDraft);
+        }
+        return LeftRightPair.of(oldPageId, pair.getLeft());
+    }
+
+    /**
+     * 导出页面定义 8-2
+     * @param appId 应用ID
+     * @return 页面定义: List of PageDefine
+     */
+    @Override
+    public JSONArray exportPageDefines(String appId) {
+        pageDefineDao.updateSourceId(appId);
+        List<PageDefine> pages = pageDefineDao.listPagesByApplicationId(appId);
+        if(pages == null || pages.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(pages);
+    }
+
+    /**
+     * 导出页面定义 8-2
+     * @param moduleId 应用模块ID
+     * @return 页面定义: List of PageDefine
+     */
+    @Override
+    public JSONArray exportPageDefinesByModule(String moduleId){
+        pageDefineDao.updateSourceIdByModule(moduleId);
+        List<PageDefine> pages = pageDefineDao.listPagesByModuleId(moduleId);
+        if(pages == null || pages.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(pages);
+    }
+
+
+    /**
+     * 导出API定义草稿 9-1
+     * @param appId 应用ID
+     * @return API定义草稿: List of OptApiDraft
+     */
+    @Override
+    public JSONArray exportOptApiDrafts(String appId) {
+        optApiDraftDao.updateSourceId(appId);
+        List<OptApiDraft> apis = optApiDraftDao.listApisByApplicationId(appId);
+        if(apis == null || apis.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(apis);
+    }
+
+    /**
+     * 导出API定义草稿 9-1
+     * @param moduleId 应用模块ID
+     * @return API定义草稿: List of OptApiDraft
+     */
+    @Override
+    public JSONArray exportOptApiDraftsByModule(String moduleId) {
+        optApiDraftDao.updateSourceIdByModule(moduleId);
+        List<OptApiDraft> apis = optApiDraftDao.listApisByModuleId(moduleId);
+        if(apis == null || apis.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(apis);
+    }
+    /**
+     * 导入API定义草稿 9-1
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray API定义草稿: List of OptApiDraft
+     * @param optUser 操作人
+     *  moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
+     * @return API定义草稿导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
+     */
+    @Override
+    public Map<String, String> importOptApiDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser) {
+        Map<String, String> apiIdMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importOptApiDraft(topUnit, appId, json, optUser);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    apiIdMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return apiIdMap;
+    }
+
+    private LeftRightPair<String, Boolean> fetchOptApiId(String appId, String apiId, String sourceId, String optName){
+        String newApiId = optApiDraftDao.findSimilarApi(appId, sourceId, optName);
+        if(StringUtils.isBlank(newApiId)){
+            newApiId = optApiInfoDao.findSimilarApi(appId, sourceId, optName);
+        }
+        if(StringUtils.isNotBlank(newApiId)){
+            return LeftRightPair.of(newApiId, false);
+        }
+        String dbAppId = optApiDraftDao.findApplicationId(apiId);
+        if(StringUtils.isBlank(dbAppId)) {
+            dbAppId = optApiInfoDao.findApplicationId(apiId);
+        }
+        if(StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
+            return LeftRightPair.of(apiId, true);
+        }
+        if(appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
+            return LeftRightPair.of(apiId, false);
+        }
+        // 存在在其他应用中，新创建
+        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+    }
+
+    public LeftRightPair<String, String> importOptApiDraft(String topUnit, String appId, JSONObject json, String optUser){
+        OptApiDraft apiDraft = json.toJavaObject(OptApiDraft.class);
+        apiDraft.setApplicationId(appId);
+        apiDraft.setTopUnit(topUnit);
+        String oldApiId = apiDraft.getOptApiId();
+        Date toDay = DatetimeOpt.currentUtilDate();
+        LeftRightPair<String, Boolean> pair = fetchOptApiId(appId, oldApiId, apiDraft.getSourceId(), apiDraft.getOptName());
+
+        apiDraft.setOptApiId(pair.getLeft());
+        apiDraft.setLastUpdator(optUser);
+        apiDraft.setLastUpdateTime(toDay);
+        if(pair.getRight()){
+            apiDraft.setCreator(optUser);
+            apiDraft.setCreateTime(toDay);
+            optApiDraftDao.saveNewObject(apiDraft);
+        }else{
+            optApiDraftDao.updateObject(apiDraft);
+        }
+        return LeftRightPair.of(oldApiId, pair.getLeft());
+    }
+
+    /**
+     * 导出API定义信息 9-2
+     * @param appId 应用ID
+     * @return API定义信息: List of OptApiInfo
+     */
+    @Override
+    public JSONArray exportOptApiInfos(String appId) {
+        optApiInfoDao.updateSourceId(appId);
+        List<OptApiInfo> apis = optApiInfoDao.listApisByApplicationId(appId);
+        if(apis == null || apis.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(apis);
+    }
+
+    /**
+     * 导出API定义信息 9-2
+     * @param moduleId 应用模块ID
+     * @return API定义信息: List of OptApiInfo
+     */
+    @Override
+    public JSONArray exportOptApiInfosByModule(String moduleId){
+        optApiInfoDao.updateSourceIdByModule(moduleId);
+        List<OptApiInfo> apis = optApiInfoDao.listApisByModuleId(moduleId);
+        if(apis == null || apis.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(apis);
+    }
+
 }

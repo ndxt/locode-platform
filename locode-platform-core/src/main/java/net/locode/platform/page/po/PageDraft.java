@@ -17,7 +17,7 @@ import java.util.Date;
 @Data
 @Entity
 @Table(name = "f_page_draft")
-@Schema(title = "页面定义草稿")
+@Schema(title = "页面定义草稿，开发环境中的页面定义")
 public class PageDraft implements Serializable {
 
     @Serial
@@ -40,6 +40,10 @@ public class PageDraft implements Serializable {
     @Column(name = "APPLICATION_ID")
     @Schema(title = "应用id", description = "应用id")
     private String applicationId;
+
+    @Column(name = "TOP_UNIT")
+    @Schema(title = "租户(顶级)机构")
+    private String topUnit;
 
     @Column(name = "Model_Comment")
     @Schema(title = "注释", description = "注释")
@@ -73,9 +77,9 @@ public class PageDraft implements Serializable {
     @Schema(title = "源追溯ID", description = "源追溯ID")
     private String sourceId;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人", description = "更新人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
 
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间", description = "最后更新时间")

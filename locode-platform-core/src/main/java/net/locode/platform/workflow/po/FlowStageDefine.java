@@ -9,6 +9,7 @@ import lombok.Data;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Date;
 
 @Data
 @Entity
@@ -52,4 +53,12 @@ public class FlowStageDefine implements Serializable {
     @Column(name = "Warning_Param")
     @Schema(title = "预警参数")
     private String warningParam;
+
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
+
+    @Column(name = "last_update_time")
+    @Schema(title = "最后更新时间", description = "最后更新时间")
+    private Date lastUpdateTime;
 }

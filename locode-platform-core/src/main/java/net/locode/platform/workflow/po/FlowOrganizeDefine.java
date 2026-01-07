@@ -38,11 +38,11 @@ public class FlowOrganizeDefine implements Serializable {
     @Schema(title = "角色顺序")
     private Long roleOrder;
 
-    @Column(name = "LAST_UPDATE_TIME")
-    @Schema(title = "更新时间")
-    private Date lastUpdateTime;
-
-    @Column(name = "UPDATOR")
+    @Column(name = "last_updator")
     @Schema(title = "更新人")
-    private String updator;
+    private String lastUpdator;
+
+    @Column(name = "last_update_time")
+    @Schema(title = "最后更新时间", description = "最后更新时间")
+    private Date lastUpdateTime;
 }

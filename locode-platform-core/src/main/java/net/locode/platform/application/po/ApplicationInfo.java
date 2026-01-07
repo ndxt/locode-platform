@@ -1,5 +1,6 @@
 package net.locode.platform.application.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -44,7 +45,7 @@ public class ApplicationInfo implements Serializable {
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "git_config")
     @Schema(title = "代码资源库配置")
-    private String gitConfig;
+    private JSONObject gitConfig;
 
     @Column(name = "IM_GROUP_ID")
     @Schema(title = "即时消息用户组")
@@ -57,7 +58,7 @@ public class ApplicationInfo implements Serializable {
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "APP_SET_UP")
     @Schema(title = "应用设置", description = "对应page_flow")
-    private String appSetUp;
+    private JSONObject appSetUp;
 
     @Column(name = "CREATOR")
     @Schema(title = "创建人")

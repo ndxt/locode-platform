@@ -9,6 +9,9 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.ddl.GeneralDDLOperations;
 import com.centit.support.database.metadata.SimpleTableField;
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,12 +36,12 @@ public class TableStruct implements Serializable {
     @Id
     @Column(name = "TABLE_ID")
     @Schema(title = "表ID", description = "表ID")
+    @ValueGenerator(strategy = GeneratorType.AUTO, occasion = GeneratorTime.NEW)
     private String tableId;
 
     @Column(name = "resource_id")
     @Schema(title = "资源代码", description = "关系数据库类别的资源")
     private String resourceId;
-
 
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "COLUMN_FIELD_JSON")
@@ -93,6 +96,7 @@ public class TableStruct implements Serializable {
     public void clearCreateSql(){
         metadataJson.remove("createSql");
     }
+
     public String extraViewSql(){
         return StringBaseOpt.castObjectToString(metadataJson.get("viewSql"));
     }
@@ -176,7 +180,6 @@ public class TableStruct implements Serializable {
         return jt;
     }
 
-
     protected String mapColumnType(SimpleTableField field, DBType dt) {
         String columnType = FieldType.mapToDatabaseType(field.getFieldType(), dt);
         if(StringUtils.isBlank(columnType)){
@@ -227,7 +230,7 @@ public class TableStruct implements Serializable {
         }
     }
 
-    public static TableStruct formTableJson(JSONObject jt){
+    public static TableStruct formMetaTable(JSONObject jt){
         TableStruct ts = new TableStruct();
         JSONObject tableInfo = jt.getJSONObject("tableInfo");
         if(tableInfo!=null){
@@ -247,6 +250,23 @@ public class TableStruct implements Serializable {
         return ts;
     }
 
+    public void copyMetaTable(MetaTable metaTable){
+        if (metaTable == null) {
+            return;
+        }
+        this.setTableId(metaTable.getTableId());
+        this.setResourceId(metaTable.getResourceId());
+        this.setTableName(metaTable.getTableName());
+        this.setTableLabelName(metaTable.getTableLabelName());
+        this.setTableComment(metaTable.getTableComment());
+        this.setTableType(metaTable.getTableType());
+        this.setUpdator(metaTable.getUpdator());
+        this.setLastUpdateTime(metaTable.getLastUpdateTime());
+        // 将 MetaColumn 列表转换为 JSON 并存入 metadataJson 字段
+        if (metaTable.getColumns() != null && !metaTable.getColumns().isEmpty()) {
+            this.setTableColumns(metaTable.getColumns());
+        }
+    }
 
     public String buildCreateTableSql(final DBType dbType){
         // 完善sql语句的生成， 这个create view 需要迁移到 DDL 中

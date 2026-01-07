@@ -67,7 +67,7 @@ public class ModuleInfo implements Serializable {
 
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "REQUIREMENT_DESC")
-    @Schema(title = "业务需求描述")
+    @Schema(title = "业务需求描述 MD文件")
     private String requirementDesc;
 
     /**

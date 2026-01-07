@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -202,7 +203,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
         }
 
-        existingApp.setAppSetUp(frontendConfig);
+        existingApp.setAppSetUp(JSONObject.parse(frontendConfig));
         existingApp.setLastUpdator(currentUser.getUserCode());
         existingApp.setLastUpdateTime(new Date());
         applicationInfoDao.updateObject(new String[]{"appSetUp", "lastUpdator", "lastUpdateTime"},  existingApp);

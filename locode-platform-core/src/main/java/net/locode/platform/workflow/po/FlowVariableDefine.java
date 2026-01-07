@@ -43,7 +43,11 @@ public class FlowVariableDefine implements Serializable {
     @Schema(title = "变量默认值", description = "变量默认值")
     private String defaultValue;
 
-    @Column(name = "LAST_UPDATE_TIME")
-    @Schema(title = "修改时间", description = "修改时间")
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
+
+    @Column(name = "last_update_time")
+    @Schema(title = "最后更新时间", description = "最后更新时间")
     private Date lastUpdateTime;
 }

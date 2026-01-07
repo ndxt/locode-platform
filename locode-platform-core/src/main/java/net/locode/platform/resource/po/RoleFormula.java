@@ -1,5 +1,8 @@
 package net.locode.platform.resource.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,6 +26,7 @@ public class RoleFormula implements Serializable {
     @Id
     @Column(name = "FORMULA_CODE")
     @Schema(title = "表达式代码")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String formulaCode;
 
     @Column(name = "FORMULA_NAME")
@@ -45,9 +49,13 @@ public class RoleFormula implements Serializable {
     @Schema(title = "表达式描述")
     private String formulaDesc;
 
-    @Column(name = "updator")
+    @Column(name = "SOURCE_ID")
+    @Schema(title = "源头追踪ID-用于备份")
+    private String sourceId;
+
+    @Column(name = "last_updator")
     @Schema(title = "更新人")
-    private String updator;
+    private String lastUpdator;
 
     @Column(name = "last_update_TIME")
     @Schema(title = "更新时间")

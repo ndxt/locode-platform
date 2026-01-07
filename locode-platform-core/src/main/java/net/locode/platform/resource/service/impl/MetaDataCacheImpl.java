@@ -3,7 +3,6 @@ package net.locode.platform.resource.service.impl;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.CachedObject;
 import com.centit.support.common.ObjectException;
-import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
 import net.locode.platform.resource.dao.ResourceInfoDao;
 import net.locode.platform.resource.po.MetaTable;
@@ -35,9 +34,6 @@ public class MetaDataCacheImpl implements MetaDataCache {
 
     @Autowired
     private MetaTableDao metaTableDao;
-
-    @Autowired
-    private MetaRelationDao metaRelationDao;
 
     private MetaTable getTableInfoWithColumns(String tableId){
         MetaTable metaTable = this.metaTableDao.getObjectById(tableId);

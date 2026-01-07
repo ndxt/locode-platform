@@ -6,10 +6,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.algorithm.NumberBaseOpt;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -25,7 +22,7 @@ import java.util.Map;
 @Data
 @Entity
 @Table(name = "F_OPT_API_DRAFT")
-@Schema(title = "操作定义草稿")
+@Schema(title = "操作定义草稿，开发环境中的接口定义")
 public class OptApiDraft implements IOptApiInfo, Serializable {
 
     @Serial
@@ -60,21 +57,23 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Schema(title = "路由 URL", description = "路由 URL")
     private String routeUrl;
 
-
     @Column(name = "OPT_ORDER")
     @Schema(title = "方法排序", description = "方法排序")
     private Long optOrder;
 
     @Column(name = "data_opt_desc_json")
     @Schema(title = "操作流程图", description = "操作流程图")
+    @Basic(fetch = FetchType.LAZY)
     private JSONObject dataOptDescJson;
 
     @Column(name = "EXT_PROPS")
     @Schema(title = "扩展信息", description = "扩展信息 桩数据信息、请求默认参数信息、kafka消息")
+    @Basic(fetch = FetchType.LAZY)
     private JSONObject extProps;
 
     @Column(name = "schema_props")
     @Schema(title = "模式信息")
+    @Basic(fetch = FetchType.LAZY)
     private JSONObject schemaProps;
 
     @Column(name = "task_type")
@@ -139,9 +138,9 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Schema(title = "创建人", description = "创建人")
     private String creator;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人", description = "更新人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
 
     @Column(name = "CREATE_TIME")
     @Schema(title = "创建时间", description = "创建时间")
@@ -150,6 +149,10 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "更新时间", description = "更新时间")
     private Date lastUpdateTime;
+
+    @Column(name = "SOURCE_ID")
+    @Schema(title = "导入导出跟踪id")
+    private String sourceId;
 
     public Boolean isDeleted() {
         return deleted;

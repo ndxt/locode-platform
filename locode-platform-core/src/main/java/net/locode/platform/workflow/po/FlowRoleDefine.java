@@ -42,11 +42,11 @@ public class FlowRoleDefine implements Serializable {
     @Schema(title = "办件角色排序", description = "办件角色排序")
     private Long roleOrder;
 
-    @Column(name = "updator")
-    @Schema(title = "修改人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
 
-    @Column(name = "LAST_UPATE_TIME")
-    @Schema(title = "修改时间", description = "修改时间")
-    private Date lastUpateTime;
+    @Column(name = "last_update_time")
+    @Schema(title = "最后更新时间", description = "最后更新时间")
+    private Date lastUpdateTime;
 }
