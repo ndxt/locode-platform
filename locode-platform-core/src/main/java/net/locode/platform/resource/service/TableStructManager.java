@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 public interface TableStructManager {
+
     void saveTableStruct(TableStruct tableStruct);
 
     TableStruct updateViewSql(TableStruct tableStruct);
@@ -24,6 +25,8 @@ public interface TableStructManager {
     String makeCreateSql(String tableId, DBType dbType);
 
     TableStruct getTableStruct(String tableId);
+
+    TableStruct retrieveTableStruct(String tableId);
 
     List<TableStruct> listProjectTables(String projectId, Map<String, Object> filterMap, PageDesc pageDesc);
 

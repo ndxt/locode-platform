@@ -21,6 +21,7 @@ import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.workflow.dao.*;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -172,7 +173,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 }
             }
         }
-        //TODO 再页面导入后，需要更改模块入口页面id
+        //TODO 在页面导入后，需要更改模块入口页面id ModuleInfo::pageCode
         return moduleIdMap;
     }
 
@@ -208,21 +209,78 @@ public class ExchangeManagerImpl implements ExchangeManager {
     }
 
     /**
-     * 导入元数据 4
+     * 导入元数据 4 - 1 更改表结构设计信息
      * @param topUnit 租户ID
      * @param appId 应用ID
-     * @param tableJson 元数据: MetaTable with columns and relations
+     * @param tableJson 元数据: MetaTable with columns and relations ；
+     *                  更新前需要映射 resourceId 数据库id
      * @param optUser 操作人
      * @return importTableId（old）， dbTableId（new）
      */
     @Override
-    public LeftRightPair<String, String> importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser){
-        //TODO 待实现 需要先导入 tableStruct 然后 发布数据表 再导入元数据metaData
-        //导入表信息
-        //导入字段信息
-        //整理一个导入顺序，先处理元数据，再处理 模块，再 处理 页面、api、工作流 尽量避免两次数据库操作
-        return LeftRightPair.of("", "");
+    public LeftRightPair<String, String> importTableStruct(String topUnit, String appId, JSONObject tableJson, String optUser){
+        MetaTable metaTable = tableJson.toJavaObject(MetaTable.class);
+        String newTableId; boolean isNew;
+        TableStruct tableStruct = tableStructDao.getObjectById(metaTable.getTableId());
+        //这个地方无法精确判断表结构是否更改，统一修改为更改，发布的时候会再次检查的
+        if(tableStruct != null){
+            //同一个库 更新
+            if(StringUtils.equals(tableStruct.getResourceId(), metaTable.getResourceId())){
+                isNew = false;
+                tableStruct.copyMetaTable(metaTable);
+                tableStruct.setPublishStatus("W");
+                newTableId = metaTable.getTableId();
+            } else { // 不同库 新建
+                isNew = true;
+                tableStruct = new TableStruct();
+                tableStruct.copyMetaTable(metaTable);
+                tableStruct.setPublishStatus("N");
+                newTableId = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            tableStruct = new TableStruct();
+            tableStruct.copyMetaTable(metaTable);
+            MetaTable dbMetaTable = metaTableDao.getObjectById(metaTable.getTableId());
+            if(dbMetaTable != null){
+                if(StringUtils.equals(dbMetaTable.getResourceId(), metaTable.getResourceId())){
+                    isNew = true;
+                    tableStruct.setPublishStatus("W");
+                    newTableId = metaTable.getTableId();
+                } else {
+                    isNew = true;
+                    newTableId = UuidOpt.getUuidAsString22();
+                    tableStruct.setPublishStatus("N");
+                }
+            }else{
+                isNew = true;
+                newTableId = metaTable.getTableId();
+                tableStruct.setPublishStatus("N");
+            }
+        }
+        tableStruct.setTableId(newTableId);
+        tableJson.put("tableId", newTableId);
+        if(isNew){
+            tableStructDao.saveNewObject(tableStruct);
+        }else{
+            tableStructDao.updateObject(tableStruct);
+        }
+        return LeftRightPair.of(metaTable.getTableId(), newTableId);
     }
+
+    /**
+     * 导入元数据 4 - 2 表结构设计发布后 更新元数据配置信息，确保元数据配置信息与数据库一致
+     *          为了保证元数据和数据库一致，只保存ORM相关配置信息
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param tableJson 元数据: MetaTable with columns and relations
+     * @param optUser 操作人
+     */
+    @Override
+    public void importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser){
+        MetaTable metaTable = tableJson.toJavaObject(MetaTable.class);
+        metaTableDao.updateOrmConfigField(metaTable);
+    }
+
 
     /**
      * 导出数据字典 5 ;

@@ -1,6 +1,5 @@
 package net.locode.platform.resource.po;
 
-import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;
@@ -117,10 +116,6 @@ public class MetaColumn  implements TableField, Serializable {
     @Schema(title = "自动创建条件")
     private String autoCreateCondition;
 
-    @Column(name = "WORKFLOW_VARIABLE_TYPE")
-    @Schema(title = "工作流变量类型")
-    private String workflowVariableType;
-
     @Column(name = "SENSITIVE_TYPE")
     @Schema(title = "脱敏规则")
     private String sensitiveType;
@@ -177,7 +172,6 @@ public class MetaColumn  implements TableField, Serializable {
 
     @Override
     @Schema(hidden = true)
-    @JSONField(serialize = false)
     public Integer getMaxLength() {
         return this.getColumnLength();
     }

@@ -51,14 +51,24 @@ public interface ExchangeManager {
     JSONArray exportMetaData(Collection<String> tableIds);
 
     /**
-     * 导入元数据 4
+     * 导入元数据 4 - 1 更改表结构设计信息
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param tableJson 元数据: MetaTable with columns and relations
+     * @param optUser 操作人
+     * @return importTableId（old）， dbTableId（new）
+     */
+    LeftRightPair<String, String> importTableStruct(String topUnit, String appId, JSONObject tableJson, String optUser);
+
+    /**
+     * 导入元数据 4 - 2 表结构设计发布后 更新元数据配置信息，确保元数据配置信息与数据库一致
      * @param topUnit 租户ID
      * @param appId 应用ID
      * @param tableJson 数据表信息
      * @param optUser 操作人
      * @return 数据表导入前后 主键的映射关系 importTableId（old）， dbTableId（new）
      */
-    LeftRightPair<String, String> importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser);
+    void importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser);
     /**
      * 导出数据字典 5 ;
      * @param appId 应用ID

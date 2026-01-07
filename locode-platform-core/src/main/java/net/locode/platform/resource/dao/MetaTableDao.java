@@ -5,6 +5,7 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
 import org.springframework.stereotype.Repository;
 
@@ -48,5 +49,27 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
         String sql = " SELECT COUNT(1) FROM F_META_TABLE WHERE TABLE_NAME = ? AND RESOURCE_ID = ?  ";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
                 this, sql, new Object[]{tableName, resourceId})) >0;
+    }
+
+    public void updateOrmConfigField(MetaTable metaTable){
+        this.updateObject(new String[]{"tableLabelName", "tableComment"},
+                metaTable);
+        if(metaTable.getColumns()!=null) {
+            for (MetaColumn col : metaTable.getColumns()){
+                DatabaseOptUtils.doExecuteSql(this,
+                        "update f_meta_column set " +
+                                "LAZY_FETCH = ?, COLUMN_COMMENT = ?, COLUMN_ORDER = ?, " +
+                                "REFERENCE_TYPE = ?, REFERENCE_DATA = ?, CHECK_RULE_ID = ?, " +
+                                "CHECK_RULE_PARAMS = ?, AUTO_CREATE_RULE = ?, AUTO_CREATE_PARAM = ?, " +
+                                "AUTO_CREATE_CONDITION= ?, SENSITIVE_TYPE = ? " +
+                                "where TABLE_ID = ? and COLUMN_NAME = ? ",
+                        new Object[]{col.getLazyFetch(), col.getColumnComment(), col.getColumnOrder(),
+                                col.getReferenceType(), col.getReferenceData(), col.getCheckRuleId(),
+                                        col.getCheckRuleParams(), col.getAutoCreateRule(), col.getAutoCreateParam(),
+                                        col.getAutoCreateCondition(), col.getSensitiveType(),
+                                        col.getTableId(), col.getColumnName()});
+
+            }
+        }
     }
 }

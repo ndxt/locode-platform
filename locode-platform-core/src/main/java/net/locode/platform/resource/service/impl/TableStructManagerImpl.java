@@ -16,6 +16,7 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.system.po.UserInfo;
@@ -45,7 +46,7 @@ public class TableStructManagerImpl implements TableStructManager {
     protected TableStructDao tableStructDao;
 
     @Autowired
-    protected ResourceInfoDao resourceInfoDao;
+    protected MetaDataCache metaDataCache;
 
     @Autowired
     protected ModuleInfoDao moduleInfoDao;
@@ -71,11 +72,11 @@ public class TableStructManagerImpl implements TableStructManager {
         //    throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户 "+
         //            tableStruct.getUpdator()+" 无权操作 " + tableStruct.getResourceId()+" 项目。");
         //}
-
         if(tableStructDao.isTableNameExist(tableStruct.getResourceId(), tableStruct.getTableName())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "表或者视图 "+
                     tableStruct.getTableName()+" 已存在。");
         }
+        tableStruct.setPublishStatus("N");
         tableStructDao.saveNewObject(tableStruct);
     }
 
@@ -89,10 +90,21 @@ public class TableStructManagerImpl implements TableStructManager {
                 return;
             }
         }
-
         if(!StringUtils.equals(dbStruct.getTableId(), tableStruct.getTableId())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "表或者视图 "+
                     tableStruct.getTableName()+" 已存在。");
+        }
+        if("N".equals(dbStruct.getPublishStatus())){
+            tableStruct.setPublishStatus("N");
+        }else {
+            ResourceInfo databaseInfo = metaDataCache.getResourceInfo(tableStruct.getResourceId());
+            MetaTable pTable = tableStruct.toTableInfo(databaseInfo.getDBType());
+            List<String> sqlList = makeAlterTableSqlList(databaseInfo, tableStruct, pTable);
+            if (sqlList.isEmpty()) { // 没有变化无需发布
+                tableStruct.setPublishStatus("S");
+            } else {
+                tableStruct.setPublishStatus("W");
+            }
         }
         tableStructDao.updateObject(tableStruct);
     }
@@ -244,6 +256,18 @@ public class TableStructManagerImpl implements TableStructManager {
     }
 
     @Override
+    public TableStruct retrieveTableStruct(String tableId) {
+        MetaTable metaTable = metaTableDao.getMetaTableWithColumnsById(tableId);
+        TableStruct tableStruct = tableStructDao.getObjectById(tableId);
+        if(tableStruct == null){
+            tableStruct = new TableStruct();
+        }
+        tableStruct.copyMetaTable(metaTable);
+        tableStruct.setPublishStatus("S");
+        return tableStruct;
+    }
+
+    @Override
     public List<TableStruct> listProjectTables(String projectId, Map<String, Object> filterMap, PageDesc pageDesc) {
         filterMap.put("projectId", projectId);
         return tableStructDao.listObjectsByProperties(filterMap, pageDesc);
@@ -309,6 +333,7 @@ public class TableStructManagerImpl implements TableStructManager {
             }
        }
     }
+
     public List<String> makeAlterTableSqlList(ResourceInfo databaseInfo, TableStruct struct, MetaTable pendingMetaTable) {
         MetaTable metaTable = metaTableDao.getMetaTableByName(struct.getResourceId(), pendingMetaTable.getTableName());
         if (metaTable != null) {
@@ -354,7 +379,7 @@ public class TableStructManagerImpl implements TableStructManager {
         if("S".equals(struct.getPublishStatus())){
             return ResponseData.makeErrorMessageWithData("信息未变更，无需发布", 2, "信息未变更，无需发布");
         }
-        ResourceInfo databaseInfo = resourceInfoDao.getObjectById(struct.getResourceId());
+        ResourceInfo databaseInfo = metaDataCache.getResourceInfo(struct.getResourceId());
         MetaTable pTable = struct.toTableInfo(databaseInfo.getDBType());
         try {
             Pair<Integer, String> ret;
