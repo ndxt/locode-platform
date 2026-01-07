@@ -18,10 +18,7 @@ import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.resource.dao.*;
-import net.locode.platform.resource.po.DataCatalog;
-import net.locode.platform.resource.po.DataDictionary;
-import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.TableStruct;
+import net.locode.platform.resource.po.*;
 import net.locode.platform.workflow.dao.*;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,10 +54,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
     private TableStructDao tableStructDao;
     @Autowired
     private MetaTableDao metaTableDao;
-    @Autowired
-    private MetaRelationDao metaRelationDao;
-    @Autowired
-    private MetaColumnDao metaColumnDao;
     @Autowired
     private DataCheckRuleDao dataCheckRuleDao;
     @Autowired
@@ -385,4 +378,157 @@ public class ExchangeManagerImpl implements ExchangeManager {
         }
         return catalogMap;
     }
+
+    /**
+     * 导出数据校验规则 6
+     * @param topUnit 租户 ID
+     * @return 数据校验规则: List of DataCheckRule
+     */
+    @Override
+    public JSONArray exportDataCheckRules(String topUnit) {
+        dataCheckRuleDao.updateSourceId(topUnit);
+        List<DataCheckRule> rules = dataCheckRuleDao.listRulesByTopUnit(topUnit);
+        if(rules == null || rules.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(rules);
+    }
+
+    /**
+     * 导入数据校验规则 6
+     * @param topUnit 租户ID
+     * @param jsonArray 数据校验规则: List of DataCheckRule
+     * @param optUser 操作人
+     * @return 数据校验规则导入前后 主键的映射关系 importRuleId（old）， dbRuleId（new）
+     */
+    @Override
+    public Map<String, String> importDataCheckRules(String topUnit, JSONArray jsonArray, String optUser) {
+        Map<String, String> ruleIdMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importDataCheckRule(topUnit, json, optUser);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    ruleIdMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return ruleIdMap;
+    }
+
+    /**
+     * 导入单个数据校验规则 6
+     * @param topUnit 租户ID
+     * @param json 数据校验规则: DataCheckRule
+     * @param optUser 操作人
+     * @return 数据校验规则导入前后 主键的映射关系 importRuleId（old）， dbRuleId（new）
+     */
+    private LeftRightPair<String, String> importDataCheckRule(String topUnit, JSONObject json, String optUser){
+        DataCheckRule dataCheckRule = json.toJavaObject(DataCheckRule.class);
+        dataCheckRule.setTopUnit(topUnit);
+        dataCheckRule.setLastUpdator(optUser);
+        String oldRuleId = dataCheckRule.getRuleId();
+        dataCheckRule.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        boolean isNew;
+        String newRuleId = dataCheckRuleDao.findSimilarRule(topUnit, dataCheckRule.getSourceId(), dataCheckRule.getRuleName());
+        if(StringUtils.isBlank(newRuleId)){
+            String dbTopUnit = dataCheckRuleDao.findTopUnit(oldRuleId);
+            if(StringUtils.isBlank(dbTopUnit)){ // 不存在不用改变id
+                isNew = true;
+                newRuleId = oldRuleId;
+            } else if(topUnit.equals(dbTopUnit)){ // 存在并且在同一个租户中，覆盖，也不用改变id
+                isNew = false;
+                newRuleId = oldRuleId;
+            } else { // 存在在其他租户中，新创建
+                isNew = true;
+                newRuleId = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //end of check
+        dataCheckRule.setRuleId(newRuleId);
+        if(isNew){
+            dataCheckRuleDao.saveNewObject(dataCheckRule);
+        }else{
+            dataCheckRuleDao.updateObject(dataCheckRule);
+        }
+        return LeftRightPair.of(oldRuleId, newRuleId);
+    }
+
+    /**
+     * 导出权限表达式 7
+     * @param topUnit 租户ID
+     * @return 权限表达式: List of RoleFormula
+     */
+    @Override
+    public JSONArray exportRoleFormulas(String topUnit) {
+        roleFormulaDao.updateSourceId(topUnit);
+        List<RoleFormula> formulas = roleFormulaDao.listFormulasByTopUnit(topUnit);
+        if(formulas == null || formulas.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(formulas);
+    }
+
+    /**
+     * 导入权限表达式 7
+     * @param topUnit 租户ID
+     * @param jsonArray 权限表达式: List of RoleFormula
+     * @param optUser 操作人
+     * @return 权限表达式导入前后 主键的映射关系 importFormulaCode（old）， dbFormulaCode（new）
+     */
+    @Override
+    public Map<String, String> importRoleFormulas(String topUnit, JSONArray jsonArray, String optUser) {
+        Map<String, String> formulaCodeMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importRoleFormula(topUnit, json, optUser);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    formulaCodeMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return formulaCodeMap;
+    }
+
+    /**
+     * 导入单个权限表达式 7
+     * @param topUnit 租户ID
+     * @param json 权限表达式: RoleFormula
+     * @param optUser 操作人
+     * @return 权限表达式导入前后 主键的映射关系 importFormulaCode（old）， dbFormulaCode（new）
+     */
+    private LeftRightPair<String, String> importRoleFormula(String topUnit, JSONObject json, String optUser){
+        RoleFormula roleFormula = json.toJavaObject(RoleFormula.class);
+        roleFormula.setTopUnit(topUnit);
+        String oldFormulaCode = roleFormula.getFormulaCode();
+        boolean isNew;
+        String newFormulaCode = roleFormulaDao.findSimilarFormula(topUnit, roleFormula.getSourceId(), roleFormula.getFormulaName());
+        if(StringUtils.isBlank(newFormulaCode)){
+            String dbTopUnit = roleFormulaDao.findTopUnit(oldFormulaCode);
+            if(StringUtils.isBlank(dbTopUnit)){ // 不存在不用改变id
+                isNew = true;
+                newFormulaCode = oldFormulaCode;
+            } else if(topUnit.equals(dbTopUnit)){ // 存在并且在同一个租户中，覆盖，也不用改变id
+                isNew = false;
+                newFormulaCode = oldFormulaCode;
+            } else { // 存在在其他租户中，新创建
+                isNew = true;
+                newFormulaCode = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //end of check
+        roleFormula.setFormulaCode(newFormulaCode);
+        roleFormula.setLastUpdator(optUser);
+        roleFormula.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        if(isNew){
+            roleFormulaDao.saveNewObject(roleFormula);
+        }else{
+            roleFormulaDao.updateObject(roleFormula);
+        }
+        return LeftRightPair.of(oldFormulaCode, newFormulaCode);
+    }
+
 }

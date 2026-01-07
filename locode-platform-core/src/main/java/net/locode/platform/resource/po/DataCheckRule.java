@@ -1,5 +1,8 @@
 package net.locode.platform.resource.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,6 +12,7 @@ import lombok.Data;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Date;
 
 @Data
 @Entity
@@ -24,6 +28,7 @@ public class DataCheckRule implements Serializable {
     @Id
     @Column(name = "RULE_ID")
     @Schema(title = "规则ID", description = "规则ID")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String ruleId;
 
     @Column(name = "TOP_UNIT")
@@ -59,6 +64,14 @@ public class DataCheckRule implements Serializable {
     private String ruleDesc;
 
     @Column(name = "source_id")
-    @Schema(title = "源头 ID")
+    @Schema(title = "导入导出跟踪id")
     private String sourceId;
+
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
+
+    @Column(name = "last_update_TIME")
+    @Schema(title = "更新时间")
+    private Date lastUpdateTime;
 }

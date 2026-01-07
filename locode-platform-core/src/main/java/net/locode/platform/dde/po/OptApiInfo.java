@@ -68,14 +68,17 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
 
     @Column(name = "data_opt_desc_json")
     @Schema(title = "操作流程图")
+    @Basic(fetch = FetchType.LAZY)
     private JSONObject dataOptDescJson;
 
     @Column(name = "EXT_PROPS")
     @Schema(title = "扩展信息", description = "扩展信息 桩数据信息、请求默认参数信息、kafka消息")
+    @Basic(fetch = FetchType.LAZY)
     private JSONObject extProps;
 
     @Column(name = "schema_props")
     @Schema(title = "模式信息")
+    @Basic(fetch = FetchType.LAZY)
     private JSONObject schemaProps;
 
     @Column(name = "task_type")
@@ -140,9 +143,9 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
     @Schema(title = "创建人")
     private String creator;
 
-    @Column(name = "updator")
+    @Column(name = "last_updator")
     @Schema(title = "更新人")
-    private String updator;
+    private String lastUpdator;
 
     @Column(name = "CREATE_TIME")
     @Schema(title = "创建时间")

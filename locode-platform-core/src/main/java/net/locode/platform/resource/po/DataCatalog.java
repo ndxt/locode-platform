@@ -1,5 +1,6 @@
 package net.locode.platform.resource.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
@@ -47,7 +48,7 @@ public class DataCatalog implements Serializable {
 
     @Column(name = "FIELD_DESC")
     @Schema(title = "字典字段描述", description = "字段描述，不同字段用分号隔开")
-    private String fieldDesc;
+    private JSONObject fieldDesc;
 
     @Column(name = "NEED_CACHE")
     @Schema(title = "是否需要缓存")

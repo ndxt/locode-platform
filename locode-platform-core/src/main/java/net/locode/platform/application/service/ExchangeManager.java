@@ -66,7 +66,6 @@ public interface ExchangeManager {
      * @param appId 应用ID
      * @param tableJson 数据表信息
      * @param optUser 操作人
-     * @return 数据表导入前后 主键的映射关系 importTableId（old）， dbTableId（new）
      */
     void importMetaData(String topUnit, String appId, JSONObject tableJson, String optUser);
     /**
@@ -95,4 +94,36 @@ public interface ExchangeManager {
      * @return 数据字典导入前后 主键的映射关系 importCatalogCode（old）， dbCatalogCode（new）
      */
     Map<String, String> importDataDictionaries(String topUnit, String appId, JSONArray jsonArray, String optUser);
+
+    /**
+     * 导出数据校验规则 6
+     * @param topUnit 租户ID
+     * @return 数据校验规则: List of DataCheckRule
+     */
+    JSONArray exportDataCheckRules(String topUnit);
+
+    /**
+     * 导入数据校验规则 6
+     * @param topUnit 租户ID
+     * @param jsonArray 数据校验规则: List of DataCheckRule
+     * @param optUser 操作人
+     * @return 数据校验规则导入前后 主键的映射关系 importRuleId（old）， dbRuleId（new）
+     */
+    Map<String, String> importDataCheckRules(String topUnit, JSONArray jsonArray, String optUser);
+
+    /**
+     * 导出权限表达式 7
+     * @param topUnit 租户ID
+     * @return 权限表达式: List of RoleFormula
+     */
+    JSONArray exportRoleFormulas(String topUnit);
+
+    /**
+     * 导入权限表达式 7
+     * @param topUnit 租户ID
+     * @param jsonArray 权限表达式: List of RoleFormula
+     * @param optUser 操作人
+     * @return 权限表达式导入前后 主键的映射关系 importFormulaCode（old）， dbFormulaCode（new）
+     */
+    Map<String, String> importRoleFormulas(String topUnit, JSONArray jsonArray, String optUser);
 }

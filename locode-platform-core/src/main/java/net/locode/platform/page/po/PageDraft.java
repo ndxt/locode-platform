@@ -73,9 +73,9 @@ public class PageDraft implements Serializable {
     @Schema(title = "源追溯ID", description = "源追溯ID")
     private String sourceId;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人", description = "更新人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "更新人")
+    private String lastUpdator;
 
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间", description = "最后更新时间")
