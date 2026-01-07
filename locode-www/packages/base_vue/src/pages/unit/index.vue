@@ -1,8 +1,8 @@
 <template>
-    <div class="panel unit_panel">
+    <div class="panel_div">
         <div class="left">
             <div class="search">
-                <a-input-search allowClear v-model:value="unitMenu.unitName" placeholder="请输入机构名称"
+                <a-input-search allowClear v-model:value="unitMenu.unitName" placeholder="输入机构名称"
                     @search="unitMenu.reload" />
                 <!-- <AddUnitOperation v-if="isSA && Object.keys(unitMenu.selected).length > 0" :unit="unitMenu.selected"
           @ok="unitMenu.reload" /> -->
@@ -40,7 +40,7 @@
 
             <template v-if="active === '1'">
                 <div v-if="Object.keys(unitMenu.selected).length > 0" class="info">
-                    <a-spin :spinning="unitInfo.loading">
+                    <a-spin v-if="unitInfo.loading">
                         <div class="tit">
                             <label>基本信息</label>
                             <template v-if="isSA">
@@ -101,7 +101,7 @@
                 <div class="search">
                     <a-form ref="UserForm" :model="unitUser.params">
                         <a-form-item label="用户名" name="userName">
-                            <a-input allowClear v-model:value="unitUser.params.userName" placeholder="请输入用户名"
+                            <a-input allowClear v-model:value="unitUser.params.userName" placeholder="输入用户名"
                                 @pressEnter="unitUser.reload" style="width: 130px;" />
                         </a-form-item>
                         <a-form-item label="职务" name="userRank">
@@ -149,7 +149,7 @@
                 <div class="search">
                     <a-form :model="usercheck.params">
                         <a-form-item label="用户名" name="userName">
-                            <a-input allowClear v-model:value="usercheck.params.userName" placeholder="请输入用户名"
+                            <a-input allowClear v-model:value="usercheck.params.userName" placeholder="输入用户名"
                                 @pressEnter="usercheck.reload" />
                         </a-form-item>
                         <div class="btn">
@@ -376,7 +376,7 @@ onMounted(unitMenu.reload)
 </script>
 
 <style lang="less">
-.unit_panel {
+.panel_div {
     .left .unit-ant-tree {
         margin-top: 15px;
         overflow: auto;
@@ -388,60 +388,53 @@ onMounted(unitMenu.reload)
 }
 </style>
 <style scoped lang="less">
-.panel {
-    margin: 20px;
+.left {
+    flex: 0 0 30%;
     display: flex;
-    flex: auto;
-    overflow: hidden;
+    flex-direction: column;
+    padding-right: 15px;
 
-    .left {
-        flex: 0 0 30%;
+    .node {
         display: flex;
-        flex-direction: column;
-        padding-right: 15px;
+        align-items: center;
 
-        .node {
-            display: flex;
-            align-items: center;
-
-            &:hover {
-                span.anticon {
-                    display: block;
-                }
-            }
-
-            label {
-                flex: auto;
-                cursor: pointer;
-            }
-
+        &:hover {
             span.anticon {
-                font-size: 18px;
-                display: none;
+                display: block;
             }
         }
-    }
 
-    .right {
-        flex: 0 0 70%;
-        display: flex;
-        flex-direction: column;
-        padding-left: 15px;
-        overflow: hidden;
-
-        .info {
+        label {
             flex: auto;
-            overflow: auto;
+            cursor: pointer;
+        }
 
-            .ant-form {
-                display: flex;
-                flex-wrap: wrap;
+        span.anticon {
+            font-size: 18px;
+            display: none;
+        }
+    }
+}
 
-                .ant-form-item {
-                    flex: 0 0 50%;
-                    padding-left: 30px;
-                    margin-bottom: 15px;
-                }
+.right {
+    flex: 0 0 70%;
+    display: flex;
+    flex-direction: column;
+    padding-left: 15px;
+    overflow: hidden;
+
+    .info {
+        flex: auto;
+        overflow: auto;
+
+        .ant-form {
+            display: flex;
+            flex-wrap: wrap;
+
+            .ant-form-item {
+                flex: 0 0 50%;
+                padding-left: 30px;
+                margin-bottom: 15px;
             }
         }
     }

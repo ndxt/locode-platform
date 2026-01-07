@@ -5,8 +5,8 @@
 
 <script setup>
 import { ref, computed, onMounted, defineProps, defineEmits, watch } from 'vue'
+import { useStore } from 'vuex'
 import { dictApi } from '@/api'
-import { getCache } from '@/utils'
 
 const props = defineProps({
   attrs: { type: Object, default: {} },
@@ -15,6 +15,8 @@ const props = defineProps({
   disabledOption: { type: Array, default: [] },
 })
 const emits = defineEmits(['update:modelValue', 'select'])
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
 const internalValue = ref(props.modelValue)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -27,8 +29,10 @@ const options = ref([])
 const reload = async () => {
   options.value = []
   const { catalogCode, disabledOption } = props
-  const topUnit = getCache('currentUser_lc')?.topUnit ?? ''
-  const { code, data } = await dictApi.getDetail({ topUnit, catalogCode })
+  const { code, data } = await dictApi.getDetail({
+    topUnit: userInfo.value.topUnit,
+    catalogCode,
+  })
   if (code === 0) {
     data.forEach(v => v.disabled = disabledOption.includes(v.dataCode))
     options.value = data

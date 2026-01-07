@@ -7,8 +7,8 @@
 
 <script setup>
 import { ref, computed, onMounted, defineProps, defineEmits, watch } from 'vue'
+import { useStore } from 'vuex'
 import { orgApi } from '@/api'
-import { getCache } from '@/utils'
 
 const props = defineProps({
   attrs: { type: Object, default: {} },
@@ -16,6 +16,8 @@ const props = defineProps({
   disabledOption: { type: Array, default: [] },
 })
 const emits = defineEmits(['update:modelValue', 'select'])
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
 const internalValue = ref(props.modelValue)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -24,15 +26,20 @@ const selectValue = computed({
 const options = ref([])
 const reload = async () => {
   options.value = []
-  const topUnit = getCache('currentUser_lc')?.topUnit ?? ''
-  const { code, data: { objList } = {} } = await orgApi.listUnit({ topUnit, pageSize: 999 })
+  const { code, data: { objList } = {} } = await orgApi.listUnit({
+    topUnit: userInfo.value.topUnit,
+    pageSize: 999,
+  })
   if (code === 0) {
     objList.forEach(v => v.disabled = props.disabledOption.includes(v.unitCode))
     options.value = objList
   }
 }
 const loadData = async ({ topUnit, unitCode }) => {
-  const { code, data } = await orgApi.listSubUnit({ topUnit, parentUnitCodes: unitCode })
+  const { code, data } = await orgApi.listSubUnit({
+    topUnit,
+    parentUnitCodes: unitCode,
+  })
   if (code === 0 && data) {
     data.forEach(v => v.unitCode = `${unitCode}-${v.unitCode}`) // 不应该这样拼
     data.forEach(v => v.disabled = props.disabledOption.includes(v.unitCode))

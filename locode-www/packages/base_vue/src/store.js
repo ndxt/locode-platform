@@ -36,17 +36,15 @@ export default createStore({
         },
     },
     actions: {
-        async reloadUser({ commit, state }) {
-            const { code, data } = await authApi.currentUser()
-            if (code === 0) {
-                commit('setState', {
-                    userInfo: {
-                        ...state.userInfo,
-                        ...data,
-                    },
-                })
-                setCache('currentUser_lc', data)
-                return data
+        async reloadUser({ commit }) {
+            const [
+                { code: code1, data: data1 },
+                { code: code2, data: data2 },
+            ] = await Promise.all([authApi.currentUser(), authApi.loginInfo()])
+            if (code1 === 0 && code2 === 0) {
+                const userInfo = Object.assign(data1, data2)
+                commit('setState', { userInfo })
+                return userInfo
             }
         },
         setTheme({ commit, state }, dark) {
@@ -63,7 +61,7 @@ export default createStore({
             if (code === 0) {
                 commit('setState', { userInfo: {} })
                 localStorage.removeItem('accessToken_lc')
-                localStorage.removeItem('currentUser_lc')
+                localStorage.removeItem('loginName_lc')
                 window.location.href = '/'
             }
         },

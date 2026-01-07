@@ -1,5 +1,5 @@
 <template>
-    <div class="system_panel">
+    <div class="panel">
         <a-menu mode="inline" v-model:selectedKeys="selected" v-model:openKeys="openKey" @select="select">
             <div v-for="(v, i) in menu" :key="i">
                 <a-sub-menu v-if="!v.disabled" :key="v.key">
@@ -43,10 +43,10 @@ const menu = computed(() => [
         icon: 'AlignLeftOutlined',
         title: '基础信息',
         childrens: [
-            { key: 'Unit', icon: 'DeploymentUnitOutlined', title: '机构维护' },
-            { key: 'User', icon: 'IdcardOutlined', title: '用户管理' },
-            { key: 'Log', icon: 'FileSearchOutlined', title: '系统日志' },
-            { key: 'Calendar', icon: 'CalendarOutlined', title: '企业日历' },
+            { key: 'unit', icon: 'DeploymentUnitOutlined', title: '机构维护' },
+            { key: 'user', icon: 'IdcardOutlined', title: '用户管理' },
+            { key: 'log', icon: 'FileSearchOutlined', title: '系统日志' },
+            { key: 'calendar', icon: 'CalendarOutlined', title: '企业日历' },
         ],
     },
     {
@@ -55,8 +55,8 @@ const menu = computed(() => [
         title: '部门管理',
         // disabled: userInfo.value.tenantRole.indexOf('orgadmin') === -1,
         childrens: [
-            { key: 'UnitDept', icon: 'ShareAltOutlined', title: '部门管理' },
-            { key: 'UserDept', icon: 'MehOutlined', title: '部门用户管理' },
+            { key: 'unitDept', icon: 'ShareAltOutlined', title: '部门管理' },
+            { key: 'userDept', icon: 'MehOutlined', title: '部门用户管理' },
         ],
     },
     {
@@ -65,9 +65,9 @@ const menu = computed(() => [
         title: '系统管理',
         // disabled: !isSA.value,
         childrens: [
-            { key: 'Menu', icon: 'MenuOutlined', title: '菜单管理' },
-            { key: 'Role', icon: 'SkinOutlined', title: '角色管理' },
-            { key: 'Versions', icon: 'AppstoreOutlined', title: 'App管理' },
+            { key: 'menu', icon: 'MenuOutlined', title: '菜单管理' },
+            { key: 'role', icon: 'SkinOutlined', title: '角色管理' },
+            { key: 'versions', icon: 'AppstoreOutlined', title: 'App管理' },
         ],
     },
     {
@@ -76,14 +76,14 @@ const menu = computed(() => [
         title: '租户信息',
         // disabled: !isSA.value,
         childrens: [
-            { key: 'Lessee', icon: 'UserOutlined', title: '当前租户' },
-            { key: 'Tenant', icon: 'UserSwitchOutlined', title: '租户管理' } //, disabled: !isSystem.value },
+            { key: 'lessee', icon: 'UserOutlined', title: '当前租户' },
+            { key: 'tenant', icon: 'UserSwitchOutlined', title: '租户管理' } //, disabled: !isSystem.value },
         ],
     },
 ])
-const select = value => {
+const select = ({ key }) => {
     router.push({
-        name: value.key,
+        name: key,
     })
 }
 
@@ -100,14 +100,22 @@ const select = value => {
 </script>
 
 <style scoped lang="less">
-.system_panel {
+.panel {
     display: flex;
     flex: auto;
     overflow: hidden;
 
     .ant-menu {
+        flex: none;
         width: 200px;
         overflow: hidden auto;
+    }
+
+    :deep(.panel_div) {
+        margin: 20px;
+        display: flex;
+        flex: auto;
+        overflow: hidden;
     }
 }
 </style>

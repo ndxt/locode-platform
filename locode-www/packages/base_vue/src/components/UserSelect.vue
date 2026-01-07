@@ -5,8 +5,8 @@
 
 <script setup>
 import { ref, computed, onMounted, defineProps, defineEmits, watch } from 'vue'
+import { useStore } from 'vuex'
 import { userApi, groupApi } from '@/api'
-import { getCache } from '@/utils'
 
 const props = defineProps({
   attrs: { type: Object, default: {} },
@@ -15,6 +15,8 @@ const props = defineProps({
   groupId: { type: String, default: '' },
 })
 const emits = defineEmits(['update:modelValue', 'select'])
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
 const internalValue = ref(props.modelValue)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -24,8 +26,11 @@ const options = ref([])
 const reload = async () => {
   options.value = []
   const { groupId, disabledOption } = props
-  const topUnit = getCache('currentUser_lc')?.topUnit ?? ''
-  const { code, data: { objList } = {} } = groupId ? await groupApi.list({ topUnit, groupId, pageSize: 999 }) : await userApi.list({ topUnit, pageSize: 999 })
+  const params = {
+    topUnit: userInfo.value.topUnit,
+    pageSize: 999,
+  }
+  const { code, data: { objList } = {} } = groupId ? await groupApi.list({ ...params, groupId }) : await userApi.list(params)
   if (code === 0) {
     objList.forEach(v => {
       v.label = `${v.userName}（${v.loginName}）`

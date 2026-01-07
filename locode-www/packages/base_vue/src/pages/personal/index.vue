@@ -1,7 +1,10 @@
 <template>
     <div class="personal_panel">
         <div class="title">
-            <div>基本信息 <a-tag :color="userTag.color">{{ userTag.text }}</a-tag></div>
+            <div>
+                <label>基本信息</label>
+                <a-tag :color="userTag.color">{{ userTag.text }}</a-tag>
+            </div>
             <div>
                 <SetInfo @ok="reloadUser" />
                 <SetPassword />
@@ -162,8 +165,12 @@ onMounted(reloadOrg)
     .title {
         display: flex;
         justify-content: space-between;
-        font-weight: bold;
         margin-bottom: 20px;
+
+        label {
+            font-weight: bold;
+            margin-right: 10px;
+        }
     }
 
     .ant-descriptions {

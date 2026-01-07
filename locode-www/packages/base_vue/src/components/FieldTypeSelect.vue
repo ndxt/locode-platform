@@ -1,56 +1,41 @@
 <template>
-  <a-select v-model:value="value" optionFilterProp="label" :mode="mode" :options="options" :showSearch="!disabled"
-    :allowClear="!disabled" :placeholder="!disabled ? `请选择${label}` : ''" :disabled="disabled"
-    :dropdownMatchSelectWidth="false" @click.stop @change="change" />
+  <a-select v-bind="attrs" v-model:value="selectValue" :options="options" optionFilterProp="label"
+    :dropdownMatchSelectWidth="false" @select="select" />
 </template>
 
 <script setup>
-import { ref, watch, computed, defineProps, defineEmits } from 'vue'
+import { ref, computed, onMounted, defineProps, defineEmits, watch } from 'vue'
 import { useStore } from 'vuex'
-import { getFieldType } from '../../api/metadata'
-import { handleSelectValue } from './utils'
+import { dictApi } from '@/api'
 
 const props = defineProps({
-  modelValue: [String, Array],
-  mode: String,
-  label: {
-    type: String,
-    default: () => '字段类型',
-  },
-  disabled: Boolean,
+  attrs: { type: Object, default: {} },
+  modelValue: { type: [String, Array], default: '', required: true },
+  disabledOption: { type: Array, default: [] },
 })
-
-const emits = defineEmits(['update:modelValue', 'change'])
-
+const emits = defineEmits(['update:modelValue', 'select'])
 const store = useStore()
-const userInfo = computed(() => store.state.user.userInfo)
-const value = ref()
+const userInfo = computed(() => store.state.userInfo)
+const internalValue = ref(props.modelValue)
+const selectValue = computed({
+  get: () => internalValue.value,
+  set: value => emits('update:modelValue', value),
+})
 const options = ref([])
-const loadFieldType = async () => {
+const reload = async () => {
   options.value = []
-  const res = await getFieldType()
-  if (res.data.code === 0 && res.data.data) {
-    for (const key in res.data.data) {
-      options.value.push({
-        value: key,
-        label: res.data.data[key],
-      })
-    }
+  const { code, data } = await dictApi.getDetail(userInfo.value.topUnit)
+  if (code === 0) {
+    data.forEach(v => v.disabled = props.disabledOption.includes(v.dataCode))
+    options.value = data
   }
 }
-const change = val => {
-  emits('update:modelValue', val)
-  emits('change')
-}
+const select = value => emits('select', value)
 
-watch(
-  [() => props.modelValue, () => userInfo.value.topUnit],
-  async ([newValue, newTopUnit], [oldValue, oldTopUnit]) => {
-    newValue !== oldValue && (value.value = handleSelectValue(newValue, props.mode))
-    newTopUnit && newTopUnit !== oldTopUnit && await loadFieldType()
-  },
-  { immediate: true },
-)
+watch(() => props.modelValue, value => {
+  internalValue.value = value
+})
+onMounted(reload)
 </script>
 
 <style scoped lang="less"></style>
