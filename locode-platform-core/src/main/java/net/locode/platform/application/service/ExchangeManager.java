@@ -85,6 +85,7 @@ public interface ExchangeManager {
      * @return 数据字典导入前后 主键的映射关系 importCatalogCode（old）， dbCatalogCode（new）
      */
     LeftRightPair<String, String> importDataDictionary(String topUnit, String appId, JSONObject json, String optUser);
+
     /**
      * 导入数据字典 5
      * @param topUnit 租户ID
@@ -126,4 +127,76 @@ public interface ExchangeManager {
      * @return 权限表达式导入前后 主键的映射关系 importFormulaCode（old）， dbFormulaCode（new）
      */
     Map<String, String> importRoleFormulas(String topUnit, JSONArray jsonArray, String optUser);
+
+    /**
+     * 导出页面定义草稿 8-1
+     * @param appId 应用ID
+     * @return 页面定义草稿: List of PageDraft
+     */
+    JSONArray exportPageDrafts(String appId);
+
+    /**
+     * 导入页面定义草稿 8-1
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray 页面定义草稿: List of PageDraft
+     * @param optUser 操作人
+     * @param moduleIdMap 模块ID映射关系
+     * @return 页面定义草稿导入前后 主键的映射关系 importPageId（old）， dbPageId（new）
+     */
+    Map<String, String> importPageDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap);
+
+    /**
+     * 导出页面定义 8-2
+     * @param appId 应用ID
+     * @return 页面定义: List of PageDefine
+     */
+    JSONArray exportPageDefines(String appId);
+
+    /**
+     * 导入页面定义 8-2
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray 页面定义: List of PageDefine
+     * @param optUser 操作人
+     * @param moduleIdMap 模块ID映射关系
+     * @return 页面定义导入前后 主键的映射关系 importPageId（old）， dbPageId（new）
+     */
+    Map<String, String> importPageDefines(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap);
+
+    /**
+     * 导出API定义草稿 9-1
+     * @param appId 应用ID
+     * @return API定义草稿: List of OptApiDraft
+     */
+    JSONArray exportOptApiDrafts(String appId);
+
+    /**
+     * 导入API定义草稿 9-1
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray API定义草稿: List of OptApiDraft
+     * @param optUser 操作人
+     * @param moduleIdMap 模块ID映射关系
+     * @return API定义草稿导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
+     */
+    Map<String, String> importOptApiDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap);
+
+    /**
+     * 导出API定义信息 9-2
+     * @param appId 应用ID
+     * @return API定义信息: List of OptApiInfo
+     */
+    JSONArray exportOptApiInfos(String appId);
+
+    /**
+     * 导入API定义信息 9-2
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray API定义信息: List of OptApiInfo
+     * @param optUser 操作人
+     * @param moduleIdMap 模块ID映射关系
+     * @return API定义信息导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
+     */
+    Map<String, String> importOptApiInfos(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap);
 }

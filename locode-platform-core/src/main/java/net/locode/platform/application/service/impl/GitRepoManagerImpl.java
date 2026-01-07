@@ -1,6 +1,5 @@
 package net.locode.platform.application.service.impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -38,12 +37,11 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private final ApplicationProperties applicationProperties;
 
     private static class GitConfigInfo {
-        String gitlabUrl;
-        String gitlabToken;
-        String githubUrl;
-        String githubToken;
-        String gitlabBranch = "master";
-        String githubBranch = "master";
+        String gitType;
+        String gitUrl;
+        String gitToken;
+        String localBranch = "master";
+        String remoteBranch = "master";
     }
 
     public GitRepoManagerImpl(@Autowired ApplicationProperties applicationProperties) {
@@ -146,16 +144,16 @@ public class GitRepoManagerImpl implements GitRepoManager {
             git.commit().setMessage(commitMessage).call();
 
             // 推送到GitLab
-            if (!StringBaseOpt.isNvl(configInfo.gitlabUrl) && !StringBaseOpt.isNvl(configInfo.gitlabToken)) {
-                performPushAndPull(git, "origin", configInfo.gitlabUrl, configInfo.gitlabBranch,
-                        new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitlabToken),
+            if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
+                performPushAndPull(git, "origin", configInfo.gitUrl, configInfo.remoteBranch,
+                        new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitToken),
                         pushMessage, "gitlab");
             }
 
             // 推送到GitHub
-            if (!StringBaseOpt.isNvl(configInfo.githubUrl) && !StringBaseOpt.isNvl(configInfo.githubToken)) {
-                performPushAndPull(git, "github", configInfo.githubUrl, configInfo.githubBranch,
-                        new UsernamePasswordCredentialsProvider("token", configInfo.githubToken),
+            if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
+                performPushAndPull(git, "github", configInfo.gitUrl, configInfo.remoteBranch,
+                        new UsernamePasswordCredentialsProvider("token", configInfo.gitToken),
                         pushMessage, "github");
             }
 
@@ -183,16 +181,16 @@ public class GitRepoManagerImpl implements GitRepoManager {
             boolean hasRemoteOperation = false;
 
             // 处理GitLab远程回滚操作
-            if (!StringBaseOpt.isNvl(configInfo.gitlabUrl) && !StringBaseOpt.isNvl(configInfo.gitlabToken)) {
+            if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
                 hasRemoteOperation = true;
-                performRemoteRollback(git, commitId, "origin", configInfo.gitlabUrl, configInfo.gitlabBranch,
-                        new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitlabToken), pushMessage, "gitlab");
+                performRemoteRollback(git, commitId, "origin", configInfo.gitUrl, configInfo.remoteBranch,
+                        new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitToken), pushMessage, "gitlab");
             }
             // 处理GitHub远程回滚操作
-            else if (!StringBaseOpt.isNvl(configInfo.githubUrl) && !StringBaseOpt.isNvl(configInfo.githubToken)) {
+            else if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
                 hasRemoteOperation = true;
-                performRemoteRollback(git, commitId, "github", configInfo.githubUrl, configInfo.githubBranch,
-                        new UsernamePasswordCredentialsProvider("token", configInfo.githubToken), pushMessage, "github");
+                performRemoteRollback(git, commitId, "github", configInfo.gitUrl, configInfo.remoteBranch,
+                        new UsernamePasswordCredentialsProvider("token", configInfo.gitToken), pushMessage, "github");
             }
 
             // 如果没有配置远程仓库，则只在本地执行回滚操作
@@ -369,57 +367,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         }
     }
 
-    private GitConfigInfo parseGitConfig(String gitConfig) {
-        GitConfigInfo configInfo = new GitConfigInfo();
-        try {
-            Object parsedObject = JSON.parse(gitConfig);
-            // 处理数组情况
-            if (parsedObject instanceof JSONArray configs) {
-                for (Object element : configs) {
-                    if (element instanceof JSONObject config) {
-                        String type = config.getString("type");
-                        if ("gitLab".equals(type)) {
-                            configInfo.gitlabUrl = config.getString("url");
-                            configInfo.gitlabToken = config.getString("token");
-                            configInfo.gitlabBranch = config.getString("branch");
-                            if (StringBaseOpt.isNvl(configInfo.gitlabBranch)) {
-                                configInfo.gitlabBranch = "master";
-                            }
-                        }
-                        if ("gitHub".equals(type)) {
-                            configInfo.githubUrl = config.getString("url");
-                            configInfo.githubToken = config.getString("token");
-                            configInfo.githubBranch = config.getString("branch");
-                            if (StringBaseOpt.isNvl(configInfo.githubBranch)) {
-                                configInfo.githubBranch = "master";
-                            }
-                        }
-                    }
-                }
-            }
-            // 处理单个对象情况
-            else if (parsedObject instanceof JSONObject config) {
-                String type = config.getString("type");
-                if ("gitLab".equals(type)) {
-                    configInfo.gitlabUrl = config.getString("url");
-                    configInfo.gitlabToken = config.getString("token");
-                    configInfo.gitlabBranch = config.getString("branch");
-                    if (StringBaseOpt.isNvl(configInfo.gitlabBranch)) {
-                        configInfo.gitlabBranch = "master";
-                    }
-                }
-                if ("gitHub".equals(type)) {
-                    configInfo.githubUrl = config.getString("url");
-                    configInfo.githubToken = config.getString("token");
-                    configInfo.githubBranch = config.getString("branch");
-                    if (StringBaseOpt.isNvl(configInfo.githubBranch)) {
-                        configInfo.githubBranch = "master";
-                    }
-                }
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Git配置解析失败");
-        }
-        return configInfo;
+    private GitConfigInfo parseGitConfig(JSONObject gitConfig) {
+        return gitConfig.toJavaObject(GitConfigInfo.class);
     }
 }

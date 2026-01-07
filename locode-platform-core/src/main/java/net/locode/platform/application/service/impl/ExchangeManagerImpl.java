@@ -16,9 +16,13 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ExchangeManager;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.po.OptApiDraft;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
+import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.workflow.dao.*;
@@ -534,6 +538,317 @@ public class ExchangeManagerImpl implements ExchangeManager {
             roleFormulaDao.updateObject(roleFormula);
         }
         return LeftRightPair.of(oldFormulaCode, newFormulaCode);
+    }
+
+    /**
+     * 导出页面定义草稿 8-1
+     * @param appId 应用ID
+     * @return 页面定义草稿: List of PageDraft
+     */
+    @Override
+    public JSONArray exportPageDrafts(String appId) {
+        pageDraftDao.updateSourceId(appId);
+        List<PageDraft> pages = pageDraftDao.listPagesByApplicationId(appId);
+        if(pages == null || pages.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(pages);
+    }
+
+
+    /**
+     * 导入页面定义草稿 8-1
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray 页面定义草稿: List of PageDraft
+     * @param optUser 操作人
+     * @param moduleIdMap 模块ID映射关系
+     * @return 页面定义草稿导入前后 主键的映射关系 importPageId（old）， dbPageId（new）
+     */
+    @Override
+    public Map<String, String> importPageDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap) {
+        Map<String, String> pageIdMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importPageDraft(topUnit, appId, json, optUser, moduleIdMap);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    pageIdMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return pageIdMap;
+    }
+
+    private LeftRightPair<String, String> importPageDraft(String topUnit, String appId, JSONObject json, String optUser, Map<String, String> moduleIdMap){
+        PageDraft pageDraft = json.toJavaObject(PageDraft.class);
+        pageDraft.setApplicationId(appId);
+        String oldPageId = pageDraft.getPageId();
+        Date toDay = DatetimeOpt.currentUtilDate();
+        boolean isNew;
+        String newPageId = pageDraftDao.findSimilarPage(appId, pageDraft.getSourceId(), pageDraft.getPageName());
+        if(StringUtils.isBlank(newPageId)){
+            String dbAppId = pageDraftDao.findApplicationId(oldPageId);
+            if(StringUtils.isBlank(dbAppId)){ // 不存在不用改变id
+                isNew = true;
+                newPageId = oldPageId;
+            } else if(appId.equals(dbAppId)){ // 存在并且在同一个应用中，覆盖，也不用改变id
+                isNew = false;
+                newPageId = oldPageId;
+            } else { // 存在在其他应用中，新创建
+                isNew = true;
+                newPageId = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //更新模块ID映射
+        if(moduleIdMap != null && moduleIdMap.containsKey(pageDraft.getModuleId())){
+            pageDraft.setModuleId(moduleIdMap.get(pageDraft.getModuleId()));
+        }
+
+        pageDraft.setPageId(newPageId);
+        pageDraft.setLastUpdator(optUser);
+        pageDraft.setLastUpdateTime(toDay);
+        if(isNew){
+            pageDraftDao.saveNewObject(pageDraft);
+        }else{
+            pageDraftDao.updateObject(pageDraft);
+        }
+        return LeftRightPair.of(oldPageId, newPageId);
+    }
+
+    /**
+     * 导出页面定义 8-2
+     * @param appId 应用ID
+     * @return 页面定义: List of PageDefine
+     */
+    @Override
+    public JSONArray exportPageDefines(String appId) {
+        pageDefineDao.updateSourceId(appId);
+        List<PageDefine> pages = pageDefineDao.listPagesByApplicationId(appId);
+        if(pages == null || pages.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(pages);
+    }
+
+    /**
+     * 导入页面定义 8-2
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray 页面定义: List of PageDefine
+     * @param optUser 操作人
+     * @param moduleIdMap 模块ID映射关系
+     * @return 页面定义导入前后 主键的映射关系 importPageId（old）， dbPageId（new）
+     */
+    @Override
+    public Map<String, String> importPageDefines(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap) {
+        Map<String, String> pageIdMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importPageDefine(topUnit, appId, json, optUser, moduleIdMap);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    pageIdMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return pageIdMap;
+    }
+
+    private LeftRightPair<String, String> importPageDefine(String topUnit, String appId, JSONObject json, String optUser, Map<String, String> moduleIdMap){
+        PageDefine pageDefine = json.toJavaObject(PageDefine.class);
+        pageDefine.setApplicationId(appId);
+        String oldPageId = pageDefine.getPageId();
+        Date toDay = DatetimeOpt.currentUtilDate();
+        boolean isNew;
+        String newPageId = pageDefineDao.findSimilarPage(appId, pageDefine.getSourceId(), pageDefine.getPageName());
+        if(StringUtils.isBlank(newPageId)){
+            String dbAppId = pageDefineDao.findApplicationId(oldPageId);
+            if(StringUtils.isBlank(dbAppId)){ // 不存在不用改变id
+                isNew = true;
+                newPageId = oldPageId;
+            } else if(appId.equals(dbAppId)){ // 存在并且在同一个应用中，覆盖，也不用改变id
+                isNew = false;
+                newPageId = oldPageId;
+            } else { // 存在在其他应用中，新创建
+                isNew = true;
+                newPageId = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //更新模块ID映射
+        if(moduleIdMap != null && moduleIdMap.containsKey(pageDefine.getModuleId())){
+            pageDefine.setModuleId(moduleIdMap.get(pageDefine.getModuleId()));
+        }
+
+        pageDefine.setPageId(newPageId);
+        pageDefine.setLastUpdator(optUser);
+        pageDefine.setLastUpdateTime(toDay);
+        if(isNew){
+            pageDefineDao.saveNewObject(pageDefine);
+        }else{
+            pageDefineDao.updateObject(pageDefine);
+        }
+        return LeftRightPair.of(oldPageId, newPageId);
+    }
+
+    /**
+     * 导出API定义草稿 9-1
+     * @param appId 应用ID
+     * @return API定义草稿: List of OptApiDraft
+     */
+    @Override
+    public JSONArray exportOptApiDrafts(String appId) {
+        optApiDraftDao.updateSourceId(appId);
+        List<OptApiDraft> apis = optApiDraftDao.listApisByApplicationId(appId);
+        if(apis == null || apis.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(apis);
+    }
+
+    /**
+     * 导入API定义草稿 9-1
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray API定义草稿: List of OptApiDraft
+     * @param optUser 操作人
+     * @param moduleIdMap 模块ID映射关系
+     * @return API定义草稿导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
+     */
+    @Override
+    public Map<String, String> importOptApiDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap) {
+        Map<String, String> apiIdMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importOptApiDraft(topUnit, appId, json, optUser, moduleIdMap);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    apiIdMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return apiIdMap;
+    }
+
+    private LeftRightPair<String, String> importOptApiDraft(String topUnit, String appId, JSONObject json, String optUser, Map<String, String> moduleIdMap){
+        OptApiDraft apiDraft = json.toJavaObject(OptApiDraft.class);
+        apiDraft.setApplicationId(appId);
+        apiDraft.setTopUnit(topUnit);
+        String oldApiId = apiDraft.getOptApiId();
+        Date toDay = DatetimeOpt.currentUtilDate();
+        boolean isNew;
+        String newApiId = optApiDraftDao.findSimilarApi(appId, apiDraft.getSourceId(), apiDraft.getOptName());
+        if(StringUtils.isBlank(newApiId)){
+            String dbAppId = optApiDraftDao.findApplicationId(oldApiId);
+            if(StringUtils.isBlank(dbAppId)){ // 不存在不用改变id
+                isNew = true;
+                newApiId = oldApiId;
+            } else if(appId.equals(dbAppId)){ // 存在并且在同一个应用中，覆盖，也不用改变id
+                isNew = false;
+                newApiId = oldApiId;
+            } else { // 存在在其他应用中，新创建
+                isNew = true;
+                newApiId = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //更新模块ID映射
+        if(moduleIdMap != null && moduleIdMap.containsKey(apiDraft.getModuleId())){
+            apiDraft.setModuleId(moduleIdMap.get(apiDraft.getModuleId()));
+        }
+
+        apiDraft.setOptApiId(newApiId);
+        apiDraft.setLastUpdator(optUser);
+        apiDraft.setLastUpdateTime(toDay);
+        if(isNew){
+            apiDraft.setCreator(optUser);
+            apiDraft.setCreateTime(toDay);
+            optApiDraftDao.saveNewObject(apiDraft);
+        }else{
+            optApiDraftDao.updateObject(apiDraft);
+        }
+        return LeftRightPair.of(oldApiId, newApiId);
+    }
+
+    /**
+     * 导出API定义信息 9-2
+     * @param appId 应用ID
+     * @return API定义信息: List of OptApiInfo
+     */
+    @Override
+    public JSONArray exportOptApiInfos(String appId) {
+        optApiInfoDao.updateSourceId(appId);
+        List<OptApiInfo> apis = optApiInfoDao.listApisByApplicationId(appId);
+        if(apis == null || apis.isEmpty()){
+            return null;
+        }
+        return JSONArray.from(apis);
+    }
+
+    /**
+     * 导入API定义信息 9-2
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray API定义信息: List of OptApiInfo
+     * @param optUser 操作人
+     * @param moduleIdMap 模块ID映射关系
+     * @return API定义信息导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
+     */
+    @Override
+    public Map<String, String> importOptApiInfos(String topUnit, String appId, JSONArray jsonArray, String optUser, Map<String, String> moduleIdMap) {
+        Map<String, String> apiIdMap = new HashMap<>();
+        for(Object obj : jsonArray){
+            if(obj instanceof JSONObject json){
+                LeftRightPair<String, String> pair = importOptApiInfo(topUnit, appId, json, optUser, moduleIdMap);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())){
+                    apiIdMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return apiIdMap;
+    }
+
+    private LeftRightPair<String, String> importOptApiInfo(String topUnit, String appId, JSONObject json, String optUser, Map<String, String> moduleIdMap){
+        OptApiInfo apiInfo = json.toJavaObject(OptApiInfo.class);
+        apiInfo.setApplicationId(appId);
+        apiInfo.setTopUnit(topUnit);
+        String oldApiId = apiInfo.getOptApiId();
+        Date toDay = DatetimeOpt.currentUtilDate();
+        boolean isNew;
+        String newApiId = optApiInfoDao.findSimilarApi(appId, apiInfo.getSourceId(), apiInfo.getOptName());
+        if(StringUtils.isBlank(newApiId)){
+            String dbAppId = optApiInfoDao.findApplicationId(oldApiId);
+            if(StringUtils.isBlank(dbAppId)){ // 不存在不用改变id
+                isNew = true;
+                newApiId = oldApiId;
+            } else if(appId.equals(dbAppId)){ // 存在并且在同一个应用中，覆盖，也不用改变id
+                isNew = false;
+                newApiId = oldApiId;
+            } else { // 存在在其他应用中，新创建
+                isNew = true;
+                newApiId = UuidOpt.getUuidAsString22();
+            }
+        } else {
+            isNew = false;
+        }
+        //更新模块ID映射
+        if(moduleIdMap != null && moduleIdMap.containsKey(apiInfo.getModuleId())){
+            apiInfo.setModuleId(moduleIdMap.get(apiInfo.getModuleId()));
+        }
+
+        apiInfo.setOptApiId(newApiId);
+        apiInfo.setLastUpdator(optUser);
+        apiInfo.setLastUpdateTime(toDay);
+        if(isNew){
+            apiInfo.setCreator(optUser);
+            apiInfo.setCreateTime(toDay);
+            optApiInfoDao.saveNewObject(apiInfo);
+        }else{
+            optApiInfoDao.updateObject(apiInfo);
+        }
+        return LeftRightPair.of(oldApiId, newApiId);
     }
 
 }
