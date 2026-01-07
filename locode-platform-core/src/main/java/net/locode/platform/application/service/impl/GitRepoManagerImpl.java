@@ -117,6 +117,10 @@ public class GitRepoManagerImpl implements GitRepoManager {
         StringBuilder pushMessage = new StringBuilder();
 
         try (Git git = Git.open(new File(localRepoPath))) {
+            git.checkout()
+                    .setName(configInfo.localBranch)
+                    .setCreateBranch(git.getRepository().resolve(configInfo.localBranch) == null)
+                    .call();
             // 批量复制文件到仓库目录
             List<String> relativePaths = new ArrayList<>();
             for (String filePath : filePaths) {
@@ -139,22 +143,25 @@ public class GitRepoManagerImpl implements GitRepoManager {
                 addCmd.addFilepattern(relativePath);
             }
             addCmd.call();
-
             // 提交更改
             git.commit().setMessage(commitMessage).call();
 
             // 推送到GitLab
-            if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
-                performPushAndPull(git, "origin", configInfo.gitUrl, configInfo.remoteBranch,
-                        new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitToken),
-                        pushMessage, "gitlab");
+            if (configInfo.gitType != null && configInfo.gitType.equalsIgnoreCase("gitlab")) {
+                if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
+                    performPushAndPull(git, "origin", configInfo.gitUrl, configInfo.remoteBranch,
+                            new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitToken),
+                            pushMessage, "gitlab");
+                }
             }
 
             // 推送到GitHub
-            if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
-                performPushAndPull(git, "github", configInfo.gitUrl, configInfo.remoteBranch,
-                        new UsernamePasswordCredentialsProvider("token", configInfo.gitToken),
-                        pushMessage, "github");
+            if (configInfo.gitType != null && configInfo.gitType.equalsIgnoreCase("github")) {
+                if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
+                    performPushAndPull(git, "github", configInfo.gitUrl, configInfo.remoteBranch,
+                            new UsernamePasswordCredentialsProvider("token", configInfo.gitToken),
+                            pushMessage, "github");
+                }
             }
 
         } catch (Exception e) {
@@ -181,20 +188,28 @@ public class GitRepoManagerImpl implements GitRepoManager {
             boolean hasRemoteOperation = false;
 
             // 处理GitLab远程回滚操作
-            if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
-                hasRemoteOperation = true;
-                performRemoteRollback(git, commitId, "origin", configInfo.gitUrl, configInfo.remoteBranch,
-                        new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitToken), pushMessage, "gitlab");
+            if(configInfo.gitType != null && configInfo.gitType.equalsIgnoreCase("gitlab")) {
+                if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
+                    hasRemoteOperation = true;
+                    performRemoteRollback(git, commitId, "origin", configInfo.gitUrl, configInfo.remoteBranch,
+                            new UsernamePasswordCredentialsProvider("oauth2", configInfo.gitToken), pushMessage, "gitlab");
+                }
             }
             // 处理GitHub远程回滚操作
-            else if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
-                hasRemoteOperation = true;
-                performRemoteRollback(git, commitId, "github", configInfo.gitUrl, configInfo.remoteBranch,
-                        new UsernamePasswordCredentialsProvider("token", configInfo.gitToken), pushMessage, "github");
+            if(configInfo.gitType != null && configInfo.gitType.equalsIgnoreCase("github")) {
+                if (!StringBaseOpt.isNvl(configInfo.gitUrl) && !StringBaseOpt.isNvl(configInfo.gitToken)) {
+                    hasRemoteOperation = true;
+                    performRemoteRollback(git, commitId, "github", configInfo.gitUrl, configInfo.remoteBranch,
+                            new UsernamePasswordCredentialsProvider("token", configInfo.gitToken), pushMessage, "github");
+                }
             }
 
             // 如果没有配置远程仓库，则只在本地执行回滚操作
             if (!hasRemoteOperation) {
+                git.checkout()
+                        .setName(configInfo.localBranch)
+                        .setCreateBranch(git.getRepository().resolve(configInfo.localBranch) == null)
+                        .call();
                 executeReset(git, commitId);
                 System.out.println("已回退到版本(本地): " + commitId);
             }
@@ -205,7 +220,12 @@ public class GitRepoManagerImpl implements GitRepoManager {
     // 添加状态检查功能
     public String checkRepositoryStatus(ApplicationInfo applicationInfo) throws Exception {
         String localRepoPath = buildLocalRepoPath(applicationInfo);
+        GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
         try (Git git = Git.open(new File(localRepoPath))) {
+            git.checkout()
+                    .setName(configInfo.localBranch)
+                    .setCreateBranch(git.getRepository().resolve(configInfo.localBranch) == null)
+                    .call();
             return git.status().call().toString();
         }
     }
@@ -213,9 +233,13 @@ public class GitRepoManagerImpl implements GitRepoManager {
     // 添加文件差异比较
     public JSONArray getDiff(ApplicationInfo applicationInfo, String commitOldId, String commitNewId) throws Exception {
         String localRepoPath = buildLocalRepoPath(applicationInfo);
+        GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
         try (Git git = Git.open(new File(localRepoPath))) {
+            git.checkout()
+                    .setName(configInfo.localBranch)
+                    .setCreateBranch(git.getRepository().resolve(configInfo.localBranch) == null)
+                    .call();
             JSONArray diffArray = new JSONArray();
-
             List<DiffEntry> diffs = git.diff()
                     .setOldTree(prepareTreeParser(git.getRepository(), commitOldId))
                     .setNewTree(prepareTreeParser(git.getRepository(), commitNewId))
@@ -361,7 +385,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         File gitDir = new File(repoDir, ".git");
         // 判断 .git 目录是否存在，决定是否初始化仓库
         if (!gitDir.exists()) {
-            try (Git git = Git.init().setDirectory(repoDir).call()) {
+            try (Git ignored = Git.init().setDirectory(repoDir).call()) {
                 System.out.println("本地仓库初始化成功: " + localRepoPath);
             }
         }
