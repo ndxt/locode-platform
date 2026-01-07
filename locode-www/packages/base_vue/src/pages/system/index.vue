@@ -112,7 +112,7 @@ const select = ({ key }) => {
     }
 
     :deep(.panel_div) {
-        margin: 20px;
+        padding: 20px;
         display: flex;
         flex: auto;
         overflow: hidden;

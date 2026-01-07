@@ -26,7 +26,6 @@ p {
   display: flex;
   flex-direction: column;
 }
-
 .ant-layout,
 header {
   transition: all 0.5s;
@@ -39,6 +38,18 @@ header {
 //   background: none;
 //   backdrop-filter: blur(2px);
 // }
+
+.ant-spin,
+.ant-empty {
+  &.center {
+    display: flex;
+    flex: auto;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    margin: 50px 0;
+  }
+}
 .ant-image-preview-body {
   .ant-image-preview-img-wrapper {
     inset: 10px 0 80px 0 !important;
@@ -53,9 +64,26 @@ header {
 .ant-picker {
   width: 100%;
 }
-.ant-form-item .ant-form-item-label > label,
-.ant-descriptions .ant-descriptions-item-label {
+.ant-form-item .ant-form-item-label > label {
   color: #878787;
+}
+.ant-descriptions {
+  .ant-descriptions-item-label {
+    color: #878787;
+    min-width: 70px;
+    text-align: right;
+    display: initial !important;
+  }
+}
+.ant-tabs-tab {
+  font-size: 14px !important;
+  padding: 8px 10px !important;
+}
+.ant-tabs-tab + .ant-tabs-tab {
+  margin-left: 10px !important;
+}
+.ant-message-custom-content {
+  display: flex;
 }
 .inline_form {
   display: flex;
@@ -88,24 +116,19 @@ header {
     }
   }
 }
-.blue,
-.get {
+.blue {
   color: #1668dc;
 }
-.green,
-.post {
+.green {
   color: #00bc6a;
 }
-.orange,
-.put {
+.orange {
   color: #e89a3c;
 }
-.red,
-.delete {
+.red {
   color: #dc4446;
 }
-.purple,
-.set {
+.purple {
   color: #884898;
 }
 .noAuth_bg {

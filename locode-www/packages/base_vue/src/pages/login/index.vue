@@ -1,6 +1,6 @@
 <template>
     <div class="noAuth_bg">
-        <a-form class="login" :model="formData" :rules="formRule" :disabled="loading" @finish="ok">
+        <a-form ref="FormRef" class="login" :model="formData" :rules="formRule" :disabled="loading" @finish="ok">
             <a-form-item name="username">
                 <a-input v-model:value="formData.username" placeholder="登录名/手机号/邮箱" @change="onChangeName" />
             </a-form-item>
@@ -39,6 +39,7 @@ import { getCache, setCache, delCache, getSecret, setSecret } from '@/utils'
 import { Captcha } from '@/components'
 import ChoiceTenant from './operation/choiceTenant.vue'
 
+const FormRef = ref(null)
 const CaptchaRef = ref(null)
 const TenantRef = ref(null)
 const router = useRouter()
@@ -61,6 +62,7 @@ const onChangeName = () => {
     }
 }
 const ok = async () => {
+    await FormRef.value.validate()
     loading.value = true
     const { username, password, checkCode, autoLogin } = formData
     const prefix = window.$AESLogin ? 'aescbc:' : 'encode:'

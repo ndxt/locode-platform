@@ -29,7 +29,7 @@ onMounted(() => {
   dark && store.dispatch('setTheme', JSON.parse(dark))
   message.config({ top: '30px' })
   notification.config({
-    duration: 20,
+    duration: 10,
     maxCount: 5,
     placement: 'bottomRight',
   })

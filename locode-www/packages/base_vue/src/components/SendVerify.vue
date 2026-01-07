@@ -6,7 +6,7 @@
                 <LoadingOutlined v-if="loading" />{{ text }}
             </span>
         </template>
-        <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading">
+        <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" @finish="send">
             <a-form-item name="captchaCode">
                 <a-input-group compact>
                     <a-input v-model:value="formData.captchaCode" placeholder="验证码" style="width: calc(100% - 64px)">
@@ -14,7 +14,7 @@
                             <Captcha ref="CaptchaRef" />
                         </template>
                     </a-input>
-                    <a-button type="primary" @click="send">发送</a-button>
+                    <a-button class="blue" htmlType="submit">发送</a-button>
                 </a-input-group>
             </a-form-item>
         </a-form>
@@ -68,7 +68,6 @@ const formRule = {
 let interval, time = 60
 const send = async () => {
     try {
-        await FormRef.value.validateFields()
         loading.value = true
         const { verifyType, sendValue } = props
         const { captchaCode } = formData

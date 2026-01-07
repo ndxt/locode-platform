@@ -121,6 +121,15 @@ export const appApi = {
 const log = '/apis/sys/log'
 export const logApi = {
     list: (params = {}) => axios.get(log, { params }),
-    get: (logId = '') => axios.get(`${rule}/${logId}`),
+    get: (logId = '') => axios.get(`${log}/${logId}`),
     remove: (beginDate = '') => axios.delete(`${log}/delete/${beginDate}`),
+}
+
+const ldap = '/apis/sys/ldap'
+export const ldapApi = {
+    list: (params = {}) => axios.get(`${ldap}/list/${params.topUnit}`),
+    sync: (data = {}) => axios.post(`${ldap}/sync/${data.id}`, data),
+    get: (params = {}) => axios.get(`${ldap}/${params.catalogCode}`, { params }),
+    set: (data = {}) => axios.put(`${ldap}/${data.catalogCode}`, data),
+    remove: (id = '') => axios.delete(`${ldap}/${id}`),
 }

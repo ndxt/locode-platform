@@ -1,4 +1,7 @@
 <template>
+  <template v-if="attrs?.readonly">
+    {{options.find(f => f.userCode === internalValue)?.label || internalValue}}
+  </template>
   <a-select v-bind="attrs" v-model:value="selectValue" :options="options" optionFilterProp="label"
     :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'userCode' }" @select="select" />
 </template>

@@ -4,7 +4,7 @@
       <component v-if="selectValue" class="suffix" :is="selectValue" />
     </template>
     <template #dropdownRender>
-      <div v-if="iconData.length > 0" class="icons">
+      <div v-if="iconData.length" class="icons">
         <component v-for="(v, i) in iconData" :key="i" :is="v" :class="{ on: v === internalValue }"
           @click="select(v)" />
       </div>

@@ -65,8 +65,8 @@
 import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { logApi } from '@/api'
 import dayjs from 'dayjs'
+import { logApi } from '@/api'
 import { formatDate } from '@/utils'
 import { UserSelect, Table } from '@/components'
 
@@ -85,7 +85,10 @@ const reload = async () => {
         params.optTime_lt = formatDate(params.date[1])
         delete params.date
     }
-    await TableRef.value.reload(params)
+    await TableRef.value.reload({
+        topUnit: params.topUnit,
+        field: { ...params },
+    })
 }
 const open = ref(false)
 const date = ref('')

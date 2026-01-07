@@ -2,7 +2,8 @@
     <span class="open_span" @click.stop="open">
         <slot name="icon" />
     </span>
-    <a-modal v-bind="attrs" centered :maskClosable="false" :open="visible" @ok="ok" @cancel="cancel">
+    <a-modal v-bind="attrs" centered :maskClosable="false" :open="visible" :confirmLoading="loading" @ok="ok"
+        @cancel="cancel">
         <slot v-if="reading" />
         <a-skeleton v-else active />
         <template v-if="$slots.footer" #footer>
@@ -74,14 +75,11 @@ defineExpose({
 .open_span {
     line-height: normal;
     cursor: pointer;
+    margin: 0 5px;
+    display: inline-block;
 
     :deep(.anticon) {
         font-size: 18px;
-        margin: 0 5px;
-    }
-
-    :deep(.ant-btn) {
-        margin: 0 5px;
     }
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <Modal :attrs="{ title: '修改密码', width: 400 }" :submit="submit" :close="close">
     <template #icon>
-      <a-button class="orange" size="small" style="margin: 0 5px">修改密码</a-button>
+      <a-button class="orange" size="small">修改密码</a-button>
     </template>
     <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 6 }">
       <a-form-item label="姓名">{{ userInfo.userName }}</a-form-item>
