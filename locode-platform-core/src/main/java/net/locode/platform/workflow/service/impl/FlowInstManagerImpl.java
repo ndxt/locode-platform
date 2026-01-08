@@ -1438,7 +1438,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         }
     }
 
-    private void checkUpgradeFlowVersion(String flowCode, long newVersion, long oldVersion) {
+    private void checkUpgradeFlowVersion(String flowCode, int newVersion, int oldVersion) {
         //检测迁移是否可行，条件 在办流程的当前节点都有对应的新节点
         String countNotMapNodes = "select count(0) as notMapNodes " +
             " from WF_NODE_INSTANCE a left join WF_NODE n on (a.NODE_ID=n.NODE_ID) " +
@@ -1455,7 +1455,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
     }
 
-    private void innerUpgradeFlowVersion(String flowCode, long newVersion, long oldVersion) {
+    private void innerUpgradeFlowVersion(String flowCode, int newVersion, int oldVersion) {
         //数据不完备可能出错，比较稳妥的写法是 查询出来一条一条的处理
         String sqlUpdateNodeInst = "update WF_NODE_INSTANCE a set a.NODE_ID = " +
             "(select max(b.NODE_ID) from WF_NODE b where b.FLOW_CODE= ? and b.VERSION = ?" +
@@ -1484,7 +1484,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
      */
     @Override
     @Transactional
-    public void upgradeFlowVersion(String flowCode, long newVersion, long oldVersion,
+    public void upgradeFlowVersion(String flowCode, int newVersion, int oldVersion,
                                    String topUnit, UserInfo managerUser) {
 
         if (newVersion <= 0) {
@@ -1494,10 +1494,10 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             checkUpgradeFlowVersion(flowCode, newVersion, oldVersion);
             innerUpgradeFlowVersion(flowCode, newVersion, oldVersion);
         }else {
-            for (long v = newVersion - 1; v > 0; v--) {
+            for (int v = newVersion - 1; v > 0; v--) {
                 checkUpgradeFlowVersion(flowCode, newVersion, v);
             }
-            for (long v = newVersion - 1; v > 0; v--) {
+            for (int v = newVersion - 1; v > 0; v--) {
                 innerUpgradeFlowVersion(flowCode, newVersion, v);
             }
         }

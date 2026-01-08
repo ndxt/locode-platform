@@ -88,7 +88,7 @@ public class PageDefineManagerImpl implements PageDefineManager {
         pageDefine.setPublishDate(DatetimeOpt.currentUtilDate());
         pageDefine.setLastUpdator(optUser);
         pageDefine.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        pageDefine.setIsDeleted("F");
+        pageDefine.setDeleted(false);
 
         if (existingDefine != null) {
             pageDefineDao.updateObject(pageDefine);
@@ -102,11 +102,6 @@ public class PageDefineManagerImpl implements PageDefineManager {
     @Override
     public PageDraft getPageDraft(String pageId) {
         return pageDraftDao.getObjectById(pageId);
-    }
-
-    @Override
-    public List<PageDraft> listPageDraftsByApplication(String applicationId) {
-        return pageDraftDao.listPagesByApplicationId(applicationId);
     }
 
     @Override
@@ -124,18 +119,5 @@ public class PageDefineManagerImpl implements PageDefineManager {
         return pageDefineDao.getObjectById(pageId);
     }
 
-    @Override
-    public List<PageDefine> listPageDefinesByApplication(String applicationId) {
-        return pageDefineDao.listPagesByApplicationId(applicationId);
-    }
 
-    @Override
-    public List<PageDefine> listPageDefinesByModule(String moduleId) {
-        return pageDefineDao.listPagesByModuleId(moduleId);
-    }
-
-    @Override
-    public List<PageDefine> listPageDefines(Map<String, Object> filterMap) {
-        return pageDefineDao.listObjectsByProperties(filterMap);
-    }
 }

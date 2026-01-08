@@ -89,15 +89,19 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
 
     @Override
     public Object getVarValue(String labelName) {
-        if("__topUnit".equals(labelName)){
-            return this.bizModel.fetchTopUnit();
+        if(labelName.startsWith(ConstantValue.DOUBLE_UNDERLINE)) {
+            if ("__topUnit".equals(labelName)) {
+                return this.bizModel.fetchTopUnit();
+            }
+            //"__local_lang"
+            if (ConstValueRepo.REQUEST_LOCAL_LANG.equals(labelName)) {
+                return this.bizModel.fetchLocalLang();
+            }
+            if (labelName.startsWith(ConstantValue.ROOT_NODE_TAG)) {
+                return fetchRootData(labelName.substring(3));
+            }
         }
-        if(ConstValueRepo.REQUEST_LOCAL_LANG.equals(labelName)){
-            return this.bizModel.fetchLocalLang();
-        }
-        if (labelName.startsWith(ConstantValue.ROOT_NODE_TAG)) {
-            return fetchRootData(labelName.substring(3));
-        } else if (labelName.startsWith(ConstantValue.DOUBLE_SPOT)) {
+        if (labelName.startsWith(ConstantValue.DOUBLE_SPOT)) {
             if (stackLength > 1) {
                 if ("..__row_index".equals(labelName)) {
                     return stack.get(stackLength - 2).index;
@@ -110,37 +114,25 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
                     labelName.substring(2));
             }
             return null;
-        } else if (labelName.startsWith(ConstantValue.SPOT)) {
-            if (stackLength > 0) {
-                if (".__row_index".equals(labelName)) {
-                    return stack.get(stackLength - 1).index;
-                }
-                if (".__row_count".equals(labelName)) {
-                    return stack.get(stackLength - 1).count;
-                }
-                return ReflectionOpt.attainExpressionValue(
-                    stack.get(stackLength - 1).data,
-                    labelName.substring(1));
-            } else {
-                return fetchRootData(labelName.substring(1));
-            }
-        } else {
-            if (stackLength > 0) { // 优先从栈中获取变量
-                if ("__row_index".equals(labelName)) {
-                    return stack.get(stackLength - 1).index;
-                }
-                if ("__row_count".equals(labelName)) {
-                    return stack.get(stackLength - 1).count;
-                }
-                Object obj = ReflectionOpt.attainExpressionValue(
-                    stack.get(stackLength - 1).data,
-                    labelName);
-                if(obj!=null){
-                    return obj;
-                }
-            }
-            return fetchRootData(labelName);
         }
+        if (labelName.startsWith(ConstantValue.SPOT)) {
+            labelName = labelName.substring(1);
+        }
+        if (stackLength > 0) { // 优先从栈中获取变量
+            if ("__row_index".equals(labelName)) {
+                return stack.get(stackLength - 1).index;
+            }
+            if ("__row_count".equals(labelName)) {
+                return stack.get(stackLength - 1).count;
+            }
+            Object obj = ReflectionOpt.attainExpressionValue(
+                stack.get(stackLength - 1).data,
+                labelName);
+            if(obj!=null){
+                return obj;
+            }
+        }
+        return fetchRootData(labelName);
     }
 
     protected Object fetchRootData(String labelName) {

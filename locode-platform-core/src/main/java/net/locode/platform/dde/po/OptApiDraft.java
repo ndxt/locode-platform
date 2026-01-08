@@ -94,7 +94,7 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     private Date nextRunTime;
 
     @Column(name = "opt_status")
-    @Schema(title = "业务状态", description = "业务状态")
+    @Schema(title = "业务状态（ N normal / F forbidden）", description = "业务状态")
     private String optStatus;
 
     @Column(name = "publish_time")
@@ -162,6 +162,8 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
         bufferFreshPeriodType = -1;
         bufferFreshPeriod = 0;
         logLevel =1;
+        optStatus = "N";
+        deleted = false;
     }
 
     @Override

@@ -4,7 +4,9 @@ import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;
@@ -31,7 +33,7 @@ public class FlowInfo implements Serializable {
     @Id
     @Column(name = "flow_version")
     @Schema(title = "版本")
-    private Long flowVersion;
+    private Integer flowVersion;
 
     @Column(name = "FLOW_NAME")
     @Schema(title = "流程名称")
@@ -54,6 +56,11 @@ public class FlowInfo implements Serializable {
     @Column(name = "FLOW_STATE")
     @Schema(title = "流程状态")
     private String flowState;
+
+    @Column(name = "IS_DELETED")
+    @Schema(title = "是否逻辑删除，T：删除，F：启用（默认）", description = "是否逻辑删除，T：禁用，F：启用（默认）")
+    @Getter(AccessLevel.NONE)
+    private Boolean deleted;
 
     @Column(name = "FLOW_JSON_DESC")
     @Schema(title = "流程图描述json")
@@ -125,6 +132,13 @@ public class FlowInfo implements Serializable {
     })
     private List<FlowTransition> transList;// new ArrayList<WfTransition>();
 
+    public FlowInfo(){
+        deleted = false;
+    }
+
+    public Boolean isDeleted() {
+        return deleted;
+    }
 
     public List<NodeInfo> getNodeList() {
         if (this.nodeList == null)

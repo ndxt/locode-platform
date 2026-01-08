@@ -110,7 +110,7 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
 
     public List<TableStruct> listTablesByDatabase(String resourceId){
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
-                JpaMetadata.fetchTableMapInfo(this.getPoClass()),
+                JpaMetadata.fetchTableMapInfo(TableStruct.class),
                 null, false, "RESOURCE_ID = ?", false, null);
 
         return this.listObjectsBySql(querySql.getLeft(), new Object[] {resourceId});
@@ -118,7 +118,7 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
 
     public List<TableStruct> listTablesByIds(List<String> tableIds){
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
-                JpaMetadata.fetchTableMapInfo(this.getPoClass()),
+                JpaMetadata.fetchTableMapInfo(TableStruct.class),
                 null, false, "TABLE_ID in (:ids)", false, null);
 
         return this.listObjectsBySql(querySql.getLeft(), CollectionsOpt.createHashMap("ids", tableIds));

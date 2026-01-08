@@ -125,7 +125,6 @@ public abstract class DoApiController extends BaseController {
             }
         }
 
-
         if (optApiInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                getI18nMessage("dde.604.api_not_found", request, optApiId));

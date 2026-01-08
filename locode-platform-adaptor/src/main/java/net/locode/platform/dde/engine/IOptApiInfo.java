@@ -59,8 +59,7 @@ public interface IOptApiInfo {
 
     DataOptStep attainDataOptStep();
     default boolean canRunAsNormal() {
-        boolean disable = isDeleted() != null && isDeleted();
-        boolean valid = getOptStatus() == null || "N".equals(getOptStatus());
-        return !disable && valid;
+        return ("N".equals(getOptStatus()) || getOptStatus() == null) &&
+                (isDeleted() == null || !isDeleted());
     }
 }

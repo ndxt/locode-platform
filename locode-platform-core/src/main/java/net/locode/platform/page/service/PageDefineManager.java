@@ -54,13 +54,6 @@ public interface PageDefineManager {
     PageDraft getPageDraft(String pageId);
 
     /**
-     * 根据应用ID查询页面草稿列表
-     * @param applicationId 应用ID
-     * @return 页面草稿列表
-     */
-    List<PageDraft> listPageDraftsByApplication(String applicationId);
-
-    /**
      * 根据模块ID查询页面草稿列表
      * @param moduleId 模块ID
      * @return 页面草稿列表
@@ -81,24 +74,4 @@ public interface PageDefineManager {
      */
     PageDefine getPageDefine(String pageId);
 
-    /**
-     * 根据应用ID查询页面定义列表
-     * @param applicationId 应用ID
-     * @return 页面定义列表
-     */
-    List<PageDefine> listPageDefinesByApplication(String applicationId);
-
-    /**
-     * 根据模块ID查询页面定义列表
-     * @param moduleId 模块ID
-     * @return 页面定义列表
-     */
-    List<PageDefine> listPageDefinesByModule(String moduleId);
-
-    /**
-     * 条件查询页面定义
-     * @param filterMap 查询条件
-     * @return 页面定义列表
-     */
-    List<PageDefine> listPageDefines(Map<String, Object> filterMap);
 }

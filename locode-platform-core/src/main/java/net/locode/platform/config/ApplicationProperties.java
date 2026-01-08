@@ -32,9 +32,9 @@ public class ApplicationProperties {
         private String tempDir;
         private String fileDir;
         private String fileDbDir;
+        private String repoDir;
         private String pswEncryptType;
         private Integer pswValidityPeriod;
-        private String gitDir;
     }
 
     @Data

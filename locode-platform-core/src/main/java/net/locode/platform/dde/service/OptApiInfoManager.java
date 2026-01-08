@@ -54,13 +54,6 @@ public interface OptApiInfoManager {
     OptApiInfo publishOptApiDraft(String optApiId, String optUser);
 
     /**
-     * 根据应用ID查询API草稿列表
-     * @param applicationId 应用ID
-     * @return API草稿列表
-     */
-    List<OptApiDraft> listOptApiDraftsByApplication(String applicationId);
-
-    /**
      * 根据模块ID查询API草稿列表
      * @param moduleId 模块ID
      * @return API草稿列表
@@ -74,24 +67,4 @@ public interface OptApiInfoManager {
      */
     List<OptApiDraft> listOptApiDrafts(Map<String, Object> filterMap);
 
-    /**
-     * 根据应用ID查询API定义列表
-     * @param applicationId 应用ID
-     * @return API定义列表
-     */
-    List<OptApiInfo> listOptApiInfosByApplication(String applicationId);
-
-    /**
-     * 根据模块ID查询API定义列表
-     * @param moduleId 模块ID
-     * @return API定义列表
-     */
-    List<OptApiInfo> listOptApiInfosByModule(String moduleId);
-
-    /**
-     * 条件查询API定义
-     * @param filterMap 查询条件
-     * @return API定义列表
-     */
-    List<OptApiInfo> listOptApiInfos(Map<String, Object> filterMap);
 }

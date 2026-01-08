@@ -4,8 +4,12 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
+import com.centit.support.database.metadata.TableField;
+import com.centit.support.database.orm.JpaMetadata;
 import net.locode.platform.dde.po.OptApiDraft;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -27,13 +31,25 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
                 new Object[]{appId, taskType, routeUrl}));
     }
 
-    public List<OptApiDraft> listApisByApplicationId(String applicationId) {
-        return this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
+    public List<OptApiDraft> listApiWithDefByApplicationId(String applicationId) {
+        Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
+                JpaMetadata.fetchTableMapInfo(OptApiDraft.class),
+                null, false, "APPLICATION_ID = ? and is_deleted = 'F' ", false, null);
+        return this.listObjectsBySql(querySql.getLeft(), new Object[] {applicationId});
+    }
+
+    public List<OptApiDraft> listApiWithDefByModuleId(String moduleId) {
+        Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
+                JpaMetadata.fetchTableMapInfo(OptApiDraft.class),
+                null, false, "MODULE_ID = ? and is_deleted = 'F' ", false, null);
+        return this.listObjectsBySql(querySql.getLeft(), new Object[] {moduleId});
     }
 
     public List<OptApiDraft> listApisByModuleId(String moduleId) {
-        return this.listObjectsByProperties(CollectionsOpt.createHashMap("moduleId", moduleId));
+        return this.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "moduleId", moduleId, "deleted", false));
     }
+
 
     public void updateSourceId(String applicationId) {
         DatabaseOptUtils.doExecuteSql(this,
@@ -47,7 +63,7 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
                 new Object[]{moduleId});
     }
 
-    public String findSimilarApi(String applicationId, String sourceId, String optName) {
+    public String findSimilarApi(String applicationId, String moduleId, String sourceId, String optName) {
         String apiId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select OPT_API_ID from F_OPT_API_DRAFT where APPLICATION_ID = ? and SOURCE_ID = ?",
                 new Object[]{applicationId, sourceId}));
@@ -55,8 +71,9 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
             return apiId;
         }
         return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select OPT_API_ID from F_OPT_API_DRAFT where APPLICATION_ID = ? and SOURCE_ID is null and OPT_NAME = ?",
-                new Object[]{applicationId, optName}));
+                "select OPT_API_ID from F_OPT_API_DRAFT where APPLICATION_ID = ? " +
+                        " and  MODULE_ID = ? and SOURCE_ID is null and OPT_NAME = ?",
+                new Object[]{applicationId, moduleId, optName}));
     }
 
     public String findApplicationId(String optApiId) {

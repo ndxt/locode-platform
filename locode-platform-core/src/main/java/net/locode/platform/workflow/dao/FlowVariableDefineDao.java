@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 
 @Repository
@@ -29,4 +30,9 @@ public class FlowVariableDefineDao extends BaseDaoImpl<FlowVariableDefine, JSONO
     public List<FlowVariableDefine> listOptVariableByModuleId(String moduleId){
         return this.listObjectsByFilter("where MODULE_ID = ?",new Object[]{moduleId});
     }
+
+    public List<FlowVariableDefine> listFlowVariableByModule(String moduleId) {
+        return listObjectsByProperties(Map.of("moduleId", moduleId));
+    }
+
 }

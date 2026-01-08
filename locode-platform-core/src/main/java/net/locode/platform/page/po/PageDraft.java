@@ -8,7 +8,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -70,8 +72,9 @@ public class PageDraft implements Serializable {
     private String pageTag;
 
     @Column(name = "IS_DELETED")
-    @Schema(title = "是否逻辑删除，T：禁用，F：启用（默认）", description = "是否逻辑删除，T：禁用，F：启用（默认）")
-    private String isDeleted;
+    @Schema(title = "是否逻辑删除，T：删除，F：启用（默认）", description = "是否逻辑删除，T：禁用，F：启用（默认）")
+    @Getter(AccessLevel.NONE)
+    private Boolean deleted;
 
     @Column(name = "SOURCE_ID")
     @Schema(title = "源追溯ID", description = "源追溯ID")
@@ -84,4 +87,12 @@ public class PageDraft implements Serializable {
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间", description = "最后更新时间")
     private Date lastUpdateTime;
+
+    public PageDraft(){
+        deleted = false;
+    }
+
+    public Boolean isDeleted() {
+        return deleted;
+    }
 }

@@ -80,11 +80,11 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         if (apiDraft == null) {
             return null;
         }
-        
+
         // 检查是否已存在发布的API
         OptApiInfo existingInfo = optApiInfoDao.getObjectById(optApiId);
         OptApiInfo apiInfo;
-        
+
         if (existingInfo != null) {
             // 更新现有的API定义
             apiInfo = existingInfo;
@@ -93,7 +93,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             apiInfo = new OptApiInfo();
             apiInfo.setOptApiId(optApiId);
         }
-        
+
         // 从草稿复制内容到正式定义
         apiInfo.setOptName(apiDraft.getOptName());
         apiInfo.setTopUnit(apiDraft.getTopUnit());
@@ -117,12 +117,12 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         apiInfo.setFallBackLevel(apiDraft.getFallBackLevel());
         apiInfo.setApiTag(apiDraft.getApiTag());
         apiInfo.setSourceId(apiDraft.getSourceId());
-        
+
         Date now = DatetimeOpt.currentUtilDate();
         apiInfo.setPublishTime(now);
         apiInfo.setLastUpdator(optUser);
         apiInfo.setLastUpdateTime(now);
-        
+
         if (existingInfo != null) {
             optApiInfoDao.updateObject(apiInfo);
         } else {
@@ -130,13 +130,8 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             apiInfo.setCreateTime(now);
             optApiInfoDao.saveNewObject(apiInfo);
         }
-        
-        return apiInfo;
-    }
 
-    @Override
-    public List<OptApiDraft> listOptApiDraftsByApplication(String applicationId) {
-        return optApiDraftDao.listApisByApplicationId(applicationId);
+        return apiInfo;
     }
 
     @Override
@@ -149,18 +144,4 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         return optApiDraftDao.listObjectsByProperties(filterMap);
     }
 
-    @Override
-    public List<OptApiInfo> listOptApiInfosByApplication(String applicationId) {
-        return optApiInfoDao.listApisByApplicationId(applicationId);
-    }
-
-    @Override
-    public List<OptApiInfo> listOptApiInfosByModule(String moduleId) {
-        return optApiInfoDao.listApisByModuleId(moduleId);
-    }
-
-    @Override
-    public List<OptApiInfo> listOptApiInfos(Map<String, Object> filterMap) {
-        return optApiInfoDao.listObjectsByProperties(filterMap);
-    }
 }

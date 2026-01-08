@@ -4,11 +4,10 @@ import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Getter;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -51,14 +50,17 @@ public class PageDefine implements Serializable {
 
     @Column(name = "APP_PAGE_DEFINITION")
     @Schema(title = "移动页面json")
+    @Basic(fetch = FetchType.LAZY)
     private String appPageDefinition;
 
     @Column(name = "PAGE_DEFINITION")
     @Schema(title = "页面定义json")
+    @Basic(fetch = FetchType.LAZY)
     private String pageDefinition;
 
     @Column(name = "DATA_STRUCTURE")
     @Schema(title = "数据结构")
+    @Basic(fetch = FetchType.LAZY)
     private String dataStructure;
 
     @Column(name = "publish_date")
@@ -70,8 +72,9 @@ public class PageDefine implements Serializable {
     private String pageTag;
 
     @Column(name = "IS_DELETED")
-    @Schema(title = "是否逻辑删除，T：禁用，F：启用（默认）", description = "是否禁用（是否逻辑删除），T：禁用，F：启用（默认）")
-    private String isDeleted;
+    @Schema(title = "是否逻辑删除，T：删除，F：启用（默认）", description = "是否逻辑删除，T：禁用，F：启用（默认）")
+    @Getter(AccessLevel.NONE)
+    private Boolean deleted;
 
     @Column(name = "SOURCE_ID")
     @Schema(title = "源追溯ID")
@@ -84,4 +87,12 @@ public class PageDefine implements Serializable {
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
+
+    public PageDefine(){
+        deleted = false;
+    }
+
+    public Boolean isDeleted() {
+        return deleted;
+    }
 }
