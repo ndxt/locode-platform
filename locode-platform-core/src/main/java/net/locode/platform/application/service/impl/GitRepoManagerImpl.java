@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.GitRepoManager;
@@ -54,16 +55,16 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private final ApplicationProperties applicationProperties;
     private final Set<String> createdDirectories = ConcurrentHashMap.newKeySet();
 
-
     /**
      * Git配置信息封装类
      */
+    @Data
     private static class GitConfigInfo {
         private String gitType;
         private String gitUrl;
         private String gitToken;
-        private final String localBranch = DEFAULT_BRANCH;
-        private final String remoteBranch = DEFAULT_BRANCH;
+        private String localBranch = DEFAULT_BRANCH;
+        private String remoteBranch = DEFAULT_BRANCH;
 
         public boolean hasRemoteConfig() {
             return !StringBaseOpt.isNvl(gitUrl) && !StringBaseOpt.isNvl(gitToken);
@@ -117,14 +118,11 @@ public class GitRepoManagerImpl implements GitRepoManager {
     public String getLocalRepositoryInfo(ApplicationInfo applicationInfo, int count) throws Exception {
         validateApplicationInfo(applicationInfo);
         String localRepoPath = buildLocalRepoPath(applicationInfo);
-
         if (isValidGitRepository(localRepoPath)) {
             return "本地仓库不存在或未初始化";
         }
-
         try (Git git = Git.open(new File(localRepoPath))) {
             StringBuilder info = new StringBuilder();
-
             // 获取最新的提交信息
             Iterable<RevCommit> commits = git.log().setMaxCount(count).call();
             info.append("最近的提交记录:\n");
@@ -136,11 +134,9 @@ public class GitRepoManagerImpl implements GitRepoManager {
                         .append(commit.getAuthorIdent().getName()).append(" - ")
                         .append(new Date(commit.getCommitTime() * 1000L)).append("\n");
             }
-
             if (commitCount == 0) {
                 info.append("暂无提交记录\n");
             }
-
             // 添加 reflog 信息
             info.append("\n最近的引用日志记录:\n");
             Iterable<ReflogEntry> reflogs = git.reflog().call();
@@ -151,13 +147,11 @@ public class GitRepoManagerImpl implements GitRepoManager {
                         .append(reflog.getNewId().getName()).append(" - ")
                         .append(reflog.getComment()).append(" - ")
                         .append(reflog.getWho().getName()).append(" - ")
-                        .append(new Date(reflog.getWho().getWhen().getTime())).append("\n");
+                        .append(reflog.getWho().getWhenAsInstant()).append("\n");
             }
-
             if (reflogCount == 0) {
                 info.append("暂无引用日志记录\n");
             }
-
             return info.toString();
         } catch (Exception e) {
             log.error("获取本地仓库信息失败 - applicationId: {}, path: {}",
