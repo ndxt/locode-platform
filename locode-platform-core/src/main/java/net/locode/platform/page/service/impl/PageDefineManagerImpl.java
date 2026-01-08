@@ -88,7 +88,7 @@ public class PageDefineManagerImpl implements PageDefineManager {
         pageDefine.setPublishDate(DatetimeOpt.currentUtilDate());
         pageDefine.setLastUpdator(optUser);
         pageDefine.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        pageDefine.setIsDeleted("F");
+        pageDefine.setDeleted(false);
 
         if (existingDefine != null) {
             pageDefineDao.updateObject(pageDefine);

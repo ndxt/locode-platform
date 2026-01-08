@@ -163,7 +163,13 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
         bufferFreshPeriodType = -1;
         bufferFreshPeriod = 0;
         logLevel =1;
+        deleted = false;
     }
+
+    public Boolean isDeleted() {
+        return deleted;
+    }
+
     @Override
     public Map<String, Object> getApiDefaultParams() {
         Map<String, Object> params = new HashMap<>(10);
@@ -191,10 +197,6 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
             }
         }
         return params;
-    }
-
-    public Boolean isDeleted() {
-        return deleted;
     }
 
     @Transient

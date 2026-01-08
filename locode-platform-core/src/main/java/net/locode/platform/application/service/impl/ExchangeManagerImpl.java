@@ -26,6 +26,7 @@ import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.workflow.dao.*;
+import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -614,7 +615,8 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
     }
 
-    private LeftRightPair<String, String> importPageDraft(String topUnit, String appId, JSONObject json, String optUser){
+    @Override
+    public LeftRightPair<String, String> importPageDraft(String topUnit, String appId, JSONObject json, String optUser){
         PageDraft pageDraft = json.toJavaObject(PageDraft.class);
         pageDraft.setTopUnit(topUnit);
         pageDraft.setApplicationId(appId);
@@ -736,6 +738,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
     }
 
+    @Override
     public LeftRightPair<String, String> importOptApiDraft(String topUnit, String appId, JSONObject json, String optUser){
         OptApiDraft apiDraft = json.toJavaObject(OptApiDraft.class);
         apiDraft.setApplicationId(appId);
@@ -790,12 +793,132 @@ public class ExchangeManagerImpl implements ExchangeManager {
     }
 
     // 10 流程配置信息（包括：2 应用和流程数据交换定义信息）工作分两部分
-    // 根据下面的描述，在ExchangeManagerImpl添加一下函数
     // 1. 导出模块和工作流引擎之间的数据交换定义信息，包括：流程角色定义，流程组织定义，流程阶段定义，流程变量定义，
     //    将它们组装到一个json中，格式为: {flowRoles:[], flowOrganizes:[], flowStages:[], flowVariables:[] }
     // 2. 导出流程定义信息，
     //    导出分两个函数，一个是导出草稿，FlowInfo 对象对应的数据中 flowVersion = 0， 和导出正式版本同一个flowCode中 flowVersion 最大的那一条记录
-    //    流程定义导入时，只能导入到flowVersion = 0的草稿中
-    // 上面的所有操作都可能需要 修改对应的Dao数据库访问类
+    // 3. 导入流程定义， 流程定义导入时，只能导入到flowVersion = 0的草稿中
+
+    /**
+     * 导出工作流数据交换定义信息 10-1
+     * 包括：流程角色定义，流程组织定义，流程阶段定义，流程变量定义
+     * @param moduleId 应用模块ID
+     * @return JSON格式: {flowRoles:[], flowOrganizes:[], flowStages:[], flowVariables:[]}
+     */
+    @Override
+    public JSONObject exportFlowContextDefines(String moduleId) {
+        JSONObject result = new JSONObject();
+        // 获取应用下所有模块
+        result.put("flowRoles", flowRoleDefineDao.listFlowRoleByModule(moduleId));
+        result.put("flowOrganizes",  flowOrganizeDefineDao.listFlowOrganizeByModule(moduleId));
+        result.put("flowStages", flowStageDefineDao.listFlowStageByModule(moduleId));
+        result.put("flowVariables", flowVariableDefineDao.listFlowVariableByModule(moduleId));
+        return result;
+    }
+
+    /**
+     * 导出流程定义草稿 10-2
+     * 导出flowVersion = 0的草稿版本
+     * @param moduleId 应用模块ID
+     * @return 流程定义草稿: List of FlowInfo
+     * 草稿版本中 导出文件时一个流程一个文件保存，保存到模块目录中
+     */
+    @Override
+    public JSONArray exportFlowDrafts(String moduleId) {
+        flowInfoDao.updateSourceIdByModule(moduleId);
+        List<?> flows = flowInfoDao.listFlowDraftByModule(moduleId); // D表示草稿状态
+        if(flows == null || flows.isEmpty()) {
+            return null;
+        }
+        return JSONArray.from(flows);
+    }
+
+    /**
+     * 导出流程定义正式版本 10-3
+     * 导出每个flowCode中flowVersion最大的那一条记录
+     * @param moduleId 应用模块ID
+     * @return 流程定义正式版本: List of FlowInfo
+     */
+    @Override
+    public JSONArray exportFlowLastVersion(String moduleId) {
+        flowInfoDao.updateSourceIdByModule(moduleId);
+        List<?> flows = flowInfoDao.listLastVersionFlowByModule(moduleId); // P表示发布状态
+        if(flows == null || flows.isEmpty()) {
+            return null;
+        }
+        return JSONArray.from(flows);
+    }
+
+    /**
+     * 导入流程定义 10-4
+     * 只能导入到flowVersion = 0的草稿中
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray 流程定义: List of FlowInfo
+     * @param optUser 操作人
+     *       moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
+     * @return 流程定义导入前后 主键的映射关系 importFlowCode（old）， dbFlowCode（new）
+     */
+    @Override
+    public Map<String, String> importFlowDefines(String topUnit, String appId, JSONArray jsonArray, String optUser) {
+        Map<String, String> flowCodeMap = new HashMap<>();
+        for(Object obj : jsonArray) {
+            if(obj instanceof JSONObject json) {
+                LeftRightPair<String, String> pair = importFlowDefine(topUnit, appId, json, optUser);
+                if(!StringUtils.equals(pair.getLeft(), pair.getRight())) {
+                    flowCodeMap.put(pair.getLeft(), pair.getRight());
+                }
+            }
+        }
+        return flowCodeMap;
+    }
+
+    private LeftRightPair<String, Boolean> fetchFlowCode(String appId, String moduleId,
+                                                         String oldFlowCode, String sourceId, String flowName){
+        String newFlowCode = flowInfoDao.findSimilarFlow(appId, moduleId, sourceId, flowName);
+        if(StringUtils.isNotBlank(newFlowCode)){
+            return LeftRightPair.of(newFlowCode, false);
+        }
+        String dbAppId = flowInfoDao.findApplicationId(oldFlowCode);
+        if(StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
+            return LeftRightPair.of(oldFlowCode, true);
+        }
+        if(appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
+            return LeftRightPair.of(oldFlowCode, false);
+        }
+        // 存在在其他应用中，新创建
+        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+    }
+
+    /**
+     * 导入单个流程定义
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param json 流程定义: FlowInfo
+     * @param optUser 操作人
+     *       moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
+     * @return 流程定义导入前后 主键的映射关系 importFlowCode（old）， dbFlowCode（new）
+     */
+    @Override
+    public LeftRightPair<String, String> importFlowDefine(String topUnit, String appId, JSONObject json, String optUser) {
+        // 这里需要使用FlowInfo的具体类，暂时使用Map处理
+        FlowInfo flowInfo = json.toJavaObject(FlowInfo.class);
+        String oldFlowCode = flowInfo.getFlowCode();
+        flowInfo.setTopUnit(topUnit);
+        flowInfo.setApplicationId(appId);
+        flowInfo.setLastUpdator(optUser);
+        flowInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        // 检查流程是否已存在
+        LeftRightPair<String, Boolean> pair = fetchFlowCode(appId, flowInfo.getModuleId(), oldFlowCode,
+                flowInfo.getSourceId(), flowInfo.getFlowName());
+        flowInfo.setFlowCode(pair.getLeft());
+        flowInfo.setFlowVersion(0);
+        if(pair.getRight()) {
+            flowInfoDao.saveNewObject(flowInfo);
+        } else {
+            flowInfoDao.updateObject(flowInfo);
+        }
+        return LeftRightPair.of(oldFlowCode, pair.getLeft());
+    }
 
 }

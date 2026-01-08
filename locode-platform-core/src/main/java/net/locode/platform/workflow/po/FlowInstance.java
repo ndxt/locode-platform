@@ -33,7 +33,7 @@ public class FlowInstance implements Serializable {
 
     @Column(name = "flow_version")
     @Schema(title = "版本")
-    private Long flowVersion;
+    private Integer flowVersion;
 
     @Column(name = "FLOW_CODE")
     @Schema(title = "流程代码")

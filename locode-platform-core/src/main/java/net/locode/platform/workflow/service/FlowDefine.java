@@ -28,12 +28,12 @@ public interface FlowDefine {
     /**
      * 发布流程，返回当前流程版本号
      */
-    long publishFlowDef(String  flowCode);
+    int publishFlowDef(String  flowCode);
 
     /**
      * 获取指定版本流程定义描述文件
      */
-    String getFlowDefXML(String  flowCode,long version );
+    String getFlowDefXML(String  flowCode, int version);
 
     /**
      * 获取最新版本的流程定义描述文件
@@ -53,7 +53,7 @@ public interface FlowDefine {
     /**
      * 获取指定版本流程定义对象
      */
-    FlowInfo getFlowInfo(String flowCode, long version );
+    FlowInfo getFlowInfo(String flowCode, int version );
 
     /**
      * 获取流程定义最新版本对象
@@ -120,7 +120,7 @@ public interface FlowDefine {
      * @param version 版本
      * @return 机构表达式列表
      */
-    Set<String> getUnitExp(String flowCode, Long version);
+    Set<String> getUnitExp(String flowCode, Integer version);
 
        /**
      * 根据流程code删除相关的流程定义，用于删除多余的测试数据
@@ -169,7 +169,7 @@ public interface FlowDefine {
      * @param flowCode 流程代码
      * @return 流程已发布的最新版本号
      */
-    Long getFlowLastVersion(String flowCode);
+    int getFlowLastVersion(String flowCode);
 
     /**
      * 获取某一流程某一版本号中存在的所有办件角色
@@ -177,7 +177,7 @@ public interface FlowDefine {
      * @param version 版本 0 草稿 -1 最新版本
      * @return 流程的办件角色列表
      */
-    Map<String, String> listFlowItemRoles(String flowCode, Long version);
+    Map<String, String> listFlowItemRoles(String flowCode, Integer version);
 
     /**
      * 获取某一流程某一版本号中存在的所有办件角色
@@ -186,7 +186,7 @@ public interface FlowDefine {
      * @param roleCode 办件角色代码
      * @return 流程的办件角色
      */
-    FlowRoleDefine getFlowItemRole(String flowCode, Long version, String roleCode);
+    FlowRoleDefine getFlowItemRole(String flowCode, Integer version, String roleCode);
 
     /**
      * 根据流程代码获取流程变量信息
@@ -194,7 +194,7 @@ public interface FlowDefine {
      * @param version 版本 0 草稿 -1 最新版本
      * @return 流程变量信息
      */
-    Map<String, String> listFlowVariableDefines(String flowCode, Long version);
+    Map<String, String> listFlowVariableDefines(String flowCode, Integer version);
 
     /**
      * 根据流程代码获取流程变量的默认值
@@ -202,7 +202,7 @@ public interface FlowDefine {
      * @param version 版本 0 草稿 -1 最新版本
      * @return 流程变量信息
      */
-    Map<String, String> listFlowDefaultVariables(String flowCode, Long version);
+    Map<String, String> listFlowDefaultVariables(String flowCode, Integer version);
 
     /**
      * 获取流程业务中存在的所有办件角色

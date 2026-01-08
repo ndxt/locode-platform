@@ -153,6 +153,17 @@ public interface ExchangeManager {
     Map<String, String> importPageDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser);
 
     /**
+     * 导入页面定义草稿 8-1
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param json 页面定义草稿: PageDraft
+     * @param optUser 操作人
+     *     moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
+     * @return 页面定义草稿导入前后 主键的映射关系 importPageId（old）， dbPageId（new）
+     */
+    LeftRightPair<String, String> importPageDraft(String topUnit, String appId, JSONObject json, String optUser);
+
+    /**
      * 导出页面定义 8-2
      * @param appId 应用ID
      * @return 页面定义: List of PageDefine
@@ -192,6 +203,16 @@ public interface ExchangeManager {
     Map<String, String> importOptApiDrafts(String topUnit, String appId, JSONArray jsonArray, String optUser);
 
     /**
+     * 导入API定义草稿 9-1
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param json API定义草稿: OptApiDraft
+     * @param optUser 操作人
+     *     moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
+     * @return API定义草稿导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
+     */
+    LeftRightPair<String, String> importOptApiDraft(String topUnit, String appId, JSONObject json, String optUser);
+    /**
      * 导出API定义信息 9-2
      * @param appId 应用ID
      * @return API定义信息: List of OptApiInfo
@@ -205,4 +226,50 @@ public interface ExchangeManager {
      */
     JSONArray exportOptApiInfosByModule(String moduleId);
 
+    /**
+     * 导出工作流数据交换定义信息 10-1
+     * 包括：流程角色定义，流程组织定义，流程阶段定义，流程变量定义
+     * @param moduleId 应用模块ID
+     * @return JSON格式: {flowRoles:[], flowOrganizes:[], flowStages:[], flowVariables:[]}
+     */
+    JSONObject exportFlowContextDefines(String moduleId);
+
+    /**
+     * 导出流程定义草稿 10-2
+     * 导出flowVersion = 0的草稿版本
+     * @param moduleId 应用模块ID
+     * @return 流程定义草稿: List of FlowInfo
+     */
+    JSONArray exportFlowDrafts(String moduleId);
+
+    /**
+     * 导出流程定义正式版本 10-3
+     * 导出每个flowCode中flowVersion最大的那一条记录
+     * @param moduleId 应用模块ID
+     * @return 流程定义正式版本: List of FlowInfo
+     */
+    JSONArray exportFlowLastVersion(String moduleId);
+
+    /**
+     * 导入流程定义 10-4
+     * 只能导入到flowVersion = 0的草稿中
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param jsonArray 流程定义: List of FlowInfo
+     * @param optUser 操作人
+     *     moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
+     * @return 流程定义导入前后 主键的映射关系 importFlowCode（old）， dbFlowCode（new）
+     */
+    Map<String, String> importFlowDefines(String topUnit, String appId, JSONArray jsonArray, String optUser);
+
+    /**
+     * 导入单个流程定义
+     * @param topUnit 租户ID
+     * @param appId 应用ID
+     * @param json 流程定义: FlowInfo
+     * @param optUser 操作人
+     *     moduleIdMap 模块ID映射关系，映射关系在外面一层准备数据时 统一替换
+     * @return 流程定义导入前后 主键的映射关系 importFlowCode（old）， dbFlowCode（new）
+     */
+    LeftRightPair<String, String> importFlowDefine(String topUnit, String appId, JSONObject json, String optUser);
 }

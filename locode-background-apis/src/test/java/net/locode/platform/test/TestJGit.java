@@ -17,7 +17,7 @@ public class TestJGit {
         String config = "{\"type\":\"gitLab\",\"url\":\"http://gitlab.centit.com/gitlab/ctm/thirdparty/git4javatest.git\",\"token\":\"Eiy4tu-7SVHhYU7efm5Y\",\"project\":\"ctm/thirdparty/git4javatest\",\"branch\":\"master\"}";
         ApplicationProperties properties = new ApplicationProperties();
         ApplicationProperties.AppConfig app = new ApplicationProperties.AppConfig();
-        app.setGitDir("d:\\git\\repository");
+        app.setRepoDir("d:\\git\\repository");
         app.setHome("d:");
         properties.setApp(app);
         ApplicationInfo applicationInfo = new ApplicationInfo();

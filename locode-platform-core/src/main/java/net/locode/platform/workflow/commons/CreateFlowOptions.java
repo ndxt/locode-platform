@@ -37,7 +37,7 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
      * 流程版本号 如果=0 表示用最新版本，
      */
     @Schema(title = "流程版本,可为空")
-    private long flowVersion;
+    private Integer flowVersion;
 
     /**
      * 作为子流程创建式，对应的父流程节点
@@ -106,7 +106,7 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
         return this;
     }
 
-    public CreateFlowOptions version(long version){
+    public CreateFlowOptions version(int version){
         this.flowVersion = version;
         return this;
     }
@@ -126,7 +126,7 @@ public class CreateFlowOptions extends FlowOptParamOptions implements Serializab
                     this.setModuleId(StringBaseOpt.castObjectToString(entry.getValue()));
                     break;
                 case "flowVersion":
-                    this.setFlowVersion(NumberBaseOpt.castObjectToLong(entry.getValue()));
+                    this.setFlowVersion(NumberBaseOpt.castObjectToInteger(entry.getValue()));
                     break;
                 case "parentNodeInstId":
                     this.setParentNodeInstId(StringBaseOpt.castObjectToString(entry.getValue()));

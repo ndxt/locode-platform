@@ -12,6 +12,7 @@ import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.workflow.po.FlowInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,10 +32,10 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
     }
 
     @Transactional
-    public long getLastVersion(String flowCode){
+    public int getLastVersion(String flowCode){
         String sql = "select max(t.FLOW_VERSION) from f_flow_define t where t.FLOW_CODE = ?";
         Object obj = DatabaseOptUtils.getScalarObjectQuery(this, sql, new Object[]{flowCode});
-        return NumberBaseOpt.castObjectToLong(obj, 0L);
+        return NumberBaseOpt.castObjectToInteger(obj, 0);
     }
 
     @Transactional
@@ -45,19 +46,19 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
     }
     @Transactional
     public FlowInfo getLastVersionFlowByCode(String flowCode){
-        long lVer = getLastVersion(flowCode);
+        int lVer = getLastVersion(flowCode);
         return this.getObjectById(CollectionsOpt.createHashMap(
                 "flowVersion", lVer, "flowCode", flowCode));
     }
 
     @Transactional
-    public FlowInfo getFlowDefineById(String flowCode, Long version)
+    public FlowInfo getFlowDefineById(String flowCode, Integer version)
     {
         return super.getObjectById(CollectionsOpt.createHashMap(
                 "flowVersion", version, "flowCode", flowCode));
     }
     @Transactional
-    public FlowInfo getFlowDefineWithReferencesById(String flowCode, Long version)
+    public FlowInfo getFlowDefineWithReferencesById(String flowCode, Integer version)
     {
         return super.getObjectWithReferences(CollectionsOpt.createHashMap(
                 "flowVersion", version, "flowCode", flowCode));
@@ -65,7 +66,8 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
 
     @Transactional
     public List<FlowInfo> listFlowsByAppId(String applicationId, String wfstate){
-        return this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId,"flowState", wfstate));
+        return this.listObjectsByProperties(
+                Map.of("applicationId", applicationId, "flowState", wfstate));
     }
 
     @Transactional
@@ -83,10 +85,16 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
     }
 
     @Transactional
+    public List<FlowInfo> listFlowDraftByModule(String moduleId){
+        String sql = " WHERE f.module_id = ? amd f.flow_version = 0 AND f.is_delete == 'F'  order by f.FLOW_NAME" ;
+        return this.listObjectsByFilter(sql, new Object[] {moduleId}, "f");
+    }
+
+    @Transactional
     public List<FlowInfo> listLastVersionFlowByModule(String moduleId){
         String sql =  " join (select flow_code, max(flow_version) as flow_version from" +
                 " f_flow_define) fm on (f.flow_code = fm.flow_code and f.flow_version = fm.flow_code)" +
-                " WHERE a.module_id = ? AND flow_state != 'D'  order by FLOW_NAME" ;
+                " WHERE f.module_id = ? AND f.is_delete == 'F' order by f.FLOW_NAME" ;
         return this.listObjectsByFilter(sql, new Object[] {moduleId}, "f");
     }
 
@@ -113,7 +121,7 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
             for(Object obj : dataList) {
                 if(obj instanceof JSONObject jo) {
                     FlowInfo lf = new FlowInfo();
-                    lf.setFlowVersion(jo.getLong("flowVersion"));
+                    lf.setFlowVersion(jo.getInteger("flowVersion"));
                     lf.setFlowCode(jo.getString("flowCode"));
                     lf.setFlowName(jo.getString("flowName"));
                     lf.setFlowState(jo.getString("flowState"));
@@ -135,4 +143,34 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
         this.deleteObjectsByProperties(CollectionsOpt.createHashMap("flowCode", flowCode));
     }
 
+    public void updateSourceId(String applicationId) {
+        DatabaseOptUtils.doExecuteSql(this,
+                "update f_flow_define set SOURCE_ID = FLOW_CODE where APPLICATION_ID = ? and SOURCE_ID is null",
+                new Object[]{applicationId});
+    }
+
+    public void updateSourceIdByModule(String moduleId) {
+        DatabaseOptUtils.doExecuteSql(this,
+                "update f_flow_define set SOURCE_ID = FLOW_CODE where MODULE_ID = ? and SOURCE_ID is null",
+                new Object[]{moduleId});
+    }
+
+    public String findSimilarFlow(String applicationId, String moduleId, String sourceId, String flowName) {
+        String flowCode = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select FLOW_CODE from f_flow_define where APPLICATION_ID = ? and SOURCE_ID = ?",
+                new Object[]{applicationId, sourceId}));
+        if(StringUtils.isNotBlank(flowCode)){
+            return flowCode;
+        }
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select FLOW_CODE from f_flow_define where APPLICATION_ID = ? " +
+                        " and MODULE_ID = ? and SOURCE_ID is null and FLOW_NAME = ?",
+                new Object[]{applicationId, moduleId, flowName}));
+    }
+
+    public String findApplicationId(String flowCode) {
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select APPLICATION_ID from f_flow_define where FLOW_CODE = ? and flow_version = 0",
+                new Object[]{flowCode}));
+    }
 }

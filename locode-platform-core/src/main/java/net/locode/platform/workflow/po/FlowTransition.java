@@ -27,7 +27,7 @@ public class FlowTransition implements Serializable {
 
     @Column(name = "FLOW_VERSION")
     @Schema(title = "流程版本")
-    private Long flowVersion;
+    private Integer flowVersion;
 
     @Column(name = "FLOW_CODE")
     @Schema(title = "流程代码")

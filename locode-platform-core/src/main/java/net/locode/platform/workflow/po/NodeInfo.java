@@ -31,7 +31,7 @@ public class NodeInfo implements Serializable {
 
     @Column(name = "flow_version")
     @Schema(title = "版本")
-    private Long flowVersion;
+    private Integer flowVersion;
 
     @Column(name = "NODE_CODE")
     @Schema(title = "节点代码")

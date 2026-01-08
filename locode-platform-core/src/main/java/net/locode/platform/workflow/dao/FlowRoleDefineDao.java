@@ -19,7 +19,7 @@ import java.util.Map;
 public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, JSONObject> {
 
     @Transactional
-    public Map<String, String> getRoleMapByFlowId(String flowCode, Long version) {
+    public Map<String, String> getRoleMapByFlowId(String flowCode, Integer version) {
         Map<String,String> roleMap = new LinkedHashMap<>();
         String sql = "select role.role_code, role.role_name from f_flow_role_define role " +
             "left join F_FLOW_DEFINE define " +
@@ -59,7 +59,7 @@ public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, JSONObject> {
     }
 
     @Transactional
-    public FlowRoleDefine getFlowRoleByFlowId(String flowCode, Long version, String roleCode) {
+    public FlowRoleDefine getFlowRoleByFlowId(String flowCode, Integer version, String roleCode) {
         String sqlFilter = " left join F_FLOW_DEFINE define " +
                 "on role.MODULE_ID=define.MODULE_ID " +
                 "where define.FLOW_CODE = ? and define.FLOW_VERSION = ? and role.ROLE_CODE = ?" ;
@@ -80,5 +80,9 @@ public class FlowRoleDefineDao extends BaseDaoImpl<FlowRoleDefine, JSONObject> {
         return this.getObjectById(
             CollectionsOpt.createHashMap("moduleId", moduleId, "roleCode", roleCode)
         );
+    }
+
+    public List<FlowRoleDefine> listFlowRoleByModule(String moduleId) {
+        return listObjectsByProperties(Map.of("moduleId", moduleId));
     }
 }

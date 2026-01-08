@@ -23,8 +23,6 @@ import net.locode.platform.workflow.service.FlowDefine;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,9 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 @Service
+@Transactional
 public class FlowDefineImpl implements FlowDefine {
 
-    private static Logger logger = LoggerFactory.getLogger(FlowDefineImpl.class);
+    //private static Logger logger = LoggerFactory.getLogger(FlowDefineImpl.class);
 
     @Autowired
     private FlowInfoDao flowInfoDao;
@@ -60,7 +59,7 @@ public class FlowDefineImpl implements FlowDefine {
     @Autowired
     private ModuleInfoDao moduleInfoDao;
 
-    private class FlowDataDetail {
+    private static class FlowDataDetail {
         //这个Map放在这儿有一定的耦合性 重构成一个类
         public Map<String, String> nodeTagToId;
         public Map<String, String> transTagToId;
@@ -79,7 +78,6 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     //TODO 用于什么地方？并且这个可以用一个sql语句可以解决，哎
     public JSONArray listFlowsByModuleId(String moduleId) {
         List<FlowInfo> flows = flowInfoDao.listLastVersionFlowByModule(moduleId);
@@ -95,7 +93,6 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     //TODO 同上是垃圾
     public JSONArray listFlowByAppId(String applicationId) {
         List<FlowInfo> flows = flowInfoDao.listFlowsByAppId(applicationId, FlowInfo.FLOW_STATE_NORMAL);
@@ -111,7 +108,6 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     public JSONArray listAllFlowsByModuleId(String topUnit, String moduleId) {
         JSONArray flowDefineJsonArray = new JSONArray();
         List<FlowInfo> flows = flowInfoDao.listLastVersionFlowByModule(moduleId);
@@ -138,7 +134,7 @@ public class FlowDefineImpl implements FlowDefine {
         return flowDefineJsonArray;
     }
 
-    private FlowInfo createFlowDefByJSON(String jsonDef, String flowCode, Long version, FlowDataDetail flowData, FlowInfo flow) {
+    private FlowInfo createFlowDefByJSON(String jsonDef, String flowCode, Integer version, FlowDataDetail flowData, FlowInfo flow) {
         FlowInfo flowDef = JSON.parseObject(jsonDef, FlowInfo.class);// new FlowInfo();
         flowDef.setFlowCode(flowCode);
         flowDef.setFlowVersion(version);
@@ -201,12 +197,11 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     public boolean saveDraftFlowDef(FlowInfo wfDef) {
         // 将 流程定义格式保存到 版本为 0 的记录中
-        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0L);
+        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0);
         if (flowDef == null) {
-            wfDef.setFlowVersion(0L);
+            wfDef.setFlowVersion(0);
             wfDef.setFlowClass("R");
             wfDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);
             flowInfoDao.saveNewObject(wfDef);
@@ -220,10 +215,9 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     public boolean saveDraftFlowRole(FlowInfo wfDef) {
         // 将 流程定义格式保存到 版本为 0 的记录中
-        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0L);
+        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0);
         if (flowDef == null) {
             return false;
         }
@@ -235,10 +229,9 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     public boolean saveDraftFlowVariableDef(FlowInfo wfDef) {
         // 将 流程定义格式保存到 版本为 0 的记录中
-        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0L);
+        FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0);
         if (flowDef == null) {
             return false;
         }
@@ -250,20 +243,19 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     public boolean saveDraftFlowDefJson(String flowCode, String flowDefXML) {
-        FlowInfo flowDef = flowInfoDao.getFlowDefineById(flowCode, 0L);
+        FlowInfo flowDef = flowInfoDao.getFlowDefineById(flowCode, 0);
         if (flowDef == null) {
             flowDef = new FlowInfo();
             flowDef.setFlowCode(flowCode);
             flowDef.setFlowName(flowCode);
         }
-        flowDef.setFlowVersion(0L);//wfDef.getVersion()==null ? 0L : wfDef.getVersion());
+        flowDef.setFlowVersion(0);//wfDef.getVersion()==null ? 0 : wfDef.getVersion());
 
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
         flowDef.setFlowClass("R");
         // 获取流程信息
-        JSONObject flowAttr = JSONObject.parseObject(new String(flowDefXML)).getJSONObject("attr");
+        JSONObject flowAttr = JSONObject.parseObject(flowDefXML).getJSONObject("attr");
         if (flowAttr != null) {
             flowDef.setFlowName(flowAttr.getString("flowName"));
             flowDef.setFlowDesc(flowAttr.getString("flowDesc"));
@@ -279,7 +271,6 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     public String getDraftFlowDefJson(String flowCode) {
         // 版本号为 0 的流程定义中获得 XML
         return getFlowDefXML(flowCode, 0);
@@ -339,14 +330,12 @@ public class FlowDefineImpl implements FlowDefine {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    @Transactional
     @Override
-    public long publishFlowDef(String flowCode) {
+    public int publishFlowDef(String flowCode) {
         // 将流程从 XML 格式中解析出来
-        FlowInfo flowDef = flowInfoDao.getFlowDefineWithReferencesById(flowCode, 0L);
+        FlowInfo flowDef = flowInfoDao.getFlowDefineWithReferencesById(flowCode, 0);
         if (flowDef == null) {
-            return 0L;
+            return 0;
         }
 
         if (StringUtils.isBlank(flowDef.getFlowJsonDesc())) {
@@ -354,8 +343,8 @@ public class FlowDefineImpl implements FlowDefine {
         }
 
         // 获取新的版本号
-        long nCurVersion = flowInfoDao.getLastVersion(flowDef.getFlowCode());
-        Long newVersion = nCurVersion + 1L;
+        int nCurVersion = flowInfoDao.getLastVersion(flowDef.getFlowCode());
+        int newVersion = nCurVersion + 1;
 
         FlowDataDetail flowData = new FlowDataDetail();
         FlowInfo newFlowDef =
@@ -423,8 +412,7 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
-    public FlowInfo getFlowInfo(String flowCode, long version) {
+    public FlowInfo getFlowInfo(String flowCode, int version) {
         try {
             return flowInfoDao.getFlowDefineWithReferencesById(flowCode, version);
         } catch (Exception e) {
@@ -433,29 +421,24 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     public FlowInfo getFlowInfo(String flowCode) {
-        long version = flowInfoDao.getLastVersion(flowCode);
+        int version = flowInfoDao.getLastVersion(flowCode);
         return getFlowInfo(flowCode, version);
     }
 
-
     /**
      * 根据节点ID获得节点定义
-     *
-     * @param nodeId
-     * @return
+     * @param nodeId 节点ID
+     * @return 节点定义
      */
     @Override
-    @Transactional
     public NodeInfo getNodeInfoById(String nodeId) {
         return nodeInfoDao.getObjectById(nodeId);
     }
 
 
     @Override
-    @Transactional
-    public String getFlowDefXML(String flowCode, long version) {
+    public String getFlowDefXML(String flowCode, int version) {
         // 获得某个特定版本的流程定义 文本
         FlowInfo flowDef = flowInfoDao.getFlowDefineById(flowCode, version);
         if (flowDef == null)
@@ -464,10 +447,9 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
     public String getFlowDefXML(String flowCode) {
         // 获得流程最新版本的流程定义 文本
-        long nCurVersion = flowInfoDao.getLastVersion(flowCode);
+        int nCurVersion = flowInfoDao.getLastVersion(flowCode);
         if (nCurVersion == 0)
             return null;
         return getFlowDefXML(flowCode, nCurVersion);
@@ -509,7 +491,7 @@ public class FlowDefineImpl implements FlowDefine {
         //获取草稿版本的状态（0版本的状态）
         for (FlowInfo def : flows) {
             FlowInfo wfDef = flowInfoDao
-                .getFlowDefineById(def.getFlowCode(), 0L);
+                .getFlowDefineById(def.getFlowCode(), 0);
             if (wfDef != null) {
                 def.setFlowState(wfDef.getFlowState());
             }
@@ -519,7 +501,7 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Override
     @Transactional
-    public Set<String> getUnitExp(String flowCode, Long version) {
+    public Set<String> getUnitExp(String flowCode, Integer version) {
         return nodeInfoDao.getUnitExp(flowCode, version);
     }
 
@@ -646,13 +628,13 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Override
     @Transactional
-    public Long getFlowLastVersion(String flowCode) {
+    public int getFlowLastVersion(String flowCode) {
         return flowInfoDao.getLastVersion(flowCode);
     }
 
     @Override
     @Transactional
-    public Map<String, String> listFlowItemRoles(String flowCode, Long version) {
+    public Map<String, String> listFlowItemRoles(String flowCode, Integer version) {
         if (version == null || version < 0) {
             version = flowInfoDao.getLastVersion(flowCode);
         }
@@ -661,13 +643,13 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Override
     @Transactional
-    public FlowRoleDefine getFlowItemRole(String flowCode, Long version, String roleCode) {
+    public FlowRoleDefine getFlowItemRole(String flowCode, Integer version, String roleCode) {
         return flowRoleDefineDao.getFlowRoleByFlowId(flowCode, version, roleCode);
     }
 
 
 
-    private List<FlowVariableDefine> listOptVariables(String flowCode, Long version) {
+    private List<FlowVariableDefine> listOptVariables(String flowCode, Integer version) {
         if (version == null || version < 0) {
             version = flowInfoDao.getLastVersion(flowCode);
         }
@@ -683,7 +665,7 @@ public class FlowDefineImpl implements FlowDefine {
      */
     @Override
     @Transactional
-    public Map<String, String> listFlowVariableDefines(String flowCode, Long version) {
+    public Map<String, String> listFlowVariableDefines(String flowCode, Integer version) {
         List<FlowVariableDefine> optVariableDefines
             = listOptVariables(flowCode, version);
 
@@ -698,7 +680,7 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Override
     @Transactional
-    public Map<String, String> listFlowDefaultVariables(String flowCode, Long version) {
+    public Map<String, String> listFlowDefaultVariables(String flowCode, Integer version) {
         List<FlowVariableDefine> optVariableDefines
             = listOptVariables(flowCode, version);
 
@@ -767,7 +749,7 @@ public class FlowDefineImpl implements FlowDefine {
     @Transactional
     public String copyWorkFlow(Map<String, Object> parameters) {
         String flowCode = MapUtils.getString(parameters, "flowCode");
-        Long version = MapUtils.getLong(parameters, "version",0L);
+        Integer version = MapUtils.getInteger(parameters, "version", 0);
         String flowName = MapUtils.getString(parameters, "flowName");
         FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowCode, version);
         if (null == flowInfo){
@@ -775,7 +757,7 @@ public class FlowDefineImpl implements FlowDefine {
             return null;
         }
         flowInfo.setFlowCode(UuidOpt.getUuidAsString32());
-        flowInfo.setFlowVersion(0L);
+        flowInfo.setFlowVersion(0);
         flowInfo.setFlowName(flowName);
         flowInfo.setSourceId(flowInfo.getFlowCode());
         flowInfoDao.saveNewObject(flowInfo);
@@ -792,7 +774,7 @@ public class FlowDefineImpl implements FlowDefine {
     @Override
     public void clearRecycle(String applicationId) {
         List<FlowInfo> list = flowInfoDao.listFlowsByAppId(applicationId, FlowInfo.FLOW_STATE_FORBIDDEN);
-        if(list != null && list.size() > 0){
+        if(list != null && !list.isEmpty()){
             for(FlowInfo flowInfo : list){
                 this.deleteFlowDef(flowInfo.getFlowCode());
             }
@@ -802,8 +784,8 @@ public class FlowDefineImpl implements FlowDefine {
     /**
      * 添加flowInfo中的实例个数
      * @param jsonArray 实例统计详情
-     * @param flowInfo
-     * @return
+     * @param flowInfo 流程信息
+     * @return JSONObject
      */
     private JSONObject combineFlowInstanceCount(JSONArray jsonArray, FlowInfo flowInfo) {
         String flowCode = flowInfo.getFlowCode();
@@ -815,7 +797,7 @@ public class FlowDefineImpl implements FlowDefine {
                 return flowInfoJsonObject;
             }
         }
-        flowInfoJsonObject.put("nodeInstCount",0L);
+        flowInfoJsonObject.put("nodeInstCount", 0);
         return flowInfoJsonObject;
     }
 }

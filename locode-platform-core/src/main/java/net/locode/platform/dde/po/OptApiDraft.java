@@ -162,6 +162,7 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
         bufferFreshPeriodType = -1;
         bufferFreshPeriod = 0;
         logLevel =1;
+        deleted = false;
     }
 
     @Override

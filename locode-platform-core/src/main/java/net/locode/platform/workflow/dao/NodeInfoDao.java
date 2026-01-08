@@ -19,8 +19,8 @@ public class NodeInfoDao extends BaseDaoImpl<NodeInfo, String>
     }
 
     @Transactional
-    public Set<String> getUnitExp(String flowCode, Long version) {
-        Map<String, Object> paramMap = new HashMap<String, Object>();
+    public Set<String> getUnitExp(String flowCode, Integer version) {
+        Map<String, Object> paramMap = new HashMap<>();
         paramMap.put("flowCode", flowCode);
         paramMap.put("version", version);
 
@@ -38,7 +38,7 @@ public class NodeInfoDao extends BaseDaoImpl<NodeInfo, String>
     }
 
     @Transactional
-    public List<NodeInfo> listNodeByNodecode(String flowCode, Long version, String nodeCode) {
+    public List<NodeInfo> listNodeByNodecode(String flowCode, Integer version, String nodeCode) {
         return this.listObjectsByFilter("where FLOW_CODE=? " +
                 "and flow_version=? and node_Code=?",new Object[]{flowCode,  version,  nodeCode});
     }

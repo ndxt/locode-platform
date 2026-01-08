@@ -595,8 +595,8 @@ public class GitRepoManagerImpl implements GitRepoManager {
      * @return 本地仓库完整路径
      */
     private String buildLocalRepoPath(ApplicationInfo applicationInfo) {
-        return applicationProperties.getApp().getGitDir() + File.separator +
-                applicationInfo.getAppName() + "(" + applicationInfo.getApplicationId() + ")";
+        return applicationProperties.getApp().getRepoDir() + File.separator +
+                /*applicationInfo.getAppName() + "(" + */applicationInfo.getApplicationId() /*+ ")"*/;
     }
 
     /**
@@ -644,7 +644,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         Assert.hasText(applicationInfo.getApplicationId(), "应用ID不能为空");
         Assert.hasText(applicationInfo.getAppName(), "应用名称不能为空");
 
-        if (applicationProperties.getApp() == null || StringBaseOpt.isNvl(applicationProperties.getApp().getGitDir())) {
+        if (applicationProperties.getApp() == null || StringBaseOpt.isNvl(applicationProperties.getApp().getRepoDir())) {
             throw new IllegalStateException("未配置Git仓库目录");
         }
     }
