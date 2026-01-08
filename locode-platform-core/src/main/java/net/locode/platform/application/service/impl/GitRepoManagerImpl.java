@@ -65,7 +65,8 @@ public class GitRepoManagerImpl implements GitRepoManager {
         private String gitToken;
         private String localBranch;
         private String remoteBranch;
-        public GitConfigInfo(){
+
+        public GitConfigInfo() {
             localBranch = DEFAULT_BRANCH;
             remoteBranch = DEFAULT_BRANCH;
         }
@@ -97,12 +98,6 @@ public class GitRepoManagerImpl implements GitRepoManager {
             }
             return REMOTE_ORIGIN;
         }
-
-        public void setLocalBranch(String defaultBranch) {
-        }
-
-        public void setRemoteBranch(String defaultBranch) {
-        }
     }
 
     @Autowired
@@ -122,7 +117,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     public String getLocalRepositoryInfo(ApplicationInfo applicationInfo, int count) throws Exception {
         validateApplicationInfo(applicationInfo);
         String localRepoPath = buildLocalRepoPath(applicationInfo);
-        if (!isValidGitRepository(localRepoPath)) {
+        if (isNotGitRepositoryValid(localRepoPath)) {
             return "本地仓库不存在或未初始化";
         }
         try (Git git = Git.open(new File(localRepoPath))) {
@@ -241,7 +236,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         }
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
-        if (!isValidGitRepository(localRepoPath)) {
+        if (isNotGitRepositoryValid(localRepoPath)) {
             throw new RuntimeException("本地仓库不存在，无法推送");
         }
 
@@ -368,7 +363,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
 
-        if (!isValidGitRepository(localRepoPath)) {
+        if (isNotGitRepositoryValid(localRepoPath)) {
             throw new RuntimeException("本地仓库不存在，无法回滚");
         }
 
@@ -452,7 +447,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         validateApplicationInfo(applicationInfo);
         String localRepoPath = buildLocalRepoPath(applicationInfo);
 
-        if (!isValidGitRepository(localRepoPath)) {
+        if (isNotGitRepositoryValid(localRepoPath)) {
             return "仓库未初始化";
         }
 
@@ -483,7 +478,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         Assert.hasText(commitNewId, "新提交ID不能为空");
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
-        if (!isValidGitRepository(localRepoPath)) {
+        if (isNotGitRepositoryValid(localRepoPath)) {
             throw new RuntimeException("本地仓库不存在");
         }
 
@@ -661,10 +656,10 @@ public class GitRepoManagerImpl implements GitRepoManager {
     /**
      * 验证是否为有效的Git仓库
      */
-    private boolean isValidGitRepository(String localRepoPath) {
+    private boolean isNotGitRepositoryValid(String localRepoPath) {
         File repoDir = new File(localRepoPath);
         File gitDir = new File(repoDir, ".git");
-        return repoDir.exists() && gitDir.exists();
+        return !repoDir.exists() || !gitDir.exists();
     }
 
     /**
