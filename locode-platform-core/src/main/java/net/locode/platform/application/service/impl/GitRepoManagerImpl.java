@@ -169,7 +169,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     /**
      * 目录结构设计如下：
      * 根目录：gitdir/
-     * 应用目录：应用名称(应用ID)/
+     * 应用目录：应用ID/
      * 功能分类子目录：
      * apps/ - 应用相关文件
      * apis/ - API相关文件
@@ -595,8 +595,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
      * @return 本地仓库完整路径
      */
     private String buildLocalRepoPath(ApplicationInfo applicationInfo) {
-        return applicationProperties.getApp().getGitDir() + File.separator +
-                applicationInfo.getAppName() + "(" + applicationInfo.getApplicationId() + ")";
+        return applicationProperties.getApp().getGitDir() + File.separator + applicationInfo.getApplicationId();
     }
 
     /**
