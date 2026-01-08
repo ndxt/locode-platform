@@ -63,8 +63,12 @@ public class GitRepoManagerImpl implements GitRepoManager {
         private String gitType;
         private String gitUrl;
         private String gitToken;
-        private String localBranch = DEFAULT_BRANCH;
-        private String remoteBranch = DEFAULT_BRANCH;
+        private String localBranch;
+        private String remoteBranch;
+        public GitConfigInfo(){
+            localBranch = DEFAULT_BRANCH;
+            remoteBranch = DEFAULT_BRANCH;
+        }
 
         public boolean hasRemoteConfig() {
             return !StringBaseOpt.isNvl(gitUrl) && !StringBaseOpt.isNvl(gitToken);
@@ -682,10 +686,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private GitConfigInfo parseGitConfig(JSONObject gitConfig) {
         if (gitConfig == null || gitConfig.isEmpty()) {
             log.warn("Git配置为空，将使用默认配置");
-            GitConfigInfo defaultConfig = new GitConfigInfo();
-            defaultConfig.setLocalBranch(DEFAULT_BRANCH);
-            defaultConfig.setRemoteBranch(DEFAULT_BRANCH);
-            return defaultConfig;
+            return new GitConfigInfo();
         }
         return gitConfig.toJavaObject(GitConfigInfo.class);
     }
