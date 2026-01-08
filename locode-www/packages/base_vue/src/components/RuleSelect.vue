@@ -1,21 +1,21 @@
 <template>
-  <template v-if="attrs?.readonly">
+  <template v-if="readonly">
     {{options.find(f => f.ruleId === internalValue)?.ruleName || internalValue}}
   </template>
-  <a-select v-else v-bind="attrs" v-model:value="selectValue" :options="options" optionFilterProp="label"
-    :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'ruleId', label: 'ruleName' }" @select="select" />
+  <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear :options="options" optionFilterProp="label"
+    :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'ruleId', label: 'ruleName' }" @change="change" />
 </template>
 
 <script setup>
-import { ref, computed, onMounted, defineProps, defineEmits, watch } from 'vue'
+import { ref, computed, defineProps, defineEmits, onMounted, watch } from 'vue'
 import { ruleApi } from '@/api'
 
 const props = defineProps({
-  attrs: { type: Object, default: {} },
   modelValue: { type: [String, Array], default: '', required: true },
   disabledOption: { type: Array, default: [] },
+  readonly: { type: Boolean, default: false },
 })
-const emits = defineEmits(['update:modelValue', 'select'])
+const emits = defineEmits(['update:modelValue', 'change'])
 const internalValue = ref(props.modelValue)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -30,7 +30,7 @@ const reload = async () => {
     options.value = objList
   }
 }
-const select = value => emits('select', value)
+const change = value => emits('change', value)
 
 watch(() => props.modelValue, value => {
   internalValue.value = value

@@ -1,5 +1,5 @@
 <template>
-  <Modal :attrs="{ title: '修改邮箱', width: 400 }" :submit="submit" :close="close">
+  <Modal title="修改邮箱" :width="400" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined class="blue" />
     </template>

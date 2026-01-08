@@ -1,23 +1,23 @@
 <template>
-  <template v-if="attrs?.readonly">
+  <template v-if="readonly">
     {{options.find(f => f.dataCode === internalValue)?.dataValue || internalValue}}
   </template>
-  <a-select v-else v-bind="attrs" v-model:value="selectValue" :options="options" optionFilterProp="label"
-    :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'dataCode', label: 'dataValue' }" @select="select" />
+  <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear :options="options" optionFilterProp="label"
+    :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'dataCode', label: 'dataValue' }" @change="change" />
 </template>
 
 <script setup>
-import { ref, computed, onMounted, defineProps, defineEmits, watch } from 'vue'
+import { ref, computed, defineProps, defineEmits, onMounted, watch } from 'vue'
 import { useStore } from 'vuex'
 import { dictApi } from '@/api'
 
 const props = defineProps({
-  attrs: { type: Object, default: {} },
   modelValue: { type: [String, Array], default: '', required: true },
-  catalogCode: { type: String, default: '', required: true },
   disabledOption: { type: Array, default: [] },
+  readonly: { type: Boolean, default: false },
+  catalogCode: { type: String, default: '', required: true },
 })
-const emits = defineEmits(['update:modelValue', 'select'])
+const emits = defineEmits(['update:modelValue', 'change'])
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const internalValue = ref(props.modelValue)
@@ -41,7 +41,7 @@ const reload = async () => {
     options.value = data
   }
 }
-const select = value => emits('select', value)
+const change = value => emits('change', value)
 
 watch(() => props.modelValue, value => {
   internalValue.value = value

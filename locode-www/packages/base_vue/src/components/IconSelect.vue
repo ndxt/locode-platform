@@ -1,5 +1,5 @@
 <template>
-  <a-select v-bind="attrs" v-model:value="selectValue" showSearch @search="search">
+  <a-select v-bind="$attrs" v-model:value="selectValue" showSearch @search="search">
     <template #suffixIcon>
       <component v-if="selectValue" class="suffix" :is="selectValue" />
     </template>
@@ -17,7 +17,6 @@ import { ref, computed, defineProps, defineEmits, watch } from 'vue'
 import * as Icons from '@ant-design/icons-vue'
 
 const props = defineProps({
-  attrs: { type: Object, default: {} },
   modelValue: { type: String, default: '', required: true },
 })
 const emits = defineEmits(['update:modelValue', 'select'])

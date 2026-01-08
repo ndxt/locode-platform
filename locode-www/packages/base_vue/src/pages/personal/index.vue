@@ -140,7 +140,7 @@ const replyOrg = async (topUnit, isAccept) => {
 }
 const orgOperate = {
     O: [{ tip: '退出', title: '退出租户', icon: 'LogoutOutlined', class: 'red', ok: quitOrg }],
-    U: [{ tip: '撤销', title: '撤销申请加入', icon: 'RollbackOutlined', class: 'orange', ok: revokeOrg }],
+    U: [{ tip: '撤销', title: '撤销申请加入', icon: 'UndoOutlined', class: 'orange', ok: revokeOrg }],
     T: [
         { tip: '同意', title: '同意加入租户', icon: 'CheckOutlined', class: 'green', ok: (topUnit) => replyOrg(topUnit, true) },
         { tip: '拒绝', title: '拒绝加入租户', icon: 'CloseOutlined', class: 'red', ok: (topUnit) => replyOrg(topUnit, false) },

@@ -1,5 +1,5 @@
 <template>
-  <Modal :attrs="{ title: '修改密码', width: 400 }" :submit="submit" :close="close">
+  <Modal title="修改密码" :width="400" :submit="submit" :close="close">
     <template #icon>
       <a-button class="orange" size="small">修改密码</a-button>
     </template>
