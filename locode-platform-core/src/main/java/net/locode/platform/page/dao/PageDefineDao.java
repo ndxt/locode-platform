@@ -3,9 +3,7 @@ package net.locode.platform.page.dao;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.page.po.PageDefine;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -33,22 +31,5 @@ public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
                 new Object[]{moduleId});
     }
 
-    public String findSimilarPage(String applicationId, String sourceId, String pageName) {
-        String pageId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select page_id from f_page_define where APPLICATION_ID = ? and SOURCE_ID = ?",
-                new Object[]{applicationId, sourceId}));
-        if(StringUtils.isNotBlank(pageId)){
-            return pageId;
-        }
-        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select page_id from f_page_define where APPLICATION_ID = ? and SOURCE_ID is null and page_Name = ?",
-                new Object[]{applicationId, pageName}));
-    }
-
-    public String findApplicationId(String pageId) {
-        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select APPLICATION_ID from f_page_define where page_id = ?",
-                new Object[]{pageId}));
-    }
 }
 

@@ -47,7 +47,7 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
                 new Object[]{moduleId});
     }
 
-    public String findSimilarApi(String applicationId, String sourceId, String optName) {
+    public String findSimilarApi(String applicationId, String moduleId, String sourceId, String optName) {
         String apiId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select OPT_API_ID from F_OPT_API_DRAFT where APPLICATION_ID = ? and SOURCE_ID = ?",
                 new Object[]{applicationId, sourceId}));
@@ -55,8 +55,9 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
             return apiId;
         }
         return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select OPT_API_ID from F_OPT_API_DRAFT where APPLICATION_ID = ? and SOURCE_ID is null and OPT_NAME = ?",
-                new Object[]{applicationId, optName}));
+                "select OPT_API_ID from F_OPT_API_DRAFT where APPLICATION_ID = ? " +
+                        " and  MODULE_ID = ? and SOURCE_ID is null and OPT_NAME = ?",
+                new Object[]{applicationId, moduleId, optName}));
     }
 
     public String findApplicationId(String optApiId) {

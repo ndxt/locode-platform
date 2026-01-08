@@ -33,7 +33,7 @@ public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
                 new Object[]{moduleId});
     }
 
-    public String findSimilarPage(String applicationId, String sourceId, String pageName) {
+    public String findSimilarPage(String applicationId, String moduleId, String sourceId, String pageName) {
         String pageId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select page_id from f_page_draft where APPLICATION_ID = ? and SOURCE_ID = ?",
                 new Object[]{applicationId, sourceId}));
@@ -41,8 +41,9 @@ public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
             return pageId;
         }
         return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select page_id from f_page_draft where APPLICATION_ID = ? and SOURCE_ID is null and page_Name = ?",
-                new Object[]{applicationId, pageName}));
+                "select page_id from f_page_draft where APPLICATION_ID = ? " +
+                        " and module_ID = ? and SOURCE_ID is null and page_Name = ?",
+                new Object[]{applicationId, moduleId, pageName}));
     }
 
     public String findApplicationId(String pageId) {

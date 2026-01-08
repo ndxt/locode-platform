@@ -176,7 +176,9 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 }
             }
         }
-        //TODO 在页面导入后，需要更改模块入口页面id ModuleInfo::pageCode
+        //TODO 在页面导入后的工作
+        // 1. 需要更改模块入口页面id ModuleInfo::pageCode
+        // 2. 替换 tableDesignJson json字段中的 tableId
         return moduleIdMap;
     }
 
@@ -548,6 +550,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Override
     public JSONArray exportPageDrafts(String appId) {
         pageDraftDao.updateSourceId(appId);
+        pageDefineDao.updateSourceId(appId);
         List<PageDraft> pages = pageDraftDao.listPagesByApplicationId(appId);
         if(pages == null || pages.isEmpty()){
             return null;
@@ -563,6 +566,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Override
     public JSONArray exportPageDraftsByModule(String moduleId) {
         pageDraftDao.updateSourceIdByModule(moduleId);
+        pageDefineDao.updateSourceIdByModule(moduleId);
         List<PageDraft> pages = pageDraftDao.listPagesByModuleId(moduleId);
         if(pages == null || pages.isEmpty()){
             return null;
@@ -593,18 +597,13 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return pageIdMap;
     }
 
-    private LeftRightPair<String, Boolean> fetchPageDraftId(String appId, String pageId, String sourceId, String pageName){
-        String newPageId = pageDraftDao.findSimilarPage(appId, sourceId, pageName);
-        if(StringUtils.isBlank(newPageId)){
-            newPageId = pageDefineDao.findSimilarPage(appId, sourceId, pageName);
-        }
+    private LeftRightPair<String, Boolean> fetchPageDraftId(String appId, String moduleId,
+                                                            String pageId,String sourceId, String pageName){
+        String newPageId = pageDraftDao.findSimilarPage(appId, moduleId, sourceId, pageName);
         if(StringUtils.isNotBlank(newPageId)){
             return LeftRightPair.of(newPageId, false);
         }
         String dbAppId = pageDraftDao.findApplicationId(pageId);
-        if(StringUtils.isBlank(dbAppId)) {
-            dbAppId = pageDefineDao.findApplicationId(pageId);
-        }
         if(StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
             return LeftRightPair.of(pageId, true);
         }
@@ -621,8 +620,8 @@ public class ExchangeManagerImpl implements ExchangeManager {
         pageDraft.setApplicationId(appId);
         String oldPageId = pageDraft.getPageId();
         Date toDay = DatetimeOpt.currentUtilDate();
-        LeftRightPair<String, Boolean> pair = fetchPageDraftId(appId, oldPageId, pageDraft.getSourceId(), pageDraft.getPageName());
-
+        LeftRightPair<String, Boolean> pair = fetchPageDraftId(appId, pageDraft.getModuleId(),
+                oldPageId, pageDraft.getSourceId(), pageDraft.getPageName());
         pageDraft.setPageId(pair.getLeft());
         pageDraft.setLastUpdator(optUser);
         pageDraft.setLastUpdateTime(toDay);
@@ -641,6 +640,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
      */
     @Override
     public JSONArray exportPageDefines(String appId) {
+        pageDraftDao.updateSourceId(appId);
         pageDefineDao.updateSourceId(appId);
         List<PageDefine> pages = pageDefineDao.listPagesByApplicationId(appId);
         if(pages == null || pages.isEmpty()){
@@ -656,6 +656,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
      */
     @Override
     public JSONArray exportPageDefinesByModule(String moduleId){
+        pageDraftDao.updateSourceIdByModule(moduleId);
         pageDefineDao.updateSourceIdByModule(moduleId);
         List<PageDefine> pages = pageDefineDao.listPagesByModuleId(moduleId);
         if(pages == null || pages.isEmpty()){
@@ -663,7 +664,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
         }
         return JSONArray.from(pages);
     }
-
 
     /**
      * 导出API定义草稿 9-1
@@ -673,6 +673,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Override
     public JSONArray exportOptApiDrafts(String appId) {
         optApiDraftDao.updateSourceId(appId);
+        optApiInfoDao.updateSourceId(appId);
         List<OptApiDraft> apis = optApiDraftDao.listApisByApplicationId(appId);
         if(apis == null || apis.isEmpty()){
             return null;
@@ -688,6 +689,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Override
     public JSONArray exportOptApiDraftsByModule(String moduleId) {
         optApiDraftDao.updateSourceIdByModule(moduleId);
+        optApiInfoDao.updateSourceIdByModule(moduleId);
         List<OptApiDraft> apis = optApiDraftDao.listApisByModuleId(moduleId);
         if(apis == null || apis.isEmpty()){
             return null;
@@ -717,18 +719,13 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return apiIdMap;
     }
 
-    private LeftRightPair<String, Boolean> fetchOptApiId(String appId, String apiId, String sourceId, String optName){
-        String newApiId = optApiDraftDao.findSimilarApi(appId, sourceId, optName);
-        if(StringUtils.isBlank(newApiId)){
-            newApiId = optApiInfoDao.findSimilarApi(appId, sourceId, optName);
-        }
+    private LeftRightPair<String, Boolean> fetchOptApiId(String appId, String moduleId,
+                                                         String apiId, String sourceId, String optName){
+        String newApiId = optApiDraftDao.findSimilarApi(appId, moduleId, sourceId, optName);
         if(StringUtils.isNotBlank(newApiId)){
             return LeftRightPair.of(newApiId, false);
         }
         String dbAppId = optApiDraftDao.findApplicationId(apiId);
-        if(StringUtils.isBlank(dbAppId)) {
-            dbAppId = optApiInfoDao.findApplicationId(apiId);
-        }
         if(StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
             return LeftRightPair.of(apiId, true);
         }
@@ -745,8 +742,8 @@ public class ExchangeManagerImpl implements ExchangeManager {
         apiDraft.setTopUnit(topUnit);
         String oldApiId = apiDraft.getOptApiId();
         Date toDay = DatetimeOpt.currentUtilDate();
-        LeftRightPair<String, Boolean> pair = fetchOptApiId(appId, oldApiId, apiDraft.getSourceId(), apiDraft.getOptName());
-
+        LeftRightPair<String, Boolean> pair = fetchOptApiId(appId, apiDraft.getModuleId(), oldApiId,
+                apiDraft.getSourceId(), apiDraft.getOptName());
         apiDraft.setOptApiId(pair.getLeft());
         apiDraft.setLastUpdator(optUser);
         apiDraft.setLastUpdateTime(toDay);
@@ -768,6 +765,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Override
     public JSONArray exportOptApiInfos(String appId) {
         optApiInfoDao.updateSourceId(appId);
+        optApiDraftDao.updateSourceId(appId);
         List<OptApiInfo> apis = optApiInfoDao.listApisByApplicationId(appId);
         if(apis == null || apis.isEmpty()){
             return null;
@@ -783,11 +781,21 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Override
     public JSONArray exportOptApiInfosByModule(String moduleId){
         optApiInfoDao.updateSourceIdByModule(moduleId);
+        optApiDraftDao.updateSourceIdByModule(moduleId);
         List<OptApiInfo> apis = optApiInfoDao.listApisByModuleId(moduleId);
         if(apis == null || apis.isEmpty()){
             return null;
         }
         return JSONArray.from(apis);
     }
+
+    // 10 流程配置信息（包括：2 应用和流程数据交换定义信息）工作分两部分
+    // 根据下面的描述，在ExchangeManagerImpl添加一下函数
+    // 1. 导出模块和工作流引擎之间的数据交换定义信息，包括：流程角色定义，流程组织定义，流程阶段定义，流程变量定义，
+    //    将它们组装到一个json中，格式为: {flowRoles:[], flowOrganizes:[], flowStages:[], flowVariables:[] }
+    // 2. 导出流程定义信息，
+    //    导出分两个函数，一个是导出草稿，FlowInfo 对象对应的数据中 flowVersion = 0， 和导出正式版本同一个flowCode中 flowVersion 最大的那一条记录
+    //    流程定义导入时，只能导入到flowVersion = 0的草稿中
+    // 上面的所有操作都可能需要 修改对应的Dao数据库访问类
 
 }
