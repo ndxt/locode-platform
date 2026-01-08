@@ -8,6 +8,25 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * repo中的目录结构
+ * apps/ - 应用相关文件夹
+ *   + application.json / - 应用信息文件
+ *   + modules/ - 模块相关文件 模块ID为目录名，每个模块一个文件夹
+ *      + flowContext.json / - 流程上下文文件
+ *      + apis/ - API相关文件夹， 一个接口一个文件
+ *      + pages/ - 页面相关文件夹， 一个页面一个文件
+ *      + flows/ - 流程相关文件夹， 一个流程一个文件
+ * resource/ - 资源相关文件夹
+ *    + resources.json / - 数据与服务定义文件
+ *    + checkRules.json / - 校验规则文件
+ *    + roleFormulas.json/ - 权限表达式文件
+ *    + dictionaries / - 字典相关文件夹，一个数据字典一个文件
+ * files/ - 静态文件相关文件
+ *    + fileFolders.json / - 文件夹信息列表
+ *    + fileList.json / - 文件信息列表
+ *    + folder1 / - 文件夹1 用于存放文件
+ */
 @Service
 @Transactional
 public class ApplicationVersionManagerImpl implements ApplicationVersionManager {
