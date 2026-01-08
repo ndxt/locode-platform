@@ -1,30 +1,23 @@
 <template>
     <div class="panel_div">
         <div class="left">
-            <div class="search">
-                <a-input-search allowClear v-model:value="unitMenu.unitName" placeholder="输入机构名称"
-                    @search="unitMenu.reload" />
-                <!-- <AddUnitOperation v-if="isSA && Object.keys(unitMenu.selected).length > 0" :unit="unitMenu.selected"
-          @ok="unitMenu.reload" /> -->
+            <div class="title">
+                <SetUnit v-if="isSA && Object.keys(unitMenu.selected).length" :parent="unitMenu.selected"
+                    @ok="unitMenu.reload" />
             </div>
-
-            <a-spin v-if="unitMenu.loading" />
+            <a-spin v-if="unitMenu.loading" class="center" />
             <template v-else>
-                <a-tree v-if="unitMenu.data.length > 0" blockNode class="unit-ant-tree"
-                    v-model:expandedKeys="unitMenu.expandedKeys" :selectedKeys="[unitMenu.selected.unitCode]"
-                    :fieldNames="unitMenu.fieldNames" :treeData="unitMenu.data"
-                    @select="(key, { node }) => unitMenu.select(node.dataRef)">
-                    <template #title="node">
-                        <div class="node">
-                            <label>{{ node.unitName }}</label>
-                            <a-popconfirm v-if="!node.children || node.children.length === 0"
-                                :title="`确认删除机构（${node.unitName}） ？`" @confirm="unitMenu.remove(node)">
-                                <DeleteOutlined v-if="isSA" />
-                            </a-popconfirm>
-                        </div>
+                <a-tree v-if="unitMenu.data.length" class="unit-ant-tree" v-model:expandedKeys="unitMenu.expandedKeys"
+                    blockNode autoExpandParent :treeData="unitMenu.data" :loadData="unitMenu.loadData"
+                    :selectedKeys="[unitMenu.selected?.unitCode]" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
+                    @select="(key, { node }) => unitMenu.select(node)">
+                    <template #title="node">{{ node.unitName }}
+                        <a-popconfirm :title="`删除机构（${node.unitName}）？`" @confirm="unitMenu.remove(node)">
+                            <DeleteOutlined v-if="isSA && node?.isLeaf" class="red" />
+                        </a-popconfirm>
                     </template>
                 </a-tree>
-                <Empty v-else />
+                <Empty v-else class="center" />
             </template>
         </div>
 
@@ -34,69 +27,32 @@
                 <a-tab-pane key="2" tab="机构人员" />
                 <a-tab-pane v-if="isSA" key="3" tab="待用户确认" />
                 <template #rightExtra>
-                    <!-- <SyncLDAPOperation v-if="isSA" /> -->
+                    <SyncLDAP v-if="isSA" />
                 </template>
             </a-tabs>
-
             <template v-if="active === '1'">
-                <div v-if="Object.keys(unitMenu.selected).length > 0" class="info">
-                    <a-spin v-if="unitInfo.loading">
-                        <div class="tit">
-                            <label>基本信息</label>
-                            <template v-if="isSA">
-                                <a-button v-if="unitInfo.disabled" type="primary" class="edit"
-                                    @click="unitInfo.disabled = false">
-                                    <EditOutlined />编辑
-                                </a-button>
-                                <template v-else>
-                                    <a-button @click="unitInfo.cancel">取消</a-button>
-                                    <a-button type="primary" @click="unitInfo.save"
-                                        style="margin-left: 10px;">保存</a-button>
-                                </template>
-                            </template>
-                        </div>
-                        <a-form ref="UnitForm" :model="unitInfo.info" :rules="unitInfo.rule">
-                            <a-form-item label="编号" name="unitCode">
-                                <a-input v-model:value="unitInfo.info.unitCode" disabled />
-                            </a-form-item>
-                            <a-form-item label="上级机构" name="parentUnit">
-                                <UnitSelect v-model="unitInfo.info.parentUnit" :disabled="unitInfo.disabled" />
-                            </a-form-item>
-                            <a-form-item label="名称" name="unitName">
-                                <a-input v-model:value="unitInfo.info.unitName" :disabled="unitInfo.disabled" />
-                            </a-form-item>
-                            <a-form-item label="简称" name="unitShortName">
-                                <a-input v-model:value="unitInfo.info.unitShortName" :disabled="unitInfo.disabled" />
-                            </a-form-item>
-                            <a-form-item label="编码" name="unitWord">
-                                <a-input v-model:value="unitInfo.info.depNo" :disabled="unitInfo.disabled" />
-                                <!-- <a-input v-model:value="unitInfo.info.unitWord" :disabled="unitInfo.disabled"/> -->
-                            </a-form-item>
-                            <a-form-item label="排序" name="unitOrder">
-                                <a-input-number v-model:value="unitInfo.info.unitOrder" :disabled="unitInfo.disabled" />
-                            </a-form-item>
-                            <a-form-item label="类别" name="unitType">
-                                <DictSelect v-model="unitInfo.info.unitType" :attrs="{ disabled: unitInfo.disabled }"
-                                    catalogCode="DT" />
-                            </a-form-item>
-                            <a-form-item label="标签" name="unitTag">
-                                <a-select v-model:value="unitInfo.info.unitTag" mode="tags" :options="unitInfo.options"
-                                    :disabled="unitInfo.disabled" />
-                            </a-form-item>
-                            <a-form-item label="是否在用" name="isValid">
-                                <a-switch v-model:checked="unitInfo.info.isValid" checkedValue="T" unCheckedValue="F"
-                                    :disabled="unitInfo.disabled" />
-                            </a-form-item>
-                            <a-form-item label="描述" name="unitDesc" style="flex: 0 0 100%;">
-                                <a-textarea v-model:value="unitInfo.info.unitDesc" :disabled="unitInfo.disabled"
-                                    :autoSize="{ minRows: 7, maxRows: 7 }" />
-                            </a-form-item>
-                        </a-form>
-                    </a-spin>
-                </div>
-                <Empty v-else />
+                <a-descriptions v-if="Object.keys(unitMenu.selected).length">
+                    <template #extra>
+                        <SetUnit v-if="isSA" :row="unitMenu.selected" @ok="unitMenu.reload" />
+                    </template>
+                    <a-descriptions-item label="代码">{{ unitMenu.selected.unitCode }}</a-descriptions-item>
+                    <a-descriptions-item label="编码">{{ unitMenu.selected.depNo }}</a-descriptions-item>
+                    <a-descriptions-item label="父机构">{{ unitMenu.selected.parentUnit }}</a-descriptions-item>
+                    <a-descriptions-item label="名称">{{ unitMenu.selected.unitName }}</a-descriptions-item>
+                    <a-descriptions-item label="简称">{{ unitMenu.selected.unitShortName }}</a-descriptions-item>
+                    <a-descriptions-item label="英文名">{{ unitMenu.selected.englishName }}</a-descriptions-item>
+                    <a-descriptions-item label="排序">{{ unitMenu.selected.unitOrder }}</a-descriptions-item>
+                    <a-descriptions-item label="类别">
+                        <DictSelect v-model="unitMenu.selected.unitType" :attrs="{ disabled: true }" catalogCode="DT" />
+                    </a-descriptions-item>
+                    <a-descriptions-item label="标签">{{ unitMenu.selected.unitTag }}</a-descriptions-item>
+                    <a-descriptions-item label="状态">
+                        <a-tag :bordered="false" :color="unitStatus.color">{{ unitStatus.text }}</a-tag>
+                    </a-descriptions-item>
+                    <a-descriptions-item label="描述">{{ unitMenu.selected.unitDesc }}</a-descriptions-item>
+                </a-descriptions>
+                <Empty v-else class="center" />
             </template>
-
             <template v-else-if="active === '2'">
                 <div class="search">
                     <a-form ref="UserForm" :model="unitUser.params">
@@ -144,7 +100,6 @@
                     </template>
                 </Table>
             </template>
-
             <template v-else-if="active === '3'">
                 <div class="search">
                     <a-form :model="usercheck.params">
@@ -166,7 +121,7 @@
                             <UndoOutlined />
                         </a-popconfirm>
                     </template>
-</Table> -->
+    </Table> -->
             </template>
         </div>
     </div>
@@ -176,116 +131,83 @@
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
+import { cloneDeep } from 'lodash'
 import { orgApi } from '@/api'
 import { Empty, Table, DictSelect, UnitSelect } from '@/components'
-// import SyncLDAPOperation from '../operations/SyncLDAPOperation.vue'
-// import AddUnitOperation from '../operations/AddUnitOperation.vue'
+import SetUnit from './operation/setUnit.vue'
+import SyncLDAP from './operation/syncLDAP.vue'
 // import ApplyInviteTenantOperation from '../operations/ApplyInviteTenantOperation.vue'
 // import EditUnitUserOperation from '../operations/EditUnitUserOperation.vue'
 
-const UnitForm = ref(null)
 const UserForm = ref(null)
 const UserTable = ref(null)
 const DefineTable = ref(null)
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
-const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
+const unitStatus = computed(() => {
+    switch (unitMenu.selected.unitStatus) {
+        case 'T':
+            return { text: '生效中', color: 'green' }
+        case 'F':
+            return { text: '已失效', color: 'red' }
+    }
+})
+const isSA = ref(true) // computed(() => store.state.isSystem || store.state.isAdmin)
 const unitMenu = reactive({
     loading: false,
-    unitName: '',
     data: [],
     selected: {},
     expandedKeys: [],
-    fieldNames: {
-        key: 'unitCode',
-        title: 'unitName',
-    },
     reload: async () => {
-        if (!userInfo.value || !userInfo.value.topUnit) return false
         unitMenu.loading = true
         unitMenu.data = []
         unitMenu.selected = {}
         unitMenu.expandedKeys = []
-        unitInfo.disabled = true
-        const res = await orgApi.listUnit({ topUnit: userInfo.value.topUnit })
-        unitMenu.data = unitMenu.buildUnit(res.data.data, unitMenu.unitName)
+        const { code, data: { objList } = {} } = await orgApi.listUnit({
+            topUnit: userInfo.value.topUnit,
+            pageSize: 999,
+        })
+        if (code === 0 && objList.length) {
+            unitMenu.data = objList
+            unitMenu.select(unitMenu.data[0])
+            unitMenu.expandedKeys = [unitMenu.data[0].unitCode]
+        }
         unitMenu.loading = false
-        if (unitMenu.data.length) {
-            unitMenu.selected = unitMenu.data[0]
-            unitMenu.expandedKeys = unitMenu.data.map(m => m.unitCode)
-            unitInfo.info = Object.assign({}, unitMenu.selected)
-            await refreshRight()
+    },
+    loadData: async parent => {
+        const { topUnit, unitCode } = parent
+        const { code, data } = await orgApi.listSubUnit({
+            topUnit,
+            parentUnitCodes: unitCode,
+        })
+        if (code === 0) {
+            if (data) {
+                data.forEach(v => v.unitCode = `${unitCode}-${v.unitCode}`) // 不应该这样拼
+                unitMenu.setChildren(unitCode, data)
+            } else {
+                parent.isLeaf = true
+            }
+        }
+    },
+    setChildren: (pid, subData, parent = unitMenu.data) => {
+        for (const item of parent) {
+            if (pid === item.unitCode) {
+                item.children = subData
+            } else if (item.children && item.children.length) {
+                unitMenu.setChildren(pid, subData, item.children)
+            }
         }
     },
     select: async data => {
         unitMenu.selected = data
-        unitInfo.disabled = true
-        unitInfo.info = Object.assign({}, unitMenu.selected)
-        UnitForm.value && await UnitForm.value.clearValidate()
         await refreshRight()
     },
-    buildUnit: (data, name = '') => {
-        if (!data) return []
-        const temp = {}
-        const tree = []
-        name = name.replace(/\s/g, '')
-        if (name) {
-            return data.filter(d => d.unitName.indexOf(name) !== -1)
-        }
-        data.forEach(v => {
-            if (v.isValid === 'F') {
-                v.style = { color: '#ccc' }
-            }
-            temp[v.unitCode] = v
-        })
-        for (const key in temp) {
-            if (temp[key].parentUnit && temp[key].parentUnit != 0) {
-                temp[temp[key].parentUnit]?.children.push(temp[key])
-            } else {
-                tree.push(temp[key])
-            }
-        }
-        return tree
-    },
-    remove: async data => {
-        const res = await orgApi.removeUnit(data.unitCode)
-        res.data.code === 0 && message.success('删除成功')
-        await unitMenu.reload()
-    },
-})
-const unitInfo = reactive({
-    loading: false,
-    disabled: true,
-    options: [],
-    info: {},
-    rule: {
-        unitName: [{ required: true, message: '请输入名称' }],
-    },
-    save: async () => {
-        try {
-            await UnitForm.value.validate()
-            unitInfo.loading = true
-            const value = Object.assign({}, unitInfo.info)
-            const tag = value.unitTag
-            if (tag && tag.length && tag instanceof Array) {
-                value.unitTag = tag.join(',')
-            } else {
-                value.unitTag = ''
-            }
-            const res = await orgApi.setUnit(value)
-            res.data.code === 0 && message.success('保存成功')
-            unitInfo.loading = false
+    remove: async ({ unitCode }) => {
+        const { code } = await orgApi.removeUnit(unitCode)
+        if (code === 0) {
+            message.success('删除成功')
             await unitMenu.reload()
-        } catch (e) {
-            message.error('请检查表单项')
-            console.error(e)
         }
-    },
-    cancel: async () => {
-        unitInfo.disabled = true
-        unitInfo.info = Object.assign({}, unitMenu.selected)
-        UnitForm.value && await UnitForm.value.clearValidate()
-        handleShowTag()
     },
 })
 const unitUser = reactive({
@@ -301,10 +223,12 @@ const unitUser = reactive({
         UserForm.value.resetFields()
         await unitUser.reload()
     },
-    remove: async data => {
-        const res = await orgApi.removeUserUnit(data.userUnitId)
-        res.data.code === 0 && message.success('删除成功')
-        await unitUser.reload()
+    remove: async ({ userUnitId }) => {
+        const { code } = await orgApi.removeUserUnit(userUnitId)
+        if (code === 0) {
+            message.success('删除成功')
+            await unitUser.reload()
+        }
     },
 })
 const usercheck = reactive({
@@ -319,12 +243,14 @@ const usercheck = reactive({
         DefineTable.value && await DefineTable.value.reload({ ...usercheck.params }, null, { sort: 'userOrder' })
     },
     revoke: async row => {
-        // const res = await revokeApply({
+        // const {code, data} = await revokeApply({
         //     userCode: row.userCode,
         //     topUnit: userInfo.value.topUnit,
         // })
-        // res.data.code === 0 && message.success(res.data.message)
-        await usercheck.reload()
+        // if (code === 0) {
+        //     message.success(data.message)
+        //     await usercheck.reload()
+        // }
     },
 })
 const active = ref('1')
@@ -334,36 +260,14 @@ const changeTab = async () => {
 }
 const refreshRight = async () => {
     switch (active.value) {
-        case '1':
-            handleShowTag()
-            break;
         case '2':
             await unitUser.reload()
             break;
         case '3':
             await usercheck.reload()
             break;
-
         default:
             break;
-    }
-    // active.value === '1' ? handleShowTag() : await unitUser.reload()
-}
-const handleShowTag = () => {
-    const tag = unitInfo.info.unitTag
-    if (tag) {
-        if (typeof tag === 'string') {
-            const t = tag.split(',')
-            unitInfo.options = t.map(m => {
-                return {
-                    value: m,
-                    label: m,
-                }
-            })
-            unitInfo.info.unitTag = t
-        }
-    } else {
-        unitInfo.info.unitTag = undefined
     }
 }
 
@@ -375,68 +279,48 @@ watch(() => userInfo.value.topUnit, async () => {
 onMounted(unitMenu.reload)
 </script>
 
-<style lang="less">
-.panel_div {
-    .left .unit-ant-tree {
-        margin-top: 15px;
-        overflow: auto;
-    }
-
-    .right .info .ant-form .ant-form-item-label {
-        width: 75px;
-    }
-}
-</style>
 <style scoped lang="less">
-.left {
-    flex: 0 0 30%;
-    display: flex;
-    flex-direction: column;
-    padding-right: 15px;
+.panel_div {
+    .title {
+        text-align: right;
+    }
 
-    .node {
+    .left {
+        flex: 3;
         display: flex;
-        align-items: center;
+        flex-direction: column;
 
-        &:hover {
-            span.anticon {
-                display: block;
-            }
-        }
-
-        label {
+        :deep(.ant-tree) {
+            margin-top: 10px;
+            overflow: auto;
             flex: auto;
-            cursor: pointer;
+            background: none;
         }
 
-        span.anticon {
-            font-size: 18px;
-            display: none;
+        :deep(.ant-tree-title) {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+
+            &:hover {
+                span.anticon {
+                    display: block;
+                }
+            }
+
+            span.anticon {
+                font-size: 18px;
+                display: none;
+            }
         }
     }
-}
 
-.right {
-    flex: 0 0 70%;
-    display: flex;
-    flex-direction: column;
-    padding-left: 15px;
-    overflow: hidden;
-
-    .info {
-        flex: auto;
-        overflow: auto;
-
-        .ant-form {
-            display: flex;
-            flex-wrap: wrap;
-
-            .ant-form-item {
-                flex: 0 0 50%;
-                padding-left: 30px;
-                margin-bottom: 15px;
-            }
-        }
+    .right {
+        flex: 7;
+        display: flex;
+        flex-direction: column;
+        margin-left: 20px;
+        overflow: hidden;
     }
 }
 </style>

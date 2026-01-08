@@ -1,9 +1,7 @@
 <template>
   <Modal :attrs="{ title: '修改登录名', width: 400 }" :submit="submit" :close="close">
     <template #icon>
-      <a-tooltip title="修改">
-        <EditOutlined class="blue" />
-      </a-tooltip>
+      <EditOutlined class="blue" />
     </template>
     <a-form ref="FormRef" :model="formData" :rules="formRules" :disabled="loading" :labelCol="{ span: 6 }">
       <a-form-item label="姓名">{{ userInfo.userName }}</a-form-item>

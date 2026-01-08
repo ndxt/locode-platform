@@ -3,7 +3,7 @@
         <div class="title">
             <div>
                 <label>基本信息</label>
-                <a-tag :color="userTag.color">{{ userTag.text }}</a-tag>
+                <a-tag :bordered="false" :color="userTag.color">{{ userTag.text }}</a-tag>
             </div>
             <div>
                 <SetInfo @ok="reloadUser" />
@@ -31,26 +31,24 @@
                 <JoinTenant @ok="reloadOrg" />
             </template>
             <template v-if="!orgLoading">
-                <template v-if="orgList.length > 0">
+                <template v-if="orgList.length">
                     <a-card-grid v-for="(v, i) in orgList" :key="i">
                         <b>{{ v.tenantName }}</b>
                         <p>{{ v.tenantDesc }}</p>
                         <div class="operate">
-                            <a-tooltip v-for="(m, k) in orgOperate[orgActive]" :key="k" :title="m.tip"
-                                placement="bottom">
-                                <a-popconfirm :title="`${m.title}（${v.tenantName}）?`" @confirm="m.ok(v.topUnit)">
+                            <a-popconfirm v-for="(m, k) in orgOperate[orgActive]" :key="k"
+                                :title="`${m.title}（${v.tenantName}）?`" @confirm="m.ok(v.topUnit)">
+                                <a-tooltip :title="m.tip" placement="bottom">
                                     <component :is="m.icon" :class="m.class" />
-                                </a-popconfirm>
-                            </a-tooltip>
+                                </a-tooltip>
+                            </a-popconfirm>
                         </div>
                         <span v-if="userInfo.topUnit === v.topUnit" class="current">当前登录</span>
                     </a-card-grid>
                 </template>
-                <Empty v-else />
+                <Empty v-else class="center" />
             </template>
-            <div v-else style="margin: 30px 0; text-align: center">
-                <a-spin />
-            </div>
+            <a-spin v-else class="center" />
         </a-card>
     </div>
 </template>
@@ -181,15 +179,6 @@ onMounted(reloadOrg)
         :deep(.ant-card-head) {
             min-height: auto;
             padding: 0 10px;
-        }
-
-        :deep(.ant-tabs-tab) {
-            padding: 8px 10px;
-            font-size: 14px;
-        }
-
-        :deep(.ant-tabs-tab + .ant-tabs-tab) {
-            margin-left: 10px;
         }
 
         :deep(.ant-card-body) {

@@ -31,7 +31,10 @@ const reload = async () => {
     pageSize: 999,
   })
   if (code === 0) {
-    objList.forEach(v => v.disabled = props.disabledOption.includes(v.unitCode))
+    objList.forEach(v => {
+      v.children = []
+      v.disabled = props.disabledOption.includes(v.unitCode)
+    })
     options.value = objList
   }
 }

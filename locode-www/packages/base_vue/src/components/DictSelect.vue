@@ -1,5 +1,8 @@
 <template>
-  <a-select v-bind="attrs" v-model:value="selectValue" :options="options" optionFilterProp="label"
+  <template v-if="attrs?.readonly">
+    {{options.find(f => f.dataCode === internalValue)?.dataValue || internalValue}}
+  </template>
+  <a-select v-else v-bind="attrs" v-model:value="selectValue" :options="options" optionFilterProp="label"
     :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'dataCode', label: 'dataValue' }" @select="select" />
 </template>
 

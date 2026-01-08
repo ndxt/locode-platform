@@ -3,7 +3,6 @@
     <template #icon>
       <a-button class="green" size="small">加入租户</a-button>
     </template>
-
     <a-form :model="formData" :rules="formRule" layout="inline" @finish="search" style="margin-bottom: 10px">
       <a-form-item name="unitName" label="租户名称">
         <a-input v-model:value="formData.unitName" />
@@ -12,7 +11,6 @@
         <a-button class="blue" htmlType="submit">搜索</a-button>
       </a-form-item>
     </a-form>
-
     <Table ref="TableRef" column="personalTenantColumn" :query="tenantApi.listTopUnit">
       <template #operate="row">
         <a-popconfirm :title="`申请加入租户（${row.tenantName}）?`" @confirm="apply(row.topUnit)">

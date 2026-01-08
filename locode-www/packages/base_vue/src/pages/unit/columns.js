@@ -1,3 +1,7 @@
+export const unitLDAPSystemColumn = [
+    { title: '名称', dataIndex: 'name' },
+    { title: '操作', dataIndex: 'operation', width: 110 },
+]
 export const unitUserSystemColumn = [
     { title: '用户名', dataIndex: 'userName', align: 'center', sorter: true },
     { title: '职务', dataIndex: 'userRank', align: 'center', sorter: true },
@@ -12,8 +16,4 @@ export const unitUserSystemColumnHideO = [
     { title: '岗位', dataIndex: 'userStationText', align: 'center' },
     { title: '关系', dataIndex: 'relTypeText', align: 'center' },
     { title: '职级', dataIndex: 'userPostText', align: 'center' },
-]
-export const unitLDAPSystemColumn = [
-    { title: '名称', dataIndex: 'name' },
-    { title: '操作', dataIndex: 'operation', width: 110 },
 ]

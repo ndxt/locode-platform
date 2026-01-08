@@ -1,7 +1,7 @@
 <template>
   <Modal :attrs="{ title: '修改信息' }" :after="after" :submit="submit" :close="close">
     <template #icon>
-      <a-button class="blue" size="small" style="margin: 0 5px">修改信息</a-button>
+      <a-button class="blue" size="small">修改信息</a-button>
     </template>
     <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
       :labelCol="{ span: 6 }">
