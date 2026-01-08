@@ -118,7 +118,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     public String getLocalRepositoryInfo(ApplicationInfo applicationInfo, int count) throws Exception {
         validateApplicationInfo(applicationInfo);
         String localRepoPath = buildLocalRepoPath(applicationInfo);
-        if (isValidGitRepository(localRepoPath)) {
+        if (!isValidGitRepository(localRepoPath)) {
             return "本地仓库不存在或未初始化";
         }
         try (Git git = Git.open(new File(localRepoPath))) {
@@ -161,27 +161,15 @@ public class GitRepoManagerImpl implements GitRepoManager {
     }
 
     /**
-     * 目录结构设计如下：
-     * 根目录：gitdir/
-     * 应用目录：应用名称(应用ID)/
-     * 功能分类子目录：
-     * apps/ - 应用相关文件
-     * apis/ - API相关文件
-     * pages/ - 页面相关文件
-     * flows/ - 流程相关文件
-     * dict/ - 字典相关文件
-     * metas/ - 元数据相关文件
-     * files/ - 静态文件相关文件
-     * 文件存储：每个记录对应一个JSON文件
-     * 同时上传到GitLab和GitHub
+     * 创建本地提交（仅本地操作，不涉及远程推送）
      *
      * @param applicationInfo 应用信息
      * @param filePaths       文件路径列表
      * @param commitMessage   提交信息
-     * @return 推送结果
+     * @return 提交结果 JSONObject，包含 success、commitId、message、files、author、time 等字段
      */
     @Override
-    public String createCommit(ApplicationInfo applicationInfo, List<String> filePaths, String commitMessage) throws Exception {
+    public JSONObject createCommit(ApplicationInfo applicationInfo, List<String> filePaths, String commitMessage) throws Exception {
         validateApplicationInfo(applicationInfo);
         Assert.notEmpty(filePaths, "文件路径列表不能为空");
 
@@ -192,11 +180,14 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         initLocalRepository(localRepoPath);
-        StringBuilder pushMessage = new StringBuilder();
+
+        JSONObject result = new JSONObject();
+        result.put("success", false);
+        result.put("timestamp", System.currentTimeMillis());
 
         try (Git git = Git.open(new File(localRepoPath))) {
             // 切换到指定分支
-            checkoutBranch(git, configInfo.localBranch);
+            checkoutBranch(git, configInfo.getLocalBranch());
 
             // 批量复制文件到仓库目录
             List<String> relativePaths = copyFilesToRepo(filePaths, localRepoPath);
@@ -204,22 +195,64 @@ public class GitRepoManagerImpl implements GitRepoManager {
             // 批量添加文件到索引
             addFilesToIndex(git, relativePaths);
 
-            // 提交更改
+            // 提交更改到本地仓库
             RevCommit commit = git.commit().setMessage(commitMessage).call();
-            log.info("提交成功 - commitId: {}, message: {}, files: {}",
+
+            // 构建返回结果
+            result.put("success", true);
+            result.put("commitId", commit.getName());
+            result.put("shortCommitId", commit.getName().substring(0, 7));
+            result.put("message", commitMessage);
+            result.put("files", relativePaths.size());
+            result.put("author", commit.getAuthorIdent().getName());
+            result.put("time", new Date(commit.getCommitTime() * 1000L));
+            result.put("branch", configInfo.getLocalBranch());
+
+            log.info("本地提交成功 - commitId: {}, message: {}, files: {}",
                     commit.getName(), commitMessage, relativePaths.size());
 
-            // 推送到远程仓库
-            if (configInfo.hasRemoteConfig()) {
-                performRemotePush(git, configInfo, pushMessage);
-            } else {
-                pushMessage.append("本地提交成功，未配置远程仓库\n");
-            }
+        } catch (Exception e) {
+            log.error("Git本地提交失败 - applicationId: {}, files: {}",
+                    applicationInfo.getApplicationId(), filePaths, e);
+            result.put("error", e.getMessage());
+            throw new RuntimeException("Git本地提交失败: " + e.getMessage(), e);
+        }
+
+        return result;
+    }
+
+    /**
+     * 推送到远程仓库（分离的远程操作）
+     *
+     * @param applicationInfo 应用信息
+     * @return 推送结果消息
+     */
+    @Override
+    public String pushToRemote(ApplicationInfo applicationInfo) throws Exception {
+        validateApplicationInfo(applicationInfo);
+
+        GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
+        if (!configInfo.hasRemoteConfig()) {
+            throw new IllegalStateException("未配置远程仓库信息，无法推送");
+        }
+
+        String localRepoPath = buildLocalRepoPath(applicationInfo);
+        if (!isValidGitRepository(localRepoPath)) {
+            throw new RuntimeException("本地仓库不存在，无法推送");
+        }
+
+        StringBuilder pushMessage = new StringBuilder();
+
+        try (Git git = Git.open(new File(localRepoPath))) {
+            checkoutBranch(git, configInfo.getLocalBranch());
+            performRemotePush(git, configInfo, pushMessage);
+
+            log.info("远程推送成功 - applicationId: {}", applicationInfo.getApplicationId());
 
         } catch (Exception e) {
-            log.error("Git提交操作失败 - applicationId: {}, files: {}",
-                    applicationInfo.getApplicationId(), filePaths, e);
-            throw new RuntimeException("Git提交失败: " + e.getMessage(), e);
+            log.error("推送远程仓库失败 - applicationId: {}",
+                    applicationInfo.getApplicationId(), e);
+            throw new RuntimeException("推送远程仓库失败: " + e.getMessage(), e);
         }
 
         return pushMessage.toString();
@@ -331,7 +364,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
 
-        if (isValidGitRepository(localRepoPath)) {
+        if (!isValidGitRepository(localRepoPath)) {
             throw new RuntimeException("本地仓库不存在，无法回滚");
         }
 
@@ -415,7 +448,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         validateApplicationInfo(applicationInfo);
         String localRepoPath = buildLocalRepoPath(applicationInfo);
 
-        if (isValidGitRepository(localRepoPath)) {
+        if (!isValidGitRepository(localRepoPath)) {
             return "仓库未初始化";
         }
 
@@ -446,7 +479,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         Assert.hasText(commitNewId, "新提交ID不能为空");
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
-        if (isValidGitRepository(localRepoPath)) {
+        if (!isValidGitRepository(localRepoPath)) {
             throw new RuntimeException("本地仓库不存在");
         }
 
