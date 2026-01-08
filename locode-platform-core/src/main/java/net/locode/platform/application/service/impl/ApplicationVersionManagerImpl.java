@@ -1,14 +1,12 @@
 package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileSystemOpt;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
@@ -20,9 +18,6 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationVersionManager;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.file.utils.SystemTempFileUtils;
-import net.locode.platform.resource.po.DataDictionary;
-import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.application.service.ExchangeManager;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.workflow.service.FlowDefine;
 import org.apache.commons.lang3.StringUtils;
@@ -35,24 +30,22 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * repo中的目录结构
- * apps/ - 应用相关文件夹
- *   + application.json / - 应用信息文件
- *   + modules/ - 模块相关文件 模块ID为目录名，每个模块一个文件夹
+ * application.json / - 应用信息文件
+ * modules/ - 应用相关文件夹
+ *   + [modules]/ - 模块相关文件 模块ID为目录名，每个模块一个文件夹
  *      + flowContext.json / - 流程上下文文件
  *      + apis/ - API相关文件夹， 一个接口一个文件
  *      + pages/ - 页面相关文件夹， 一个页面一个文件
  *      + flows/ - 流程相关文件夹， 一个流程一个文件
- * resource/ - 资源相关文件夹
- *    + resources.json / - 数据与服务定义文件
- *    + checkRules.json / - 校验规则文件
- *    + roleFormulas.json/ - 权限表达式文件
- *    + dictionaries / - 字典相关文件夹，一个数据字典一个文件
+ * resources.json / - 数据与服务定义文件
+ * checkRules.json / - 校验规则文件
+ * roleFormulas.json/ - 权限表达式文件
+ * dictionaries / - 字典相关文件夹，一个数据字典一个文件
  * files/ - 静态文件相关文件
  *    + fileFolders.json / - 文件夹信息列表
  *    + fileList.json / - 文件信息列表
@@ -87,10 +80,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     @Autowired
     private ApplicationProperties applicationProperties;
 
-    private String saveJsonToFile(Object json, String filePath) throws IOException {
+    private void saveJsonToFile(Object json, String filePath) throws IOException {
+        if(json == null) return ;
         String jsonContent = JSON.toJSONString(json, JSONWriter.Feature.PrettyFormat);
         Files.writeString(Path.of(filePath), jsonContent, StandardCharsets.UTF_8);
-        return new File(filePath).getAbsolutePath();
     }
     /**
      * 从开发环境（草稿）创建版本
@@ -111,37 +104,24 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
         // 2. 创建临时目录用于存放导出的JSON文件
         String repPath = buildLocalRepoPath(applicationInfo);
-        Path tempDir = Paths.get(repPath);
-        List<String> filePaths = new ArrayList<>();
-
+        Path tempDir = Path.of(repPath);
         try {
             // 3. 导出应用信息
             JSONObject appData = exchangeManager.exportApplicationInfo(appId);
-            if (appData != null) {
-                filePaths.add(appData.getString("filePath"));
-            }
-
+            saveJsonToFile(appData, repPath + File.separator + "application.json");
             // 4. 导出资源信息
-            String resourceFilePath = exportResourceInfo(tempDir, appId);
-            if (resourceFilePath != null) {
-                filePaths.add(resourceFilePath);
-            }
+            JSONObject resourceData = exchangeManager.exportResourceInfo(appId);
+            saveJsonToFile(resourceData, repPath + File.separator + "resources.json");
+
 
             // 5. 导出数据字典
             List<String> dictionaryFiles = exportDataDictionaries(tempDir, appId);
-            filePaths.addAll(dictionaryFiles);
 
             // 6. 导出数据校验规则
             String checkRulesFilePath = exportCheckRules(tempDir, applicationInfo.getTopUnit());
-            if (checkRulesFilePath != null) {
-                filePaths.add(checkRulesFilePath);
-            }
 
             // 7. 导出权限表达式
             String roleFormulasFilePath = exportRoleFormulas(tempDir, applicationInfo.getTopUnit());
-            if (roleFormulasFilePath != null) {
-                filePaths.add(roleFormulasFilePath);
-            }
 
             // 8. 获取所有模块并导出模块相关数据
             List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(appId);
@@ -149,7 +129,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             for (ModuleInfo module : modules) {
                 // 8.1 导出模块的页面、接口、流程
                 List<String> moduleFiles = exportModuleData(tempDir, module.getModuleId());
-                filePaths.addAll(moduleFiles);
+
 
                 // 8.2 收集表ID用于导出元数据
                 List<String> moduleTableIds = module.extraReferenceTables("TV");
@@ -160,11 +140,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
             // 9. 导出元数据
             List<String> metadataFiles = exportMetaData(tempDir, tableIds);
-            filePaths.addAll(metadataFiles);
 
             // 10. 提交到Git仓库
             String commitMessage = buildCommitMessage(versionLabel, noteInfo);
-            JSONObject commitResult = gitRepoManager.createCommit(applicationInfo, filePaths, commitMessage);
+            JSONObject commitResult = gitRepoManager.createCommit(applicationInfo, List.of(), commitMessage);
 
             // 11. 保存版本记录
             ApplicationVersion version = saveVersionRecord(appId, versionLabel, noteInfo,
