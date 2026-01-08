@@ -17,7 +17,7 @@ import java.io.IOException;
  */
 public abstract class SystemTempFileUtils {
 
-    private static Logger logger = LoggerFactory.getLogger(SystemTempFileUtils.class);
+    private static final Logger logger = LoggerFactory.getLogger(SystemTempFileUtils.class);
 
     private static String TEMP_FILE_DIRECTORY = null;
 

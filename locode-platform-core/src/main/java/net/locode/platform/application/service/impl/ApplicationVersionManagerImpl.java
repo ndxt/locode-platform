@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -7,6 +8,8 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
+import com.centit.support.file.FileIOOpt;
+import com.centit.support.file.FileSystemOpt;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationVersionDao;
@@ -16,8 +19,10 @@ import net.locode.platform.application.po.ApplicationVersion;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationVersionManager;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.application.service.ExchangeManager;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.workflow.service.FlowDefine;
 import org.apache.commons.lang3.StringUtils;
@@ -26,9 +31,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -80,6 +87,11 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     @Autowired
     private ApplicationProperties applicationProperties;
 
+    private String saveJsonToFile(Object json, String filePath) throws IOException {
+        String jsonContent = JSON.toJSONString(json, JSONWriter.Feature.PrettyFormat);
+        Files.writeString(Path.of(filePath), jsonContent, StandardCharsets.UTF_8);
+        return new File(filePath).getAbsolutePath();
+    }
     /**
      * 从开发环境（草稿）创建版本
      *
@@ -98,19 +110,15 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
 
         // 2. 创建临时目录用于存放导出的JSON文件
-        Path tempDir;
-        try {
-            tempDir = createTempDirectory(appId);
-        } catch (Exception e) {
-            throw new ObjectException(e);
-        }
+        String repPath = buildLocalRepoPath(applicationInfo);
+        Path tempDir = Paths.get(repPath);
         List<String> filePaths = new ArrayList<>();
 
         try {
             // 3. 导出应用信息
-            JSONObject applicationJson = exportApplicationInfo(tempDir, appId);
-            if (applicationJson != null) {
-                filePaths.add(applicationJson.getString("filePath"));
+            JSONObject appData = exchangeManager.exportApplicationInfo(appId);
+            if (appData != null) {
+                filePaths.add(appData.getString("filePath"));
             }
 
             // 4. 导出资源信息
@@ -184,15 +192,13 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     /**
      * 创建临时目录
      */
-    private Path createTempDirectory(String appId) throws Exception {
-        String tempBaseDir = applicationProperties.getApp().getTempDir();
-        if (StringBaseOpt.isNvl(tempBaseDir)) {
-            tempBaseDir = System.getProperty("java.io.tmpdir");
-        }
-        Path tempDir = new File(tempBaseDir, "locode_version_" + appId + "_" +
-                DatetimeOpt.currentUtilDate().getTime()).toPath();
-        Files.createDirectories(tempDir);
-        log.debug("创建临时目录: {}", tempDir);
+    private String buildLocalRepoPath(ApplicationInfo applicationInfo) {
+        //return applicationProperties.getApp().getRepoDir() + File.separator +
+         //       /*applicationInfo.getAppName() + "(" + */applicationInfo.getApplicationId() /*+ ")"*/;
+        String tempBaseDir = SystemTempFileUtils.getTempDirectory();
+        String tempDir = tempBaseDir + File.separator + "ver_" + applicationInfo.getApplicationId() + "_" +
+                DatetimeOpt.currentUtilDate().getTime();
+        FileSystemOpt.createDirect(tempDir);
         return tempDir;
     }
 
