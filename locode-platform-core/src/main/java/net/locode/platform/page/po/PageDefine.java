@@ -4,10 +4,7 @@ import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -53,14 +50,17 @@ public class PageDefine implements Serializable {
 
     @Column(name = "APP_PAGE_DEFINITION")
     @Schema(title = "移动页面json")
+    @Basic(fetch = FetchType.LAZY)
     private String appPageDefinition;
 
     @Column(name = "PAGE_DEFINITION")
     @Schema(title = "页面定义json")
+    @Basic(fetch = FetchType.LAZY)
     private String pageDefinition;
 
     @Column(name = "DATA_STRUCTURE")
     @Schema(title = "数据结构")
+    @Basic(fetch = FetchType.LAZY)
     private String dataStructure;
 
     @Column(name = "publish_date")

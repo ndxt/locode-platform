@@ -552,7 +552,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public JSONArray exportPageDrafts(String appId) {
         pageDraftDao.updateSourceId(appId);
         pageDefineDao.updateSourceId(appId);
-        List<PageDraft> pages = pageDraftDao.listPagesByApplicationId(appId);
+        List<PageDraft> pages = pageDraftDao.listPageWithDefByApplicationId(appId);
         if(pages == null || pages.isEmpty()){
             return null;
         }
@@ -568,7 +568,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public JSONArray exportPageDraftsByModule(String moduleId) {
         pageDraftDao.updateSourceIdByModule(moduleId);
         pageDefineDao.updateSourceIdByModule(moduleId);
-        List<PageDraft> pages = pageDraftDao.listPagesByModuleId(moduleId);
+        List<PageDraft> pages = pageDraftDao.listPageWithDefByModuleId(moduleId);
         if(pages == null || pages.isEmpty()){
             return null;
         }
@@ -644,7 +644,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public JSONArray exportPageDefines(String appId) {
         pageDraftDao.updateSourceId(appId);
         pageDefineDao.updateSourceId(appId);
-        List<PageDefine> pages = pageDefineDao.listPagesByApplicationId(appId);
+        List<PageDefine> pages = pageDefineDao.listPageWithDefByApplicationId(appId);
         if(pages == null || pages.isEmpty()){
             return null;
         }
@@ -660,7 +660,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public JSONArray exportPageDefinesByModule(String moduleId){
         pageDraftDao.updateSourceIdByModule(moduleId);
         pageDefineDao.updateSourceIdByModule(moduleId);
-        List<PageDefine> pages = pageDefineDao.listPagesByModuleId(moduleId);
+        List<PageDefine> pages = pageDefineDao.listPageWithDefByModuleId(moduleId);
         if(pages == null || pages.isEmpty()){
             return null;
         }
@@ -676,7 +676,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public JSONArray exportOptApiDrafts(String appId) {
         optApiDraftDao.updateSourceId(appId);
         optApiInfoDao.updateSourceId(appId);
-        List<OptApiDraft> apis = optApiDraftDao.listApisByApplicationId(appId);
+        List<OptApiDraft> apis = optApiDraftDao.listApiWithDefByApplicationId(appId);
         if(apis == null || apis.isEmpty()){
             return null;
         }
@@ -692,7 +692,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public JSONArray exportOptApiDraftsByModule(String moduleId) {
         optApiDraftDao.updateSourceIdByModule(moduleId);
         optApiInfoDao.updateSourceIdByModule(moduleId);
-        List<OptApiDraft> apis = optApiDraftDao.listApisByModuleId(moduleId);
+        List<OptApiDraft> apis = optApiDraftDao.listApiWithDefByModuleId(moduleId);
         if(apis == null || apis.isEmpty()){
             return null;
         }
@@ -769,7 +769,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public JSONArray exportOptApiInfos(String appId) {
         optApiInfoDao.updateSourceId(appId);
         optApiDraftDao.updateSourceId(appId);
-        List<OptApiInfo> apis = optApiInfoDao.listApisByApplicationId(appId);
+        List<OptApiInfo> apis = optApiInfoDao.listApiWithDefByApplicationId(appId);
         if(apis == null || apis.isEmpty()){
             return null;
         }
@@ -785,21 +785,20 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public JSONArray exportOptApiInfosByModule(String moduleId){
         optApiInfoDao.updateSourceIdByModule(moduleId);
         optApiDraftDao.updateSourceIdByModule(moduleId);
-        List<OptApiInfo> apis = optApiInfoDao.listApisByModuleId(moduleId);
+        List<OptApiInfo> apis = optApiInfoDao.listApiWithDefByModuleId(moduleId);
         if(apis == null || apis.isEmpty()){
             return null;
         }
         return JSONArray.from(apis);
     }
 
-    // 10 流程配置信息（包括：2 应用和流程数据交换定义信息）工作分两部分
-    // 1. 导出模块和工作流引擎之间的数据交换定义信息，包括：流程角色定义，流程组织定义，流程阶段定义，流程变量定义，
-    //    将它们组装到一个json中，格式为: {flowRoles:[], flowOrganizes:[], flowStages:[], flowVariables:[] }
-    // 2. 导出流程定义信息，
-    //    导出分两个函数，一个是导出草稿，FlowInfo 对象对应的数据中 flowVersion = 0， 和导出正式版本同一个flowCode中 flowVersion 最大的那一条记录
-    // 3. 导入流程定义， 流程定义导入时，只能导入到flowVersion = 0的草稿中
-
     /**
+     * 10 流程配置信息（包括：2 应用和流程数据交换定义信息）工作分两部分
+     * 1. 导出模块和工作流引擎之间的数据交换定义信息，包括：流程角色定义，流程组织定义，流程阶段定义，流程变量定义，
+     *    将它们组装到一个json中，格式为: {flowRoles:[], flowOrganizes:[], flowStages:[], flowVariables:[] }
+     * 2. 导出流程定义信息，
+     *    导出分两个函数，一个是导出草稿，FlowInfo 对象对应的数据中 flowVersion = 0， 和导出正式版本同一个flowCode中 flowVersion 最大的那一条记录
+     * 3. 导入流程定义， 流程定义导入时，只能导入到flowVersion = 0的草稿中
      * 导出工作流数据交换定义信息 10-1
      * 包括：流程角色定义，流程组织定义，流程阶段定义，流程变量定义
      * @param moduleId 应用模块ID

@@ -4,8 +4,13 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
+import com.centit.support.database.metadata.TableField;
+import com.centit.support.database.orm.JpaMetadata;
+import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.page.po.PageDraft;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -13,12 +18,23 @@ import java.util.List;
 @Repository("pageDraftDao")
 public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
 
-    public List<PageDraft> listPagesByApplicationId(String applicationId) {
-        return this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
+    public List<PageDraft> listPageWithDefByApplicationId(String applicationId) {
+        Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
+                JpaMetadata.fetchTableMapInfo(OptApiDraft.class),
+                null, false, "APPLICATION_ID = ? and is_deleted = 'F' ", false, null);
+        return this.listObjectsBySql(querySql.getLeft(), new Object[] {applicationId});
+    }
+
+    public List<PageDraft> listPageWithDefByModuleId(String moduleId) {
+        Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
+                JpaMetadata.fetchTableMapInfo(OptApiDraft.class),
+                null, false, "MODULE_ID = ? and is_deleted = 'F' ", false, null);
+        return this.listObjectsBySql(querySql.getLeft(), new Object[] {moduleId});
     }
 
     public List<PageDraft> listPagesByModuleId(String moduleId) {
-        return this.listObjectsByProperties(CollectionsOpt.createHashMap("moduleId", moduleId));
+        return this.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "moduleId", moduleId, "deleted", false));
     }
 
     public void updateSourceId(String applicationId) {

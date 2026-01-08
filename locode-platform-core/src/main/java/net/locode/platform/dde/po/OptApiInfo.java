@@ -163,6 +163,7 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
         bufferFreshPeriodType = -1;
         bufferFreshPeriod = 0;
         logLevel =1;
+        optStatus = "N";
         deleted = false;
     }
 
