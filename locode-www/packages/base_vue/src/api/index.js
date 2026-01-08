@@ -21,6 +21,7 @@ export const userApi = {
     create: (data = {}) => axios.post(`${user}/create`, data),
     register: (data = {}) => axios.post(`${user}/register`, data),
     get: (userCode = '') => axios.get(`${user}/get/${userCode}`),
+    exactQueryUser: (params = {}) => axios.get(`${user}/exactQueryUser`, { params }),
     updateSelf: (data = {}) => axios.put(`${user}/updateSelf`, data),
     changeLoginName: (data = {}) => axios.put(`${user}/changeLoginName`, data),
     changePhone: (data = {}) => axios.put(`${user}/changePhone`, data),
@@ -36,11 +37,20 @@ export const userApi = {
 const org = '/apis/sys/org'
 export const orgApi = {
     listUnit: (params = {}) => axios.get(`${org}/list/unit`, { params }),
+    listSubUnit: (params = {}) => axios.get(`${org}/list/subUnit`, { params }),
+    addUnit: (data = {}) => axios.post(`${org}/unit`, data),
     setUnit: (data = {}) => axios.put(`${org}/unit`, data),
     removeUnit: (unitCode = '') => axios.delete(`${org}/unit/${unitCode}`),
-    listSubUnit: (params = {}) => axios.get(`${org}/list/subUnit`, { params }),
-    listUnitUser: (params = {}) => axios.get(`${org}/unitUsers/${params.topUnit}/${params.unitCode}`),
-    removeUserUnit: (userUnitId = '') => axios.delete(`${org}/userUnit/${userUnitId}`),
+    listUnitUser: (params = {}) => axios.get(`${org}/unitUsers/${params.topUnit}/${params.unitCode}`, { params }),
+    listSubUnitUser: (params = {}) => axios.get(`${org}/list/subUnitUser`, { params }),
+    addUnitUser: (data = {}) => axios.post(`${org}/userUnit`, data),
+    setUnitUser: (data = {}) => axios.put(`${org}/userUnit`, data),
+    removeUnitUser: (userUnitId = '') => axios.delete(`${org}/userUnit/${userUnitId}`),
+    inviteUser: (data = {}) => axios.post(`${org}/inviteUser`, data),
+    cancelInvite: (data = {}) => axios.post(`${org}/cancelInvite`, data),
+    applyList: (params = {}) => axios.get(`${org}/applyList`, { params }),
+    acceptApply: (data = {}) => axios.post(`${org}/acceptApply`, data),
+    rejectApply: (data = {}) => axios.post(`${org}/rejectApply`, data),
 }
 
 const tenant = '/apis/sys/tenant'

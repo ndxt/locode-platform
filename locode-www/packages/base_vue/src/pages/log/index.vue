@@ -5,10 +5,10 @@
                 <UserSelect v-model="formData.userCode" @change="reload" style="width: 180px;" />
             </a-form-item>
             <a-form-item name="optId" label="操作模块">
-                <a-input v-model:value="formData.optId" @pressEnter="reload" />
+                <a-input v-model:value="formData.optId" />
             </a-form-item>
             <a-form-item name="optMethod" label="操作方法">
-                <a-input v-model:value="formData.optMethod" @pressEnter="reload" />
+                <a-input v-model:value="formData.optMethod" />
             </a-form-item>
             <a-form-item name="date" label="操作时间">
                 <a-range-picker v-model:value="formData.date" format="YYYY-MM-DD" @change="reload"
@@ -39,8 +39,7 @@
                 </div>
             </template>
         </a-dropdown>
-        <Table ref="TableRef" :attrs="{ expandRowByClick: true }" column="systemLogColumn" :query="logApi.list"
-            @expand="loadLog">
+        <Table ref="TableRef" expandRowByClick column="systemLogColumn" :query="logApi.list" @expand="loadLog">
             <template #logLevel="row">{{ row.logLevel === '0' ? '操作日志' : '错误提示' }}</template>
             <template #expandedRowRender="{ row }">
                 <a-spin v-if="row.loading">

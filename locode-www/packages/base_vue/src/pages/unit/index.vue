@@ -24,7 +24,7 @@
         <div class="right">
             <a-tabs v-model:activeKey="active" size="small" @change="changeTab">
                 <a-tab-pane key="1" tab="机构信息" />
-                <a-tab-pane key="2" tab="机构人员" />
+                <a-tab-pane key="2" tab="机构用户" />
                 <a-tab-pane v-if="isSA" key="3" tab="待用户确认" />
                 <template #rightExtra>
                     <SyncLDAP v-if="isSA" />
@@ -43,7 +43,7 @@
                     <a-descriptions-item label="英文名">{{ unitMenu.selected.englishName }}</a-descriptions-item>
                     <a-descriptions-item label="排序">{{ unitMenu.selected.unitOrder }}</a-descriptions-item>
                     <a-descriptions-item label="类别">
-                        <DictSelect v-model="unitMenu.selected.unitType" :attrs="{ disabled: true }" catalogCode="DT" />
+                        <DictSelect v-model="unitMenu.selected.unitType" readonly catalogCode="DT" />
                     </a-descriptions-item>
                     <a-descriptions-item label="标签">{{ unitMenu.selected.unitTag }}</a-descriptions-item>
                     <a-descriptions-item label="状态">
@@ -54,74 +54,52 @@
                 <Empty v-else class="center" />
             </template>
             <template v-else-if="active === '2'">
-                <div class="search">
-                    <a-form ref="UserForm" :model="unitUser.params">
-                        <a-form-item label="用户名" name="userName">
-                            <a-input allowClear v-model:value="unitUser.params.userName" placeholder="输入用户名"
-                                @pressEnter="unitUser.reload" style="width: 130px;" />
-                        </a-form-item>
-                        <a-form-item label="职务" name="userRank">
-                            <DictSelect v-model="unitUser.params.userRank" catalogCode="RT" @change="unitUser.reload" />
-                        </a-form-item>
-                        <a-form-item label="岗位" name="userStation">
-                            <DictSelect v-model="unitUser.params.userStation" catalogCode="ST"
-                                @change="unitUser.reload" />
-                        </a-form-item>
-                        <a-form-item label="关系" name="relType">
-                            <DictSelect v-model="unitUser.params.relType" catalogCode="UserUnitRelType"
-                                @change="unitUser.reload" />
-                        </a-form-item>
-                        <div class="btn">
-                            <a-button type="primary" @click="unitUser.reload">
-                                <SearchOutlined />搜索
-                            </a-button>
-                            <!-- <a-button @click="unitUser.reset">
-                <ReloadOutlined/>重置
-              </a-button> -->
-
-                            <!-- <EditUnitUserOperation v-if="isSA" :row="unitMenu.selected" @ok="unitUser.reload" isAdd />
-              <ApplyInviteTenantOperation v-if="isSA" :unit="unitMenu.selected" /> -->
-                        </div>
-                    </a-form>
-                </div>
-
-                <Table ref="UserTable" :column="isSA ? 'unitUserSystemColumn' : 'unitUserSystemColumnHideO'"
+                <a-form :model="unitUser.params" layout="inline" @finish="unitUser.reload" style="margin-bottom: 10px">
+                    <a-form-item label="用户名" name="userName">
+                        <a-input allowClear v-model:value="unitUser.params.userName" style="width: 130px;" />
+                    </a-form-item>
+                    <a-form-item label="职务" name="userRank">
+                        <DictSelect v-model="unitUser.params.userRank" catalogCode="RT" @change="unitUser.reload" />
+                    </a-form-item>
+                    <a-form-item label="岗位" name="userStation">
+                        <DictSelect v-model="unitUser.params.userStation" catalogCode="ST" @change="unitUser.reload" />
+                    </a-form-item>
+                    <a-form-item label="关系" name="relType">
+                        <DictSelect v-model="unitUser.params.relType" catalogCode="UserUnitRelType"
+                            @change="unitUser.reload" />
+                    </a-form-item>
+                    <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
+                    <SetUnitUser v-if="isSA" :unit="unitMenu.selected" @ok="unitUser.reload" />
+                    <InviteUser v-if="isSA" :unit="unitMenu.selected" />
+                </a-form>
+                <Table ref="UserTableRef" :column="isSA ? 'systemUnitUserColumn' : 'systemUnitUserColumnHideO'"
                     :query="orgApi.listUnitUser">
-                    <template #userName="row">{{ row.userName }}（{{ row.loginName }}）</template>
-                    <template #userRank="row">{{ row.userRankText }}</template>
-                    <template #userStation="row">{{ row.userStationText }}</template>
-                    <template #relType="row">{{ row.relTypeText }}</template>
                     <template #operation="row">
-                        <!-- <EditUnitUserOperation :row="row" @ok="unitUser.reload" /> -->
-                        <a-popconfirm :title="`确认从机构（${unitMenu.selected.unitName}） 中删除用户 [${row.userName}] ？`"
-                            placement="topRight" @submit="unitUser.remove(row)">
-                            <DeleteOutlined />
+                        <SetUnitUser :row="row" @ok="unitUser.reload" />
+                        <a-popconfirm :title="`从机构（${unitMenu.selected.unitName}）中删除用户（${row.userName}）？`"
+                            placement="topRight" @confirm="unitUser.remove(row)">
+                            <DeleteOutlined class="red" />
                         </a-popconfirm>
                     </template>
                 </Table>
             </template>
             <template v-else-if="active === '3'">
-                <div class="search">
-                    <a-form :model="usercheck.params">
-                        <a-form-item label="用户名" name="userName">
-                            <a-input allowClear v-model:value="usercheck.params.userName" placeholder="输入用户名"
-                                @pressEnter="usercheck.reload" />
-                        </a-form-item>
-                        <div class="btn">
-                            <a-button type="primary" @click="usercheck.reload">
-                                <SearchOutlined />搜索
-                            </a-button>
-                        </div>
-                    </a-form>
-                </div>
-
-                <!-- <Table ref="DefineTable" column="userAwaitSystemColumn" query="queryApplyTenant">
+                <a-form :model="userCheck.params" layout="inline" @finish="userCheck.reload"
+                    style="margin-bottom: 10px">
+                    <a-form-item label="用户名" name="userName">
+                        <a-input allowClear v-model:value="userCheck.params.userName" style="width: 130px;" />
+                    </a-form-item>
+                    <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
+                </a-form>
+                <Table ref="CheckTableRef" column="systemUserAwaitColumn" :query="orgApi.applyList">
                     <template #operation="row">
-                        <a-popconfirm :title="`确认撤销邀请（${row.userName}）？`" @confirm="usercheck.revoke(row)">
-                            <UndoOutlined />
+                        <a-popconfirm :title="`撤销邀请（${row.userName}）？`" @confirm="userCheck.revoke(row)">
+                            <a-tooltip title="撤销" placement="left">
+                                <UndoOutlined />
+                            </a-tooltip>
                         </a-popconfirm>
                     </template>
-    </Table> -->
+                </Table>
             </template>
         </div>
     </div>
@@ -131,19 +109,35 @@
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { cloneDeep } from 'lodash'
 import { orgApi } from '@/api'
-import { Empty, Table, DictSelect, UnitSelect } from '@/components'
-import SetUnit from './operation/setUnit.vue'
+import { Empty, Table, DictSelect } from '@/components'
 import SyncLDAP from './operation/syncLDAP.vue'
-// import ApplyInviteTenantOperation from '../operations/ApplyInviteTenantOperation.vue'
-// import EditUnitUserOperation from '../operations/EditUnitUserOperation.vue'
+import SetUnit from './operation/setUnit.vue'
+import SetUnitUser from './operation/setUnitUser.vue'
+import InviteUser from './operation/inviteUser.vue'
 
-const UserForm = ref(null)
-const UserTable = ref(null)
-const DefineTable = ref(null)
+const UserTableRef = ref(null)
+const CheckTableRef = ref(null)
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
+const isSA = ref(true) // computed(() => store.state.isSystem || store.state.isAdmin)
+const active = ref('1')
+const changeTab = async () => {
+    await nextTick()
+    await refreshRight()
+}
+const refreshRight = async () => {
+    switch (active.value) {
+        case '2':
+            await unitUser.reload()
+            break;
+        case '3':
+            await userCheck.reload()
+            break;
+        default:
+            break;
+    }
+}
 const unitStatus = computed(() => {
     switch (unitMenu.selected.unitStatus) {
         case 'T':
@@ -152,7 +146,6 @@ const unitStatus = computed(() => {
             return { text: '已失效', color: 'red' }
     }
 })
-const isSA = ref(true) // computed(() => store.state.isSystem || store.state.isAdmin)
 const unitMenu = reactive({
     loading: false,
     data: [],
@@ -212,64 +205,39 @@ const unitMenu = reactive({
 })
 const unitUser = reactive({
     params: {
-        unitCode: '',
-        userName: '',
+        topUnit: userInfo.value.topUnit,
     },
     reload: async () => {
         unitUser.params.unitCode = unitMenu.selected.unitCode
-        UserTable.value && await UserTable.value.reload({ ...unitUser.params }, null, { sort: 'userOrder' })
-    },
-    reset: async () => {
-        UserForm.value.resetFields()
-        await unitUser.reload()
+        await UserTableRef.value.reload(unitUser.params, null, { sort: 'userOrder' })
     },
     remove: async ({ userUnitId }) => {
-        const { code } = await orgApi.removeUserUnit(userUnitId)
+        const { code } = await orgApi.removeUnitUser(userUnitId)
         if (code === 0) {
             message.success('删除成功')
             await unitUser.reload()
         }
     },
 })
-const usercheck = reactive({
+const userCheck = reactive({
     params: {
-        unitCode: '',
-        userName: '',
-        applyState_in: '1,2',
-        applyType: '2'
+        topUnit: userInfo.value.topUnit,
+        applyType: 'T',
     },
     reload: async () => {
-        usercheck.params.unitCode = unitMenu.selected.unitCode
-        DefineTable.value && await DefineTable.value.reload({ ...usercheck.params }, null, { sort: 'userOrder' })
+        await CheckTableRef.value.reload(userCheck.params)
     },
-    revoke: async row => {
-        // const {code, data} = await revokeApply({
-        //     userCode: row.userCode,
-        //     topUnit: userInfo.value.topUnit,
-        // })
-        // if (code === 0) {
-        //     message.success(data.message)
-        //     await usercheck.reload()
-        // }
+    revoke: async ({ userCode }) => {
+        const { code, data } = await orgApi.cancelInvite({
+            topUnit: userInfo.value.topUnit,
+            userCode,
+        })
+        if (code === 0) {
+            message.success(data.message)
+            await userCheck.reload()
+        }
     },
 })
-const active = ref('1')
-const changeTab = async () => {
-    await nextTick()
-    await refreshRight()
-}
-const refreshRight = async () => {
-    switch (active.value) {
-        case '2':
-            await unitUser.reload()
-            break;
-        case '3':
-            await usercheck.reload()
-            break;
-        default:
-            break;
-    }
-}
 
 watch(() => userInfo.value.topUnit, async () => {
     active.value = '1'
@@ -303,12 +271,12 @@ onMounted(unitMenu.reload)
             justify-content: space-between;
 
             &:hover {
-                span.anticon {
+                .anticon {
                     display: block;
                 }
             }
 
-            span.anticon {
+            .anticon {
                 font-size: 18px;
                 display: none;
             }

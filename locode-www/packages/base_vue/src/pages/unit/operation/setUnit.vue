@@ -1,5 +1,5 @@
 <template>
-  <Modal :attrs="{ title: `${row ? '修改' : '新建'}机构`, width: 600 }" :after="after" :submit="submit" :close="close">
+  <Modal :title="`${row ? '修改' : '新建'}机构`" :width="600" :after="after" :submit="submit" :close="close">
     <template #icon>
       <a-button v-if="row" class="blue">修改</a-button>
       <a-button v-else class="green">新建</a-button>

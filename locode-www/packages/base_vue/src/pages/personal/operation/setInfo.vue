@@ -1,5 +1,5 @@
 <template>
-  <Modal :attrs="{ title: '修改信息' }" :after="after" :submit="submit" :close="close">
+  <Modal title="修改信息" :after="after" :submit="submit" :close="close">
     <template #icon>
       <a-button class="blue" size="small">修改信息</a-button>
     </template>

@@ -1,7 +1,7 @@
 <template>
-    <a-table v-bind="attrs" size="small" :loading="loading" :columns="columns" :dataSource="dataSource"
+    <a-table v-bind="$attrs" size="small" :loading="loading" :columns="columns" :dataSource="dataSource"
         :pagination="pagination" :expandedRowKeys="expandedRowKeys" @change="change" @expand="expand">
-        <template v-if="attrs?.expandRowByClick" #expandIcon="{ record }">
+        <template v-if="expandRowByClick" #expandIcon="{ record }">
             <CaretDownOutlined v-if="record.expand" />
             <CaretRightOutlined v-else />
         </template>
@@ -12,10 +12,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, useSlots, defineProps, defineEmits, defineExpose } from 'vue'
+import { ref, reactive, computed, defineProps, defineEmits, defineExpose, useSlots } from 'vue'
 
 const props = defineProps({
-    attrs: { type: Object, default: {} },
+    expandRowByClick: { type: Boolean, default: false },
     column: { type: String, default: '', required: true },
     query: { type: Function, default: async () => [], required: true },
 })
@@ -62,14 +62,15 @@ const reload = async (params, page, sort) => {
     parameter.value = params ?? parameter.value
     const { current: pageNo, pageSize } = page ?? pagination
     sequence.value = sort ?? sequence.value
-    const { code, data: { objList = [], pageDesc = {} } = {} } = await props.query({
+    const { code, data } = await props.query({
         ...parameter.value,
         pageNo,
         pageSize,
         ...sequence.value,
     })
     if (code === 0) {
-        dataSource.value = objList.map((m, i) => {
+        const { pageDesc = {}, objList } = data
+        dataSource.value = (objList || data).map((m, i) => {
             i++
             return { ...m, key: i, index: i }
         })
@@ -116,6 +117,10 @@ defineExpose({
     .anticon {
         font-size: 18px;
         margin: 0 5px;
+    }
+
+    .open_span .anticon {
+        margin: 0;
     }
 }
 </style>

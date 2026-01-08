@@ -1,5 +1,5 @@
 <template>
-  <Modal :attrs="{ title: '搜索并加入租户', width: 600, footer: null }">
+  <Modal title="搜索并加入租户" :width="600" :footer="null">
     <template #icon>
       <a-button class="green" size="small">加入租户</a-button>
     </template>
@@ -7,9 +7,7 @@
       <a-form-item name="unitName" label="租户名称">
         <a-input v-model:value="formData.unitName" />
       </a-form-item>
-      <a-form-item>
-        <a-button class="blue" htmlType="submit">搜索</a-button>
-      </a-form-item>
+      <a-button class="blue" htmlType="submit">搜索</a-button>
     </a-form>
     <Table ref="TableRef" column="personalTenantColumn" :query="tenantApi.listTopUnit">
       <template #operate="row">
@@ -39,11 +37,10 @@ const formRule = {
   unitName: [{ required: true, message: '请输入租户名称' }],
 }
 const search = async () => {
-  const { unitName } = formData
-  await TableRef.value.reload({ unitName })
+  await TableRef.value.reload(formData)
 }
 const apply = async topUnit => {
-  const { code, data, message: msg } = await tenantApi.applyJoinTenant({
+  const { code, message: msg } = await tenantApi.applyJoinTenant({
     topUnit,
     inviterUserCode: userInfo.value.userCode,
     applyType: 'U',

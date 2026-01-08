@@ -2,7 +2,7 @@
     <span class="open_span" @click.stop="open">
         <slot name="icon" />
     </span>
-    <a-modal v-bind="attrs" centered :maskClosable="false" :open="visible" :confirmLoading="loading" @ok="ok"
+    <a-modal v-bind="$attrs" centered :maskClosable="false" :open="visible" :confirmLoading="loading" @ok="ok"
         @cancel="cancel">
         <slot v-if="reading" />
         <a-skeleton v-else active />
@@ -17,7 +17,6 @@ import { h, ref, defineProps, defineExpose } from 'vue'
 import { message } from 'ant-design-vue'
 
 const props = defineProps({
-    attrs: { type: Object, default: {} },
     before: { type: Function, default: async () => true },
     after: { type: Function, default: async read => read() },
     submit: { type: Function, default: async () => true },

@@ -1,10 +1,10 @@
 <template>
-    <a-upload v-bind="attrs" :accept="accept" :listType="listType" :maxCount="maxCount" :beforeUpload="before"
+    <a-upload v-bind="$attrs" :accept="accept" :listType="listType" :maxCount="maxCount" :beforeUpload="before"
         :customRequest="submit" @preview="preview">
         <a-button v-if="listType === 'text'">{{ text }}</a-button>
         <template v-else>{{ text }}</template>
     </a-upload>
-    <Modal ref="ImageRef" :attrs="{ footer: null, bodyStyle: { textAlign: 'center' } }">
+    <Modal ref="ImageRef" :footer="null" :bodyStyle="{ textAlign: 'center' }">
         <a-image style="max-height: 90vh;" :src="view" :preview="false" />
     </Modal>
 </template>
@@ -17,7 +17,6 @@ import { fileApi } from '@/api'
 import { Modal } from '@/components'
 
 const props = defineProps({
-    attrs: { type: Object, default: {} },
     text: { type: String, default: '上传' },
     listType: { type: String, default: 'text' },
     maxCount: { type: Number, default: 1 },

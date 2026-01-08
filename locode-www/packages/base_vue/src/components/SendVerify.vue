@@ -1,6 +1,5 @@
 <template>
-    <Modal ref="ModalRef" :attrs="{ title: `发送验证码 - ${title}`, width: 300, footer: null }" :before="before"
-        :close="close">
+    <Modal ref="ModalRef" :title="`发送验证码 - ${title}`" :width="300" :footer="null" :before="before" :close="close">
         <template #icon>
             <span class="send" :class="{ loading }">
                 <LoadingOutlined v-if="loading" />{{ text }}
