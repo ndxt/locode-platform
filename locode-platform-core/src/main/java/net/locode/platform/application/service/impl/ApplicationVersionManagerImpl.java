@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationVersionDao;
@@ -93,7 +94,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         // 1. 验证应用是否存在
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
         if (applicationInfo == null) {
-            throw new RuntimeException("应用不存在: " + appId);
+            throw new ObjectException("应用不存在: " + appId);
         }
 
         // 2. 创建临时目录用于存放导出的JSON文件
@@ -101,7 +102,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         try {
             tempDir = createTempDirectory(appId);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            throw new ObjectException(e);
         }
         List<String> filePaths = new ArrayList<>();
 
@@ -176,7 +177,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
         } catch (Exception e) {
             log.error("从开发环境创建版本失败 - appId: {}, versionLabel: {}", appId, versionLabel, e);
-            throw new RuntimeException("创建版本失败: " + e.getMessage(), e);
+            throw new ObjectException("创建版本失败: " + e.getMessage(), e);
         }
     }
 
