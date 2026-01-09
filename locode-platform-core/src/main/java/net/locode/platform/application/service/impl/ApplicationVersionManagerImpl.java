@@ -93,17 +93,15 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         String versionLabel = appVersion.getVersionLabel();
         String noteInfo = appVersion.getNoteInfo();
         String optUser = appVersion.getCreator();
-
-        // 1. 验证应用是否存在
-        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
+        // 2. 创建临时目录用于存放导出的JSON文件
+        // 3. 导出应用信息
+        LeftRightPair<ApplicationInfo, List<ModuleInfo>> appData = exchangeManager.exportApplicationInfo(appId);
+        ApplicationInfo applicationInfo = appData.getLeft();
         if (applicationInfo == null) {
             throw new ObjectException("应用不存在: " + appId);
         }
-        // 2. 创建临时目录用于存放导出的JSON文件
         String repPath = buildLocalRepoPath(applicationInfo);
         try {
-            // 3. 导出应用信息
-            LeftRightPair<ApplicationInfo, List<ModuleInfo>> appData = exchangeManager.exportApplicationInfo(appId);
             saveJsonToFile(appData.getLeft(), repPath + File.separator + "application.json");
             // 4. 导出资源信息
             JSONObject resourceData = exchangeManager.exportResourceInfo(appId);
