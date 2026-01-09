@@ -190,6 +190,17 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         } catch (Exception e) {
             log.error("从开发环境创建版本失败 - appId: {}, versionLabel: {}", appId, versionLabel, e);
             throw new ObjectException("创建版本失败: " + e.getMessage(), e);
+        }finally {
+            // 处理完成后删除临时目录
+            try {
+                Path repoPathObj = Path.of(repPath);
+                if (Files.exists(repoPathObj)) {
+                    FileSystemOpt.deleteDirect(repPath);
+                    log.debug("已删除临时目录: {}", repPath);
+                }
+            } catch (Exception e) {
+                log.warn("删除临时目录失败: {}", repPath, e);
+            }
         }
     }
 
