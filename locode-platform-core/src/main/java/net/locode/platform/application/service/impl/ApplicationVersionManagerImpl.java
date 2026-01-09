@@ -281,6 +281,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         return createApplicationVersion(appVersion, false);
     }
 
+    //2. 从运行环境 创建版本
     @Override
     public JSONObject createVersionFromPublished(ApplicationVersion appVersion) {
         return createApplicationVersion(appVersion, true);
@@ -297,20 +298,18 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         return message.toString();
     }
 
-    //2. 从运行环境 创建版本
+    //3. 将本地Git仓库和remote仓库进行同步，前提是有配置远程git仓库
 
-    //3. 将版本提交到 Git仓库
+    //4. 从git获取版本，从远程git仓库push到本地
 
-    //4. 从git获取版本
-
-    //5. 从文件版本导入开发环境
+    //5. 从文件版本导入开发环境；只是从repo目录导入最新的文件
 
     //6. 从文件版本导入运行环境 : 调用导入到开发环境，然后调用 页面、接口 和 流程的发布操作
 
-    //7. 下载版本
+    //7. 下载版本，这个没有想好怎么处理，一个想法是在创建版本的时候，在backup目录中创建一个备份文件
 
-    //8. 上传版本
+    //8. 上传版本 ，上传zip解压，并提交到本地的git仓库
 
-    //9. 删除版本
+    //9. 删除版本，只删除 数据库中的版本记录，和备份文件，不删除git中的实际内容，
 
 }
