@@ -39,6 +39,9 @@ VALUES('locode-avatar', 'locode', 'avatar', 'locode', 'A', 'G', 'U0000000', '202
 INSERT INTO f_file_folder_info
 (folder_id, library_id, folder_name, parent_folder, read_power, write_power, creator, create_time, last_updator, last_update_time)
 VALUES('locode-static', 'locode', 'static', 'locode', 'A', 'W', 'U0000000', '2025-12-24 00:00:00', 'U0000000', '2025-12-24 00:00:00');
+INSERT INTO f_file_folder_info
+(folder_id, library_id, folder_name, parent_folder, read_power, write_power, creator, create_time, last_updator, last_update_time)
+VALUES('locode-help-doc', 'locode', 'helpDocs', 'locode', 'A', 'G', 'U0000000', '2025-12-24 00:00:00', 'U0000000', '2025-12-24 00:00:00');
 
 -- 初始化数据字典
 INSERT INTO f_data_catalog
