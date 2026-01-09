@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileSystemOpt;
 import lombok.extern.slf4j.Slf4j;
@@ -107,8 +108,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         Path tempDir = Path.of(repPath);
         try {
             // 3. 导出应用信息
-            JSONObject appData = exchangeManager.exportApplicationInfo(appId);
-            saveJsonToFile(appData, repPath + File.separator + "application.json");
+            LeftRightPair<ApplicationInfo, List<ModuleInfo> > appData = exchangeManager.exportApplicationInfo(appId);
+            saveJsonToFile(appData.getLeft(), repPath + File.separator + "application.json");
             // 4. 导出资源信息
             JSONObject resourceData = exchangeManager.exportResourceInfo(appId);
             saveJsonToFile(resourceData, repPath + File.separator + "resources.json");
@@ -185,7 +186,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 导出应用信息
      */
     private JSONObject exportApplicationInfo(Path tempDir, String appId) throws Exception {
-        JSONObject appData = exchangeManager.exportApplicationInfo(appId);
+        LeftRightPair<ApplicationInfo, List<ModuleInfo> > appData = exchangeManager.exportApplicationInfo(appId);
         if (appData == null) {
             return null;
         }
@@ -193,7 +194,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         Path appsDir = tempDir.resolve("apps");
         Files.createDirectories(appsDir);
 
-        String jsonContent = appData.toJSONString(JSONWriter.Feature.PrettyFormat);
+        String jsonContent = JSON.toJSONString(appData.getLeft(), JSONWriter.Feature.PrettyFormat);
         Path filePath = appsDir.resolve("application.json");
         Files.writeString(filePath, jsonContent, StandardCharsets.UTF_8);
 

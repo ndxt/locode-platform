@@ -92,19 +92,18 @@ public class ExchangeManagerImpl implements ExchangeManager {
      * @return JSON
      */
     @Override
-    public JSONObject exportApplicationInfo(String appId) {
+    public LeftRightPair<ApplicationInfo, List<ModuleInfo> > exportApplicationInfo(String appId) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
         if(applicationInfo == null) return null;
         //设置导入导出跟踪id
         moduleInfoDao.updateSourceId(appId);
         JSONObject json = new JSONObject();
         json.put("applicationInfo", applicationInfo);
-        JSONArray modules = moduleInfoDao.listModulesWithDesignByApp(appId);
+        List<ModuleInfo> modules = moduleInfoDao.listModulesWithDesignByApp(appId);
         //树状排序，确保父模块在子模块之前
         CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
-                (o) -> ((JSONObject) o).get("moduleId"), (o) -> ((JSONObject) o).get("preModuleId")));
-        json.put("modules", modules);
-        return json;
+                ModuleInfo::getModuleId, ModuleInfo::getPreModuleId));
+        return LeftRightPair.of(applicationInfo, modules);
     }
 
     /**
@@ -545,22 +544,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
 // --------------------------------------------------------------------------------------------------------------------
     /**
      * 导出页面定义草稿 8-1
-     * @param appId 应用ID
-     * @return 页面定义草稿: List of PageDraft
-     */
-    @Override
-    public JSONArray exportPageDrafts(String appId) {
-        pageDraftDao.updateSourceId(appId);
-        pageDefineDao.updateSourceId(appId);
-        List<PageDraft> pages = pageDraftDao.listPageWithDefByApplicationId(appId);
-        if(pages == null || pages.isEmpty()){
-            return null;
-        }
-        return JSONArray.from(pages);
-    }
-
-    /**
-     * 导出页面定义草稿 8-1
      * @param moduleId 应用模块ID
      * @return 页面定义草稿: List of PageDraft
      */
@@ -637,22 +620,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
 
     /**
      * 导出页面定义 8-2
-     * @param appId 应用ID
-     * @return 页面定义: List of PageDefine
-     */
-    @Override
-    public JSONArray exportPageDefines(String appId) {
-        pageDraftDao.updateSourceId(appId);
-        pageDefineDao.updateSourceId(appId);
-        List<PageDefine> pages = pageDefineDao.listPageWithDefByApplicationId(appId);
-        if(pages == null || pages.isEmpty()){
-            return null;
-        }
-        return JSONArray.from(pages);
-    }
-
-    /**
-     * 导出页面定义 8-2
      * @param moduleId 应用模块ID
      * @return 页面定义: List of PageDefine
      */
@@ -665,22 +632,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
             return null;
         }
         return JSONArray.from(pages);
-    }
-
-    /**
-     * 导出API定义草稿 9-1
-     * @param appId 应用ID
-     * @return API定义草稿: List of OptApiDraft
-     */
-    @Override
-    public JSONArray exportOptApiDrafts(String appId) {
-        optApiDraftDao.updateSourceId(appId);
-        optApiInfoDao.updateSourceId(appId);
-        List<OptApiDraft> apis = optApiDraftDao.listApiWithDefByApplicationId(appId);
-        if(apis == null || apis.isEmpty()){
-            return null;
-        }
-        return JSONArray.from(apis);
     }
 
     /**
@@ -758,22 +709,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
             optApiDraftDao.updateObject(apiDraft);
         }
         return LeftRightPair.of(oldApiId, pair.getLeft());
-    }
-
-    /**
-     * 导出API定义信息 9-2
-     * @param appId 应用ID
-     * @return API定义信息: List of OptApiInfo
-     */
-    @Override
-    public JSONArray exportOptApiInfos(String appId) {
-        optApiInfoDao.updateSourceId(appId);
-        optApiDraftDao.updateSourceId(appId);
-        List<OptApiInfo> apis = optApiInfoDao.listApiWithDefByApplicationId(appId);
-        if(apis == null || apis.isEmpty()){
-            return null;
-        }
-        return JSONArray.from(apis);
     }
 
     /**

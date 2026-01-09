@@ -3,8 +3,11 @@ package net.locode.platform.application.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.LeftRightPair;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -23,7 +26,7 @@ public interface ExchangeManager {
      * @param appId 应用ID
      * @return JSON
      */
-    JSONObject exportApplicationInfo(String appId);
+    LeftRightPair<ApplicationInfo, List<ModuleInfo>> exportApplicationInfo(String appId);
 
     /**
      * 导入应用信息 1 and 2
@@ -130,13 +133,6 @@ public interface ExchangeManager {
 
     /**
      * 导出页面定义草稿 8-1
-     * @param appId 应用ID
-     * @return 页面定义草稿: List of PageDraft
-     */
-    JSONArray exportPageDrafts(String appId);
-
-    /**
-     * 导出页面定义草稿 8-1
      * @param moduleId 应用模块ID
      * @return 页面定义草稿: List of PageDraft
      */
@@ -165,24 +161,11 @@ public interface ExchangeManager {
 
     /**
      * 导出页面定义 8-2
-     * @param appId 应用ID
-     * @return 页面定义: List of PageDefine
-     */
-    JSONArray exportPageDefines(String appId);
-
-    /**
-     * 导出页面定义 8-2
      * @param moduleId 应用模块ID
      * @return 页面定义: List of PageDefine
      */
     JSONArray exportPageDefinesByModule(String moduleId);
 
-    /**
-     * 导出API定义草稿 9-1
-     * @param appId 应用ID
-     * @return API定义草稿: List of OptApiDraft
-     */
-    JSONArray exportOptApiDrafts(String appId);
 
     /**
      * 导出API定义草稿 9-1
@@ -212,12 +195,6 @@ public interface ExchangeManager {
      * @return API定义草稿导入前后 主键的映射关系 importApiId（old）， dbApiId（new）
      */
     LeftRightPair<String, String> importOptApiDraft(String topUnit, String appId, JSONObject json, String optUser);
-    /**
-     * 导出API定义信息 9-2
-     * @param appId 应用ID
-     * @return API定义信息: List of OptApiInfo
-     */
-    JSONArray exportOptApiInfos(String appId);
 
     /**
      * 导出API定义信息 9-2
