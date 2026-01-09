@@ -87,8 +87,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * @param appVersion 版本信息对象
      * @return 创建的版本信息
      */
-    @Override
-    public JSONObject createVersionFromDraft(ApplicationVersion appVersion) {
+    private JSONObject createApplicationVersion(ApplicationVersion appVersion, boolean isPublished) {
         String appId = appVersion.getApplicationId();
         String versionLabel = appVersion.getVersionLabel();
         String noteInfo = appVersion.getNoteInfo();
@@ -124,11 +123,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             saveJsonToFile(roleFormulas, repPath + File.separator + "roleFormulas.json");
 
             // 8. 获取所有模块并导出模块相关数据
-            List<ModuleInfo> modules = appData.getRight();
             List<String> tableIds = new ArrayList<>();
-            for (ModuleInfo module : modules) {
+            for (ModuleInfo module : appData.getRight()) {
                 // 8.1 导出模块的页面、接口、流程
-                exportModuleData(repPath, module.getModuleId());
+                exportModuleData(repPath, module.getModuleId(), isPublished);
                 // 8.2 收集表ID用于导出元数据
                 List<String> moduleTableIds = module.extraReferenceTables("TV");
                 if (moduleTableIds != null) {
@@ -232,7 +230,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     /**
      * 导出模块数据（页面、接口、流程）
      */
-    private void exportModuleData(String tempDir, String moduleId) throws Exception {
+    private void exportModuleData(String tempDir, String moduleId, boolean isPublished) throws Exception {
         String modulesDir = tempDir + File.separator + "modules" + File.separator + moduleId;
         // 导出流程上下文
         JSONObject flowContext = exchangeManager.exportFlowContextDefines(moduleId);
@@ -240,7 +238,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             saveJsonToFile(flowContext, modulesDir + File.separator + "flowContext.json");
         }
         // 导出页面草稿
-        JSONArray pageDrafts = exchangeManager.exportPageDraftsByModule(moduleId);
+        JSONArray pageDrafts = isPublished ? exchangeManager.exportPageDefinesByModule(moduleId) :
+                exchangeManager.exportPageDraftsByModule(moduleId);
         if (pageDrafts != null && !pageDrafts.isEmpty()) {
             for (Object obj : pageDrafts) {
                 if (obj instanceof JSONObject pageJson) {
@@ -252,7 +251,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
 
         // 导出接口草稿
-        JSONArray apiDrafts = exchangeManager.exportOptApiDraftsByModule(moduleId);
+        JSONArray apiDrafts = isPublished ? exchangeManager.exportOptApiInfosByModule(moduleId) :
+                exchangeManager.exportOptApiDraftsByModule(moduleId);
         if (apiDrafts != null && !apiDrafts.isEmpty()) {
             for (Object obj : apiDrafts) {
                 if (obj instanceof JSONObject apiJson) {
@@ -263,7 +263,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             }
         }
         // 导出流程草稿
-        JSONArray flowDrafts = exchangeManager.exportFlowDrafts(moduleId);
+        JSONArray flowDrafts = isPublished ? exchangeManager. exportFlowLastVersion(moduleId) :
+                exchangeManager.exportFlowDrafts(moduleId);
         if (flowDrafts != null && !flowDrafts.isEmpty()) {
             for (Object obj : flowDrafts) {
                 if (obj instanceof JSONObject flowJson) {
@@ -275,6 +276,15 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
     }
 
+    @Override
+    public JSONObject createVersionFromDraft(ApplicationVersion appVersion) {
+        return createApplicationVersion(appVersion, false);
+    }
+
+    @Override
+    public JSONObject createVersionFromPublished(ApplicationVersion appVersion) {
+        return createApplicationVersion(appVersion, true);
+    }
     /**
      * 构建提交消息
      */
@@ -286,7 +296,6 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
         return message.toString();
     }
-
 
     //2. 从运行环境 创建版本
 
