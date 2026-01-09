@@ -69,9 +69,9 @@ public interface FlowInstManager {
      *
      * @param flowInstId  流程实例id
      * @param managerUser 管理人员代码
-     * @param admindesc   管理原因
+     * @param adminDesc   管理原因
      */
-    int activizeInstance(String flowInstId, UserInfo managerUser, String admindesc);
+    int activateInstance(String flowInstId, UserInfo managerUser, String adminDesc);
 
     /**
      * 查询某人暂停计时的流程
