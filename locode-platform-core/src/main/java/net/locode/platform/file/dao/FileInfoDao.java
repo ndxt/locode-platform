@@ -2,10 +2,12 @@ package net.locode.platform.file.dao;
 
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import net.locode.platform.file.po.FileInfo;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Map;
 
 @Repository
@@ -34,4 +36,17 @@ public class FileInfoDao extends BaseDaoImpl<FileInfo, String> {
                 )
         );
     }
+    //根据library_id = ? AND file_catalog IN ('A', 'B')进行查找
+    /**
+     * 根据 library_id 查找文件分类为 'A' 或 'B' 的文件信息
+     *
+     * @param libraryId 图书馆ID
+     * @return 符合条件的文件信息列表
+     */
+    public List<FileInfo> listFilesByLibraryAndCatalogAB(String libraryId) {
+        return super.listObjectsByFilter(
+                " where library_id = ? AND file_catalog IN ('A', 'B')",
+                new Object[]{libraryId});
+    }
+
 }
