@@ -25,7 +25,8 @@
       </div>
       <div style="width: 100%;">
         <a-form-item label="头像" name="avatarImage" :labelCol="{ span: 3 }">
-          <Upload listType="picture-card" osId="locode" path="avatar" :ok="fileId => formData.avatarImage = fileId" />
+          <Upload listType="picture-card" osId="locode" path="avatar"
+            :ok="({ fileId }) => formData.avatarImage = fileId" />
         </a-form-item>
       </div>
     </a-form>
@@ -57,7 +58,7 @@ const disabledDate = c => c && c >= dayjs().endOf('day')
 const submit = async () => {
   await FormRef.value.validateFields()
   loading.value = true
-  const { code } = await userApi.updateSelf({
+  const { code } = await userApi.update({
     ...formData,
     userBirthday: dayjs(formData.userBirthday).format('YYYY-MM-DD'),
   })

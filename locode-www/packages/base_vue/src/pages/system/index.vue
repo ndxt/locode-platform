@@ -32,8 +32,8 @@ const route = useRoute()
 const router = useRouter()
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
-const isSystem = computed(() => store.state.isSystem)
-const isAdmin = computed(() => store.state.isAdmin)
+const isSystem = ref(true) //computed(() => store.state.isSystem)
+const isAdmin = ref(true) //computed(() => store.state.isAdmin)
 const isSA = computed(() => isSystem.value || isAdmin.value)
 const selected = ref([route.name || 'Unit'])
 const openKey = ref(['1', '2', '3', '4'])
@@ -53,31 +53,31 @@ const menu = computed(() => [
         key: '2',
         icon: 'ApartmentOutlined',
         title: '部门管理',
-        // disabled: userInfo.value.tenantRole.indexOf('orgadmin') === -1,
+        // disabled: userInfo.value.tenantRole.indexOf('orgadmin') < 0,
         childrens: [
-            { key: 'unitDept', icon: 'ShareAltOutlined', title: '部门管理' },
-            { key: 'userDept', icon: 'MehOutlined', title: '部门用户管理' },
+            { key: 'deptUnit', icon: 'DeploymentUnitOutlined', title: '部门机构' },
+            { key: 'deptUser', icon: 'IdcardOutlined', title: '部门用户' },
         ],
     },
     {
         key: '3',
         icon: 'ControlOutlined',
         title: '系统管理',
-        // disabled: !isSA.value,
+        disabled: !isSA.value,
         childrens: [
             { key: 'menu', icon: 'MenuOutlined', title: '菜单管理' },
             { key: 'role', icon: 'SkinOutlined', title: '角色管理' },
-            { key: 'versions', icon: 'AppstoreOutlined', title: 'App管理' },
+            { key: 'mobile', icon: 'AppstoreOutlined', title: 'App管理' },
         ],
     },
     {
         key: '4',
         icon: 'TeamOutlined',
         title: '租户信息',
-        // disabled: !isSA.value,
+        disabled: !isSA.value,
         childrens: [
             { key: 'lessee', icon: 'UserOutlined', title: '当前租户' },
-            { key: 'tenant', icon: 'UserSwitchOutlined', title: '租户管理' } //, disabled: !isSystem.value },
+            { key: 'tenant', icon: 'UsergroupAddOutlined', title: '租户管理', disabled: !isSystem.value },
         ],
     },
 ])
@@ -89,7 +89,7 @@ const select = ({ key }) => {
 
 // watch(() => userInfo.value.topUnit,
 //     () => {
-//         if (!isSystem.value && (route.path.indexOf('tenant') !== -1)) {
+//         if (!isSystem.value && (route.path.indexOf('tenant') >= 0)) {
 //             message.error('您暂无权限查看此页面')
 //             selected.value = ['Unit']
 //             select({ key: 'Unit' })

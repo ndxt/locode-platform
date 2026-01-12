@@ -2,13 +2,13 @@
     <div class="panel_div">
         <a-form :model="formData" layout="inline" @finish="reload">
             <a-form-item name="userCode" label="操作用户">
-                <UserSelect v-model="formData.userCode" @change="reload" style="width: 180px;" />
+                <UserSelect v-model="formData.userCode" @change="reload" />
             </a-form-item>
             <a-form-item name="optId" label="操作模块">
-                <a-input v-model:value="formData.optId" />
+                <a-input v-model:value="formData.optId" allowClear />
             </a-form-item>
             <a-form-item name="optMethod" label="操作方法">
-                <a-input v-model:value="formData.optMethod" />
+                <a-input v-model:value="formData.optMethod" allowClear />
             </a-form-item>
             <a-form-item name="date" label="操作时间">
                 <a-range-picker v-model:value="formData.date" format="YYYY-MM-DD" @change="reload"
@@ -61,7 +61,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed, watch } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
@@ -130,13 +130,20 @@ const loadLog = async row => {
     }
 }
 
-// watch(() => userInfo.value.topUnit, async () => await reload())
 onMounted(reload)
 </script>
 
 <style scoped lang="less">
 .panel_div {
     flex-direction: column;
+
+    .ant-form {
+
+        .ant-input-affix-wrapper,
+        .ant-select {
+            width: 150px;
+        }
+    }
 
     .batch {
         width: fit-content;

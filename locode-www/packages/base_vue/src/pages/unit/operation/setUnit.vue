@@ -1,7 +1,7 @@
 <template>
   <Modal :title="`${row ? '修改' : '新建'}机构`" :width="600" :after="after" :submit="submit" :close="close">
     <template #icon>
-      <a-button v-if="row" class="blue">修改</a-button>
+      <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
     <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
@@ -33,7 +33,7 @@
       </a-form-item>
       <div style="width: 100%;">
         <a-form-item label="描述" name="unitDesc" :labelCol="{ span: 3 }">
-          <a-textarea v-model:value="formData.unitDesc" :rows="4" />
+          <a-textarea v-model:value="formData.unitDesc" :rows="3" />
         </a-form-item>
       </div>
       <a-form-item label="启用" name="unitStatus">

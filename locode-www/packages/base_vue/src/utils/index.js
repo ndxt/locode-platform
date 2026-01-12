@@ -68,3 +68,11 @@ export function formatDate(value, type = 'D') {
             return ''
     }
 }
+export function getRandomString() {
+    const randomNumber = Math.floor(1000 + Math.random() * 9000)
+    const randomLetters = Array.from({ length: 3 }, () => {
+        const randomCharCode = Math.floor(Math.random() * 26) + 97
+        return String.fromCharCode(randomCharCode)
+    }).join('')
+    return `${randomNumber}@${randomLetters}`
+}

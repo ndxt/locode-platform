@@ -1,11 +1,12 @@
 <template>
-    <a-table v-bind="$attrs" size="small" :loading="loading" :columns="columns" :dataSource="dataSource"
-        :pagination="pagination" :expandedRowKeys="expandedRowKeys" @change="change" @expand="expand">
-        <template v-if="expandRowByClick" #expandIcon="{ record }">
+    <a-table v-bind="$attrs" class="table_container" size="small" :loading="loading" :columns="columns"
+        :dataSource="dataSource" :pagination="pagination" :rowSelection="selection ? rowSelection : null"
+        :expandedRowKeys="expandKeys" :scroll="{ y: true }" @change="change" @expand="expand">
+        <template v-if="$attrs?.expandRowByClick" #expandIcon="{ record }">
             <CaretDownOutlined v-if="record.expand" />
             <CaretRightOutlined v-else />
         </template>
-        <template v-if="slots?.expandedRowRender" #expandedRowRender="{ record }">
+        <template v-if="$slots?.expandedRowRender" #expandedRowRender="{ record }">
             <slot name="expandedRowRender" :row="record" />
         </template>
     </a-table>
@@ -15,11 +16,11 @@
 import { ref, reactive, computed, defineProps, defineEmits, defineExpose, useSlots } from 'vue'
 
 const props = defineProps({
-    expandRowByClick: { type: Boolean, default: false },
     column: { type: String, default: '', required: true },
     query: { type: Function, default: async () => [], required: true },
+    selection: { type: Object, default: null },
 })
-const emits = defineEmits(['choice', 'expand'])
+const emits = defineEmits(['select', 'expand'])
 const colData = reactive({})
 const colJs = import.meta.glob('@/pages/**/columns.js')
 for (const [key, module] of Object.entries(colJs)) {
@@ -59,6 +60,9 @@ const sequence = ref({
 })
 const reload = async (params, page, sort) => {
     loading.value = true
+    dataSource.value = []
+    selectKeys.value = []
+    expandKeys.value = []
     parameter.value = params ?? parameter.value
     const { current: pageNo, pageSize } = page ?? pagination
     sequence.value = sort ?? sequence.value
@@ -74,9 +78,15 @@ const reload = async (params, page, sort) => {
             i++
             return { ...m, key: i, index: i }
         })
-        const { totalRows } = pageDesc
-        pagination.total = totalRows || 0
-        pagination.showSizeChanger = totalRows > 20
+        if (dataSource.value.length) {
+            const { totalRows } = pageDesc
+            pagination.total = totalRows || 0
+            pagination.showSizeChanger = totalRows > 20
+            if (props.selection && props.selection?.type === 'radio') {
+                selectKeys.value = [dataSource.value[0].key]
+                emits('select', [dataSource.value[0]])
+            }
+        }
     }
     loading.value = false
     return dataSource.value
@@ -91,17 +101,43 @@ const change = ({ current, pageSize }, filters, { field, order }) => {
     }
     reload()
 }
-const expandedRowKeys = ref([])
+const selectKeys = ref([])
+const rowSelection = computed(() => {
+    return {
+        ...props.selection,
+        selectedRowKeys: selectKeys.value,
+        onChange: (keys, rows) => {
+            debugger
+            selectKeys.value = keys
+            emits('select', rows)
+        },
+        // getCheckboxProps: rows => {
+        //     return {
+        //         disabled: rows.disabled,
+        //     }
+        // },
+    }
+})
+const customRow = record => {
+    // return {
+    //     onClick: () => {
+    //         if (props.rowSelectionType === 'checkbox') return
+    //         selectKeys.value = [record.key]
+    //         emits('select', [record])
+    //     },
+    // }
+}
+const expandKeys = ref([])
 const expand = (expand, record) => {
     if (record.children === undefined) {
         dataSource.value.forEach(v => v.expand = false)
         record.expand = expand
-        expandedRowKeys.value = [expand ? record.key : '']
+        expandKeys.value = [expand ? record.key : '']
     } else {
         if (expand) {
-            expandedRowKeys.value.push(record.key)
+            expandKeys.value.push(record.key)
         } else {
-            expandedRowKeys.value.splice(expandedRowKeys.value.indexOf(record.key), 1)
+            expandKeys.value.splice(expandKeys.value.indexOf(record.key), 1)
         }
     }
     emits('expand', record)
@@ -113,14 +149,40 @@ defineExpose({
 </script>
 
 <style scoped lang="less">
+:deep(.ant-table-header) {
+    flex: none;
+}
+
 :deep(.ant-table-tbody) {
     .anticon {
         font-size: 18px;
         margin: 0 5px;
     }
 
-    .open_span .anticon {
-        margin: 0;
+    .open_span {
+        display: inline;
+
+        .anticon {
+            margin: 0;
+        }
+    }
+}
+</style>
+<style lang="less">
+.ant-table-wrapper {
+    overflow: hidden;
+    display: flex;
+
+    .ant-spin-nested-loading,
+    .ant-spin-container,
+    .ant-table,
+    .ant-table-container {
+        width: 100%;
+        display: flex;
+    }
+
+    .ant-table-container {
+        flex-direction: column;
     }
 }
 </style>

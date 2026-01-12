@@ -4,14 +4,14 @@
       <a-button class="orange">邀请</a-button>
     </template>
     <a-form :model="formData" layout="inline" @finish="search" style="margin-bottom: 10px">
-      <a-form-item name="userName" label="用户名">
-        <a-input v-model:value="formData.userName" allowClear style="width: 130px;" />
+      <a-form-item name="userName" label="姓名">
+        <a-input v-model:value="formData.userName" allowClear />
       </a-form-item>
       <a-form-item name="loginName" label="登录名">
-        <a-input v-model:value="formData.loginName" allowClear style="width: 130px;" />
+        <a-input v-model:value="formData.loginName" allowClear />
       </a-form-item>
       <a-form-item name="phoneNumber" label="手机">
-        <a-input v-model:value="formData.phoneNumber" allowClear style="width: 130px;" />
+        <a-input v-model:value="formData.phoneNumber" allowClear />
       </a-form-item>
       <a-form-item name="emailId" label="邮箱">
         <a-input v-model:value="formData.emailId" allowClear />
@@ -60,4 +60,12 @@ const invite = async ({ userCode }) => {
 }
 </script>
 
-<style scoped lang="less"></style>
+<style scoped lang="less">
+.ant-form {
+
+  .ant-input-affix-wrapper,
+  .ant-select {
+    width: 150px;
+  }
+}
+</style>

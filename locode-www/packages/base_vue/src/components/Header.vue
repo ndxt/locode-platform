@@ -5,6 +5,9 @@
             <a-tooltip title="应用">
                 <HomeOutlined @click="to('application')" />
             </a-tooltip>
+            <a-tooltip title="资源">
+                <DatabaseOutlined @click="to('resource')"/>
+            </a-tooltip>
             <a-tooltip title="系统">
                 <SettingOutlined @click="to('unit')" />
             </a-tooltip>

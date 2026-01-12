@@ -12,7 +12,7 @@
       <a-form-item label="目录类型" name="type">
         <DictSelect v-model="formData.type" catalogCode="UserDirectoryType" />
       </a-form-item>
-      <a-form-item label="用户名" name="user">
+      <a-form-item label="姓名" name="user">
         <a-input v-model:value="formData.user" />
       </a-form-item>
       <a-form-item label="密码" name="userPwd">
@@ -21,11 +21,11 @@
       <a-form-item label="目录地址" name="url">
         <a-input v-model:value="formData.url" />
       </a-form-item>
-      <a-form-item label="默认职务" name="defaultRank">
-        <DictSelect v-model="formData.defaultRank" catalogCode="RT" />
-      </a-form-item>
       <a-form-item label="默认岗位" name="defaultStation">
         <DictSelect v-model="formData.defaultStation" catalogCode="ST" />
+      </a-form-item>
+      <a-form-item label="默认职务" name="defaultRank">
+        <DictSelect v-model="formData.defaultRank" catalogCode="RT" />
       </a-form-item>
       <a-form-item label="默认角色代码" name="defaultUserRole">
         <RoleSelect v-model="formData.defaultUserRole" />

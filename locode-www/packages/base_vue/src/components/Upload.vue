@@ -51,7 +51,7 @@ const submit = async ({ file, onProgress, onSuccess, onError }) => {
         const { osId, path, ok } = props
         const formData = new FormData()
         formData.append('file', file)
-        const { code, data: { fileId } } = await fileApi.whole({
+        const { code, data } = await fileApi.whole({
             libraryId: osId,
             folderPath: path,
             fileName: file.name,
@@ -59,7 +59,7 @@ const submit = async ({ file, onProgress, onSuccess, onError }) => {
         }, onProgress)
         if (code === 0) {
             onSuccess()
-            ok(fileId)
+            ok(data)
             message.success('上传成功')
         } else {
             onError()

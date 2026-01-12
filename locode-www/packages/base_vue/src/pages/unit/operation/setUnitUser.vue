@@ -1,33 +1,33 @@
 <template>
-  <Modal :title="`${row ? '修改' : '新建'}用户`" :after="after" :submit="submit" :close="close">
+  <Modal :title="`${row ? '修改' : '新建'}机构用户`" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
     <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
       :labelCol="{ span: 8 }">
-      <a-form-item label="机构名称">{{ formData.unitName }}</a-form-item>
-      <a-form-item label="用户名" name="userCode">
+      <a-form-item label="机构">{{ formData.unitName }}</a-form-item>
+      <a-form-item label="姓名" name="userCode">
         <UserSelect v-model="formData.userCode" :readonly="row" />
-      </a-form-item>
-      <a-form-item label="职务" name="userRank">
-        <DictSelect v-model="formData.userRank" catalogCode="RT" />
       </a-form-item>
       <a-form-item label="岗位" name="userStation">
         <DictSelect v-model="formData.userStation" catalogCode="ST" />
       </a-form-item>
-      <a-form-item label="关系" name="relType">
-        <DictSelect v-model="formData.relType" catalogCode="UserUnitRelType" />
+      <a-form-item label="职务" name="userRank">
+        <DictSelect v-model="formData.userRank" catalogCode="RT" />
       </a-form-item>
       <a-form-item label="职级" name="postRank">
         <DictSelect v-model="formData.postRank" catalogCode="PR" />
+      </a-form-item>
+      <a-form-item label="关系" name="relType">
+        <DictSelect v-model="formData.relType" catalogCode="UserUnitRelType" />
       </a-form-item>
       <a-form-item label="排序" name="userOrder">
         <a-input-number v-model:value="formData.userOrder" min="1" />
       </a-form-item>
       <div style="width: 100%;">
         <a-form-item label="描述" name="rankMemo" :labelCol="{ span: 4 }">
-          <a-textarea v-model:value="formData.rankMemo" :rows="4" />
+          <a-textarea v-model:value="formData.rankMemo" :rows="3" />
         </a-form-item>
       </div>
     </a-form>
@@ -67,7 +67,7 @@ const after = async read => {
 const submit = async () => {
   await FormRef.value.validateFields()
   loading.value = true
-  const { code } = await (props.row ? orgApi.setUnitUser(formData) : orgApi.addUnitUser(formData))
+  const { code } = await (props.row ? orgApi.setUserUnit(formData) : orgApi.addUserUnit(formData))
   if (code === 0) {
     message.success('保存成功')
     emits('ok')

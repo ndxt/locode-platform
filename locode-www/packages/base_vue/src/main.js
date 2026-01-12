@@ -11,6 +11,6 @@ const app = createApp(App)
 app.config.globalProperties.emitter = new Emitter()
 app.use(Antd).use(router).use(store)
 Object.keys(Icons).forEach(key => {
-    key.indexOf('Outlined') !== -1 && app.component(key, Icons[key])
+    key.indexOf('Outlined') >= 0 && app.component(key, Icons[key])
 })
 app.mount('#app')

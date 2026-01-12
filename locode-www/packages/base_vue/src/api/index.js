@@ -20,9 +20,9 @@ export const userApi = {
     checkId: (userId = '') => axios.get(`${user}/checkId/${userId}`),
     create: (data = {}) => axios.post(`${user}/create`, data),
     register: (data = {}) => axios.post(`${user}/register`, data),
-    get: (userCode = '') => axios.get(`${user}/get/${userCode}`),
+    get: (params = {}) => axios.get(`${user}/get/${params.userCode}`, { params }),
     exactQueryUser: (params = {}) => axios.get(`${user}/exactQueryUser`, { params }),
-    updateSelf: (data = {}) => axios.put(`${user}/updateSelf`, data),
+    update: (data = {}) => axios.put(`${user}/updateSelf`, data),
     changeLoginName: (data = {}) => axios.put(`${user}/changeLoginName`, data),
     changePhone: (data = {}) => axios.put(`${user}/changePhone`, data),
     changeEmail: (data = {}) => axios.put(`${user}/changeEmail`, data),
@@ -38,14 +38,16 @@ const org = '/apis/sys/org'
 export const orgApi = {
     listUnit: (params = {}) => axios.get(`${org}/list/unit`, { params }),
     listSubUnit: (params = {}) => axios.get(`${org}/list/subUnit`, { params }),
+    getUnit: (params = {}) => axios.get(`${org}/unit/${params.unitCode}`, { params }),
     addUnit: (data = {}) => axios.post(`${org}/unit`, data),
     setUnit: (data = {}) => axios.put(`${org}/unit`, data),
     removeUnit: (unitCode = '') => axios.delete(`${org}/unit/${unitCode}`),
     listUnitUser: (params = {}) => axios.get(`${org}/unitUsers/${params.topUnit}/${params.unitCode}`, { params }),
     listSubUnitUser: (params = {}) => axios.get(`${org}/list/subUnitUser`, { params }),
-    addUnitUser: (data = {}) => axios.post(`${org}/userUnit`, data),
-    setUnitUser: (data = {}) => axios.put(`${org}/userUnit`, data),
-    removeUnitUser: (userUnitId = '') => axios.delete(`${org}/userUnit/${userUnitId}`),
+    addUserUnit: (data = {}) => axios.post(`${org}/userUnit`, data),
+    setUserUnit: (data = {}) => axios.put(`${org}/userUnit`, data),
+    removeUserUnit: (userUnitId = '') => axios.delete(`${org}/userUnit/${userUnitId}`),
+    listUserUnit: (topUnit = '', userCode = '') => axios.get(`${org}/userUnits/${topUnit}/${userCode}`),
     inviteUser: (data = {}) => axios.post(`${org}/inviteUser`, data),
     cancelInvite: (data = {}) => axios.post(`${org}/cancelInvite`, data),
     applyList: (params = {}) => axios.get(`${org}/applyList`, { params }),
@@ -120,6 +122,9 @@ const power = '/apis/sys/power'
 export const powerApi = {
     listRole: (topUnit = '') => axios.get(`${power}/topUnitRole/${topUnit}`),
     appRole: (params = {}) => axios.get(`${power}/appRole/${params.appId}`, { params }),
+    listUserRole: (params = {}) => axios.get(`${power}/userRole/user/${params.userCode}`),
+    addUserRole: (data = {}) => axios.post(`${power}/userRole`, data),
+    removeUserRole: (userCode = '', roleCode = '') => axios.delete(`${power}/userRole/${userCode}/${roleCode}`),
 }
 
 const app = '/apis/app/info'
@@ -142,4 +147,20 @@ export const ldapApi = {
     get: (params = {}) => axios.get(`${ldap}/${params.catalogCode}`, { params }),
     set: (data = {}) => axios.put(`${ldap}/${data.catalogCode}`, data),
     remove: (id = '') => axios.delete(`${ldap}/${id}`),
+}
+
+const calendar = '/apis/sys/calendar'
+export const calendarApi = {
+    get: (params = {}) => axios.get(`${calendar}/month/${params.topUnit}`, { params }),
+    add: (data = {}) => axios.post(`${calendar}/save`, data),
+    remove: (topUnit = '', sCurDate = '') => axios.delete(`${calendar}/${topUnit}/${sCurDate}`),
+}
+
+const mobile = '/apis/sys/appInfo'
+export const mobileApi = {
+    list: (params = {}) => axios.get(mobile, { params }),
+    get: (params = {}) => axios.get(`${mobile}/info`, { params }),
+    add: (data = {}) => axios.post(mobile, data),
+    set: (data = {}) => axios.put(mobile, data),
+    remove: (id = '') => axios.delete(`${mobile}/${id}`),
 }

@@ -72,7 +72,6 @@ defineExpose({
 
 <style scoped lang="less">
 .open_span {
-    line-height: normal;
     cursor: pointer;
     margin: 0 5px;
     display: inline-block;
