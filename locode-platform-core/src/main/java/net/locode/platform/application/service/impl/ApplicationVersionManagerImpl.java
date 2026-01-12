@@ -43,6 +43,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -290,7 +293,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 //3. 将本地Git仓库和remote仓库进行同步，前提是有配置远程git仓库
 
     /**
-     * 3. Git同步 - 将本地Git仓库的更改推送到远程仓库
+     * 3. Git同步 - 将本地Git仓库的更改推送到远程仓库（强制推送，以本地为准）
      */
     @Override
     public JSONObject gitSync(String applicationId, String optUser) {
@@ -300,12 +303,29 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
 
         try {
-            String pushResult = gitRepoManager.pushToRemote(applicationInfo);
+            // 使用强制推送，以本地为准，不拉取远程
+            String pushResult = gitRepoManager.pushToRemote(applicationInfo, true);
+
+            // 更新所有未合并的版本状态
+            Map<String, Object> filterParams = new HashMap<>();
+            filterParams.put("applicationId", applicationId);
+            filterParams.put("mergeStatus", "N");  // 只查询未合并的版本
+            List<ApplicationVersion> unmergedVersions = applicationVersionDao.listObjectsByProperties(filterParams);
+            if (unmergedVersions != null && !unmergedVersions.isEmpty()) {
+                Date mergeTime = DatetimeOpt.currentUtilDate();
+                for (ApplicationVersion version : unmergedVersions) {
+                    version.setMergeStatus("Y");
+                    version.setMergeTime(mergeTime);
+                    applicationVersionDao.updateObject(version);
+                }
+                log.info("更新版本合并状态 - applicationId: {}, count: {}, status: Y", applicationId, unmergedVersions.size());
+            }
+
             JSONObject result = new JSONObject();
             result.put("success", true);
             result.put("message", "Git同步成功");
             result.put("pushResult", pushResult);
-            log.info("Git同步成功 - applicationId: {}, user: {}", applicationId, optUser);
+            log.info("Git同步成功（强制推送） - applicationId: {}, user: {}", applicationId, optUser);
             return result;
         } catch (Exception e) {
             log.error("Git同步失败 - applicationId: {}, user: {}", applicationId, optUser, e);
