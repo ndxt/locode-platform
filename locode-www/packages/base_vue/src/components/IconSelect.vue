@@ -13,7 +13,7 @@
 </template>
 
 <script setup>
-import { ref, computed, defineProps, defineEmits, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import * as Icons from '@ant-design/icons-vue'
 
 const props = defineProps({

@@ -7,7 +7,7 @@
 </template>
 
 <script setup>
-import { ref, computed, defineProps, defineEmits, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { ruleApi } from '@/api'
 
 const props = defineProps({

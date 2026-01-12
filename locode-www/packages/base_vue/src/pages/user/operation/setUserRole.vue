@@ -5,7 +5,7 @@
     </template>
     <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 6 }">
       <a-form-item label="姓名">{{ user.userName }}</a-form-item>
-      <a-form-item label="角色名" name="roleCode">
+      <a-form-item label="角色名称" name="roleCode">
         <RoleSelect v-model="formData.roleCode" />
       </a-form-item>
       <a-form-item label="生效日期" name="date">

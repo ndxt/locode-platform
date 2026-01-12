@@ -22,6 +22,7 @@ export default createStore({
         userInfo: {},
         isSystem: false,
         isAdmin: false,
+        power: [],
     },
     getters: {
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,

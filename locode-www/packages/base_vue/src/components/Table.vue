@@ -13,7 +13,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, defineProps, defineEmits, defineExpose, useSlots } from 'vue'
+import { ref, reactive, computed, useSlots } from 'vue'
 
 const props = defineProps({
     column: { type: String, default: '', required: true },

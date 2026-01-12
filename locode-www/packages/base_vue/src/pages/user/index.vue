@@ -112,7 +112,8 @@
             </template>
             <template v-else>
                 <div class="title">用户机构
-                    <SetUserUnit v-if="isSA" :user="userList.selected" @ok="userUnit.reload" />
+                    <SetUserUnit v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
+                        @ok="userUnit.reload" />
                 </div>
                 <Table ref="UnitTableRef" :column="isSA ? 'systemUserUnitColumn' : 'systemUserUnitColumnHideO'"
                     :query="orgApi.listUserUnit" style="flex: 1;">
@@ -132,7 +133,8 @@
                     </template>
                 </Table>
                 <div class="title">用户角色
-                    <SetUserRole v-if="isSA" :user="userList.selected" @ok="userRole.reload" />
+                    <SetUserRole v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
+                        @ok="userRole.reload" />
                 </div>
                 <Table ref="RoleTableRef" :column="isSA ? 'systemUserRoleColumn' : 'systemUserRoleColumnHideO'"
                     :query="powerApi.listUserRole" style="flex: 1;">

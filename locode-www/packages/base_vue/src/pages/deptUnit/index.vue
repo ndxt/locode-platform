@@ -7,9 +7,9 @@
             </div>
             <a-spin v-if="unitMenu.loading" class="center" />
             <template v-else>
-                <a-tree v-if="unitMenu.data.length" v-model:expandedKeys="unitMenu.expandKeys" blockNode
-                    autoExpandParent :treeData="unitMenu.data" :loadData="unitMenu.loadData"
-                    :selectedKeys="[unitMenu.selected?.unitCode]" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
+                <a-tree v-if="unitMenu.data.length" blockNode autoExpandParent :treeData="unitMenu.data"
+                    :loadData="unitMenu.loadData" :selectedKeys="[unitMenu.selected?.unitCode]"
+                    v-model:expandedKeys="unitMenu.expandKeys" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
                     @select="(key, { node }) => unitMenu.select(node)">
                     <template #title="row">
                         <span style="flex: auto;">{{ row.unitName }}</span>

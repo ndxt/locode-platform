@@ -8,9 +8,9 @@
             </div>
             <a-spin v-if="unitMenu.loading" class="center" />
             <template v-else>
-                <a-tree v-if="unitMenu.data.length" v-model:expandedKeys="unitMenu.expandKeys" blockNode
-                    autoExpandParent :treeData="unitMenu.data" :loadData="unitMenu.loadData"
-                    :selectedKeys="[unitMenu.selected?.unitCode]" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
+                <a-tree v-if="unitMenu.data.length" blockNode autoExpandParent :treeData="unitMenu.data"
+                    :loadData="unitMenu.loadData" :selectedKeys="[unitMenu.selected?.unitCode]"
+                    v-model:expandedKeys="unitMenu.expandKeys" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
                     @select="(key, { node }) => unitMenu.select(node)">
                     <template #title="row">
                         <span style="flex: auto;">{{ row.unitName }}</span>
@@ -66,7 +66,7 @@
                             @change="unitUser.reload" />
                     </a-form-item>
                     <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-                    <template v-if="isSA">
+                    <template v-if="isSA && Object.keys(unitMenu.selected).length">
                         <SetUnitUser :unit="unitMenu.selected" @ok="unitUser.reload" />
                         <InviteUser :unit="unitMenu.selected" />
                     </template>
@@ -155,7 +155,7 @@ const unitMenu = reactive({
             topUnit: userInfo.value.topUnit,
             pageSize: 999,
         })
-        if (code === 0 && objList.length) {
+        if (code === 0 && objList && objList?.length) {
             unitMenu.data = objList
             unitMenu.select(unitMenu.data[0])
             unitMenu.expandKeys = [unitMenu.data[0].unitCode]

@@ -7,7 +7,7 @@
 </template>
 
 <script setup>
-import { ref, computed, defineProps, defineEmits, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useStore } from 'vuex'
 import { appApi } from '@/api'
 
@@ -27,7 +27,7 @@ const selectValue = computed({
 const options = ref([])
 const reload = async () => {
   options.value = []
-  const { code, data: { objList } = {} } = await appApi.listPage({ topUnit: userInfo.value.topUnit })
+  const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.value.topUnit })
   if (code === 0) {
     objList.forEach(v => v.disabled = props.disabledOption.includes(v.modelId))
     options.value = objList

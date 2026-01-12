@@ -10,7 +10,7 @@
 </template>
 
 <script setup>
-import { ref, defineProps } from 'vue'
+import { ref } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { fileApi } from '@/api'

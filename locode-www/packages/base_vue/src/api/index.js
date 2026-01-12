@@ -120,8 +120,13 @@ export const groupApi = {
 
 const power = '/apis/sys/power'
 export const powerApi = {
-    listRole: (topUnit = '') => axios.get(`${power}/topUnitRole/${topUnit}`),
+    listRole: (params = {}) => axios.get(`${power}/topUnitRole/${params.topUnit}`, { params }),
+    getRole: (params = {}) => axios.get(`${power}/role/${params.roleCode}`, { params }),
     appRole: (params = {}) => axios.get(`${power}/appRole/${params.appId}`, { params }),
+    addRole: (data = {}) => axios.post(`${power}/role`, data),
+    setRole: (data = {}) => axios.put(`${power}/role`, data),
+    removeRole: (roleCode = '') => axios.delete(`${power}/role/${roleCode}`),
+    listRoleUser: (params = {}) => axios.get(`${power}/userRole/role/${params.roleCode}`, { params }),
     listUserRole: (params = {}) => axios.get(`${power}/userRole/user/${params.userCode}`),
     addUserRole: (data = {}) => axios.post(`${power}/userRole`, data),
     removeUserRole: (userCode = '', roleCode = '') => axios.delete(`${power}/userRole/${userCode}/${roleCode}`),
@@ -130,7 +135,6 @@ export const powerApi = {
 const app = '/apis/app/info'
 export const appApi = {
     list: (params = {}) => axios.get(app, { params }),
-    listPage: (params = {}) => axios.get(`${app}/page`, { params }),
 }
 
 const log = '/apis/sys/log'

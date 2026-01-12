@@ -12,14 +12,7 @@
                         <div v-if="getData(current)" class="text">{{ getData(current).workDayDesc }}</div>
                     </div>
                     <template #overlay>
-                        <a-menu v-if="isSA">
-                            <a-menu-item v-if="getData(current)" @click="remove(current)">
-                                <span style="padding: 5px 10px;">删除标记</span>
-                            </a-menu-item>
-                            <a-menu-item v-else>
-                                <SetFlag :current="current" :options="options" @ok="reload" />
-                            </a-menu-item>
-                        </a-menu>
+                        <a-menu :items="items(current)" />
                     </template>
                 </a-dropdown>
             </template>
@@ -35,7 +28,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { h, ref, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
@@ -57,6 +50,22 @@ const options = [
     { value: 'B', label: '周末调班' },
     { value: 'A', label: '工作日放假' },
 ]
+const items = current => {
+    if (getData(current)) {
+        return [{
+            key: 1,
+            label: h('span', {
+                style: { padding: '5px 10px' },
+                onClick: () => remove(current),
+            }, '删除标记'),
+        }]
+    } else {
+        return [{
+            key: 1,
+            label: h(SetFlag, { current, options, onOk: reload }),
+        }]
+    }
+}
 const getDay = current => {
     if ([6, 0].includes(current.day())) {
         return {
@@ -114,6 +123,10 @@ onMounted(reload)
         flex: auto;
     }
 
+    :deep(.ant-picker-cell-in-view) .bg * {
+        font-weight: bold;
+    }
+
     :deep(table) {
         display: flex;
         flex-direction: column;
@@ -169,7 +182,7 @@ onMounted(reload)
             align-items: center;
             font-style: italic;
             font-size: 4em;
-            opacity: 0.05;
+            opacity: 0.03;
             color: #000000;
         }
 
@@ -208,7 +221,8 @@ onMounted(reload)
         }
 
         b {
-            color: #878787;
+            color: #fff;
+            opacity: 0.05;
         }
 
         .text {

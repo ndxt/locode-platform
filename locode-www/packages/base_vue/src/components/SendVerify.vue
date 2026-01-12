@@ -21,7 +21,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onUnmounted, defineProps } from 'vue'
+import { ref, reactive, computed, onUnmounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { authApi } from '@/api'

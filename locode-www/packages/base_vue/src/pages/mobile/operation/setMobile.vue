@@ -28,7 +28,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick } from 'vue'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { mobileApi } from '@/api'
 import { Modal, Upload } from '@/components'

@@ -3,7 +3,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, defineExpose } from 'vue'
+import { ref, onMounted } from 'vue'
 import { authApi } from '@/api'
 
 const captcha = ref('')

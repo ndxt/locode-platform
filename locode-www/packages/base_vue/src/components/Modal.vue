@@ -13,7 +13,7 @@
 </template>
 
 <script setup>
-import { h, ref, defineProps, defineExpose } from 'vue'
+import { ref, h } from 'vue'
 import { message } from 'ant-design-vue'
 
 const props = defineProps({

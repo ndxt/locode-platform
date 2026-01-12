@@ -5,7 +5,7 @@
 </template>
 
 <script setup>
-import { ref, computed, defineProps, defineEmits, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useStore } from 'vuex'
 import { powerApi, appApi } from '@/api'
 
@@ -24,14 +24,16 @@ const selectValue = computed({
 const options = ref([])
 const reload = async () => {
   options.value = []
-  const { code, data } = await powerApi.listRole(userInfo.value.topUnit)
-  if (code == 0) {
+  const { code, data } = await powerApi.listRole({
+    topUnit: userInfo.value.topUnit,
+  })
+  if (code == 0 && data && data.length) {
     data.forEach(v => v.disabled = props.disabledOption.includes(v.roleCode))
     options.value = [{
       roleCode: 'GD',
       roleName: '租户角色',
-      children: data,
       disabled: true,
+      children: data,
     }]
     await reloadAppRole()
   }
@@ -46,14 +48,14 @@ const reloadAppRole = async () => {
       powerApi.appRole({
         topUnit: userInfo.value.topUnit,
         appId: v.applicationId,
-      }).then(res => {
-        if (res.code === 0 && res.data.length) {
-          res.data.forEach(v1 => v1.disabled = props.disabledOption.includes(v1.roleCode))
+      }).then(({ code, data }) => {
+        if (code === 0 && data && data.length) {
+          data.forEach(v => v.disabled = props.disabledOption.includes(v.roleCode))
           options.value.push({
             roleCode: v.applicationId,
             roleName: v.appName,
-            children: res.data,
             disabled: true,
+            children: data,
           })
         }
       })
