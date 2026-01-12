@@ -21,9 +21,20 @@ public interface GitRepoManager {
 
     /**
      * 推送到远程仓库（分离的远程操作）
+     * @param applicationInfo 应用信息
+     * @param forcePush 是否强制推送（以本地为准，不拉取远程）
      * @return 推送结果
      */
-    String pushToRemote(ApplicationInfo applicationInfo) throws Exception;
+    String pushToRemote(ApplicationInfo applicationInfo, boolean forcePush) throws Exception;
+
+    /**
+     * 推送到远程仓库（分离的远程操作）
+     * 默认非强制推送，会先拉取远程更改
+     * @return 推送结果
+     */
+    default String pushToRemote(ApplicationInfo applicationInfo) throws Exception {
+        return pushToRemote(applicationInfo, false);
+    }
 
     /**
      * 回滚到指定版本

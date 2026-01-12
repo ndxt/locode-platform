@@ -224,10 +224,11 @@ public class GitRepoManagerImpl implements GitRepoManager {
      * 推送到远程仓库（分离的远程操作）
      *
      * @param applicationInfo 应用信息
+     * @param forcePush       是否强制推送（以本地为准，不拉取远程）
      * @return 推送结果消息
      */
     @Override
-    public String pushToRemote(ApplicationInfo applicationInfo) throws Exception {
+    public String pushToRemote(ApplicationInfo applicationInfo, boolean forcePush) throws Exception {
         validateApplicationInfo(applicationInfo);
 
         GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
@@ -244,9 +245,9 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         try (Git git = Git.open(new File(localRepoPath))) {
             checkoutBranch(git, configInfo.getLocalBranch());
-            performRemotePush(git, configInfo, pushMessage);
+            performRemotePush(git, configInfo, pushMessage, forcePush);
 
-            log.info("远程推送成功 - applicationId: {}", applicationInfo.getApplicationId());
+            log.info("远程推送成功 - applicationId: {}, forcePush: {}", applicationInfo.getApplicationId(), forcePush);
 
         } catch (Exception e) {
             log.error("推送远程仓库失败 - applicationId: {}",
@@ -314,8 +315,9 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
     /**
      * 执行远程推送操作
+     * @param forcePush 是否强制推送（以本地为准，不拉取远程）
      */
-    private void performRemotePush(Git git, GitConfigInfo configInfo, StringBuilder pushMessage) throws Exception {
+    private void performRemotePush(Git git, GitConfigInfo configInfo, StringBuilder pushMessage, boolean forcePush) throws Exception {
         validateRemoteUrl(configInfo.gitUrl);
         String remoteName = configInfo.getRemoteName();
         CredentialsProvider credentials = configInfo.getCredentialsProvider();
@@ -323,12 +325,14 @@ public class GitRepoManagerImpl implements GitRepoManager {
         // 配置远程仓库
         configureRemote(git, remoteName, configInfo.gitUrl);
 
-        // 拉取远程更改
-        pullFromRemote(git, remoteName, configInfo.remoteBranch, credentials);
+        // 非强制推送时先拉取远程更改
+        if (!forcePush) {
+            pullFromRemote(git, remoteName, configInfo.remoteBranch, credentials);
+        }
 
         // 推送更改
         pushToRemote(git, remoteName, configInfo.remoteBranch, credentials, pushMessage,
-                configInfo.isGitHub() ? "GitHub" : "GitLab");
+                configInfo.isGitHub() ? "GitHub" : "GitLab", forcePush);
     }
 
     /**
@@ -427,9 +431,9 @@ public class GitRepoManagerImpl implements GitRepoManager {
         // 执行重置
         executeReset(git, commitId);
 
-        // 推送回滚结果
+        // 推送回滚结果（强制推送，因为回滚会改变历史）
         pushToRemote(git, remoteName, configInfo.remoteBranch, credentials, resultMessage,
-                configInfo.isGitHub() ? "GitHub" : "GitLab");
+                configInfo.isGitHub() ? "GitHub" : "GitLab", true);
 
         resultMessage.insert(0, "远程回滚成功\n");
         log.info("远程回滚完成 - remote: {}, branch: {}, commit: {}", remoteName, configInfo.remoteBranch, commitId);
@@ -558,14 +562,16 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
     /**
      * 推送到远程仓库
+     * @param forcePush 是否强制推送（以本地为准，不拉取远程）
      */
     private void pushToRemote(Git git, String remoteName, String branch,
                               CredentialsProvider credentials, StringBuilder messageBuffer,
-                              String platformLabel) throws Exception {
+                              String platformLabel, boolean forcePush) throws Exception {
         PushCommand pushCommand = git.push();
         pushCommand.setCredentialsProvider(credentials);
         pushCommand.setRemote(remoteName);
         pushCommand.setRefSpecs(new RefSpec("refs/heads/" + branch + ":refs/heads/" + branch));
+        pushCommand.setForce(forcePush);
         Iterable<PushResult> results = pushCommand.call();
 
         handlePushResults(results, messageBuffer, platformLabel);
@@ -622,7 +628,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
      */
     private String buildLocalRepoPath(ApplicationInfo applicationInfo) {
         return applicationProperties.getApp().getRepoDir() + File.separator +
-                /*applicationInfo.getAppName() + "(" + */applicationInfo.getApplicationId() /*+ ")"*/;
+               applicationInfo.getApplicationId();
     }
 
     /**

@@ -6,6 +6,9 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import net.locode.platform.file.po.FileFolderInfo;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Repository
 public class FileFolderInfoDao extends BaseDaoImpl<FileFolderInfo, String> {
 
@@ -14,6 +17,22 @@ public class FileFolderInfoDao extends BaseDaoImpl<FileFolderInfo, String> {
                 DatabaseOptUtils.getScalarObjectQuery(this,
               "select count(1) from f_file_folder_info where parent_folder = ? and folder_name = ?",
             new Object[]{parentFolderId, folderName}), 0) > 0;
+    }
+    public List<FileFolderInfo> listSubFolders(String parentFolderId) {
+        List<FileFolderInfo> allSubFolders = new ArrayList<>();
+        // 获取直接子文件夹
+        List<FileFolderInfo> directChildren = super.listObjectsByFilter(
+                "where parent_folder = ?", new Object[]{parentFolderId});
+
+        // 将直接子文件夹添加到结果集中
+        allSubFolders.addAll(directChildren);
+
+        // 递归获取所有后代文件夹
+        for (FileFolderInfo childFolder : directChildren) {
+            allSubFolders.addAll(listSubFolders(childFolder.getFolderId()));
+        }
+
+        return allSubFolders;
     }
 
 }

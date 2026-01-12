@@ -6,6 +6,8 @@ import com.centit.support.common.LeftRightPair;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -249,4 +251,21 @@ public interface ExchangeManager {
      * @return 流程定义导入前后 主键的映射关系 importFlowCode（old）， dbFlowCode（new）
      */
     LeftRightPair<String, String> importFlowDefine(String topUnit, String appId, JSONObject json, String optUser);
+
+    /**
+     * 导出文件文件夹信息 11-1
+     * 导出应用的文件文件夹信息列表
+     * @param appId 应用ID
+     * @return 文件夹信息: List of FileFolderInfo
+     */
+    JSONArray exportFileFolders(String appId);
+
+    /**
+     * 导出文件信息列表 11-2
+     * 导出应用的文件信息列表（不包括文件内容，只包括元数据）
+     * @param appId 应用ID
+     * @return 文件信息: List of FileInfo
+     */
+    JSONArray exportFileList(String appId);
+
 }
