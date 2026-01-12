@@ -81,14 +81,14 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
     }
 
     public List<FlowInfo> listFlowDraftByModule(String moduleId){
-        String sql = " WHERE f.module_id = ? amd f.flow_version = 0 AND f.is_delete == 'F'  order by f.FLOW_NAME" ;
+        String sql = " WHERE f.module_id = ? and f.flow_version = 0 AND f.is_delete = 'F'  order by f.FLOW_NAME" ;
         return this.listObjectsByFilter(sql, new Object[] {moduleId}, "f");
     }
 
     public List<FlowInfo> listLastVersionFlowByModule(String moduleId){
         String sql =  " join (select flow_code, max(flow_version) as flow_version from" +
                 " f_flow_define) fm on (f.flow_code = fm.flow_code and f.flow_version = fm.flow_code)" +
-                " WHERE f.module_id = ? AND f.is_delete == 'F' order by f.FLOW_NAME" ;
+                " WHERE f.module_id = ? AND f.is_delete = 'F' order by f.FLOW_NAME" ;
         return this.listObjectsByFilter(sql, new Object[] {moduleId}, "f");
     }
 

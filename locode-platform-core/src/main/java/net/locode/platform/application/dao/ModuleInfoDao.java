@@ -1,14 +1,15 @@
 package net.locode.platform.application.dao;
 
-import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
+import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
-import com.centit.support.database.orm.TableMapInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -59,9 +60,10 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
         return modules;
     }
 
-    public JSONArray listModulesWithDesignByApp(String applicationId){
-        TableMapInfo mapInfo = JpaMetadata.fetchTableMapInfo(ModuleInfo.class);
-        return this.listObjectsPartFieldByPropertiesAsJson(CollectionsOpt.createHashMap("applicationId", applicationId),
-                mapInfo.getAllFieldsName());
+    public List<ModuleInfo> listModulesWithDesignByApp(String applicationId){
+        Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
+                JpaMetadata.fetchTableMapInfo(ModuleInfo.class),
+                null, false, "APPLICATION_ID = ? ", false, null);
+        return this.listObjectsBySql(querySql.getLeft(), new Object[] {applicationId});
     }
 }

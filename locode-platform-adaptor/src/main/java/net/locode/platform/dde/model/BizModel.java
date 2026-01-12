@@ -1,6 +1,5 @@
 package net.locode.platform.dde.model;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.ReflectionOpt;
@@ -90,15 +89,6 @@ public class BizModel implements  Serializable {
         }
         assert !(data instanceof FileDataSet);
         this.bizData.put(relationPath, data);
-    }
-
-    /**
-     * 转换为JSONObject对象
-     * @return JSONObject JSON对象
-     */
-    public JSONObject toJsonObject() {
-        return JSONObject.from(
-                CollectionsOpt.unionTwoMap(this.bizData, this.stackData));
     }
 
     /**

@@ -552,9 +552,9 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
      * 激活一个 挂起的或者无效的流程
      */
     @Override
-    public int activizeInstance(String flowInstId, UserInfo managerUser,
-                                String admindesc) {
-        return updateInstanceState(flowInstId, "N", managerUser, admindesc);
+    public int activateInstance(String flowInstId, UserInfo managerUser,
+                                String adminDesc) {
+        return updateInstanceState(flowInstId, "N", managerUser, adminDesc);
     }
 
     @Override

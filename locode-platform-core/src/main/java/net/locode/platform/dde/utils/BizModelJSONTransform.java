@@ -138,7 +138,7 @@ public class BizModelJSONTransform implements JSONTransformDataSupport {
     protected Object fetchRootData(String labelName) {
         if (StringUtils.isBlank(labelName) || ".".equals(labelName)) {
             // "__.".substring(3) 刚好是空
-            return this.bizModel.toJsonObject();// root 表示返回当前bizModel对象
+            return this.bizModel.getBizData();// root 表示返回当前bizModel对象
         }
         String dataSetName, valuePath;
         int pointIndex = labelName.indexOf('.');
