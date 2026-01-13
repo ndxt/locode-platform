@@ -64,7 +64,7 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
     @Transactional
     public List<FlowInstance> listFlowInstByTimerStatus(String userCode, String timerStatus, PageDesc pageDesc){
         return super.listObjectsByFilterAsJson(
-                " where last_Update_User = ? and TIMER_STATUS =? order by last_Update_Time ",
+                " where last_updator = ? and TIMER_STATUS =? order by last_Update_Time ",
                 new Object[]{userCode,timerStatus},pageDesc).toJavaList(FlowInstance.class);
     }
 
@@ -108,9 +108,9 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
 
     public void updtFlowInstInfo(FlowInstance wfFlowInst) {
         String sql="update f_flow_instance set INST_STATE=?, " +
-                "LAST_UPDATE_TIME=?, LAST_UPDATE_USER=? where FLOW_INST_ID=?";
+                "LAST_UPDATE_TIME=?, last_updator=? where FLOW_INST_ID=?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{wfFlowInst.getInstState(),
-                wfFlowInst.getLastUpdateTime(),wfFlowInst.getLastUpdateUser(),wfFlowInst.getFlowInstId()});
+                wfFlowInst.getLastUpdateTime(),wfFlowInst.getLastUpdator(),wfFlowInst.getFlowInstId()});
     }
 
     /**

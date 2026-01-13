@@ -178,7 +178,7 @@ public abstract class FlowOptUtils {
         nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
         //给一个默认的令牌 T
         nodeInst.setRunToken(NodeInstance.RUN_TOKEN_GLOBAL);
-        nodeInst.setLastUpdateUser(createUser);
+        nodeInst.setLastUpdator(createUser);
         nodeInst.setCreateTime(updateTime);
         nodeInst.setRoleCode(node.getRoleCode());
         nodeInst.setRoleType(node.getRoleType());
@@ -264,7 +264,7 @@ public abstract class FlowOptUtils {
         flowInst.setInstState(endType);
         Date updateTime = DatetimeOpt.currentUtilDate();
         flowInst.setLastUpdateTime(updateTime);
-        flowInst.setLastUpdateUser(userCode);
+        flowInst.setLastUpdator(userCode);
         for (NodeInstance ni : flowInst.getFlowNodeInstances()) {
             //if("N".equals(ni.getNodeState())||"P".equals(ni.getNodeState())
             //||"S".equals(ni.getNodeState())||"W".equals(ni.getNodeState())){

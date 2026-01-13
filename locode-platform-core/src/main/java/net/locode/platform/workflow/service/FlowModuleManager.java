@@ -1,13 +1,11 @@
 package net.locode.platform.workflow.service;
 
-import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.po.FlowOrganizeDefine;
 import net.locode.platform.workflow.po.FlowRoleDefine;
 import net.locode.platform.workflow.po.FlowStageDefine;
 import net.locode.platform.workflow.po.FlowVariableDefine;
 
 import java.util.List;
-import java.util.Map;
 
 public interface FlowModuleManager {
 

@@ -57,7 +57,7 @@ public class FlowInstance implements Serializable {
 
     @Column(name = "last_updator")
     @Schema(title = "更新人", description = "从8位修改为32位")
-    private String lastUpdateUser;
+    private String lastUpdator;
 
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间")
@@ -261,13 +261,11 @@ public class FlowInstance implements Serializable {
             return null;
         List<NodeInstance> nodes = new ArrayList<>();
         String thisToken = nodeInst.getRunToken();
-        while (true) {
+        do {
             if (thisToken == null || thisToken.equals(nodeInst.getRunToken()))
                 nodes.add(nodeInst);
             nodeInst = getNodeInstanceById(nodeInst.getPrevNodeInstId());
-            if (nodeInst == null)
-                break;
-        }
+        } while (nodeInst != null);
         return nodes;
     }
 
@@ -277,13 +275,11 @@ public class FlowInstance implements Serializable {
             return null;
         List<NodeInstance> nodes = new ArrayList<NodeInstance>();
         //String thisToken  = nodeInst.getRunToken();
-        while (true) {
+        do {
             //if(thisToken==null || thisToken.equals(nodeInst.getRunToken()))
             nodes.add(nodeInst);
             nodeInst = getNodeInstanceById(nodeInst.getPrevNodeInstId());
-            if (nodeInst == null)
-                break;
-        }
+        } while (nodeInst != null);
         return nodes;
     }
 
@@ -313,8 +309,8 @@ public class FlowInstance implements Serializable {
     /**
      * 检查是否有未提交的前置节点
      *
-     * @param nodeInstId
-     * @return
+     * @param nodeInstId 节点实例ID
+     * @return int
      */
     public int checkNotCommitPreNodes(String nodeInstId) {
         int notCommit = 0;
@@ -330,8 +326,8 @@ public class FlowInstance implements Serializable {
     /**
      * 获得流程中同一个节点的所有节点实例，
      *
-     * @param nodeId
-     * @return
+     * @param nodeId 节点ID
+     * @return List NodeInstance
      */
     public List<NodeInstance> getAllNodeInstancesByNodeid(String nodeId) {
         List<NodeInstance> sameNodes = new ArrayList<NodeInstance>();
@@ -419,8 +415,8 @@ public class FlowInstance implements Serializable {
     /**
      * 找到所有的活动的分支节点
      *
-     * @param token
-     * @return
+     * @param token 令牌
+     * @return Set NodeInstance
      */
     public Set<NodeInstance> findActiveSubNodeInstByToken(String token) {
         Set<NodeInstance> sameNodes = new HashSet<NodeInstance>();
@@ -439,8 +435,8 @@ public class FlowInstance implements Serializable {
     /**
      * 找到所有的活动的分支节点，包括游离节点和临时插入节点
      *
-     * @param token
-     * @return
+     * @param token 令牌
+     * @return Set NodeInstance
      */
     public Set<NodeInstance> findAllActiveSubNodeInstByToken(String token) {
         Set<NodeInstance> sameNodes = new HashSet<>();
@@ -462,9 +458,9 @@ public class FlowInstance implements Serializable {
      * 找到汇聚节点所有已经提交的子节点
      * （preNodeInst不为null时，视正在提交中的节点为已办理节点）
      *
-     * @param token
+     * @param token 令牌
      * @param preNodeInst 汇聚节点的父节点实例
-     * @return Nodeid
+     * @return Triple Integer, Integer, Set String
      */
     public Triple<Integer, Integer, Set<String>> calcSubmitSubNodeTokensByToken(String token, NodeInstance preNodeInst) {
         Set<String> notSubmitNodeIds = new HashSet<>();
@@ -544,11 +540,8 @@ public class FlowInstance implements Serializable {
         }
         //delete
         boolean found = false;
-        Set<NodeInstance> oldObjs = new HashSet<>();
-        oldObjs.addAll(getFlowNodeInstances());
-
-        for (Iterator<NodeInstance> it = oldObjs.iterator(); it.hasNext(); ) {
-            NodeInstance odt = it.next();
+        Set<NodeInstance> oldObjs = new HashSet<>(getFlowNodeInstances());
+        for (NodeInstance odt : oldObjs) {
             found = false;
             for (NodeInstance newdt : newObjs) {
                 if (odt.getNodeInstId().equals(newdt.getNodeInstId())) {
@@ -563,9 +556,7 @@ public class FlowInstance implements Serializable {
         //insert
         for (NodeInstance newdt : newObjs) {
             found = false;
-            for (Iterator<NodeInstance> it = getFlowNodeInstances().iterator();
-                 it.hasNext(); ) {
-                NodeInstance odt = it.next();
+            for (NodeInstance odt : getFlowNodeInstances()) {
                 if (odt.getNodeInstId().equals(newdt.getNodeInstId())) {
                     odt.copy(newdt);
                     found = true;
@@ -632,7 +623,7 @@ public class FlowInstance implements Serializable {
         this.pauseTime = other.getPauseTime();
         this.flowNodeInstances = other.getFlowNodeInstances();
         this.lastUpdateTime = other.getLastUpdateTime();
-        this.lastUpdateUser = other.getLastUpdateUser();
+        this.lastUpdator = other.getLastUpdator();
     }
 
     public void copyNotNullProperty(FlowInstance other) {
@@ -672,8 +663,8 @@ public class FlowInstance implements Serializable {
             this.pauseTime = other.getPauseTime();
         if (other.getLastUpdateTime() != null)
             this.lastUpdateTime = other.getLastUpdateTime();
-        if (other.getLastUpdateUser() != null)
-            this.lastUpdateUser = other.getLastUpdateUser();
+        if (other.getLastUpdator() != null)
+            this.lastUpdator = other.getLastUpdator();
         this.replaceFlowNodeInstances(other.getFlowNodeInstances());
     }
 
@@ -695,6 +686,6 @@ public class FlowInstance implements Serializable {
         this.pauseTime = null;
         this.flowNodeInstances = null;
         this.lastUpdateTime = null;
-        this.lastUpdateUser = null;
+        this.lastUpdator = null;
     }
 }
