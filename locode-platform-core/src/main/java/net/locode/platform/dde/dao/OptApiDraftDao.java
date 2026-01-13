@@ -3,6 +3,7 @@ package net.locode.platform.dde.dao;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
@@ -80,5 +81,17 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
         return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select APPLICATION_ID from F_OPT_API_DRAFT where OPT_API_ID = ?",
                 new Object[]{optApiId}));
+    }
+
+    public void moveToRecycleBin(String optApiId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_OPT_API_DRAFT set IS_DELETED = 'T', publish_time = ?  where OPT_API_ID = ?",
+                new Object[]{DatetimeOpt.currentUtilDate(), optApiId});
+    }
+
+    public void recoverFromRecycleBin(String optApiId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_OPT_API_DRAFT set IS_DELETED = 'F', publish_time = ?  where OPT_API_ID = ?",
+                new Object[]{DatetimeOpt.currentUtilDate(), optApiId});
     }
 }

@@ -3,6 +3,7 @@ package net.locode.platform.page.dao;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
@@ -66,5 +67,17 @@ public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
         return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select APPLICATION_ID from f_page_draft where page_id = ?",
                 new Object[]{pageId}));
+    }
+
+    public void moveToRecycleBin(String pageId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update f_page_draft set IS_DELETED = 'T', publish_time = ?  where page_id = ?",
+                new Object[]{DatetimeOpt.currentUtilDate(), pageId});
+    }
+
+    public void recoverFromRecycleBin(String pageId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update f_page_draft set IS_DELETED = 'F', publish_time = ?  where page_id = ?",
+                new Object[]{DatetimeOpt.currentUtilDate(), pageId});
     }
 }

@@ -1,5 +1,6 @@
 package net.locode.platform.page.service.impl;
 
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import net.locode.platform.page.dao.PageDefineDao;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @Transactional
@@ -50,8 +52,25 @@ public class PageDefineManagerImpl implements PageDefineManager {
     }
 
     @Override
-    public void deletePageDraft(String pageId) {
-        pageDraftDao.deleteObjectById(pageId);
+    public void moveToRecycleBin(String pageId) {
+        pageDraftDao.moveToRecycleBin(pageId);
+        pageDefineDao.moveToRecycleBin(pageId);
+    }
+
+    @Override
+    public void recoverFromRecycleBin(String pageId) {
+        pageDraftDao.recoverFromRecycleBin(pageId);
+        pageDefineDao.recoverFromRecycleBin(pageId);
+    }
+
+    @Override
+    public void deleteFromRecycleBin(String applicationId, Set<String> pageIds) {
+        for(String pageId : pageIds) {
+            Map<String, Object> idMap = CollectionsOpt.createHashMap(
+                    "applicationId", applicationId, "deleted", "T", "pageId", pageId);
+            pageDraftDao.deleteObjectsByProperties(idMap);
+            pageDefineDao.deleteObjectsByProperties(idMap);
+        }
     }
 
     @Override
@@ -85,7 +104,7 @@ public class PageDefineManagerImpl implements PageDefineManager {
         pageDefine.setPageTag(pageDraft.getPageTag());
         pageDefine.setSourceId(pageDraft.getSourceId());
 
-        pageDefine.setPublishDate(DatetimeOpt.currentUtilDate());
+        pageDefine.setPublishTime(DatetimeOpt.currentUtilDate());
         pageDefine.setLastUpdator(optUser);
         pageDefine.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         pageDefine.setDeleted(false);

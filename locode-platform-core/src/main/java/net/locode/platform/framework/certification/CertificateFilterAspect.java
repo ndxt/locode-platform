@@ -79,8 +79,7 @@ public class CertificateFilterAspect {
             if(SecurityMetadata.isTenantUser(topUnit, userInfo.getUserCode())) { // 用户在这个租户中
                 return;
             }
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                        makeMessage(topUnit, filterInfo));
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户不属于租户："+topUnit);
         }
         String userGroupRole;
         switch (filterInfo.groupRole()){

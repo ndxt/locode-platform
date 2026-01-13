@@ -6,6 +6,7 @@ import net.locode.platform.dde.po.OptApiInfo;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * API管理服务接口
@@ -40,10 +41,23 @@ public interface OptApiInfoManager {
     OptApiDraft updateOptApiDraft(OptApiDraft apiDraft);
 
     /**
-     * 删除草稿
+     * 将流程移入回收站
      * @param optApiId API ID
      */
-    void deleteOptApiDraft(String optApiId);
+    void moveToRecycleBin(String optApiId);
+
+    /**
+     * 从回收站张恢复流程
+     * @param optApiId API ID
+     */
+    void recoverFromRecycleBin(String optApiId);
+
+    /**
+     * 清空回收站，永久删除应用下的流程
+     * @param applicationId 应用ID
+     * @param optApiIds API IDS
+     */
+    void deleteFromRecycleBin(String applicationId, Set<String> optApiIds);
 
     /**
      * 发布草稿（将OptApiDraft转换为OptApiInfo）

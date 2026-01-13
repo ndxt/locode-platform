@@ -1,5 +1,6 @@
 package net.locode.platform.dde.service.impl;
 
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import net.locode.platform.dde.dao.OptApiDraftDao;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service("optApiInfoManager")
 @Transactional
@@ -70,9 +72,27 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     }
 
     @Override
-    public void deleteOptApiDraft(String optApiId) {
-        optApiDraftDao.deleteObjectById(optApiId);
+    public void moveToRecycleBin(String optApiId) {
+        optApiDraftDao.moveToRecycleBin(optApiId);
+        optApiInfoDao.moveToRecycleBin(optApiId);
     }
+
+    @Override
+    public void recoverFromRecycleBin(String optApiId) {
+        optApiDraftDao.recoverFromRecycleBin(optApiId);
+        optApiInfoDao.recoverFromRecycleBin(optApiId);
+    }
+
+    @Override
+    public void deleteFromRecycleBin(String applicationId, Set<String> optApiIds) {
+        for(String optApiId : optApiIds){
+            Map<String, Object> idMap = CollectionsOpt.createHashMap(
+                    "applicationId", applicationId, "deleted", "T", "optApiId", optApiId);
+            optApiInfoDao.deleteObjectsByProperties(idMap);
+            optApiDraftDao.deleteObjectsByProperties(idMap);
+        }
+    }
+
 
     @Override
     public OptApiInfo publishOptApiDraft(String optApiId, String optUser) {

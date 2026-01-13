@@ -46,7 +46,7 @@ public class ModuleInfo implements Serializable {
     private String moduleName;
 
     @Column(name = "MODULE_TYPE")
-    @Schema(title = "模块类别", description = "业务类别 S:实施业务, O:普通业务, W:流程业务, C:通用模块, A:应用入口页面")
+    @Schema(title = "模块类别 OCA", description = "业务类别 O:普通业务, C:通用模块, A:应用入口页面 已废弃的类型 W:流程业务, S:实施业务")
     private String moduleType;
 
     @Column(name = "PAGE_CODE")

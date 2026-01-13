@@ -63,9 +63,9 @@ public class PageDraft implements Serializable {
     @Schema(title = "数据结构", description = "数据结构")
     private String dataStructure;
 
-    @Column(name = "publish_date")
+    @Column(name = "publish_time")
     @Schema(title = "发布时间", description = "发布时间")
-    private Date publishDate;
+    private Date publishTime;
 
     @Column(name = "PAGE_TAG")
     @Schema(title = "页面标签", description = "页面标签")

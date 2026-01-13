@@ -1,7 +1,9 @@
 package net.locode.platform.workflow.service;
 
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.workflow.po.FlowOrganizeDefine;
 import net.locode.platform.workflow.po.FlowRoleDefine;
+import net.locode.platform.workflow.po.FlowStageDefine;
 import net.locode.platform.workflow.po.FlowVariableDefine;
 
 import java.util.List;
@@ -10,20 +12,18 @@ import java.util.Map;
 public interface FlowModuleManager {
 
     /**
-     * 根据过滤条件查询相关角色定义列表
-     * @param filter 过滤条件
-     * @param pageDesc 分页参数
+     * 获取模块中角色定义
+     * @param moduleId 过滤条件
      * @return 角色定义列表
      */
-    List<FlowRoleDefine> listFlowRoleDefinesByFilter(Map<String, Object> filter, PageDesc pageDesc);
+    List<FlowRoleDefine> listFlowRoleDefines(String moduleId);
 
     /**
-     * 根据主键id获取角色定义
-     * @param roleId 主键id
-     * @return
+     * 获取模块和通用模块中的所有角色定义
+     * @param moduleId 过滤条件
+     * @return 角色定义列表
      */
-    FlowRoleDefine getFlowRoleDefineById(String roleId);
-
+    List<FlowRoleDefine> listFlowRoleDefinesForMap(String moduleId);
     /**
      * 新增角色定义
      * @param optTeamRole 角色定义
@@ -43,20 +43,18 @@ public interface FlowModuleManager {
     void deleteFlowRoleDefineById(String roleId);
 
     /**
-     * 根据过滤条件查询相关变量定义列表
-     * @param filter 过滤条件
-     * @param pageDesc 分页参数
+     * 获取模块中相关变量定义列表
+     * @param moduleId 过滤条件
      * @return 变量定义列表
      */
-    List<FlowVariableDefine> listFlowVariableDefinesByFilter(Map<String, Object> filter, PageDesc pageDesc);
+    List<FlowVariableDefine> listFlowVariableDefines(String moduleId);
 
     /**
-     * 根据主键id获取变量定义
-     * @param variableId 主键id
-     * @return
+     * 获取模块和通用模块中的所有变量定义
+     * @param moduleId 过滤条件
+     * @return 角色定义列表
      */
-    FlowVariableDefine getFlowVariableDefineById(String variableId);
-
+    List<FlowVariableDefine> listFlowVariableDefinesForMap(String moduleId);
     /**
      * 新增变量定义
      * @param FlowVariableDefine 变量定义
@@ -75,5 +73,24 @@ public interface FlowModuleManager {
      */
     void deleteFlowVariableDefineById(String variableId);
 
-    //TODO 添加业务的阶段 维护
+    List<FlowStageDefine> listFlowStageDefines(String moduleId);
+
+    List<FlowStageDefine> listFlowStageDefinesForMap(String moduleId);
+
+    void saveFlowStageDefine(FlowStageDefine flowStageDefine);
+
+    void updateFlowStageDefine(FlowStageDefine flowStageDefine);
+
+    void deleteFlowStageDefineById(String moduleId, String stageCode);
+
+    List<FlowOrganizeDefine> listFlowOrganizeDefines(String moduleId);
+
+    List<FlowOrganizeDefine> listFlowOrganizeDefinesForMap(String moduleId);
+
+    void saveFlowOrganizeDefine(FlowOrganizeDefine flowOrganizeDefine);
+
+    void updateFlowOrganizeDefine(FlowOrganizeDefine flowOrganizeDefine);
+
+    void deleteFlowOrganizeDefineById(String moduleId, String roleCode);
+
 }

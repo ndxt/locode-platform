@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.dde.engine.RunOptApi;
 import net.locode.platform.framework.notification.NoticeMessage;
 import net.locode.platform.framework.notification.NotificationCenter;
 import net.locode.platform.workflow.commons.SubmitOptOptions;
@@ -21,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * 流程引擎中的定时任务
+ */
 @Component("flowTimedTask")
 @Transactional
 public class FlowTimedTaskImpl {
@@ -31,7 +35,7 @@ public class FlowTimedTaskImpl {
     NodeInstanceDao nodeInstanceDao;
 
     @Autowired
-    UserTaskListDao userTaskListDao;
+    private RunOptApi runOptApi;
 
     @Autowired
     private NodeInfoDao nodeInfoDao;
@@ -195,7 +199,7 @@ public class FlowTimedTaskImpl {
     }
 
     private void doNodeExpiredOpt() {
-        List<NodeInstance> activeNodes =  nodeInstanceDao.listExpireNodeInstance();
+        List<NodeInstance> activeNodes = nodeInstanceDao.listExpireNodeInstance();
         if (activeNodes == null || activeNodes.isEmpty()) {
             return;
         }
@@ -222,10 +226,8 @@ public class FlowTimedTaskImpl {
                     JSONObject params = JSONObject.from(flowInst);
                     params.putAll(JSONObject.from(nodeInfo));
                     params.putAll(JSONObject.from(nodeInst));
-                    logger.info("节点超时，自动运行api网关" + nodeInfo.getExpireCallApi() + "，参数:" + params);
-                    //Object obj =  ddeDubboTaskRun.runTask(nodeInfo.getExpireCallApi(), params);
-                    //TODO 待完善, 调用DDE接口
-                    Object obj = null;
+                    logger.info("节点超时，自动运行api网关{}，参数:{}", nodeInfo.getExpireCallApi(), params);
+                    Object obj = runOptApi.directCallApi(nodeInfo.getExpireCallApi(), params);
                     message = "节点超时，自动运行api网关:" + JSON.toJSONString(obj);
                 }
 
@@ -259,12 +261,10 @@ public class FlowTimedTaskImpl {
                     message = "流程超时，自动终止流程";
                     flowInst.setInstState(FlowInstance.FLOW_STATE_FORCE);
                     flowInstanceDao.updateObject(flowInst);
-                } else if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())){
+                } else { // if (NodeInfo.TIME_EXPIRE_OPT_CALL_API.equals(flowInfo.getExpireOpt())){
                     JSONObject params = JSONObject.from(flowInst);
-                    logger.info("流程超时，自动运行api网关" + flowInfo.getExpireCallApi() + "，参数:" + params);
-                    //Object obj = ddeDubboTaskRun.runTask(flowInfo.getExpireCallApi(), params);
-                    //TODO 待完善, 调用DDE接口
-                    Object obj = null;
+                    logger.info("流程超时，自动运行api网关{}，参数:{}", flowInfo.getExpireCallApi(), params);
+                    Object obj = runOptApi.directCallApi(flowInfo.getExpireCallApi(), params);
                     message = "流程超时，自动运行api网关:" +JSON.toJSONString(obj);
                 }
                 FlowWarning flowWarning = new FlowWarning();
@@ -307,10 +307,8 @@ public class FlowTimedTaskImpl {
                     JSONObject params = JSONObject.from(flowInst);
                     params.putAll(JSONObject.from(stageInfo));
                     params.putAll(JSONObject.from(stageInst));
-                    logger.info("阶段超时，自动运行api网关" + stageInfo.getExpireCallApi() + "，参数:" + params);
-                    //Object obj = ddeDubboTaskRun.runTask(stageInfo.getExpireCallApi(), params);
-                    //TODO 待完善, 调用DDE接口
-                    Object obj = null;
+                    logger.info("阶段超时，自动运行api网关{}，参数:{}", stageInfo.getExpireCallApi(), params);
+                    Object obj = runOptApi.directCallApi(stageInfo.getExpireCallApi(), params);
                     message = "阶段超时，自动运行api网关:" +JSON.toJSONString(obj);
                 }
                 FlowWarning flowWarning = new FlowWarning();
@@ -344,8 +342,8 @@ public class FlowTimedTaskImpl {
                     if (nodes != null) {
                         for (NodeInstance nodeInst : nodes) {
                             nodeInstanceDao.fetchObjectReference(nodeInst, "node");
-                            if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nodeInst.getNode().getNodeSyncType())
-                                    && StringUtils.equals(eventInfo.getEventName(), nodeInst.getNode().getMessageCode())) {
+                            if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nodeInst.getNode().getOptType())
+                                    && StringUtils.equals(eventInfo.getEventName(), nodeInst.getNode().getOptCode())) {
                                 hasOptEvent = true;
                                 Object ret = flowEngine.submitOpt(
                                         SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId()));

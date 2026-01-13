@@ -251,22 +251,6 @@ public class FlowEngineImpl implements FlowEngine {
         return flowInstanceDao.getObjectWithReferences(flowInstId);
     }
 
-    /**
-     * 获取流程定义信息
-     *
-     * @param flowInstId 实例id
-     * @return 流程定义信息
-     */
-    @Override
-    public FlowInfo getFlowDefine(String flowInstId) {
-        FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
-        if (flowInst == null) {
-            return null;
-        }
-        return flowInfoDao.getFlowDefineWithReferencesById(
-                flowInst.getFlowCode(), flowInst.getFlowVersion());
-    }
-
     @Override
     public List<FlowInstance> listAllFlowInstByOptTag(String flowOptTag) {
         return flowInstanceDao.listAllFlowInstByOptTag(flowOptTag);
@@ -300,7 +284,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (!NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInst.getTaskAssigned())) {
             NodeInfo node = nodeInfoDao.getObjectById(nodeInst.getNodeId());
             //B: 动态分配
-            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(node.getOptRunType())) {
+            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(node.getOptType())) {
                 nodeInst.setUserCode(userCode);
                 nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
                 nodeInstanceDao.updateObject(nodeInst);
@@ -565,7 +549,7 @@ public class FlowEngineImpl implements FlowEngine {
             FlowOptParamOptions options,
             FlowVariableTranslate flowVarTrans) {
 
-        String routerType = nextRouterNode.getRouterType();
+        String routerType = nextRouterNode.getOptType();
         List<String> resNodes = new ArrayList<>();
 
         StringBuilder preTransPath = new StringBuilder();
@@ -877,7 +861,7 @@ public class FlowEngineImpl implements FlowEngine {
             // NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptRunType())
             //      和 SysUserFilterEngine.ROLE_TYPE_GW.equalsIgnoreCase(nextOptNode.getRoleType()) 等价
             // 动态运行
-            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptRunType())) {
+            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptType())) {
                 nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_DYNAMIC);
             } else { //NodeInfo.OPT_RUN_TYPE_NORMAL.equals(nextOptNode.getOptRunType())
                 if (optUsers == null || optUsers.isEmpty()) {
@@ -920,7 +904,7 @@ public class FlowEngineImpl implements FlowEngine {
             //这段代码是检查令牌的一致性，多实例节点多次运行时会出错的，
             //这个本来的目的是为了检查从分支中返回到 主干上，因为有游离节点的存在所以需要这个检查
             //这个算法不是判断是否相等，而是应该判断层次是否一致，只要层次一致就没有问题，如果不一致就需要截断后面的层次
-            if (!"F".equals(flowInfo.getFlowClass())) {
+            if (!FlowInfo.FLOW_CLASS_FREE.equals(flowInfo.getFlowClass())) {
                 //自由流程，令牌的冲突有业务程序和流程图自己控制，无需检查
                 //查找在同一条运行路径上的相同节点
                 NodeInstance sameInst = flowInst.findLastSameNodeInst(nodeInst.getNodeId(), nodeInst, nodeInst.getNodeInstId());
@@ -958,7 +942,7 @@ public class FlowEngineImpl implements FlowEngine {
             } else if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nextOptNode.getOptType())) {
                 // 检查是否有同步消息
                 nodeInstanceDao.saveNewObject(nodeInst);
-                FlowEventInfo eventInfo = flowEventManager.getEventByFlowEvent(flowInst.getFlowInstId(), nextOptNode.getMessageCode());
+                FlowEventInfo eventInfo = flowEventManager.getEventByFlowEvent(flowInst.getFlowInstId(), nextOptNode.getOptCode());
                 if(eventInfo!=null){
                     SubmitOptOptions submitOptOptions = SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId());
                     submitOptOptions.copy(options);
@@ -1042,7 +1026,7 @@ public class FlowEngineImpl implements FlowEngine {
             boolean needSubmit = true;
             SubmitOptOptions autoSubmitOptions = SubmitOptOptions.create().nodeInst(lastNodeInstId);
             autoSubmitOptions.copy(options);
-            if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getAutoRunType())) {
+            if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getOptType())) {
                 //添加脚本的运行
                 Map<String, Object> objectMap = flowScriptRunTime.runFlowScript(nextOptNode.getOptParam(),
                         flowInst, nodeInst, varTrans, options);
@@ -1051,15 +1035,15 @@ public class FlowEngineImpl implements FlowEngine {
                 if (StringUtils.isNotBlank(lockUser)) {
                     autoSubmitOptions.workUser(lockUser);
                 }
-            } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getAutoRunType())) {
+            } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getOptType())) {
                 needSubmit = callDdeApi.runAutoOperator(varTrans, flowInst, preNodeInst == null ? nodeInst : preNodeInst,
                         nextOptNode, options.getUserCode());
             } // 要实现一个 发送内部同步消息的 自动运行节点
-            else if (NodeInfo.AUTO_NODE_OPT_CODE_MESSAGE.equals(nextOptNode.getAutoRunType())) {
+            else if (NodeInfo.AUTO_NODE_OPT_CODE_MESSAGE.equals(nextOptNode.getOptType())) {
                 FlowEventInfo eventInfo = new FlowEventInfo();
                 eventInfo.setFlowInstId(flowInst.getFlowInstId());
                 eventInfo.setSenderUser(options.getUserCode());
-                eventInfo.setEventName(nextOptNode.getMessageCode());
+                eventInfo.setEventName(nextOptNode.getOptCode());
                 eventInfo.setEventParam(nextOptNode.getOptParam());
                 flowEventManager.saveNewEvent(eventInfo);
             }
@@ -1109,7 +1093,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (transList == null || transList.isEmpty()) {
             return selTrans;
         }
-        String routerType = currNode.getRouterType();
+        String routerType = currNode.getOptType();
         if (NodeInfo.ROUTER_TYPE_BRANCH.equals(routerType)
                 || NodeInfo.ROUTER_TYPE_PARALLEL.equals(routerType)) {
             VariableFormula formula = new VariableFormula();
@@ -1687,6 +1671,7 @@ public class FlowEngineImpl implements FlowEngine {
             }
         }
         NodeInstance startNodeInst = this.resetFlowToThisNode(flowInstance.fetchFirstNodeInstance().getNodeInstId(),
+                "O",
                 managerUser);
         //退回首节点之后，删除流程变量
         flowInstManager.deleteFlowVariable(flowInstId, "", "");
@@ -1696,9 +1681,13 @@ public class FlowEngineImpl implements FlowEngine {
 
     /**
      * 从这个节点重新运行该流程，包括已经结束的流程
+     * @param nodeInstId     节点实例id
+     * @param closeNodeType  A ： auto自动，就是现在这个， N ： none 一个也不关闭，相当于新建一个， O ：others 关闭所有其他的节点
+     * @param managerUser 管理人员代码
+     * @return 新的节点实例
      */
     @Override
-    public NodeInstance resetFlowToThisNode(String nodeInstId, UserInfo managerUser) {
+    public NodeInstance resetFlowToThisNode(String nodeInstId, String closeNodeType, UserInfo managerUser) {
 
         NodeInstance thisNode = nodeInstanceDao.getObjectWithReferences(nodeInstId);
         if (thisNode == null) {
@@ -1733,8 +1722,7 @@ public class FlowEngineImpl implements FlowEngine {
         }
 
         for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
-            if (("N".equals(nodeInst.getNodeState())
-                    || "W".equals(nodeInst.getNodeState()))
+            if ("N,W,P,S".contains(nodeInst.getNodeState())
                     && (nodeInst.getNodeId().equals(thisNode.getNodeId()))
                     && nodeInst.getRunToken().equals(thisNode.getRunToken())) {
                 // 已经有一个正在运行的相同节点实例，不能重置到该节点
@@ -1752,13 +1740,13 @@ public class FlowEngineImpl implements FlowEngine {
         //String loginIp = managerUser != null ? managerUser.getLoginIp() : "";
         for (NodeInstance nodeInst : flowInst.getFlowNodeInstances()) {
             String currToken = nodeInst.getRunToken();
-            if ("N,W".contains(nodeInst.getNodeState())
-                    && currToken != null
-                    && thisToken != null
-                    && (currToken.equals(thisToken)
-                    || currToken.startsWith(thisToken + '.')
-                    || thisToken.startsWith(currToken + '.')
-                    || currToken.startsWith(thisToken + '.' + NodeInstance.RUN_TOKEN_ISOLATED))
+            if ("N,W,P,S".contains(nodeInst.getNodeState()) && ( "O".equals(closeNodeType) ||
+                    ( currToken != null
+                            && thisToken != null
+                            && ( currToken.equals(thisToken)
+                            || currToken.startsWith(thisToken + '.')
+                            || thisToken.startsWith(currToken + '.')
+                            || currToken.startsWith(thisToken + '.' + NodeInstance.RUN_TOKEN_ISOLATED)) ) )
             ) {
                 if (NodeInstance.NODE_STATE_WAITE_SUBPROCESS.equals(nodeInst.getNodeState())
                         && StringUtils.isNotBlank(nodeInst.getSubFlowInstId())) { // 结束子流程
