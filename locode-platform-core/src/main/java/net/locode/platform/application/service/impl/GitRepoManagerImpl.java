@@ -3,17 +3,20 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.algorithm.ZipCompressor;
+import com.centit.support.file.FileSystemOpt;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.service.FileInfoOpt;
 import org.eclipse.jgit.api.*;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
-import org.eclipse.jgit.lib.ReflogEntry;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.*;
@@ -25,6 +28,7 @@ import org.springframework.util.Assert;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,6 +58,8 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
     private final ApplicationProperties applicationProperties;
     private final Set<String> createdDirectories = ConcurrentHashMap.newKeySet();
+    @Autowired
+    private FileInfoOpt fileInfoOpt;
 
     /**
      * Git配置信息封装类
@@ -106,52 +112,39 @@ public class GitRepoManagerImpl implements GitRepoManager {
     }
 
     /**
-     * 获取本地仓库的提交信息
+     * 获取本地仓库的提交记录
      *
      * @param applicationInfo 应用程序信息对象，用于构建本地仓库路径
      * @param count           要获取的最近提交记录的数量
-     * @return 包含最近提交记录信息的字符串
+     * @return 提交记录数组，每个记录包含 commitId、shortCommitId、message、author、time 等字段
      * @throws Exception 当无法访问或读取git仓库时抛出异常
      */
     @Override
-    public String getLocalRepositoryInfo(ApplicationInfo applicationInfo, int count) throws Exception {
+    public JSONArray getLocalRepositoryInfo(ApplicationInfo applicationInfo, int count) throws Exception {
         validateApplicationInfo(applicationInfo);
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            return "本地仓库不存在或未初始化";
+            throw new RuntimeException("本地仓库不存在或未初始化");
         }
         try (Git git = Git.open(new File(localRepoPath))) {
-            StringBuilder info = new StringBuilder();
+            JSONArray commitArray = new JSONArray();
             // 获取最新的提交信息
             Iterable<RevCommit> commits = git.log().setMaxCount(count).call();
-            info.append("最近的提交记录:\n");
-            int commitCount = 0;
             for (RevCommit commit : commits) {
-                info.append("[").append(++commitCount).append("] ")
-                        .append(commit.getId().getName()).append(" - ")
-                        .append(commit.getShortMessage()).append(" - ")
-                        .append(commit.getAuthorIdent().getName()).append(" - ")
-                        .append(new Date(commit.getCommitTime() * 1000L)).append("\n");
+                JSONObject commitObj = new JSONObject();
+                commitObj.put("commitId", commit.getId().getName());
+                commitObj.put("shortCommitId", commit.getId().getName().substring(0, 7));
+                commitObj.put("message", commit.getShortMessage());
+                commitObj.put("fullMessage", commit.getFullMessage());
+                commitObj.put("author", commit.getAuthorIdent().getName());
+                commitObj.put("authorEmail", commit.getAuthorIdent().getEmailAddress());
+                commitObj.put("time", new Date(commit.getCommitTime() * 1000L));
+                commitArray.add(commitObj);
             }
-            if (commitCount == 0) {
-                info.append("暂无提交记录\n");
+            if (commitArray.isEmpty()) {
+                log.debug("暂无提交记录 - applicationId: {}", applicationInfo.getApplicationId());
             }
-            // 添加 reflog 信息
-            info.append("\n最近的引用日志记录:\n");
-            Iterable<ReflogEntry> reflogs = git.reflog().call();
-            int reflogCount = 0;
-            for (ReflogEntry reflog : reflogs) {
-                if (reflogCount >= count) break;
-                info.append("[").append(++reflogCount).append("] ")
-                        .append(reflog.getNewId().getName()).append(" - ")
-                        .append(reflog.getComment()).append(" - ")
-                        .append(reflog.getWho().getName()).append(" - ")
-                        .append(reflog.getWho().getWhenAsInstant()).append("\n");
-            }
-            if (reflogCount == 0) {
-                info.append("暂无引用日志记录\n");
-            }
-            return info.toString();
+            return commitArray;
         } catch (Exception e) {
             log.error("获取本地仓库信息失败 - applicationId: {}, path: {}",
                     applicationInfo.getApplicationId(), localRepoPath, e);
@@ -315,6 +308,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
     /**
      * 执行远程推送操作
+     *
      * @param forcePush 是否强制推送（以本地为准，不拉取远程）
      */
     private void performRemotePush(Git git, GitConfigInfo configInfo, StringBuilder pushMessage, boolean forcePush) throws Exception {
@@ -548,6 +542,123 @@ public class GitRepoManagerImpl implements GitRepoManager {
     }
 
     /**
+     * 从远程仓库拉取最新版本到本地
+     *
+     * @param applicationInfo 应用信息
+     * @return 拉取结果消息
+     */
+    @Override
+    public String pull(ApplicationInfo applicationInfo) throws Exception {
+        validateApplicationInfo(applicationInfo);
+
+        GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
+        if (!configInfo.hasRemoteConfig()) {
+            throw new IllegalStateException("未配置远程仓库信息，无法拉取");
+        }
+
+        String localRepoPath = buildLocalRepoPath(applicationInfo);
+        if (isNotGitRepositoryValid(localRepoPath)) {
+            throw new RuntimeException("本地仓库不存在，无法拉取");
+        }
+
+        StringBuilder pullMessage = new StringBuilder();
+
+        try (Git git = Git.open(new File(localRepoPath))) {
+            checkoutBranch(git, configInfo.getLocalBranch());
+
+            String remoteName = configInfo.getRemoteName();
+            CredentialsProvider credentials = configInfo.getCredentialsProvider();
+
+            // 配置远程仓库
+            configureRemote(git, remoteName, configInfo.gitUrl);
+
+            // 调用 pullFromRemote 拉取远程更改
+            pullFromRemote(git, remoteName, configInfo.remoteBranch, credentials);
+
+            pullMessage.append("从远程仓库拉取成功\n");
+            pullMessage.append("Remote: ").append(remoteName).append("\n");
+            pullMessage.append("Branch: ").append(configInfo.remoteBranch).append("\n");
+
+            log.info("从远程仓库拉取成功 - applicationId: {}, remote: {}, branch: {}",
+                    applicationInfo.getApplicationId(), remoteName, configInfo.remoteBranch);
+
+        } catch (Exception e) {
+            log.error("从远程仓库拉取失败 - applicationId: {}",
+                    applicationInfo.getApplicationId(), e);
+            throw new RuntimeException("从远程仓库拉取失败: " + e.getMessage(), e);
+        }
+
+        return pullMessage.toString();
+    }
+
+    /**
+     * 克隆本地仓库为ZIP文件
+     *
+     * @param applicationInfo 应用信息
+     * @return ZIP文件ID
+     */
+    @Override
+    public String cloneLocalRepository(ApplicationInfo applicationInfo) throws Exception {
+        validateApplicationInfo(applicationInfo);
+
+        String localRepoPath = buildLocalRepoPath(applicationInfo);
+        if (isNotGitRepositoryValid(localRepoPath)) {
+            throw new RuntimeException("本地仓库不存在，无法克隆");
+        }
+
+        try {
+            // 创建备份目录
+            String backupBaseDir = applicationProperties.getApp().getRepoDir() + File.separator + "clone";
+            File backupDir = new File(backupBaseDir);
+            if (!backupDir.exists()) {
+                backupDir.mkdirs();
+            }
+
+            // 生成ZIP文件名: applicationId_timestamp.zip
+            String timestamp = String.valueOf(System.currentTimeMillis());
+            String zipFileName = applicationInfo.getApplicationId() + "_" + timestamp + ".zip";
+            String zipFilePath = backupBaseDir + File.separator + zipFileName;
+
+            // 压缩本地仓库为ZIP文件（排除.git目录）
+            compressRepositoryToZip(localRepoPath, zipFilePath);
+
+            log.info("克隆本地仓库成功 - applicationId: {}, zipPath: {}",
+                    applicationInfo.getApplicationId(), zipFilePath);
+            FileInfo fileInfo = new FileInfo();
+            fileInfo.setFileName(zipFilePath);
+            fileInfo.setFileType("zip");
+            fileInfo.setLibraryId("backup");
+            fileInfo.setFileOwner("system");
+            String fileId = fileInfoOpt.saveFile(fileInfo, Files.newInputStream(Paths.get(zipFilePath)));
+            FileSystemOpt.deleteFile(zipFilePath);
+            return fileId;
+
+        } catch (Exception e) {
+            log.error("克隆本地仓库失败 - applicationId: {}",
+                    applicationInfo.getApplicationId(), e);
+            throw new RuntimeException("克隆本地仓库失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 压缩仓库目录到ZIP文件（排除.git目录）
+     *
+     * @param repoPath    仓库路径
+     * @param zipFilePath ZIP文件路径
+     */
+    private void compressRepositoryToZip(String repoPath, String zipFilePath) throws Exception {
+        File repoDir = new File(repoPath);
+        if (!repoDir.exists()) {
+            throw new RuntimeException("仓库目录不存在: " + repoPath);
+        }
+
+        // 使用ZipCompressor压缩目录
+        ZipCompressor.compress(zipFilePath, repoPath);
+
+        log.debug("压缩仓库完成 - repoPath: {}, zipPath: {}", repoPath, zipFilePath);
+    }
+
+    /**
      * 从远程仓库拉取更改
      */
     private void pullFromRemote(Git git, String remoteName, String branch, CredentialsProvider credentials) throws Exception {
@@ -562,6 +673,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
     /**
      * 推送到远程仓库
+     *
      * @param forcePush 是否强制推送（以本地为准，不拉取远程）
      */
     private void pushToRemote(Git git, String remoteName, String branch,
@@ -628,7 +740,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
      */
     private String buildLocalRepoPath(ApplicationInfo applicationInfo) {
         return applicationProperties.getApp().getRepoDir() + File.separator +
-               applicationInfo.getApplicationId();
+                applicationInfo.getApplicationId();
     }
 
     /**
