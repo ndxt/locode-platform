@@ -4,8 +4,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.po.FlowRoleDefine;
-import net.locode.platform.workflow.po.NodeInfo;
 
 import java.util.List;
 import java.util.Map;
@@ -85,7 +83,7 @@ public interface FlowDefine {
      * @param flowCode 流程代码  0 草稿 &gt; 1 最新版本
      * @param flowDefJson 流程定义描述文件
      */
-    boolean saveDraftFlowDefJson(String  flowCode, String flowDefJson);
+    void saveDraftFlowDefJson(String  flowCode, JSONObject flowDefJson);
 
     /**
      * 发布流程，返回当前流程版本号
@@ -96,11 +94,6 @@ public interface FlowDefine {
      * 获取指定版本流程定义描述文件
      */
     JSONObject getFlowDefJson(String  flowCode, int version);
-
-    /**
-     * 获取最新版本的流程定义描述文件
-     */
-    JSONObject getLastVersionFlowDefJson(String  flowCode);
 
     /**
      * 禁用某个流程
@@ -125,30 +118,7 @@ public interface FlowDefine {
     /**
      * 保存流程定义对象,(版本只能为0),并且只保存基本信息
      */
-    boolean saveDraftFlowDef(FlowInfo wfDef);
-
-    /**
-     * 保存流程定义对象,(版本只能为0),并且只流程角色
-     */
-    boolean saveDraftFlowRole(FlowInfo wfDef);
-
-    /**
-     * 保存流程定义对象,(版本只能为0),并且只流程变量
-     */
-    boolean saveDraftFlowVariableDef(FlowInfo wfDef);
-
-    /**
-     * 根据节点ID获得节点定义
-     * @param nodeId
-     * @return
-     */
-    NodeInfo getNodeInfoById(String nodeId);
-
-    /**
-     * 获取全部最新版本流程
-     */
-    List<FlowInfo> listLastVersionFlow(Map<String, Object> filterMap,
-                PageDesc pageDesc);
+    void saveNewFlowDefine(FlowInfo wfDef);
 
     /**
      * 获取某个流程全部版本
@@ -156,40 +126,36 @@ public interface FlowDefine {
     List<FlowInfo> listFlowsByCode(String wfCode, PageDesc pageDesc);
 
     /**
-     * 根据已知的流程业务，查询对应的定义流程
+     * 根据已知的流程业务，查询流程列表，用于显示流程
      * @param moduleId 业务id
      * @return 流程列表
      */
-    JSONArray listFlowsByModuleId(String moduleId);
+    JSONArray listFlowByModule(String moduleId, PageDesc pageDesc);
 
     /**
-     * 根据已知的应用id，查询对应的定义流程
-     * @param applicationId 应用id
+     * 根据已知的流程业务，用于 下拉框选择，所以要包括通用模块的流程
+     * @param moduleId 业务id
      * @return 流程列表
      */
-    JSONArray listFlowByAppId(String applicationId);
+    JSONArray listFlowForSelectedByModule(String moduleId);
+
 
     /**
-     * 根据已知的流程业务，查询对应的定义流程(包含通用模块的流程)
-     * @param moduleId
-     * @return
+     * 将流程移入回收站
+     * @param flowCode 流程代码
      */
-    JSONArray listAllFlowsByModuleId(String topUnit, String moduleId);
+    void moveToRecycleBin(String flowCode);
 
     /**
-     * 获取某一流程某一版本号中存在的所有机构表达式
-     * @param flowCode 流程代码
-     * @param version 版本
-     * @return 机构表达式列表
-     */
-    Set<String> getUnitExp(String flowCode, Integer version);
-
-       /**
-     * 根据流程code删除相关的流程定义，用于删除多余的测试数据
+     * 从回收站张恢复流程
      * @param flowCode 流程代码
      */
-    void deleteFlowDef(String flowCode);
+    void recoverFromRecycleBin(String flowCode);
 
+    /**
+     * 清空回收站， 永久删除应用下的流程
+     */
+    void deleteFromRecycleBin(String applicationId, Set<String> flowCodes);
     /**
      * 例举所有节点操作类别
      */
@@ -222,96 +188,10 @@ public interface FlowDefine {
     Map<String, String> listInsideUnitExp();
 
     /**
-     * 列举所有的子流程
-     */
-    Map<String, String> listAllSubFlow(String applicationId);
-
-    /**
-     * 获取流程最新的版本好
-     * @param flowCode 流程代码
-     * @return 流程已发布的最新版本号
-     */
-    int getFlowLastVersion(String flowCode);
-
-    /**
-     * 获取某一流程某一版本号中存在的所有办件角色
-     * @param flowCode 流程代码
-     * @param version 版本 0 草稿 -1 最新版本
-     * @return 流程的办件角色列表
-     */
-    Map<String, String> listFlowItemRoles(String flowCode, Integer version);
-
-    /**
-     * 获取某一流程某一版本号中存在的所有办件角色
-     * @param flowCode 流程代码
-     * @param version 版本 0 草稿 -1 最新版本
-     * @param roleCode 办件角色代码
-     * @return 流程的办件角色
-     */
-    FlowRoleDefine getFlowItemRole(String flowCode, Integer version, String roleCode);
-
-    /**
-     * 根据流程代码获取流程变量信息
-     * @param flowCode 流程代码
-     * @param version 版本 0 草稿 -1 最新版本
-     * @return 流程变量信息
-     */
-    Map<String, String> listFlowVariableDefines(String flowCode, Integer version);
-
-    /**
-     * 根据流程代码获取流程变量的默认值
-     * @param flowCode 流程代码
-     * @param version 版本 0 草稿 -1 最新版本
-     * @return 流程变量信息
-     */
-    Map<String, String> listFlowDefaultVariables(String flowCode, Integer version);
-
-    /**
-     * 获取流程业务中存在的所有办件角色
-     * @param moduleId 流程业务id
-     * @return 流程的办件角色列表
-     */
-    Map<String, String> listOptItemRoles(String moduleId);
-
-    /**
-     * 获取流程业务中的某个办件角色
-     * @param moduleId 流程业务id
-     * @param roleCode 办件角色代码
-     * @return 流程的办件角色
-     */
-    FlowRoleDefine getOptItemRole(String moduleId, String roleCode);
-
-    /**
-     * 根据流程业务id获取业务变量信息
-     * @param moduleId 流程业务id
-     * @return
-     */
-    Map<String, String> listOptVariableDefines(String moduleId);
-
-    /**
-     * 根据流程业务id获取业务变量默认值
-     * @param moduleId 流程业务id
-     * @return
-     */
-    Map<String, String> listOptDefaultVariables(String moduleId);
-
-
-    /**
      * 复制流程草稿或版本为一个新的流程
      * @param parameters
      * @return
      */
     String copyWorkFlow(Map<String, Object> parameters);
-
-    /**
-     * 批量删除流程
-     * @param flowCodes
-     */
-    void deleteByCodes(List<String> flowCodes);
-
-    /**
-     * 清空回收站
-     */
-    void clearRecycle(String applicationId);
 
 }

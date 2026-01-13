@@ -23,7 +23,6 @@ import net.locode.platform.file.dao.FileInfoDao;
 import net.locode.platform.file.dao.FileStoreInfoDao;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.page.dao.PageDefineDao;
@@ -39,8 +38,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.*;
 
 /**

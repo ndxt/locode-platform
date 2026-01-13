@@ -2,6 +2,7 @@ package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.dao.FlowRoleDefineDao;
+import net.locode.platform.workflow.dao.FlowStageDefineDao;
 import net.locode.platform.workflow.dao.FlowVariableDefineDao;
 import net.locode.platform.workflow.po.FlowRoleDefine;
 import net.locode.platform.workflow.po.FlowVariableDefine;
@@ -20,11 +21,13 @@ import java.util.Map;
 public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Autowired
+    private FlowVariableDefineDao flowVariableDefineDao;
+
+    @Autowired
     private FlowRoleDefineDao flowRoleDefineDao;
 
     @Autowired
-    private FlowVariableDefineDao flowVariableDefineDao;
-
+    private FlowStageDefineDao flowStageDefineDao;
 
     @Override
     public List<FlowRoleDefine> listFlowRoleDefinesByFilter(Map<String, Object> filter, PageDesc pageDesc) {

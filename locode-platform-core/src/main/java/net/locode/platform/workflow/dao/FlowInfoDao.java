@@ -9,16 +9,14 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.PageDesc;
-import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Repository
 public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
@@ -26,7 +24,7 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("flowName" , CodeBook.LIKE_HQL_ID);
         filterField.put("flowDesc" , CodeBook.LIKE_HQL_ID);
-        filterField.put(CodeBook.SELF_ORDER_BY, "flowVersion DESC, flowPublishDate DESC, flowCode DESC");
+        filterField.put(CodeBook.SELF_ORDER_BY, "flowVersion DESC, flowPublishTime DESC, flowCode DESC");
         return filterField;
     }
 
@@ -92,46 +90,42 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
         return this.listObjectsByFilter(sql, new Object[] {moduleId}, "f");
     }
 
-    public List<FlowInfo> listLastVersionFlows(
-            Map<String, Object> filterMap, PageDesc pageDesc) {
-        String sql =  "select f.FLOW_VERSION, f.FLOW_CODE, f.FLOW_NAME, f0.FLOW_STATE, f.FLOW_DESC, f.FLOW_JSON_DESC," +
-                "f. FLOW_PUBLISH_TIME, f.MODULE_ID, f.TIME_LIMIT " +
-                " from f_flow_define f  join (select flow_code, max(flow_version) as flow_version from" +
-                " f_flow_define) fm on (f.flow_code = fm.flow_code and f.flow_version = fm.flow_code)" +
-                " left join f_flow_opt_define f0 on (f.flow_code = f0.flow_code and f0.flow_version = 0) " +
-            " where 1=1 " +
-            " [:flowState| and f0.FLOW_STATE = :flowState ] " +
-            " [:(like)flowName| and f.FLOW_NAME like :flowName ] " +
-            " [:flowCode| and f.FLOW_CODE = :flowCode ]" +
-            " [:applicationId| and f.APPLICATION_ID = :applicationId ]" +
-            " [:moduleId | and f.MODULE_ID = :moduleId ] order by f.MODULE_ID" ;
-        QueryAndNamedParams queryAndNamedParams = QueryUtils.translateQuery(sql,filterMap);
-        JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
-                queryAndNamedParams.getQuery(),queryAndNamedParams.getParams(),pageDesc);
-        List<FlowInfo> ls = new ArrayList<>();
-        if(dataList != null) {
-            for(Object obj : dataList) {
-                if(obj instanceof JSONObject jo) {
-                    FlowInfo lf = new FlowInfo();
-                    lf.setFlowVersion(jo.getInteger("flowVersion"));
-                    lf.setFlowCode(jo.getString("flowCode"));
-                    lf.setFlowName(jo.getString("flowName"));
-                    lf.setFlowState(jo.getString("flowState"));
-                    lf.setFlowDesc(jo.getString("flowDesc"));
-                    lf.setFlowJsonDesc(jo.getJSONObject("flowJsonDesc"));
-                    lf.setFlowPublishTime(jo.getDate("flowPublishTime"));
-                    lf.setModuleId(jo.getString("moduleId"));
-                    lf.setTimeLimit(jo.getString("timeLimit"));
-                    ls.add(lf);
-                }
-            }
-        }
-        return ls;
+    public JSONArray listFlowViewByModule(String moduleId, PageDesc pageDesc) {
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this,
+                "select flow_code, flow_version, FLOW_NAME, FLOW_STATE, IS_DELETED, FLOW_DESC, " +
+                        "last_updator, last_update_time from f_flow_define " +
+                        "where module_id = ? and flow_version = 0 order by last_update_time desc",
+                new Object[]{moduleId}, pageDesc);
     }
 
+    public JSONArray listFlowMapByModules(Set<String> moduleIds) {
+        return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
+                "select flow_code, flow_version, FLOW_NAME, FLOW_STATE, IS_DELETED, FLOW_DESC, " +
+                        " MODULE_ID, last_updator, last_update_time from f_flow_define " +
+                        "where module_id in (:moduleIds) and flow_version = 0 ",
+                Map.of("moduleIds", moduleIds) );
+    }
 
-    public void deleteObjectByFlowCode(String flowCode){
-        this.deleteObjectsByProperties(CollectionsOpt.createHashMap("flowCode", flowCode));
+    /**
+     * 删除流程定义, 只有回收站中的流程才能被删除
+     * @param applicationId 应用ID
+     * @param flowCode 流程编号
+     */
+    public void deleteFlowByCode(String applicationId, String flowCode){
+        this.deleteObjectsByProperties(CollectionsOpt.createHashMap(
+                "applicationId", applicationId, "deleted", "T", "flowCode", flowCode));
+    }
+
+    public void moveToRecycleBin(String flowCode){
+         DatabaseOptUtils.doExecuteSql(this,
+                 "update f_flow_define set IS_DELETED = 'T' where FLOW_CODE = ?",
+                 new Object[]{flowCode});
+    }
+
+    public void recoverFromRecycleBin(String flowCode){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update f_flow_define set IS_DELETED = 'F' where FLOW_CODE = ?",
+                new Object[]{flowCode});
     }
 
     public void updateSourceId(String applicationId) {

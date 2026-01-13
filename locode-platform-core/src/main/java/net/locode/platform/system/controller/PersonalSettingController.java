@@ -28,10 +28,10 @@ import java.util.List;
 
 /**
  * @author codefan@sina.com
- * 用户针对 某个应用的设置信息，保存在服务端
+ * 用户个人设置信息，保存在服务端
  */
 
-@Tag(name = "应用设置接口", description = "用户可以在服务端存储针对这应用的设置信息，设置信息有一个json保存内容由客户端定义")
+@Tag(name = "个人设置接口", description = "用户租户管理、用户可以在服务端存储针对这应用的设置信息，设置信息有一个json保存内容由客户端定义")
 @Controller
 @RequestMapping("/sys/personal")
 public class PersonalSettingController extends BaseController {

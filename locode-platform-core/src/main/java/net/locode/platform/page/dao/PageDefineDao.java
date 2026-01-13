@@ -3,6 +3,7 @@ package net.locode.platform.page.dao;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
@@ -47,5 +48,16 @@ public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
                 new Object[]{moduleId});
     }
 
+    public void moveToRecycleBin(String pageId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update f_page_define set IS_DELETED = 'T', publish_time = ?  where page_id = ?",
+                new Object[]{DatetimeOpt.currentUtilDate(), pageId});
+    }
+
+    public void recoverFromRecycleBin(String pageId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update f_page_define set IS_DELETED = 'F', publish_time = ?  where page_id = ?",
+                new Object[]{DatetimeOpt.currentUtilDate(), pageId});
+    }
 }
 

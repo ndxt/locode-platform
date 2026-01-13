@@ -63,9 +63,9 @@ public class PageDefine implements Serializable {
     @Basic(fetch = FetchType.LAZY)
     private String dataStructure;
 
-    @Column(name = "publish_date")
+    @Column(name = "publish_time")
     @Schema(title = "发布时间", description = "发布时间")
-    private Date publishDate;
+    private Date publishTime;
 
     @Column(name = "PAGE_TAG")
     @Schema(title = "页面标签")

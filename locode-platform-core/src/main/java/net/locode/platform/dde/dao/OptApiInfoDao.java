@@ -44,7 +44,7 @@ public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
 
     public JSONArray listApiWithRoute(String applicationId){
         return DatabaseOptUtils.listObjectsBySqlAsJson(this,
-                "select a.optApiId, a.route_url, a.task_type " +
+                "select a.OPT_API_ID, a.route_url, a.task_type " +
                         "from F_OPT_API_INFO a " +
                         "where a.APPLICATION_ID = ? and a.route_url is not null", new Object[]{applicationId});
     }
@@ -73,5 +73,17 @@ public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
         DatabaseOptUtils.doExecuteSql(this,
                 "update F_OPT_API_INFO set SOURCE_ID = OPT_API_ID where MODULE_ID = ? and SOURCE_ID is null",
                 new Object[]{moduleId});
+    }
+
+    public void moveToRecycleBin(String optApiId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_OPT_API_INFO set IS_DELETED = 'T', publish_time = ?  where OPT_API_ID = ?",
+                new Object[]{DatetimeOpt.currentUtilDate(), optApiId});
+    }
+
+    public void recoverFromRecycleBin(String optApiId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_OPT_API_INFO set IS_DELETED = 'F', publish_time = ?  where OPT_API_ID = ?",
+                new Object[]{DatetimeOpt.currentUtilDate(), optApiId});
     }
 }

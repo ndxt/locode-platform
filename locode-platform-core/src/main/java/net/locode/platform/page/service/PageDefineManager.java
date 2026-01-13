@@ -5,6 +5,7 @@ import net.locode.platform.page.po.PageDraft;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 页面管理服务接口
@@ -33,10 +34,23 @@ public interface PageDefineManager {
     PageDraft updatePageDraft(PageDraft pageDraft);
 
     /**
-     * 删除草稿
+     * 将流程移入回收站
      * @param pageId 页面ID
      */
-    void deletePageDraft(String pageId);
+    void moveToRecycleBin(String pageId);
+
+    /**
+     * 从回收站张恢复流程
+     * @param pageId 页面ID
+     */
+    void recoverFromRecycleBin(String pageId);
+
+    /**
+     * 清空回收站，永久删除应用下的流程
+     * @param applicationId 应用ID
+     * @param pageIds 页面IDS
+     */
+    void deleteFromRecycleBin(String applicationId, Set<String> pageIds);
 
     /**
      * 发布草稿（将PageDraft转换为PageDefine）
