@@ -32,7 +32,7 @@ public interface FlowDefine {
      *                        nodeType = R 时 D:分支 E:汇聚  G：多实例节点  H：并行  R：游离
      *                        nodeType = E 时 T：时间触发  M：消息触发
      *                      """,
-     *          optApiId : "nodeType=C 节点操作页面id nodeType=D && optType=C 接口apiId",
+     *          optCode : "nodeType=C 节点操作页面id nodeType=D && optType=C 接口apiId nodeType=D && optType=M 消息代码",
      *          optParam : "nodeType=C 节点打开页面或者调用接口时的参数",
      *          subFlowCode ："nodeType = S 子流程代码",
      *          roleType : "nodeType=C && optType in AB ：角色类别 GW岗位 XZ行政 BJ办件 RO系统角色 SF内置表达式 EN权限表达式",

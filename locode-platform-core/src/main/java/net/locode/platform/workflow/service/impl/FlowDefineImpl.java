@@ -268,7 +268,7 @@ public class FlowDefineImpl implements FlowDefine {
                 if (StringRegularOpt.isNvl(nd.getSubFlowCode()))
                     throw new ObjectException("子流程节点：" + nd.getNodeName() + ",没有指定流程代码。");
             } else if (NodeInfo.NODE_TYPE_OPT.equals(nd.getNodeType())) {
-                if (StringRegularOpt.isNvl(nd.getOptApiId()))
+                if (StringRegularOpt.isNvl(nd.getOptCode()))
                     throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定业务操作代码。");
                 if (StringRegularOpt.isNvl(nd.getRoleType()))
                     throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定角色类别。");
@@ -288,15 +288,15 @@ public class FlowDefineImpl implements FlowDefine {
                     nd.setRoleType(SysUserFilterEngine.ROLE_TYPE_ENGINE);
                     nd.setPowerExp("U(P)");
                 }
-                if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nd.getAutoRunType())
-                    && StringRegularOpt.isNvl(nd.getOptApiId())) {
+                if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nd.getOptType())
+                    && StringRegularOpt.isNvl(nd.getOptCode())) {
                     throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定业务操作代码。");
-                } else if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nd.getAutoRunType())
+                } else if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nd.getOptType())
                     && StringRegularOpt.isNvl(nd.getOptParam())) {
                     throw new ObjectException("自动运行节点：" + nd.getNodeName() + ",没有运行的script。");
                 }
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nd.getNodeType())) {
-                if (StringRegularOpt.isNvl(nd.getRouterType())) {
+                if (StringRegularOpt.isNvl(nd.getOptType())) {
                     throw new ObjectException("路由节点：" + nd.getNodeName() + ",没有指定路由类型。");
                 }
             }
@@ -307,8 +307,8 @@ public class FlowDefineImpl implements FlowDefine {
             if (StringUtils.isBlank(tran.getTransCondition())) {
                 NodeInfo nd = newFlowDef.getFlowNodeById(tran.getStartNodeId());
                 if (nd != null && NodeInfo.NODE_TYPE_ROUTE.equals(nd.getNodeType()) &&
-                    (NodeInfo.ROUTER_TYPE_BRANCH.equals(nd.getRouterType())
-                        || NodeInfo.ROUTER_TYPE_PARALLEL.equals(nd.getRouterType()))) {
+                    (NodeInfo.ROUTER_TYPE_BRANCH.equals(nd.getOptType())
+                        || NodeInfo.ROUTER_TYPE_PARALLEL.equals(nd.getOptType()))) {
                     throw new ObjectException("流转：" + tran.getTransName() + ",没有指定流转条件。");
                 }
             }

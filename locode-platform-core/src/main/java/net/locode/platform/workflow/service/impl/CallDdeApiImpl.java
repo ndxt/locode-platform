@@ -37,7 +37,7 @@ public class CallDdeApiImpl implements CallDdeApi {
     @Override
     public boolean runAutoOperator(FlowVariableTranslate varTrans, FlowInstance flowInst, NodeInstance nodeInst,
                                    NodeInfo nodeInfo, String optUserCode) {
-        if (StringUtils.isBlank(nodeInfo.getOptApiId())) {
+        if (StringUtils.isBlank(nodeInfo.getOptCode())) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                 "配置信息有误，接口调用自动运行节点没有正确配置接口id:" + nodeInfo.getNodeId());
         }
@@ -67,9 +67,9 @@ public class CallDdeApiImpl implements CallDdeApi {
                 params.put("optParam", objParams);
             }
         }
-        logger.info("自动运行api网关{}，参数:{}", nodeInfo.getOptApiId(), params);
+        logger.info("自动运行api网关{}，参数:{}", nodeInfo.getOptCode(), params);
         try {
-            runOptApi.directCallApi(nodeInfo.getOptApiId(), params);
+            runOptApi.directCallApi(nodeInfo.getOptCode(), params);
             return true;
         } catch (Exception e) {
             throw new ObjectException(WorkflowException.AutoRunNodeDubboError,"api自动运行节点 " + nodeInst.getNodeInstId() + "出错." + e.getMessage());

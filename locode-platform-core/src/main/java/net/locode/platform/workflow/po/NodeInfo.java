@@ -127,8 +127,8 @@ public class NodeInfo implements Serializable {
      * 业务页面代码 关联到 API接口ID
      **/
     @Schema(title = "业务页面pageId代码 API接口ID")
-    @Column(name = "OPT_API_ID")
-    private String optApiId;
+    @Column(name = "OPT_CODE")
+    private String optCode;
 
     @Column(name = "OPT_PARAM")
     @Schema(title = "操作参数")
@@ -234,17 +234,9 @@ public class NodeInfo implements Serializable {
     @Schema(title = "超时操作")
     private String expireOpt;
 
-    @Column(name = "Warning_Rule")
-    @Schema(title = "预警规则， 没有使用，可以删除")
-    private String warningRule;
-
     @Column(name = "Warning_Param")
     @Schema(title = "预警参数")
     private String warningParam;
-
-    @Column(name = "RISK_INFO")
-    @Schema(title = "风险信息， 这个没有用到，可以删除")
-    private String riskInfo;
 
     public static final String NODE_NOTICE_TYPE_NONE  = "N";
     public static final String NODE_NOTICE_TYPE_DEFAULT  = "D";
@@ -267,11 +259,6 @@ public class NodeInfo implements Serializable {
     @Schema(title = "操作操作API")
     private String expireCallApi;
 
-    @Column(name = "SOURCE_ID")
-    @Schema(title = "模板来源， 这个不需要可以删除")
-    @JSONField(serialize = false)
-    private String sourceId;
-
     @JSONField(serialize=false)
     @Transient
     private FlowInfo flowDefine;
@@ -288,52 +275,7 @@ public class NodeInfo implements Serializable {
         this.inheritType = "0";
     }
 
-    public String getOptRunType(){
-        return NODE_TYPE_OPT.equals(this.nodeType)?this.optType: null;
-    }
 
-    public void setOptRunType(String optRunType){
-        // 自动执行节点的流程图json中optRunType为D, 子流程节点的流程图json中optRunType为S
-        if (!NODE_TYPE_AUTO.equals(optRunType) && !NODE_TYPE_SUBFLOW.equals(optRunType)) {
-            this.nodeType = NODE_TYPE_OPT;
-            this.optType = optRunType;
-        }
-    }
-
-    public String getAutoRunType(){
-        return NODE_TYPE_AUTO.equals(this.nodeType)?this.optType: null;
-    }
-
-    public void setAutoRunType(String autoRunType){
-        this.nodeType = NODE_TYPE_AUTO;
-        this.optType = autoRunType;
-    }
-
-    public String getRouterType(){
-        return NODE_TYPE_ROUTE.equals(this.nodeType)?this.optType: null;
-    }
-
-    public void setRouterType(String routerType){
-        this.nodeType = NODE_TYPE_ROUTE;
-        this.optType = routerType;
-    }
-
-    public String getNodeSyncType(){
-        return NODE_TYPE_SYNC.equals(this.nodeType)?this.optType: null;
-    }
-
-    public String getMessageCode(){
-        return this.optApiId;
-    }
-
-    public void setMessageCode(String messageCode){
-        this.optApiId = messageCode;
-    }
-
-    public void setNodeSyncType(String nodeSyncType){
-        this.nodeType = NODE_TYPE_SYNC;
-        this.optType = nodeSyncType;
-    }
 
     public void copy(NodeInfo other) {
         //this.setNodeId(other.getNodeId());
@@ -345,7 +287,7 @@ public class NodeInfo implements Serializable {
 
         this.applicationId = other.getApplicationId();
         this.moduleId = other.getModuleId();
-        this.optApiId = other.getOptApiId();
+        this.optCode = other.getOptCode();
         this.optParam = other.getOptParam();
         this.subFlowCode = other.getSubFlowCode();
         this.roleType = other.getRoleType();
@@ -365,13 +307,10 @@ public class NodeInfo implements Serializable {
     }
 
     public void copyNotNullProperty(NodeInfo other) {
-
         /*if (other.getNodeId() != null)
             this.setNodeId(other.getNodeId());*/
-
         if( other.getFlowDefine() != null)
             this.setFlowDefine(other.getFlowDefine());
-
         if (other.getNodeType() != null)
             this.nodeType = other.getNodeType();
         if (other.getNodeName() != null)
@@ -384,8 +323,8 @@ public class NodeInfo implements Serializable {
             this.moduleId = other.getModuleId();
         if (other.getOptParam() != null)
             this.optParam = other.getOptParam();
-        if (other.getOptApiId() != null)
-            this.optApiId = other.getOptApiId();
+        if (other.getOptCode() != null)
+            this.optCode = other.getOptCode();
         if (other.getSubFlowCode() != null)
             this.subFlowCode = other.getSubFlowCode();
         if (other.getRoleType() != null)
@@ -432,7 +371,7 @@ public class NodeInfo implements Serializable {
         this.optType =  null;
         this.applicationId =  null;
         this.moduleId =  null;
-        this.optApiId = null;
+        this.optCode = null;
         this.optParam =  null;
         this.subFlowCode = null;
         this.roleType = null;

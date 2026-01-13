@@ -284,7 +284,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (!NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInst.getTaskAssigned())) {
             NodeInfo node = nodeInfoDao.getObjectById(nodeInst.getNodeId());
             //B: 动态分配
-            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(node.getOptRunType())) {
+            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(node.getOptType())) {
                 nodeInst.setUserCode(userCode);
                 nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
                 nodeInstanceDao.updateObject(nodeInst);
@@ -549,7 +549,7 @@ public class FlowEngineImpl implements FlowEngine {
             FlowOptParamOptions options,
             FlowVariableTranslate flowVarTrans) {
 
-        String routerType = nextRouterNode.getRouterType();
+        String routerType = nextRouterNode.getOptType();
         List<String> resNodes = new ArrayList<>();
 
         StringBuilder preTransPath = new StringBuilder();
@@ -861,7 +861,7 @@ public class FlowEngineImpl implements FlowEngine {
             // NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptRunType())
             //      和 SysUserFilterEngine.ROLE_TYPE_GW.equalsIgnoreCase(nextOptNode.getRoleType()) 等价
             // 动态运行
-            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptRunType())) {
+            if (NodeInfo.OPT_RUN_TYPE_DYNAMIC.equals(nextOptNode.getOptType())) {
                 nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_DYNAMIC);
             } else { //NodeInfo.OPT_RUN_TYPE_NORMAL.equals(nextOptNode.getOptRunType())
                 if (optUsers == null || optUsers.isEmpty()) {
@@ -942,7 +942,7 @@ public class FlowEngineImpl implements FlowEngine {
             } else if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nextOptNode.getOptType())) {
                 // 检查是否有同步消息
                 nodeInstanceDao.saveNewObject(nodeInst);
-                FlowEventInfo eventInfo = flowEventManager.getEventByFlowEvent(flowInst.getFlowInstId(), nextOptNode.getMessageCode());
+                FlowEventInfo eventInfo = flowEventManager.getEventByFlowEvent(flowInst.getFlowInstId(), nextOptNode.getOptCode());
                 if(eventInfo!=null){
                     SubmitOptOptions submitOptOptions = SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId());
                     submitOptOptions.copy(options);
@@ -1026,7 +1026,7 @@ public class FlowEngineImpl implements FlowEngine {
             boolean needSubmit = true;
             SubmitOptOptions autoSubmitOptions = SubmitOptOptions.create().nodeInst(lastNodeInstId);
             autoSubmitOptions.copy(options);
-            if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getAutoRunType())) {
+            if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nextOptNode.getOptType())) {
                 //添加脚本的运行
                 Map<String, Object> objectMap = flowScriptRunTime.runFlowScript(nextOptNode.getOptParam(),
                         flowInst, nodeInst, varTrans, options);
@@ -1035,15 +1035,15 @@ public class FlowEngineImpl implements FlowEngine {
                 if (StringUtils.isNotBlank(lockUser)) {
                     autoSubmitOptions.workUser(lockUser);
                 }
-            } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getAutoRunType())) {
+            } else if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nextOptNode.getOptType())) {
                 needSubmit = callDdeApi.runAutoOperator(varTrans, flowInst, preNodeInst == null ? nodeInst : preNodeInst,
                         nextOptNode, options.getUserCode());
             } // 要实现一个 发送内部同步消息的 自动运行节点
-            else if (NodeInfo.AUTO_NODE_OPT_CODE_MESSAGE.equals(nextOptNode.getAutoRunType())) {
+            else if (NodeInfo.AUTO_NODE_OPT_CODE_MESSAGE.equals(nextOptNode.getOptType())) {
                 FlowEventInfo eventInfo = new FlowEventInfo();
                 eventInfo.setFlowInstId(flowInst.getFlowInstId());
                 eventInfo.setSenderUser(options.getUserCode());
-                eventInfo.setEventName(nextOptNode.getMessageCode());
+                eventInfo.setEventName(nextOptNode.getOptCode());
                 eventInfo.setEventParam(nextOptNode.getOptParam());
                 flowEventManager.saveNewEvent(eventInfo);
             }
@@ -1093,7 +1093,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (transList == null || transList.isEmpty()) {
             return selTrans;
         }
-        String routerType = currNode.getRouterType();
+        String routerType = currNode.getOptType();
         if (NodeInfo.ROUTER_TYPE_BRANCH.equals(routerType)
                 || NodeInfo.ROUTER_TYPE_PARALLEL.equals(routerType)) {
             VariableFormula formula = new VariableFormula();

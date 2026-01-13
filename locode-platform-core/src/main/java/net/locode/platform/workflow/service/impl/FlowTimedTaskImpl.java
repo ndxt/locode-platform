@@ -344,8 +344,8 @@ public class FlowTimedTaskImpl {
                     if (nodes != null) {
                         for (NodeInstance nodeInst : nodes) {
                             nodeInstanceDao.fetchObjectReference(nodeInst, "node");
-                            if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nodeInst.getNode().getNodeSyncType())
-                                    && StringUtils.equals(eventInfo.getEventName(), nodeInst.getNode().getMessageCode())) {
+                            if (NodeInfo.SYNC_NODE_TYPE_MESSAGE.equals(nodeInst.getNode().getOptType())
+                                    && StringUtils.equals(eventInfo.getEventName(), nodeInst.getNode().getOptCode())) {
                                 hasOptEvent = true;
                                 Object ret = flowEngine.submitOpt(
                                         SubmitOptOptions.create().nodeInst(nodeInst.getNodeInstId()));

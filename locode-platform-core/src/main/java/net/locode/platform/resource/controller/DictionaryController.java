@@ -170,7 +170,7 @@ public class DictionaryController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public List<DataDictionary>  getDataDictionaryDetail(
             @Parameter(description = "数据字典的类别代码", required = true) @PathVariable String catalogCode,
-            HttpServletRequest request) {
+            String topUnit, HttpServletRequest request) {
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
         searchColumn.put("catalogCode", catalogCode);
         List<DataDictionary> datas = dictionaryManager.listDataDictionaries(searchColumn);
