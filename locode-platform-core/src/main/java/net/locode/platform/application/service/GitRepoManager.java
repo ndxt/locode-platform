@@ -73,4 +73,12 @@ public interface GitRepoManager {
      */
     String cloneLocalRepository(ApplicationInfo applicationInfo) throws Exception;
 
+    /**
+     * 检出指定提交（不改变工作目录，仅切换HEAD指针）
+     * @param applicationInfo 应用信息
+     * @param commitId 提交ID
+     * @throws Exception 异常
+     */
+    void checkoutCommit(ApplicationInfo applicationInfo, String commitId) throws Exception;
+
 }

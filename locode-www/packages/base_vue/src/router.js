@@ -5,9 +5,11 @@ import { setCache } from '@/utils'
 import { NotFound } from '@/components'
 import {
     Login, Retrieve, Register, Personal,
-    System, Unit, User, Log, Calendar, DeptUnit, DeptUser, Role, Mobile,
+    System, Unit, User, Log, Calendar, DeptUnit, DeptUser, Role, Mobile, Lessee, Tenant,
     Application,
 } from '@/pages'
+
+const { AUTH, NO_AUTH } = store.state.config
 
 const router = createRouter({
     history: createWebHistory(),
@@ -25,53 +27,47 @@ const router = createRouter({
                 { path: 'user', name: 'user', component: User, meta: { title: '用户管理' } },
                 { path: 'log', name: 'log', component: Log, meta: { title: '系统日志' } },
                 { path: 'calendar', name: 'calendar', component: Calendar, meta: { title: '企业日历' } },
-                {
-                    path: 'deptUnit', name: 'deptUnit', component: DeptUnit, meta: { title: '部门机构' },
-                    // beforeEnter: async (to, from, next) => {
-                    //     if (store.state.userInfo.tenantRole.indexOf('orgadmin') < 0) {
-                    //         message.error('您暂无权限查看刚刚访问的页面')
-                    //         next('unit')
-                    //     }
-                    // },
-                },
-                {
-                    path: 'deptUser', name: 'deptUser', component: DeptUser, meta: { title: '部门用户' },
-                    // beforeEnter: async (to, from, next) => {
-                    //     if (store.state.userInfo.tenantRole.indexOf('orgadmin') < 0) {
-                    //         message.error('您暂无权限查看刚刚访问的页面')
-                    //         next('unit')
-                    //     }
-                    // },
-                },
-                {
-                    path: 'role', name: 'role', component: Role, meta: { title: '角色管理' },
-                    // beforeEnter: async () => {
-                    //     const { isSystem, isAdmin } = store.state
-                    //     if (!isSystem && !isAdmin) {
-                    //         message.error('您暂无权限查看刚刚访问的页面')
-                    //         next('unit')
-                    //     }
-                    // },
-                },
-                {
-                    path: 'mobile', name: 'mobile', component: Mobile, meta: { title: 'App管理' },
-                    // beforeEnter: async (to, from, next) => {
-                    //     const { isSystem, isAdmin } = store.state
-                    //     if (!isSystem && !isAdmin) {
-                    //         message.error('您暂无权限查看刚刚访问的页面')
-                    //         next('unit')
-                    //     }
-                    // },
-                },
+                { path: 'deptUnit', name: 'deptUnit', component: DeptUnit, meta: { title: '部门机构' } },
+                { path: 'deptUser', name: 'deptUser', component: DeptUser, meta: { title: '部门用户' } },
+                { path: 'role', name: 'role', component: Role, meta: { title: '角色管理' } },
+                { path: 'mobile', name: 'mobile', component: Mobile, meta: { title: 'App管理' } },
+                { path: 'lessee', name: 'lessee', component: Lessee, meta: { title: '当前租户' } },
+                { path: 'tenant', name: 'tenant', component: Tenant, meta: { title: '租户管理' } },
             ],
         },
         { path: '/application', name: 'application', component: Application, meta: { title: '平台与应用' } },
     ],
 })
+const beforeAuth = to => {
+    const { name, meta: { title } } = to
+    let result = true
+    const { userInfo, isSystem, isAdmin } = store.state
+    // switch (name) {
+    //     case 'deptUnit':
+    //     case 'deptUser':
+    //         result = userInfo?.tenantRole?.includes('orgadmin')
+    //         break
+    //     case 'tenant':
+    //         result = isSystem
+    //         break
+    //     default:
+    //         result = isSystem || isAdmin
+    //         break
+    // }
+    if (!result) {
+        message.error(`您暂无权限查看（${title}）页面`)
+        router.push({ name: 'unit' })
+    }
+    return result
+}
 
 router.beforeEach(async (to, from, next) => {
-    if (store.state.config.NO_AUTH.includes(to.path)) {
+    const { name } = to
+    if (NO_AUTH.includes(name)) {
         return next()
+    }
+    if (AUTH.includes(name) && !beforeAuth(to)) {
+        return next(false)
     }
     if (await store.dispatch('reloadUser')) {
         setCache('lastRoute_lc', to)

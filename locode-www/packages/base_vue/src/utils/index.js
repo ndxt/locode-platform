@@ -76,3 +76,35 @@ export function getRandomString() {
     }).join('')
     return `${randomNumber}@${randomLetters}`
 }
+export function searchTree(tree, keyword, keys = ['label'], childrenKey = 'children') {
+    if (!Array.isArray(tree)) return []
+    // 空关键字时返回原始数据
+    if (!keyword) return tree
+    const result = []
+    tree.forEach(node => {
+        let isMatch = false
+        // 检查当前节点是否匹配
+        keys.forEach(v => {
+            if (node[v] && typeof node[v] === 'string' && node[v].includes(keyword)) {
+                isMatch = true
+            }
+        })
+        // 检查子节点
+        const copyNode = JSON.parse(JSON.stringify(node))
+        if (node[childrenKey] && node[childrenKey].length) {
+            const filterChildren = searchTree(node[childrenKey], keyword, keys, childrenKey)
+            if (filterChildren.length) {
+                isMatch = true
+                copyNode[childrenKey] = filterChildren
+            } else {
+                // 如果子节点没有匹配项，删除children属性
+                delete copyNode[childrenKey]
+            }
+        }
+        // 如果当前节点匹配或子节点有匹配，保留该节点
+        if (isMatch) {
+            result.push(copyNode)
+        }
+    })
+    return result
+}

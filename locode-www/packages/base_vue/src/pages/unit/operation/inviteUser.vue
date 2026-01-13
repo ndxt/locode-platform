@@ -54,7 +54,7 @@ const invite = async ({ userCode }) => {
     applyType: 'T',
   })
   if (code === 0) {
-    message.success(msg)
+    message.success(msg || '邀请成功')
     emits('ok')
   }
 }

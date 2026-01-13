@@ -168,7 +168,7 @@ const UnitTableRef = ref(null)
 const RoleTableRef = ref(null)
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
-const isSA = ref(true) // computed(() => store.state.isSystem || store.state.isAdmin)
+const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const activeLeft = ref('1')
 const activeRight = ref('1')
 const reloadLeft = async () => {

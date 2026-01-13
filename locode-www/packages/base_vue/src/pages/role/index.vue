@@ -16,15 +16,17 @@
     <div class="right">
       <a-tabs v-model:activeKey="active" size="small" @change="reloadRight">
         <a-tab-pane key="1" tab="角色信息" />
-        <a-tab-pane key="2" tab="角色人员" :disabled="isG" />
+        <a-tab-pane key="2" tab="角色用户" :disabled="isG" />
         <a-tab-pane key="3" tab="业务权限" />
       </a-tabs>
       <template v-if="active === '1'">
         <a-descriptions v-if="Object.keys(roleMenu.selected).length">
-          <a-descriptions-item label="编码">{{ roleMenu.selected.roleCode }}</a-descriptions-item>
-          <a-descriptions-item label="名称">{{ roleMenu.selected.roleName }}</a-descriptions-item>
-          <a-descriptions-item label="类型">{{ roleMenu.types[roleMenu.selected.roleType] }}</a-descriptions-item>
-          <a-descriptions-item label="描述">{{ roleMenu.selected.unitDesc }}</a-descriptions-item>
+          <a-descriptions-item label="编码" span="3">{{ roleMenu.selected.roleCode }}</a-descriptions-item>
+          <a-descriptions-item label="名称" span="3">{{ roleMenu.selected.roleName }}</a-descriptions-item>
+          <a-descriptions-item label="类型" span="3">
+            {{ roleMenu.types[roleMenu.selected.roleType] }}
+          </a-descriptions-item>
+          <a-descriptions-item label="描述" span="3">{{ roleMenu.selected.unitDesc }}</a-descriptions-item>
         </a-descriptions>
         <Empty v-else class="center" />
       </template>
@@ -46,17 +48,14 @@
         </Table>
       </template>
       <template v-else-if="active === '3'">
-        <!-- <div v-if="Object.keys(roleMenu.selected).length > 0" style="position: relative; flex: auto; overflow: auto;">
-          <a-tree blockNode checkable v-model:expandedKeys="roleInfo.expandedKeys"
-            v-model:checkedKeys="roleInfo.rolePower" :selectable="false" :fieldNames="roleInfo.fieldNames"
-            :treeData="power" style="margin-left: 20px;">
-            <template #title="{ text, optMethod }">
-              <span :class="{ orange: optMethod === 'api' }">{{ text }}</span>
-            </template>
+        <!-- <a-tree v-if="Object.keys(roleMenu.selected).length" blockNode checkable
+          v-model:checkedKeys="roleInfo.rolePower" v-model:expandedKeys="roleInfo.expandedKeys" :selectable="false"
+          :fieldNames="roleInfo.fieldNames" :treeData="power" style="margin-left: 20px;">
+          <template #title="{ text, optMethod }">
+            <span :class="{ orange: optMethod === 'api' }">{{ text }}</span>
+          </template>
   </a-tree>
-  <SpinTool center central v-if="roleInfo.loadPower" tip="正在处理..." style="background: none;" />
-</div>
-<EmptyTool v-else class="center" /> -->
+  <Empty v-else class="center" /> -->
       </template>
     </div>
   </div>
@@ -126,9 +125,10 @@ const roleMenu = reactive({
         }, [
           h('span', { style: { flex: 'auto' } }, roleName),
           h(SetRole, { row: v, onOk: roleMenu.reload }),
-          h(Popconfirm, { title: `删除角色（${roleName}）？`, onConfirm: () => roleMenu.remove(v) },
-            h(DeleteOutlined, { class: 'red' })
-          )
+          h(Popconfirm, {
+            title: `删除角色（${roleName}）？`,
+            onConfirm: () => roleMenu.remove(v),
+          }, () => h(DeleteOutlined, { class: 'red' }))
         ])
       }
     })
@@ -169,26 +169,28 @@ const roleUser = reactive({
     }
   },
 })
-const reloadPower = async () => {
-  const p = await powerApi.getPower()
-  roleInfo.expandedKeys = []
-  roleInfo.expandedKeys1 = []
-  handleMenu(p.data.data)
-  roleInfo.expandedKeys1 = roleInfo.expandedKeys
-  store.commit('setState', {
-    power: p.data.data || [],
-  })
-}
-const handleMenu = (data = []) => {
-  data.forEach(v => {
-    if (v.children && v.children.length) {
-      handleMenu(v.children)
-    }
-    if (v.optMethods && v.optMethods.length) {
-      v.children = [].concat(v.optMethods.map(m => ({ ...m, text: m.optName })), v?.children || [])
-    }
-  })
-}
+const rolePower = reactive({
+  reload: async () => {
+    const p = await powerApi.getPower()
+    roleInfo.expandedKeys = []
+    roleInfo.expandedKeys1 = []
+    handleMenu(p.data.data)
+    roleInfo.expandedKeys1 = roleInfo.expandedKeys
+    store.commit('setState', {
+      power: p.data.data || [],
+    })
+  },
+  handleData: (data = []) => {
+    data.forEach(v => {
+      if (v.children && v.children.length) {
+        handleMenu(v.children)
+      }
+      if (v.optMethods && v.optMethods.length) {
+        v.children = [].concat(v.optMethods.map(m => ({ ...m, text: m.optName })), v?.children || [])
+      }
+    })
+  }
+})
 
 onMounted(() => {
   roleMenu.reload()
@@ -209,11 +211,24 @@ onMounted(() => {
     flex: 3;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
 
     .search {
       display: flex;
       justify-content: space-between;
       align-items: center;
+    }
+
+    .ant-menu {
+      margin-top: 10px;
+      overflow: hidden auto;
+      flex: auto;
+      background: none;
+      border: none;
+
+      :deep(.ant-menu-item) {
+        height: 30px;
+      }
     }
   }
 

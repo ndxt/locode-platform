@@ -803,4 +803,49 @@ public class GitRepoManagerImpl implements GitRepoManager {
         }
         return gitConfig.toJavaObject(GitConfigInfo.class);
     }
+
+    /**
+     * 检出指定提交（仅切换HEAD指针，不改变工作目录）
+     *
+     * @param applicationInfo 应用信息
+     * @param commitId        提交ID
+     */
+    @Override
+    public void checkoutCommit(ApplicationInfo applicationInfo, String commitId) throws Exception {
+        validateApplicationInfo(applicationInfo);
+        Assert.hasText(commitId, "Commit ID不能为空");
+
+        String localRepoPath = buildLocalRepoPath(applicationInfo);
+        GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
+
+        if (isNotGitRepositoryValid(localRepoPath)) {
+            throw new RuntimeException("本地仓库不存在，无法检出提交");
+        }
+
+        try (Git git = Git.open(new File(localRepoPath))) {
+            // 切换到指定分支
+            checkoutBranch(git, configInfo.getLocalBranch());
+
+            // 验证commit ID是否存在
+            ObjectId objectId = git.getRepository().resolve(commitId);
+            if (objectId == null) {
+                throw new IllegalArgumentException("无效的Commit ID: " + commitId);
+            }
+
+            // 使用 --soft 模式重置，仅切换HEAD指针，不改变工作目录
+            // 这样可以保留当前工作目录的文件，然后可以访问指定提交的文件
+            git.reset()
+                    .setMode(org.eclipse.jgit.api.ResetCommand.ResetType.SOFT)
+                    .setRef(commitId)
+                    .call();
+
+            log.info("检出提交成功 - applicationId: {}, commitId: {}",
+                    applicationInfo.getApplicationId(), commitId);
+
+        } catch (Exception e) {
+            log.error("检出提交失败 - applicationId: {}, commitId: {}",
+                    applicationInfo.getApplicationId(), commitId, e);
+            throw new RuntimeException("检出提交失败: " + e.getMessage(), e);
+        }
+    }
 }

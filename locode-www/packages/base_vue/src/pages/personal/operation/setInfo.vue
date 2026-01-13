@@ -58,8 +58,13 @@ const disabledDate = c => c && c >= dayjs().endOf('day')
 const submit = async () => {
   await FormRef.value.validateFields()
   loading.value = true
+  const { userCode, userName, userSex, userDesc, avatarImage } = formData
   const { code } = await userApi.update({
-    ...formData,
+    userCode,
+    userName,
+    userSex,
+    userDesc,
+    avatarImage,
     userBirthday: dayjs(formData.userBirthday).format('YYYY-MM-DD'),
   })
   if (code === 0) {

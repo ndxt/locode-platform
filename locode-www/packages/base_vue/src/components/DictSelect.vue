@@ -32,14 +32,14 @@ const options = ref([])
 const reload = async () => {
   options.value = []
   const { catalogCode, disabledOption } = props
-  // const { code, data } = await dictApi.getDetail({
-  //   topUnit: userInfo.value.topUnit,
-  //   catalogCode,
-  // })
-  // if (code === 0) {
-  //   data.forEach(v => v.disabled = disabledOption.includes(v.dataCode))
-  //   options.value = data
-  // }
+  const { code, data } = await dictApi.getDetail({
+    topUnit: userInfo.value.topUnit,
+    catalogCode,
+  })
+  if (code === 0) {
+    data.forEach(v => v.disabled = disabledOption.includes(v.dataCode))
+    options.value = data
+  }
 }
 const change = value => emits('change', value)
 

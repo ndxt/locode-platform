@@ -12,17 +12,17 @@
                         <div v-if="getData(current)" class="text">{{ getData(current).workDayDesc }}</div>
                     </div>
                     <template #overlay>
-                        <a-menu :items="items(current)" />
+                        <a-menu v-if="isSA" :items="items(current)" />
                     </template>
                 </a-dropdown>
             </template>
         </a-calendar>
         <a-descriptions bordered size="small">
-            <a-descriptions-item label="日期" :span="3">{{ value?.format('YYYY-MM-DD') }}</a-descriptions-item>
-            <a-descriptions-item label="类型" :span="3">
+            <a-descriptions-item label="日期" span="3">{{ value?.format('YYYY-MM-DD') }}</a-descriptions-item>
+            <a-descriptions-item label="类型" span="3">
                 {{options.find(f => f.value === valueInfo?.dayType)?.label}}
             </a-descriptions-item>
-            <a-descriptions-item label="描述" :span="3">{{ valueInfo?.workDayDesc }}</a-descriptions-item>
+            <a-descriptions-item label="描述" span="3">{{ valueInfo?.workDayDesc }}</a-descriptions-item>
         </a-descriptions>
     </div>
 </template>
@@ -37,7 +37,7 @@ import SetFlag from './operation/setFlag.vue'
 
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
-const isSA = ref(true) // computed(() => store.state.isSystem || store.state.isAdmin)
+const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const dateData = ref([])
 const value = ref(dayjs())
 const valueInfo = computed(() => {
