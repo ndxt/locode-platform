@@ -42,9 +42,12 @@ public interface GitRepoManager {
     String rollbackToVersion(ApplicationInfo applicationInfo, String commitId) throws Exception;
 
     /**
-     * 获取本地仓库信息
+     * 获取本地仓库的提交记录
+     * @param applicationInfo 应用信息
+     * @param count 获取的记录数量
+     * @return 提交记录数组，每个记录包含 commitId、message、author、time 等字段
      */
-    String getLocalRepositoryInfo(ApplicationInfo applicationInfo, int count) throws Exception;
+    JSONArray getLocalRepositoryInfo(ApplicationInfo applicationInfo, int count) throws Exception;
 
     /**
      * 获取文件差异
@@ -55,5 +58,19 @@ public interface GitRepoManager {
      * 检查仓库状态
      */
     String checkRepositoryStatus(ApplicationInfo applicationInfo) throws Exception;
+
+    /**
+     * 从远程仓库拉取最新版本到本地
+     * @param applicationInfo 应用信息
+     * @return 拉取结果
+     */
+    String pull(ApplicationInfo applicationInfo) throws Exception;
+
+    /**
+     * 克隆本地仓库为ZIP文件
+     * @param applicationInfo 应用信息
+     * @return ZIP文件路径
+     */
+    String cloneLocalRepository(ApplicationInfo applicationInfo) throws Exception;
 
 }

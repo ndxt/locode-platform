@@ -328,7 +328,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
     }
 
-//4. 从git获取版本，从远程git仓库push到本地
+//4. 从git获取版本，从远程git仓库pull到本地
 
     /**
      * 4. 从Git拉取版本 - 从远程Git仓库拉取最新版本到本地并创建版本记录
@@ -341,27 +341,28 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
 
         try {
-            // 这里简化处理：由于GitRepoManager没有单独的pull方法，
-            // 我们通过推送来触发拉取（pushToRemote内部会先pull）
-            // 实际使用中可能需要在GitRepoManager中添加单独的pull方法
-            String syncResult = gitRepoManager.pushToRemote(applicationInfo);
+            // 调用单独的pull方法从远程仓库拉取最新版本
+            String pullResult = gitRepoManager.pull(applicationInfo);
+
+            // 获取拉取后的最新commit记录
+            JSONArray commits = gitRepoManager.getLocalRepositoryInfo(applicationInfo, 1);
+            String latestCommitId = null;
+            if (!commits.isEmpty()) {
+                JSONObject latestCommit = commits.getJSONObject(0);
+                latestCommitId = latestCommit.getString("commitId");
+            }
 
             // 创建版本记录
             ApplicationVersion appVersion = new ApplicationVersion();
             appVersion.setApplicationId(applicationId);
             appVersion.setVersionLabel(versionLabel);
-            appVersion.setNoteInfo(noteInfo + " (从Git拉取)");
+            appVersion.setNoteInfo(noteInfo);
             appVersion.setCreator(optUser);
             appVersion.setSourceType("G"); // G: git仓库
             appVersion.setVersionType("D"); // D: draft开发版本
             appVersion.setCreateTime(DatetimeOpt.currentUtilDate());
             appVersion.setMergeStatus("N"); // N: 未合并
-
-            // 获取最新的commit ID
-            String repoInfo = gitRepoManager.getLocalRepositoryInfo(applicationInfo, 1);
-            // 从repoInfo中解析commitId（这里简化处理）
-            // 实际应该解析JSON获取commitId
-            appVersion.setGitCommitId("pulled_from_remote");
+            appVersion.setGitCommitId(latestCommitId);
 
             applicationVersionDao.saveNewObject(appVersion);
 
@@ -370,7 +371,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             result.put("message", "从Git拉取成功");
             result.put("appVersionId", appVersion.getAppVersionId());
             result.put("versionLabel", versionLabel);
-            result.put("syncResult", syncResult);
+            result.put("syncResult", pullResult);
 
             log.info("从Git拉取版本成功 - applicationId: {}, versionLabel: {}, user: {}",
                     applicationId, versionLabel, optUser);
