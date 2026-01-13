@@ -17,7 +17,6 @@ import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcCont
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.workflow.dao.FlowInfoDao;
-import net.locode.platform.workflow.dao.NodeInfoDao;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
