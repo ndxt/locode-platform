@@ -35,16 +35,11 @@ import java.util.*;
 public class FlowDefineImpl implements FlowDefine {
 
     //private static Logger logger = LoggerFactory.getLogger(FlowDefineImpl.class);
-
     @Autowired
     private FlowInfoDao flowInfoDao;
 
     @Autowired
-    private NodeInfoDao nodeInfoDao;
-
-    @Autowired
     private RoleFormulaDao roleFormulaDao;
-
 
     @Autowired
     private ModuleInfoDao moduleInfoDao;
@@ -79,7 +74,7 @@ public class FlowDefineImpl implements FlowDefine {
         }
         Set<String> moduleIds = new HashSet<>();
         moduleIds.add(moduleId);
-        ModuleInfo tyModuleInfo = moduleInfoDao.getModuleByName(moduleInfo.getApplicationId(), "通用模块");
+        ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
         if(tyModuleInfo != null){
             moduleIds.add(tyModuleInfo.getModuleId());
         }
