@@ -1,5 +1,5 @@
 <template>
-  <Modal title="搜索并加入租户" :width="600" :footer="null">
+  <Modal title="搜索并申请加入租户" :width="600" :footer="null">
     <template #icon>
       <a-button class="green" size="small">加入租户</a-button>
     </template>
@@ -46,7 +46,7 @@ const apply = async topUnit => {
     applyType: 'U',
   })
   if (code === 0) {
-    message.success(msg)
+    message.success(msg || '申请成功')
     emits('ok')
   }
 }

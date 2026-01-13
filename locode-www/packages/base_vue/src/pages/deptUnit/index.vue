@@ -1,13 +1,14 @@
 <template>
     <div class="panel_div">
         <div class="left">
-            <div class="title">
+            <div class="search">
+                <a-input allowClear v-model:value="unitMenu.params" placeholder="请输入名称或代码" />
                 <SetUnit v-if="Object.keys(unitMenu.selected).length" :parent="unitMenu.selected"
                     @ok="unitMenu.reload" />
             </div>
             <a-spin v-if="unitMenu.loading" class="center" />
             <template v-else>
-                <a-tree v-if="unitMenu.data.length" blockNode autoExpandParent :treeData="unitMenu.data"
+                <a-tree v-if="unitMenu.tree.length" blockNode autoExpandParent :treeData="unitMenu.tree"
                     :loadData="unitMenu.loadData" :selectedKeys="[unitMenu.selected?.unitCode]"
                     v-model:expandedKeys="unitMenu.expandKeys" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
                     @select="(key, { node }) => unitMenu.select(node)">
@@ -75,6 +76,7 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { orgApi } from '@/api'
+import { searchTree } from '@/utils'
 import { Empty, Table, DictSelect } from '@/components'
 import SetUnit from '../unit/operation/setUnit.vue'
 import SetUnitUser from '../unit/operation/setUnitUser.vue'
@@ -101,7 +103,9 @@ const unitStatus = computed(() => {
 })
 const unitMenu = reactive({
     loading: false,
+    params: '',
     data: [],
+    tree: computed(() => searchTree(unitMenu.data, unitMenu.params, ['unitName', 'unitCode'])),
     selected: {},
     expandKeys: [],
     reload: async () => {
@@ -186,8 +190,8 @@ onMounted(unitMenu.reload)
 
 <style scoped lang="less">
 .panel_div {
-    .title {
-        text-align: right;
+    .search {
+        display: flex;
     }
 
     .ant-form {
@@ -205,7 +209,7 @@ onMounted(unitMenu.reload)
 
         :deep(.ant-tree) {
             margin-top: 10px;
-            overflow: auto;
+            overflow: hidden auto;
             flex: auto;
             background: none;
         }

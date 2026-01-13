@@ -57,6 +57,14 @@ export const orgApi = {
 
 const tenant = '/apis/sys/tenant'
 export const tenantApi = {
+    list: (params = {}) => axios.get(`${tenant}/list`, { params }),
+    get: (topUnit = '') => axios.get(`${tenant}/${topUnit}`),
+    add: (data = {}) => axios.post(tenant, data),
+    remove: (data = {}) => axios.post(`${tenant}/blankOut`, data),
+    transfer: (data = {}) => axios.post(`${tenant}/transferOwner`, data),
+    config: (data = {}) => axios.post(`${tenant}/configResources`, data),
+    setAdmin: (data = {}) => axios.post(`${tenant}/admin`, data),
+    removeAdmin: (topUnit = '', userCode = '') => axios.delete(`${tenant}/admin/${topUnit}/${userCode}`),
     listTopUnit: (params = {}) => axios.get(`${tenant}/listTopUnit`, { params }),
 }
 
@@ -74,7 +82,7 @@ export const personalApi = {
 
 const file = '/apis/file'
 export const fileApi = {
-    preview: (fileId = '') => axios.get(`${file}/download/preview/${fileId}`),
+    preview: (fileId = '') => `${file}/download/preview/${fileId}`,
     download: (fileId = '') => `${file}/download/file/${fileId}`,
     whole: ({ libraryId, folderPath, fileName, formData }, onProgress = () => null) => {
         return axios.post(`${file}/upload/whole?libraryId=${libraryId}&folderPath=${folderPath}&fileName=${fileName}`, formData, {

@@ -75,7 +75,7 @@ const ok = async () => {
     verifyCode,
     password: prefix + setSecret(password),
   }
-  if (loginCode.indexOf('@') >= 0) {
+  if (loginCode.includes('@')) {
     params.verifyChannel = 'E'
     params.emailNo = loginCode
   } else {

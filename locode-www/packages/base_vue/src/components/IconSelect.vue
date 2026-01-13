@@ -22,7 +22,7 @@ const props = defineProps({
 const emits = defineEmits(['update:modelValue', 'select'])
 const iconSpan = ref([])
 Object.keys(Icons).forEach(key => {
-  key.indexOf('Outlined') >= 0 && iconSpan.value.push(key)
+  key.includes('Outlined') && iconSpan.value.push(key)
 })
 const internalValue = ref(props.modelValue)
 const selectValue = computed({
@@ -30,7 +30,7 @@ const selectValue = computed({
   set: value => emits('update:modelValue', value)
 })
 const params = ref('')
-const iconData = computed(() => iconSpan.value.filter(f => f.toLowerCase().indexOf(params.value.toLowerCase()) >= 0))
+const iconData = computed(() => iconSpan.value.filter(f => f.toLowerCase().includes(params.value.toLowerCase())))
 const search = value => params.value = value
 const select = value => {
   internalValue.value = value

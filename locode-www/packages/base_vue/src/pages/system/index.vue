@@ -22,8 +22,8 @@ const route = useRoute()
 const router = useRouter()
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
-const isSystem = ref(true) //computed(() => store.state.isSystem)
-const isAdmin = ref(true) //computed(() => store.state.isAdmin)
+const isSystem = computed(() => store.state.isSystem)
+const isAdmin = computed(() => store.state.isAdmin)
 const isSA = computed(() => isSystem.value || isAdmin.value)
 const selected = ref([route.name || 'unit'])
 const openKeys = ref(['1', '2', '3', '4'])
@@ -40,8 +40,7 @@ const items = computed(() => [
         ],
     },
     (
-        // userInfo.value?.tenantRole?.indexOf('orgadmin') >= 0 ? {
-        {
+        userInfo.value?.tenantRole?.includes('orgadmin') ? {
             key: '2',
             icon: () => h(ApartmentOutlined),
             label: '部门管理',
@@ -49,8 +48,7 @@ const items = computed(() => [
                 { key: 'deptUnit', icon: () => h(DeploymentUnitOutlined), label: '部门机构' },
                 { key: 'deptUser', icon: () => h(IdcardOutlined), label: '部门用户' },
             ],
-        }
-        // } : undefined
+        } : undefined
     ),
     ...(
         isSA.value ? [{
@@ -82,7 +80,7 @@ const select = ({ key }) => {
 
 // watch(() => userInfo.value.topUnit,
 //     () => {
-//         if (!isSystem.value && (route.path.indexOf('tenant') >= 0)) {
+//         if (!isSystem.value && (route.path.includes('tenant'))) {
 //             message.error('您暂无权限查看此页面')
 //             selected.value = ['unit']
 //             select({ key: 'unit' })

@@ -73,7 +73,7 @@ const reload = async (params, page, sort) => {
         ...sequence.value,
     })
     if (code === 0) {
-        const { pageDesc = {}, objList } = data
+        const { objList, pageDesc = {} } = data
         dataSource.value = (objList || data).map((m, i) => {
             i++
             return { ...m, key: i, index: i }
@@ -81,7 +81,6 @@ const reload = async (params, page, sort) => {
         if (dataSource.value.length) {
             const { totalRows } = pageDesc
             pagination.total = totalRows || 0
-            pagination.showSizeChanger = totalRows > 20
             if (props.selection && props.selection?.type === 'radio') {
                 selectKeys.value = [dataSource.value[0].key]
                 emits('select', [dataSource.value[0]])

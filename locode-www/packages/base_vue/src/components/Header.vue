@@ -6,7 +6,7 @@
                 <HomeOutlined @click="to('application')" />
             </a-tooltip>
             <a-tooltip title="资源">
-                <DatabaseOutlined @click="to('resource')"/>
+                <DatabaseOutlined @click="to('resource')" />
             </a-tooltip>
             <a-tooltip title="系统">
                 <SettingOutlined @click="to('unit')" />
@@ -14,12 +14,11 @@
             <a-tooltip title="个人设置">
                 <span class="self" @click="to('personal')">
                     <span style="margin-right: 5px">{{ userInfo?.userName }}</span>
-                    <a-avatar size="small">
+                    <a-avatar :src="fileApi.preview(userInfo?.avatarImage)">
                         <template #icon>
                             <UserOutlined />
                         </template>
                     </a-avatar>
-                    <!-- :src="userInfo?.avatarImage && fileApi.preview(userInfo?.avatarImage)" -->
                 </span>
             </a-tooltip>
             <a-tooltip :title="useDark ? '浅色' : '深色'">

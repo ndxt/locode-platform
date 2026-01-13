@@ -77,7 +77,7 @@ const send = async () => {
             verifyChannel: sendValue,
         }
         if (!['P', 'E'].includes(sendValue)) {
-            if (sendValue.indexOf('@') >= 0) {
+            if (sendValue.includes('@')) {
                 params.verifyChannel = 'E'
                 params.emailNo = sendValue
             } else {

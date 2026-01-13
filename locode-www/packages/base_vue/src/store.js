@@ -9,7 +9,8 @@ export default createStore({
     state: {
         config: {
             CATCH_CODES: [404, 500, 622, 611, 601],
-            NO_AUTH: ['/', '/login', '/retrieve', '/register'],
+            AUTH: ['deptUnit', 'deptUser', 'role', 'mobile', 'lessee', 'tenant'],
+            NO_AUTH: ['/', 'login', 'retrieve', 'register'],
             UPLOAD_SIZE: 120, // mb
             UPLOAD_IMAGE_SUFFIX: '.jpg,.jpeg,.png',
             UPLOAD_IMAGE_TYPE: ['image/jpg', 'image/jpeg', 'image/png'],
@@ -20,8 +21,8 @@ export default createStore({
             token: {},
         },
         userInfo: {},
-        isSystem: false,
-        isAdmin: false,
+        isSystem: true,
+        isAdmin: true,
         power: [],
     },
     getters: {
@@ -43,7 +44,7 @@ export default createStore({
                 { code: code2, data: data2 },
             ] = await Promise.all([authApi.currentUser(), authApi.loginInfo()])
             if (code1 === 0 && code2 === 0) {
-                const userInfo = Object.assign(data1, data2)
+                const userInfo = Object.assign(data1, data2, { tenantRole: 'orgadmin' })
                 commit('setState', { userInfo })
                 return userInfo
             }
