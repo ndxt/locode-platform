@@ -25,7 +25,7 @@ public class SystemFileStore implements FileStore {
 
 
     public SystemFileStore(ApplicationProperties applicationProperties){
-        String tempFileRoot = applicationProperties.getApp().getFileDbDir();
+        String tempFileRoot = applicationProperties.getApp().getFileDir();
         if(StringUtils.isBlank(tempFileRoot)){
             tempFileRoot =applicationProperties.getApp().getHome() + File.separatorChar + "files" + File.separatorChar;
         }else {

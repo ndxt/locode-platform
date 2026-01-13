@@ -134,8 +134,8 @@ public class FlowDefineImpl implements FlowDefine {
         return flowDefineJsonArray;
     }
 
-    private FlowInfo createFlowDefByJSON(String jsonDef, String flowCode, Integer version, FlowDataDetail flowData, FlowInfo flow) {
-        FlowInfo flowDef = JSON.parseObject(jsonDef, FlowInfo.class);// new FlowInfo();
+    private FlowInfo createFlowDefByJSON(JSONObject jsonDef, String flowCode, Integer version, FlowDataDetail flowData, FlowInfo flow) {
+        FlowInfo flowDef = jsonDef.toJavaObject(FlowInfo.class);// new FlowInfo();
         flowDef.setFlowCode(flowCode);
         flowDef.setFlowVersion(version);
         //getStartNode
@@ -202,7 +202,7 @@ public class FlowDefineImpl implements FlowDefine {
         FlowInfo flowDef = flowInfoDao.getFlowDefineById(wfDef.getFlowCode(), 0);
         if (flowDef == null) {
             wfDef.setFlowVersion(0);
-            wfDef.setFlowClass("R");
+            wfDef.setFlowClass(FlowInfo.FLOW_CLASS_REGULAR);
             wfDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);
             flowInfoDao.saveNewObject(wfDef);
         }else {
@@ -222,7 +222,7 @@ public class FlowDefineImpl implements FlowDefine {
             return false;
         }
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
-        flowDef.setFlowClass("R");
+        flowDef.setFlowClass(FlowInfo.FLOW_CLASS_REGULAR);
         //flowDef.replaceFlowRoles(wfDef.getFlowRolesSet());
         flowInfoDao.saveObjectReferences(flowDef);
         return true;
@@ -236,14 +236,14 @@ public class FlowDefineImpl implements FlowDefine {
             return false;
         }
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
-        flowDef.setFlowClass("R");
+        flowDef.setFlowClass(FlowInfo.FLOW_CLASS_REGULAR);
         //flowDef.replaceFlowVariableDefs(wfDef.getFlowVariableDefSet());
         flowInfoDao.saveObjectReferences(flowDef);
         return true;
     }
 
     @Override
-    public boolean saveDraftFlowDefJson(String flowCode, String flowDefXML) {
+    public boolean saveDraftFlowDefJson(String flowCode, String flowDefJson) {
         FlowInfo flowDef = flowInfoDao.getFlowDefineById(flowCode, 0);
         if (flowDef == null) {
             flowDef = new FlowInfo();
@@ -253,27 +253,12 @@ public class FlowDefineImpl implements FlowDefine {
         flowDef.setFlowVersion(0);//wfDef.getVersion()==null ? 0 : wfDef.getVersion());
 
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);//wfDef.getWfstate() == null ? "A":wfDef.getWfstate());
-        flowDef.setFlowClass("R");
+        flowDef.setFlowClass(FlowInfo.FLOW_CLASS_REGULAR);
         // 获取流程信息
-        JSONObject flowAttr = JSONObject.parseObject(flowDefXML).getJSONObject("attr");
-        if (flowAttr != null) {
-            flowDef.setFlowName(flowAttr.getString("flowName"));
-            flowDef.setFlowDesc(flowAttr.getString("flowDesc"));
-            flowDef.setTimeLimit(flowAttr.getString("timeLimit"));
-            flowDef.setExpireOpt(flowAttr.getString("expireOpt"));
-            flowDef.setExpireCallApi(flowAttr.getString("expireCallApi"));
-            flowDef.setWarningParam(flowAttr.getString("warningParam"));
-        }
-        flowDef.setFlowJsonDesc(flowDefXML);
+        flowDef.setFlowJsonDesc(JSONObject.parseObject(flowDefJson));
 
         flowInfoDao.mergeObject(flowDef);
         return true;
-    }
-
-    @Override
-    public String getDraftFlowDefJson(String flowCode) {
-        // 版本号为 0 的流程定义中获得 XML
-        return getFlowDefXML(flowCode, 0);
     }
 
     private void checkFlowDef(FlowInfo newFlowDef) {
@@ -338,7 +323,7 @@ public class FlowDefineImpl implements FlowDefine {
             return 0;
         }
 
-        if (StringUtils.isBlank(flowDef.getFlowJsonDesc())) {
+        if (flowDef.getFlowJsonDesc()==null) {
             throw new ObjectException("流程没有内容，flowXmlDesc字段为空。");
         }
 
@@ -389,8 +374,7 @@ public class FlowDefineImpl implements FlowDefine {
         return newVersion;
     }
 
-    private void resetNodeTransIdToJSON(String xmlDefineDesc, FlowInfo newFlowDef, FlowDataDetail flowData) {
-        JSONObject defJson = JSON.parseObject(xmlDefineDesc);
+    private void resetNodeTransIdToJSON(JSONObject defJson, FlowInfo newFlowDef, FlowDataDetail flowData) {
         JSONArray nodes = defJson.getJSONArray("nodeList");
         for (Object nodeObj : nodes) {
             String nodeId = ((JSONObject) nodeObj).getString("nodeId");
@@ -408,7 +392,7 @@ public class FlowDefineImpl implements FlowDefine {
             transJson.put("endNodeId", flowData.nodeTagToId.get(endNodeId));
         }
 
-        newFlowDef.setFlowJsonDesc(defJson.toJSONString());
+        newFlowDef.setFlowJsonDesc(defJson);
     }
 
     @Override
@@ -421,7 +405,7 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    public FlowInfo getFlowInfo(String flowCode) {
+    public FlowInfo getLastVersionFlowInfo(String flowCode) {
         int version = flowInfoDao.getLastVersion(flowCode);
         return getFlowInfo(flowCode, version);
     }
@@ -438,21 +422,21 @@ public class FlowDefineImpl implements FlowDefine {
 
 
     @Override
-    public String getFlowDefXML(String flowCode, int version) {
+    public JSONObject getFlowDefJson(String flowCode, int version) {
         // 获得某个特定版本的流程定义 文本
         FlowInfo flowDef = flowInfoDao.getFlowDefineById(flowCode, version);
         if (flowDef == null)
-            return "";
+            return null;
         return flowDef.getFlowJsonDesc();
     }
 
     @Override
-    public String getFlowDefXML(String flowCode) {
+    public JSONObject getLastVersionFlowDefJson(String flowCode) {
         // 获得流程最新版本的流程定义 文本
         int nCurVersion = flowInfoDao.getLastVersion(flowCode);
         if (nCurVersion == 0)
             return null;
-        return getFlowDefXML(flowCode, nCurVersion);
+        return getFlowDefJson(flowCode, nCurVersion);
     }
 
     @Override

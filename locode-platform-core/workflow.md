@@ -28,8 +28,6 @@ workflow/
 - **PO类过重**: FlowInstance类包含700+行代码，包含大量业务逻辑
 
 #### 2. 代码质量问题
-- **SQL语法错误**: FlowInfoDao中存在`amd`应为`and`、`==`应为`=`等错误
-- **命名不一致**: `activizeInstance`应为`activateInstance`
 - **TODO标记**: 存在未完成的垃圾代码
 - **表名不统一**: 同一表在不同地方使用不同命名
 

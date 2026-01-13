@@ -126,7 +126,7 @@ public class NodeInfo implements Serializable {
     /**
      * 业务页面代码 关联到 API接口ID
      **/
-    @Schema(title = "业务页面代码 API接口ID")
+    @Schema(title = "业务页面pageId代码 API接口ID")
     @Column(name = "OPT_API_ID")
     private String optApiId;
 
@@ -137,19 +137,6 @@ public class NodeInfo implements Serializable {
     @Column(name = "SUB_FLOW_CODE")
     @Schema(title = "子流程代码")
     private String subFlowCode;
-
-    public static final String NODE_NOTICE_TYPE_NONE  = "N";
-    public static final String NODE_NOTICE_TYPE_DEFAULT  = "D";
-    /**
-     * 通知类别
-     */
-    @Column(name = "NOTICE_TYPE")
-    @Schema(title = "通知了行")
-    private String noticeType;
-
-    @Column(name = "NOTICE_MESSAGE")
-    @Schema(title = "通知消息")
-    private String noticeMessage;
 
     @Column(name = "ROLE_TYPE")
     @Schema(title = "角色类别")
@@ -248,7 +235,7 @@ public class NodeInfo implements Serializable {
     private String expireOpt;
 
     @Column(name = "Warning_Rule")
-    @Schema(title = "预警规则")
+    @Schema(title = "预警规则， 没有使用，可以删除")
     private String warningRule;
 
     @Column(name = "Warning_Param")
@@ -256,19 +243,32 @@ public class NodeInfo implements Serializable {
     private String warningParam;
 
     @Column(name = "RISK_INFO")
-    @Schema(title = "风险信息")
+    @Schema(title = "风险信息， 这个没有用到，可以删除")
     private String riskInfo;
+
+    public static final String NODE_NOTICE_TYPE_NONE  = "N";
+    public static final String NODE_NOTICE_TYPE_DEFAULT  = "D";
+    /**
+     * 通知类别
+     */
+    @Column(name = "NOTICE_TYPE")
+    @Schema(title = "通知类别")
+    private String noticeType;
 
     @Column(name = "NOTICE_USER_EXP")
     @Schema(title = "通知用户表达式")
     private String noticeUserExp;
+
+    @Column(name = "NOTICE_MESSAGE")
+    @Schema(title = "通知消息")
+    private String noticeMessage;
 
     @Column(name = "EXPIRE_CALL_API")
     @Schema(title = "操作操作API")
     private String expireCallApi;
 
     @Column(name = "SOURCE_ID")
-    @Schema(title = "模板来源")
+    @Schema(title = "模板来源， 这个不需要可以删除")
     @JSONField(serialize = false)
     private String sourceId;
 

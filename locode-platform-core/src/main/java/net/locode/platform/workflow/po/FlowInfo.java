@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -39,6 +40,8 @@ public class FlowInfo implements Serializable {
     @Schema(title = "流程名称")
     private String flowName;
 
+    public static final String FLOW_CLASS_REGULAR = "R"; // regular 基于规则
+    public static final String FLOW_CLASS_FREE = "F"; //free 自由流程
     @Column(name = "FLOW_CLASS")
     @Schema(title = "流程类别")
     private String flowClass;
@@ -64,7 +67,7 @@ public class FlowInfo implements Serializable {
 
     @Column(name = "FLOW_JSON_DESC")
     @Schema(title = "流程图描述json")
-    private String flowJsonDesc;
+    private JSONObject flowJsonDesc;
 
     @Column(name = "Time_Limit")
     @Schema(title = "时间限制")

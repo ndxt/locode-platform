@@ -118,7 +118,7 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
                     lf.setFlowName(jo.getString("flowName"));
                     lf.setFlowState(jo.getString("flowState"));
                     lf.setFlowDesc(jo.getString("flowDesc"));
-                    lf.setFlowJsonDesc(jo.getString("flowJsonDesc"));
+                    lf.setFlowJsonDesc(jo.getJSONObject("flowJsonDesc"));
                     lf.setFlowPublishTime(jo.getDate("flowPublishTime"));
                     lf.setModuleId(jo.getString("moduleId"));
                     lf.setTimeLimit(jo.getString("timeLimit"));

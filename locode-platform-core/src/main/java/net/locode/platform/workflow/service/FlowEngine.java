@@ -55,10 +55,11 @@ public interface FlowEngine {
      * 从这个节点重新运行该流程，包括已经结束的流程
      *
      * @param nodeInstId     节点实例id
+     * @param closeNodeType  A ： auto自动，就是现在这个， N ： none 一个也不关闭，相当于新建一个， O ：others 关闭所有其他的节点
      * @param managerUser 管理人员代码
      * @return 新的节点实例
      */
-    NodeInstance resetFlowToThisNode(String nodeInstId, UserInfo managerUser);
+    NodeInstance resetFlowToThisNode(String nodeInstId, String closeNodeType, UserInfo managerUser);
 
     //--------------------查看流转信息-----------------------------------
 
@@ -257,14 +258,6 @@ public interface FlowEngine {
      * @return 流程实例信息
      */
     FlowInstance getFlowInstById(String flowInstId);
-
-    /**
-     * 获取流程定义信息
-     *
-     * @param flowInstId 实例id
-     * @return 流程定义信息
-     */
-    FlowInfo getFlowDefine(String flowInstId);
 
 
     /**
