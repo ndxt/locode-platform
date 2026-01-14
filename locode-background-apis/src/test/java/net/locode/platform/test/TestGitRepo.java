@@ -1,5 +1,6 @@
 package net.locode.platform.test;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.GitRepoManager;
@@ -129,8 +130,8 @@ public class TestGitRepo {
     private static void testGetLocalInfo(GitRepoManager manager, ApplicationInfo appInfo) {
         logger.info("\n--- 场景4：查看本地仓库信息 ---");
         try {
-            String info = manager.getLocalRepositoryInfo(appInfo, 10);
-            logger.info("本地仓库信息:\n{}", info);
+            JSONArray info = manager.getLocalRepositoryInfo(appInfo, 10);
+            logger.info("本地仓库信息:\n{}", info.toJSONString());
         } catch (Exception e) {
             logger.error("获取仓库信息失败", e);
         }
@@ -144,8 +145,8 @@ public class TestGitRepo {
         logger.info("\n--- 场景5：版本回滚 ---");
         try {
             // 先获取最近的提交记录，找到一个commitId
-            String info = manager.getLocalRepositoryInfo(appInfo, 5);
-            logger.info("最近的提交:\n{}", info);
+            JSONArray info = manager.getLocalRepositoryInfo(appInfo, 5);
+            logger.info("最近的提交:\n{}", info.toJSONString());
 
             // 回滚到指定版本（这里需要替换为实际的commitId）
             String rollbackResult = manager.rollbackToVersion(appInfo, "5e39a6147e84f1451a2048bd978b96f7569cd519");
