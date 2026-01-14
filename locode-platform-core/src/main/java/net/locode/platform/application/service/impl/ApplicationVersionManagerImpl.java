@@ -4,12 +4,14 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
+import com.alibaba.fastjson2.filter.PropertyFilter;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.ZipCompressor;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.file.FileSystemOpt;
+import com.centit.support.json.JsonPropertyPreFilters;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationVersionDao;
@@ -50,12 +52,15 @@ import java.util.*;
 /**
  * repo中的目录结构
  * application.json / - 应用信息文件
+ * modules.json / - 模块信息文件
  * modules/ - 应用相关文件夹
  * + [modules]/ - 模块相关文件 模块ID为目录名，每个模块一个文件夹
- * + flowContext.json / - 流程上下文文件
- * + apis/ - API相关文件夹， 一个接口一个文件
- * + pages/ - 页面相关文件夹， 一个页面一个文件
- * + flows/ - 流程相关文件夹， 一个流程一个文件
+ *    + requirement.md / - 模块功能需求描述文档
+ *    + tableDesign.json / - 表结构设计文件
+ *    + flowContext.json / - 流程上下文文件
+ *    + apis/ - API相关文件夹， 一个接口一个文件
+ *    + pages/ - 页面相关文件夹， 一个页面一个文件
+ *    + flows/ - 流程相关文件夹， 一个流程一个文件
  * resources.json / - 数据与服务定义文件
  * checkRules.json / - 校验规则文件
  * roleFormulas.json/ - 权限表达式文件
@@ -117,6 +122,23 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     private net.locode.platform.workflow.dao.FlowInfoDao flowInfoDao;
 
     /**
+     * 将Java对象转换为JSON格式并保存到指定文件
+     *
+     * @param json     待保存的Java对象，如果为null则直接返回不进行任何操作
+     * @param filePath 目标文件的路径，用于保存JSON内容
+     * @throws IOException 当文件写入过程中发生错误时抛出
+     */
+    private void saveJsonToFile(Object json, String filePath) throws IOException {
+        if (json == null) return;
+        String jsonContent = JSON.toJSONString(json, JSONWriter.Feature.PrettyFormat);
+        Files.writeString(Path.of(filePath), jsonContent, StandardCharsets.UTF_8);
+    }
+
+    private void saveStringToFile(String str, String filePath) throws IOException {
+        if(StringUtils.isBlank(str)) return;
+        Files.writeString(Path.of(filePath), str, StandardCharsets.UTF_8);
+    }
+    /**
      * 从开发环境（草稿）创建版本
      *
      * @param appVersion 版本信息对象
@@ -157,11 +179,18 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             JSONArray roleFormulas = exchangeManager.exportRoleFormulas(applicationInfo.getTopUnit());
             saveJsonToFile(roleFormulas, repPath + File.separator + "roleFormulas.json");
 
-            // 8. 获取所有模块并导出模块相关数据
+            // 8-1. 导出模块信息
+            JsonPropertyPreFilters filters = new JsonPropertyPreFilters();
+            filters.addExclude(ModuleInfo.class, "requirementDesc", "tableDesignJson");
+            List<ModuleInfo> modules = appData.getRight();
+            saveStringToFile(JSON.toJSONString(modules,  filters, JSONWriter.Feature.PrettyFormat)
+                    , repPath + File.separator + "modules.json");
+
+            // 8-2. 获取所有模块并导出模块相关数据
             List<String> tableIds = new ArrayList<>();
-            for (ModuleInfo module : appData.getRight()) {
+            for (ModuleInfo module : modules) {
                 // 8.1 导出模块的页面、接口、流程
-                exportModuleData(repPath, module.getModuleId(), isPublished);
+                exportModuleData(repPath, module, isPublished);
                 // 8.2 收集表ID用于导出元数据
                 List<String> moduleTableIds = module.extraReferenceTables("TV");
                 if (moduleTableIds != null) {
@@ -1120,19 +1149,6 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     }
 
     /**
-     * 将Java对象转换为JSON格式并保存到指定文件
-     *
-     * @param json     待保存的Java对象，如果为null则直接返回不进行任何操作
-     * @param filePath 目标文件的路径，用于保存JSON内容
-     * @throws IOException 当文件写入过程中发生错误时抛出
-     */
-    private void saveJsonToFile(Object json, String filePath) throws IOException {
-        if (json == null) return;
-        String jsonContent = JSON.toJSONString(json, JSONWriter.Feature.PrettyFormat);
-        Files.writeString(Path.of(filePath), jsonContent, StandardCharsets.UTF_8);
-    }
-
-    /**
      * 创建临时目录
      */
     private String buildLocalRepoPath(ApplicationInfo applicationInfo) {
@@ -1149,8 +1165,13 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     /**
      * 导出模块数据（页面、接口、流程）
      */
-    private void exportModuleData(String tempDir, String moduleId, boolean isPublished) throws Exception {
+    private void exportModuleData(String tempDir, ModuleInfo moduleInfo, boolean isPublished) throws Exception {
+        String moduleId = moduleInfo.getModuleId();
         String modulesDir = tempDir + File.separator + "modules" + File.separator + moduleId;
+        FileSystemOpt.createDirect(modulesDir);
+
+        saveStringToFile(moduleInfo.getRequirementDesc(), modulesDir + File.separator + "requirement.md");
+        saveJsonToFile(moduleInfo.getTableDesignJson(), modulesDir + File.separator + "tableDesign.json");
         // 导出流程上下文
         JSONObject flowContext = exchangeManager.exportFlowContextDefines(moduleId);
         if (flowContext != null && !flowContext.isEmpty()) {
