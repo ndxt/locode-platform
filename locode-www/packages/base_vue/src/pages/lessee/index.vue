@@ -1,10 +1,9 @@
 <template>
-  <!-- <div class="content lessee_content">
-    <template v-if="user.userInfo.topUnit">
+  <!-- <div class="panel_div">
       <SpinTool :loading="loading" tip="正在提交...">
         <div class="tit">
           <label>基本信息</label>
-          <template v-if="user.userInfo.tenantRole === 'OWN'">
+          <template >
             <a-button v-if="disabled" type="primary" class="edit" @click="disabled = false">
               <EditOutlined />编辑
             </a-button>
@@ -89,9 +88,6 @@
           <RemoveTenantOperation ref="RemoveRef" />
         </div>
       </div>
-      <div v-else style="color: #b5b5b5; margin-left: 20px;">暂无操作权限</div>
-    </template>
-    <EmptyTool v-else text="暂无登录租户" />
   </div> -->
 </template>
 
@@ -193,8 +189,10 @@
 </script>
 
 <style scoped lang="less">
-// @import '../configs/panel';
-
+  .panel_div {
+    max-width: 1000px;
+    margin: 0 auto;
+  }
 // .lessee_content .ant-form .ant-form-item-label {
 //   width: 85px;
 // }

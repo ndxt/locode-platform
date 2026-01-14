@@ -16,7 +16,7 @@
         </a-radio-group>
       </a-form-item>
       <a-form-item label="验证码" name="verifyCode">
-        <a-input v-model:value="formData.verifyCode" placeholder="请输入验证码">
+        <a-input v-model:value="formData.verifyCode">
           <template #suffix>
             <SendVerify verifyType="V" :sendValue="formData.verifyChannel"
               :checkValue="async () => FormRef.validateFields(['verifyChannel'])" />

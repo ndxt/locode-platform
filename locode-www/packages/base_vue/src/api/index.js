@@ -102,7 +102,10 @@ export const dictApi = {
     list: (params = {}) => axios.get(dict, { params }),
     get: (params = {}) => axios.get(`${dict}/${params.catalogCode}`, { params }),
     getDetail: (params = {}) => axios.get(`${dict}/dictionary/${params.catalogCode}`, { params }),
+    add: (data = {}) => axios.post(dict, data),
     set: (data = {}) => axios.put(`${dict}/${data.catalogCode}`, data),
+    import: (data = {}) => axios.post(`${dict}/excelData/${params.catalogCode}`, data),
+    export: (params = {}) => axios.get(`${dict}/export/${params.catalogCode}`, { params }),
     remove: (params = {}) => axios.delete(`${dict}/${params.catalogCode}`, { params }),
 }
 
@@ -115,6 +118,15 @@ export const ruleApi = {
     set: (data = {}) => axios.put(`${rule}/dataCheckRule/${data.ruleId}`, data),
     calc: (data = {}) => axios.post(`${rule}/dataCheckRule/testformula`, data),
     remove: (ruleId = '') => axios.delete(`${rule}/dataCheckRule/${ruleId}`),
+}
+
+const formula = '/apis/sys/formula'
+export const formulaApi = {
+    list: (params = {}) => axios.get(formula, { params }),
+    get: (formulaCode = '') => axios.get(`${formula}/formula/${formulaCode}`),
+    add: (data = {}) => axios.post(`${formula}`, data),
+    set: (data = {}) => axios.put(`${formula}/${data.formulaCode}`, data),
+    remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
 }
 
 const group = '/apis/sys/group'

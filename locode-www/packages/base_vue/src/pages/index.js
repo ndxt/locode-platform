@@ -3,6 +3,7 @@ export { default as Login } from './login/index.vue'
 export { default as Retrieve } from './retrieve/index.vue'
 export { default as Register } from './register/index.vue'
 export { default as Personal } from './personal/index.vue'
+
 export { default as System } from './system/index.vue'
 export { default as Unit } from './unit/index.vue'
 export { default as User } from './user/index.vue'
@@ -14,4 +15,10 @@ export { default as Role } from './role/index.vue'
 export { default as Mobile } from './mobile/index.vue'
 export { default as Lessee } from './lessee/index.vue'
 export { default as Tenant } from './tenant/index.vue'
+
+export { default as Resource } from './resource/index.vue'
+export { default as Dict } from './dict/index.vue'
+export { default as Rule } from './rule/index.vue'
+export { default as Formula } from './formula/index.vue'
+
 export { default as Application } from './application/index.vue'

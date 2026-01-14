@@ -44,7 +44,8 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { Modal, UnitSelect, DictSelect } from '@/components'
 import { orgApi } from '@/api'
@@ -55,6 +56,8 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
 const formData = reactive({
   unitStatus: 'T',
@@ -67,13 +70,19 @@ const formRule = {
   unitOrder: [{ required: true, message: '请输入排序' }],
 }
 const after = async read => {
-  read()
   const { parent, row } = props
   if (row) {
-    Object.assign(formData, row)
+    const { code, data } = await orgApi.getUnit({
+      topUnit: userInfo.value.topUnit,
+      unitCode: row.unitCode,
+    })
+    if (code === 0) {
+      Object.assign(formData, data)
+    }
   } else {
     formData.parentUnit = parent.unitCode
   }
+  read()
   if (formData.unitTag && typeof formData.unitTag === 'string') {
     formData.unitTag = formData.unitTag.split(',')
   }

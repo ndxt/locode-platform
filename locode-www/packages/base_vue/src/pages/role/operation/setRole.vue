@@ -54,13 +54,19 @@ const after = async read => {
   if (code === 0 && objList && objList.length) {
     options.value.push(...objList)
   }
-  read()
   const { row, appInfo } = props
   if (row) {
-    Object.assign(formData, row)
+    const { code: code2, data } = await powerApi.getRole({
+      topUnit: userInfo.value.topUnit,
+      roleCode: row.roleCode,
+    })
+    if (code2 === 0) {
+      Object.assign(formData, data)
+    }
   } else {
     formData.appId = 'GD'
   }
+  read()
   appInfo && (formData.appId = appInfo.appId)
 }
 const submit = async () => {
