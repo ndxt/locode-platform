@@ -34,6 +34,7 @@
         <elasticsearch.version>7.17.29</elasticsearch.version>
         <aspectjweaver.version>1.9.24</aspectjweaver.version>
         <centit-support.version>JDK21-SNAPSHOT</centit-support.version>
+        <springdoc.version>2.2.0</springdoc.version>
         <swagger.version>2.2.15</swagger.version>
     </properties>
 
