@@ -4,8 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
-import com.alibaba.fastjson2.filter.PropertyFilter;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.ZipCompressor;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -21,6 +21,7 @@ import net.locode.platform.application.po.ApplicationVersion;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationVersionManager;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.file.dao.FileInfoDao;
@@ -29,9 +30,11 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
+import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.resource.service.TableStructManager;
+import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.service.FlowDefine;
 import org.apache.commons.lang3.StringUtils;
@@ -48,6 +51,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
+import java.util.stream.Stream;
+import java.util.zip.ZipFile;
 
 /**
  * repo中的目录结构
@@ -55,12 +60,12 @@ import java.util.*;
  * modules.json / - 模块信息文件
  * modules/ - 应用相关文件夹
  * + [modules]/ - 模块相关文件 模块ID为目录名，每个模块一个文件夹
- *    + requirement.md / - 模块功能需求描述文档
- *    + tableDesign.json / - 表结构设计文件
- *    + flowContext.json / - 流程上下文文件
- *    + apis/ - API相关文件夹， 一个接口一个文件
- *    + pages/ - 页面相关文件夹， 一个页面一个文件
- *    + flows/ - 流程相关文件夹， 一个流程一个文件
+ * + requirement.md / - 模块功能需求描述文档
+ * + tableDesign.json / - 表结构设计文件
+ * + flowContext.json / - 流程上下文文件
+ * + apis/ - API相关文件夹， 一个接口一个文件
+ * + pages/ - 页面相关文件夹， 一个页面一个文件
+ * + flows/ - 流程相关文件夹， 一个流程一个文件
  * resources.json / - 数据与服务定义文件
  * checkRules.json / - 校验规则文件
  * roleFormulas.json/ - 权限表达式文件
@@ -115,11 +120,11 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     @Autowired
     private OptApiInfoManager optApiInfoManager;
     @Autowired
-    private net.locode.platform.page.dao.PageDraftDao pageDraftDao;
+    private PageDraftDao pageDraftDao;
     @Autowired
-    private net.locode.platform.dde.dao.OptApiDraftDao optApiDraftDao;
+    private OptApiDraftDao optApiDraftDao;
     @Autowired
-    private net.locode.platform.workflow.dao.FlowInfoDao flowInfoDao;
+    private FlowInfoDao flowInfoDao;
 
     /**
      * 将Java对象转换为JSON格式并保存到指定文件
@@ -135,9 +140,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     }
 
     private void saveStringToFile(String str, String filePath) throws IOException {
-        if(StringUtils.isBlank(str)) return;
+        if (StringUtils.isBlank(str)) return;
         Files.writeString(Path.of(filePath), str, StandardCharsets.UTF_8);
     }
+
     /**
      * 从开发环境（草稿）创建版本
      *
@@ -183,7 +189,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             JsonPropertyPreFilters filters = new JsonPropertyPreFilters();
             filters.addExclude(ModuleInfo.class, "requirementDesc", "tableDesignJson");
             List<ModuleInfo> modules = appData.getRight();
-            saveStringToFile(JSON.toJSONString(modules,  filters, JSONWriter.Feature.PrettyFormat)
+            saveStringToFile(JSON.toJSONString(modules, filters, JSONWriter.Feature.PrettyFormat)
                     , repPath + File.separator + "modules.json");
 
             // 8-2. 获取所有模块并导出模块相关数据
@@ -223,7 +229,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                     FileSystemOpt.createDirect(targetDir);
                     String fileId = fileDataJson.getString("fileId");
                     String fileMd5 = fileDataJson.getString("fileMd5");
-                    String targetFilePath = targetDir + File.separator + fileMd5+".dat";
+                    String targetFilePath = targetDir + File.separator + fileMd5 + ".dat";
                     // 复制文件
                     try (InputStream file = fileInfoOpt.loadFileStream(applicationInfo.getTopUnit(), fileId);) {
                         Files.copy(file, Path.of(targetFilePath),
@@ -589,10 +595,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * @param optUser       操作人
      */
     private void updateJsonFieldsWithIdMapping(String applicationId,
-                                                Map<String, String> pageIdMap,
-                                                Map<String, String> apiIdMap,
-                                                Map<String, String> flowCodeMap,
-                                                String optUser) {
+                                               Map<String, String> pageIdMap,
+                                               Map<String, String> apiIdMap,
+                                               Map<String, String> flowCodeMap,
+                                               String optUser) {
         if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty()) {
             return;
         }
@@ -620,17 +626,17 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 更新页面中的JSON字段
      */
     private void updatePageJsonFields(String applicationId,
-                                       Map<String, String> pageIdMap,
-                                       Map<String, String> apiIdMap,
-                                       Map<String, String> flowCodeMap,
-                                       String optUser) {
+                                      Map<String, String> pageIdMap,
+                                      Map<String, String> apiIdMap,
+                                      Map<String, String> flowCodeMap,
+                                      String optUser) {
         if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty()) {
             return;
         }
 
         // 查询所有需要更新的页面
         List<PageDraft> pages = pageDraftDao.listObjectsByProperties(
-                java.util.Collections.singletonMap("applicationId", applicationId));
+                Collections.singletonMap("applicationId", applicationId));
         if (pages == null || pages.isEmpty()) {
             return;
         }
@@ -677,17 +683,17 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 更新接口中的JSON字段
      */
     private void updateApiJsonFields(String applicationId,
-                                      Map<String, String> pageIdMap,
-                                      Map<String, String> apiIdMap,
-                                      Map<String, String> flowCodeMap,
-                                      String optUser) {
+                                     Map<String, String> pageIdMap,
+                                     Map<String, String> apiIdMap,
+                                     Map<String, String> flowCodeMap,
+                                     String optUser) {
         if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty()) {
             return;
         }
 
         // 查询所有需要更新的接口
         List<OptApiDraft> apis = optApiDraftDao.listObjectsByProperties(
-                java.util.Collections.singletonMap("applicationId", applicationId));
+                Collections.singletonMap("applicationId", applicationId));
         if (apis == null || apis.isEmpty()) {
             return;
         }
@@ -734,10 +740,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 更新流程中的JSON字段
      */
     private void updateFlowJsonFields(String applicationId,
-                                       Map<String, String> pageIdMap,
-                                       Map<String, String> apiIdMap,
-                                       Map<String, String> flowCodeMap,
-                                       String optUser) {
+                                      Map<String, String> pageIdMap,
+                                      Map<String, String> apiIdMap,
+                                      Map<String, String> flowCodeMap,
+                                      String optUser) {
         if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty()) {
             return;
         }
@@ -788,9 +794,9 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 在JSON字符串中替换ID引用
      */
     private String replaceIdsInJsonString(String jsonStr,
-                                           Map<String, String> pageIdMap,
-                                           Map<String, String> apiIdMap,
-                                           Map<String, String> flowCodeMap) {
+                                          Map<String, String> pageIdMap,
+                                          Map<String, String> apiIdMap,
+                                          Map<String, String> flowCodeMap) {
         if (StringUtils.isBlank(jsonStr)) {
             return jsonStr;
         }
@@ -808,9 +814,9 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 递归在JSONObject中替换ID引用
      */
     private JSONObject replaceIdsInJsonObject(JSONObject jsonObject,
-                                                Map<String, String> pageIdMap,
-                                                Map<String, String> apiIdMap,
-                                                Map<String, String> flowCodeMap) {
+                                              Map<String, String> pageIdMap,
+                                              Map<String, String> apiIdMap,
+                                              Map<String, String> flowCodeMap) {
         if (jsonObject == null) {
             return null;
         }
@@ -828,15 +834,15 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 递归在JSON值中替换ID引用
      */
     private Object replaceIdsInJsonValue(Object value,
-                                          Map<String, String> pageIdMap,
-                                          Map<String, String> apiIdMap,
-                                          Map<String, String> flowCodeMap) {
+                                         Map<String, String> pageIdMap,
+                                         Map<String, String> apiIdMap,
+                                         Map<String, String> flowCodeMap) {
         if (value == null) {
             return null;
         }
 
         if (value instanceof String) {
-            String strValue = (String) value;
+            String strValue = StringBaseOpt.castObjectToString(value);
             // 替换页面ID
             for (Map.Entry<String, String> entry : pageIdMap.entrySet()) {
                 if (strValue.contains(entry.getKey())) {
@@ -891,11 +897,11 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             }
 
             List<ModuleInfo> modules = moduleInfoDao.listObjectsByProperties(
-                    java.util.Collections.singletonMap("applicationId", applicationId));
+                    Collections.singletonMap("applicationId", applicationId));
 
             for (ModuleInfo module : modules) {
                 // 发布页面
-                 pageDefineManager.publishPageDraft(module.getModuleId(), optUser);
+                pageDefineManager.publishPageDraft(module.getModuleId(), optUser);
                 // 发布接口
                 // exchangeManager.publishApis(module.getModuleId(), optUser);
                 // 发布流程
@@ -1023,16 +1029,24 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             FileSystemOpt.createDirect(tempDir);
 
             // 解压ZIP文件
-            java.util.zip.ZipFile zip = new java.util.zip.ZipFile(zipFile);
+            ZipFile zip = new ZipFile(zipFile);
             String finalTempDir = tempDir;
             zip.stream().forEach(entry -> {
                 try {
                     File entryFile = new File(finalTempDir, entry.getName());
                     if (entry.isDirectory()) {
-                        entryFile.mkdirs();
+                        boolean created = entryFile.mkdirs();
+                        if (!created) {
+                            log.error("无法创建目录: {}", entryFile.getAbsolutePath());
+                            throw new IOException("无法创建目录: " + entryFile.getAbsolutePath());
+                        }
                     } else {
-                        entryFile.getParentFile().mkdirs();
-                        try (java.io.InputStream is = zip.getInputStream(entry)) {
+                        boolean created = entryFile.getParentFile().mkdirs();
+                        if (!created) {
+                            log.error("无法创建目录: {}", entryFile.getParentFile().getAbsolutePath());
+                            throw new IOException("无法创建目录: " + entryFile.getParentFile().getAbsolutePath());
+                        }
+                        try (InputStream is = zip.getInputStream(entry)) {
                             Files.copy(is, entryFile.toPath());
                         }
                     }
@@ -1142,7 +1156,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     @Override
     public List<ApplicationVersion> listVersions(String applicationId, PageDesc pageDesc, Map<String, Object> filterParams) {
         if (filterParams == null) {
-            filterParams = new java.util.HashMap<>();
+            filterParams = new HashMap<>();
         }
         filterParams.put("applicationId", applicationId);
         return applicationVersionDao.listObjectsByProperties(filterParams, pageDesc);
@@ -1219,46 +1233,32 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     /**
      * 复制Git仓库文件到临时目录（排除.git目录）
      *
-     * @param repoPath 仓库路径
-     * @param tempDir  临时目录路径
+     * @param sourceDir 仓库路径
+     * @param targetDir 临时目录路径
      * @throws IOException IO异常
      */
-    private void copyRepoFilesToTemp(String repoPath, String tempDir) throws IOException {
-        File repoDir = new File(repoPath);
-        if (!repoDir.exists()) {
-            throw new IOException("仓库目录不存在: " + repoPath);
-        }
+    // 原代码位置应该在 copyRepoFilesToTemp 方法中
+    private void copyRepoFilesToTemp(String sourceDir, String targetDir) throws IOException {
+        Path sourcePath = Paths.get(sourceDir);
+        Path targetPath = Paths.get(targetDir);
 
-        // 遍历仓库目录，复制所有文件和子目录（排除.git目录）
-        Files.walk(repoDir.toPath())
-                .filter(path -> {
-                    // 排除.git目录
-                    String relativePath = repoDir.toPath().relativize(path).toString();
-                    return !relativePath.startsWith(".git");
-                })
-                .forEach(sourcePath -> {
-                    try {
-                        Path relativePath = repoDir.toPath().relativize(sourcePath);
-                        Path targetPath = Paths.get(tempDir, relativePath.toString());
-
-                        if (Files.isDirectory(sourcePath)) {
-                            // 创建目录
-                            if (!Files.exists(targetPath)) {
-                                Files.createDirectories(targetPath);
+        try (Stream<Path> walk = Files.walk(sourcePath)) {
+            walk.filter(path -> !path.toString().contains(File.separator + ".git" + File.separator))
+                    .filter(path -> !path.toString().endsWith(File.separator + ".git"))
+                    .forEach(sourceFile -> {
+                        try {
+                            Path targetFile = targetPath.resolve(sourcePath.relativize(sourceFile));
+                            if (Files.isDirectory(sourceFile)) {
+                                Files.createDirectories(targetFile);
+                            } else {
+                                Files.copy(sourceFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
                             }
-                        } else {
-                            // 复制文件
-                            Files.createDirectories(targetPath.getParent());
-                            Files.copy(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
-                            log.debug("复制文件: {} -> {}", sourcePath, targetPath);
+                        } catch (IOException e) {
+                            log.error("复制文件失败: {}", sourceFile, e);
+                            throw new RuntimeException("复制文件失败: " + e.getMessage(), e);
                         }
-                    } catch (IOException e) {
-                        log.warn("复制文件失败: {}", sourcePath, e);
-                        throw new ObjectException("复制文件失败: " + e.getMessage(), e);
-                    }
-                });
-
-        log.debug("复制仓库文件完成 - repoPath: {}, tempDir: {}", repoPath, tempDir);
+                    });
+        }
     }
 
 
