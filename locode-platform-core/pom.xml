@@ -166,8 +166,8 @@
         <!-- 机器翻译 -->
         <dependency>
             <groupId>com.aliyun</groupId>
-            <artifactId>alimt20181012</artifactId>
-            <version>1.5.2</version>
+            <artifactId>alibabacloud-alimt20190107</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <!-- 短信服务 -->
@@ -183,6 +183,12 @@
             <artifactId>push20160801</artifactId>
             <version>2.1.1</version>
         </dependency>
+        <!--<dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>alibabacloud-push20160801</artifactId>
+            <version>2.0.4</version>
+        </dependency>-->
+
 
         <!-- tea-openapi（最新就是 0.3.11） -->
         <!--<dependency>

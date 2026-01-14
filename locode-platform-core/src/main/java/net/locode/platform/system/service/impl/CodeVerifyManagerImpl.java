@@ -43,20 +43,23 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
     @Autowired
     private UserInfoDao userInfoDao;
 
+    private StaticCredentialProvider credentialProvider = null;
     private AsyncClient createAliyunSmsClient(){
-        // Configure Credentials authentication information, including ak, secret, token
-        StaticCredentialProvider provider = StaticCredentialProvider.create(Credential.builder()
-                .accessKeyId(SecurityOptUtils.decodeSecurityString(
-                        applicationProperties.getAliyunSmsService().getAccessKey()))
-                .accessKeySecret(SecurityOptUtils.decodeSecurityString(
-                        applicationProperties.getAliyunSmsService().getAccessSecret()))
-                //.securityToken("<your-token>") // use STS token
-                .build());
+        if(credentialProvider==null) {
+            // Configure Credentials authentication information, including ak, secret, token
+            credentialProvider = StaticCredentialProvider.create(Credential.builder()
+                    .accessKeyId(SecurityOptUtils.decodeSecurityString(
+                            applicationProperties.getAliyunSmsService().getAccessKey()))
+                    .accessKeySecret(SecurityOptUtils.decodeSecurityString(
+                            applicationProperties.getAliyunSmsService().getAccessSecret()))
+                    //.securityToken("<your-token>") // use STS token
+                    .build());
+        }
         // Configure the Client
         return AsyncClient.builder()
                 .region("cn-wulanchabu") // Region ID
                 //.httpClient(httpClient) // Use the configured HttpClient, otherwise use the default HttpClient (Apache HttpClient)
-                .credentialsProvider(provider)
+                .credentialsProvider(credentialProvider)
                 //.serviceConfiguration(Configuration.create()) // Service-level configuration
                 // Client-level configuration rewrite, can set Endpoint, Http request parameters, etc.
                 .overrideConfiguration(
@@ -74,7 +77,6 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         verifyCode.setSendParams(JSON.toJSONString(CollectionsOpt.createHashMap("code", code)));
 
         try (AsyncClient client = this.createAliyunSmsClient()) {
-
             SendSmsRequest sendSmsRequest = SendSmsRequest.builder()
                     .signName(signName)
                     .templateCode(templateCode)
