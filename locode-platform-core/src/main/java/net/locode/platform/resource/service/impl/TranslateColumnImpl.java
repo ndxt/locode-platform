@@ -29,9 +29,8 @@ public class TranslateColumnImpl implements TranslateColumn {
     /**
      * 使用AK SK初始化账号Client
      * @return Client
-     * @throws Exception 异常
      */
-    private AsyncClient createClient() throws Exception {
+    private AsyncClient createClient() {
         // Configure Credentials authentication information, including ak, secret, token
         if(credentialProvider==null) {
             credentialProvider = StaticCredentialProvider.create(Credential.builder()
