@@ -32,7 +32,7 @@ public class FlowTimedTaskImpl {
     private static final Logger logger = LoggerFactory.getLogger(FlowTimedTaskImpl.class);
 
     @Autowired
-    NodeInstanceDao nodeInstanceDao;
+    private NodeInstanceDao nodeInstanceDao;
 
     @Autowired
     private RunOptApi runOptApi;
@@ -65,7 +65,6 @@ public class FlowTimedTaskImpl {
 
     @Autowired
     private FlowStageDefineDao flowStageDefineDao;
-
 
     private void doNodeAlertWarning() {
         List<NodeInstance> activeNodes =  nodeInstanceDao.listWarningNodeInstance();

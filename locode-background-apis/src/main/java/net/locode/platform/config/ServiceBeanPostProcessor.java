@@ -93,6 +93,7 @@ public class ServiceBeanPostProcessor implements ApplicationListener<ContextRefr
                             "beanName", "flowTimedTask",
                             "methodName", "doFlowTimerJob"));
             scheduler.start();
+            logger.info("工作流定时任务启动完成 : {}", cornExpress);
         } catch (SchedulerException e) {
             logger.error("create flowTaskJob error: {}", e.getMessage(), e);
         }

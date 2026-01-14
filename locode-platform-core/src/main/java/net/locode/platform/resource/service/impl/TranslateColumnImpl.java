@@ -1,11 +1,16 @@
 package net.locode.platform.resource.service.impl;
 
-import com.aliyun.alimt20181012.models.TranslateGeneralResponse;
+import com.aliyun.auth.credentials.Credential;
+import com.aliyun.auth.credentials.provider.StaticCredentialProvider;
+import com.aliyun.sdk.service.alimt20190107.AsyncClient;
+import com.aliyun.sdk.service.alimt20190107.models.TranslateGeneralRequest;
+import com.aliyun.sdk.service.alimt20190107.models.TranslateGeneralResponse;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.FieldType;
 import com.centit.support.security.SecurityOptUtils;
+import darabonba.core.client.ClientOverrideConfiguration;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.resource.service.TranslateColumn;
 import org.apache.commons.lang3.StringUtils;
@@ -20,25 +25,36 @@ public class TranslateColumnImpl implements TranslateColumn {
     @Autowired
     private ApplicationProperties applicationProperties;
 
-    private com.aliyun.teaopenapi.models.Config mtConfig = null;
+    private StaticCredentialProvider credentialProvider = null;
     /**
      * 使用AK SK初始化账号Client
      * @return Client
-     * @throws Exception 异常
      */
-
-    private com.aliyun.alimt20181012.Client createClient() throws Exception {
-        if(mtConfig == null) {
-            mtConfig = new com.aliyun.teaopenapi.models.Config();
-            mtConfig.setAccessKeyId(SecurityOptUtils.decodeSecurityString(
-                    applicationProperties.getAliyunMtService().getAccessKey()));
-            mtConfig.setAccessKeySecret(SecurityOptUtils.decodeSecurityString(
-                    applicationProperties.getAliyunMtService().getAccessSecret()));
-            mtConfig.setEndpoint(applicationProperties.getAliyunMtService().getEndpoint());
+    private AsyncClient createClient() {
+        // Configure Credentials authentication information, including ak, secret, token
+        if(credentialProvider==null) {
+            credentialProvider = StaticCredentialProvider.create(Credential.builder()
+                    .accessKeyId(SecurityOptUtils.decodeSecurityString(
+                            applicationProperties.getAliyunMtService().getAccessKey()))
+                    .accessKeySecret(SecurityOptUtils.decodeSecurityString(
+                            applicationProperties.getAliyunMtService().getAccessSecret()))
+                    //.securityToken("<your-token>") // use STS token
+                    .build());
         }
-        return new com.aliyun.alimt20181012.Client(mtConfig);
+        // Configure the Client
+        return AsyncClient.builder()
+                .region("cn-wulanchabu") // Region ID
+                //.httpClient(httpClient) // Use the configured HttpClient, otherwise use the default HttpClient (Apache HttpClient)
+                .credentialsProvider(credentialProvider)
+                //.serviceConfiguration(Configuration.create()) // Service-level configuration
+                // Client-level configuration rewrite, can set Endpoint, Http request parameters, etc.
+                .overrideConfiguration(
+                        ClientOverrideConfiguration.create()
+                                .setEndpointOverride(applicationProperties.getAliyunMtService().getEndpoint())//"dysmsapi.aliyuncs.com"
+                        //.setConnectTimeout(Duration.ofSeconds(30))
+                )
+                .build();
     }
-
 
     private String translate (String labelName) throws Exception {
         if(StringUtils.isBlank(labelName)){
@@ -48,27 +64,28 @@ public class TranslateColumnImpl implements TranslateColumn {
         if(labelName.length()>64){
             labelName = labelName.substring(0, 64);
         }
-        com.aliyun.alimt20181012.Client client = this.createClient();
-        com.aliyun.alimt20181012.models.TranslateGeneralRequest translateGeneralRequest
-            = new com.aliyun.alimt20181012.models.TranslateGeneralRequest()
-            .setFormatType("text")
-            .setSourceLanguage("zh")
-            .setTargetLanguage("en")
-            .setSourceText(labelName)
-            .setScene("general");
-        com.aliyun.teautil.models.RuntimeOptions runtime = new com.aliyun.teautil.models.RuntimeOptions();
+        try(AsyncClient client = this.createClient()) {
+            TranslateGeneralRequest translateGeneralRequest
+                    = TranslateGeneralRequest.builder()
+                    .formatType("text")
+                    .sourceLanguage("zh")
+                    .targetLanguage("en")
+                    .sourceText(labelName)
+                    .scene("general").build();
 
-        TranslateGeneralResponse respond = client.translateGeneralWithOptions(translateGeneralRequest, runtime);
-        String englishName =
-            StringBaseOpt.castObjectToString(
-                respond.getBody().getData().toMap().get("Translated"));
-        //System.out.println(englishName);
-        int nPos = englishName.indexOf(';');
-        if(nPos>0){
-            englishName = englishName.substring(0,nPos);
+            TranslateGeneralResponse respond = client.translateGeneral(translateGeneralRequest).get();
+            String englishName =
+                    StringBaseOpt.castObjectToString(
+                            respond.getBody().getData().toMap().get("Translated"));
+            //System.out.println(englishName);
+            int nPos = englishName.indexOf(';');
+            if (nPos > 0) {
+                englishName = englishName.substring(0, nPos);
+            }
+            return englishName;
+        }catch (Exception e) {
+            throw new ObjectException("调用aliyun翻译接口失败：" + e.getMessage() ,e);
         }
-        return englishName;
-
     }
 
     @Override

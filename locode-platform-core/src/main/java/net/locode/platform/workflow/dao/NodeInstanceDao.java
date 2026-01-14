@@ -100,7 +100,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
      */
     @Transactional
     public List<NodeInstance> listLastUpdateNodeInst(String userCode, String state) {
-        return this.listObjectsByFilter(" where last_Update_User = ? and node_State = ? " +
+        return this.listObjectsByFilter(" where last_updator = ? and node_State = ? " +
                         "order by last_Update_Time ",
                 new Object[]{userCode, state});
     }
@@ -113,7 +113,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
      */
     @Transactional
     public List<NodeInstance> listNodeInstByTimerStatus(String userCode, String timerStatus, PageDesc pageDesc) {
-        return this.listObjectsByFilterAsJson(" where last_Update_User = ? and TIMER_STATUS = ? " +
+        return this.listObjectsByFilterAsJson(" where last_updator = ? and TIMER_STATUS = ? " +
                         "order by last_Update_Time ",
                 new Object[]{userCode, timerStatus}, pageDesc).toJavaList(NodeInstance.class);
     }
@@ -148,7 +148,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     @Transactional
     public JSONArray viewFlowNodes(String flowInstId, String  flowCode, long version) {
         String sql = "select n.NODE_ID, n.NODE_CODE, n.NODE_NAME, n.NODE_DESC, " +
-                " t.NODE_INST_ID, t.NODE_STATE, t.CREATE_TIME, t.LAST_UPDATE_TIME, t.last_update_user " +
+                " t.NODE_INST_ID, t.NODE_STATE, t.CREATE_TIME, t.LAST_UPDATE_TIME, t.last_updator " +
                 " from wf_node n " +
                 " left join (select * from f_node_instance where FLOW_INST_ID = ? ) t " +
                 " on n.NODE_ID = t.NODE_ID  " +
@@ -163,10 +163,10 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     @Transactional
     public JSONArray viewFlowNodeState(String flowInstId, String  flowCode, long version, Map<String, Object> searchColumn) {
         String sql = "select n.NODE_ID, n.NODE_CODE, n.NODE_NAME, n.NODE_DESC, " +
-                " t.NODE_SUMS, t.NODE_STATE, t.CREATE_TIME, t.LAST_UPDATE_TIME, t.last_update_user " +
+                " t.NODE_SUMS, t.NODE_STATE, t.CREATE_TIME, t.LAST_UPDATE_TIME, t.last_updator " +
                 " from wf_node n " +
                 " left join (select NODE_ID, count(*) as NODE_SUMS, min(CREATE_TIME) as CREATE_TIME," +
-                " max(last_update_user) as last_update_user, max(LAST_UPDATE_TIME) as LAST_UPDATE_TIME, max(NODE_STATE) as NODE_STATE " +
+                " max(last_updator) as last_updator, max(LAST_UPDATE_TIME) as LAST_UPDATE_TIME, max(NODE_STATE) as NODE_STATE " +
                 " from f_node_instance where FLOW_INST_ID = :flowInstId " +
                 " group by NODE_ID) t " +
                 " on n.NODE_ID = t.NODE_ID  " +
@@ -204,10 +204,10 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     }
 
     public void updateNodeStateById(FlowInstance wfFlowInst) {
-        String sql = "update f_node_instance set NODE_STATE=?, LAST_UPDATE_TIME=?,LAST_UPDATE_USER=? " +
+        String sql = "update f_node_instance set NODE_STATE=?, LAST_UPDATE_TIME=?,last_updator=? " +
                 "where NODE_STATE = 'N' and FLOW_INST_ID=?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{wfFlowInst.getInstState(),
-                wfFlowInst.getLastUpdateTime(), wfFlowInst.getLastUpdateUser(), wfFlowInst.getFlowInstId()});
+                wfFlowInst.getLastUpdateTime(), wfFlowInst.getLastUpdator(), wfFlowInst.getFlowInstId()});
     }
 
    /* public void saveModuleIdeaForAutoSubmit(Map<String,Object> paraMap){
@@ -220,7 +220,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
             "select b.FLOW_INST_ID, b.NODE_INST_ID, b.UNIT_CODE, b.USER_CODE, b.ROLE_TYPE," +
                     "b.ROLE_CODE, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE, b.NODE_STATE, " +
                     "b.NODE_ID, c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time, " +
-                    "c.OPT_API_ID, c.EXPIRE_OPT, b.STAGE_CODE, b.GRANTOR, b.LAST_UPDATE_USER," +
+                    "c.OPT_API_ID, c.EXPIRE_OPT, b.STAGE_CODE, b.GRANTOR, b.last_updator," +
                     "b.LAST_UPDATE_TIME, b.TIMER_STATUS, c.MODULE_ID, b.PREV_NODE_INST_ID, b.pause_time, " +
                     "b.warning_time, c.Time_Limit as promise_Time, b.RUN_TOKEN, b.NODE_PARAM " +
                     "from f_node_instance b join WF_NODE c on (b.NODE_ID = c.NODE_ID) " +

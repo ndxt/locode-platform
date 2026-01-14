@@ -1,15 +1,18 @@
 package net.locode.platform.system.service.impl;
 
+
 import com.alibaba.fastjson2.JSON;
-import com.aliyun.dysmsapi20170525.Client;
-import com.aliyun.dysmsapi20170525.models.SendSmsRequest;
-import com.aliyun.dysmsapi20170525.models.SendSmsResponseBody;
-import com.aliyun.teaopenapi.models.Config;
+import com.aliyun.auth.credentials.Credential;
+import com.aliyun.auth.credentials.provider.StaticCredentialProvider;
+import com.aliyun.sdk.service.dysmsapi20170525.AsyncClient;
+import com.aliyun.sdk.service.dysmsapi20170525.models.SendSmsRequest;
+import com.aliyun.sdk.service.dysmsapi20170525.models.SendSmsResponseBody;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.image.CaptchaImageUtil;
 import com.centit.support.security.SecurityOptUtils;
+import darabonba.core.client.ClientOverrideConfiguration;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
@@ -40,21 +43,31 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
     @Autowired
     private UserInfoDao userInfoDao;
 
-    private Client aliyunSmsClient = null;
-    private Client fetchAliyunSmsClient() throws Exception {
-        if(aliyunSmsClient==null) {
-            Config config = new Config()
-                    // 您的AccessKey ID
-                    .setAccessKeyId(SecurityOptUtils.decodeSecurityString(
+    private StaticCredentialProvider credentialProvider = null;
+    private AsyncClient createAliyunSmsClient(){
+        if(credentialProvider==null) {
+            // Configure Credentials authentication information, including ak, secret, token
+            credentialProvider = StaticCredentialProvider.create(Credential.builder()
+                    .accessKeyId(SecurityOptUtils.decodeSecurityString(
                             applicationProperties.getAliyunSmsService().getAccessKey()))
-                    // 您的AccessKey Secret
-                    .setAccessKeySecret(SecurityOptUtils.decodeSecurityString(
-                            applicationProperties.getAliyunSmsService().getAccessSecret()));
-            // 访问的域名 default: "dysmsapi.aliyuncs.com"
-            config.endpoint = applicationProperties.getAliyunSmsService().getEndpoint();
-            aliyunSmsClient = new Client(config);
+                    .accessKeySecret(SecurityOptUtils.decodeSecurityString(
+                            applicationProperties.getAliyunSmsService().getAccessSecret()))
+                    //.securityToken("<your-token>") // use STS token
+                    .build());
         }
-        return aliyunSmsClient;
+        // Configure the Client
+        return AsyncClient.builder()
+                .region("cn-wulanchabu") // Region ID
+                //.httpClient(httpClient) // Use the configured HttpClient, otherwise use the default HttpClient (Apache HttpClient)
+                .credentialsProvider(credentialProvider)
+                //.serviceConfiguration(Configuration.create()) // Service-level configuration
+                // Client-level configuration rewrite, can set Endpoint, Http request parameters, etc.
+                .overrideConfiguration(
+                        ClientOverrideConfiguration.create()
+                                .setEndpointOverride(applicationProperties.getAliyunSmsService().getEndpoint())//"dysmsapi.aliyuncs.com"
+                        //.setConnectTimeout(Duration.ofSeconds(30))
+                )
+                .build();
     }
 
     private String sendSmsCode(String mobile, String code, String signName, String templateCode) throws Exception{
@@ -63,21 +76,22 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         verifyCode.setRandCode(code);
         verifyCode.setSendParams(JSON.toJSONString(CollectionsOpt.createHashMap("code", code)));
 
-        Client client = this.fetchAliyunSmsClient();
+        try (AsyncClient client = this.createAliyunSmsClient()) {
+            SendSmsRequest sendSmsRequest = SendSmsRequest.builder()
+                    .signName(signName)
+                    .templateCode(templateCode)
+                    .phoneNumbers(mobile)
+                    .templateParam(verifyCode.getSendParams()).build();
+            // 复制代码运行请自行打印 API 的返回值
+            SendSmsResponseBody result = client.sendSms(sendSmsRequest).get().getBody();
 
-        SendSmsRequest sendSmsRequest = new SendSmsRequest()
-                .setSignName(signName)
-                .setTemplateCode(templateCode)
-                .setPhoneNumbers(mobile)
-                .setTemplateParam(verifyCode.getSendParams());
-        // 复制代码运行请自行打印 API 的返回值
-        SendSmsResponseBody result = client.sendSms(sendSmsRequest).getBody();
-
-        verifyCode.setSendTime(DatetimeOpt.currentUtilDate());
-        verifyCodeDao.saveVerifyCode(verifyCode);
-        return result.getCode().equals("OK")?"OK":result.getMessage();
+            verifyCode.setSendTime(DatetimeOpt.currentUtilDate());
+            verifyCodeDao.saveVerifyCode(verifyCode);
+            return result.getCode().equals("OK") ? "OK" : result.getMessage();
+        } catch (Exception e) {
+            throw new ObjectException("发送短信失败：" + e.getMessage() ,e);
+        }
     }
-
 
     private String createVerifyCode(int length, boolean numberOnly) {
         if(numberOnly)

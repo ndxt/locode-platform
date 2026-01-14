@@ -379,7 +379,7 @@ public class FlowEngineImpl implements FlowEngine {
         Date updateTime = DatetimeOpt.currentUtilDate();
         endNodeInst.setUserCode(userCode);
         endNodeInst.setLastUpdateTime(updateTime);
-        endNodeInst.setLastUpdateUser(userCode);
+        endNodeInst.setLastUpdator(userCode);
         endNodeInst.setPrevNodeInstId(preNodeInstId);
         if (trans != null) {
             if (StringUtils.isBlank(transPath)) {
@@ -407,7 +407,7 @@ public class FlowEngineImpl implements FlowEngine {
         // L 上一次运行到本节点的 用户和机构
         if (oldNodeInst != null) {
             context.addUnitParam("L", oldNodeInst.getUnitCode());
-            context.addUserParam("L", oldNodeInst.getLastUpdateUser());
+            context.addUserParam("L", oldNodeInst.getLastUpdator());
         }
         // P 前面一个节点的 用户和机构
         NodeInstance preNode = flowInst.getNearestOptNode(preNodeInst/*, nodeToken*/);
@@ -538,7 +538,7 @@ public class FlowEngineImpl implements FlowEngine {
             }
             ni.setNodeState(NodeInstance.NODE_STATE_FORCE);// 节点设置为无效
             ni.setLastUpdateTime(currentTime);
-            ni.setLastUpdateUser(userCode);
+            ni.setLastUpdator(userCode);
             nodeInstanceDao.updateObject(ni);
         }
     }
@@ -987,7 +987,7 @@ public class FlowEngineImpl implements FlowEngine {
             }
 
         flowInst.setLastUpdateTime(currentTime);
-        flowInst.setLastUpdateUser(options.getUserCode());
+        flowInst.setLastUpdator(options.getUserCode());
 
         //消息通知需要加强，不仅仅是通知操作人员，后续可能需要添加发送时机、发送方式，这部分应该使用策略模式
         if (NodeInfo.NODE_NOTICE_TYPE_DEFAULT.equals(nextOptNode.getNoticeType())) {
@@ -1235,7 +1235,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         Date updateTime = DatetimeOpt.currentUtilDate();
         nodeInst.setLastUpdateTime(updateTime);
-        nodeInst.setLastUpdateUser(options.getUserCode());
+        nodeInst.setLastUpdator(options.getUserCode());
         nodeInst.setNodeState(NodeInstance.NODE_STATE_COMPLETE);
         //创建节点提交日志 S:提交节点
         if (saveLog) {
@@ -1260,7 +1260,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         //这个后面是不是还有保存，
         flowInst.setLastUpdateTime(updateTime);
-        flowInst.setLastUpdateUser(options.getUserCode());
+        flowInst.setLastUpdator(options.getUserCode());
 
         List<String> nextNodeInsts = new ArrayList<>();
         //判断是否为临时插入节点
@@ -1350,17 +1350,17 @@ public class FlowEngineImpl implements FlowEngine {
                     FlowInstance subFlowInst = flowInstanceDao.getObjectById(ni.getSubFlowInstId());
                     if (subFlowInst != null) {
                         FlowOptUtils.endInstance(subFlowInst, "F", optUserCode, flowInstanceDao);
-                        subFlowInst.setLastUpdateUser(optUserCode);
+                        subFlowInst.setLastUpdator(optUserCode);
                         flowInstanceDao.updateObject(subFlowInst);
                     }
                 }
                 ni.setNodeState(NodeInstance.NODE_STATE_FORCE);// 节点设置为强制结束 "F"
-                ni.setLastUpdateUser(optUserCode);
+                ni.setLastUpdator(optUserCode);
                 ni.setLastUpdateTime(updateTime);
                 nodeInstanceDao.updateObject(ni);
             }
         }
-        flowInst.setLastUpdateUser(optUserCode);
+        flowInst.setLastUpdator(optUserCode);
         flowInst.setLastUpdateTime(updateTime);
         flowInstanceDao.updateObject(flowInst);
     }
@@ -1476,7 +1476,7 @@ public class FlowEngineImpl implements FlowEngine {
         }
         // 设置最后更新时间和更新人
         String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
-        thisNodeInst.setLastUpdateUser(updateUser);
+        thisNodeInst.setLastUpdator(updateUser);
         thisNodeInst.setLastUpdateTime(updateTime);
         String lastNodeInstId = UuidOpt.getUuidAsString32();
         NodeInstance nextNodeInst = flowInst.newNodeInstance();
@@ -1491,7 +1491,7 @@ public class FlowEngineImpl implements FlowEngine {
         nextNodeInst.setCreateTime(updateTime);
         nextNodeInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
         nextNodeInst.setTaskAssigned(prevNodeInst.getTaskAssigned());
-        nextNodeInst.setLastUpdateUser(updateUser);
+        nextNodeInst.setLastUpdator(updateUser);
         nextNodeInst.setLastUpdateTime(updateTime);
 
         flowInst.addNodeInstance(nextNodeInst);
@@ -1575,7 +1575,7 @@ public class FlowEngineImpl implements FlowEngine {
         Date updateTime = DatetimeOpt.currentUtilDate();
         for (NodeInstance nextNode : nextNodes) {
             nextNode.setNodeState(NodeInstance.NODE_STATE_ROLLBACK);
-            nextNode.setLastUpdateUser(userCode);
+            nextNode.setLastUpdator(userCode);
             nextNode.setLastUpdateTime(updateTime);
             nodeInstanceDao.updateObject(nextNode);
         }
@@ -1584,7 +1584,7 @@ public class FlowEngineImpl implements FlowEngine {
         nextNodeInst.setNodeInstId(UuidOpt.getUuidAsString32());
         nextNodeInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
         nextNodeInst.setTaskAssigned(thisnode.getTaskAssigned());
-        nextNodeInst.setLastUpdateUser(userCode);
+        nextNodeInst.setLastUpdator(userCode);
         nextNodeInst.setLastUpdateTime(updateTime);
 
         flow.addNodeInstance(nextNodeInst);
@@ -1611,7 +1611,7 @@ public class FlowEngineImpl implements FlowEngine {
             //log.info("游离节点:" + nodeInstId);
             //将节点的状态设置为已完成
             nodeInst.setLastUpdateTime(updateTime);
-            nodeInst.setLastUpdateUser(managerUser.getUserCode());
+            nodeInst.setLastUpdator(managerUser.getUserCode());
 
 
             nodeInst.setNodeState(NodeInstance.NODE_STATE_FORCE);
@@ -1666,7 +1666,7 @@ public class FlowEngineImpl implements FlowEngine {
         FlowInstance flowInstance = flowInstanceDao.getObjectWithReferences(flowInstId);
         //如果不是强行拉回，需要判断是否流程最后提交人是自己
         if (!force) {
-            if (!managerUser.getUserCode().equals(flowInstance.getLastUpdateUser())) {
+            if (!managerUser.getUserCode().equals(flowInstance.getLastUpdator())) {
                 return null;
             }
         }
@@ -1753,7 +1753,7 @@ public class FlowEngineImpl implements FlowEngine {
                     FlowInstance subFlowInst = flowInstanceDao
                             .getObjectById(nodeInst.getSubFlowInstId());
                     if (subFlowInst != null) {
-                        subFlowInst.setLastUpdateUser(updateUser);
+                        subFlowInst.setLastUpdator(updateUser);
                         FlowOptUtils.endInstance(subFlowInst, FlowInstance.FLOW_STATE_FORCE,
                                 updateUser, flowInstanceDao);
                         flowInstanceDao.updateObject(subFlowInst);
@@ -1763,7 +1763,7 @@ public class FlowEngineImpl implements FlowEngine {
                 }
                 nodeInst.setNodeState(NodeInstance.NODE_STATE_ROLLBACK);
                 // 设置最后更新时间和更新人
-                nodeInst.setLastUpdateUser(updateUser);
+                nodeInst.setLastUpdator(updateUser);
                 nodeInst.setLastUpdateTime(updateTime);
                 nodeInstanceDao.updateObject(nodeInst);
                 //更新消息为已办
@@ -1784,7 +1784,7 @@ public class FlowEngineImpl implements FlowEngine {
         nextNodeInst.setNodeInstId(lastNodeInstId);
         nextNodeInst.setNodeState(NodeInstance.NODE_STATE_NORMAL);
         nextNodeInst.setTaskAssigned(thisNode.getTaskAssigned());
-        nextNodeInst.setLastUpdateUser(updateUser);
+        nextNodeInst.setLastUpdator(updateUser);
         nextNodeInst.setLastUpdateTime(updateTime);
         nextNodeInst.setCreateTime(updateTime);
 
@@ -2100,7 +2100,7 @@ public class FlowEngineImpl implements FlowEngine {
                         nextNodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_STATIC);
                         nextNodeInst.setUserCode(userCode);
                         nextNodeInst.setUnitCode(unitCode);
-                        nextNodeInst.setLastUpdateUser(createUser);
+                        nextNodeInst.setLastUpdator(createUser);
                         nextNodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
                         nextNodeInst.setDeadlineTime(nextNodeInst.getDeadlineTime());
                         nextNodeInst.setWarningTime(nextNodeInst.getWarningTime());

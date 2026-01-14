@@ -295,7 +295,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
                 DatetimeOpt.convertDatetimeToString(wfInstNodes.getCreateTime()));
             procEle.addAttribute("lastUpdateTime",
                 DatetimeOpt.convertDatetimeToString(wfInstNodes.getLastUpdateTime()));
-            procEle.addAttribute("lastUpdateUser", wfInstNodes.getLastUpdateUser());
+            procEle.addAttribute("lastUpdateUser", wfInstNodes.getLastUpdator());
         }
 
         return viewDoc.asXML();
@@ -318,7 +318,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
         Date updateTime = DatetimeOpt.currentUtilDate();
         flowInst.setLastUpdateTime(updateTime);
-        flowInst.setLastUpdateUser(updateUser);
+        flowInst.setLastUpdator(updateUser);
 
         String actionDesc = "U";
         if (FlowInstance.FLOW_STATE_PAUSE.equals(state) && FlowInstance.FLOW_STATE_NORMAL.equals(flowInst.getInstState())) {
@@ -348,7 +348,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
                     //|| "F".equals(nodeInst.getNodeState())) {
                     nodeInst.setNodeState(state);
                     nodeInst.setLastUpdateTime(updateTime);
-                    nodeInst.setLastUpdateUser(updateUser);
+                    nodeInst.setLastUpdator(updateUser);
                     nodeInstanceDao.updateObject(nodeInst);
                 }
             }
@@ -358,7 +358,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
                     //|| "S".equals(nodeInst.getNodeState())) {
                     nodeInst.setNodeState(state);
                     nodeInst.setLastUpdateTime(updateTime);
-                    nodeInst.setLastUpdateUser(updateUser);
+                    nodeInst.setLastUpdator(updateUser);
                     nodeInstanceDao.updateObject(nodeInst);
                 }
             }
@@ -383,7 +383,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         }
 
         // 设置最后更新时间和更新人
-        nodeInst.setLastUpdateUser(managerUser.getUserCode());
+        nodeInst.setLastUpdator(managerUser.getUserCode());
         nodeInst.setLastUpdateTime(new Date(System.currentTimeMillis()));
         /*
          * N 正常  B 已回退    C 完成   F被强制结束
@@ -465,7 +465,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             nodeInst.getDeadlineTime(), node.getWarningParam(), workDayManager, true));
 
         nodeInst.setLastUpdateTime(today);
-        nodeInst.setLastUpdateUser(managerUser.getUserCode());
+        nodeInst.setLastUpdator(managerUser.getUserCode());
         // 设置最后更新时间和更新人
         nodeInstanceDao.updateObject(nodeInst);
 
@@ -512,7 +512,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         Date updateTime = DatetimeOpt.currentUtilDate();
         String updateUser = managerUser != null ? managerUser.getUserCode() : "admin";
         flowInst.setLastUpdateTime(updateTime);
-        flowInst.setLastUpdateUser(updateUser);
+        flowInst.setLastUpdator(updateUser);
 
         flowInst.setFlowInstId(flowInstId);
 
@@ -525,7 +525,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
                 NodeInstance.NODE_STATE_SUSPEND.equals(nodeInst.getNodeState())) {
                 nodeInst.setNodeState(NodeInstance.NODE_STATE_FORCE);
                 nodeInst.setLastUpdateTime(updateTime);
-                nodeInst.setLastUpdateUser(updateUser);
+                nodeInst.setLastUpdator(updateUser);
                 nodeInstanceDao.updateObject(nodeInst);
             }
         }
@@ -637,7 +637,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             flowInst.getDeadlineTime(), flowInfo.getWarningParam(), workDayManager, true));
 
         flowInst.setLastUpdateTime(today);
-        flowInst.setLastUpdateUser(managerUser.getUserCode());
+        flowInst.setLastUpdator(managerUser.getUserCode());
 
         flowInstanceDao.updateObject(flowInst);
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
@@ -672,7 +672,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 //            return -3;
         nodeInst.setRunToken(nodeInst.getRunToken() + "." + NodeInstance.RUN_TOKEN_ISOLATED);
         // 设置最后更新时间和更新人
-        nodeInst.setLastUpdateUser(managerUser.getUserCode());
+        nodeInst.setLastUpdator(managerUser.getUserCode());
         nodeInst.setLastUpdateTime(new Date(System.currentTimeMillis()));
         nodeInstanceDao.updateObject(nodeInst);
 
@@ -729,7 +729,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_SUSPEND);
         nodeInst.setPauseTime(today);
         nodeInst.setLastUpdateTime(today);
-        nodeInst.setLastUpdateUser(managerUser.getUserCode());
+        nodeInst.setLastUpdator(managerUser.getUserCode());
         nodeInstanceDao.updateObject(nodeInst);
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
@@ -762,7 +762,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             .calcWorkingDeadline(flowInst.getTopUnit(), nodeInst.getWarningTime(), deadLine));
 
         nodeInst.setLastUpdateTime(today);
-        nodeInst.setLastUpdateUser(managerUser.getUserCode());
+        nodeInst.setLastUpdator(managerUser.getUserCode());
         nodeInstanceDao.updateObject(nodeInst);
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
@@ -783,7 +783,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         Date today = DatetimeOpt.currentUtilDate();
         flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_SUSPEND);
         flowInst.setPauseTime(today);
-        flowInst.setLastUpdateUser(managerUser.getUserCode());
+        flowInst.setLastUpdator(managerUser.getUserCode());
         flowInst.setLastUpdateTime(today);
         flowInstanceDao.updateObject(flowInst);
 
@@ -812,7 +812,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         flowInst.setWarningTime(workDayManager
             .calcWorkingDeadline(flowInst.getTopUnit(), flowInst.getWarningTime(), deadLine));
         flowInst.setLastUpdateTime(today);
-        flowInst.setLastUpdateUser(managerUser.getUserCode());
+        flowInst.setLastUpdator(managerUser.getUserCode());
         flowInstanceDao.updateObject(flowInst);
 
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
@@ -1200,7 +1200,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
 
         nodeInst.setTaskAssigned("S");
         nodeInst.setUserCode(userCode);
-        nodeInst.setLastUpdateUser(managerUser.getUserCode());
+        nodeInst.setLastUpdator(managerUser.getUserCode());
         nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         nodeInstanceDao.updateObject(nodeInst);
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
@@ -1355,7 +1355,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         // 更新流程实例状态
         flowInst.setInstState(instState);
         flowInst.setLastUpdateTime(updateTime);
-        flowInst.setLastUpdateUser(managerUser.getUserCode());
+        flowInst.setLastUpdator(managerUser.getUserCode());
         flowInstanceDao.updtFlowInstInfo(flowInst);
         nodeInstanceDao.updateNodeStateById(flowInst);
 

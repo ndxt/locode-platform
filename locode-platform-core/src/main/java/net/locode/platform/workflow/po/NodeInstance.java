@@ -122,9 +122,9 @@ public class NodeInstance implements Serializable {
     @Schema(title = "委托人")
     private String grantor;
 
-    @Column(name = "last_update_user")
+    @Column(name = "last_updator")
     @Schema(title = "最后更新人")
-    private String lastUpdateUser;
+    private String lastUpdator;
 
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间")
@@ -202,8 +202,7 @@ public class NodeInstance implements Serializable {
     /**
      * 获得节点的运行令牌
      * 令牌： T* 表示正常运行的节点  R* 表示游离节点  L* 表示临时插入的节点
-     *
-     * @return
+     * @return String
      */
     public String getRunToken() {
         if (runToken == null) {
@@ -214,7 +213,6 @@ public class NodeInstance implements Serializable {
 
     /**
      * 计算一个令牌token的上层token
-     *
      * @param token 当前令牌
      * @return 上层令牌
      */
@@ -231,8 +229,7 @@ public class NodeInstance implements Serializable {
 
     /**
      * 获取上层令牌
-     *
-     * @return
+     * @return String
      */
     public String getParentToken() {
         return NodeInstance.calcSuperToken(runToken);
@@ -264,11 +261,9 @@ public class NodeInstance implements Serializable {
         return token.substring(nPos);
     }
 
-
     /**
      * 获取主干令牌
-     *
-     * @return
+     * @return String
      */
     public String getTrunkToken() {
         return NodeInstance.calcTrunkToken(runToken);
@@ -276,9 +271,8 @@ public class NodeInstance implements Serializable {
 
     /**
      * 计算一个令牌token的层次 （代）
-     *
-     * @param token
-     * @return
+     * @param token 令牌
+     * @return  int
      */
     public static int calcTokenGeneration(String token) {
         if (token == null) {
@@ -295,9 +289,8 @@ public class NodeInstance implements Serializable {
     }
 
     /**
-     * 获取层次 （代
-     *
-     * @return
+     * 获取层次 （代)
+     * @return int
      */
     public int getTokenGeneration() {
         return NodeInstance.calcTokenGeneration(runToken);
@@ -305,10 +298,9 @@ public class NodeInstance implements Serializable {
 
     /**
      * 计算一个令牌token的的祖先
-     *
-     * @param token
-     * @param generation
-     * @return
+     * @param token 令牌
+     * @param generation 代数
+     * @return 祖先 String
      */
     public static String truncTokenGeneration(String token, int generation) {
         //修复数据错误的问题，一般是旧数据迁移引起的，正常运行是不会有这个错误的
@@ -339,9 +331,8 @@ public class NodeInstance implements Serializable {
 
     /**
      * 计算一个令牌token的的祖先
-     *
-     * @param generation
-     * @return
+     * @param generation 代数
+     * @return tring
      */
     public String getSuperGenerationToken(int generation) {
         return NodeInstance.truncTokenGeneration(this.getRunToken(), generation);
@@ -359,7 +350,7 @@ public class NodeInstance implements Serializable {
         this.transPath = other.getTransPath();
         this.taskAssigned = other.getTaskAssigned();
         this.runToken = other.getRunToken();
-        this.lastUpdateUser = other.getLastUpdateUser();
+        this.lastUpdator = other.getLastUpdator();
         this.timerStatus = other.getTimerStatus();
         this.deadlineTime = other.getDeadlineTime();
         this.pauseTime = other.getPauseTime();
@@ -404,8 +395,8 @@ public class NodeInstance implements Serializable {
         if (other.getRunToken() != null) {
             this.runToken = other.getRunToken();
         }
-        if (other.getLastUpdateUser() != null) {
-            this.lastUpdateUser = other.getLastUpdateUser();
+        if (other.getLastUpdator() != null) {
+            this.lastUpdator = other.getLastUpdator();
         }
         if (other.getTimerStatus() != null)
             this.timerStatus = other.getTimerStatus();

@@ -91,7 +91,6 @@
         <dependency>
             <groupId>io.lettuce</groupId>
             <artifactId>lettuce-core</artifactId>
-            <version>${lettuce.version}</version>
         </dependency>
 
         <dependency>
@@ -151,35 +150,24 @@
             <version>${commons-email.version}</version>
         </dependency>
 
-        <!-- aliyun 相关jar包-->
+        <!-- aliyun 相关jar包，使用传统Java SDK -->
+        <!-- 短信服务 -->
         <dependency>
             <groupId>com.aliyun</groupId>
-            <artifactId>dysmsapi20170525</artifactId>
-            <version>2.0.24</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.dom4j</groupId>
-                    <artifactId>dom4j</artifactId>
-                </exclusion>
-            </exclusions>
+            <artifactId>alibabacloud-dysmsapi20170525</artifactId>
+            <version>4.0.8</version>
         </dependency>
-
+        <!-- 移动推送 -->
         <dependency>
             <groupId>com.aliyun</groupId>
-            <artifactId>push20160801</artifactId>
-            <version>2.1.1</version>
+            <artifactId>alibabacloud-push20160801</artifactId>
+            <version>2.0.4</version>
         </dependency>
-
+        <!-- 机器翻译 -->
         <dependency>
             <groupId>com.aliyun</groupId>
-            <artifactId>alimt20181012</artifactId>
-            <version>1.5.2</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.aliyun</groupId>
-            <artifactId>tea-openapi</artifactId>
-            <version>0.3.11</version>
+            <artifactId>alibabacloud-alimt20190107</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>
@@ -198,14 +186,14 @@
         <dependency>
             <groupId>jakarta.servlet</groupId>
             <artifactId>jakarta.servlet-api</artifactId>
-            <version>${servlet-api.version}</version>
             <scope>provided</scope>
         </dependency>
+
         <dependency>
             <groupId>jakarta.annotation</groupId>
             <artifactId>jakarta.annotation-api</artifactId>
-            <version>2.1.1</version>
         </dependency>
+
         <dependency>
             <groupId>org.eclipse.jgit</groupId>
             <artifactId>org.eclipse.jgit</artifactId>

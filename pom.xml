@@ -26,18 +26,16 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <lombok.version>1.18.30</lombok.version>
         <mysql.version>8.0.33</mysql.version>
-        <servlet-api.version>6.1.0</servlet-api.version>
         <fastjson.version>2.0.59</fastjson.version>
         <druid.version>1.2.20</druid.version>
-        <springdoc.version>2.2.0</springdoc.version>
         <tika.version>3.2.3</tika.version>
         <commons-net.version>3.12.0</commons-net.version>
         <commons-email.version>1.6.0</commons-email.version>
         <elasticsearch.version>7.17.29</elasticsearch.version>
         <aspectjweaver.version>1.9.24</aspectjweaver.version>
         <centit-support.version>JDK21-SNAPSHOT</centit-support.version>
+        <springdoc.version>2.2.0</springdoc.version>
         <swagger.version>2.2.15</swagger.version>
-        <lettuce.version>6.4.2.RELEASE</lettuce.version>
     </properties>
 
     <distributionManagement>

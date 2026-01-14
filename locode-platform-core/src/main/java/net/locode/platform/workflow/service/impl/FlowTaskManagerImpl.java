@@ -344,7 +344,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                         NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInstance.getTaskAssigned())) {
                     nodeInstance.setUserCode(toUserCode);
                     nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                    nodeInstance.setLastUpdateUser(managerUser.getUserCode());
+                    nodeInstance.setLastUpdator(managerUser.getUserCode());
                     nodeInstanceDao.updateObject(fields, nodeInstance);
                     //日志
                     FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
@@ -413,7 +413,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                 nodeInstance.setRoleType(taskMove.getRoleType());
                 nodeInstance.setRoleCode(taskMove.getRoleCode());
                 nodeInstance.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                nodeInstance.setLastUpdateUser(managerUser.getUserCode());
+                nodeInstance.setLastUpdator(managerUser.getUserCode());
                 nodeInstanceDao.updateObject(fields, nodeInstance);
                 //日志
                 FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());

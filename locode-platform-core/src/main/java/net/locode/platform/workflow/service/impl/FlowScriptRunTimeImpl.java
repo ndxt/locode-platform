@@ -450,7 +450,7 @@ public class FlowScriptRunTimeImpl implements FlowScriptRunTime {
         }
         ni.setNodeState(NodeInstance.NODE_STATE_FORCE);// 节点设置为无效
         ni.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        ni.setLastUpdateUser("system");
+        ni.setLastUpdator("system");
         nodeInstanceDao.updateObject(ni);
     }
 

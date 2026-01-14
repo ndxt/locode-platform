@@ -1,13 +1,15 @@
 package net.locode.platform.im.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.aliyun.push20160801.Client;
-import com.aliyun.push20160801.models.PushRequest;
-import com.aliyun.push20160801.models.PushResponse;
-import com.aliyun.tea.TeaException;
-import com.aliyun.teautil.models.RuntimeOptions;
+import com.aliyun.auth.credentials.Credential;
+import com.aliyun.auth.credentials.provider.StaticCredentialProvider;
+import com.aliyun.sdk.service.push20160801.AsyncClient;
+import com.aliyun.sdk.service.push20160801.models.PushRequest;
+import com.aliyun.sdk.service.push20160801.models.PushResponse;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.security.SecurityOptUtils;
+import darabonba.core.client.ClientOverrideConfiguration;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseMapData;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
 
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 
 @Service
@@ -36,7 +39,7 @@ public class OfflineMessagePusher implements MessageSender {
     // 限制并发数，确保系统稳定运行
     private static final Semaphore semaphore = new Semaphore(50);
 
-    private com.aliyun.teaopenapi.models.Config pushConfig = null;
+    private StaticCredentialProvider credentialProvider = null;
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -83,15 +86,12 @@ public class OfflineMessagePusher implements MessageSender {
             return result;
         }
         boolean success = false;
-        try {
-            // 获取阿里云推送客户端
-            Client client = this.createClient();
+        try (AsyncClient client = this.createClient()){
             // 获取信号量，限制并发
             semaphore.acquire();
             for(MsgPushDevice device : userDevices) {
                 // 执行推送
-                PushResponse pushResponse = client.pushWithOptions(buildPushRequest(sender, receiver, device, message),
-                        new RuntimeOptions());
+                PushResponse pushResponse = client.push(buildPushRequest(sender, receiver, device, message)).get();
                 if(isPushSuccessful(pushResponse)){
                     success = true;
                 }
@@ -100,12 +100,9 @@ public class OfflineMessagePusher implements MessageSender {
                 result.setCode(500);
                 result.setMessage("消息推送失败");
             }
-        } catch (Exception e) {
-            result.setCode(500);
-            result.setMessage(e.getMessage());
-            if (e instanceof TeaException teaException) {
-                result.addResponseData("recommend", teaException.getData().get("Recommend"));
-            }
+
+        } catch (ExecutionException | InterruptedException e) {
+            throw new ObjectException("推送消息失败：" + e.getMessage());
         } finally {
             // 释放信号量
             semaphore.release();
@@ -121,17 +118,16 @@ public class OfflineMessagePusher implements MessageSender {
      * @return PushRequest对象
      */
     private PushRequest buildPushRequest(String sender, String receiver, MsgPushDevice device, NoticeMessage message) {
-        PushRequest pushRequest = new PushRequest();
+        PushRequest.Builder pushRequestBuilder = PushRequest.builder();
         Map<String, String> title = new HashMap<>();
         title.put("title", message.getMsgSubject());
         Map<String, String> body = new HashMap<>();
         body.put("content", message.getMsgContent());
         // 设置基本参数
-        pushRequest.setTitle(message.getMsgSubject());
-        pushRequest.setBody(message.getMsgContent());
-        pushRequest.setTargetValue(device.getDeviceId());
         Date expireTime = new Date(System.currentTimeMillis() + 8 * 60 * 60 * 1000L);
-        pushRequest.setExpireTime(UTC_FORMAT.format(expireTime));
+        pushRequestBuilder.title(message.getMsgSubject())
+                .body(message.getMsgContent())
+                .targetValue(device.getDeviceId()).expireTime(UTC_FORMAT.format(expireTime));
 
         JSONObject extraParams = ImMessage.buildExtraParams(message.getExtraParams());
         extraParams.put("sender", sender);
@@ -143,58 +139,63 @@ public class OfflineMessagePusher implements MessageSender {
         extraParams.put("optTag", message.getOptTag());
 
         // 设置安卓相关参数
-        pushRequest.setAndroidExtParameters(extraParams.toJSONString());
-        pushRequest.setAndroidPopupTitle(message.getMsgSubject());
-        pushRequest.setAndroidPopupBody(message.getMsgContent());
-
-        // 设置默认参数（根据Sample.java中的配置）
-        pushRequest.setAndroidRenderStyle(0);
-        pushRequest.setAppKey(applicationProperties.getMsgPushConfig().getAppId());
-        pushRequest.setPushType("NOTICE");
-        pushRequest.setDeviceType(device.getDeviceType());//"ANDROID");
-        pushRequest.setTarget("DEVICE");
-        pushRequest.setStoreOffline(true);
-        pushRequest.setAndroidOpenType("APPLICATION");
-        pushRequest.setAndroidNotifyType("VIBRATE");
-        pushRequest.setAndroidHuaweiTargetUserType(0);
-        pushRequest.setAndroidHonorTargetUserType(0);
-        pushRequest.setAndroidVivoPushMode(1);
-        pushRequest.setAndroidMessageHuaweiCategory("WORK");
-        pushRequest.setAndroidNotificationHonorChannel("NORMAL");
-        pushRequest.setAndroidMessageVivoCategory("TODO");
-        pushRequest.setAndroidMeizuNoticeMsgType(1);
-        pushRequest.setAndroidNotificationXiaomiChannel(applicationProperties.getMsgPushConfig().getXiaomiChannel());
-        pushRequest.setAndroidActivity(applicationProperties.getMsgPushConfig().getAndroidActivity());
-        pushRequest.setAndroidPopupActivity(applicationProperties.getMsgPushConfig().getAndroidPopupActivity());
-        pushRequest.setAndroidMessageOppoCategory("TODO");
-        pushRequest.setAndroidMessageOppoNotifyLevel(2);
-        pushRequest.setAndroidOppoPrivateMsgTemplateId(applicationProperties.getMsgPushConfig().getOppoMsgTemplate());
-        pushRequest.setAndroidOppoPrivateTitleParameters(title);
-        pushRequest.setAndroidOppoPrivateContentParameters(body);
-        return pushRequest;
+        pushRequestBuilder.androidExtParameters(extraParams.toJSONString())
+                .androidPopupTitle(message.getMsgSubject())
+                .androidPopupBody(message.getMsgContent())
+                .androidRenderStyle(0)
+                .appKey(applicationProperties.getMsgPushConfig().getAppId())
+                .pushType("NOTICE")
+                .deviceType(device.getDeviceType())//"ANDROID");
+                .target("DEVICE")
+                .storeOffline(true)
+                .androidOpenType("APPLICATION")
+                .androidNotifyType("VIBRATE")
+                .androidHuaweiTargetUserType(0)
+                .androidHonorTargetUserType(0)
+                .androidVivoPushMode(1)
+                .androidMessageHuaweiCategory("WORK")
+                .androidNotificationHonorChannel("NORMAL")
+                .androidMessageVivoCategory("TODO")
+                .androidMeizuNoticeMsgType(1)
+                .androidNotificationXiaomiChannel(applicationProperties.getMsgPushConfig().getXiaomiChannel())
+                .androidActivity(applicationProperties.getMsgPushConfig().getAndroidActivity())
+                .androidPopupActivity(applicationProperties.getMsgPushConfig().getAndroidPopupActivity())
+                .androidMessageOppoCategory("TODO")
+                .androidMessageOppoNotifyLevel(2)
+                .androidOppoPrivateMsgTemplateId(applicationProperties.getMsgPushConfig().getOppoMsgTemplate())
+                .androidOppoPrivateTitleParameters(title)
+                .androidOppoPrivateContentParameters(body);
+        return pushRequestBuilder.build();
     }
 
     /**
      * 创建阿里云推送客户端-centitGaoc123
      * @return Client
-     * @throws Exception
      */
-    private Client createClient() throws Exception {
-        if(pushConfig == null) {
-            // 工程代码建议使用更安全的无AK方式，凭据配置方式请参见：https://help.aliyun.com/document_detail/378657.html。
-            com.aliyun.credentials.models.Config credentialConfig = new com.aliyun.credentials.models.Config();
-            credentialConfig.setType("access_key");
-            credentialConfig.setAccessKeyId(SecurityOptUtils.decodeSecurityString(
-                    applicationProperties.getMsgPushConfig().getAccessKey()));
-            credentialConfig.setAccessKeySecret(SecurityOptUtils.decodeSecurityString(
-                    applicationProperties.getMsgPushConfig().getAccessSecret()));
-            com.aliyun.credentials.Client credentialClient = new com.aliyun.credentials.Client(credentialConfig);
-            pushConfig = new com.aliyun.teaopenapi.models.Config()
-                    .setCredential(credentialClient);
-            // Endpoint 请参考 https://api.aliyun.com/product/Push
-            pushConfig.endpoint = applicationProperties.getMsgPushConfig().getEndpoint();
+    private AsyncClient createClient(){
+        if(credentialProvider==null) {
+            // Configure Credentials authentication information, including ak, secret, token
+            credentialProvider = StaticCredentialProvider.create(Credential.builder()
+                    .accessKeyId(SecurityOptUtils.decodeSecurityString(
+                            applicationProperties.getMsgPushConfig().getAccessKey()))
+                    .accessKeySecret(SecurityOptUtils.decodeSecurityString(
+                            applicationProperties.getMsgPushConfig().getAccessSecret()))
+                    //.securityToken("<your-token>") // use STS token
+                    .build());
         }
-        return new Client(pushConfig);
+        // Configure the Client
+        return AsyncClient.builder()
+                .region("cn-wulanchabu") // Region ID
+                //.httpClient(httpClient) // Use the configured HttpClient, otherwise use the default HttpClient (Apache HttpClient)
+                .credentialsProvider(credentialProvider)
+                //.serviceConfiguration(Configuration.create()) // Service-level configuration
+                // Client-level configuration rewrite, can set Endpoint, Http request parameters, etc.
+                .overrideConfiguration(
+                        ClientOverrideConfiguration.create()
+                                .setEndpointOverride(applicationProperties.getMsgPushConfig().getEndpoint())//"dysmsapi.aliyuncs.com"
+                        //.setConnectTimeout(Duration.ofSeconds(30))
+                )
+                .build();
     }
 }
 
