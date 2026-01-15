@@ -378,7 +378,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 4. 从Git拉取版本 - 从远程Git仓库拉取最新版本到本地并创建版本记录
      */
     @Override
-    public JSONObject pullVersionFromGit(String applicationId, String versionLabel, String noteInfo, String optUser) {
+    public JSONObject pullVersionFromGit(ApplicationVersion appVersion) {
+        String applicationId = appVersion.getApplicationId();
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
             throw new ObjectException("应用不存在: " + applicationId);
@@ -387,7 +388,6 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         try {
             // 调用单独的pull方法从远程仓库拉取最新版本
             String pullResult = gitRepoManager.pull(applicationInfo);
-
             // 获取拉取后的最新commit记录
             JSONArray commits = gitRepoManager.getLocalRepositoryInfo(applicationInfo, 1);
             String latestCommitId = null;
@@ -396,12 +396,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                 latestCommitId = latestCommit.getString("commitId");
             }
 
-            // 创建版本记录
-            ApplicationVersion appVersion = new ApplicationVersion();
-            appVersion.setApplicationId(applicationId);
-            appVersion.setVersionLabel(versionLabel);
-            appVersion.setNoteInfo(noteInfo);
-            appVersion.setCreator(optUser);
+            // 设置版本记录属性
             appVersion.setSourceType("G"); // G: git仓库
             appVersion.setVersionType("D"); // D: draft开发版本
             appVersion.setCreateTime(DatetimeOpt.currentUtilDate());
@@ -414,15 +409,15 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             result.put("success", true);
             result.put("message", "从Git拉取成功");
             result.put("appVersionId", appVersion.getAppVersionId());
-            result.put("versionLabel", versionLabel);
+            result.put("versionLabel", appVersion.getVersionLabel());
             result.put("syncResult", pullResult);
 
             log.info("从Git拉取版本成功 - applicationId: {}, versionLabel: {}, user: {}",
-                    applicationId, versionLabel, optUser);
+                    applicationId, appVersion.getVersionLabel(), appVersion.getCreator());
 
             return result;
         } catch (Exception e) {
-            log.error("从Git拉取版本失败 - applicationId: {}, user: {}", applicationId, optUser, e);
+            log.error("从Git拉取版本失败 - applicationId: {}, user: {}", applicationId, appVersion.getCreator(), e);
             throw new ObjectException("从Git拉取版本失败: " + e.getMessage(), e);
         }
     }
