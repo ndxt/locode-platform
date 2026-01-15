@@ -10,6 +10,7 @@ import co.elastic.clients.elasticsearch.core.bulk.BulkResponseItem;
 import co.elastic.clients.elasticsearch.core.bulk.IndexOperation;
 import co.elastic.clients.elasticsearch.core.bulk.UpdateOperation;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.search.utils.IndexContentUtil;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
@@ -112,6 +113,7 @@ public class EsWriteOperation implements BizOperation {
 
         for (Map<String, Object> jsonData : jsonDatas) {
             String documentId = StringBaseOpt.castObjectToString(jsonData.get(primaryKeyName));
+            IndexContentUtil.truncateIndexObject(jsonData);
             if (StringUtils.isBlank(documentId))
                 return ResponseData.makeErrorMessage(
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

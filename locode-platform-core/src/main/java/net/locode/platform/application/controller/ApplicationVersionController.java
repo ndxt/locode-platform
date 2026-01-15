@@ -36,38 +36,67 @@ public class ApplicationVersionController extends BaseController {
     private ApplicationManager applicationManager;
 
     //TODO: 相关接口
-    // 1. 版本管理
-    // 2. 新建版本
+    // 1. 从草稿创建版本
+    // 2. 从运行环境创建版本
     // 3. 版本列表
-    // 4. 版本删除
-    // 5. 恢复版本
-    // 6. 版本对比
-    // 7. git同步
-    // 8. 导出版本 ： 导出向导
-    // 9. 导入版本 ： 导入向导
+    // 4. Git同步
+    // 5. 从Git拉取版本
+    // 6. 导入版本到开发环境
+    // 7. 导入版本到运行环境
+    // 8. 下载版本
+    // 9. 上传版本
+    // 10. 删除版本
 
     /**
      * 1. 从开发环境（草稿）创建版本
      * 将应用的所有开发数据导出为JSON文件并提交到Git本地仓库
      */
     @Operation(summary = "从草稿创建版本", description = "将应用的所有开发数据导出为JSON文件并提交到Git本地仓库")
-    @PostMapping("/draft")
+    @PostMapping("/draft/{applicationId}")
     @WrapUpResponseBody
     public ResponseData createVersionFromDraft(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "版本信息") @RequestBody ApplicationVersion appVersion,
             HttpServletRequest request) throws Exception {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(appVersion.getApplicationId());
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (null == applicationInfo) {
             return ResponseData.makeErrorMessage("应用信息不存在");
         }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), appVersion.getApplicationId(), currentUser.getUserCode());
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        // 设置应用ID和创建人
+        appVersion.setApplicationId(applicationId);
+        appVersion.setCreator(currentUser.getUserCode());
         JSONObject result = applicationVersionManager.createVersionFromDraft(appVersion);
         return ResponseData.makeResponseData(result);
     }
 
     /**
-     * 2. 获取应用版本列表
+     * 2. 从运行环境（正式）创建版本
+     * 将应用的所有运行数据导出为JSON文件并提交到Git本地仓库
+     */
+    @Operation(summary = "从运行环境创建版本", description = "将应用的所有运行数据导出为JSON文件并提交到Git本地仓库")
+    @PostMapping("/published/{applicationId}")
+    @WrapUpResponseBody
+    public ResponseData createVersionFromPublished(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "版本信息") @RequestBody ApplicationVersion appVersion,
+            HttpServletRequest request) throws Exception {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if (null == applicationInfo) {
+            return ResponseData.makeErrorMessage("应用信息不存在");
+        }
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        // 设置应用ID和创建人
+        appVersion.setApplicationId(applicationId);
+        appVersion.setCreator(currentUser.getUserCode());
+        JSONObject result = applicationVersionManager.createVersionFromPublished(appVersion);
+        return ResponseData.makeResponseData(result);
+    }
+
+    /**
+     * 3. 获取应用版本列表
      * 分页查询指定应用的版本列表
      */
     @Operation(summary = "获取应用版本列表", description = "分页查询指定应用的版本列表")
@@ -89,7 +118,7 @@ public class ApplicationVersionController extends BaseController {
     }
 
     /**
-     * 3. Git同步 - 将本地Git仓库的更改推送到远程仓库
+     * 4. Git同步 - 将本地Git仓库的更改推送到远程仓库
      */
     @Operation(summary = "Git同步", description = "将本地Git仓库的更改推送到远程仓库")
     @PostMapping("/sync/{applicationId}")
@@ -108,15 +137,14 @@ public class ApplicationVersionController extends BaseController {
     }
 
     /**
-     * 4. 从Git拉取版本 - 从远程Git仓库拉取最新版本到本地并创建版本记录
+     * 5. 从Git拉取版本 - 从远程Git仓库拉取最新版本到本地并创建版本记录
      */
     @Operation(summary = "从Git拉取版本", description = "从远程Git仓库拉取最新版本到本地并创建版本记录")
     @PostMapping("/pull/{applicationId}")
     @WrapUpResponseBody
     public ResponseData pullVersionFromGit(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "版本标签", required = true) @RequestParam String versionLabel,
-            @Parameter(description = "备注信息") @RequestParam(required = false) String noteInfo,
+            @Parameter(description = "版本信息") @RequestBody ApplicationVersion appVersion,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
@@ -124,12 +152,15 @@ public class ApplicationVersionController extends BaseController {
             return ResponseData.makeErrorMessage("应用信息不存在");
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
-        JSONObject result = applicationVersionManager.pullVersionFromGit(applicationId, versionLabel, noteInfo, currentUser.getUserCode());
+        // 设置应用ID和创建人
+        appVersion.setApplicationId(applicationId);
+        appVersion.setCreator(currentUser.getUserCode());
+        JSONObject result = applicationVersionManager.pullVersionFromGit(appVersion);
         return ResponseData.makeResponseData(result);
     }
 
     /**
-     * 5. 导入版本到开发环境 - 从指定版本导入数据到开发环境（草稿）
+     * 6. 导入版本到开发环境 - 从指定版本导入数据到开发环境（草稿）
      */
     @Operation(summary = "导入版本到开发环境", description = "从指定版本导入数据到开发环境（草稿）")
     @PostMapping("/import/draft/{applicationId}/{versionId}")
@@ -149,7 +180,7 @@ public class ApplicationVersionController extends BaseController {
     }
 
     /**
-     * 6. 导入版本到运行环境 - 从指定版本导入数据到运行环境（发布）
+     * 7. 导入版本到运行环境 - 从指定版本导入数据到运行环境（发布）
      */
     @Operation(summary = "导入版本到运行环境", description = "从指定版本导入数据到运行环境（发布）")
     @PostMapping("/import/published/{applicationId}/{versionId}")
@@ -169,7 +200,7 @@ public class ApplicationVersionController extends BaseController {
     }
 
     /**
-     * 7. 下载版本 - 创建版本的备份文件并返回下载路径
+     * 8. 下载版本 - 创建版本的备份文件并返回下载路径
      */
     @Operation(summary = "下载版本", description = "创建版本的备份文件并返回下载路径")
     @GetMapping("/download/{versionId}")
@@ -184,7 +215,7 @@ public class ApplicationVersionController extends BaseController {
     }
 
     /**
-     * 8. 上传版本 - 上传ZIP包并导入到本地Git仓库
+     * 9 上传版本 - 上传ZIP包并导入到本地Git仓库
      */
     @Operation(summary = "上传版本", description = "上传ZIP包并导入到本地Git仓库")
     @PostMapping("/upload/{applicationId}")
@@ -206,7 +237,7 @@ public class ApplicationVersionController extends BaseController {
     }
 
     /**
-     * 9. 删除版本 - 删除版本记录和备份文件
+     * 10. 删除版本 - 删除版本记录和备份文件
      */
     @Operation(summary = "删除版本", description = "删除版本记录和备份文件")
     @DeleteMapping("/{versionId}")

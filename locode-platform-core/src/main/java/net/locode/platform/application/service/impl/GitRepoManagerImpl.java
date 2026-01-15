@@ -738,7 +738,8 @@ public class GitRepoManagerImpl implements GitRepoManager {
      * @param applicationInfo 应用信息
      * @return 本地仓库完整路径
      */
-    private String buildLocalRepoPath(ApplicationInfo applicationInfo) {
+    @Override
+    public String buildLocalRepoPath(ApplicationInfo applicationInfo) {
         return applicationProperties.getApp().getRepoDir() + File.separator +
                 applicationInfo.getApplicationId();
     }

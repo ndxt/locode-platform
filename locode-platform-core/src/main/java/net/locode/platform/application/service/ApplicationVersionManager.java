@@ -44,13 +44,10 @@ public interface ApplicationVersionManager {
 
     /**
      * 从Git拉取版本 - 从远程Git仓库拉取最新版本到本地并创建版本记录
-     * @param applicationId 应用ID
-     * @param versionLabel 版本标签
-     * @param noteInfo 备注信息
-     * @param optUser 操作用户
+     * @param appVersion 版本信息对象
      * @return 拉取结果
      */
-    JSONObject pullVersionFromGit(String applicationId, String versionLabel, String noteInfo, String optUser);
+    JSONObject pullVersionFromGit(ApplicationVersion appVersion);
 
     /**
      * 导入版本到开发环境 - 从指定版本导入数据到开发环境（草稿）
