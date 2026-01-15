@@ -57,7 +57,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
         }
         // Configure the Client
         return AsyncClient.builder()
-                .region("cn-wulanchabu") // Region ID
+                .region(applicationProperties.getAliyunSmsService().getRegion()) // Region ID
                 //.httpClient(httpClient) // Use the configured HttpClient, otherwise use the default HttpClient (Apache HttpClient)
                 .credentialsProvider(credentialProvider)
                 //.serviceConfiguration(Configuration.create()) // Service-level configuration

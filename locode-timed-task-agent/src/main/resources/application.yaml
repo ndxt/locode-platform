@@ -80,16 +80,19 @@ framework:
       register: SMS_489795028
       validate: SMS_489850036
     endpoint: dysmsapi.aliyuncs.com
+    region: cn-hangzhou
   aliyunMtService:
     accessKey: cipher:+GrP3D07U/aR2WDtm9iTSUeJ0F00X0f75Byebbcw8fc=
     accessSecret: cipher:gqdjhi7JEasb2uiOW/riueAXA4vvOxsgYfmdRbAqwIU=
     endpoint: mt.cn-hangzhou.aliyuncs.com
+    region: cn-wulanchabu
   msgPushConfig:
     enable: false
     app-id: 335593915
     access-key: aescbc:3R/G0GdKnF/8ZkWos/3y5JyefKT2ZH+5ks5ojCHFhKE=
     access-secret: aescbc:hM/wqBVH6Fp4O7WRbgd4pMz3J4aGK/aojNi2+D4VkpM=
     endpoint: cloudpush.aliyuncs.com
+    region: cn-hangzhou
     xiaomi-channel: 142653
     android-activity: com.centit.water.ui.activity.PopupPushActivity
     android-popup-activity: com.centit.water.ui.activity.PopupPushActivity

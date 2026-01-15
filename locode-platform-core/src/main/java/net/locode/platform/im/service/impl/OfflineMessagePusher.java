@@ -185,7 +185,7 @@ public class OfflineMessagePusher implements MessageSender {
         }
         // Configure the Client
         return AsyncClient.builder()
-                .region("cn-wulanchabu") // Region ID
+                .region(applicationProperties.getMsgPushConfig().getRegion()) // Region ID
                 //.httpClient(httpClient) // Use the configured HttpClient, otherwise use the default HttpClient (Apache HttpClient)
                 .credentialsProvider(credentialProvider)
                 //.serviceConfiguration(Configuration.create()) // Service-level configuration

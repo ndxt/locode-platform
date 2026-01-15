@@ -90,15 +90,14 @@ public class ApplicationProperties {
         private String accessKey;
         private String accessSecret;
         private String endpoint;
+        private String region;
     }
 
     @Data
-    public static class MessagePushConfig{
+    @EqualsAndHashCode(callSuper = true)
+    public static class MessagePushConfig extends AliyunService{
         private boolean enable;
         private long appId;
-        private String accessKey;
-        private String accessSecret;
-        private String endpoint;
         private String xiaomiChannel;
         private String androidActivity;
         private String androidPopupActivity;
