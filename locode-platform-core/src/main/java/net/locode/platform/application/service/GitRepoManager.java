@@ -81,4 +81,11 @@ public interface GitRepoManager {
      */
     void checkoutCommit(ApplicationInfo applicationInfo, String commitId) throws Exception;
 
+    /**
+     * 构建本地仓库路径
+     * @param applicationInfo 应用信息
+     * @return 本地仓库路径
+     */
+    String buildLocalRepoPath(ApplicationInfo applicationInfo);
+
 }

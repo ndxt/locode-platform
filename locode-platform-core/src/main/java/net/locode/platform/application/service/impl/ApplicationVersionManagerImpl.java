@@ -162,7 +162,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         if (applicationInfo == null) {
             throw new ObjectException("应用不存在: " + appId);
         }
-        String repPath = buildLocalRepoPath(applicationInfo);
+        String repPath = buildTempRepoPath(applicationInfo);
         try {
             saveJsonToFile(appData.getLeft(), repPath + File.separator + "application.json");
             // 4. 导出资源信息
@@ -429,27 +429,30 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      */
     @Override
     public void importVersionToDraft(String applicationId, String versionId, String optUser) {
-        ApplicationVersion version = applicationVersionDao.getObjectById(versionId);
-        if (version == null) {
-            throw new ObjectException("版本不存在: " + versionId);
-        }
-        if (!version.getApplicationId().equals(applicationId)) {
-            throw new ObjectException("版本与应用不匹配");
-        }
-
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
             throw new ObjectException("应用不存在: " + applicationId);
         }
 
         try {
-            // 如果是Git版本，需要先检出对应的提交
-            if (StringUtils.isNotBlank(version.getGitCommitId())) {
-                // 调用GitRepoManager检出指定提交
-                gitRepoManager.checkoutCommit(applicationInfo, version.getGitCommitId());
+            // 如果versionId不为空，需要先检出对应的Git提交
+            if (StringUtils.isNotBlank(versionId)) {
+                ApplicationVersion version = applicationVersionDao.getObjectById(versionId);
+                if (version == null) {
+                    throw new ObjectException("版本不存在: " + versionId);
+                }
+                if (!version.getApplicationId().equals(applicationId)) {
+                    throw new ObjectException("版本与应用不匹配");
+                }
+                // 如果是Git版本，需要先检出对应的提交
+                if (StringUtils.isNotBlank(version.getGitCommitId())) {
+                    // 调用GitRepoManager检出指定提交
+                    gitRepoManager.checkoutCommit(applicationInfo, version.getGitCommitId());
+                }
             }
+            // versionId为空时，直接使用本地仓库的当前状态，不进行任何checkout操作
 
-            String localRepoPath = buildLocalRepoPath(applicationInfo);
+            String localRepoPath = gitRepoManager.buildLocalRepoPath(applicationInfo);
             String topUnit = applicationInfo.getTopUnit();
 
             // 收集所有主键映射关系
@@ -462,7 +465,15 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             File appJsonFile = new File(localRepoPath, "application.json");
             if (appJsonFile.exists()) {
                 String appJsonContent = Files.readString(appJsonFile.toPath());
-                JSONObject appJson = JSON.parseObject(appJsonContent);
+                JSONObject appJson = new JSONObject();
+                appJson.put("applicationInfo", JSON.parseObject(appJsonContent));
+                // 读取模块信息并加入到 JSON 中
+                File modulesJsonFile = new File(localRepoPath, "modules.json");
+                if (modulesJsonFile.exists()) {
+                    String modulesJsonContent = Files.readString(modulesJsonFile.toPath());
+                    JSONArray modulesArray = JSON.parseArray(modulesJsonContent);
+                    appJson.put("modules", modulesArray);
+                }
                 // 使用ExchangeManager导入应用信息，获取模块ID映射
                 Map<String, String> returnedModuleIdMap = exchangeManager.importApplicationInfo(topUnit, applicationId, appJson, optUser);
                 if (returnedModuleIdMap != null) {
@@ -571,11 +582,11 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             updateJsonFieldsWithIdMapping(applicationId, pageIdMap, apiIdMap, flowCodeMap, optUser);
 
             log.info("导入版本到开发环境成功 - applicationId: {}, versionId: {}, user: {}",
-                    applicationId, versionId, optUser);
+                    applicationId, StringUtils.isNotBlank(versionId) ? versionId : "(本地仓库)", optUser);
 
         } catch (Exception e) {
             log.error("导入版本到开发环境失败 - applicationId: {}, versionId: {}, user: {}",
-                    applicationId, versionId, optUser, e);
+                    applicationId, StringUtils.isNotBlank(versionId) ? versionId : "(本地仓库)", optUser, e);
             throw new ObjectException("导入版本到开发环境失败: " + e.getMessage(), e);
         }
     }
@@ -1160,9 +1171,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     /**
      * 创建临时目录
      */
-    private String buildLocalRepoPath(ApplicationInfo applicationInfo) {
-        //return applicationProperties.getApp().getRepoDir() + File.separator +
-        //       /*applicationInfo.getAppName() + "(" + */applicationInfo.getApplicationId() /*+ ")"*/;
+    private String buildTempRepoPath(ApplicationInfo applicationInfo) {
         String tempBaseDir = SystemTempFileUtils.getTempDirectory();
         String tempDir = tempBaseDir + File.separator + "ver_" + applicationInfo.getApplicationId() + "_" +
                 DatetimeOpt.currentUtilDate().getTime();
