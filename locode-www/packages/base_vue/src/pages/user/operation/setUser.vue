@@ -91,14 +91,20 @@ const formRule = {
   relType: [{ required: true, message: '请选择关系' }],
 }
 const after = async read => {
-  read()
   const { row } = props
   if (row) {
-    Object.assign(formData, row)
+    const { code, data } = await userApi.get({
+      topUnit: userInfo.value.topUnit,
+      userCode: row.userCode,
+    })
+    if (code === 0) {
+      Object.assign(formData, data)
+    }
   } else {
     formData.topUnit = userInfo.value.topUnit
     formData.newPassword = getRandomString()
   }
+  read()
   if (formData.userTag && typeof formData.userTag === 'string') {
     formData.userTag = formData.userTag.split(',')
   }

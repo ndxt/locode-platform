@@ -81,3 +81,16 @@ defineExpose({
     }
 }
 </style>
+<style lang="less">
+.full-modal {
+    .ant-modal {
+        width: 100% !important;
+    }
+
+    .ant-modal-body {
+        height: calc(100vh - 150px);
+        overflow: hidden;
+        display: flex;
+    }
+}
+</style>

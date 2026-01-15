@@ -6,6 +6,7 @@ import { NotFound } from '@/components'
 import {
     Login, Retrieve, Register, Personal,
     System, Unit, User, Log, Calendar, DeptUnit, DeptUser, Role, Mobile, Lessee, Tenant,
+    Resource, Dict, Rule, Formula,
     Application,
 } from '@/pages'
 
@@ -33,6 +34,15 @@ const router = createRouter({
                 { path: 'mobile', name: 'mobile', component: Mobile, meta: { title: 'App管理' } },
                 { path: 'lessee', name: 'lessee', component: Lessee, meta: { title: '当前租户' } },
                 { path: 'tenant', name: 'tenant', component: Tenant, meta: { title: '租户管理' } },
+            ],
+        },
+        {
+            path: '/resource', name: 'resource', component: Resource,
+            children: [
+                // { path: 'database', name: 'database', component: Database },
+                { path: 'dict', name: 'dict', component: Dict },
+                { path: 'rule', name: 'rule', component: Rule },
+                { path: 'formula', name: 'formula', component: Formula },
             ],
         },
         { path: '/application', name: 'application', component: Application, meta: { title: '平台与应用' } },

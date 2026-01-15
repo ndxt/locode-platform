@@ -17,7 +17,8 @@ import { ref, reactive, computed, useSlots } from 'vue'
 
 const props = defineProps({
     column: { type: String, default: '', required: true },
-    query: { type: Function, default: async () => [], required: true },
+    query: { type: Function, default: async () => [] },
+    data: { type: Array, default: null },
     selection: { type: Object, default: null },
 })
 const emits = defineEmits(['select', 'expand'])
@@ -63,27 +64,34 @@ const reload = async (params, page, sort) => {
     dataSource.value = []
     selectKeys.value = []
     expandKeys.value = []
-    parameter.value = params ?? parameter.value
-    const { current: pageNo, pageSize } = page ?? pagination
-    sequence.value = sort ?? sequence.value
-    const { code, data } = await props.query({
-        ...parameter.value,
-        pageNo,
-        pageSize,
-        ...sequence.value,
-    })
-    if (code === 0) {
-        const { objList, pageDesc = {} } = data
-        dataSource.value = (objList || data).map((m, i) => {
+    if (props.data) {
+        dataSource.value = props.data.map((m, i) => {
             i++
             return { ...m, key: i, index: i }
         })
-        if (dataSource.value.length) {
-            const { totalRows } = pageDesc
-            pagination.total = totalRows || 0
-            if (props.selection && props.selection?.type === 'radio') {
-                selectKeys.value = [dataSource.value[0].key]
-                emits('select', [dataSource.value[0]])
+    } else {
+        parameter.value = params ?? parameter.value
+        const { current: pageNo, pageSize } = page ?? pagination
+        sequence.value = sort ?? sequence.value
+        const { code, data } = await props.query({
+            ...parameter.value,
+            pageNo,
+            pageSize,
+            ...sequence.value,
+        })
+        if (code === 0) {
+            const { objList, pageDesc = {} } = data
+            dataSource.value = (objList || data).map((m, i) => {
+                i++
+                return { ...m, key: i, index: i }
+            })
+            if (dataSource.value.length) {
+                const { totalRows } = pageDesc
+                pagination.total = totalRows || 0
+                if (props.selection && props.selection?.type === 'radio') {
+                    selectKeys.value = [dataSource.value[0].key]
+                    emits('select', [dataSource.value[0]])
+                }
             }
         }
     }

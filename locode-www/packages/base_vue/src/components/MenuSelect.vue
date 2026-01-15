@@ -13,6 +13,7 @@ import { orgApi } from '@/api'
 const props = defineProps({
   modelValue: { type: String, default: '', required: true },
   disabledOption: { type: Array, default: [] },
+  topOptId: { type: String, default: '' },
 })
 const emits = defineEmits(['update:modelValue', 'change'])
 const store = useStore()
@@ -25,13 +26,17 @@ const selectValue = computed({
 const options = ref([])
 const reload = async () => {
   options.value = []
+  const { disabledOption, topOptId } = props
   const { code, data: { objList } = {} } = await orgApi.listUnit({
     topUnit: userInfo.value.topUnit,
     pageSize: 999,
   })
   if (code === 0) {
-    objList.forEach(v => v.disabled = props.disabledOption.includes(v.optId))
+    objList.forEach(v => v.disabled = disabledOption.includes(v.optId))
     options.value = objList
+    if (topOptId) {
+      options.value = options.value.filter(f => topOptId === f.topOptId)
+    }
   }
 }
 const change = value => emits('change', value)

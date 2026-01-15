@@ -1,10 +1,10 @@
 <template>
     <a-upload v-bind="$attrs" :accept="accept" :listType="listType" :maxCount="maxCount" :beforeUpload="before"
-        :customRequest="submit" @preview="preview">
+        :customRequest="submit" @preview="preview" style="display: inline-block;">
         <a-button v-if="listType === 'text'">{{ text }}</a-button>
         <template v-else>{{ text }}</template>
     </a-upload>
-    <Modal ref="ImageRef" :footer="null" :bodyStyle="{ textAlign: 'center' }">
+    <Modal v-if="listType !== 'text'" ref="ImageRef" :footer="null" :bodyStyle="{ textAlign: 'center' }">
         <a-image style="max-height: 90vh;" :src="view" :preview="false" />
     </Modal>
 </template>
@@ -85,16 +85,4 @@ const preview = async ({ url, preview, originFileObj }) => {
 }
 </script>
 
-<style scoped lang="less">
-.upload_div {
-    display: flex;
-
-    .ant-image {
-        width: 100px;
-        height: 100px;
-        border-radius: 50%;
-        overflow: hidden;
-        margin-right: 10px;
-    }
-}
-</style>
+<style scoped lang="less"></style>

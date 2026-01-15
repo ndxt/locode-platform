@@ -12,7 +12,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import {
-    AlignLeftOutlined, DeploymentUnitOutlined, IdcardOutlined, FileSearchOutlined, CalendarOutlined,
+    SettingOutlined, DeploymentUnitOutlined, IdcardOutlined, FileSearchOutlined, CalendarOutlined,
     ApartmentOutlined,
     ControlOutlined, MenuOutlined, SkinOutlined, AppstoreOutlined,
     TeamOutlined, UserOutlined, UsergroupAddOutlined,
@@ -30,8 +30,8 @@ const openKeys = ref(['1', '2', '3', '4'])
 const items = computed(() => [
     {
         key: '1',
-        icon: () => h(AlignLeftOutlined),
-        label: '基础信息',
+        icon: () => h(SettingOutlined),
+        label: '系统管理',
         children: [
             { key: 'unit', icon: () => h(DeploymentUnitOutlined), label: '机构维护' },
             { key: 'user', icon: () => h(IdcardOutlined), label: '用户管理' },
@@ -54,7 +54,7 @@ const items = computed(() => [
         isSA.value ? [{
             key: '3',
             icon: () => h(ControlOutlined),
-            label: '系统管理',
+            label: '权限管理',
             children: [
                 { key: 'menu', icon: () => h(MenuOutlined), label: '菜单管理' },
                 { key: 'role', icon: () => h(SkinOutlined), label: '角色管理' },

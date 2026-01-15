@@ -49,7 +49,7 @@ const formData = reactive({})
 const formRule = {
     username: [{ required: true, message: '请输入登录名/手机号/邮箱' }],
     password: [{ required: true, message: '请输入密码' }],
-    checkCode: [{ required: true, message: '请输入验证码' }],
+    checkCode: [{ required: true, message: '请输入校验码' }],
 }
 const onChangeName = () => {
     const user = getCache('saveMe_lc')

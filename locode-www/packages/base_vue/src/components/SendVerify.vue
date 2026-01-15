@@ -1,19 +1,17 @@
 <template>
-    <Modal ref="ModalRef" :title="`发送验证码 - ${title}`" :width="300" :footer="null" :before="before" :close="close">
+    <Modal ref="ModalRef" :title="`发送验证码 - ${title}`" :width="320" :footer="null" :before="before" :close="close">
         <template #icon>
-            <span class="send" :class="{ loading }">
-                <LoadingOutlined v-if="loading" />{{ text }}
-            </span>
+            <span class="send" :class="{ loading, sended }">{{ text }}</span>
         </template>
         <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" @finish="send">
             <a-form-item name="captchaCode">
                 <a-input-group compact>
-                    <a-input v-model:value="formData.captchaCode" placeholder="验证码" style="width: calc(100% - 64px)">
+                    <a-input v-model:value="formData.captchaCode" placeholder="请输入校验码" style="width: calc(100% - 85px)">
                         <template #suffix>
                             <Captcha ref="CaptchaRef" />
                         </template>
                     </a-input>
-                    <a-button class="blue" htmlType="submit">发送</a-button>
+                    <a-button class="blue" htmlType="submit" :loading="loading">发送</a-button>
                 </a-input-group>
             </a-form-item>
         </a-form>
@@ -49,13 +47,14 @@ const title = computed(() => {
     }
 })
 const loading = ref(false)
+const sended = ref(false)
 const text = ref('获取验证码')
 const formData = reactive({
     captchaCode: '',
 })
 const before = async () => {
     try {
-        if (loading.value || !await props.checkValue()) return
+        if (loading.value || sended.value || !await props.checkValue()) return
         return true
     } catch (e) {
         return
@@ -87,6 +86,7 @@ const send = async () => {
         }
         const { code } = await authApi.sendVerifyCode(params)
         if (code === 0) {
+            sended.value = true
             text.value = '已发送 60'
             interval = setInterval(() => {
                 time--
@@ -94,7 +94,7 @@ const send = async () => {
                 if (time === 0) {
                     time = 60
                     text.value = '获取验证码'
-                    loading.value = false
+                    sended.value = false
                     clearInterval(interval)
                 }
             }, 1000)
@@ -103,9 +103,11 @@ const send = async () => {
         } else {
             FormRef.value.resetFields()
             CaptchaRef.value.getCaptcha()
-            loading.value = false
         }
-    } catch (e) { }
+        loading.value = false
+    } catch (e) {
+        loading.value = false
+    }
 }
 const close = () => {
     FormRef.value.resetFields()
@@ -122,6 +124,11 @@ onUnmounted(() => clearInterval(interval))
 
     &.loading {
         cursor: wait;
+        color: #979797;
+    }
+
+    &.sended {
+        cursor: not-allowed;
         color: #979797;
     }
 

@@ -76,7 +76,8 @@
         <div class="right">
             <a-tabs v-model:activeKey="activeRight" @change="reloadRight">
                 <a-tab-pane key="1" tab="用户信息" />
-                <a-tab-pane key="2" tab="机构/角色" :disabled="activeLeft !== '1'" />
+                <a-tab-pane key="2" tab="用户机构" :disabled="activeLeft !== '1'" />
+                <a-tab-pane key="3" tab="用户角色" :disabled="activeLeft !== '1'" />
             </a-tabs>
             <template v-if="activeRight === '1'">
                 <a-descriptions v-if="Object.keys(userList.selected).length">
@@ -110,13 +111,13 @@
                 </a-descriptions>
                 <Empty v-else class="center" />
             </template>
-            <template v-else>
-                <div class="title">用户机构
+            <template v-else-if="activeRight === '2'">
+                <div class="title">
                     <SetUserUnit v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
                         @ok="userUnit.reload" />
                 </div>
                 <Table ref="UnitTableRef" :column="isSA ? 'systemUserUnitColumn' : 'systemUserUnitColumnHideO'"
-                    :query="orgApi.listUserUnit" style="flex: 1;">
+                    :query="orgApi.listUserUnit">
                     <template v-slot:unitName="row">
                         <a-tooltip :title="`${row.unitPathName}/${row.unitName}`" placement="left">
                             {{ row.unitName }}
@@ -132,12 +133,14 @@
                         </template>
                     </template>
                 </Table>
-                <div class="title">用户角色
+            </template>
+            <template v-else>
+                <div class="title">
                     <SetUserRole v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
                         @ok="userRole.reload" />
                 </div>
                 <Table ref="RoleTableRef" :column="isSA ? 'systemUserRoleColumn' : 'systemUserRoleColumnHideO'"
-                    :query="powerApi.listUserRole" style="flex: 1;">
+                    :query="powerApi.listUserRole">
                     <template v-slot:operation="row">
                         <a-popconfirm :title="`删除用户（${userList.selected.userName}）的角色（${row.roleName}）？`"
                             placement="topRight" @confirm="userRole.remove(row)">
@@ -192,6 +195,8 @@ const reloadRight = async () => {
     switch (activeRight.value) {
         case '2':
             userUnit.reload()
+            break
+        case '3':
             userRole.reload()
             break
     }
@@ -327,10 +332,8 @@ onMounted(userList.reload)
 <style scoped lang="less">
 .panel_div {
     .title {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
         margin-bottom: 10px;
+        text-align: right;
     }
 
     .ant-form {
