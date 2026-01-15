@@ -1,11 +1,11 @@
 package net.locode.platform.im.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.aliyun.auth.credentials.Credential;
 import com.aliyun.auth.credentials.provider.StaticCredentialProvider;
 import com.aliyun.sdk.service.push20160801.AsyncClient;
-import com.aliyun.sdk.service.push20160801.models.PushRequest;
-import com.aliyun.sdk.service.push20160801.models.PushResponse;
+import com.aliyun.sdk.service.push20160801.models.*;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.SecurityOptUtils;
@@ -47,7 +47,7 @@ public class OfflineMessagePusher implements MessageSender {
     @Autowired
     private MsgPushDeviceDao msgPushDeviceDao;
 
-    private boolean isPushSuccessful(PushResponse pushResponse) {
+    private boolean isPushSuccessful(PushV2Response pushResponse) {
         if (pushResponse == null) {
             return false;
         }
@@ -67,6 +67,7 @@ public class OfflineMessagePusher implements MessageSender {
 
     /**
      * 批量推送接口
+     * @see <a href="https://api.aliyun.com/api-tools/sdk/Push?version=2016-08-01&language=java-async-tea&tab=primer-doc">aliyun文档</a>
      * 支持每分钟1000次并发请求
      * @param message JSONArray格式的推送请求参数
      * @return 推送结果
@@ -81,7 +82,7 @@ public class OfflineMessagePusher implements MessageSender {
         //只发送三日内注册的设备
         List<MsgPushDevice> userDevices =  msgPushDeviceDao.listUserActivityDevice(receiver,
                 DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(), -3));
-        if(userDevices == null || !userDevices.isEmpty()) {
+        if(userDevices == null || userDevices.isEmpty()) {
             result.setMessage("用户没有对应的设备！");
             return result;
         }
@@ -90,8 +91,9 @@ public class OfflineMessagePusher implements MessageSender {
             // 获取信号量，限制并发
             semaphore.acquire();
             for(MsgPushDevice device : userDevices) {
-                // 执行推送
-                PushResponse pushResponse = client.push(buildPushRequest(sender, receiver, device, message)).get();
+                // 执行推送 - 注意：虽然推荐使用pushV2，但PushV2Request的API与PushRequest差异较大，
+                // 需要额外的适配工作，暂时保持使用原有的push方法
+                PushV2Response pushResponse = client.pushV2(buildPushV2Request(sender, receiver, device, message)).get();
                 if(isPushSuccessful(pushResponse)){
                     success = true;
                 }
@@ -110,25 +112,16 @@ public class OfflineMessagePusher implements MessageSender {
         return result;
     }
 
+
     /**
-     * 构建推送请求对象
+     * 构建推送请求对象 (V2版本)
      * @param sender 发送人
      * @param receiver 接收人
      * @param message 消息
-     * @return PushRequest对象
+     * @return PushV2Request对象
      */
-    private PushRequest buildPushRequest(String sender, String receiver, MsgPushDevice device, NoticeMessage message) {
-        PushRequest.Builder pushRequestBuilder = PushRequest.builder();
-        Map<String, String> title = new HashMap<>();
-        title.put("title", message.getMsgSubject());
-        Map<String, String> body = new HashMap<>();
-        body.put("content", message.getMsgContent());
-        // 设置基本参数
-        Date expireTime = new Date(System.currentTimeMillis() + 8 * 60 * 60 * 1000L);
-        pushRequestBuilder.title(message.getMsgSubject())
-                .body(message.getMsgContent())
-                .targetValue(device.getDeviceId()).expireTime(UTC_FORMAT.format(expireTime));
-
+    private PushV2Request buildPushV2Request(String sender, String receiver, MsgPushDevice device, NoticeMessage message) {
+        // 构建额外参数
         JSONObject extraParams = ImMessage.buildExtraParams(message.getExtraParams());
         extraParams.put("sender", sender);
         extraParams.put("receiver", receiver);
@@ -138,34 +131,57 @@ public class OfflineMessagePusher implements MessageSender {
         extraParams.put("applicationId", message.getApplicationId());
         extraParams.put("optTag", message.getOptTag());
 
-        // 设置安卓相关参数
-        pushRequestBuilder.androidExtParameters(extraParams.toJSONString())
-                .androidPopupTitle(message.getMsgSubject())
-                .androidPopupBody(message.getMsgContent())
-                .androidRenderStyle(0)
+        // 设置过期时间 (8小时)
+        Date expireTime = new Date(System.currentTimeMillis() + 8 * 60 * 60 * 1000L);
+
+        PushTask.Builder taskBuilder = PushTask.builder()
+                .message(PushTask.Message.builder()
+                    .title(message.getMsgSubject()).body(message.getMsgContent()).build())
+                .options(PushTask.Options.builder().expireTime(UTC_FORMAT.format(expireTime))
+                        .useChannels(device.getDeviceId()) // 指定设备
+                        .build())
+                .notification(PushTask.Notification.builder()
+                        .title(message.getMsgSubject())
+                        .body(message.getMsgContent())
+                        .android(PushTask.Android.builder()
+                                .extParameters(extraParams.toJSONString())
+                                .badgeActivity(applicationProperties.getMsgPushConfig().getAndroidActivity())
+                                //.channelId(applicationProperties.getMsgPushConfig().getAndroidChannel())
+                                .options(PushTask.AndroidOptions.builder()
+                                        .xiaomi(PushTask.Xiaomi.builder()
+                                                .channel(applicationProperties.getMsgPushConfig().getXiaomiChannel())
+                                                .build())
+                                        .huawei(PushTask.Huawei.builder()
+                                                .category("WORK")
+                                                .build())
+                                        .honor(PushTask.Honor.builder()
+                                                .importance(3)
+                                                .build())
+                                        .vivo(PushTask.Vivo.builder()
+                                                .category("TODO")
+                                                .build())
+                                        .oppo(PushTask.Oppo.builder()
+                                                .category("TODO")
+                                                .notifyLevel(2L)
+                                                .privateMsgTemplateId(applicationProperties.getMsgPushConfig().getOppoMsgTemplate())
+                                                .privateTitleParameters(
+                                                        JSON.toJSONString(Collections.singletonMap("title", message.getMsgSubject())))
+                                                .privateContentParameters(
+                                                        JSON.toJSONString(Collections.singletonMap("content", message.getMsgContent())))
+                                                .build())
+                                        .meizu(PushTask.Meizu.builder()
+                                                .noticeMsgType(1)
+                                                .build())
+                                        .build())
+                                .build())
+                        .build());
+
+
+        // 构建完整的PushV2Request
+        return PushV2Request.builder()
                 .appKey(applicationProperties.getMsgPushConfig().getAppId())
-                .pushType("NOTICE")
-                .deviceType(device.getDeviceType())//"ANDROID");
-                .target("DEVICE")
-                .storeOffline(true)
-                .androidOpenType("APPLICATION")
-                .androidNotifyType("VIBRATE")
-                .androidHuaweiTargetUserType(0)
-                .androidHonorTargetUserType(0)
-                .androidVivoPushMode(1)
-                .androidMessageHuaweiCategory("WORK")
-                .androidNotificationHonorChannel("NORMAL")
-                .androidMessageVivoCategory("TODO")
-                .androidMeizuNoticeMsgType(1)
-                .androidNotificationXiaomiChannel(applicationProperties.getMsgPushConfig().getXiaomiChannel())
-                .androidActivity(applicationProperties.getMsgPushConfig().getAndroidActivity())
-                .androidPopupActivity(applicationProperties.getMsgPushConfig().getAndroidPopupActivity())
-                .androidMessageOppoCategory("TODO")
-                .androidMessageOppoNotifyLevel(2)
-                .androidOppoPrivateMsgTemplateId(applicationProperties.getMsgPushConfig().getOppoMsgTemplate())
-                .androidOppoPrivateTitleParameters(title)
-                .androidOppoPrivateContentParameters(body);
-        return pushRequestBuilder.build();
+                .pushTask(taskBuilder.build())
+                .build();
     }
 
     /**
@@ -198,5 +214,3 @@ public class OfflineMessagePusher implements MessageSender {
                 .build();
     }
 }
-
-
