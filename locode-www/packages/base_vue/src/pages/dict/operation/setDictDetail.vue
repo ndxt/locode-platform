@@ -15,10 +15,10 @@
       <a-form-item label="排序" name="dataOrder">
         <a-input-number v-model:value="formData.dataOrder" min="1" />
       </a-form-item>
-      <a-form-item label="附加代码" name="parentCode">
+      <a-form-item label="父级代码" name="parentCode">
         <a-input v-model:value="formData.parentCode" />
       </a-form-item>
-      <a-form-item label="附加代码2" name="extraCode2">
+      <a-form-item label="附加代码" name="extraCode2">
         <a-input v-model:value="formData.extraCode2" />
       </a-form-item>
       <div style="width: 100%;">
@@ -35,7 +35,6 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { message } from 'ant-design-vue'
 import { Modal } from '@/components'
 
 const props = defineProps({
@@ -53,15 +52,15 @@ const formRule = {
 }
 const after = read => {
   read()
-  const { row } = props
-  if (row) {
+  const { row, icon } = props
+  if (row && !icon) {
     Object.assign(formData, row)
   }
+  icon && (formData.parentCode = row.dataCode)
 }
 const submit = async () => {
   await FormRef.value.validateFields()
   emits('ok', { ...formData })
-  message.success('保存成功')
   return true
 }
 const close = () => {

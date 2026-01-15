@@ -1,4 +1,3 @@
-<!-- <template></template> -->
 <template>
     <div class="panel_div">
         <a-form :model="params" layout="inline" @finish="reload" style="margin-bottom: 10px">
@@ -24,7 +23,7 @@
             <template #catalogType="row">{{ row.catalogType === 'L' ? '列表' : '树型' }}</template>
             <template #operation="row">
                 <template v-if="isSA">
-                    <!-- <SetDict :row="row" @ok="reload" /> -->
+                    <SetDict :row="row" @ok="reload" />
                     <a-popconfirm v-if="!['S', 'F'].includes(row.catalogStyle)" :title="`删除字典（${row.catalogName}）？`"
                         @confirm="remove(row)" placement="topRight">
                         <DeleteOutlined class="red" />
@@ -58,8 +57,11 @@ const reload = async () => {
         catalogType,
     })
 }
-const remove = async ({ catalocatalogCodegCode }) => {
-    const { code } = await dictApi.remove(catalogCode)
+const remove = async ({ catalogCode }) => {
+    const { code } = await dictApi.remove({
+        topUnit: userInfo.value.topUnit,
+        catalogCode,
+    })
     if (code === 0) {
         message.success('删除成功')
         await reload()

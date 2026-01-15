@@ -10,7 +10,7 @@ import { useStore } from 'vuex'
 import { powerApi, appApi } from '@/api'
 
 const props = defineProps({
-  modelValue: { type: String, default: '', required: true },
+  modelValue: { type: [String, Array], default: '', required: true },
   disabledOption: { type: Array, default: [] },
 })
 const emits = defineEmits(['update:modelValue', 'change'])

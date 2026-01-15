@@ -105,7 +105,7 @@ const unitMenu = reactive({
     loading: false,
     params: '',
     data: [],
-    tree: computed(() => searchTree(unitMenu.data, unitMenu.params, ['unitName', 'unitCode'])),
+    tree: computed(() => searchTree(unitMenu.data, unitMenu.params, { keys: ['unitName', 'unitCode'] })),
     selected: {},
     expandKeys: [],
     reload: async () => {

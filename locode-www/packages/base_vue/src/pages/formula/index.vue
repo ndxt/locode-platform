@@ -5,15 +5,16 @@
                 <a-input v-model:value="params.formulaName" allowClear />
             </a-form-item>
             <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-            <!-- <SetFormulaOperation v-if="isSA" @ok="reload" /> -->
+            <SetFormula v-if="isSA" @ok="reload" />
         </a-form>
         <Table isPage ref="TableRef" column="resourceFormulaColumn" :query="formulaApi.list">
             <template #operation="row">
-                <!-- <SetFormulaOperation isEdit :readonly="!isSA || userInfo.topUnit !== row.topUnit" :row="row"
-                    @ok="reload" /> -->
-                <a-popconfirm :title="`删除表达式（${row.formulaName}）？`" @confirm="remove(row)" placement="topRight">
-                    <DeleteOutlined v-if="isSA && userInfo.topUnit === row.topUnit" class="red" />
-                </a-popconfirm>
+                <template v-if="isSA && userInfo.topUnit === row.topUnit">
+                    <SetFormula :row="row" @ok="reload" />
+                    <a-popconfirm :title="`删除表达式（${row.formulaName}）？`" @confirm="remove(row)" placement="topRight">
+                        <DeleteOutlined class="red" />
+                    </a-popconfirm>
+                </template>
             </template>
         </Table>
     </div>
@@ -25,7 +26,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { formulaApi } from '@/api'
 import { Table } from '@/components'
-// import SetFormulaOperation from './operations/SetFormulaOperation.vue'
+import SetFormula from './operation/setFormula.vue'
 
 const TableRef = ref(null)
 const store = useStore()

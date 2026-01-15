@@ -4,3 +4,8 @@ export const resourceFormulaColumn = [
   { title: '描述', dataIndex: 'formulaDesc' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
+export const resourceFormulaUserColumn = [
+  { title: '编码', dataIndex: 'userCode', align: 'center' },
+  { title: '姓名', dataIndex: 'userName', align: 'center' },
+  { title: '登录名', dataIndex: 'loginName', align: 'center' },
+]

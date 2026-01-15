@@ -19,7 +19,7 @@ export const systemUserWaitColumn = [
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const systemUserUnitColumn = [
-  { title: '机构', dataIndex: 'unitName' },
+  { title: '名称', dataIndex: 'unitName' },
   { title: '岗位', dataIndex: 'userStationText', align: 'center' },
   { title: '职务', dataIndex: 'userRankText', align: 'center' },
   { title: '职级', dataIndex: 'postRankText', align: 'center' },
@@ -27,22 +27,22 @@ export const systemUserUnitColumn = [
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const systemUserUnitColumnHideO = [
-  { title: '机构', dataIndex: 'unitName' },
+  { title: '名称', dataIndex: 'unitName' },
   { title: '岗位', dataIndex: 'userStationText', align: 'center' },
   { title: '职务', dataIndex: 'userRankText', align: 'center' },
   { title: '职级', dataIndex: 'postRankText', align: 'center' },
   { title: '关系', dataIndex: 'userUnitRelType', align: 'center' },
 ]
 export const systemUserRoleColumn = [
-  { title: '角色编码', dataIndex: 'roleCode', align: 'center' },
-  { title: '角色名称', dataIndex: 'roleName', align: 'center' },
+  { title: '编码', dataIndex: 'roleCode', align: 'center' },
+  { title: '名称', dataIndex: 'roleName', align: 'center' },
   { title: '生效日期', dataIndex: 'obtainDate', align: 'center', sorter: true },
   { title: '失效日期', dataIndex: 'secedeDate', align: 'center', sorter: true },
   { title: '操作', dataIndex: 'operation', width: 50 },
 ]
 export const systemUserRoleColumnHideO = [
-  { title: '角色编码', dataIndex: 'roleCode', align: 'center' },
-  { title: '角色名称', dataIndex: 'roleName', align: 'center' },
+  { title: '编码', dataIndex: 'roleCode', align: 'center' },
+  { title: '名称', dataIndex: 'roleName', align: 'center' },
   { title: '生效日期', dataIndex: 'obtainDate', align: 'center', sorter: true },
   { title: '失效日期', dataIndex: 'secedeDate', align: 'center', sorter: true },
 ]

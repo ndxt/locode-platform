@@ -27,8 +27,10 @@ const colJs = import.meta.glob('@/pages/**/columns.js')
 for (const [key, module] of Object.entries(colJs)) {
     module().then(col => {
         Object.keys(col).forEach(name => {
-            colData[name] = [{ title: '序', dataIndex: 'index', width: 40, align: 'center' }]
-                .concat(col[name].map(m => ({ ...m, ellipsis: true })))
+            colData[name] = col[name].map(m => ({ ...m, ellipsis: true }))
+            if (!props.data) {
+                colData[name].unshift({ title: '序', dataIndex: 'index', width: 40, align: 'center' })
+            }
         })
     })
 }

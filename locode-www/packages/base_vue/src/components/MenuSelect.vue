@@ -11,7 +11,7 @@ import { useStore } from 'vuex'
 import { orgApi } from '@/api'
 
 const props = defineProps({
-  modelValue: { type: String, default: '', required: true },
+  modelValue: { type: [String, Array], default: '', required: true },
   disabledOption: { type: Array, default: [] },
   topOptId: { type: String, default: '' },
 })

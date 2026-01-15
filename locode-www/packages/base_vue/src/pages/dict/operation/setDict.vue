@@ -40,10 +40,10 @@
           <a-form-item label="数据排序" name="dataOrder">
             <a-input-number v-model:value="formData.fieldDesc.dataOrder" min="1" placeholder="dataOrder" />
           </a-form-item>
-          <a-form-item label="附加代码" name="parentCode">
+          <a-form-item label="父级代码" name="parentCode">
             <a-input v-model:value="formData.fieldDesc.parentCode" placeholder="parentCode" />
           </a-form-item>
-          <a-form-item label="附加代码2" name="extraCode2">
+          <a-form-item label="附加代码" name="extraCode2">
             <a-input v-model:value="formData.fieldDesc.extraCode2" placeholder="extraCode2" />
           </a-form-item>
           <a-form-item label="备注" name="dataDesc">
@@ -54,22 +54,20 @@
       <div class="right">
         <div class="title" style="text-align: right;">
           <a-button @click="download" style="margin-right: 10px;">导出</a-button>
-          <!-- TODO -->
+          <!-- TODO 暂时不管了 -->
           <Upload osId="locode" path="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
-          <!-- <SetDictAsyncOperation @ok="addAll" :catalog-code="formData.catalogCode" :data="formData" /> -->
-          <!-- <SetDictDetailOperation :field="formData.fieldDesc" @ok="add" /> -->
-          <SetDictDetail @ok="set" />
+          <SyncDict :parent="formData" />
+          <SetDictDetail @ok="setDetail" />
         </div>
-        <Table ref="TableRef" column="resourceDictDetailColumn" :data="formData.dataDictionaries">
+        <Table ref="TableRef" defaultExpandAllRows v-model:expandedRowKeys="expandKeys"
+          column="resourceDictDetailColumn" :data="formData.dataDictionaries">
           <template #dataStatus="row">
             <CheckOutlined v-if="row.dataStatus === 'T'" style="font-size: 16px !important; cursor: default;" />
           </template>
           <template #operation="row">
-            <!-- <AddDictDetailOperation v-if="isTree" :row="record" :field="data.fieldDesc" @ok="value => add(value)" />
-            <SetDictDetailOperation isEdit :row="record" :field="data.fieldDesc" @ok="value => set(record, value)" /> -->
-            <SetDictDetail icon :row="row" />
-            <SetDictDetail :row="row" @ok="data => set(data, row.key)" />
-            <a-popconfirm :title="`删除明细（${row.dataValue}）？`" @confirm="remove(row)" placement="topRight">
+            <SetDictDetail icon :row="row" @ok="setDetail" />
+            <SetDictDetail :row="row" @ok="data => setDetail(data, row)" />
+            <a-popconfirm :title="`删除明细（${row.dataValue}）？`" @confirm="removeDetail(row)" placement="topRight">
               <DeleteOutlined v-if="!row.children && !row.children?.length" class="red" />
             </a-popconfirm>
           </template>
@@ -80,14 +78,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
-// import { checkLogin, flatTree } from '@/utils'
+import { flatTree, buildTree } from '@/utils'
 import { Modal, Table, Upload } from '@/components'
+import SyncDict from './syncDict.vue'
 import SetDictDetail from './setDictDetail.vue'
-// import SetDictAsyncOperation from "@/components/operations/SetDictAsyncOperation.vue"
 
 const props = defineProps({
   row: Object,
@@ -134,12 +132,16 @@ const after = async read => {
       topUnit: userInfo.value.topUnit,
       catalogCode: row.catalogCode,
     }
+    // TODO 可能一个dictApi.get就全拿到了，不需要getDetail
     const [
       { code: code1, data: data1 },
       { code: code2, data: data2 },
     ] = await Promise.all([dictApi.get(params), dictApi.getDetail(params)])
     if (code1 === 0 && code2 === 0) {
-      Object.assign(formData, data1, { dataDictionaries: data2?.dataDictionary })
+      Object.assign(formData, data1)
+      if (data2?.dataDictionary) {
+        reloadDetail(data2?.dataDictionary)
+      }
     }
   }
   read()
@@ -153,97 +155,55 @@ const download = async () => {
 }
 const uploadOk = async file => {
   debugger
-  loading.value = true
   await message.loading('导入成功，即将替换当前字典明细...', 2)
   // formData.dataDictionaries = res.data.data.dataDictionaries
-  loading.value = false
 }
-const isTree = computed(() => formData.catalogType === 'T')
-const setIndex = dictionary => {
-  // return dictionary.reduce((map, item, index) => {
-  //   index++
-  //   map.push({
-  //     dataDesc: '',
-  //     dataOrder: '',
-  //     extraCode: '',
-  //     extraCode2: '',
-  //     ...item,
-  //     index,
-  //     key: index,
-  //   })
-  //   return map
-  // }, [])
-}
-const format = dictionary => {
-  // return dictionary.reduce((map, item) => {
-  //   const parent = dictionary.find(f => f.dataCode === item.extraCode)
-  //   if (parent) {
-  //     parent.children ? parent.children.push(item) : parent.children = [item]
-  //   } else {
-  //     map.push(item)
-  //   }
-  //   return map
-  // }, [])
-}
-const reload = () => {
-  // let list = flatTree(formData.dataDictionaries)
-  if (isTree.value) {
-    list = format(list)
-    // list = flatTree(list)
-    list = setIndex(list)
-    list = format(list)
-  }
-  formData.dataDictionaries = list
-}
-const add = async data => {
-  // let list = await flatTree(formData.dataDictionaries)
-  // list.push(data)
-  // list = setIndex(list)
-  formData.dataDictionaries.push(data)
+const expandKeys = ref([])
+const reloadDetail = async data => {
+  formData.dataDictionaries = buildTree(data, {
+    key: 'dataCode',
+    parentKey: 'parentCode',
+    cb: (node, i) => {
+      node.id = i + 1
+    },
+  })
+  expandKeys.value = formData.dataDictionaries.map((m, i) => i + 1)
+  await nextTick()
   TableRef.value.reload()
 }
-const addAll = async list => {
-  list = setIndex(list)
-  formData.dataDictionaries = format(list)
-}
-const set = (data, key) => {
-  if (key) {
-    const item = formData.dataDictionaries.find((f, i) => ++i === key)
+const setDetail = async (data, { id } = {}) => {
+  const list = flatTree(formData.dataDictionaries)
+  if (id) {
+    const item = list.find(f => id === f.id)
     if (item) {
       Object.assign(item, data)
     }
   } else {
-    formData.dataDictionaries.push(data)
+    list.push(data)
   }
-  TableRef.value.reload()
-  // reload()
+  reloadDetail(list)
 }
-const remove = async row => {
-  // let list = await flatTree(formData.dataDictionaries)
-  // list = setIndex(list)
-  // formData.dataDictionaries = format(list)
-  formData.dataDictionaries.splice(row.index - 1, 1)
-  TableRef.value.reload()
+const removeDetail = async ({ id }) => {
+  const list = flatTree(formData.dataDictionaries)
+  list.splice(list.indexOf(list.find(f => f.id === id)), 1)
+  reloadDetail(list)
 }
 const submit = async () => {
-  try {
-    loading.value = true
-    await FormRef.value.validate()
-    const value = Object.assign({}, formData)
-    // value.dataDictionaries = await flatTree(value.dataDictionaries)
-    value.fieldDesc = JSON.stringify(value.fieldDesc)
-    const res = !props.row ? await dictApi.add(value) : await dictApi.set(value)
-    if (res.data.code === 0) {
-      message.success('保存成功')
-      emits('ok', res.data.data)
-      close()
-    }
-    loading.value = false
-  } catch (e) {
-    loading.value = false
-    message.error('请检查表单项')
-    console.error(e)
+  await FormRef.value.validate()
+  loading.value = true
+  const { dataDictionaries, fieldDesc } = formData
+  const data = {
+    ...formData,
+    dataDictionaries: flatTree(dataDictionaries),
+    fieldDesc: JSON.stringify(fieldDesc)
   }
+  const { code } = await (props.row ? dictApi.set(data) : dictApi.add(data))
+  if (code === 0) {
+    message.success('保存成功')
+    emits('ok')
+    return true
+  }
+  loading.value = false
 }
 const close = () => {
   FormRef.value.resetFields()
@@ -280,6 +240,8 @@ const close = () => {
 
   .right {
     flex: auto;
+    display: flex;
+    flex-direction: column;
     padding-left: 10px;
     overflow: hidden;
   }

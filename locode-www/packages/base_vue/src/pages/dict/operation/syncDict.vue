@@ -1,214 +1,154 @@
 <template>
-  <ModalTool ref="Modal" title="同步数据字典" :after="afterOpen" :submit="ok">
-    <template v-slot:button>
-      <a-button type="primary" style="margin-right: 8px;">
-        <CloudUploadOutlined />
-        同步
-      </a-button>
+  <Modal title="同步数据字典" :after="after" :submit="submit" :close="close">
+    <template #icon>
+      <a-button class="orange">同步</a-button>
     </template>
-    <a-form ref="Form" :model="query" :labelCol="{ span: 4 }">
-      <a-form-item required label="资源" name="resId">
-        <a-select v-model:value="query.resId" :options="resources" :filter-option="filterMeta" show-search
-          @change="onChangeRes"></a-select>
+    <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 4 }">
+      <a-form-item label="资源" name="resId">
+        <a-select v-model:value="formData.resId" showSearch :options="resOptions" optionFilterProp="label"
+          @change="changeRes" />
       </a-form-item>
-      <a-form-item required label="表" name="tableId">
-        <a-select v-model:value="query.tableId" :options="tables" :filter-option="filterMeta" show-search
-          @change="onChangeMeta"></a-select>
+      <a-form-item label="表" name="tableId">
+        <a-select v-model:value="formData.tableId" showSearch :options="tableOptions" optionFilterProp="label"
+          @change="changeTable" />
       </a-form-item>
-      <a-row v-if="query.tableId">
-        <a-col :span="24">
-          <a-form-item required label="值字段" name="valueKey">
-            <a-select v-model:value="query.valueKey" :options="columns" :disabled="!query.tableId"
-                      :filter-option="filterMeta" show-search></a-select>
-          </a-form-item>
-        </a-col>
-        <a-col :span="24">
-          <a-form-item required label="标题字段" name="titleKey">
-            <a-select v-model:value="query.titleKey" :options="columns" :disabled="!query.tableId"
-                      :filter-option="filterMeta" show-search></a-select>
-          </a-form-item>
-        </a-col>
-      </a-row>
-      <a-row v-if="query.tableId">
-        <a-col :span="24">
-          <a-form-item label="排序字段" name="orderKey">
-            <a-select allow-clear v-model:value="query.sort" :disabled="!query.tableId" :options="columns"
-                      :filter-option="filterMeta" show-search></a-select>
-          </a-form-item>
-        </a-col>
-        <a-col :span="24" v-if="query.sort">
-          <a-form-item label="顺序" name="sort">
-            <a-select v-model:value="query.order">
-              <a-select-option value="asc">正序</a-select-option>
-              <a-select-option value="desc">倒序</a-select-option>
-            </a-select>
-          </a-form-item>
-        </a-col>
-      </a-row>
-      <a-form-item label="过滤参数" name="params" v-if="query.tableId">
-        <a-textarea v-model:value="query.params" placeholder="输入形如：name=admin&type=tree"></a-textarea>
-      </a-form-item>
+      <template v-if="formData.tableId">
+        <a-form-item label="值字段" name="valueKey">
+          <a-select v-model:value="formData.valueKey" showSearch :options="keyOptions" optionFilterProp="label" />
+        </a-form-item>
+        <a-form-item label="标题字段" name="titleKey">
+          <a-select v-model:value="formData.titleKey" showSearch :options="keyOptions" optionFilterProp="label" />
+        </a-form-item>
+        <a-form-item label="排序字段" name="sort">
+          <a-select v-model:value="formData.sort" showSearch :options="keyOptions" optionFilterProp="label" />
+        </a-form-item>
+        <a-form-item v-if="formData.sort" label="顺序" name="sort">
+          <a-radio-group v-model:value="formData.order">
+            <a-radio value="asc">正序</a-radio>
+            <a-radio value="desc">倒序</a-radio>
+          </a-radio-group>
+        </a-form-item>
+        <a-form-item label="过滤参数" name="params">
+          <a-textarea v-model:value="formData.params" placeholder="输入形如：name=admin&type=tree" :rows="3" />
+        </a-form-item>
+      </template>
     </a-form>
-  </ModalTool>
+  </Modal>
 </template>
 
-<script>
-import { CloudUploadOutlined } from "@ant-design/icons-vue";
-import ModalTool from "@/components/commons/ModalTool.vue";
-import { getcolumns, getDataBaseListByRole, getDataList, getListCombineTables } from "@/api/metadata";
-import resources from "@/api/resources";
-import { mapState } from "vuex";
-import { message } from "ant-design-vue";
+<script setup>
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
+import { message } from 'ant-design-vue'
+import { metadataApi } from '@/api'
+import { Modal } from '@/components'
 
-const decode = val => {
-  if (!val) return val;
-  return val.replace(/&quot;/g, '"');
+const props = defineProps({
+  parent: Object,
+})
+const emits = defineEmits(['ok'])
+const FormRef = ref(null)
+const store = useStore()
+const appInfo = computed(() => store.state.appInfo)
+const loading = ref(false)
+const resOptions = ref([])
+const tableOptions = ref([])
+const keyOptions = ref([])
+const formData = reactive({
+  order: 'asc',
+})
+const formRule = {
+  resId: [{ required: true, message: '请选择资源' }],
+  tableId: [{ required: true, message: '请选择表' }],
+  valueKey: [{ required: true, message: '请选择值字段' }],
+  titleKey: [{ required: true, message: '请选择标题字段' }],
+  sort: [{ required: true, message: '请选择排序字段' }],
 }
-export default {
-  name: "SetDictAsyncOperation",
-  components: {
-    ModalTool,
-    CloudUploadOutlined,
-  },
-  props: {
-    osId: String,
-    catalogCode: String,
-    data: Object,
-  },
-  emits: ['ok'],
-  data() {
-    return {
-      loading: false,
-      resources: [],
-      tables: [],
-      columns: [],
-      query: {
-        resId: undefined,
-        tableId: undefined,
-        params: '',
-        valueKey: '',
-        titleKey: '',
-        sort: '',
-        order: 'asc',
-      },
-    }
-  },
-  computed: {
-    ...mapState(['appInfo']),
-  },
-  methods: {
-    async afterOpen() {
-      if (this.data?.catalogDesc) {
-        try {
-          this.query = JSON.parse(decode(this.data.catalogDesc));
-        } catch (e) { }
+const after = async read => {
+  const { code, data: { objList } = {} } = await metadataApi.list({
+    sourceType: 'D',
+    pageSize: 999,
+  })
+  if (code === 0) {
+    objList.forEach(v => {
+      v.value = v.databaseCode
+      v.label = v.databaseName
+    })
+    resOptions.value = objList
+  }
+  read()
+}
+const changeRes = async value => {
+  formData.tableId = ''
+  const { code, data: { objList } = {} } = await metadataApi.listTables({
+    databaseCode: value,
+    tableType: 'T',
+    pageSize: 999,
+  })
+  if (code === 0) {
+    objList.forEach(v => {
+      v.value = v.tableId
+      v.label = `${v.tableLabelName}（${v.tableName.toUpperCase()}）`
+    })
+    tableOptions.value = objList
+  }
+}
+const changeTable = async value => {
+  const { code, data: { objList } = {} } = await metadataApi.listColumns({
+    tableId: value,
+    pageSize: 999,
+  })
+  if (code === 0) {
+    objList.forEach(v => {
+      v.value = v.propertyName
+      v.label = v.fieldLabelName
+    })
+    keyOptions.value = objList
+  }
+}
+// TODO 暂时不管了
+const submit = async () => {
+  await FormRef.value.validate()
+  const {
+    tableId,
+    valueKey,
+    titleKey,
+    order,
+    sort,
+    params: queryParams,
+  } = formData
+  const params = {
+    pageSize: 99999999,
+    order,
+    sort,
+    ...(queryParams ? queryParams.split('&').reduce((pre, cur) => {
+      const [key, value] = cur.split('=')
+      return {
+        ...pre,
+        [key]: value,
       }
-      const pageSize = 99999999;
-      const osId = this.osId
-      const res = await resources.getDataBase({ pageSize, sourceType: "D", osId });
-      this.resources = res.data.data.objList.map(o => ({
-        value: o.databaseCode,
-        label: o.databaseName,
-        children: [],
-      }));
-    },
-    filterMeta(inputValue, option) {
-      return (option.label || option.title).toLowerCase().indexOf(inputValue.toLowerCase()) > -1;
-    },
-    async onChangeRes(databaseCode) {
-      if (!databaseCode) {
-        this.tables = [];
-        this.query.tableId = undefined;
-        return;
-      }
-      const pageSize = 99999999;
-      const params = {
-        pageSize,
-        databaseCode,
-        tableType: "T",
-      }
-      this.loading = true;
-      const res = await getListCombineTables({ params })
-      this.tables = res.data.data.objList.map(o => ({
-        value: o.tableId,
-        label: `${o.tableLabelName} (${o.tableName.toUpperCase()})`,
-        name: o.tableLabelName,
-      }));
-      this.query.tableId = undefined;
-      this.loading = false;
-    },
-    async onChangeMeta(tableId) {
-      if (!tableId) {
-        this.columns = [];
-        return;
-      }
-      const pageSize = 99999999;
-      const params = {
-        pageSize,
-        tableId,
-      }
-      this.loading = true;
-      const res = await getcolumns({ params })
-      this.columns = res.data.data.objList.map(o => ({
-        value: o.propertyName,
-        title: o.fieldLabelName,
-        ...o,
-      }));
-      this.loading = false;
-    },
-    async ok() {
-      try {
-        await this.$refs.Form.validate();
-
-        const {
-          tableId,
-          valueKey,
-          titleKey,
-          order,
-          sort,
-          params: queryParams,
-        } = this.query;
-        const params = {
-          pageSize: 99999999,
-          order,
-          sort,
-          ...(queryParams ? queryParams.split('&').reduce((pre, cur) => {
-            const [key, value] = cur.split('=');
-            return {
-              ...pre,
-              [key]: value,
-            }
-          }, {}) : {})
-        }
-        const { data: res } = await getDataList(tableId, params);
-        if (res.code !== 0) return false;
-
-        const data = res.data.objList.map((o, i) => ({
-          dataCode: o[valueKey],
-          dataValue: o[titleKey],
-          dataOrder: i + 1,
-          dataTag: "T",
-          id: this.catalogCode ? {
-            dataCode: o[valueKey],
-            catalogCode: this.catalogCode,
-          } : undefined,
-        }));
-
-        // 暂存query信息
-        if (this.data) {
-          this.data.catalogDesc = JSON.stringify(this.query);
-        }
-
-        console.log(data);
-        this.$emit('ok', data);
-        return true;
-      } catch (e) {
-        message.error('请检查表单项')
-        console.error(e)
-
-        return false
-      }
-    }
-  },
+    }, {}) : {}),
+  }
+  const { code, data: { objList } = {} } = await metadataApi.listData({ ...params, tableId })
+  if (code === 0) {
+    const data = objList.map((o, i) => ({
+      dataCode: o[valueKey],
+      dataValue: o[titleKey],
+      dataOrder: i + 1,
+      dataTag: 'T',
+      id: props.parent.catalogCode ? {
+        dataCode: o[valueKey],
+        catalogCode: props.parent.catalogCode,
+      } : undefined,
+    }))
+    message.success('同步成功')
+    emits('ok', data)
+    return true
+  }
+  loading.value = false
+}
+const close = () => {
+  FormRef.value.resetFields()
+  loading.value = false
 }
 </script>

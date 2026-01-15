@@ -76,29 +76,33 @@ export function getRandomString() {
     }).join('')
     return `${randomNumber}@${randomLetters}`
 }
-export function searchTree(tree, keyword, keys = ['label'], childrenKey = 'children') {
-    if (!Array.isArray(tree)) return []
+export function searchTree(data, keyword, options = {}) {
+    if (!Array.isArray(data)) return []
     // 空关键字时返回原始数据
-    if (!keyword) return tree
+    if (!keyword) return data
+    const {
+        keys = ['label'],
+        subKey = 'children',
+    } = options
     const result = []
-    tree.forEach(node => {
+    data.forEach(node => {
         let isMatch = false
         // 检查当前节点是否匹配
         keys.forEach(v => {
-            if (node[v] && typeof node[v] === 'string' && node[v].includes(keyword)) {
+            if (node[v] && typeof node[v] === 'string' && node[v].toLowerCase().includes(keyword.toLowerCase())) {
                 isMatch = true
             }
         })
         // 检查子节点
-        const copyNode = JSON.parse(JSON.stringify(node))
-        if (node[childrenKey] && node[childrenKey].length) {
-            const filterChildren = searchTree(node[childrenKey], keyword, keys, childrenKey)
+        const copyNode = Object.assign({}, node)
+        if (node[subKey] && node[subKey].length) {
+            const filterChildren = searchTree(node[subKey], keyword, options)
             if (filterChildren.length) {
                 isMatch = true
-                copyNode[childrenKey] = filterChildren
+                copyNode[subKey] = filterChildren
             } else {
                 // 如果子节点没有匹配项，删除children属性
-                delete copyNode[childrenKey]
+                delete copyNode[subKey]
             }
         }
         // 如果当前节点匹配或子节点有匹配，保留该节点
@@ -107,4 +111,38 @@ export function searchTree(tree, keyword, keys = ['label'], childrenKey = 'child
         }
     })
     return result
+}
+export function flatTree(data, options = {}) {
+    if (!Array.isArray(data)) return []
+    const {
+        subKey = 'children',
+    } = options
+    return data.reduce((result, node) => {
+        const copyNode = Object.assign({}, node)
+        delete copyNode[subKey]
+        result.push(copyNode)
+        if (node[subKey] && node[subKey].length) {
+            result.push(...flatTree(node[subKey], options))
+        }
+        return result
+    }, [])
+}
+export function buildTree(data, options = {}) {
+    if (!Array.isArray(data)) return []
+    const {
+        key = 'key',
+        parentKey = 'pid',
+        subKey = 'children',
+        cb = () => null,
+    } = options
+    return data.reduce((result, node, index) => {
+        const parent = data.find(f => f[key] === node[parentKey])
+        if (parent) {
+            parent[subKey] ? parent[subKey].push(node) : parent[subKey] = [node]
+        } else {
+            result.push(node)
+        }
+        cb(node, index)
+        return result
+    }, [])
 }

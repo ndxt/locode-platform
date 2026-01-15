@@ -109,6 +109,14 @@ export const dictApi = {
     remove: (params = {}) => axios.delete(`${dict}/${params.catalogCode}`, { params }),
 }
 
+const metadata = '/apis/res/metadata'
+export const metadataApi = {
+    list: (params = {}) => axios.get(metadata, { params }),
+    listTables: (params = {}) => axios.get(`${metadata}/tables/${params.tableType}`, { params }),
+    listColumns: (params = {}) => axios.get(`${metadata}/columns/${params.tableId}`, { params }),
+    listData: (params = {}) => axios.get(`${metadata}/data/${params.tableId}`, { params }),
+}
+
 const rule = '/apis/sys/metadata'
 export const ruleApi = {
     list: (params = {}) => axios.get(rule, { params }),
@@ -124,6 +132,7 @@ const formula = '/apis/sys/formula'
 export const formulaApi = {
     list: (params = {}) => axios.get(formula, { params }),
     get: (formulaCode = '') => axios.get(`${formula}/formula/${formulaCode}`),
+    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
     add: (data = {}) => axios.post(`${formula}`, data),
     set: (data = {}) => axios.put(`${formula}/${data.formulaCode}`, data),
     remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),

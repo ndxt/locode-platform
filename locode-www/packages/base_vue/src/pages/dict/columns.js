@@ -12,8 +12,8 @@ export const resourceDictDetailColumn = [
   { title: '排序', dataIndex: 'dataOrder', width: 50, align: 'center' },
   { title: '启用', dataIndex: 'dataStatus', width: 50, align: 'center' },
   { title: '备注', dataIndex: 'dataDesc' },
-  { title: '附加代码', dataIndex: 'parentCode' },
-  { title: '附加代码2', dataIndex: 'extraCode2' },
+  { title: '父级代码', dataIndex: 'parentCode' },
+  { title: '附加代码', dataIndex: 'extraCode' },
   { title: '操作', dataIndex: 'operation', width: 100 },
 ]
 export const applicationDictColumn = [
