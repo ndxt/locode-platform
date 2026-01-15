@@ -5,7 +5,9 @@ import com.alibaba.fastjson2.JSONObject;
 import com.aliyun.auth.credentials.Credential;
 import com.aliyun.auth.credentials.provider.StaticCredentialProvider;
 import com.aliyun.sdk.service.push20160801.AsyncClient;
-import com.aliyun.sdk.service.push20160801.models.*;
+import com.aliyun.sdk.service.push20160801.models.PushTask;
+import com.aliyun.sdk.service.push20160801.models.PushV2Request;
+import com.aliyun.sdk.service.push20160801.models.PushV2Response;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.SecurityOptUtils;
@@ -23,7 +25,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.text.SimpleDateFormat;
-import java.util.*;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.TimeZone;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 
@@ -137,8 +142,12 @@ public class OfflineMessagePusher implements MessageSender {
         PushTask.Builder taskBuilder = PushTask.builder()
                 .message(PushTask.Message.builder()
                     .title(message.getMsgSubject()).body(message.getMsgContent()).build())
+                .target(PushTask.Target.builder()
+                        .type("DEVICE")
+                        .value(device.getDeviceId())
+                        .build())
                 .options(PushTask.Options.builder().expireTime(UTC_FORMAT.format(expireTime))
-                        .useChannels(device.getDeviceId()) // 指定设备
+                        .useChannels("HUAWEI,XIAOMI,VIVO,OPPO,HONOR,MEIZU")
                         .build())
                 .notification(PushTask.Notification.builder()
                         .title(message.getMsgSubject())
@@ -175,8 +184,6 @@ public class OfflineMessagePusher implements MessageSender {
                                         .build())
                                 .build())
                         .build());
-
-
         // 构建完整的PushV2Request
         return PushV2Request.builder()
                 .appKey(applicationProperties.getMsgPushConfig().getAppId())
