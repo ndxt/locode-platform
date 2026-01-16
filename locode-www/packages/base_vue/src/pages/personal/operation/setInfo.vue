@@ -22,8 +22,6 @@
         <a-form-item label="描述" name="userDesc" :labelCol="{ span: 3 }">
           <a-textarea v-model:value="formData.userDesc" :rows="3" />
         </a-form-item>
-      </div>
-      <div style="width: 100%;">
         <a-form-item label="头像" name="avatarImage" :labelCol="{ span: 3 }">
           <Upload listType="picture-card" osId="locode" path="avatar"
             :ok="({ fileId }) => formData.avatarImage = fileId" />
