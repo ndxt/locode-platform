@@ -236,7 +236,7 @@ public class MarkAndShadeOperation implements BizOperation {
             checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
             PdfUtil.pdfHighlightKeywords(fileDataSet.getFileInputStream(),
-                    pdfFile, keyWords, shadeColor);
+                    pdfFile, keyWords, shadeColor, "");//加密的pdf需要传入密码
             FileDataSet pdfDataset = new FileDataSet(fileDataSet.getFileName(),
                     pdfFile.size(), pdfFile);
             pdfDataset.setFolderPath(fileDataSet.getFolderPath());
