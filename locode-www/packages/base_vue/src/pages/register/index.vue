@@ -67,7 +67,7 @@ const formRule = {
 }
 const ok = async () => {
   loading.value = true
-  const { userName, loginName, loginCode, verifyCode, password } = form
+  const { userName, loginName, loginCode, verifyCode, password } = formData
   const prefix = window.$AESLogin ? 'aescbc:' : 'encode:'
   const params = {
     userName,

@@ -219,7 +219,6 @@ onMounted(userList.reload)
 .panel_div {
     .title {
         margin-bottom: 10px;
-        text-align: right;
     }
 
     .ant-form {

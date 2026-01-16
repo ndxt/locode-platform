@@ -1,6 +1,6 @@
 export const systemSyncLDAPColumn = [
     { title: '名称', dataIndex: 'name' },
-    { title: '操作', dataIndex: 'operation', width: 100 },
+    { title: '操作', dataIndex: 'operation', width: 110 },
 ]
 export const systemUnitUserColumn = [
     { title: '姓名', dataIndex: 'userName', align: 'center', sorter: true },

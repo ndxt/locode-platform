@@ -29,7 +29,7 @@ for (const [key, module] of Object.entries(colJs)) {
         Object.keys(col).forEach(name => {
             colData[name] = col[name].map(m => ({ ...m, ellipsis: true }))
             if (!props.data) {
-                colData[name].unshift({ title: '序', dataIndex: 'index', width: 40, align: 'center' })
+                colData[name].unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' })
             }
         })
     })
@@ -164,16 +164,13 @@ defineExpose({
 
 :deep(.ant-table-tbody) {
     .anticon {
-        font-size: 18px;
+        font-size: 20px !important;
         margin: 0 5px;
     }
 
     .open_span {
         display: inline;
-
-        .anticon {
-            margin: 0;
-        }
+        margin: 0
     }
 }
 </style>

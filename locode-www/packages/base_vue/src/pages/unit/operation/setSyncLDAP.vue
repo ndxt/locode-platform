@@ -27,7 +27,7 @@
       <a-form-item label="默认职务" name="defaultRank">
         <DictSelect v-model="formData.defaultRank" catalogCode="RT" />
       </a-form-item>
-      <a-form-item label="默认角色代码" name="defaultUserRole">
+      <a-form-item label="默认角色" name="defaultUserRole">
         <RoleSelect v-model="formData.defaultUserRole" />
       </a-form-item>
       <div style="width: 100%;">

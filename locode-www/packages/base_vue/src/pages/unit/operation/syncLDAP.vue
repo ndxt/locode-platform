@@ -11,12 +11,12 @@
         <SetSyncLDAP :row="row" @ok="reload" />
         <a-popconfirm v-if="!loading" :title="`同步（${row.name}）？`" @confirm="sync(row)">
           <a-tooltip title="同步" placement="right">
-            <SyncOutlined />
+            <SyncOutlined class="orange" />
           </a-tooltip>
         </a-popconfirm>
         <LoadingOutlined v-else style="cursor: wait;" />
         <a-popconfirm :title="`删除（${row.name}）？`" @confirm="remove(row)">
-          <DeleteOutlined />
+          <DeleteOutlined class="red" />
         </a-popconfirm>
       </template>
     </Table>

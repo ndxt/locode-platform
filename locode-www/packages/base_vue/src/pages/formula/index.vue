@@ -30,7 +30,7 @@ import SetFormula from './operation/setFormula.vue'
 
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.user.userInfo)
+const userInfo = computed(() => store.state.userInfo)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {

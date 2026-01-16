@@ -10,13 +10,14 @@
             <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
             <SetRule v-if="isSA" @ok="reload" />
         </a-form>
-        <Table ref="TableRef" :customFunction="againSort" column="resourceRuleColumn" :query="ruleApi.list">
+        <Table ref="TableRef" column="resourceRuleColumn" :query="ruleApi.list">
             <template #operation="row">
-                <!-- <SetRule isEdit :readonly="!isSA || userInfo.topUnit !== row.topUnit" :row="row"
-                    @ok="reload" /> -->
-                <a-popconfirm :title="`删除规则（${row.formulaName}）？`" @confirm="remove(row)" placement="topRight">
-                    <DeleteOutlined v-if="isSA && userInfo.topUnit === row.topUnit" class="red" />
-                </a-popconfirm>
+                <template v-if="isSA && userInfo.topUnit === row.topUnit">
+                    <SetRule :row="row" @ok="reload" />
+                    <a-popconfirm :title="`删除规则（${row.formulaName}）？`" @confirm="remove(row)" placement="topRight">
+                        <DeleteOutlined class="red" />
+                    </a-popconfirm>
+                </template>
             </template>
         </Table>
     </div>
@@ -32,20 +33,13 @@ import SetRule from './operation/setRule.vue'
 
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.user.userInfo)
+const userInfo = computed(() => store.state.userInfo)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     await TableRef.value.reload({
         '(like)ruleName_lk': params.ruleName
     })
-}
-const againSort = data => {
-    if (data && Array.isArray(data) && data.length) {
-        const temp = []
-        data.forEach(v => v.topUnit === 'system' ? temp.push(v) : temp.unshift(v))
-        return temp
-    }
 }
 const remove = async ({ ruleId }) => {
     const res = await ruleApi.remove(ruleId)

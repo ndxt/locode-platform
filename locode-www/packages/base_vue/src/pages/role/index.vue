@@ -213,12 +213,6 @@ onMounted(() => {
     flex-direction: column;
     overflow: hidden;
 
-    .search {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
     .ant-menu {
       margin-top: 10px;
       overflow: hidden auto;

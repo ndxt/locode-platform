@@ -3,7 +3,7 @@ export const systemUserColumn = [
   { title: '登录名', dataIndex: 'loginName', align: 'center', sorter: true },
   { title: '手机', dataIndex: 'phoneNumber', align: 'center' },
   { title: '邮箱', dataIndex: 'emailId' },
-  { title: '操作', dataIndex: 'operation', width: 100 },
+  { title: '操作', dataIndex: 'operation', width: 110 },
 ]
 export const systemUserColumnHideO = [
   { title: '姓名', dataIndex: 'userName', align: 'center', sorter: true },
