@@ -8,11 +8,11 @@
                 <DictSelect v-model="params.ruleType" catalogCode="checkRuleType" @change="reload" />
             </a-form-item>
             <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-            <!-- <SetRuleOperation v-if="isSA" @ok="reload" /> -->
+            <SetRule v-if="isSA" @ok="reload" />
         </a-form>
         <Table ref="TableRef" :customFunction="againSort" column="resourceRuleColumn" :query="ruleApi.list">
             <template #operation="row">
-                <!-- <SetRuleOperation isEdit :readonly="!isSA || userInfo.topUnit !== row.topUnit" :row="row"
+                <!-- <SetRule isEdit :readonly="!isSA || userInfo.topUnit !== row.topUnit" :row="row"
                     @ok="reload" /> -->
                 <a-popconfirm :title="`删除规则（${row.formulaName}）？`" @confirm="remove(row)" placement="topRight">
                     <DeleteOutlined v-if="isSA && userInfo.topUnit === row.topUnit" class="red" />
@@ -28,7 +28,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { ruleApi } from '@/api'
 import { Table, DictSelect } from '@/components'
-// import SetRuleOperation from './operations/SetRuleOperation.vue'
+import SetRule from './operation/setRule.vue'
 
 const TableRef = ref(null)
 const store = useStore()
