@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory } from 'vue-router'
 import { message } from 'ant-design-vue'
 import store from '@/store'
 import { setCache } from '@/utils'
@@ -13,7 +13,7 @@ import {
 const { AUTH, NO_AUTH } = store.state.config
 
 const router = createRouter({
-    history: createWebHistory(),
+    history: createWebHashHistory(),
     routes: [
         { path: '/:pathMatch(.*)*', component: NotFound },
         { path: '/', name: '/', component: Login },
