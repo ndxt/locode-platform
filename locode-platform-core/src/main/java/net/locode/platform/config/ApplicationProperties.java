@@ -22,7 +22,6 @@ public class ApplicationProperties {
     private AliyunService aliyunMtService; // 阿里云翻译服务
     private MessagePushConfig msgPushConfig; // 消息推送服务(阿里云)
     private EmailService emailService;
-    private AiService aiService; // 阿里云人工智能服务
     private EncryptConfig encrypt;
     private DefaultValues defaultValues;
 
@@ -122,13 +121,6 @@ public class ApplicationProperties {
             if(smtpPort == null) return 25;
             return smtpPort;
         }
-    }
-
-    @Data
-    public static class AiService{
-        private String serverUrl;
-        private String authorization;
-        private String aiModel;
     }
 
     @Data
