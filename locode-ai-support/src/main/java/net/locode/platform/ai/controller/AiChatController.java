@@ -1,57 +1,52 @@
 package net.locode.platform.ai.controller;
 
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import io.swagger.v3.oas.annotations.Operation;
-import jakarta.servlet.http.HttpServletResponse;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import net.locode.platform.ai.po.ChatRequest;
+import net.locode.platform.ai.service.AiChatManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
-import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
-import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseBody;
-import reactor.core.publisher.Flux;
+import org.springframework.web.bind.annotation.*;
 
-@Controller("/ai/chat")
+/**
+ * AI聊天控制器
+ * 提供AI聊天接口
+ */
+@Controller
+@RequestMapping("/ai/chat")
+@Tag(name = "AI聊天服务", description = "提供AI聊天和上下文管理功能")
 public class AiChatController extends BaseController {
 
+    @Autowired
+    private AiChatManager aiChatManager;
 
-    private static final String DEFAULT_PROMPT = "你是程序设计高手，擅长整理各种格式的文件，特别是自定义json格式！";
-
-    private final ChatClient dashScopeChatClient;
-
-    // 也可以使用如下的方式注入 ChatClient
-    public AiChatController(@Autowired ChatClient.Builder chatClientBuilder) {
-        MessageWindowChatMemory messageWindowChatMemory = MessageWindowChatMemory.builder()
-                .chatMemoryRepository(new InMemoryChatMemoryRepository())
-                .maxMessages(100)
-                .build();
-        this.dashScopeChatClient = chatClientBuilder
-                .defaultSystem(DEFAULT_PROMPT)
-                // 实现 Chat Memory 的 Advisor
-                // 在使用 Chat Memory 时，需要指定对话 ID，以便 Spring AI 处理上下文。
-                .defaultAdvisors(
-                        MessageChatMemoryAdvisor.builder(messageWindowChatMemory)
-                                .build()
-                )
-                // 实现 Logger 的 Advisor
-                .defaultAdvisors(
-                        new SimpleLoggerAdvisor()
-                )
-                // 设置 ChatClient 中 ChatModel 的 Options 参数
-                .defaultOptions(
-                        DashScopeChatOptions.builder()
-                                .withTopP(0.7)
-                                .build()
-                )
-                .build();
+    /**
+     * 发送聊天消息
+     *
+     * @param request 聊天请求参数
+     * @return AI的回复内容
+     */
+    @PostMapping("/send")
+    @WrapUpResponseBody
+    @Operation(summary = "发送聊天消息", description = "发送消息给AI并获取回复，支持上下文记忆")
+    public String chat(@RequestBody ChatRequest request) {
+        return aiChatManager.chat(request);
     }
 
+    /**
+     * 清除聊天历史
+     *
+     * @param conversationId 会话ID
+     */
+    @DeleteMapping("/history/{conversationId}")
+    @WrapUpResponseBody
+    @Operation(summary = "清除聊天历史", description = "清除指定会话的所有聊天记录")
+    public void clearHistory(
+            @Parameter(description = "会话ID", required = true)
+            @PathVariable String conversationId) {
+        aiChatManager.clearChatHistory(conversationId);
+    }
 }

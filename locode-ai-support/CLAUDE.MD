@@ -1,5 +1,7 @@
 # CLAUDE.md
-项目的需求描述 在 readme.MD 文件中。
+项目的需求描述 在 readme.MD 文件中。 
+locode-ai-support是乐扣低代码平台的一部分，它用阿里云的（灵积）平台接口来解决低代码平台中的页面、接口和工作流的生产问题。
+，低代码平台的后端接口启动工程为locode-background-apis。
 
 # TODOLIST
 第一步工作：引spring-ai-alibaba-starter-dashscope，做一个有记忆的聊天记录，具体工作如下：
