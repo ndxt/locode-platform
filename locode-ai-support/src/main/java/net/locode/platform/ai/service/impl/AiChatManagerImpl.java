@@ -4,6 +4,7 @@ package net.locode.platform.ai.service.impl;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import net.locode.platform.ai.po.ChatRequest;
 import net.locode.platform.ai.service.AiChatManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
@@ -12,6 +13,9 @@ import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import reactor.core.Disposable;
+
+import java.util.function.Consumer;
 
 /**
  * AI聊天管理实现类
@@ -55,8 +59,13 @@ public class AiChatManagerImpl implements AiChatManager {
                 .build();
     }
 
-    @Override
-    public String chat(ChatRequest request) {
+    /**
+     * 构建聊天请求的Prompt
+     *
+     * @param request 聊天请求参数
+     * @return 配置好的ChatClient请求规范
+     */
+    private ChatClient.ChatClientRequestSpec buildPrompt(ChatRequest request) {
         // 使用conversationId作为会话标识，Spring AI会自动管理上下文
         var promptBuilder = chatClient.prompt()
                 .user(request.getMessage())
@@ -64,7 +73,7 @@ public class AiChatManagerImpl implements AiChatManager {
                         .param("conversationId", request.getConversationId()));
 
         // 如果指定了自定义系统提示词，则使用自定义提示词
-        if (request.getSystemPrompt() != null && !request.getSystemPrompt().isEmpty()) {
+        if (StringUtils.isNotBlank(request.getSystemPrompt())) {
             promptBuilder.system(request.getSystemPrompt());
         }
 
@@ -75,7 +84,33 @@ public class AiChatManagerImpl implements AiChatManager {
                     .build());
         }
 
-        return promptBuilder.call().content();
+        return promptBuilder;
+    }
+
+    @Override
+    public String chat(ChatRequest request) {
+        return buildPrompt(request).call().content();
+    }
+
+    @Override
+    public Disposable streamChat(ChatRequest request,
+                                 Consumer<String> onNext,
+                                 Runnable onComplete,
+                                 Consumer<Throwable> onError) {
+        try {
+            // 使用 stream() 方法获取流式响应
+            return buildPrompt(request)
+                    .stream()
+                    .content()
+                    .subscribe(
+                        onNext,      // 每个 chunk 的处理
+                        onError,     // 错误处理
+                        onComplete   // 完成处理
+                    );
+        } catch (Exception e) {
+            onError.accept(e);
+            return () -> {}; // 返回空的 Disposable
+        }
     }
 
     @Override
