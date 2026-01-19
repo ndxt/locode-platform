@@ -123,15 +123,15 @@ public class FlowInfo implements Serializable {
 
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = NodeInfo.class)
     @JoinColumns({
-            @JoinColumn(name = "flowCode"),
-            @JoinColumn(name = "version")
+            @JoinColumn(name = "flowCode", referencedColumnName = "flowCode"),
+            @JoinColumn(name = "flowVersion", referencedColumnName = "flowVersion")
     })
     private List<NodeInfo> nodeList;// new ArrayList<WfNode>();
 
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = FlowTransition.class)
     @JoinColumns({
             @JoinColumn(name = "flowCode", referencedColumnName = "flowCode"),
-            @JoinColumn(name = "version", referencedColumnName = "version")
+            @JoinColumn(name = "flowVersion", referencedColumnName = "flowVersion")
     })
     private List<FlowTransition> transList;// new ArrayList<WfTransition>();
 

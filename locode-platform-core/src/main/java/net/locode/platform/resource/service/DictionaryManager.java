@@ -35,15 +35,14 @@ public interface DictionaryManager {
      * 保存新的数据字典类别
      * @param dataCatalog 数据字典类别
      */
-    void saveDataCatalog(DataCatalog dataCatalog);
+    void saveNewDataCatalog(DataCatalog dataCatalog);
 
     /**
-     * 保存数据字典类别（包含数据项）
-     * @param catalogCode 数据字典类别
+     * 更新数据字典类别（包含数据项）
+     * @param dataCatalog 数据字典类别
      * @param newDictionaries 新的数据项
      */
-    void saveDataDictionaryPiece(String catalogCode, List<DataDictionary> newDictionaries);
-
+    void updateDataDictionaryPiece(DataCatalog dataCatalog, List<DataDictionary> newDictionaries);
     /**
      * 更新数据字典类别
      * @param dataCatalog 数据字典类别
@@ -56,26 +55,6 @@ public interface DictionaryManager {
      * @return 数据字典项列表
      */
     List<DataDictionary> listDataDictionaries(Map<String, Object> searchColumn);
-
-    /**
-     * 获取数据字典项
-     * @param catalogCode 类别代码
-     * @param dataCode 数据代码
-     * @return 数据字典项
-     */
-    DataDictionary getDataDictionaryPiece(String catalogCode, String dataCode);
-
-    /**
-     * 保存数据字典项
-     * @param dataDictionary 数据字典项
-     */
-    void saveDataDictionaryPiece(DataDictionary dataDictionary);
-
-    /**
-     * 删除数据字典
-     * @param catalogCode 类别代码
-     */
-    void deleteDataDictionary(String catalogCode);
 
     /**
      * 附加相对的OS信息

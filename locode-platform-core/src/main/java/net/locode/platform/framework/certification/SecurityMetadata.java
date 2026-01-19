@@ -184,6 +184,28 @@ public class SecurityMetadata {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+topUnit+"下没有组织管理权限！ ");
+                "用户在租户："+topUnit+" 下没有组织管理权限！ ");
+    }
+
+    public static void assertResourceAdmin(String topUnit, String userCode){
+        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(topUnit, userCode, topUnit);
+        if(StringUtils.equalsAny(userGroupRole,
+                ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN,
+                ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
+                ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+            return;
+        }
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                "用户在租户："+topUnit+ " 下没有资源管理权限！ ");
+    }
+
+    public static void assertAnyTeamMember(String topUnit, String userCode){
+        UserPowerInfo userPowerInfo = SecurityMetadata.getUserPowerInfo(topUnit, userCode);
+        if(userPowerInfo!=null && userPowerInfo.userGroupRoles() != null
+                && !userPowerInfo.userGroupRoles().isEmpty()){
+            return;
+        }
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                "用户在租户："+topUnit+ " 下没有研发权限！ ");
     }
 }

@@ -23,9 +23,11 @@ import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.RecordOperationLog;
+import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.service.DictionaryManager;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -111,8 +113,11 @@ public class DictionaryController extends BaseController {
             tag = "{loginUser.userCode}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
-    public void createCatalog(@RequestBody DataCatalog dataCatalog) {
-        dictionaryManager.saveDataCatalog(dataCatalog);
+    public void createCatalog(@RequestBody DataCatalog dataCatalog, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        dataCatalog.setCreator(currentUser.getUserCode());
+        dataCatalog.setLastUpdator(currentUser.getUserCode());
+        dictionaryManager.saveNewDataCatalog(dataCatalog);
     }
 
     /**
@@ -140,10 +145,9 @@ public class DictionaryController extends BaseController {
                     getI18nMessage("error.604.object_not_found", request,
                             "DataCatalog", catalogCode));
         }
-
-        DataCatalog oldValue = new DataCatalog();
-        BeanUtils.copyProperties(dbDataCatalog, oldValue);
-        BeanUtils.copyProperties(dataCatalog, dbDataCatalog, "catalogStyle", "catalogCode", "dataDictionaries");
+        BeanUtils.copyProperties(dataCatalog, dbDataCatalog, "topUnit", "catalogStyle", "catalogCode");
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        dataCatalog.setLastUpdator(currentUser.getUserCode());
         dictionaryManager.updateDataCatalog(dbDataCatalog);
         return ResponseData.successResponse;
     }
@@ -166,29 +170,7 @@ public class DictionaryController extends BaseController {
         return datas;
     }
 
-    /**
-     * 删除字典目录
-     *
-     * @param catalogCode DataCatalog主键
-     * @param topUnit     {@link HttpServletRequest}
-     * @return result
-     */
-    @Operation(summary = "根据数据字典目录代码删除字典目录", description = "根据数据字典目录代码删除字典目录。")
-    @RequestMapping(value = "/{catalogCode}", method = RequestMethod.DELETE)
-    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}删除字典目录", module = "dictionary",
-            tag = "{catalogCode}")
-    @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    public ResponseData deleteCatalog(
-            @Parameter(description = "数据字典目录代码", required = true)
-             @PathVariable String catalogCode, String topUnit) {
-        //DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
-        dictionaryManager.deleteDataDictionary(catalogCode);
-        return ResponseData.successResponse;
 
-    }
-
-    // TODO 这个接口需要重新设计
     @Operation(summary = "导入excel到数据字典明细")
     @RequestMapping(value = "/excelData/{catalogCode}", method = {RequestMethod.POST})
     @WrapUpResponseBody
@@ -199,7 +181,7 @@ public class DictionaryController extends BaseController {
         try {
             InputStream fileInfo = UploadDownloadUtils.fetchInputStreamFromRequest(request).getRight();
             List<Map<String, Object>> excelList = ExcelImportUtil.loadMapFromExcelSheet(fileInfo, 0);
-            List<DataDictionary> object = new ArrayList<>();
+            List<DataDictionary> dictionaries = new ArrayList<>();
             JavaBeanMetaData javaBeanMetaData = JavaBeanMetaData.createBeanMetaDataFromType(DataDictionary.class);
             for (Map<String, Object> map : excelList) {
                 DataDictionary dataDictionary = (DataDictionary) javaBeanMetaData.createBeanObjectFromMap(map);
@@ -207,14 +189,13 @@ public class DictionaryController extends BaseController {
                 dataDictionary.setDataStyle("U");
                 dataDictionary.setDataStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
                 dataDictionary.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                object.add(dataDictionary);
+                dictionaries.add(dataDictionary);
             }
             DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
             if (dataCatalog == null) {
                 return null;
             }
-            // dataCatalog.getDataDictionaries().addAll(object);
-            dictionaryManager.saveDataDictionaryPiece(catalogCode, object);
+            dictionaryManager.updateDataDictionaryPiece(dataCatalog, dictionaries);
             return dataCatalog;
         } catch (ObjectException | IllegalAccessException | InstantiationException e) {
             JsonResultUtils.writeMessageJson(e.getMessage(), response);
