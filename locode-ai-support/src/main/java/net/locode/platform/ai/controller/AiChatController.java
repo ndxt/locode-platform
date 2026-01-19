@@ -3,7 +3,7 @@ package net.locode.platform.ai.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import net.locode.platform.ai.po.ChatRequest;
+import net.locode.platform.ai.dto.ChatRequest;
 import net.locode.platform.ai.service.AiChatManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;

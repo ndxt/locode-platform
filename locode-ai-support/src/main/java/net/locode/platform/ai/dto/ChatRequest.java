@@ -1,8 +1,9 @@
-package net.locode.platform.ai.po;
+package net.locode.platform.ai.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+import java.io.Serial;
 import java.io.Serializable;
 
 /**
@@ -11,6 +12,9 @@ import java.io.Serializable;
 @Data
 @Schema(name = "AI聊天请求", description = "AI聊天请求参数")
 public class ChatRequest implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /**
      * 会话ID，用于区分不同的对话上下文

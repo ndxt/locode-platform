@@ -1,6 +1,6 @@
 package net.locode.platform.ai.service;
 
-import net.locode.platform.ai.po.ChatRequest;
+import net.locode.platform.ai.dto.ChatRequest;
 import reactor.core.Disposable;
 
 import java.util.function.Consumer;

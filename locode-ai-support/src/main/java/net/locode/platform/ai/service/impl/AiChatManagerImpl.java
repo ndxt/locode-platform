@@ -2,7 +2,7 @@ package net.locode.platform.ai.service.impl;
 
 
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
-import net.locode.platform.ai.po.ChatRequest;
+import net.locode.platform.ai.dto.ChatRequest;
 import net.locode.platform.ai.service.AiChatManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.client.ChatClient;
