@@ -2,8 +2,7 @@ package net.locode.platform.ai.service.impl;
 
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.alibaba.fastjson2.JSON;
-import net.locode.platform.ai.dto.ModuleGenerateRequest;
-import net.locode.platform.ai.dto.WorkflowGenerateRequest;
+import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.AiDesignManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.client.ChatClient;
@@ -19,7 +18,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * AI设计管理实现类
- * 使用Spring AI Alibaba集成通义千问大模型(DashScope)
+ * 使用Spring AI Alibaba集成阿里云的（灵积）平台(DashScope) 的通义千问大模型
  */
 @Service
 public class AiDesignManagerImpl implements AiDesignManager {
@@ -54,7 +53,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
     }
 
     @Override
-    public Object generateWorkflow(WorkflowGenerateRequest request) {
+    public Object generateWorkflow(SimpleRequest request) {
         String description = StringUtils.trimToEmpty(request.getDescription());
         if (StringUtils.isBlank(description)) {
             throw new IllegalArgumentException("流程描述不能为空");
@@ -73,7 +72,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
     }
 
     @Override
-    public Object generateModules(ModuleGenerateRequest request) {
+    public Object generateModules(SimpleRequest request) {
         String description = StringUtils.trimToEmpty(request.getDescription());
         if (StringUtils.isBlank(description)) {
             throw new IllegalArgumentException("应用描述不能为空");

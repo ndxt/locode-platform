@@ -19,7 +19,7 @@ import java.util.function.Consumer;
 
 /**
  * AI聊天管理实现类
- * 使用Spring AI Alibaba集成通义千问大模型(DashScope)
+ * 使用Spring AI Alibaba集成阿里云的（灵积）平台(DashScope) 的通义千问大模型
  * 使用内存存储聊天上下文
  */
 @Service

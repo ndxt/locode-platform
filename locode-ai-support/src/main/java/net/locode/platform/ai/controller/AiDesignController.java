@@ -3,8 +3,7 @@ package net.locode.platform.ai.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import net.locode.platform.ai.dto.ModuleGenerateRequest;
-import net.locode.platform.ai.dto.WorkflowGenerateRequest;
+import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.AiDesignManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -34,7 +33,7 @@ public class AiDesignController extends BaseController {
     @PostMapping("/gen-flow")
     @WrapUpResponseBody
     @Operation(summary = "生成工作流描述", description = "根据流程文字描述生成符合规范的工作流JSON")
-    public Object generateWorkflow(@RequestBody WorkflowGenerateRequest request) {
+    public Object generateWorkflow(@RequestBody SimpleRequest request) {
         return aiDesignManager.generateWorkflow(request);
     }
 
@@ -47,7 +46,7 @@ public class AiDesignController extends BaseController {
     @PostMapping("/gen-modules")
     @WrapUpResponseBody
     @Operation(summary = "生成应用模块列表", description = "根据应用文字描述生成模块描述JSON")
-    public Object generateModules(@RequestBody ModuleGenerateRequest request) {
+    public Object generateModules(@RequestBody SimpleRequest request) {
         return aiDesignManager.generateModules(request);
     }
 }

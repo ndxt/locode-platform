@@ -1,7 +1,6 @@
 package net.locode.platform.ai.service;
 
-import net.locode.platform.ai.dto.ModuleGenerateRequest;
-import net.locode.platform.ai.dto.WorkflowGenerateRequest;
+import net.locode.platform.ai.dto.SimpleRequest;
 
 /**
  * AI设计管理接口
@@ -14,7 +13,7 @@ public interface AiDesignManager {
      * @param request 工作流生成请求
      * @return 工作流JSON对象
      */
-    Object generateWorkflow(WorkflowGenerateRequest request);
+    Object generateWorkflow(SimpleRequest request);
 
     /**
      * 根据文字描述生成应用模块列表JSON
@@ -22,5 +21,5 @@ public interface AiDesignManager {
      * @param request 模块生成请求
      * @return 模块描述JSON对象
      */
-    Object generateModules(ModuleGenerateRequest request);
+    Object generateModules(SimpleRequest request);
 }

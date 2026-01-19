@@ -29,9 +29,9 @@ public interface AiChatManager {
      * @return Disposable 对象，用于取消订阅
      */
     Disposable streamChat(ChatRequest request,
-                         Consumer<String> onNext,
-                         Runnable onComplete,
-                         Consumer<Throwable> onError);
+                          Consumer<String> onNext,
+                          Runnable onComplete,
+                          Consumer<Throwable> onError);
 
     /**
      * 清除指定会话的聊天历史

@@ -2,6 +2,7 @@ package net.locode.platform.ai.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -11,7 +12,8 @@ import java.io.Serializable;
  */
 @Data
 @Schema(name = "AI聊天请求", description = "AI聊天请求参数")
-public class ChatRequest implements Serializable {
+@EqualsAndHashCode(callSuper = true)
+public class ChatRequest extends AiRequestOptions implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
