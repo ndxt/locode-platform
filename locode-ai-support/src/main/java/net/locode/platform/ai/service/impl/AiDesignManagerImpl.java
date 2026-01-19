@@ -2,6 +2,7 @@ package net.locode.platform.ai.service.impl;
 
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.alibaba.fastjson2.JSON;
+import net.locode.platform.ai.dto.ModuleGenerateRequest;
 import net.locode.platform.ai.dto.WorkflowGenerateRequest;
 import net.locode.platform.ai.service.AiDesignManager;
 import org.apache.commons.lang3.StringUtils;
@@ -23,18 +24,22 @@ import java.nio.charset.StandardCharsets;
 @Service
 public class AiDesignManagerImpl implements AiDesignManager {
 
+    private static final String DESIGN_SYSTEM_PROMPT = "你是低代码平台的需求分析与流程设计专家，擅长将业务描述转为结构化JSON。";
     private static final String WORKFLOW_SYSTEM_PROMPT = "你是工作流设计专家，擅长将业务流程描述转换为结构化JSON。";
+    private static final String MODULES_SYSTEM_PROMPT = "你是业务需求分析专家，需要结合公开资料给出模块规划与说明。";
     private static final String WORKFLOW_SPEC_RESOURCE = "template/workflowSpecification.json";
     private static final String WORKFLOW_EXAMPLE_RESOURCE = "template/workflowExample.json";
+    private static final String MODULES_SPEC_RESOURCE = "template/modules.json";
 
     private final ChatClient chatClient;
     private final String workflowSpecification;
     private final String workflowExample;
+    private final String modulesSpecification;
 
     @Autowired
     public AiDesignManagerImpl(ChatClient.Builder chatClientBuilder) {
         this.chatClient = chatClientBuilder
-                .defaultSystem(WORKFLOW_SYSTEM_PROMPT)
+                .defaultSystem(DESIGN_SYSTEM_PROMPT)
                 .defaultAdvisors(new SimpleLoggerAdvisor())
                 .defaultOptions(
                         DashScopeChatOptions.builder()
@@ -45,6 +50,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
 
         this.workflowSpecification = readResource(WORKFLOW_SPEC_RESOURCE);
         this.workflowExample = readResource(WORKFLOW_EXAMPLE_RESOURCE);
+        this.modulesSpecification = readResource(MODULES_SPEC_RESOURCE);
     }
 
     @Override
@@ -55,6 +61,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
         }
 
         String response = chatClient.prompt()
+                .system(WORKFLOW_SYSTEM_PROMPT)
                 .user(buildWorkflowPrompt(description))
                 .call()
                 .content();
@@ -65,11 +72,37 @@ public class AiDesignManagerImpl implements AiDesignManager {
         return JSON.parse(cleaned);
     }
 
+    @Override
+    public Object generateModules(ModuleGenerateRequest request) {
+        String description = StringUtils.trimToEmpty(request.getDescription());
+        if (StringUtils.isBlank(description)) {
+            throw new IllegalArgumentException("应用描述不能为空");
+        }
+
+        String response = chatClient.prompt()
+                .system(MODULES_SYSTEM_PROMPT)
+                .user(buildModulesPrompt(description))
+                .call()
+                .content();
+        String cleaned = cleanJsonOutput(response);
+        if (StringUtils.isBlank(cleaned)) {
+            throw new IllegalStateException("AI未返回有效的模块JSON");
+        }
+        return JSON.parse(cleaned);
+    }
+
     private String buildWorkflowPrompt(String description) {
         return "请根据下面的流程描述生成工作流JSON，只输出JSON，不要任何解释或代码块。\n"
                 + "流程描述:\n" + description + "\n\n"
                 + "工作流格式说明(必须遵循):\n" + workflowSpecification + "\n\n"
                 + "参考示例(字段命名和结构对齐，LineAttrs使用示例中的字段名):\n" + workflowExample + "\n";
+    }
+
+    private String buildModulesPrompt(String description) {
+        return "请根据下面的应用描述生成模块描述JSON，只输出JSON，不要任何解释或代码块。\n"
+                + "要求：尽量结合公开资料进行分析（如无法检索，基于常识合理推断）。\n"
+                + "应用描述:\n" + description + "\n\n"
+                + "模块JSON格式说明(必须遵循):\n" + modulesSpecification + "\n";
     }
 
     private static String cleanJsonOutput(String content) {
