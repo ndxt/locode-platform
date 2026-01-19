@@ -10,9 +10,6 @@ import com.centit.support.report.ExcelExportUtil;
 import com.centit.support.report.ExcelImportUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -107,12 +104,7 @@ public class DictionaryController extends BaseController {
 
     @Operation(
         summary = "新增字典类别",
-        description = "新增字典类别",
-        requestBody = @RequestBody(
-            description = "新增字典类别,输入框有提示的都是必填项",
-            required = true,
-            content = @Content(schema = @Schema(implementation = DataCatalog.class))
-        )
+        description = "新增字典类别"
     )
     @RequestMapping(method = {RequestMethod.POST})
     @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}新增字典类别", module = "dictionary",
@@ -132,12 +124,7 @@ public class DictionaryController extends BaseController {
      */
     @Operation(
         summary = "更新字典类别",
-        description = "更新字典类别信息",
-        requestBody = @RequestBody(
-            description = "更新字典类别新的对象信息",
-            required = true,
-            content = @Content(schema = @Schema(implementation = DataCatalog.class))
-        )
+        description = "更新字典类别信息"
     )
     @RequestMapping(value = "/{catalogCode}", method = {RequestMethod.PUT})
     @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}更新字典类别", module = "dictionary",
