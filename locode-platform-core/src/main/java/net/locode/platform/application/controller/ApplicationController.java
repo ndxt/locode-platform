@@ -95,7 +95,7 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "获取应用列表", description = "分页获取应用列表")
     @GetMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "applicationInfo.topUnit")
+    @CertificateFilter(topUnit = "topUnit")
     public PageQueryResult<ApplicationInfo> listApplications(
             @Parameter(description = "租户代码") String topUnit,
             @Parameter(description = "分页信息") PageDesc pageDesc,

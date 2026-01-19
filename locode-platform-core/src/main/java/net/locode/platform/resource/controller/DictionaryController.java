@@ -33,10 +33,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -122,7 +119,7 @@ public class DictionaryController extends BaseController {
             tag = "{loginUser.userCode}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
-    public void createCatalog(DataCatalog dataCatalog) {
+    public void createCatalog(@RequestBody DataCatalog dataCatalog) {
         dictionaryManager.saveDataCatalog(dataCatalog);
     }
 
@@ -149,7 +146,7 @@ public class DictionaryController extends BaseController {
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
     public ResponseData updateCatalog(
             @Parameter(description = "数据字典的类别代码", required = true) @ParamName("catalogCode") @PathVariable String catalogCode,
-            DataCatalog dataCatalog, HttpServletRequest request) {
+            @RequestBody DataCatalog dataCatalog, HttpServletRequest request) {
         DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
         if (null == dbDataCatalog) {
             return ResponseData.makeErrorMessage(604,

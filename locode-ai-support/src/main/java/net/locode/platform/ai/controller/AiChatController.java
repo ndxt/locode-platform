@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.locode.platform.ai.dto.ChatRequest;
+import net.locode.platform.ai.dto.WorkflowGenerateRequest;
 import net.locode.platform.ai.service.AiChatManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -66,7 +67,7 @@ public class AiChatController extends BaseController {
      * @param request 聊天请求参数
      * @return SseEmitter 流式响应对象
      */
-    @PostMapping(value = "/send-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @PostMapping(value = "/sse-send", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "流式聊天", description = "以流式方式发送消息给AI并实时获取回复")
     public SseEmitter streamChat(@RequestBody ChatRequest request) {
         // 创建 SseEmitter，超时时间30分钟
@@ -158,5 +159,18 @@ public class AiChatController extends BaseController {
         }
 
         return emitter;
+    }
+
+    /**
+     * 生成工作流描述JSON
+     *
+     * @param request 工作流生成请求
+     * @return 工作流JSON对象
+     */
+    @PostMapping("/gen-flow")
+    @WrapUpResponseBody
+    @Operation(summary = "生成工作流描述", description = "根据流程文字描述生成符合规范的工作流JSON")
+    public Object generateWorkflow(@RequestBody WorkflowGenerateRequest request) {
+        return aiChatManager.generateWorkflow(request);
     }
 }
