@@ -1,7 +1,6 @@
 package net.locode.platform.ai.service;
 
 import net.locode.platform.ai.dto.ChatRequest;
-import net.locode.platform.ai.dto.WorkflowGenerateRequest;
 import reactor.core.Disposable;
 
 import java.util.function.Consumer;
@@ -41,11 +40,4 @@ public interface AiChatManager {
      */
     void clearChatHistory(String conversationId);
 
-    /**
-     * 根据文字描述生成工作流JSON
-     *
-     * @param request 工作流生成请求
-     * @return 工作流JSON对象
-     */
-    Object generateWorkflow(WorkflowGenerateRequest request);
 }

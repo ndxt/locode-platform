@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.locode.platform.ai.dto.ChatRequest;
-import net.locode.platform.ai.dto.WorkflowGenerateRequest;
 import net.locode.platform.ai.service.AiChatManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -161,16 +160,4 @@ public class AiChatController extends BaseController {
         return emitter;
     }
 
-    /**
-     * 生成工作流描述JSON
-     *
-     * @param request 工作流生成请求
-     * @return 工作流JSON对象
-     */
-    @PostMapping("/gen-flow")
-    @WrapUpResponseBody
-    @Operation(summary = "生成工作流描述", description = "根据流程文字描述生成符合规范的工作流JSON")
-    public Object generateWorkflow(@RequestBody WorkflowGenerateRequest request) {
-        return aiChatManager.generateWorkflow(request);
-    }
 }
