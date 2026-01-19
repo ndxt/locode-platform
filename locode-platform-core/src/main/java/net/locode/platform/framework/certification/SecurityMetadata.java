@@ -39,7 +39,7 @@ public class SecurityMetadata {
 
     public static CachedMap<String, UserPowerInfo> fetchUserPowerInfo(String userCode) {
         if(!userRolesRepo.containsKey(userCode)) {
-            userRolesRepo.put(userCode, new CachedMap<>((topUnit) -> SecurityMetadata.fetchUserRoles(userCode, topUnit),
+            userRolesRepo.put(userCode, new CachedMap<>((topUnit) -> SecurityMetadata.fetchUserRoles(topUnit, userCode),
                     ICachedObject.DEFAULT_REFRESH_PERIOD));
         }
         return userRolesRepo.get(userCode);
