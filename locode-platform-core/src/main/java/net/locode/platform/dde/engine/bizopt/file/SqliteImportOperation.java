@@ -80,16 +80,14 @@ public class SqliteImportOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
-        InputStream inputStream = fileInfo.getFileInputStream();
-        if (inputStream == null) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
-        }
-
         String dbFileName =applicationProperties.getApp().getFileDbDir() + File.separatorChar
                 + "SQL" + UuidOpt.randomString(16) + ".db";
         Object resObj = null;
-        try {
+        try (InputStream inputStream = fileInfo.getFileInputStream()) {
+            if (inputStream == null) {
+                return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                        messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
+            }
             // 创建数据库文件
             FileIOOpt.writeInputStreamToFile(inputStream, dbFileName);
             String readType = bizOptNode.getStringParam(varTrans, "readType", "allTables");

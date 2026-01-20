@@ -10,9 +10,6 @@ import com.centit.support.report.ExcelExportUtil;
 import com.centit.support.report.ExcelImportUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,17 +23,16 @@ import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.RecordOperationLog;
+import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.service.DictionaryManager;
+import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -110,20 +106,18 @@ public class DictionaryController extends BaseController {
 
     @Operation(
         summary = "新增字典类别",
-        description = "新增字典类别",
-        requestBody = @RequestBody(
-            description = "新增字典类别,输入框有提示的都是必填项",
-            required = true,
-            content = @Content(schema = @Schema(implementation = DataCatalog.class))
-        )
+        description = "新增字典类别"
     )
     @RequestMapping(method = {RequestMethod.POST})
     @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}新增字典类别", module = "dictionary",
             tag = "{loginUser.userCode}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
-    public void createCatalog(DataCatalog dataCatalog) {
-        dictionaryManager.saveDataCatalog(dataCatalog);
+    public void createCatalog(@RequestBody DataCatalog dataCatalog, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        dataCatalog.setCreator(currentUser.getUserCode());
+        dataCatalog.setLastUpdator(currentUser.getUserCode());
+        dictionaryManager.saveNewDataCatalog(dataCatalog);
     }
 
     /**
@@ -135,12 +129,7 @@ public class DictionaryController extends BaseController {
      */
     @Operation(
         summary = "更新字典类别",
-        description = "更新字典类别信息",
-        requestBody = @RequestBody(
-            description = "更新字典类别新的对象信息",
-            required = true,
-            content = @Content(schema = @Schema(implementation = DataCatalog.class))
-        )
+        description = "更新字典类别信息"
     )
     @RequestMapping(value = "/{catalogCode}", method = {RequestMethod.PUT})
     @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}更新字典类别", module = "dictionary",
@@ -149,17 +138,16 @@ public class DictionaryController extends BaseController {
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
     public ResponseData updateCatalog(
             @Parameter(description = "数据字典的类别代码", required = true) @ParamName("catalogCode") @PathVariable String catalogCode,
-            DataCatalog dataCatalog, HttpServletRequest request) {
+            @RequestBody DataCatalog dataCatalog, HttpServletRequest request) {
         DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
         if (null == dbDataCatalog) {
             return ResponseData.makeErrorMessage(604,
                     getI18nMessage("error.604.object_not_found", request,
                             "DataCatalog", catalogCode));
         }
-
-        DataCatalog oldValue = new DataCatalog();
-        BeanUtils.copyProperties(dbDataCatalog, oldValue);
-        BeanUtils.copyProperties(dataCatalog, dbDataCatalog, "catalogStyle", "catalogCode", "dataDictionaries");
+        BeanUtils.copyProperties(dataCatalog, dbDataCatalog, "topUnit", "catalogStyle", "catalogCode");
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        dataCatalog.setLastUpdator(currentUser.getUserCode());
         dictionaryManager.updateDataCatalog(dbDataCatalog);
         return ResponseData.successResponse;
     }
@@ -182,29 +170,7 @@ public class DictionaryController extends BaseController {
         return datas;
     }
 
-    /**
-     * 删除字典目录
-     *
-     * @param catalogCode DataCatalog主键
-     * @param topUnit     {@link HttpServletRequest}
-     * @return result
-     */
-    @Operation(summary = "根据数据字典目录代码删除字典目录", description = "根据数据字典目录代码删除字典目录。")
-    @RequestMapping(value = "/{catalogCode}", method = RequestMethod.DELETE)
-    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}删除字典目录", module = "dictionary",
-            tag = "{catalogCode}")
-    @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    public ResponseData deleteCatalog(
-            @Parameter(description = "数据字典目录代码", required = true)
-             @PathVariable String catalogCode, String topUnit) {
-        //DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
-        dictionaryManager.deleteDataDictionary(catalogCode);
-        return ResponseData.successResponse;
 
-    }
-
-    // TODO 这个接口需要重新设计
     @Operation(summary = "导入excel到数据字典明细")
     @RequestMapping(value = "/excelData/{catalogCode}", method = {RequestMethod.POST})
     @WrapUpResponseBody
@@ -215,7 +181,7 @@ public class DictionaryController extends BaseController {
         try {
             InputStream fileInfo = UploadDownloadUtils.fetchInputStreamFromRequest(request).getRight();
             List<Map<String, Object>> excelList = ExcelImportUtil.loadMapFromExcelSheet(fileInfo, 0);
-            List<DataDictionary> object = new ArrayList<>();
+            List<DataDictionary> dictionaries = new ArrayList<>();
             JavaBeanMetaData javaBeanMetaData = JavaBeanMetaData.createBeanMetaDataFromType(DataDictionary.class);
             for (Map<String, Object> map : excelList) {
                 DataDictionary dataDictionary = (DataDictionary) javaBeanMetaData.createBeanObjectFromMap(map);
@@ -223,14 +189,13 @@ public class DictionaryController extends BaseController {
                 dataDictionary.setDataStyle("U");
                 dataDictionary.setDataStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
                 dataDictionary.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                object.add(dataDictionary);
+                dictionaries.add(dataDictionary);
             }
             DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
             if (dataCatalog == null) {
                 return null;
             }
-            // dataCatalog.getDataDictionaries().addAll(object);
-            dictionaryManager.saveDataDictionaryPiece(catalogCode, object);
+            dictionaryManager.updateDataDictionaryPiece(dataCatalog, dictionaries);
             return dataCatalog;
         } catch (ObjectException | IllegalAccessException | InstantiationException e) {
             JsonResultUtils.writeMessageJson(e.getMessage(), response);

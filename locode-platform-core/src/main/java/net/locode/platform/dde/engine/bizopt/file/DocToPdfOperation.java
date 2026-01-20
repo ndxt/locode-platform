@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -96,16 +97,18 @@ public class DocToPdfOperation implements BizOperation {
         if (StringUtils.isBlank(extName)) {
             return false;
         }
-        if ("doc".equalsIgnoreCase(extName) || "docx".equalsIgnoreCase(extName)) {
-            OfficeToPdf.word2Pdf(fileDataSet.getFileInputStream(), pdfFile, extName.toLowerCase());
-        } else if ("xls".equalsIgnoreCase(extName) || "xlsx".equalsIgnoreCase(extName)) {
-            OfficeToPdf.excel2Pdf(fileDataSet.getFileInputStream(), pdfFile);
-        } else if ("ofd".equalsIgnoreCase(extName)) {
-            OfdUtil.ofd2Pdf(fileDataSet.getFileInputStream(), pdfFile);
-        } else if ("pdf".equalsIgnoreCase(extName)) {
-            FileIOOpt.writeInputStreamToOutputStream(fileDataSet.getFileInputStream(), pdfFile);
-        } else {
-            return false;
+        try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+            if ("doc".equalsIgnoreCase(extName) || "docx".equalsIgnoreCase(extName)) {
+                OfficeToPdf.word2Pdf(inputStream, pdfFile, extName.toLowerCase());
+            } else if ("xls".equalsIgnoreCase(extName) || "xlsx".equalsIgnoreCase(extName)) {
+                OfficeToPdf.excel2Pdf(inputStream, pdfFile);
+            } else if ("ofd".equalsIgnoreCase(extName)) {
+                OfdUtil.ofd2Pdf(inputStream, pdfFile);
+            } else if ("pdf".equalsIgnoreCase(extName)) {
+                FileIOOpt.writeInputStreamToOutputStream(inputStream, pdfFile);
+            } else {
+                return false;
+            }
         }
         return true;
     }

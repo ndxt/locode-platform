@@ -117,8 +117,9 @@ public class DocReportOperation  implements BizOperation {
         if(fileDataSet==null) return;
         metadata.addFieldAsImage(imageName, placeholder);
         //书签，数据集+img_+图片字段
-        InputStream inputStream = fileDataSet.getFileInputStream();
-        docData.put(placeholder, new ByteArrayImageProvider(FileIOOpt.readBytesFromInputStream(inputStream)));
+        try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+            docData.put(placeholder, new ByteArrayImageProvider(FileIOOpt.readBytesFromInputStream(inputStream)));
+        }
     }
 
     private ByteArrayInputStream generateWord(BizModelJSONTransform varTrans, JSONObject docData,

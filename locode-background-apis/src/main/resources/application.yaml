@@ -18,6 +18,9 @@ spring:
   ai:
     dashscope:
       api-key: ${AI_DASHSCOPE_API_KEY}
+      chat:
+        options:
+          model: qwen-max
 # swagger文档分组展示
 springdoc:
   api-docs:

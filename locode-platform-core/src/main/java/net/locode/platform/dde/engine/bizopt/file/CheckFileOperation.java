@@ -136,14 +136,15 @@ public class CheckFileOperation implements BizOperation {
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"schemaFileId"}, dataOptContext.getLocale()));
         }
 
-        try {
-            InputStream inputStreamXsd = schemaFile.getFileInputStream();
+        try (InputStream inputStreamXsd = schemaFile.getFileInputStream()) {
             if (inputStreamXsd == null) {
                 return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                         "Schema file not found: schemaFile");
             }
-            JSONObject jsonObj = XMLSchemaValidationUtil.validate(inputStreamXsd, fileDataSet.getFileInputStream());
-            return HttpReceiveJSON.valueOf(jsonObj).toResponseData();
+            try (InputStream fileInputStream = fileDataSet.getFileInputStream()) {
+                JSONObject jsonObj = XMLSchemaValidationUtil.validate(inputStreamXsd, fileInputStream);
+                return HttpReceiveJSON.valueOf(jsonObj).toResponseData();
+            }
         } catch (Exception e) {
             logger.error("Failed to validate XML schema for file: {}", fileDataSet.getFileName(), e);
             return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
@@ -158,8 +159,8 @@ public class CheckFileOperation implements BizOperation {
                     "ruleExpr parameter is required for imageSize");
         }
 
-        try {
-            ImageInfo imageInfo = getImageInfo(fileDataSet.getFileInputStream());
+        try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+            ImageInfo imageInfo = getImageInfo(inputStream);
             if (imageInfo == null) {
                 return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
                         "无法读取图片信息");

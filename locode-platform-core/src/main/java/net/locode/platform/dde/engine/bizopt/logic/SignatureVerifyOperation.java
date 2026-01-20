@@ -20,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
+import java.io.InputStream;
+
 @Service("signatureVerifyOperation")
 public class SignatureVerifyOperation  implements BizOperation {
 
@@ -56,8 +58,15 @@ public class SignatureVerifyOperation  implements BizOperation {
         Object dataSet;
         if ("file".equalsIgnoreCase(dataType)) {
             FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
-            dataSet = fileDataSet.getFileInputStream();
-        }else {
+            try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+                if (inputStream != null) {
+                    byte[] bytes = com.centit.support.file.FileIOOpt.readBytesFromInputStream(inputStream);
+                    dataSet = bytes;
+                } else {
+                    dataSet = null;
+                }
+            }
+        } else {
             dataSet = bizOptNode.getParam(varTrans, "data");
         }
         if (dataSet == null) {

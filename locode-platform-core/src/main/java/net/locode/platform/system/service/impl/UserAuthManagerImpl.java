@@ -55,6 +55,9 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Override
     public UserInfo fetchLoginUser(String userId) {
+        if(StringUtils.isBlank(userId)){
+            return null;
+        }
         if(userId.indexOf('@') >=0 ){//邮箱
             return userInfoDao.getObjectByProperties(
                     CollectionsOpt.createHashMap("emailId", userId));

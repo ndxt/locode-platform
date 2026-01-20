@@ -61,32 +61,33 @@ public class ReadCsvOperation implements BizOperation {
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
 
-        InputStream inputStream = fileDataSet.getFileInputStream();
-        if (inputStream == null) {
-            logger.error("Failed to get input stream from CSV file: {}", fileDataSet.getFileName());
-            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{fileDataSet.getFileName()}, dataOptContext.getLocale()));
-        }
-        List<String> headers = bizOptNode.getStringListParam(varTrans, "header");
-        boolean firstRowAsHeader = bizOptNode.getBooleanParam(varTrans, "firstRowAsHeader",
-                headers==null || headers.isEmpty());
-        if(!firstRowAsHeader && (headers==null || headers.isEmpty())){
-            return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"header"}, dataOptContext.getLocale()));
-        }
-        String charset = bizOptNode.getStringParam(varTrans, "charset", "UTF-8");
-        try {
-            List<Map<String, Object>> resultData = CsvFileIO.readDataFromInputStream(inputStream,
-                    firstRowAsHeader, headers,  charset);
-            bizModel.putDataSet(bizOptNode.getId(), resultData);
-            //logger.debug("Successfully loaded CSV file: {}, rows: {}", fileDataSet.getFileName(), resultData.size());
-            return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(resultData));
-        } catch (Exception e) {
-            logger.error("Failed to parse CSV file: {}", fileDataSet.getFileName(), e);
-            return BizOptUtil.createResponseData(0, 1,
-                    ResponseData.ERROR_PROCESS_FAILED,
-                    messageSource.getMessage("error.process.failed", new String[]{e.getMessage()}, dataOptContext.getLocale()));
+        try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+            if (inputStream == null) {
+                logger.error("Failed to get input stream from CSV file: {}", fileDataSet.getFileName());
+                return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                        messageSource.getMessage("dde.604.data_source_not_found2", new String[]{fileDataSet.getFileName()}, dataOptContext.getLocale()));
+            }
+            List<String> headers = bizOptNode.getStringListParam(varTrans, "header");
+            boolean firstRowAsHeader = bizOptNode.getBooleanParam(varTrans, "firstRowAsHeader",
+                    headers==null || headers.isEmpty());
+            if(!firstRowAsHeader && (headers==null || headers.isEmpty())){
+                return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
+                        messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"header"}, dataOptContext.getLocale()));
+            }
+            String charset = bizOptNode.getStringParam(varTrans, "charset", "UTF-8");
+            try {
+                List<Map<String, Object>> resultData = CsvFileIO.readDataFromInputStream(inputStream,
+                        firstRowAsHeader, headers,  charset);
+                bizModel.putDataSet(bizOptNode.getId(), resultData);
+                //logger.debug("Successfully loaded CSV file: {}, rows: {}", fileDataSet.getFileName(), resultData.size());
+                return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(resultData));
+            } catch (Exception e) {
+                logger.error("Failed to parse CSV file: {}", fileDataSet.getFileName(), e);
+                return BizOptUtil.createResponseData(0, 1,
+                        ResponseData.ERROR_PROCESS_FAILED,
+                        messageSource.getMessage("error.process.failed", new String[]{e.getMessage()}, dataOptContext.getLocale()));
 
+            }
         }
     }
 }

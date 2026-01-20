@@ -1,57 +1,163 @@
 package net.locode.platform.ai.controller;
 
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import io.swagger.v3.oas.annotations.Operation;
-import jakarta.servlet.http.HttpServletResponse;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import net.locode.platform.ai.dto.ChatRequest;
+import net.locode.platform.ai.service.AiChatManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
-import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
-import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseBody;
-import reactor.core.publisher.Flux;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import reactor.core.Disposable;
 
-@Controller("/ai/chat")
+import java.io.IOException;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * AI聊天控制器
+ * 提供AI聊天接口
+ */
+@Controller
+@RequestMapping("/ai/chat")
+@Tag(name = "AI聊天服务", description = "提供AI聊天和上下文管理功能")
 public class AiChatController extends BaseController {
 
+    @Autowired
+    private AiChatManager aiChatManager;
 
-    private static final String DEFAULT_PROMPT = "你是程序设计高手，擅长整理各种格式的文件，特别是自定义json格式！";
+    // 用于存储活跃的 SSE 连接和对应的订阅
+    private final Map<String, Disposable> activeStreams = new ConcurrentHashMap<>();
 
-    private final ChatClient dashScopeChatClient;
+    /**
+     * 发送聊天消息
+     *
+     * @param request 聊天请求参数
+     * @return AI的回复内容
+     */
+    @PostMapping("/send")
+    @WrapUpResponseBody
+    @Operation(summary = "发送聊天消息", description = "发送消息给AI并获取回复，支持上下文记忆")
+    public String chat(@RequestBody ChatRequest request) {
+        return aiChatManager.chat(request);
+    }
 
-    // 也可以使用如下的方式注入 ChatClient
-    public AiChatController(@Autowired ChatClient.Builder chatClientBuilder) {
-        MessageWindowChatMemory messageWindowChatMemory = MessageWindowChatMemory.builder()
-                .chatMemoryRepository(new InMemoryChatMemoryRepository())
-                .maxMessages(100)
-                .build();
-        this.dashScopeChatClient = chatClientBuilder
-                .defaultSystem(DEFAULT_PROMPT)
-                // 实现 Chat Memory 的 Advisor
-                // 在使用 Chat Memory 时，需要指定对话 ID，以便 Spring AI 处理上下文。
-                .defaultAdvisors(
-                        MessageChatMemoryAdvisor.builder(messageWindowChatMemory)
-                                .build()
-                )
-                // 实现 Logger 的 Advisor
-                .defaultAdvisors(
-                        new SimpleLoggerAdvisor()
-                )
-                // 设置 ChatClient 中 ChatModel 的 Options 参数
-                .defaultOptions(
-                        DashScopeChatOptions.builder()
-                                .withTopP(0.7)
-                                .build()
-                )
-                .build();
+    /**
+     * 清除聊天历史
+     *
+     * @param conversationId 会话ID
+     */
+    @DeleteMapping("/history/{conversationId}")
+    @WrapUpResponseBody
+    @Operation(summary = "清除聊天历史", description = "清除指定会话的所有聊天记录")
+    public void clearHistory(
+            @Parameter(description = "会话ID", required = true)
+            @PathVariable String conversationId) {
+        aiChatManager.clearChatHistory(conversationId);
+    }
+
+    /**
+     * 流式聊天接口
+     *
+     * @param request 聊天请求参数
+     * @return SseEmitter 流式响应对象
+     */
+    @PostMapping(value = "/sse-send", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @Operation(summary = "流式聊天", description = "以流式方式发送消息给AI并实时获取回复")
+    public SseEmitter streamChat(@RequestBody ChatRequest request) {
+        // 创建 SseEmitter，超时时间30分钟
+        SseEmitter emitter = new SseEmitter(1800000L);
+
+        // 生成唯一的流ID
+        String streamId = request.getConversationId() + "_" + System.currentTimeMillis();
+
+        // 设置完成回调
+        emitter.onCompletion(() -> {
+            Disposable disposable = activeStreams.remove(streamId);
+            if (disposable != null && !disposable.isDisposed()) {
+                disposable.dispose();
+            }
+            logger.debug("Stream completed: {}", streamId);
+        });
+
+        // 设置超时回调
+        emitter.onTimeout(() -> {
+            Disposable disposable = activeStreams.remove(streamId);
+            if (disposable != null && !disposable.isDisposed()) {
+                disposable.dispose();
+            }
+            logger.warn("Stream timeout: {}", streamId);
+            emitter.complete();
+        });
+
+        // 设置错误回调
+        emitter.onError(throwable -> {
+            Disposable disposable = activeStreams.remove(streamId);
+            if (disposable != null && !disposable.isDisposed()) {
+                disposable.dispose();
+            }
+            logger.error("Stream error: {}", streamId, throwable);
+        });
+
+        try {
+            // 发送开始事件
+            emitter.send(SseEmitter.event()
+                    .name("start")
+                    .data("开始生成回复..."));
+
+            // 调用流式聊天服务
+            Disposable disposable = aiChatManager.streamChat(
+                request,
+                // onNext: 每次接收到新内容
+                chunk -> {
+                    try {
+                        emitter.send(SseEmitter.event()
+                                .name("message")
+                                .data(chunk));
+                    } catch (IOException e) {
+                        logger.error("Failed to send chunk", e);
+                        emitter.completeWithError(e);
+                    }
+                },
+                // onComplete: 完成时
+                () -> {
+                    try {
+                        emitter.send(SseEmitter.event()
+                                .name("done")
+                                .data("[DONE]"));
+                        emitter.complete();
+                    } catch (IOException e) {
+                        logger.error("Failed to send completion", e);
+                        emitter.completeWithError(e);
+                    }
+                },
+                // onError: 错误时
+                error -> {
+                    logger.error("Stream chat error", error);
+                    try {
+                        emitter.send(SseEmitter.event()
+                                .name("error")
+                                .data("生成回复时发生错误: " + error.getMessage()));
+                    } catch (IOException e) {
+                        logger.error("Failed to send error", e);
+                    }
+                    emitter.completeWithError(error);
+                }
+            );
+
+            // 保存订阅，用于客户端中断时取消
+            activeStreams.put(streamId, disposable);
+
+        } catch (Exception e) {
+            logger.error("Failed to start stream", e);
+            emitter.completeWithError(e);
+        }
+
+        return emitter;
     }
 
 }

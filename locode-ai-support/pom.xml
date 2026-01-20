@@ -25,6 +25,12 @@
             <version>${spring-ai-alibaba.version}</version>
         </dependency>
 
+        <!-- Reactor Core (Spring AI 流式响应需要) -->
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-core</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

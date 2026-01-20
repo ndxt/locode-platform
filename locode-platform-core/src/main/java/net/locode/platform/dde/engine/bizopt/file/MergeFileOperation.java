@@ -72,7 +72,10 @@ public class MergeFileOperation implements BizOperation {
                 List<InputStream> osPdfs = new ArrayList<>();
                 for (FileDataSet file : fileDataList) {
                     if (file != null) {
-                        osPdfs.add(file.getFileInputStream());
+                        InputStream inputStream = file.getFileInputStream();
+                        if (inputStream != null) {
+                            osPdfs.add(inputStream);
+                        }
                     }
                 }
                 if (osPdfs.isEmpty()) {

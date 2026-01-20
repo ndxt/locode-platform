@@ -52,7 +52,7 @@ public interface FlowDefine {
      *          noticeUserExp : "通知用户表达式，空（默认）发送给待办用户，也可以是一个权限表达式",
      *          noticeMessage : "通知消息模版，包含变量{}的字符串模版",
      *          nodeDesc : "nodeDesc, 节点描述",
-     *          textPos : {
+     *          iconPos : {
      *              x : "100, 节点图标 显示的x坐标",
      *              y : "200, 节点图标 显示的y坐标"
      *          }
@@ -72,6 +72,14 @@ public interface FlowDefine {
      *              textPos : {
      *                  x : "100, transName 显示的x坐标",
      *                  y : "200, transName 显示的y坐标"
+     *              },
+     *              "startPoint": {
+     *                "x": 100,
+     *                "y": 676
+     *              },
+     *              "endPoint": {
+     *                "x": 100,
+     *                "y": 724
      *              },
      *              pointsList:[
      *                  {x:100, y:336},

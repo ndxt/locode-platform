@@ -123,17 +123,19 @@ public class QrCodeOperation implements BizOperation {
 
         if("single".equals(fileType)){ // 每个二维码创建一个文件
             if(imageList.size() == 1){
-                InputStream inputStream = ImageOpt.imageToInputStream(imageList.get(0).getRight());
-                FileDataSet fileDataSet = new FileDataSet(
-                        imageList.get(0).getLeft(),  inputStream.available(),inputStream);
-                bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
+                try (InputStream inputStream = ImageOpt.imageToInputStream(imageList.get(0).getRight())) {
+                    FileDataSet fileDataSet = new FileDataSet(
+                            imageList.get(0).getLeft(),  inputStream.available(),inputStream);
+                    bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
+                }
             }
             List<Map<String, Object>> qrFiles = new ArrayList<>();
             for(LeftRightPair<String, BufferedImage> image : imageList){
-                InputStream inputStream = ImageOpt.imageToInputStream(image.getRight());
-                FileDataSet fileDataSet = new FileDataSet(
-                        image.getLeft(),  inputStream.available(),inputStream);
-                qrFiles.add(fileDataSet.getData());
+                try (InputStream inputStream = ImageOpt.imageToInputStream(image.getRight())) {
+                    FileDataSet fileDataSet = new FileDataSet(
+                            image.getLeft(),  inputStream.available(),inputStream);
+                    qrFiles.add(fileDataSet.getData());
+                }
             }
             bizModel.putDataSet(bizOptNode.getId(), qrFiles);
             return BizOptUtil.createResponseSuccessData(imageList.size());
@@ -147,17 +149,18 @@ public class QrCodeOperation implements BizOperation {
                         CollectionsOpt.mapCollectionToList(imageList, LeftRightPair::getRight), byteArrayOutputStream);
                 String pdfFileName = StringUtils.isNotBlank(fileName) ? ( fileName.endsWith(".pdf") ? fileName : fileName + ".pdf")
                         : System.currentTimeMillis() + ".pdf";
-                InputStream inputStream = new ByteArrayInputStream(byteArrayOutputStream.toByteArray());
-                FileDataSet fileDataSet = new FileDataSet(pdfFileName, inputStream.available(), inputStream);
-                bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
-                return BizOptUtil.createResponseSuccessData(1);
+                try (InputStream inputStream = new ByteArrayInputStream(byteArrayOutputStream.toByteArray())) {
+                    FileDataSet fileDataSet = new FileDataSet(pdfFileName, inputStream.available(), inputStream);
+                    bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
+                    return BizOptUtil.createResponseSuccessData(1);
+                }
             } catch (IOException e) {
                 logger.error(e.getMessage(), e);
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_PROCESS_FAILED, e.getMessage());
             }
         } else { // allInOne 图片合并为一个 大的 jpg 合并时每行几个二维码
-            int	qrEachRow = bizOptNode.getIntParam(varTrans, "qrsEachRow", 2);
+            int qrEachRow = bizOptNode.getIntParam(varTrans, "qrsEachRow", 2);
             int whiteSpace = qrCodeConfig.getPadding()>0 ? qrCodeConfig.getPadding() * 5 : 10;
             BufferedImage mergeIamge = ImageOpt.mergeImages(
                     CollectionsOpt.mapCollectionToList(imageList, LeftRightPair::getRight), qrEachRow, whiteSpace);
@@ -165,8 +168,9 @@ public class QrCodeOperation implements BizOperation {
                     ( fileName.endsWith(".jpg") || fileName.endsWith(".png") ?
                             fileName : fileName + ".jpg") : System.currentTimeMillis() + ".jpg";
             FileDataSet fileDataSet = new FileDataSet();
-            InputStream inputStream = ImageOpt.imageToInputStream(mergeIamge);
-            fileDataSet.setFileContent(qrCodeFileName, inputStream.available(), inputStream);
+            try (InputStream inputStream = ImageOpt.imageToInputStream(mergeIamge)) {
+                fileDataSet.setFileContent(qrCodeFileName, inputStream.available(), inputStream);
+            }
             bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
             return BizOptUtil.createResponseSuccessData(1);
         }
@@ -194,8 +198,7 @@ public class QrCodeOperation implements BizOperation {
 
         FileDataSet logoImageFile = bizOptNode.getFileParam(varTrans, fileInfoOpt, "logoImage");
         if(logoImageFile!=null){
-            try {
-                InputStream inputStream = logoImageFile.getFileInputStream();
+            try (InputStream inputStream = logoImageFile.getFileInputStream()) {
                 if (inputStream != null) {
                     BufferedImage logoImage = ImageIO.read(inputStream);
                     config.setLogoImage(logoImage);

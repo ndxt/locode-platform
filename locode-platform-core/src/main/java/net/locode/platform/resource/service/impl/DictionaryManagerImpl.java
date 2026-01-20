@@ -1,5 +1,6 @@
 package net.locode.platform.resource.service.impl;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.resource.dao.DataCatalogDao;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -32,7 +34,9 @@ public class DictionaryManagerImpl implements DictionaryManager {
 
     @Override
     public DataCatalog getCatalogIncludeDataPiece(String catalogCode) {
-        return dataCatalogDao.getObjectById(catalogCode);
+        DataCatalog dataCatalog = dataCatalogDao.getObjectById(catalogCode);
+        dataCatalogDao.fetchObjectReferences(dataCatalog);
+        return dataCatalog;
     }
 
     @Override
@@ -41,23 +45,53 @@ public class DictionaryManagerImpl implements DictionaryManager {
     }
 
     @Override
-    public void saveDataCatalog(DataCatalog dataCatalog) {
+    public void saveNewDataCatalog(DataCatalog dataCatalog) {
         if(StringUtils.isNotBlank(dataCatalog.getCatalogCode()) &&
                 dataCatalogDao.checkObjectExistsById(dataCatalog.getCatalogCode())>0){
             throw new RuntimeException("字典类别代码已存在!");
         }
+        Date today = DatetimeOpt.currentUtilDate();
+        dataCatalog.setCreateTime(today);
+        dataCatalog.setLastUpdateTime(today);
         dataCatalogDao.saveNewObject(dataCatalog);
-    }
-
-    @Override
-    public void saveDataDictionaryPiece(String catalogCode, List<DataDictionary> newDictionaries) {
-        dataDictionaryDao.mergeDictionaries(catalogCode, newDictionaries);
-        CodeRepositoryCache.evictCache("DataDictionary", catalogCode);
+        if(dataCatalog.getDataDictionaries()!=null) {
+            for (DataDictionary dp : dataCatalog.getDataDictionaries()) {
+                dp.setCatalogCode(dataCatalog.getCatalogCode());
+                dp.setLastUpdateTime(today);
+            }
+            dataDictionaryDao.mergeDictionaries(dataCatalog.getCatalogCode(), dataCatalog.getDataDictionaries());
+            CodeRepositoryCache.evictCache("DataDictionary", dataCatalog.getCatalogCode());
+        }
     }
 
     @Override
     public void updateDataCatalog(DataCatalog dataCatalog) {
+        Date today = DatetimeOpt.currentUtilDate();
+        dataCatalog.setLastUpdateTime(today);
         dataCatalogDao.updateObject(dataCatalog);
+        if(dataCatalog.getDataDictionaries()!=null) {
+            for (DataDictionary dp : dataCatalog.getDataDictionaries()) {
+                dp.setCatalogCode(dataCatalog.getCatalogCode());
+                dp.setLastUpdateTime(today);
+            }
+        }
+        dataDictionaryDao.mergeDictionaries(dataCatalog.getCatalogCode(), dataCatalog.getDataDictionaries());
+        CodeRepositoryCache.evictCache("DataDictionary", dataCatalog.getCatalogCode());
+    }
+
+    @Override
+    public void updateDataDictionaryPiece(DataCatalog dataCatalog, List<DataDictionary> newDictionaries) {
+        dataCatalog.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        dataCatalogDao.updateObject(new String[]{"lastUpdator", "lastUpdateTime"}, dataCatalog);
+        if(newDictionaries!=null) {
+            Date today = DatetimeOpt.currentUtilDate();
+            for (DataDictionary dp : newDictionaries) {
+                dp.setCatalogCode(dataCatalog.getCatalogCode());
+                dp.setLastUpdateTime(today);
+            }
+        }
+        dataDictionaryDao.mergeDictionaries(dataCatalog.getCatalogCode(), newDictionaries);
+        CodeRepositoryCache.evictCache("DataDictionary", dataCatalog.getCatalogCode());
     }
 
     @Override
@@ -65,20 +99,6 @@ public class DictionaryManagerImpl implements DictionaryManager {
         return dataDictionaryDao.listObjectsByProperties(searchColumn);
     }
 
-    @Override
-    public DataDictionary getDataDictionaryPiece(String catalogCode, String dataCode) {
-        return dataDictionaryDao.getDataDictionary(catalogCode, dataCode);
-    }
-
-    @Override
-    public void saveDataDictionaryPiece(DataDictionary dataDictionary) {
-        dataDictionaryDao.saveNewObject(dataDictionary);
-    }
-
-    @Override
-    public void deleteDataDictionary(String catalogCode) {
-        dataCatalogDao.deleteObjectById(catalogCode);
-    }
 
     @Override
     public List<DataCatalog> appendRelativeAppInfo(List<DataCatalog> listObjects) {

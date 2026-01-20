@@ -241,17 +241,18 @@ public class HttpServiceOperation implements BizOperation {
                                 ObjectException.DATA_NOT_FOUND_EXCEPTION,
                                 messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
                     }
-                    InputStream fileIS = fileInfo.getFileInputStream();
                     saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, fileInfo);
-                    if (fileIS != null) {
-                        if("put".equals(method)){
-                            receiveJson = stringToReceiveJson(HttpExecutor.inputStreamUploadPut(httpExecutorContext,
-                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), fileIS,
-                                    "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), autoUnpack);
-                        } else {
-                            receiveJson = stringToReceiveJson(HttpExecutor.inputStreamUpload(httpExecutorContext,
-                                    UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), fileIS,
-                                    "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), autoUnpack);
+                    try (InputStream fileIS = fileInfo.getFileInputStream()) {
+                        if (fileIS != null) {
+                            if("put".equals(method)){
+                                receiveJson = stringToReceiveJson(HttpExecutor.inputStreamUploadPut(httpExecutorContext,
+                                        UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), fileIS,
+                                        "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), autoUnpack);
+                            } else {
+                                receiveJson = stringToReceiveJson(HttpExecutor.inputStreamUpload(httpExecutorContext,
+                                        UrlOptUtils.appendParamsToUrl(requestServerAddress, requestParams), fileIS,
+                                        "file", ContentType.APPLICATION_OCTET_STREAM, fileInfo.getFileName()), autoUnpack);
+                            }
                         }
                     }
                 } else { // json 或者 form
@@ -425,7 +426,7 @@ public class HttpServiceOperation implements BizOperation {
         }
     }
 
-    private static MultipartEntityBuilder buildMultiPartEntity(Object requestBody, Map<String, FileDataSet> files) {
+    private static MultipartEntityBuilder buildMultiPartEntity(Object requestBody, Map<String, FileDataSet> files) throws IOException {
         MultipartEntityBuilder builder = MultipartEntityBuilder.create();
         builder.setMode(HttpMultipartMode.LEGACY);
         builder.setBoundary(HttpExecutor.BOUNDARY);
@@ -442,9 +443,11 @@ public class HttpServiceOperation implements BizOperation {
         if(!files.isEmpty()){
             for(Map.Entry<String, FileDataSet> ent : files.entrySet()){
                 String contentType = FileType.getFileMimeType(ent.getValue().getFileName());
-                builder.addBinaryBody(ent.getKey(), ent.getValue().getFileInputStream(),
-                        ContentType.create(contentType),
-                        ent.getValue().getFileName());
+                try (InputStream inputStream = ent.getValue().getFileInputStream()) {
+                    builder.addBinaryBody(ent.getKey(), inputStream,
+                            ContentType.create(contentType),
+                            ent.getValue().getFileName());
+                }
             }
         }
         return builder;
