@@ -1,9 +1,13 @@
 package net.locode.platform.ai.service.impl;
 
 
+import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
+import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
+import com.alibaba.cloud.ai.dashscope.spec.DashScopeApiSpec;
 import net.locode.platform.ai.dto.ChatRequest;
 import net.locode.platform.ai.service.AiChatManager;
+import net.locode.platform.ai.utils.AiRequestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
@@ -15,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.Disposable;
 
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -77,12 +83,9 @@ public class AiChatManagerImpl implements AiChatManager {
             promptBuilder.system(request.getSystemPrompt());
         }
 
-        // 如果指定了温度参数，则使用自定义温度
-        if (request.getTemperature() != null) {
-            promptBuilder.options(DashScopeChatOptions.builder()
-                    .topP(request.getTemperature())
-                    .build());
-        }
+        // 如果指定了温度参数，则使用自定义温度； 不支持在extraBody添加plugins参数
+        promptBuilder.options(
+                AiRequestUtils.buildChatOptions(request));
 
         return promptBuilder;
     }

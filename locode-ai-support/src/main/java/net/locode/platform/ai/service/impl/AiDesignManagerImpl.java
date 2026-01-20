@@ -4,6 +4,7 @@ import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.alibaba.fastjson2.JSON;
 import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.AiDesignManager;
+import net.locode.platform.ai.utils.AiRequestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
@@ -62,6 +63,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         String response = chatClient.prompt()
                 .system(WORKFLOW_SYSTEM_PROMPT)
                 .user(buildWorkflowPrompt(description))
+                .options(
+                        AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
         String cleaned = cleanJsonOutput(response);
@@ -81,6 +84,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         String response = chatClient.prompt()
                 .system(MODULES_SYSTEM_PROMPT)
                 .user(buildModulesPrompt(description))
+                .options(
+                        AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
         String cleaned = cleanJsonOutput(response);
