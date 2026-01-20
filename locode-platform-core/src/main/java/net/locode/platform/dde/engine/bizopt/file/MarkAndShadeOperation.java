@@ -27,6 +27,8 @@ import org.springframework.stereotype.Service;
 
 import java.awt.*;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -130,13 +132,17 @@ public class MarkAndShadeOperation implements BizOperation {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.img_file_not_found", null, dataOptContext.getLocale()));
         }
-        Image image =  Watermark4Pdf.createPdfImage(FileIOOpt.readBytesFromInputStream(imageFile.getFileInputStream()));
+        Image image;
+        try (InputStream inputStream = imageFile.getFileInputStream()) {
+            image = Watermark4Pdf.createPdfImage(FileIOOpt.readBytesFromInputStream(inputStream));
+        }
         List<Object> imagePdfFiles = new ArrayList<>();
         for (FileDataSet fileDataSet : files){
             checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
-            Watermark4Pdf.addImage2Pdf(fileDataSet.getFileInputStream(),
-                    pdfFile, page, image, opacity, x, y, w, h);
+            try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+                Watermark4Pdf.addImage2Pdf(inputStream, pdfFile, page, image, opacity, x, y, w, h);
+            }
             FileDataSet pdfDataset = new FileDataSet(fileDataSet.getFileName(),
                     pdfFile.size(), pdfFile);
             pdfDataset.setFolderPath(fileDataSet.getFolderPath());
@@ -151,7 +157,7 @@ public class MarkAndShadeOperation implements BizOperation {
     }
 
     private ResponseData addImageWaterMark(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
-                                           List<FileDataSet> files, DataOptContext dataOptContext) {
+                                           List<FileDataSet> files, DataOptContext dataOptContext) throws IOException {
         //获取参数 BufferedImage image, String waterMark, String fontType, Color color, int size, float x, float y
         String fontType = bizOptNode.getStringParam(varTrans,"fontType", "宋体");
         int fontSize = bizOptNode.getIntParam(varTrans,"fontSize", 14);
@@ -178,12 +184,14 @@ public class MarkAndShadeOperation implements BizOperation {
             }
             checkFileType(imageType, new String[]{"png", "jpg", "jpeg", "gif"});
             ByteArrayOutputStream imageFile = new ByteArrayOutputStream();
-            if(ImageOpt.addTextToImage(fileDataSet.getFileInputStream(), imageType, imageFile,
-                    fontType, markColor, fontSize, textList)) {
-                FileDataSet imageDataset = new FileDataSet(fileDataSet.getFileName(),
-                        imageFile.size(), imageFile);
-                imageDataset.setFolderPath(fileDataSet.getFolderPath());
-                imageFiles.add(imageDataset.getData());
+            try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+                if(ImageOpt.addTextToImage(inputStream, imageType, imageFile,
+                        fontType, markColor, fontSize, textList)) {
+                    FileDataSet imageDataset = new FileDataSet(fileDataSet.getFileName(),
+                            imageFile.size(), imageFile);
+                    imageDataset.setFolderPath(fileDataSet.getFolderPath());
+                    imageFiles.add(imageDataset.getData());
+                }
             }
         }
         if(imageFiles.size() == 1){
@@ -195,7 +203,7 @@ public class MarkAndShadeOperation implements BizOperation {
     }
 
     private ResponseData addPdfWaterMark(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
-                                         List<FileDataSet> files, DataOptContext dataOptContext) {
+                                         List<FileDataSet> files, DataOptContext dataOptContext) throws IOException {
         //获取参数
         String waterMark = bizOptNode.getStringParam(varTrans,"text", null);
         float opacity =  bizOptNode.getFloatParam(varTrans, "opacity", 0.5f);
@@ -210,8 +218,9 @@ public class MarkAndShadeOperation implements BizOperation {
         for (FileDataSet fileDataSet : files){
             checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
-            Watermark4Pdf.addWatermark4Pdf(fileDataSet.getFileInputStream(),
-                    pdfFile, waterMark, opacity, rotation, fontSize, isRepeat);
+            try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+                Watermark4Pdf.addWatermark4Pdf(inputStream, pdfFile, waterMark, opacity, rotation, fontSize, isRepeat);
+            }
 
             FileDataSet pdfDataset = new FileDataSet(fileDataSet.getFileName(),
                     pdfFile.size(), pdfFile);
@@ -235,8 +244,9 @@ public class MarkAndShadeOperation implements BizOperation {
         for (FileDataSet fileDataSet : files){
             checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});
             ByteArrayOutputStream pdfFile = new ByteArrayOutputStream();
-            PdfUtil.pdfHighlightKeywords(fileDataSet.getFileInputStream(),
-                    pdfFile, keyWords, shadeColor, "");//加密的pdf需要传入密码
+            try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+                PdfUtil.pdfHighlightKeywords(inputStream, pdfFile, keyWords, shadeColor, "");//加密的pdf需要传入密码
+            }
             FileDataSet pdfDataset = new FileDataSet(fileDataSet.getFileName(),
                     pdfFile.size(), pdfFile);
             pdfDataset.setFolderPath(fileDataSet.getFolderPath());

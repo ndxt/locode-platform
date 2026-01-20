@@ -19,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
+import java.io.InputStream;
+
 @Service("ftpUploadOperation")
 public class FtpUploadOperation extends FtpOperationUtil implements BizOperation {
 
@@ -65,7 +67,10 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
         try {
             FTPClient ftpClient = getFtp(ftpService);
             String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileData.getFileName());
-            boolean uploaded = ftpClient.storeFile(fullFileName, fileData.getFileInputStream());
+            boolean uploaded;
+            try (InputStream inputStream = fileData.getFileInputStream()) {
+                uploaded = ftpClient.storeFile(fullFileName, inputStream);
+            }
             if (!uploaded) {
                 logger.error("Failed to upload file: {} to FTP path: {}", fileData.getFileName(), filePath);
                 return BizOptUtil.createResponseData(0, 1,

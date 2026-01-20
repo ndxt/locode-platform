@@ -73,55 +73,56 @@ public class ExcelImportOperation implements BizOperation {
         }else if(StringRegularOpt.isDigit(sheetName)){
             sheetIndex = Integer.parseInt(sheetName);
         }
-        InputStream inputStream = excelFile.getFileInputStream();
 
-        int beginRow = bizOptNode.getIntParam(varTrans, "beginRow", 0);
-        int endRow = bizOptNode.getIntParam(varTrans, "endRow", 0);
-        boolean mergedCellUserUpper = bizOptNode.getBooleanParam(varTrans,
-                "mergedCellUserUpper", false);
-        boolean headerInRow = bizOptNode.getBooleanParam(varTrans, "headerInRow", true);
-        List<Map<String, Object>> datas;
-        if(headerInRow){
-            int beginColumn = ExcelImportUtil.mapColumnIndex(bizOptNode.getStringParam(varTrans, "beginColumn", "0"));
-            int endColumn = ExcelImportUtil.mapColumnIndex(bizOptNode.getStringParam(varTrans, "endColumn", "0"));
-            int headerRow =  bizOptNode.getIntParam(varTrans, "headerRow", 0);
+        try (InputStream inputStream = excelFile.getFileInputStream()) {
+            int beginRow = bizOptNode.getIntParam(varTrans, "beginRow", 0);
+            int endRow = bizOptNode.getIntParam(varTrans, "endRow", 0);
+            boolean mergedCellUserUpper = bizOptNode.getBooleanParam(varTrans,
+                    "mergedCellUserUpper", false);
+            boolean headerInRow = bizOptNode.getBooleanParam(varTrans, "headerInRow", true);
+            List<Map<String, Object>> datas;
+            if(headerInRow){
+                int beginColumn = ExcelImportUtil.mapColumnIndex(bizOptNode.getStringParam(varTrans, "beginColumn", "0"));
+                int endColumn = ExcelImportUtil.mapColumnIndex(bizOptNode.getStringParam(varTrans, "endColumn", "0"));
+                int headerRow =  bizOptNode.getIntParam(varTrans, "headerRow", 0);
 
-            if(mergedCellUserUpper){
-                datas = sheetIndex == -1?
-                        ExcelImportUtil.loadMapFromExcelSheetUseMergeCell(inputStream, sheetName, headerRow,beginRow,endRow,beginColumn,endColumn):
-                        ExcelImportUtil.loadMapFromExcelSheetUseMergeCell(inputStream,sheetIndex,headerRow,beginRow,endRow,beginColumn,endColumn);
-            } else {
-                datas =  sheetIndex == -1?
-                        ExcelImportUtil.loadMapFromExcelSheet(inputStream,sheetName,headerRow,beginRow,endRow,beginColumn,endColumn):
-                        ExcelImportUtil.loadMapFromExcelSheet(inputStream,sheetIndex,headerRow,beginRow,endRow,beginColumn,endColumn);
-            }
-
-        } else {
-            Map<String, String> headers = bizOptNode.getStringMapParam(varTrans, "columnFieldMap");
-            if(headers ==null || headers.isEmpty()){
-                datas = sheetIndex == -1?
-                        ExcelImportUtil.loadMapFromExcelSheetUseIndexAsKey(inputStream, sheetName, beginRow, endRow, mergedCellUserUpper) :
-                        ExcelImportUtil.loadMapFromExcelSheetUseIndexAsKey(inputStream, sheetIndex, beginRow, endRow, mergedCellUserUpper);
-            } else {
-                Map<Integer, String> headDesc = ExcelImportUtil.mapColumnIndex(headers);
-                if (mergedCellUserUpper) {
+                if(mergedCellUserUpper){
                     datas = sheetIndex == -1?
-                            ExcelImportUtil.loadMapFromExcelSheetUseMergeCell(inputStream, sheetName, headDesc, beginRow, endRow) :
-                            ExcelImportUtil.loadMapFromExcelSheetUseMergeCell(inputStream, sheetIndex, headDesc, beginRow, endRow);
+                            ExcelImportUtil.loadMapFromExcelSheetUseMergeCell(inputStream, sheetName, headerRow,beginRow,endRow,beginColumn,endColumn):
+                            ExcelImportUtil.loadMapFromExcelSheetUseMergeCell(inputStream,sheetIndex,headerRow,beginRow,endRow,beginColumn,endColumn);
                 } else {
+                    datas =  sheetIndex == -1?
+                            ExcelImportUtil.loadMapFromExcelSheet(inputStream,sheetName,headerRow,beginRow,endRow,beginColumn,endColumn):
+                            ExcelImportUtil.loadMapFromExcelSheet(inputStream,sheetIndex,headerRow,beginRow,endRow,beginColumn,endColumn);
+                }
+
+            } else {
+                Map<String, String> headers = bizOptNode.getStringMapParam(varTrans, "columnFieldMap");
+                if(headers ==null || headers.isEmpty()){
                     datas = sheetIndex == -1?
-                            ExcelImportUtil.loadMapFromExcelSheet(inputStream, sheetName, headDesc, beginRow, endRow) :
-                            ExcelImportUtil.loadMapFromExcelSheet(inputStream, sheetIndex, headDesc, beginRow, endRow);
+                            ExcelImportUtil.loadMapFromExcelSheetUseIndexAsKey(inputStream, sheetName, beginRow, endRow, mergedCellUserUpper) :
+                            ExcelImportUtil.loadMapFromExcelSheetUseIndexAsKey(inputStream, sheetIndex, beginRow, endRow, mergedCellUserUpper);
+                } else {
+                    Map<Integer, String> headDesc = ExcelImportUtil.mapColumnIndex(headers);
+                    if (mergedCellUserUpper) {
+                        datas = sheetIndex == -1?
+                                ExcelImportUtil.loadMapFromExcelSheetUseMergeCell(inputStream, sheetName, headDesc, beginRow, endRow) :
+                                ExcelImportUtil.loadMapFromExcelSheetUseMergeCell(inputStream, sheetIndex, headDesc, beginRow, endRow);
+                    } else {
+                        datas = sheetIndex == -1?
+                                ExcelImportUtil.loadMapFromExcelSheet(inputStream, sheetName, headDesc, beginRow, endRow) :
+                                ExcelImportUtil.loadMapFromExcelSheet(inputStream, sheetIndex, headDesc, beginRow, endRow);
+                    }
                 }
             }
+            if(datas==null){
+                return BizOptUtil.createResponseData(0, 1,
+                        ResponseData.ERROR_POSTCONDITION_FAILED,
+                        messageSource.getMessage("dde.705.no_data_was_generated", null, dataOptContext.getLocale()));
+            }
+            bizModel.putDataSet(bizOptNode.getId(), datas);
+            return BizOptUtil.createResponseSuccessData(datas.size());
         }
-        if(datas==null){
-            return BizOptUtil.createResponseData(0, 1,
-                    ResponseData.ERROR_POSTCONDITION_FAILED,
-                    messageSource.getMessage("dde.705.no_data_was_generated", null, dataOptContext.getLocale()));
-        }
-        bizModel.putDataSet(bizOptNode.getId(), datas);
-        return BizOptUtil.createResponseSuccessData(datas.size());
     }
 
 }

@@ -97,38 +97,40 @@ public class ExcelExportOperation implements BizOperation {
                         ResponseData.ERROR_USER_CONFIG,
                         messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"excelFile"}, dataOptContext.getLocale()));
             }
-            XSSFWorkbook xssfWorkbook = new XSSFWorkbook(fileDataSet.getFileInputStream());
-            XSSFSheet sheet = xssfWorkbook.getSheet(sheetName);
-            if (sheet == null) {
-                sheet = xssfWorkbook.createSheet(sheetName);
-            }
+            try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+                XSSFWorkbook xssfWorkbook = new XSSFWorkbook(inputStream);
+                XSSFSheet sheet = xssfWorkbook.getSheet(sheetName);
+                if (sheet == null) {
+                    sheet = xssfWorkbook.createSheet(sheetName);
+                }
 
-            boolean asTemplate = bizOptNode.getBooleanParam(varTrans,"asTemplate",false);
-            List<Map<String, Object>> dataAsList = DataSetOptUtil.objectToDataList(writeData);
-            if (asTemplate) {
-                //从第几行开始插入
-                int beginRow = bizOptNode.getIntParam(varTrans, "beginRow",  0);
-                Map<Integer, String> mapInfo = ExcelImportUtil.mapColumnIndex(columnFieldMap);
-                ExcelExportUtil.saveObjectsToExcelSheet(sheet, dataAsList, mapInfo, beginRow, true, mergeColCell);
-            } else {
-                //获取表达式信息
-                String[] titles = columnFieldMap.keySet().toArray(new String[0]);
-                String[] fields = columnFieldMap.values().toArray(new String[0]);
-                ExcelExportUtil.generateExcelSheet(sheet, dataAsList, titles, fields);
-            }
+                boolean asTemplate = bizOptNode.getBooleanParam(varTrans,"asTemplate",false);
+                List<Map<String, Object>> dataAsList = DataSetOptUtil.objectToDataList(writeData);
+                if (asTemplate) {
+                    //从第几行开始插入
+                    int beginRow = bizOptNode.getIntParam(varTrans, "beginRow",  0);
+                    Map<Integer, String> mapInfo = ExcelImportUtil.mapColumnIndex(columnFieldMap);
+                    ExcelExportUtil.saveObjectsToExcelSheet(sheet, dataAsList, mapInfo, beginRow, true, mergeColCell);
+                } else {
+                    //获取表达式信息
+                    String[] titles = columnFieldMap.keySet().toArray(new String[0]);
+                    String[] fields = columnFieldMap.values().toArray(new String[0]);
+                    ExcelExportUtil.generateExcelSheet(sheet, dataAsList, titles, fields);
+                }
 
-            ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-            xssfWorkbook.write(byteArrayOutputStream);
-            ByteArrayInputStream byteArrayInputStream = new ByteArrayInputStream(byteArrayOutputStream.toByteArray());
-            if (transToPdf) {
-                fileDataSet.setFileData(excel2pdf(byteArrayInputStream));
-            } else {
-                fileDataSet.setFileData(byteArrayInputStream);
+                ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+                xssfWorkbook.write(byteArrayOutputStream);
+                ByteArrayInputStream byteArrayInputStream = new ByteArrayInputStream(byteArrayOutputStream.toByteArray());
+                if (transToPdf) {
+                    fileDataSet.setFileData(excel2pdf(byteArrayInputStream));
+                } else {
+                    fileDataSet.setFileData(byteArrayInputStream);
+                }
+                byteArrayOutputStream.close();
+                xssfWorkbook.close();
+                bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
+                return BizOptUtil.createResponseSuccessData(1);
             }
-            byteArrayOutputStream.close();
-            xssfWorkbook.close();
-            bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
-            return BizOptUtil.createResponseSuccessData(1);
         }
 
         String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
@@ -152,25 +154,27 @@ public class ExcelExportOperation implements BizOperation {
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"excel template"}, dataOptContext.getLocale()));
             }
             ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-            if ("jxls".equals(optType)) {
-                ExcelReportUtil.exportExcel(fileDataSet.getFileInputStream(), byteArrayOutputStream, DataSetOptUtil.fetchFirstRow(writeData));
-            } else {
-                //从第几行开始插入
-                int beginRow = bizOptNode.getIntParam(varTrans, "beginRow",  0);
-                //指定写入第几个sheet中
-                XSSFWorkbook xssfWorkbook = new XSSFWorkbook(fileDataSet.getFileInputStream());
-                XSSFSheet sheet = xssfWorkbook.getSheet(sheetName);
-                if (sheet == null) {
-                    return BizOptUtil.createResponseData(0, 1,
-                            ObjectException.NULL_EXCEPTION,
-                            messageSource.getMessage("dde.604.data_source_not_found2", new String[]{sheetName}, dataOptContext.getLocale()));
-                }
-                Map<Integer, String> mapInfo = ExcelImportUtil.mapColumnIndex(columnFieldMap);
-                ExcelExportUtil.saveObjectsToExcelSheet(sheet, DataSetOptUtil.objectToDataList(writeData),
-                        mapInfo, beginRow, true, mergeColCell);
+            try (InputStream inputStream = fileDataSet.getFileInputStream()) {
+                if ("jxls".equals(optType)) {
+                    ExcelReportUtil.exportExcel(inputStream, byteArrayOutputStream, DataSetOptUtil.fetchFirstRow(writeData));
+                } else {
+                    //从第几行开始插入
+                    int beginRow = bizOptNode.getIntParam(varTrans, "beginRow",  0);
+                    //指定写入第几个sheet中
+                    XSSFWorkbook xssfWorkbook = new XSSFWorkbook(inputStream);
+                    XSSFSheet sheet = xssfWorkbook.getSheet(sheetName);
+                    if (sheet == null) {
+                        return BizOptUtil.createResponseData(0, 1,
+                                ObjectException.NULL_EXCEPTION,
+                                messageSource.getMessage("dde.604.data_source_not_found2", new String[]{sheetName}, dataOptContext.getLocale()));
+                    }
+                    Map<Integer, String> mapInfo = ExcelImportUtil.mapColumnIndex(columnFieldMap);
+                    ExcelExportUtil.saveObjectsToExcelSheet(sheet, DataSetOptUtil.objectToDataList(writeData),
+                            mapInfo, beginRow, true, mergeColCell);
 
-                xssfWorkbook.write(byteArrayOutputStream);
-                xssfWorkbook.close();
+                    xssfWorkbook.write(byteArrayOutputStream);
+                    xssfWorkbook.close();
+                }
             }
             ByteArrayInputStream byteArrayInputStream = new ByteArrayInputStream(byteArrayOutputStream.toByteArray());
             FileDataSet objectToDataSet = transToPdf ?

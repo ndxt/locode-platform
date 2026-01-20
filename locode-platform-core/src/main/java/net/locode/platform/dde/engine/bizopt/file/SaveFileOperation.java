@@ -17,6 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
+import java.io.InputStream;
+
 @Service("saveFileOperation")
 public class SaveFileOperation implements BizOperation {
 
@@ -78,7 +80,10 @@ public class SaveFileOperation implements BizOperation {
         fileInfo.setFileCatalog("C");
         fileInfo.setFileState("N");
         fileInfo.setCreator(dataOptContext.getCurrentUserCode());
-        String fileId = fileInfoOpt.saveFile(fileInfo, fileData.getFileInputStream());
+        String fileId;
+        try (InputStream inputStream = fileData.getFileInputStream()) {
+            fileId = fileInfoOpt.saveFile(fileInfo, inputStream);
+        }
         fileInfo.setFileId(fileId);
         bizModel.putDataSet(bizOptNode.getId(), fileInfo);
         return BizOptUtil.createResponseSuccessData(1);
