@@ -43,6 +43,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
                 .defaultAdvisors(new SimpleLoggerAdvisor())
                 .defaultOptions(
                         DashScopeChatOptions.builder()
+                                .temperature(0.7)
                                 .topP(0.2)
                                 .build()
                 )

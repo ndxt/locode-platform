@@ -7,7 +7,7 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 
 public abstract class AiRequestUtils {
     public static ChatOptions buildChatOptions(AiRequestOptions options){
-        if(options.isUseWebSearch()){
+        if(options.getUseWebSearch() != null && options.getUseWebSearch() ){
             var searchOptions = DashScopeApiSpec.SearchOptions.builder()
                     .forcedSearch(true)
                     .enableSource(true)
@@ -15,16 +15,24 @@ public abstract class AiRequestUtils {
                     .enableCitation(true)
                     .citationFormat("[<number>]")
                     .build();
-            return  DashScopeChatOptions.builder()
+            DashScopeChatOptions.DashScopeChatOptionsBuilder builder =  DashScopeChatOptions.builder()
                     .enableSearch(true)
                     .model("qwen-max")
-                    .searchOptions(searchOptions)
-                    .topP(0.7)
+                    .searchOptions(searchOptions);
+            if(options.getTemperature() != null){
+                builder.temperature(options.getTemperature());
+            }
+            return builder.build();
+        }
+
+        if(options.getTemperature() != null){
+            return DashScopeChatOptions.builder()
+                    .temperature(options.getTemperature())
                     .build();
         }
 
         return DashScopeChatOptions.builder()
-                .topP(0.7)
+                .temperature(0.7)
                 .build();
     }
 }

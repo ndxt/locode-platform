@@ -36,9 +36,4 @@ public class ChatRequest extends AiRequestOptions implements Serializable {
     @Schema(description = "系统提示词（可选），如果不指定则使用默认提示词")
     private String systemPrompt;
 
-    /**
-     * 温度参数（可选），控制回复的随机性，范围0-1，默认0.7
-     */
-    @Schema(description = "温度参数，控制回复的随机性，范围0-1", example = "0.7")
-    private Double temperature;
 }

@@ -1,10 +1,7 @@
 package net.locode.platform.ai.service.impl;
 
 
-import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
-import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
-import com.alibaba.cloud.ai.dashscope.spec.DashScopeApiSpec;
 import net.locode.platform.ai.dto.ChatRequest;
 import net.locode.platform.ai.service.AiChatManager;
 import net.locode.platform.ai.utils.AiRequestUtils;
@@ -19,8 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.Disposable;
 
-import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -59,7 +54,7 @@ public class AiChatManagerImpl implements AiChatManager {
                 // 设置DashScope选项
                 .defaultOptions(
                         DashScopeChatOptions.builder()
-                                .topP(0.7)
+                                .temperature(0.7)
                                 .build()
                 )
                 .build();
