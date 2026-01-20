@@ -54,7 +54,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value.resetFields()
+  FormRef.value?.resetFields()
   loading.value = false
 }
 </script>

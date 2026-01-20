@@ -101,7 +101,7 @@ const send = async () => {
             message.success('发送成功')
             ModalRef.value.cancel()
         } else {
-            FormRef.value.resetFields()
+            FormRef.value?.resetFields()
             CaptchaRef.value.getCaptcha()
         }
         loading.value = false
@@ -110,7 +110,7 @@ const send = async () => {
     }
 }
 const close = () => {
-    FormRef.value.resetFields()
+    FormRef.value?.resetFields()
     loading.value = false
 }
 

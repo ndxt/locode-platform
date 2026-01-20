@@ -88,7 +88,7 @@ const formRule = {
   unitCode: [{ required: true, message: '请选择主机构' }],
   userStation: [{ required: true, message: '请选择岗位' }],
   userRank: [{ required: true, message: '请选择职务' }],
-  relType: [{ required: true, message: '请选择关系' }],
+  // relType: [{ required: true, message: '请选择关系' }],
 }
 const after = async read => {
   const { row } = props
@@ -125,7 +125,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value.resetFields()
+  FormRef.value?.resetFields()
   loading.value = false
 }
 </script>

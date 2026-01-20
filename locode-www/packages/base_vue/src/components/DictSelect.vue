@@ -32,9 +32,10 @@ const options = ref([])
 const reload = async () => {
   options.value = []
   const { catalogCode, disabledOption } = props
+  const catalogCODE = ['UT', 'DT', 'RT', 'ST', 'PR'].includes(catalogCode) ? `${userInfo.value.topUnit}-${catalogCode}` : catalogCode
   const { code, data } = await dictApi.getDetail({
     topUnit: userInfo.value.topUnit,
-    catalogCode,
+    catalogCode: catalogCODE,
   })
   if (code === 0) {
     data.forEach(v => v.disabled = disabledOption.includes(v.dataCode))

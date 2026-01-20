@@ -9,14 +9,14 @@
             <a-spin v-if="unitMenu.loading" class="center" />
             <template v-else>
                 <a-tree v-if="unitMenu.tree.length" blockNode autoExpandParent :treeData="unitMenu.tree"
-                    :loadData="unitMenu.loadData" :selectedKeys="[unitMenu.selected?.unitCode]"
-                    v-model:expandedKeys="unitMenu.expandKeys" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
+                    :selectedKeys="[unitMenu.selected?.unitCode]" v-model:expandedKeys="unitMenu.expandKeys"
+                    :fieldNames="{ key: 'unitCode', title: 'unitName' }"
                     @select="(key, { node }) => unitMenu.select(node)">
                     <template #title="row">
                         <span style="flex: auto;">{{ row.unitName }}</span>
                         <SetUnit :row="row" @ok="unitMenu.reload" />
                         <a-popconfirm :title="`删除机构（${row.unitName}）？`" @confirm="unitMenu.remove(row)">
-                            <DeleteOutlined v-if="row?.isLeaf" class="red" />
+                            <DeleteOutlined v-if="!row.children || !row.children.length" class="red" @click.stop />
                         </a-popconfirm>
                     </template>
                 </a-tree>
@@ -76,7 +76,7 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { orgApi } from '@/api'
-import { searchTree } from '@/utils'
+import { searchTree, buildTree } from '@/utils'
 import { Empty, Table, DictSelect } from '@/components'
 import SetUnit from '../unit/operation/setUnit.vue'
 import SetUnitUser from '../unit/operation/setUnitUser.vue'
@@ -113,44 +113,22 @@ const unitMenu = reactive({
         unitMenu.data = []
         unitMenu.selected = {}
         unitMenu.expandKeys = []
-        const { topUnit, unitCode } = userInfo.value
-        const { code, data } = await orgApi.listSubUnit({
-            topUnit,
-            parentUnitCodes: unitCode, // 暂无
+        const { code, data: { objList } = {} } = await orgApi.listUnit({
+            topUnit: userInfo.value.topUnit,
+            pageSize: 999,
         })
-        if (code === 0 && data.length) {
-            unitMenu.data = data
+        if (code === 0 && objList && objList?.length) {
+            unitMenu.data = buildTree(objList, {
+                key: 'unitCode',
+                parentKey: 'parentUnit',
+            })
             unitMenu.select(unitMenu.data[0])
             unitMenu.expandKeys = [unitMenu.data[0].unitCode]
         }
         unitMenu.loading = false
     },
-    loadData: async parent => {
-        const { topUnit, unitCode } = parent
-        const { code, data } = await orgApi.listSubUnit({
-            topUnit,
-            parentUnitCodes: unitCode, // 暂无
-        })
-        if (code === 0) {
-            if (data) {
-                data.forEach(v => v.unitCode = `${unitCode}-${v.unitCode}`) // 不应该这样拼
-                unitMenu.setChildren(unitCode, data)
-            } else {
-                parent.isLeaf = true
-            }
-        }
-    },
-    setChildren: (pid, subData, parent = unitMenu.data) => {
-        for (const item of parent) {
-            if (pid === item.unitCode) {
-                item.children = subData
-            } else if (item.children && item.children.length) {
-                unitMenu.setChildren(pid, subData, item.children)
-            }
-        }
-    },
     select: async ({ unitCode }) => {
-        unitMenu.selected = {}
+        // unitMenu.selected = {}
         const { code, data } = await orgApi.getUnit({
             topUnit: userInfo.value.topUnit,
             unitCode,

@@ -128,23 +128,21 @@ const formRule = {
 const after = async read => {
   const { row, appInfo } = props
   if (row) {
-    const params = {
+    const { code, data } = await dictApi.get({
       topUnit: userInfo.value.topUnit,
       catalogCode: row.catalogCode,
-    }
-    // TODO 可能一个dictApi.get就全拿到了，不需要getDetail
-    const [
-      { code: code1, data: data1 },
-      { code: code2, data: data2 },
-    ] = await Promise.all([dictApi.get(params), dictApi.getDetail(params)])
-    if (code1 === 0 && code2 === 0) {
-      Object.assign(formData, data1)
-      if (data2?.dataDictionary) {
-        reloadDetail(data2?.dataDictionary)
+    })
+    read()
+    if (code === 0) {
+      Object.assign(formData, data)
+      const { dataDictionaries } = data
+      if (dataDictionaries && dataDictionaries.length) {
+        reloadDetail(dataDictionaries)
       }
     }
+  } else {
+    read()
   }
-  read()
   appInfo && (formData.appId = appInfo.appId)
 }
 const download = async () => {

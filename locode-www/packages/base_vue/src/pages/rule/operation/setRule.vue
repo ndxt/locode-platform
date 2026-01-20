@@ -128,7 +128,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value.resetFields()
+  FormRef.value?.resetFields()
   formData.paramsTemp = []
   loading.value = false
 }

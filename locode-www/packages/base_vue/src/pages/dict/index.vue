@@ -11,7 +11,7 @@
                 <PageSelect v-model="params.appId" @change="reload" />
             </a-form-item>
             <a-form-item label="类别" name="catalogType">
-                <a-select v-model:value="params.catalogStyle" @change="reload">
+                <a-select v-model:value="params.catalogType" @change="reload">
                     <a-select-option value="L">列表</a-select-option>
                     <a-select-option value="T">树型</a-select-option>
                 </a-select>

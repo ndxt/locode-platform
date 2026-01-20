@@ -94,7 +94,7 @@ const resPrompt = e => {
                     ]),
                     h('div', [
                         h('label', '参数：'),
-                        h('div', params && JSON.stringify(params) + (data instanceof FormData ? 'FileData' : data ?? '')),
+                        h('div', (params ? JSON.stringify(params) : '') + (data instanceof FormData ? 'FileData' : data ?? '')),
                     ]),
                     h('div', [
                         h('label', '说明：'),

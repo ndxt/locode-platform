@@ -83,8 +83,12 @@ const after = async read => {
     formData.parentUnit = parent.unitCode
   }
   read()
-  if (formData.unitTag && typeof formData.unitTag === 'string') {
-    formData.unitTag = formData.unitTag.split(',')
+  if (formData.unitTag) {
+    if (typeof formData.unitTag === 'string') {
+      formData.unitTag = formData.unitTag.split(',')
+    }
+  } else {
+    formData.unitTag = []
   }
 }
 const submit = async () => {
@@ -92,6 +96,7 @@ const submit = async () => {
   loading.value = true
   const data = {
     ...formData,
+    topUnit: userInfo.value.topUnit,
     unitTag: formData.unitTag?.join(',') || '',
   }
   const { code } = await (props.row ? orgApi.setUnit(data) : orgApi.addUnit(data))
@@ -103,7 +108,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value.resetFields()
+  FormRef.value?.resetFields()
   loading.value = false
 }
 </script>

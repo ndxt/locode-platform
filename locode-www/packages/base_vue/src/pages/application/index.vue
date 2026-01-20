@@ -13,8 +13,10 @@
                     :fallback="getImgUrl('centit_icon.png')" />
             </template>
             <template #appName="row">
-                <a-tooltip title="开发" placement="left">
-                    <div class="blue to">{{ row.appName }}</div>
+                <a-tooltip title="开发与运行" placement="left">
+                    <div class="blue to" @click.exact="console.log('开发')" @click.ctrl="console.log('运行')">{{ row.appName
+                        }}
+                    </div>
                 </a-tooltip>
             </template>
             <template #operation="row">
@@ -57,6 +59,8 @@ onMounted(reload)
     margin: 0 auto;
     padding: 20px;
     flex: auto;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
 
     :deep(.ant-table) {

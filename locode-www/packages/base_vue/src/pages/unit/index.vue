@@ -12,14 +12,15 @@
             <a-spin v-if="unitMenu.loading" class="center" />
             <template v-else>
                 <a-tree v-if="unitMenu.tree.length" blockNode autoExpandParent :treeData="unitMenu.tree"
-                    :loadData="unitMenu.loadData" :selectedKeys="[unitMenu.selected?.unitCode]"
-                    v-model:expandedKeys="unitMenu.expandKeys" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
+                    :selectedKeys="[unitMenu.selected?.unitCode]" v-model:expandedKeys="unitMenu.expandKeys"
+                    :fieldNames="{ key: 'unitCode', title: 'unitName' }"
                     @select="(key, { node }) => unitMenu.select(node)">
                     <template #title="row">
                         <span style="flex: auto;">{{ row.unitName }}</span>
                         <SetUnit v-if="isSA" :row="row" @ok="unitMenu.reload" />
                         <a-popconfirm :title="`删除机构（${row.unitName}）？`" @confirm="unitMenu.remove(row)">
-                            <DeleteOutlined v-if="isSA && row?.isLeaf" class="red" />
+                            <DeleteOutlined v-if="isSA && (!row.children || !row.children.length)" class="red"
+                                @click.stop />
                         </a-popconfirm>
                     </template>
                 </a-tree>
@@ -113,7 +114,7 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { orgApi } from '@/api'
-import { searchTree } from '@/utils'
+import { searchTree, buildTree } from '@/utils'
 import { Empty, Table, DictSelect } from '@/components'
 import SyncLDAP from './operation/syncLDAP.vue'
 import SetUnit from './operation/setUnit.vue'
@@ -162,38 +163,17 @@ const unitMenu = reactive({
             pageSize: 999,
         })
         if (code === 0 && objList && objList?.length) {
-            unitMenu.data = objList
+            unitMenu.data = buildTree(objList, {
+                key: 'unitCode',
+                parentKey: 'parentUnit',
+            })
             unitMenu.select(unitMenu.data[0])
             unitMenu.expandKeys = [unitMenu.data[0].unitCode]
         }
         unitMenu.loading = false
     },
-    loadData: async parent => {
-        const { topUnit, unitCode } = parent
-        const { code, data } = await orgApi.listSubUnit({
-            topUnit,
-            parentUnitCodes: unitCode,
-        })
-        if (code === 0) {
-            if (data) {
-                data.forEach(v => v.unitCode = `${unitCode}-${v.unitCode}`) // 不应该这样拼
-                unitMenu.setChildren(unitCode, data)
-            } else {
-                parent.isLeaf = true
-            }
-        }
-    },
-    setChildren: (pid, subData, parent = unitMenu.data) => {
-        for (const item of parent) {
-            if (pid === item.unitCode) {
-                item.children = subData
-            } else if (item.children && item.children.length) {
-                unitMenu.setChildren(pid, subData, item.children)
-            }
-        }
-    },
     select: async ({ unitCode }) => {
-        unitMenu.selected = {}
+        // unitMenu.selected = {}
         const { code, data } = await orgApi.getUnit({
             topUnit: userInfo.value.topUnit,
             unitCode,

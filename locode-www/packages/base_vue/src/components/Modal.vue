@@ -82,6 +82,10 @@ defineExpose({
 }
 </style>
 <style lang="less">
+.ant-modal-mask {
+    backdrop-filter: blur(3px);
+}
+
 .full-modal {
     .ant-modal {
         width: 100% !important;
