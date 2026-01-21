@@ -20,7 +20,8 @@ import org.springframework.stereotype.Service;
 
 
 /**
- * 用户角色维护组件
+ * type: userRoleQ
+     * 用户角色维护组件
  *    完成用户角色关系的增删功能
  * @author codefan@sina.com
  */

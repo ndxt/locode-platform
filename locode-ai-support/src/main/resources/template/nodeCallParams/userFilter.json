@@ -3,6 +3,9 @@
   "callParams": {
     "filterType": "过滤类型：properties(按属性查询) | express(表达式过滤) | roleFormula（内置权限表达式）",
     "userFilter": "用户过滤表达式，支持模板变量 queryType = express",
-    "formulaCode": "// \"角色公式ID， queryType = roleFormula \""
+    "propertyFilter": "{//\"用户属性过滤，支持模板变量 queryType = properties\", \"__type__\": \"list-as-map\", \"value\": [ {  key: \"属性名 支持 _lk ，_in 等后缀，默认 _eq\"，",
+    "value": "参数值\", } ] }，",
+    "formulaCode": "// \"角色公式ID， queryType = roleFormula ",
+    "calcParams": "{ // \"参数列表，支持模板变量 queryType = roleFormula | express\", \"__type__\": \"list-as-map\", \"value\": [ {  key: \"参数名\"，"
   }
 }

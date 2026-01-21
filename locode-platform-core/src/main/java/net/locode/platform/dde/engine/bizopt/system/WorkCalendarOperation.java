@@ -22,7 +22,8 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 工作日计算组件
+ * type: workCalendar
+     * 工作日计算组件
  * 支持工作日判断、计算和查询
  * @author codefan@sina.com
  */

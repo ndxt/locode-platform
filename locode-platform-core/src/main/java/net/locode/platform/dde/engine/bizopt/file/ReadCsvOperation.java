@@ -23,7 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 读取 CSV 文件操作
+ * type: csvRead
+     * 读取 CSV 文件操作
  * @author codefan@sina.com
  */
 @Service("readCsvOperation")

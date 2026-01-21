@@ -44,6 +44,7 @@ public class MarkAndShadeOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: markShade
      * 添加水印：给文件(s) 添加水印或者底纹
      * optType : "imageText | pdfText | pdfImage | textShade ",
      * fileData :{ // 需要添加水印文件(S)，目前仅支持图片和pdf

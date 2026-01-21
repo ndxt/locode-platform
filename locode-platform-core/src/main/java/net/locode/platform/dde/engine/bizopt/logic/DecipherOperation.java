@@ -36,6 +36,7 @@ public class DecipherOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: decipher
      * 解密： 对数据进行解密
      * data:{
      *     "__type__": "variable",

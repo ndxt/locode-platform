@@ -27,6 +27,7 @@ public class DeleteFileOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: fileDelete
      * 删除文件，删除不可恢复，物理删除
      * fileId: [fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组
      *

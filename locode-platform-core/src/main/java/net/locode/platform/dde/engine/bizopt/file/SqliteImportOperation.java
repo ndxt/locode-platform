@@ -40,7 +40,8 @@ import java.util.Properties;
 
 
 /**
- * SQLite 文件导入操作
+ * type: sqliteIn
+     * SQLite 文件导入操作
  * 支持从 SQLite 数据库文件中读取数据
  * @author codefan@sina.com
  */

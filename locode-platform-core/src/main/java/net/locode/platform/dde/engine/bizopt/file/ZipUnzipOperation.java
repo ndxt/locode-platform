@@ -34,6 +34,7 @@ public class ZipUnzipOperation implements BizOperation {
     private FileInfoOpt fileInfoOpt;
 
     /**
+     * type: zip
      * 压缩和解压文件
      * optType : "zip | unzip",
      * fileData :{ // 待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件

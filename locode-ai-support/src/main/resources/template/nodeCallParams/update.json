@@ -3,7 +3,8 @@
   "callParams": {
     "databaseId": "数据库资源ID",
     "tableId": "元数据表ID",
-    "updateType": "修改类别： new ｜update ｜delete ｜merge ｜softDelete ｜updateWithVersion",
-    "withChildrenDeep": "级联查询深度"
+    "updateType": "修改类别： new ｜update ｜delete ｜merge ｜softDelete ｜updateWithVersion ",
+    "withChildrenDeep": "级联查询深度",
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" }"
   }
 }

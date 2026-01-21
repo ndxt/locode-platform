@@ -34,7 +34,8 @@ import java.io.InputStream;
 import java.util.Iterator;
 
 /**
- * 文件合法性检查操作
+ * type: fileCheck
+     * 文件合法性检查操作
  * 支持文件大小、XML Schema、图片尺寸等多种检查类型
  */
 @Service("checkFileOperation")

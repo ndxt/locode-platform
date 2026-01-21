@@ -1,19 +1,20 @@
 {
   "markShade": "添加水印：给文件(s) 添加水印或者底纹",
   "callParams": {
-    "optType": "imageText | pdfText | pdfImage | textShade",
+    "optType": "imageText | pdfText | pdfImage | textShade ",
+    "fileData": "{ // 需要添加水印文件(S)，目前仅支持图片和pdf \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", }， //-- 以下是 optType = pdfImage 给pdf添加图片水印 时的参数 imageFile ：\"图片文件\"，",
     "x": "float 水印图片的X坐标，比例值-1 ～ 1 之间，0.5为pdf页面中心",
     "y": "y坐标",
-    "width": "float 水印图片的宽度，<0 为原始图片宽度 , 0~1之间为缩放比例， &bg;1 为实际值",
+    "width": "float 水印图片的宽度，<0 为原始图片宽度 , 0~1之间为缩放比例， &bg;1 为实际值 ",
     "height": "float 水印图片的高度，<0 为原始图片高度 , 0~1之间为缩放比例， &bg;1 为实际值",
     "opacity": "string 水印透明度",
-    "page": "int 水印图片的所在页码，-1为所有页面都添加水印，0~N为指定页码添加水印",
+    "page": "int 水印图片的所在页码，-1为所有页面都添加水印，0~N为指定页码添加水印\", //-- 以下是 optType = imageText 给图片文件(s)添加文字(S)水印",
     "fontType": "string 水印字体 这个暂时无效",
     "fontSize": "string 水印字体大小",
     "color": "string 水印颜色",
-    "textList": "[ { x: \"x坐标\"",
+    "textList": "[ { x: \"x坐标",
     "text": "文字列表，可以是单个文字，也可以是一个文字列表",
     "rotation": "string 水印旋转角度",
-    "isRepeat": "true | false 水印是否重复"
+    "isRepeat": "true | false 水印是否重复\", //-- 以下是 optType = textShade 给pdf中的文字添加底色"
   }
 }

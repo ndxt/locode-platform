@@ -50,6 +50,7 @@ public class QrCodeOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: qrCode
      * 创建二维码文件：可以是多文件，也可以合并成 pdf，或者多个二维码一个图片
      * data:{
      *    "__type__": "variable",

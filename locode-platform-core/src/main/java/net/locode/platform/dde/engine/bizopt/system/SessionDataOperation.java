@@ -26,7 +26,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * 会话数据操作组件
+ * type: sessionData
+     * 会话数据操作组件
  * 支持登录、登出、踢人、修改会话数据
  * @author codefan@sina.com
  */

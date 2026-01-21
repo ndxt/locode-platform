@@ -29,7 +29,8 @@ import java.util.Map;
 
 
 /**
- * 元数据查询组件
+ * type: query
+     * 元数据查询组件
  */
 @Service("metadataQueryOperation")
 public class MetadataQueryOperation implements BizOperation {

@@ -18,6 +18,7 @@ import org.apache.commons.lang3.StringUtils;
 public class ToTreeOperation implements BizOperation {
 
     /**
+     * type: toTree
      * 按照父子关系组织成树，结果是一个树形结构
      * data:{
      *     "__type__": "variable",

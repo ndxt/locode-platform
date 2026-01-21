@@ -8,6 +8,6 @@
     "owner": "序列号拥有者代码，默认空",
     "isBaseDate": "是否使用自定义基准日期，默认false",
     "codeBaseDate": "自定义基准日期，默认当前时间",
-    "template": "序列号模板，支持变量替换"
+    "template": "序列号模板，支持变量替换\""
   }
 }

@@ -30,6 +30,7 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
     private MessageSource messageSource;
 
     /**
+     * type: ftpDownload
      * 从 FTP 服务器下载文件
      * serverId : "FTP 服务器资源ID String",
      * filePath : "FTP 服务器上的文件路径 String 模板，默认为根目录 /",

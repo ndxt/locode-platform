@@ -16,6 +16,7 @@ import java.util.*;
 public class MinusSetOperation implements BizOperation {
 
     /**
+     * type: minus
      * 求两个集合的差集 ： data - data2
      * data:{
      *     "__type__": "variable",

@@ -29,6 +29,7 @@ public class RedisReadOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: redisRead
      * 读取redis数据
      * databaseId : "REDIS 数据库资源ID",
      * key : "数据的key",

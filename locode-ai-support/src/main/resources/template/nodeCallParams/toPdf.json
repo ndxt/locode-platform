@@ -2,6 +2,6 @@
   "toPdf": "将文档转换为 PDF 文件",
   "callParams": {
     "file": "文件数据源，支持 doc、docx、xls、xlsx、ofd、pdf 等格式， 可以是一个文件，也可以是多个文件",
-    "fileType": "文件类型，如 doc、docx、xls、xlsx，当文件名没有扩展名时使用 String"
+    "fileType": "文件类型，如 doc、docx、xls、xlsx，当文件名没有扩展名时使用 String\""
   }
 }

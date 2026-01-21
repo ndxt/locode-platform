@@ -28,6 +28,7 @@ public class LoadFileOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: fileLoad
      * 加载文件, 可以一次加载多个文件
      * fileId: [fileId1, fileId2, ...],  // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组
      * isPreview: "true | false, 是否是获取预览文件， 默认值为false",

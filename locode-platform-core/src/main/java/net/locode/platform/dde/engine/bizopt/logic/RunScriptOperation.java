@@ -15,6 +15,7 @@ import org.apache.commons.lang3.StringUtils;
 public class RunScriptOperation  implements BizOperation {
 
     /**
+     * type: script
      * 运行脚本 python | js 脚本
      * scriptType: "python | js",
      * scriptText: " ",

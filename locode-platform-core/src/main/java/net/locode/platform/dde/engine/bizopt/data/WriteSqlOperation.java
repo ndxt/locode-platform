@@ -38,7 +38,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 数据写入操作， insert update merge
+ * type: sqlWrite
+     * 数据写入操作， insert update merge
  *
  */
 @Service("writeSqlOperation")

@@ -28,6 +28,7 @@ public class AssignmentOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: assignment
      * 赋值运算
      * assignType : "assign | append | merge | property | delete"
      * targetData : {

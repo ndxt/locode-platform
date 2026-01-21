@@ -1,7 +1,8 @@
 {
   "map": "映射数据行 ： 通过对一个数据集的数据计算，形成一个新的数据集",
   "callParams": {
-    "data": "源数据集,变量表达式,指向要进行映射转换的数据集",
-    "fieldMap": "字段映射关系,MAP类型,key为新字段名,value为计算该字段值的表达式(express-string)"
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "fieldMap": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"fieldName\"，",
+    "value": "express-string; 表达式字符串\", } ] }"
   }
 }

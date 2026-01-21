@@ -8,6 +8,6 @@
     "optContent": "日志内容描述 不能为空",
     "unitCode": "日志归宿部门",
     "newValue": "新值（更新后的值）",
-    "oldValue": "旧值（更新前的值）"
+    "oldValue": "旧值（更新前的值）\""
   }
 }

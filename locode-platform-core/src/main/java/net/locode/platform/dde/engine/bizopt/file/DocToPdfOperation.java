@@ -29,7 +29,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 将 word、excel、html、ppt、ofd 转换为 pdf
+ * type: toPdf
+     * 将 word、excel、html、ppt、ofd 转换为 pdf
  */
 @Service("docToPdfOperation")
 public class DocToPdfOperation implements BizOperation {

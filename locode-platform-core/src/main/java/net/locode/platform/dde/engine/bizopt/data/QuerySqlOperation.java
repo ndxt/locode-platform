@@ -51,6 +51,7 @@ public class QuerySqlOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: sqlQuery
      * 使用sql查询数据库
      * databaseId : "数据库资源ID",
      * querySql : "查询SQL： 参数驱动sql，字符串 ",

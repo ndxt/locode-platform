@@ -25,6 +25,7 @@ public class ObjectCompareOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: compare
      * 数据对比，对比两个数据的差异，一般用于写入日志，只能对比两个Map ｜ JSONObject 类型的数据
      * data:{
      *     "__type__": "variable",

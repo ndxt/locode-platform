@@ -34,6 +34,7 @@ public class RunSqlOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: sqlRun
      * 运行sql语句，可以是delete、update、insert、 merge 或者 存储过程
      * databaseId : "数据库资源ID",
      * runSql : "查询SQL 语句，字符串, 当 isBatch = false 这个可以是 参数驱动sql",

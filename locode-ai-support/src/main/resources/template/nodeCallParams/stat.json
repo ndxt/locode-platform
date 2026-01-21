@@ -1,8 +1,8 @@
 {
   "stat": "统计数据",
   "callParams": {
-    "data": "源数据集,变量表达式,指向要统计的数据集",
-    "groupBy": "分组字段列表,数组类型,包含用于分组的字段名",
-    "calcFields": "统计计算字段列表,数组类型,每项包含targetField(目标字段名)、statField(被统计字段)、statType(统计类型:count|sum|avg|min|max等)"
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "groupBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
+    "calcFields": "[ { \"targetField\": \"fieldName\", \"statField\" : \"fieldName 被统计的字段名\", \"statType\" : \"count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat\" } ] }"
   }
 }

@@ -3,6 +3,6 @@
   "callParams": {
     "queryType": "userUnit 查询当前租户下的角色，unitUser 查询当前应用下的角色",
     "userCode": "用户代码， queryType = userUnit",
-    "unitCode": "机构代码， queryType = unitUser"
+    "unitCode": "机构代码， queryType = unitUser\""
   }
 }

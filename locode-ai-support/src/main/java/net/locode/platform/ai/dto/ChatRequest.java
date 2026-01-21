@@ -19,12 +19,6 @@ public class ChatRequest extends AiRequestOptions implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 会话ID，用于区分不同的对话上下文
-     */
-    @Schema(description = "会话ID，用于区分不同的对话上下文",  example = "user123")
-    private String conversationId;
-
-    /**
      * 用户输入的消息内容
      */
     @Schema(description = "用户输入的消息内容",  example = "你好，请介绍一下你自己")

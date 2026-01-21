@@ -21,6 +21,7 @@ public class DefineDataOperation  implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: defineData
      * 创建数据集
      * jsonValue: "json String 作为数据转换的模版"
      * @param bizModel 业务模型数据

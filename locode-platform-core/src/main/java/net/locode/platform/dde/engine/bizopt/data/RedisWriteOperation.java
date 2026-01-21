@@ -28,6 +28,7 @@ public class RedisWriteOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: redisWrite
      * 写入redis数据
      * databaseId : "REDIS 数据库资源ID",
      * key : "数据的key",

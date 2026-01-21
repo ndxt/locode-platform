@@ -28,7 +28,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 机构过滤操作
+ * type: unitFilter
+     * 机构过滤操作
  * 根据机构表达式过滤机构列表
  *
  * @author zhf

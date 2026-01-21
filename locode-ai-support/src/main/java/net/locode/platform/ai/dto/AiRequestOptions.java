@@ -8,7 +8,15 @@ import lombok.Data;
  */
 @Data
 public abstract class AiRequestOptions {
+    /**
+     * 会话ID，用于区分不同的对话上下文
+     */
+    @Schema(description = "会话ID，用于区分不同的对话上下文",  example = "user123")
+    private String conversationId;
 
+    /**
+     * 是否使用网页搜索（可选），默认false
+     */
     @Schema(description = "是否使用网页搜索（可选），默认false")
     Boolean useWebSearch;
 

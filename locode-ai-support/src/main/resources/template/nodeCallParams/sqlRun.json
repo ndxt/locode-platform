@@ -4,6 +4,7 @@
     "databaseId": "数据库资源ID",
     "runSql": "查询SQL 语句，字符串, 当 isBatch = false 这个可以是 参数驱动sql",
     "isBatch": "true|false, 是否是批量数据",
-    "isAppendRequestParams": "true|false, 是否添加请求参数 isBatch = false，只有不是批量时有效"
+    "isAppendRequestParams": "true|false, 是否添加请求参数 isBatch = false，只有不是批量时有效",
+    "runParams": "{ // 可以是数组 isBatch = true ，也可以是对象 isBatch = false }，"
   }
 }

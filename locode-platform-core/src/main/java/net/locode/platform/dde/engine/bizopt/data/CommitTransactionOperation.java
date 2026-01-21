@@ -23,6 +23,7 @@ public class CommitTransactionOperation implements BizOperation {
     private MetaDataCache metaDataCache;
 
     /**
+     * type: commit
      * 事务操作： 提交操作、回滚操作
      * optType : "commit ｜ rollback",
      * databaseType: "all ｜ list",

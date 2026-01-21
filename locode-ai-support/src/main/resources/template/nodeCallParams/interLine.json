@@ -1,9 +1,9 @@
 {
   "interLine": "跨行计算，进行行间计算，",
   "callParams": {
-    "data": "源数据集,变量表达式,指向要进行跨行计算的数据集",
-    "groupBy": "分组字段列表,数组类型",
-    "sortBy": "排序字段列表,数组类型",
-    "calcFields": "计算字段列表,数组类型,每项包含targetField(目标字段名)和expression(计算表达式)"
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "groupBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
+    "sortBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
+    "calcFields": "[ { \"targetField\": \"fieldName\", \"expression\" : \"计算表达式\" } ] }"
   }
 }

@@ -25,7 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 合并 图片文件、pdf文档、 文本文件
+ * type: fileMerge
+     * 合并 图片文件、pdf文档、 文本文件
  */
 @Service("mergeFileOperation")
 public class MergeFileOperation implements BizOperation {

@@ -20,6 +20,7 @@ import java.util.*;
 public class InterLineCalcOperation implements BizOperation {
 
     /**
+     * type: interLine
      * 跨行计算，进行行间计算，
      * data:{
      *     "__type__": "variable",

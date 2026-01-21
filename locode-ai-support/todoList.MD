@@ -28,3 +28,11 @@
    }
 }
 
+再次检查：
+遍历locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt子目录中所有的实现BizOperation接口的类 ， 
+在 runOpt 注释的最前面 添加一个 type ：业务类型（ 从同目录的A*Register 类中获取）
+在locode-ai-support/src/main/resources/template/nodeCallParams目录下找到 业务类型.json 文件 对比callParams中的参数和 runOpt方法上的注释，添加缺少的参数。
+注意：runOpt方法上的注释参数 不是简单的键值对，有的参数的值 是一个复杂的内容，比如 Map 或者 一个list， 比如：前面 "check"操作的 “checkRules”参数，这个参数的值是一个list，里面包含多个checkRule对象，checkRule对象包含多个参数，有 fieldName, ruleId, params， 其中params又是一个Map
+
+发现不一致的请完善 locode-ai-support/src/main/resources/template/nodeCallParams目录下找到 业务类型.json， 如果不确定可以 添加，可以填多了，但绝对不能少。
+

@@ -23,7 +23,8 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 数据字典查询组件
+ * type: dictionary
+     * 数据字典查询组件
  * 支持获取字典列表和树形结构
  * @author zhf
  * @author codefan@sina.com

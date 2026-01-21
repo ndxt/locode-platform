@@ -1,7 +1,7 @@
 {
   "filter": "数据过滤 ： 生成原数据集的子集",
   "callParams": {
-    "data": "源数据集,变量表达式,指向要过滤的数据集",
-    "filters": "过滤条件列表,数组类型,每项包含filter(条件表达式)和description(条件描述)"
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "filters": "[ { \"filter\": \"条件过滤表达式\", \"description\" : \"过滤条件描述\" } ] }"
   }
 }

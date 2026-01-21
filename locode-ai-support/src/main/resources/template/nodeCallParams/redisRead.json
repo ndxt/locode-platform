@@ -1,6 +1,7 @@
 {
   "redisRead": "读取redis数据",
   "callParams": {
-    "databaseId": "REDIS 数据库资源ID"
+    "databaseId": "REDIS 数据库资源ID",
+    "key": "数据的key"
   }
 }

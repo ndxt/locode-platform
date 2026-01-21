@@ -59,6 +59,7 @@ public class HttpServiceOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: http
      * HTTP(S) 服务调用
      * serverId : "HTTP(S) 服务资源ID",
      * method : "get | post | put | delete",

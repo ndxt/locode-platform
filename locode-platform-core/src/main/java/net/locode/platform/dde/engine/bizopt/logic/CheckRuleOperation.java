@@ -33,6 +33,7 @@ public class CheckRuleOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: check
      * 校验数据集
      * targetData : {
      *     "__type__": "rightValue",

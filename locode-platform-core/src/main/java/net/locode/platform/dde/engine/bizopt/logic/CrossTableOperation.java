@@ -20,6 +20,7 @@ import java.util.Map;
 public class CrossTableOperation implements BizOperation {
 
     /**
+     * type: crossTable
      * 交叉制表
      * data:{
      *     "__type__": "variable",

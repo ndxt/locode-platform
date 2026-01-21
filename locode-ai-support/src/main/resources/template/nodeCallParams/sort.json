@@ -1,6 +1,8 @@
 {
   "sort": "对数据进行排序",
   "callParams": {
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "sortBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
     "nullAsFist": "true/false"
   }
 }

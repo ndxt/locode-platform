@@ -19,6 +19,7 @@ import java.util.Map;
 public class IntersectSetOperation implements BizOperation {
 
     /**
+     * type: intersect
      * 交集: 求两个数据集的交集
      * data:{
      *     "__type__": "variable",

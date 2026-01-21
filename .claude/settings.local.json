@@ -33,7 +33,21 @@
       "Bash(for file in /Users/codefan/projects/centit/locode/locode-ai-support/src/main/resources/template/nodeCallParams/*.json)",
       "Bash(do python3 -m json.tool \"$file\")",
       "Bash(done)",
-      "Bash(python3 -c \"\nimport json\nimport os\n\nparams_dir = ''/Users/codefan/projects/centit/locode/locode-ai-support/src/main/resources/template/nodeCallParams''\n\n# 统计参数数量\nparam_counts = {}\nfor filename in os.listdir\\(params_dir\\):\n    if filename.endswith\\(''.json''\\):\n        filepath = os.path.join\\(params_dir, filename\\)\n        with open\\(filepath, ''r'', encoding=''utf-8''\\) as f:\n            data = json.load\\(f\\)\n            node_type = filename[:-5]\n            param_count = len\\(data.get\\(''callParams'', {}\\)\\)\n            param_counts[node_type] = param_count\n\n# 按参数数量排序\nsorted_nodes = sorted\\(param_counts.items\\(\\), key=lambda x: x[1], reverse=True\\)\n\nprint\\(''参数最多的10个节点:''\\)\nfor node, count in sorted_nodes[:10]:\n    print\\(f''  {node:15s}: {count}个参数''\\)\n\nprint\\(''\\\\n参数最少的10个节点:''\\)\nfor node, count in sorted_nodes[-10:]:\n    print\\(f''  {node:15s}: {count}个参数''\\)\n\nprint\\(f''\\\\n总共 {len\\(param_counts\\)} 个节点''\\)\nprint\\(f''平均参数数: {sum\\(param_counts.values\\(\\)\\) / len\\(param_counts\\):.1f}''\\)\n\")"
+      "Bash(python3 -c \"\nimport json\nimport os\n\nparams_dir = ''/Users/codefan/projects/centit/locode/locode-ai-support/src/main/resources/template/nodeCallParams''\n\n# 统计参数数量\nparam_counts = {}\nfor filename in os.listdir\\(params_dir\\):\n    if filename.endswith\\(''.json''\\):\n        filepath = os.path.join\\(params_dir, filename\\)\n        with open\\(filepath, ''r'', encoding=''utf-8''\\) as f:\n            data = json.load\\(f\\)\n            node_type = filename[:-5]\n            param_count = len\\(data.get\\(''callParams'', {}\\)\\)\n            param_counts[node_type] = param_count\n\n# 按参数数量排序\nsorted_nodes = sorted\\(param_counts.items\\(\\), key=lambda x: x[1], reverse=True\\)\n\nprint\\(''参数最多的10个节点:''\\)\nfor node, count in sorted_nodes[:10]:\n    print\\(f''  {node:15s}: {count}个参数''\\)\n\nprint\\(''\\\\n参数最少的10个节点:''\\)\nfor node, count in sorted_nodes[-10:]:\n    print\\(f''  {node:15s}: {count}个参数''\\)\n\nprint\\(f''\\\\n总共 {len\\(param_counts\\)} 个节点''\\)\nprint\\(f''平均参数数: {sum\\(param_counts.values\\(\\)\\) / len\\(param_counts\\):.1f}''\\)\n\")",
+      "Bash(python3 add_type_comments.py)",
+      "Bash(python3 extract_and_compare_params.py)",
+      "Bash(python3 check_and_update_operations.py)",
+      "Bash(for file in locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/logic/*Operation.java)",
+      "Bash(do [ -f \"$file\" ])",
+      "Bash(continue)",
+      "Bash(if ! grep -q \"^\\\\s*\\\\*\\\\s*type:\" \"$file\")",
+      "Bash(then basename \"$file\" .java)",
+      "Bash(fi)",
+      "Bash(for file in locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/*Operation.java)",
+      "Bash(for file in locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/*Operation.java)",
+      "Bash(for file in locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/*Operation.java)",
+      "Bash(for file in locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/*Operation.java)",
+      "Bash(python3 compare_params.py)"
     ],
     "deny": [],
     "ask": []

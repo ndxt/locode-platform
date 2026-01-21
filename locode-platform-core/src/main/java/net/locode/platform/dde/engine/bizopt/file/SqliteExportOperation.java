@@ -45,7 +45,8 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * SQLite 数据库导出操作
+ * type: sqliteOut
+     * SQLite 数据库导出操作
  * 将数据集导出为 SQLite 数据库文件
  * @author codefan@sina.com
  */
