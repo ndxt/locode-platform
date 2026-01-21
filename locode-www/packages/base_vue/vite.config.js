@@ -16,7 +16,7 @@ export default defineConfig({
   server: {
     // https: true,
     host: '0.0.0.0',
-    port: 8080,
+    port: 8088,
     proxy: {
       '/apis': {
         // target: 'http://192.168.134.250:31175',

@@ -302,7 +302,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                     if (BooleanBaseOpt.castObjectToBoolean(calculate, false)) {
                         // 如果不允许分支节点有多个条件为true 则打开下面的注释
                         // if(found) dataOptStep.popCurrentStep();
-                        dataOptStep.addNextStep(edge.getEndNodeId());
+                        dataOptStep.addNextStep(edge.getTargetNodeId());
                         stepTag = edge.getStepOrder();
                         found = true;
                     }
@@ -314,7 +314,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         for (LinkEdge edge : linksJson) {
             if (ConstantValue.ELSE.equalsIgnoreCase(edge.getExpression())) {
-                dataOptStep.addNextStep(edge.getEndNodeId());
+                dataOptStep.addNextStep(edge.getTargetNodeId());
                 return;
             }
         }

@@ -17,7 +17,12 @@
       "Bash(export PATH=$JAVA_HOME/bin:$PATH)",
       "Bash(mvn:*)",
       "Bash(rg:*)",
-      "Bash(find:*)"
+      "Bash(find:*)",
+      "WebFetch(domain:java2ai.com)",
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(curl -s \"https://java2ai.com/docs/overview\")"
     ],
     "deny": [],
     "ask": []
