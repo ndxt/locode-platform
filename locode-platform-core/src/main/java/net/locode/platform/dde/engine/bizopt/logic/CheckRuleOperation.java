@@ -28,7 +28,7 @@ public class CheckRuleOperation implements BizOperation {
 
     @Autowired
     private DataCheckRuleManager dataCheckRuleManager;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -38,10 +38,10 @@ public class CheckRuleOperation implements BizOperation {
      *     "__type__": "rightValue",
      *     "value": "变量表达式.通常指向一个数据集"
      * },
-     * appendResult: "true | false",
-     * resultFieldName: "__check_rule_result 校验结果 boolean值",
-     * appendMsg: "true | false",
-     * msgFieldName: "__check_rule_result_msg 校验结果 boolean值",
+     * appendResult: "true | false ，是否在源数据中追加校验结果",
+     * resultFieldName: "__check_rule_result 校验结果属性标签 ",
+     * appendMsg: "true | false ，是否在源数据中追加校验结果描述",
+     * msgFieldName: "__check_rule_result_msg 校验结果描述属性标签 ",
      * checkRules: [
      *     {  fieldName : "fieldName"，
      *        ruleId : "ruleId",

@@ -2,6 +2,7 @@
   "assignment": "赋值运算",
   "callParams": {
     "assignType": "assign | append | merge | property | delete",
-    "property": "property 属性名，assignType 为 property 和 delete 时有效"
+    "property": "property 属性名，assignType 为 property 和 delete 时有效",
+    "value": "值，可以是任意形式的值"
   }
 }

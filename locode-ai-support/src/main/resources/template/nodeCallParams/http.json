@@ -8,10 +8,14 @@
     "autoUnpack": "true|false, 是否自动解包返回数据，只有返回值为 code、message、data结构时才有效",
     "returnAsFile": "true|false, 是否返回文件",
     "inheritParameter": "true|false, 是否继承参数",
+    "parameters": "JOSNObject(Map), 参数键值对",
     "inheritHeader": "true|false, 是否继承Header",
+    "headers": "JOSNObject(Map), 请求头键值对",
     "inheritCookie": "true|false, 是否继承Cookie",
+    "cookies": "JOSNObject(Map), Cookie键值对",
     "bodyType": "multipart | file | json | form | soap 请求体数据类型",
     "fileFieldName": "文件上传时，文件字段名 bodyType = file | multipart",
-    "file": "文件数据，只有 bodyType = file | multipart 时有效"
+    "file": "文件数据，只有 bodyType = file | multipart 时有效",
+    "body": "请求体数据，只有 method =  post | put 时有效"
   }
 }

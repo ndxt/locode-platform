@@ -1,7 +1,10 @@
 {
   "append": "派生字段：在现有的数据集（MAP）中添加计算的值",
   "callParams": {
-    "targetData": "目标数据集,变量表达式,指向需要添加派生字段的数据集",
-    "fieldMap": "派生字段映射关系,MAP类型,key为字段名,value为计算表达式(express-string)"
+    "targetData": "目标数据集,变量表达式,指向需要添加派生字段的数据集，  __type__: rightValue",
+    "fieldMap": {
+      "description": "派生字段映射关系,MAP类型,key为字段名,value为计算表达式(express-string)",
+      "fieldName": "对应于 fieldName 属性的 值"
+    }
   }
 }
