@@ -1,0 +1,23 @@
+{
+  "qrCode": "创建二维码文件：可以是多文件，也可以合并成 pdf，或者多个二维码一个图片",
+  "callParams": {
+    "fileType": "single | allInOne | pdf",
+    "qrsEachRow": "每行显示的二维码数量 int, fileType = allInOne",
+    "fileName": "动态的 二维码文件名模版 String",
+    "content": "动态的 二维码的内容模版 String",
+    "height": "高 int 二维码的边长，目前只有正方形的二维码",
+    "padding": "边距 int 二维码边框的空白边距，单位像素，值越小越dense",
+    "topText": "动态的 二维码上方的文字模版 String",
+    "topTextFontSize": "二维码上方文字的字体大小 int",
+    "topTextFontType": "二维码上方文字的字体类型 String",
+    "topTextColor": "二维码上方文字的颜色 String",
+    "downText": "动态的 二维码下方的文字模版 String",
+    "downTextFontSize": "二维码下方文字的字体大小 int",
+    "downTextFontType": "二维码下方文字的字体类型 String",
+    "downTextColor": "二维码下方文字颜色 Color",
+    "offColor": "二维码的背景色 Color",
+    "onColor": "二维码的色块颜色 Color",
+    "frameColor": "二维码边框颜色 Color",
+    "logoImage": "二维码中间的logo图片 文件"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "zip": "压缩和解压文件",
+  "callParams": {
+    "optType": "zip | unzip",
+    "fileName": "压缩后文件名 optType = zip"
+  }
+}

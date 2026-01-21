@@ -1,0 +1,7 @@
+{
+  "desensitize": "脱敏 对目标数据进行脱敏",
+  "callParams": {
+    "targetData": "目标数据,变量表达式",
+    "desensitizeFields": "脱敏字段映射,MAP类型,key为字段名,value为脱敏规则"
+  }
+}

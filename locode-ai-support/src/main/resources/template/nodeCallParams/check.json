@@ -1,0 +1,11 @@
+{
+  "check": "校验数据集",
+  "callParams": {
+    "appendResult": "true | false",
+    "resultFieldName": "__check_rule_result 校验结果 boolean值",
+    "appendMsg": "true | false",
+    "msgFieldName": "__check_rule_result_msg 校验结果 boolean值",
+    "checkRules": "[ { fieldName : \"fieldName\"， ruleId : \"ruleId\"",
+    "template": "3"
+  }
+}

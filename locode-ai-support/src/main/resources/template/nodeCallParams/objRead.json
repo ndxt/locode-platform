@@ -1,0 +1,7 @@
+{
+  "objRead": "读取对象文件（JSON 或 XML 格式）",
+  "callParams": {
+    "file": "文件数据源，支持 JSON 和 XML 格式",
+    "fileType": "文件类型，json 或 xml，默认为 json"
+  }
+}

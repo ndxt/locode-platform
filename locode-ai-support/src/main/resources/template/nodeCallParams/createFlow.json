@@ -1,0 +1,11 @@
+{
+  "createFlow": "创建业务流程",
+  "callParams": {
+    "flowCode": "要创建的流程代码，必填",
+    "flowOptName": "业务名称，用于显示在待办列表中，非必填",
+    "flowOptId": "业务主键，必填",
+    "flowOptTag": "业务标签，用于查询，非必填",
+    "unitCode": "业务所属机构、单位，非必填",
+    "userCode": "创建人员，必填"
+  }
+}

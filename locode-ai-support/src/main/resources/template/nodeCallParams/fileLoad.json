@@ -1,0 +1,6 @@
+{
+  "fileLoad": "加载文件, 可以一次加载多个文件",
+  "callParams": {
+    "isPreview": "true | false, 是否是获取预览文件， 默认值为false"
+  }
+}

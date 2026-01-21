@@ -1,0 +1,8 @@
+{
+  "crossTable": "交叉制表",
+  "callParams": {
+    "filedConcatChar": ": 字段名之间的连接字符，默认值为 ：",
+    "fieldContainColumn": "true : false 属性名是否保留旧的字段名 默认为false， 用五月份的销售额为例来说明差别 false 5:sales , true month:5:sales",
+    "appendStatField": "添加 统计字段： 0 none 没有 1 only total 只有总计 2 明细 3 cube 明细和和总"
+  }
+}

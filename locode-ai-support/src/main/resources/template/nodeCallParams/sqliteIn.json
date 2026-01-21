@@ -1,0 +1,10 @@
+{
+  "sqliteIn": "SQLite 文件导入操作",
+  "callParams": {
+    "file": "SQLite 数据库文件",
+    "readType": "读取类型: singleTable(单表)、sql(SQL查询)、multiTables(多表)、allTables(所有表,默认)",
+    "tableName": "表名，readType=singleTable 时使用",
+    "querySQL": "查询SQL，readType=sql 时使用",
+    "tableNames": "表名列表(逗号分隔)，readType=multiTables 时使用"
+  }
+}

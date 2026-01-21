@@ -1,0 +1,7 @@
+{
+  "unitManager": "机构维护操作",
+  "callParams": {
+    "optType": "操作类型：create(创建机构) | update(更新机构) | delete(删除机构)",
+    "unitCode": "机构代码 - unitInfo中其他要更新的字段 删除机构时必须包含： - unitInfo.unitCode: 机构代码"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "userRoleM": "用户角色维护操作",
+  "callParams": {
+    "optType": "操作类型：create(创建用户角色关系) | delete(删除用户角色关系)",
+    "userCode": "用户代码 - userRole.roleCode: 角色代码"
+  }
+}

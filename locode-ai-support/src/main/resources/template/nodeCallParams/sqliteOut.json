@@ -1,0 +1,10 @@
+{
+  "sqliteOut": "将数据集导出为 SQLite 数据库文件",
+  "callParams": {
+    "data": "数据源，支持单表或多表数据",
+    "dataModel": "数据模型类型，single(默认) - 列表作为表, multiTables - 多表模式",
+    "tableName": "表名，单表模式 时必填",
+    "defaultPrimaryKey": "默认主键字段名，multiTables 模式下使用，默认为 'id'",
+    "fileName": "导出的数据库文件名，支持动态模板"
+  }
+}

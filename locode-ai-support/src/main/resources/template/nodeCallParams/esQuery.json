@@ -1,0 +1,12 @@
+{
+  "esQuery": "查询elastic search数据库",
+  "callParams": {
+    "databaseId": "ES 数据库资源ID",
+    "index": "查询的索引名",
+    "queryWord": "“查询关键字\"",
+    "minimumShouldMath": "最小匹配数量",
+    "highlightColor": "高亮颜色",
+    "pageNo": "1 页码",
+    "pageSize": "20 每页数量"
+  }
+}

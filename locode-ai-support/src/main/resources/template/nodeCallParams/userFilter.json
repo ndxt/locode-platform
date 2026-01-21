@@ -1,0 +1,8 @@
+{
+  "userFilter": "用户过滤操作",
+  "callParams": {
+    "filterType": "过滤类型：properties(按属性查询) | express(表达式过滤) | roleFormula（内置权限表达式）",
+    "userFilter": "用户过滤表达式，支持模板变量 queryType = express",
+    "formulaCode": "// \"角色公式ID， queryType = roleFormula \""
+  }
+}

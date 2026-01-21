@@ -22,7 +22,18 @@
       "WebSearch",
       "WebFetch(domain:github.com)",
       "WebFetch(domain:raw.githubusercontent.com)",
-      "Bash(curl -s \"https://java2ai.com/docs/overview\")"
+      "Bash(curl -s \"https://java2ai.com/docs/overview\")",
+      "Bash(python3 analyze_biz_operations.py)",
+      "Bash(python3 extract_params_from_descriptions.py)",
+      "Bash(python3 smart_parse_params.py)",
+      "Bash(python3 -m json.tool)",
+      "Bash(python3 final_parse_params.py)",
+      "Bash(python3 -c \"import json; data=json.load\\(open\\(''/Users/codefan/projects/centit/locode/locode-ai-support/src/main/resources/template/optNodeList.json''\\)\\); print\\(''map:'', data[''map''][:200]\\); print\\(''\\\\nfilter:'', data[''filter''][:200]\\); print\\(''\\\\nstat:'', data[''stat''][:200]\\)\")",
+      "Bash(python3 enhance_params.py)",
+      "Bash(for file in /Users/codefan/projects/centit/locode/locode-ai-support/src/main/resources/template/nodeCallParams/*.json)",
+      "Bash(do python3 -m json.tool \"$file\")",
+      "Bash(done)",
+      "Bash(python3 -c \"\nimport json\nimport os\n\nparams_dir = ''/Users/codefan/projects/centit/locode/locode-ai-support/src/main/resources/template/nodeCallParams''\n\n# 统计参数数量\nparam_counts = {}\nfor filename in os.listdir\\(params_dir\\):\n    if filename.endswith\\(''.json''\\):\n        filepath = os.path.join\\(params_dir, filename\\)\n        with open\\(filepath, ''r'', encoding=''utf-8''\\) as f:\n            data = json.load\\(f\\)\n            node_type = filename[:-5]\n            param_count = len\\(data.get\\(''callParams'', {}\\)\\)\n            param_counts[node_type] = param_count\n\n# 按参数数量排序\nsorted_nodes = sorted\\(param_counts.items\\(\\), key=lambda x: x[1], reverse=True\\)\n\nprint\\(''参数最多的10个节点:''\\)\nfor node, count in sorted_nodes[:10]:\n    print\\(f''  {node:15s}: {count}个参数''\\)\n\nprint\\(''\\\\n参数最少的10个节点:''\\)\nfor node, count in sorted_nodes[-10:]:\n    print\\(f''  {node:15s}: {count}个参数''\\)\n\nprint\\(f''\\\\n总共 {len\\(param_counts\\)} 个节点''\\)\nprint\\(f''平均参数数: {sum\\(param_counts.values\\(\\)\\) / len\\(param_counts\\):.1f}''\\)\n\")"
     ],
     "deny": [],
     "ask": []

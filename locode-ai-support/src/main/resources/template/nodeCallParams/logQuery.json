@@ -1,0 +1,6 @@
+{
+  "logQuery": "日志查询操作",
+  "callParams": {
+    "queryParams": "查询条件,MAP类型,key为字段名,value为查询值,支持_lk、_in等后缀"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "logWrite": "日志写入操作",
+  "callParams": {
+    "logType": "日志类型：compare(差异比较) | normal(普通日志)，默认normal",
+    "logLevel": "日志级别：0(信息) | 1(错误) | 2(警告) | 3(调试) | 4(同机构可见) | 5(仅自己可见)，默认0",
+    "optTag": "业务标签，业务对象的关键字，不能为空",
+    "optMethod": "操作方法，默认使用当前apiId",
+    "optContent": "日志内容描述 不能为空",
+    "unitCode": "日志归宿部门",
+    "newValue": "新值（更新后的值）",
+    "oldValue": "旧值（更新前的值）"
+  }
+}

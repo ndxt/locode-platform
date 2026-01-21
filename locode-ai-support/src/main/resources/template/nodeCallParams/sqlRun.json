@@ -1,0 +1,9 @@
+{
+  "sqlRun": "运行sql语句，可以是delete、update、insert、 merge 或者 存储过程",
+  "callParams": {
+    "databaseId": "数据库资源ID",
+    "runSql": "查询SQL 语句，字符串, 当 isBatch = false 这个可以是 参数驱动sql",
+    "isBatch": "true|false, 是否是批量数据",
+    "isAppendRequestParams": "true|false, 是否添加请求参数 isBatch = false，只有不是批量时有效"
+  }
+}

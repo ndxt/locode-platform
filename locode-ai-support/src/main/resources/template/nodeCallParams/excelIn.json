@@ -1,0 +1,14 @@
+{
+  "excelIn": "读取Excel文件中的数据",
+  "callParams": {
+    "excelFile": "excel文件",
+    "sheet": "sheetName （文字）或者 sheetIndex（数字）",
+    "beginRow": "开始行",
+    "endRow": "结束行",
+    "headerInRow": "true | false 标题是否在行头",
+    "headerRow": "标题行 headerInRow = true",
+    "beginColumn": "开始列 headerInRow = true",
+    "endColumn": "结束列 headerInRow = true",
+    "mergedCellUserUpper": "true | false true 合并单元格使用上一行的值， false 为null"
+  }
+}

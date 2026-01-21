@@ -1,0 +1,11 @@
+{
+  "sqlWrite": "使用sql更改数据库中的数据",
+  "callParams": {
+    "databaseId": "数据库资源ID",
+    "tableId": "元数据表ID",
+    "writeType": "insert | merge | update",
+    "saveAsWhole": "true | false , 整体提交，还是逐条提交",
+    "resultTag": "写入结果标记项， saveAsWhole = false 有效",
+    "resultMsgTag": "写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效"
+  }
+}

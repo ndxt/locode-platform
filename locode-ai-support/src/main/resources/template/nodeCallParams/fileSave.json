@@ -1,0 +1,13 @@
+{
+  "fileSave": "将文件保存到文件服务其中",
+  "callParams": {
+    "fileId": "文件ID",
+    "fileMd5": "文件MD5",
+    "fileDesc": "文件描述",
+    "fileUnit": "文件所属机构",
+    "fileOwner": "文件属主",
+    "fileType": "文件后缀名",
+    "fileSize": "文件大小",
+    "fileContent": "文件内容"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "unitFilter": "机构过滤操作",
+  "callParams": {
+    "filterType": "查询方式：express | properties | roleFormula ,表达式、关键字、属性过滤",
+    "unitFilter": "机构过滤表达式，支持模板变量 queryType = express",
+    "formulaCode": "// \"角色公式ID， queryType = roleFormula \"",
+    "includeSubUnits": "true | false 是否包含子机构",
+    "includeUsers": "true | false 是否包含用户列表",
+    "asTree": "true | false 是否返回树形结构"
+  }
+}

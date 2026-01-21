@@ -1,0 +1,11 @@
+{
+  "submitFlow": "提交流程节点",
+  "callParams": {
+    "nodeInstId": "待提交的流程节点，必填",
+    "grantorUser": "授权用户 userCode，非必填",
+    "flowOptName": "业务名称，用于显示在待办列表中，非必填",
+    "flowOptTag": "业务标签，用于查询，非必填",
+    "unitCode": "业务所属机构、单位，非必填",
+    "userCode": "创建人员，必填"
+  }
+}
