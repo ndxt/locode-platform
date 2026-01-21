@@ -17,6 +17,7 @@ export { default as Lessee } from './lessee/index.vue'
 export { default as Tenant } from './tenant/index.vue'
 
 export { default as Resource } from './resource/index.vue'
+export { default as Database } from './database/index.vue'
 export { default as Dict } from './dict/index.vue'
 export { default as Rule } from './rule/index.vue'
 export { default as Formula } from './formula/index.vue'

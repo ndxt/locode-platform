@@ -11,7 +11,7 @@ export const authApi = {
     captcha: () => axios.get(`${auth}/captcha?rand=${Math.random()}`, { responseType: 'blob' }),
     sendVerifyCode: (data = {}) => axios.post(`${auth}/sendVerifyCode`, data),
     userPower: (topUnit = '') => axios.get(`${auth}/userPower/${topUnit}`),
-    userAppPower: (appId = '') => axios.get(`${auth}/power/${appId}`),
+    userAppPower: (applicationId = '') => axios.get(`${auth}/power/${applicationId}`),
 }
 
 const user = '/apis/sys/user'
@@ -70,8 +70,8 @@ export const tenantApi = {
 
 const personal = '/apis/sys/personal'
 export const personalApi = {
-    getAppSet: (appId = '') => axios.get(`${personal}/appSet/${appId}`),
-    setAppSet: (data = {}) => axios.post(`${personal}/appSet/${data.appId}`, data),
+    getAppSet: (applicationId = '') => axios.get(`${personal}/appSet/${applicationId}`),
+    setAppSet: (data = {}) => axios.post(`${personal}/appSet/${data.applicationId}`, data),
     applyList: (params = {}) => axios.get(`${personal}/applyList`, { params }),
     quitTenant: (data = {}) => axios.post(`${personal}/quitTenant`, data),
     cancelJoinTenant: (data = {}) => axios.post(`${personal}/cancelJoinTenant`, data),
@@ -151,7 +151,7 @@ const power = '/apis/sys/power'
 export const powerApi = {
     listRole: (params = {}) => axios.get(`${power}/topUnitRole/${params.topUnit}`, { params }),
     getRole: (params = {}) => axios.get(`${power}/role/${params.roleCode}`, { params }),
-    appRole: (params = {}) => axios.get(`${power}/appRole/${params.appId}`, { params }),
+    appRole: (params = {}) => axios.get(`${power}/appRole/${params.applicationId}`, { params }),
     addRole: (data = {}) => axios.post(`${power}/role`, data),
     setRole: (data = {}) => axios.put(`${power}/role`, data),
     removeRole: (roleCode = '') => axios.delete(`${power}/role/${roleCode}`),

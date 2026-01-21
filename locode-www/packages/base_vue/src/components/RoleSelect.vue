@@ -45,15 +45,16 @@ const reloadAppRole = async () => {
   })
   if (code === 0) {
     objList.forEach(v => {
+      const { applicationId, appName } = v
       powerApi.appRole({
         topUnit: userInfo.value.topUnit,
-        appId: v.applicationId,
+        applicationId,
       }).then(({ code, data }) => {
         if (code === 0 && data && data.length) {
           data.forEach(v => v.disabled = props.disabledOption.includes(v.roleCode))
           options.value.push({
-            roleCode: v.applicationId,
-            roleName: v.appName,
+            roleCode: applicationId,
+            roleName: appName,
             disabled: true,
             children: data,
           })

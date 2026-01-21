@@ -14,8 +14,8 @@
             </template>
             <template #appName="row">
                 <a-tooltip title="开发与运行" placement="left">
-                    <div class="blue to" @click.exact="console.log('开发')" @click.ctrl="console.log('运行')">{{ row.appName
-                        }}
+                    <div class="blue to" @click.exact="console.log('开发')" @click.ctrl="console.log('运行')">{{
+                        row.appName}}
                     </div>
                 </a-tooltip>
             </template>
@@ -66,17 +66,6 @@ onMounted(reload)
     :deep(.ant-table) {
         img {
             max-height: 40px;
-        }
-
-        .to {
-            cursor: pointer;
-            border-bottom: 1px solid #ffffff00;
-            overflow: hidden;
-            text-overflow: ellipsis;
-
-            &:hover {
-                border-bottom-color: initial;
-            }
         }
     }
 }

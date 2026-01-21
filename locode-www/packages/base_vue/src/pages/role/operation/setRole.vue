@@ -5,10 +5,10 @@
       <a-button v-else class="green">新建</a-button>
     </template>
     <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 6 }">
-      <a-form-item label="所属应用" name="appId">
+      <a-form-item label="所属应用" name="applicationId">
         <template v-if="appInfo">{{ appInfo.appName }}</template>
-        <a-select v-else v-model:value="formData.appId" :options="options"
-          :fieldNames="{ value: 'appId', label: 'appName' }" />
+        <a-select v-else v-model:value="formData.applicationId" :options="options"
+          :fieldNames="{ value: 'applicationId', label: 'appName' }" />
       </a-form-item>
       <a-form-item label="编码" name="roleCode">
         <a-input v-model:value="formData.roleCode" />
@@ -43,14 +43,14 @@ const formData = reactive({
   isValid: 'T',
 })
 const formRule = {
-  appId: [{ required: true, message: '请选择所属应用' }],
+  applicationId: [{ required: true, message: '请选择所属应用' }],
   roleCode: [{ required: true, message: '请输入编码' }],
   roleName: [{ required: true, message: '请输入名称' }],
 }
 const options = ref([])
 const after = async read => {
   const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.value.topUnit })
-  options.value = [{ appId: 'GD', appName: '租户角色' }]
+  options.value = [{ applicationId: 'GD', appName: '租户角色' }]
   if (code === 0 && objList && objList.length) {
     options.value.push(...objList)
   }
@@ -64,17 +64,17 @@ const after = async read => {
       Object.assign(formData, data)
     }
   } else {
-    formData.appId = 'GD'
+    formData.applicationId = 'GD'
   }
   read()
-  appInfo && (formData.appId = appInfo.appId)
+  appInfo && (formData.applicationId = appInfo.applicationId)
 }
 const submit = async () => {
   await FormRef.value.validate()
   loading.value = true
   const data = {
     ...formData,
-    roleType: formData.appId === 'GD' ? 'D' : 'S'
+    roleType: formData.applicationId === 'GD' ? 'D' : 'S'
   }
   const { code } = await (props.row ? powerApi.setRole(data) : powerApi.addRole(data))
   if (code === 0) {

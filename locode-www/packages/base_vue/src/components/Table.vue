@@ -163,6 +163,19 @@ defineExpose({
 </script>
 
 <style scoped lang="less">
+:deep(.ant-table) {
+    .to {
+        cursor: pointer;
+        border-bottom: 1px solid #ffffff00;
+        overflow: hidden;
+        text-overflow: ellipsis;
+
+        &:hover {
+            border-bottom-color: initial;
+        }
+    }
+}
+
 :deep(.ant-table-header) {
     flex: none;
 }

@@ -14,7 +14,7 @@
         <a-textarea v-model:value="formData.tenantDesc" :rows="3" />
       </a-form-item>
       <a-form-item name="logoFileId" label="租户Logo">
-        <Upload listType="picture-card" osId="locode" path="avatar"
+        <Upload listType="picture-card" applicationId="locode" path="avatar"
           :ok="({ fileId }) => formData.logoFileId = fileId" />
       </a-form-item>
     </a-form>

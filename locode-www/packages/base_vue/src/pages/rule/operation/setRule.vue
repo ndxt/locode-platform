@@ -17,16 +17,16 @@
         <DictSelect v-model="formData.ruleType" catalogCode="checkRuleType" />
       </a-form-item>
       <div class="paramDesc">
-        <div class="title">
+        <div class="title">参数描述
           <PlusOutlined class="green" @click="addParam" />
         </div>
         <template v-if="formData.paramsTemp.length">
           <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
             <a-form-item label="名称" :name="['paramsTemp', i, 'name']" :rules="{ required: true, message: '请输入名称' }">
-              <a-input v-model:value="v.name" />
+              <a-input v-model:value="v.name" size="small" />
             </a-form-item>
             <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :rules="{ required: true, message: '请选择类型' }">
-              <FieldTypeSelect v-model="v.type" />
+              <FieldTypeSelect v-model="v.type" size="small" />
             </a-form-item>
             <DeleteOutlined class="red" @click="removeParam(i)" />
           </div>
@@ -34,13 +34,13 @@
         <Empty v-else />
       </div>
       <div style="width: 100%;">
-        <a-form-item label="脚本" name="ruleFormula" :labelCol="{ span: 4 }">
+        <a-form-item label="脚本" name="ruleFormula" :labelCol="{ span: 3 }">
           <SetExpression :row="formData" :params="formData.paramsTemp" @ok="changeFormula" />
         </a-form-item>
         <a-form-item label="不符合提示" name="faultMessage" :labelCol="{ span: 4 }">
           <a-input v-model:value="formData.faultMessage" />
         </a-form-item>
-        <a-form-item label="说明" name="ruleDesc" :labelCol="{ span: 4 }">
+        <a-form-item label="说明" name="ruleDesc" :labelCol="{ span: 3 }">
           <a-textarea v-model:value="formData.ruleDesc" :rows="3" />
         </a-form-item>
       </div>
@@ -108,7 +108,7 @@ const changeFormula = async val => {
 const submit = async () => {
   await FormRef.value.validate()
   loading.value = true
-  const { paramsTemp, ruleParamDesc } = formData
+  const { paramsTemp, ruleParamDesc = {} } = formData
   if (paramsTemp.length) {
     paramsTemp.forEach(v => {
       ruleParamDesc[v.key] = {
@@ -151,10 +151,6 @@ watch(() => formData.paramsTemp, value => {
   .title {
     display: flex;
     justify-content: space-between;
-
-    &:before {
-      content: '参数描述：';
-    }
   }
 
   .params {

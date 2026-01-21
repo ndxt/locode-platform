@@ -52,10 +52,10 @@
         </a-form>
       </div>
       <div class="right">
-        <div class="title" style="text-align: right;">
+        <div class="title">
           <a-button @click="download" style="margin-right: 10px;">导出</a-button>
           <!-- TODO 暂时不管了 -->
-          <Upload osId="locode" path="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
+          <Upload applicationId="locode" path="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
           <SyncDict :parent="formData" />
           <SetDictDetail @ok="setDetail" />
         </div>
@@ -143,7 +143,7 @@ const after = async read => {
   } else {
     read()
   }
-  appInfo && (formData.appId = appInfo.appId)
+  appInfo && (formData.applicationId = appInfo.applicationId)
 }
 const download = async () => {
   window.open(dictApi.export({
@@ -204,7 +204,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value.resetFields()
+  FormRef.value?.resetFields()
   formData.fieldDesc = {
     dataCode: '',
     dataValue: '',

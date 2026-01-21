@@ -6,7 +6,7 @@ import { NotFound } from '@/components'
 import {
     Login, Retrieve, Register, Personal,
     System, Unit, User, Log, Calendar, DeptUnit, DeptUser, Role, Mobile, Lessee, Tenant,
-    Resource, Dict, Rule, Formula,
+    Resource, Database, Dict, Rule, Formula,
     Application,
 } from '@/pages'
 
@@ -39,7 +39,7 @@ const router = createRouter({
         {
             path: '/resource', name: 'resource', component: Resource,
             children: [
-                // { path: 'database', name: 'database', component: Database },
+                { path: 'database', name: 'database', component: Database },
                 { path: 'dict', name: 'dict', component: Dict },
                 { path: 'rule', name: 'rule', component: Rule },
                 { path: 'formula', name: 'formula', component: Formula },

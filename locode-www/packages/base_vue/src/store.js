@@ -2,8 +2,7 @@ import { createStore } from 'vuex'
 import router from '@/router'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { theme } from 'ant-design-vue'
-import { authApi, personalApi } from '@/api'
-import { getCache, setCache } from '@/utils'
+import { authApi } from '@/api'
 
 export default createStore({
     state: {
@@ -14,6 +13,28 @@ export default createStore({
             UPLOAD_SIZE: 120, // mb
             UPLOAD_IMAGE_SUFFIX: '.jpg,.jpeg,.png',
             UPLOAD_IMAGE_TYPE: ['image/jpg', 'image/jpeg', 'image/png'],
+            DATABASE_CATEGORY: [
+                { label: '关系型数据库', value: 'D', property: 'databaseProperty' },
+                { label: 'Restful服务', value: 'H', property: 'restFulProperty' },
+                { label: 'FTP服务', value: 'F', property: 'FTPProperty' },
+                { label: 'MongoDb', value: 'M', property: 'MongoDbProperty' },
+                { label: 'Redis', value: 'R', property: 'RedisProperty' },
+                { label: 'ES', value: 'E', property: 'ESProperty' },
+                { label: 'Kafka', value: 'K', property: 'KafkaProperty' },
+                { label: 'Rabbitmq', value: 'B', property: 'RabbitmqProperty' },
+                { label: '邮件服务', value: 'L', property: 'mailProperty' },
+                { label: 'IM服务', value: 'T', property: 'tioImProperty' },
+            ],
+            DATABASE_TYPE: [
+                { value: "MySQL", label: "MySQL" },
+                { value: "PostgreSQL", label: "PostgreSQL" },
+                { value: "ORACLE", label: "Oracle" },
+                { value: "DM", label: "达梦" },
+                { value: "SQLServer", label: "SQLServer" },
+                { value: "DB2", label: "DB2" },
+                { value: "ClickHouse", label: "ClickHouse（焦点）" },
+                { value: "kingbase", label: "人大金仓" }
+            ],
         },
         locale: zhCN,
         theme: {
