@@ -2,7 +2,7 @@
   <Modal title="规则表达式" :width="800" :after="after" :submit="submit"
     :bodyStyle="{ display: 'flex', minHeight: '400px', maxHeight: '600px' }">
     <template #icon>
-      <a-textarea v-model:value="row.ruleFormula" readonly :rows="3" style="width: 470px; margin: 0 -5px;" />
+      <a-textarea v-model:value="row.ruleFormula" readonly :rows="3" style="width: 493px; margin: 0 -5px;" />
     </template>
     <Expression v-model="ruleFormula" :params="variable" />
   </Modal>

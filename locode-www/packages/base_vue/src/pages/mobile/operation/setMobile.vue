@@ -18,7 +18,7 @@
         </a-radio-group>
       </a-form-item>
       <a-form-item label="安装包" name="fileId">
-        <Upload osId="locode" path="static" :ok="file => Object.assign(formData, file)" />
+        <Upload applicationId="locode" path="static" :ok="file => Object.assign(formData, file)" />
       </a-form-item>
       <a-form-item label="描述" name="versionDes">
         <a-textarea v-model:value="formData.versionDes" :rows="3" />

@@ -52,7 +52,6 @@ const formRule = {
   userCode: [{ required: true, message: '请选择用户' }],
   userRank: [{ required: true, message: '请选择职务' }],
   userStation: [{ required: true, message: '请选择岗位' }],
-  relType: [{ required: true, message: '请选择关系' }],
 }
 const after = async read => {
   read()

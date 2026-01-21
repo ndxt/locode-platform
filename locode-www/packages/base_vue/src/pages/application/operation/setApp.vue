@@ -14,7 +14,7 @@
         <a-input v-model:value="formData.applicationId" />
       </a-form-item>
       <a-form-item label="Logo" name="logoFileId">
-        <Upload listType="picture-card" osId="locode" path="static"
+        <Upload listType="picture-card" applicationId="locode" path="static"
           @ok="({ fileId }) => formData.logoFileId = fileId" />
       </a-form-item>
     </a-form>

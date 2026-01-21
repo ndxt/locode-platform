@@ -23,7 +23,7 @@
           <a-textarea v-model:value="formData.userDesc" :rows="3" />
         </a-form-item>
         <a-form-item label="头像" name="avatarImage" :labelCol="{ span: 3 }">
-          <Upload listType="picture-card" osId="locode" path="avatar"
+          <Upload listType="picture-card" applicationId="locode" path="avatar"
             :ok="({ fileId }) => formData.avatarImage = fileId" />
         </a-form-item>
       </div>

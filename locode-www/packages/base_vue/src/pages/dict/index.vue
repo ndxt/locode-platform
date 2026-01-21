@@ -7,8 +7,8 @@
             <a-form-item label="名称" name="catalogName">
                 <a-input v-model:value="params.catalogName" allowClear />
             </a-form-item>
-            <a-form-item label="所属应用" name="appId">
-                <PageSelect v-model="params.appId" @change="reload" />
+            <a-form-item label="所属应用" name="applicationId">
+                <PageSelect v-model="params.applicationId" @change="reload" />
             </a-form-item>
             <a-form-item label="类别" name="catalogType">
                 <a-select v-model:value="params.catalogType" @change="reload">
@@ -48,12 +48,12 @@ const userInfo = computed(() => store.state.userInfo)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
-    const { catalogCode, catalogName, appId, catalogType } = params
+    const { catalogCode, catalogName, applicationId, catalogType } = params
     await TableRef.value.reload({
         topUnit: userInfo.value.topUnit,
         '(like)catalogCode_lk': catalogCode,
         '(like)catalogName_lk': catalogName,
-        appId,
+        applicationId,
         catalogType,
     })
 }
