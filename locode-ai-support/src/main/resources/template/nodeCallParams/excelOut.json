@@ -1,7 +1,10 @@
 {
   "excelOut": "导出Excel文件",
   "callParams": {
-    "data": "{ \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", } ",
+    "data": {
+      "__type__": "variable",
+      "value": "变量， 数据集就用这个"
+    },
     "optType": "blank | append | template | jxls",
     "fileName": "excel文件名 optType = blank | template | jxls",
     "toPdf": "true | false 文件是否转换为pdf ",

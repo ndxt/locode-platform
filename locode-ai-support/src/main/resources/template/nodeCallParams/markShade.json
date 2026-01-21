@@ -2,7 +2,11 @@
   "markShade": "添加水印：给文件(s) 添加水印或者底纹",
   "callParams": {
     "optType": "imageText | pdfText | pdfImage | textShade ",
-    "fileData": "{ // 需要添加水印文件(S)，目前仅支持图片和pdf \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", }， //-- 以下是 optType = pdfImage 给pdf添加图片水印 时的参数 imageFile ：\"图片文件\" ",
+    "fileData": {
+      "__description": "-- 以下是 optType = pdfImage 给pdf添加图片水印 时的参数 imageFile ：\"图片文件\" 需要添加水印文件(S)，目前仅支持图片和pdf",
+      "__type__": "variable",
+      "value": "变量， 数据集就用这个"
+    },
     "x": "float 水印图片的X坐标，比例值-1 ～ 1 之间，0.5为pdf页面中心",
     "y": "y坐标",
     "width": "float 水印图片的宽度，<0 为原始图片宽度 , 0~1之间为缩放比例， &bg;1 为实际值 ",

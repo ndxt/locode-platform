@@ -8,6 +8,15 @@
     "withChildrenDeep": "级联查询深度,仅queryType=get时有效,默认1",
     "isReturnPageInfo": "true|false,是否返回分页数据,仅queryType=list时有效,默认false",
     "isAppendRequestParams": "true|false,是否将HTTP请求参数追加到查询条件,默认false",
-    "queryParams": "查询参数MAP,格式:{\"__type__\": \"list-as-map\", \"value\": [{key: \"请求参数名\", value: \"express-string;请求参数值\"}]},支持pageNo和pageSize分页参数"
+    "queryParams": {
+      "__description": "查询参数MAP,格式: ,支持pageNo和pageSize分页参数",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "请求参数名",
+          "value": "express-string;请求参数值"
+        }
+      ]
+    }
   }
 }

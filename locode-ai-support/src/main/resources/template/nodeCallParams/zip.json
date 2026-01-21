@@ -2,7 +2,11 @@
   "zip": "压缩和解压文件",
   "callParams": {
     "optType": "zip | unzip",
-    "fileData": "{ // 待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件 \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", } ",
+    "fileData": {
+      "__description": "待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件",
+      "__type__": "variable",
+      "value": "变量， 数据集就用这个"
+    },
     "fileName": "压缩后文件名 optType = zip"
   }
 }

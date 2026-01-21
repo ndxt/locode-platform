@@ -1,10 +1,16 @@
 {
   "report": "生成格式化文书（报告）",
   "callParams": {
-    "data": "{ \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", } ",
+    "data": {
+      "__type__": "variable",
+      "value": "变量， 数据集就用这个"
+    },
     "fileName": "文书文件名",
     "templateFile": "模版文件word模版文件.docx",
     "toPdf": "true | false 文件是否转换为pdf ",
-    "pictures": "{ //图片MAP \"图片字段名\": \"图片数据集\" }"
+    "pictures": {
+      "__description": "图片MAP",
+      "图片字段名": "图片数据集"
+    }
   }
 }

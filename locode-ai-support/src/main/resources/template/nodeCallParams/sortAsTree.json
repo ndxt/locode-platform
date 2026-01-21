@@ -1,7 +1,10 @@
 {
   "sortAsTree": "按照父子关系排序，排序后仍然是list，是按照深度有限遍历的顺序排列的",
   "callParams": {
-    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "data": {
+      "__type__": "variable",
+      "value": "数据集名.变量名"
+    },
     "parentExpress": "数据记录中 从父记录中获取的值的 表达式 ， 和下面的值相等表示父子关系成立",
     "childExpress": "数据记录中 从子记录中获取的值的 表达式 ， 和上面的值相等表示子父关系成立"
   }

@@ -7,7 +7,10 @@
     "saveAsWhole": "true | false , 整体提交，还是逐条提交",
     "resultTag": "写入结果标记项， saveAsWhole = false 有效",
     "resultMsgTag": "写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效",
-    "data": "{ \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", } ",
+    "data": {
+      "__type__": "variable",
+      "value": "变量， 数据集就用这个"
+    },
     "fieldMap": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"数据库中的字段\" ",
     "value": "数据中的字段, 或者表达式，可以为空 \", } ] } "
   }

@@ -1,7 +1,10 @@
 {
   "crossTable": "交叉制表",
   "callParams": {
-    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "data": {
+      "__type__": "variable",
+      "value": "数据集名.变量名"
+    },
     "rowFields": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
     "columnFields": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
     "filedConcatChar": ": 字段名之间的连接字符，默认值为 ：",

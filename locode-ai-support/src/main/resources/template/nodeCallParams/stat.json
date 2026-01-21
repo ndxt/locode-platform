@@ -1,7 +1,10 @@
 {
   "stat": "统计数据",
   "callParams": {
-    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "data": {
+      "__type__": "variable",
+      "value": "数据集名.变量名"
+    },
     "groupBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
     "calcFields": "[ { \"targetField\": \"fieldName\", \"statField\" : \"fieldName 被统计的字段名\", \"statType\" : \"count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat\" } ] }"
   }
