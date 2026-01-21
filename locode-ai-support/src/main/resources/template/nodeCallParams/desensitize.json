@@ -5,7 +5,15 @@
       "__type__": "rightValue",
       "value": "变量表达式.通常指向一个数据集"
     },
-    "desensitizeFields": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"fieldName\" ",
-    "value": "rule; 脱密规则\", } ] } 脱敏操作"
+    "desensitizeFields": {
+      "__description": "脱敏操作",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "fieldName",
+          "value": "rule; 脱密规则"
+        }
+      ]
+    }
   }
 }

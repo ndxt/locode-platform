@@ -22,6 +22,6 @@
     "offColor": "二维码的背景色 Color",
     "onColor": "二维码的色块颜色 Color",
     "frameColor": "二维码边框颜色 Color",
-    "logoImage": "二维码中间的logo图片 文件\""
+    "logoImage": "二维码中间的logo图片 文件"
   }
 }

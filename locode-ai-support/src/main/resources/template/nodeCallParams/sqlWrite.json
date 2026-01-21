@@ -11,7 +11,14 @@
       "__type__": "variable",
       "value": "变量， 数据集就用这个"
     },
-    "fieldMap": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"数据库中的字段\" ",
-    "value": "数据中的字段, 或者表达式，可以为空 \", } ] } "
+    "fieldMap": {
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "数据库中的字段",
+          "value": "数据中的字段, 或者表达式，可以为空 "
+        }
+      ]
+    }
   }
 }

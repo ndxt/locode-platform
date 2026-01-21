@@ -3,6 +3,6 @@
   "callParams": {
     "userCode": "[userCode1, userCode2, ...], // // 可以是单个用户:单个字符串，也可以是多个用户：字符串数组",
     "fileId": "[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组",
-    "autoDesc": "授权描述\""
+    "autoDesc": "授权描述"
   }
 }

@@ -50,4 +50,17 @@ locode-ai-support/src/main/resources/template/optNodeList.json 中的json 的key
 
 
 再次遍历  locode-ai-support/src/main/resources/template/nodeCallParams中的json文件的value 字符串。以下两种情况需要处理
-1. 
+1. 包含[]这样字符串的值，比如 "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],", 需要转换为jsonArray 数据，忽略一下无意义的符号
+2. 原来文件中错误换行的，应该是一个属性结果变成了两个，比如下面的情况：
+   "primaryKeyMap": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"fieldName\" ",
+   "value": "express-string; 表达式字符串\", } ] }"
+需要转换为json对象：
+   "primaryKeyMap": {
+       "__type__": "list-as-map",
+       "value":[
+         {
+           "key" : "fieldName",
+           "value": "express-string; 表达式字符串"
+         }
+      ]
+   }

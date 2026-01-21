@@ -5,8 +5,21 @@
       "__type__": "variable",
       "value": "数据集名.变量名"
     },
-    "groupBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
-    "sortBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
-    "calcFields": "[ { \"targetField\": \"fieldName\", \"expression\" : \"计算表达式\" } ] }"
+    "groupBy": [
+      "fieldName",
+      "fieldName2",
+      "fieldName3"
+    ],
+    "sortBy": [
+      "fieldName",
+      "fieldName2",
+      "fieldName3"
+    ],
+    "calcFields": [
+      {
+        "targetField": "fieldName",
+        "expression": "计算表达式"
+      }
+    ]
   }
 }

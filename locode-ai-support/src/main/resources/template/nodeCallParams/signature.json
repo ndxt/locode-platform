@@ -10,6 +10,6 @@
     "algorithm": "SM2_WITH_SM3 目前只有这一个算法",
     "password": "签名时是私钥，验证时是公钥",
     "encodeType": "签名值编码方式 raw | base64 | hex",
-    "signatureValue": "签名值，只有验证时有这个值 optType = verify\""
+    "signatureValue": "签名值，只有验证时有这个值 optType = verify"
   }
 }

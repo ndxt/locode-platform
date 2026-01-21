@@ -3,10 +3,18 @@
   "callParams": {
     "data": "数据源，支持单表或多表数据",
     "dataModel": "数据模型类型，single(默认) - 列表作为表, multiTables - 多表模式",
-    "tableName": "表名，单表模式 时必填\", primaryKey： \"表主键，支持逗号分隔的复合主键，默认为 'id' 单表模式 时必填",
-    "primaryKeyMap": "{ //\"主键字段名，多表模式\", \"__type__\": \"list-as-map\", \"value\": [ {  key: \"表名\" ",
-    "value": "主键名，支持逗号分隔的复合主键\", } ] }",
+    "tableName": "表名，单表模式 时必填, primaryKey： 表主键，支持逗号分隔的复合主键，默认为 'id' 单表模式 时必填",
+    "primaryKeyMap": {
+      "__description": "主键字段名，多表模式",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "表名",
+          "value": "主键名，支持逗号分隔的复合主键"
+        }
+      ]
+    },
     "defaultPrimaryKey": "默认主键字段名，multiTables 模式下使用，默认为 'id'",
-    "fileName": "导出的数据库文件名，支持动态模板\""
+    "fileName": "导出的数据库文件名，支持动态模板"
   }
 }

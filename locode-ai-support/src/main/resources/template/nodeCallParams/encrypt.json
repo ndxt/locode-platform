@@ -9,6 +9,6 @@
     "plainField": "待加密的字段 cipherType = filed",
     "cipherField": "加密后的添加的密文字段 cipherType = filed",
     "algorithm": "加密算法：AES | SM2 | SM4 | AES_CBC | SM4_CBC",
-    "password": "密码 algorithm = AES_CBC | SM4_CBC 密码长度为32bytes\", encodeType ： \"raw | base64 | hex\""
+    "password": "密码 algorithm = AES_CBC | SM4_CBC 密码长度为32bytes, encodeType ： raw | base64 | hex"
   }
 }
