@@ -1,0 +1,8 @@
+{
+  "fileMerge": "合并文件操作",
+  "callParams": {
+    "file": "文件数据源，可以是一个文件，也可以是多个文件",
+    "fileType": "文件类型，pdf、txt、jpeg 等 String 目前支持 pdf",
+    "fileName": "合并后的文件名 String\""
+  }
+}

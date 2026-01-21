@@ -33,6 +33,7 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
     private MessageSource messageSource;
 
     /**
+     * type: ftpUpload
      * 上传文件到 FTP 服务器
      * serverId : "FTP 服务器资源ID String",
      * file : "文件数据源",

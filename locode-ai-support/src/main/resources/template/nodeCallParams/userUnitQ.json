@@ -1,0 +1,8 @@
+{
+  "userUnitQ": "用户机构查询 ｜ 机构用户查询 ，只能查询一个用户或者一个机构",
+  "callParams": {
+    "queryType": "userUnit 查询当前租户下的角色，unitUser 查询当前应用下的角色",
+    "userCode": "用户代码， queryType = userUnit",
+    "unitCode": "机构代码， queryType = unitUser\""
+  }
+}

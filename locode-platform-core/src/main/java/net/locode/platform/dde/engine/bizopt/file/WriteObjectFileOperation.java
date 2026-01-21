@@ -20,7 +20,8 @@ import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 /**
- * 生成对象文件操作
+ * type: objWrite
+     * 生成对象文件操作
  * 将业务对象转换为文件（JSON、XML等格式）
  * @author codefan@sina.com
  */

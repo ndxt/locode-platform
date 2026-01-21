@@ -1,0 +1,7 @@
+{
+  "filter": "数据过滤 ： 生成原数据集的子集",
+  "callParams": {
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "filters": "[ { \"filter\": \"条件过滤表达式\", \"description\" : \"过滤条件描述\" } ] }"
+  }
+}

@@ -21,6 +21,7 @@ import java.util.Map;
 public class FilterDataOperation implements BizOperation {
 
     /**
+     * type: filter
      * 数据过滤 ： 生成原数据集的子集
      * data:{
      *     "__type__": "variable",

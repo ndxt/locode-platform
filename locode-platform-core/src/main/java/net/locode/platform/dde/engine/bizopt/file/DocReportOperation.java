@@ -39,6 +39,7 @@ public class DocReportOperation  implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: report
      * 生成格式化文书（报告）
      * data:{
      *    "__type__": "variable",

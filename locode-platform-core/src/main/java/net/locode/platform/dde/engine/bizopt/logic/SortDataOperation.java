@@ -16,6 +16,7 @@ import java.util.Map;
 public class SortDataOperation implements BizOperation {
 
     /**
+     * type: sort
      * 对数据进行排序
      * data:{
      *     "__type__": "variable",

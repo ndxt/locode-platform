@@ -16,6 +16,7 @@ import java.util.Map;
 public class UnionSetOperation implements BizOperation {
 
     /**
+     * type: union
      * 上下连接，合并两个数据集，类似于append
      * data:{
      *     "__type__": "variable",

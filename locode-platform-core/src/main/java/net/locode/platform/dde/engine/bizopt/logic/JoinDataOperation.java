@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 public class JoinDataOperation implements BizOperation {
 
     /**
+     * type: join
      * 左右连接：两件两个数据集
      * data:{
      *     "__type__": "variable",

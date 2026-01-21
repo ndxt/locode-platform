@@ -81,7 +81,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         if (StringUtils.isBlank(description)) {
             throw new IllegalArgumentException("应用描述不能为空");
         }
-
+        // 使用网页搜索 相关领域知识
+        request.setUseWebSearch(true);
         String response = chatClient.prompt()
                 .system(MODULES_SYSTEM_PROMPT)
                 .user(buildModulesPrompt(description))

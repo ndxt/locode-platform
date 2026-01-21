@@ -1,0 +1,7 @@
+{
+  "userRoleQ": "用户角色查询，只能查询一个用户的角色",
+  "callParams": {
+    "queryType": "topUnit 查询当前租户下的角色，application 查询当前应用下的角色",
+    "userCode": "用户代码\""
+  }
+}

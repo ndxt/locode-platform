@@ -40,6 +40,7 @@ public class ExcelExportOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: excelOut
      * 导出Excel文件
      * data:{
      *    "__type__": "variable",

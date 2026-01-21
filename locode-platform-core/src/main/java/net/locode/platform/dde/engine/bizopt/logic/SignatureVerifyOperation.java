@@ -32,6 +32,7 @@ public class SignatureVerifyOperation  implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: signature
      * 数据签名与验证
      * dataType : "file | data",
      * data:{

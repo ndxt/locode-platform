@@ -18,6 +18,7 @@ import java.util.*;
 public class MapDataOperation implements BizOperation{
 
     /**
+     * type: map
      * 映射数据行 ： 通过对一个数据集的数据计算，形成一个新的数据集
      * data:{
      *     "__type__": "variable",

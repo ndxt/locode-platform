@@ -1,0 +1,9 @@
+{
+  "dictionary": "数据字典操作",
+  "callParams": {
+    "catalog": "字典类别代码",
+    "asTree": "true | false 是否返回树形结构，默认false",
+    "startCode": "树形结构的起始节点代码（仅asTree=true时有效）",
+    "levels": "树形结构的层级深度，-1表示不限制（仅asTree=true时有效）\""
+  }
+}

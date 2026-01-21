@@ -26,7 +26,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 生成CSV文件节点信息
+ * type: csvWrite
+     * 生成CSV文件节点信息
  * 将数据集转换为 CSV 文件格式
  *
  * @author codefan@sina.com

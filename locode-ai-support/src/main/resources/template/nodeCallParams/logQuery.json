@@ -1,0 +1,7 @@
+{
+  "logQuery": "日志查询操作",
+  "callParams": {
+    "queryParams": "{//日志查询过滤条件 \"__type__\": \"list-as-map\", \"value\": [ {  key: \"属性名 支持 _lk ，_in 等后缀，默认 _eq\" ",
+    "value": "过滤条件\", } ] } "
+  }
+}

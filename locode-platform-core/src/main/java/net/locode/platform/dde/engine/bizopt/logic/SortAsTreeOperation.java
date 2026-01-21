@@ -20,6 +20,7 @@ import java.util.Map;
 public class SortAsTreeOperation implements BizOperation {
 
     /**
+     * type: sortAsTree
      * 按照父子关系排序，排序后仍然是list，是按照深度有限遍历的顺序排列的
      * data:{
      *     "__type__": "variable",

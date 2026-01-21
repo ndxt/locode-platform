@@ -22,7 +22,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 创建业务流程
+ * type: createFlow
+     * 创建业务流程
  * @author codefan@sina.com
  */
 @Service("createFlowOperation")

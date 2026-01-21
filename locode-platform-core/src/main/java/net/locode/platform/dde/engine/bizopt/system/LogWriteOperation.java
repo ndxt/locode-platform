@@ -19,7 +19,8 @@ import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 /**
- * 日志写入组件
+ * type: logWrite
+     * 日志写入组件
  * 将业务操作日志写入日志中心
  * @author codefan@sina.com
  */

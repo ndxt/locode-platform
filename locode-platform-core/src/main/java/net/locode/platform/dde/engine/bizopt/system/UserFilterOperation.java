@@ -27,7 +27,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 用户过滤操作
+ * type: userFilter
+     * 用户过滤操作
  * 根据用户表达式或属性过滤用户列表
  *
  * @author zhf

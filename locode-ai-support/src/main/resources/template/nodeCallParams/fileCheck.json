@@ -1,0 +1,9 @@
+{
+  "fileCheck": "文件合法性检查",
+  "callParams": {
+    "file": "文件数据源",
+    "checkType": "检查类型：fileSize(文件大小) | xmlSchema(XML Schema) | imageSize(图片尺寸)",
+    "ruleExpr": "规则表达式，用于 fileSize (变量fileSize) 和 imageSize （变量 width、height、dpi ）",
+    "schemaFile": "Schema 文件ID，用于 xmlSchema\""
+  }
+}

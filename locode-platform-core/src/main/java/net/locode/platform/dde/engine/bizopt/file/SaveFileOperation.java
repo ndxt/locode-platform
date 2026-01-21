@@ -31,6 +31,7 @@ public class SaveFileOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: fileSave
      * 将文件保存到文件服务其中
      * fileInfo : {
      *    fileName: "文件名",

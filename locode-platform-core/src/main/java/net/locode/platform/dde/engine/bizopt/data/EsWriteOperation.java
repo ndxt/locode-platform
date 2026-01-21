@@ -42,6 +42,7 @@ public class EsWriteOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: esWrite
      * 修改elastic search数据库
      * databaseId : "ES 数据库资源ID",
      * index : "查询的索引名",

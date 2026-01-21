@@ -21,7 +21,8 @@ import org.springframework.stereotype.Service;
 
 
 /**
- * 用户机构维护组件
+ * type: userUnitM
+     * 用户机构维护组件
  *    完成用户机构关系的增删改功能
  * @author codefan@sina.com
  */

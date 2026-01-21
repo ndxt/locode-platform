@@ -1,0 +1,7 @@
+{
+  "minus": "求两个集合的差集 ： data - data2",
+  "callParams": {
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "data2": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "check": "**功能描述** 可以对数据集中的数据按照规则进行校验,并生成校验结果的字段,不生成新的数据集",
+  "callParams": {
+    "targetData": "数据集,变量表达式,指向需要校验的数据集， __type__: rightValue",
+    "appendResult": "true | false，是否在源数据中追加校验结果",
+    "resultFieldName": "__check_rule_result 校验结果属性标签 boolean值",
+    "appendMsg": "true | false ，是否在源数据中追加校验结果描述",
+    "msgFieldName": "__check_rule_result_msg 校验结果描述属性标签 boolean值",
+    "checkRules": [
+      {
+        "fieldName": "代校验的字段名称",
+        "ruleId": "规则ID",
+        "params": {
+           "param1": "应用于规则的参数"
+        }
+      }
+    ]
+  }
+}

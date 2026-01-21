@@ -22,7 +22,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 日志查询组件
+ * type: logQuery
+     * 日志查询组件
  * 查询当前租户的操作日志
  * @author codefan@sina.com
  */

@@ -1,0 +1,7 @@
+{
+  "userRoleM": "用户角色维护操作",
+  "callParams": {
+    "optType": "操作类型：create(创建用户角色关系) | delete(删除用户角色关系)",
+    "userRole": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" } -------------------------------------------------------------------------------------------------------------- 创建用户角色关系时必须包含： - userRole: 用户角色关系信息（userCode, roleCode） - topUnit 从上下文自动获取 删除用户角色关系时必须包含： - userRole.userCode: 用户代码 - userRole.roleCode: 角色代码"
+  }
+}

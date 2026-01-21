@@ -23,7 +23,8 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 消息与通知组件
+ * type: notice
+     * 消息与通知组件
  * 支持发送邮件和内部消息
  * @author codefan@sina.com
  */

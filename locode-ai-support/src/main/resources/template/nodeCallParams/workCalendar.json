@@ -1,0 +1,9 @@
+{
+  "workCalendar": "工作日操作",
+  "callParams": {
+    "calcType": "计算类型：isWorkDay | calcHolidays | calcWorkDays | calcWorkingDeadline | rangeHolidays | rangeWorkDays",
+    "startDate": "开始日期（必填）",
+    "endDate": "结束日期（calcHolidays、calcWorkDays、rangeHolidays、rangeWorkDays时必填）",
+    "timeLimit": "时间期限，格式如'5D'表示5天（calcWorkingDeadline时必填）\""
+  }
+}

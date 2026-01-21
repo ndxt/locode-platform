@@ -36,6 +36,7 @@ public class EncryptOperation  implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: encrypt
      * 加密： 对数据进行加密
      * data:{
      *     "__type__": "variable",

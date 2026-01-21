@@ -2,6 +2,7 @@ package net.locode.platform.ai.utils;
 
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.alibaba.cloud.ai.dashscope.spec.DashScopeApiSpec;
+import com.alibaba.cloud.ai.dashscope.spec.DashScopeModel;
 import net.locode.platform.ai.dto.AiRequestOptions;
 import org.springframework.ai.chat.prompt.ChatOptions;
 
@@ -17,7 +18,7 @@ public abstract class AiRequestUtils {
                     .build();
             DashScopeChatOptions.DashScopeChatOptionsBuilder builder =  DashScopeChatOptions.builder()
                     .enableSearch(true)
-                    .model("qwen-max")
+                    .model(DashScopeModel.ChatModel.QWEN3_MAX.value)
                     .searchOptions(searchOptions);
             if(options.getTemperature() != null){
                 builder.temperature(options.getTemperature());

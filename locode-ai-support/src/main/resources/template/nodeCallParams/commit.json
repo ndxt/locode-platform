@@ -1,0 +1,8 @@
+{
+  "commit": "事务操作： 提交操作、回滚操作",
+  "callParams": {
+    "optType": "commit ｜ rollback",
+    "databaseType": "all ｜ list",
+    "databaseCodes": "{ databaseType = list //可以是多个数据库 代码 } "
+  }
+}

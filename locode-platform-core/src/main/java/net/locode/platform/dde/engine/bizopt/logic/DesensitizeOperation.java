@@ -18,6 +18,7 @@ import java.util.Map;
 public class DesensitizeOperation implements BizOperation {
 
     /**
+     * type: desensitize
      * 脱敏 对目标数据进行脱敏
      * targetData : {
      *     "__type__": "rightValue",

@@ -21,7 +21,8 @@ import org.springframework.stereotype.Service;
 
 
 /**
- * 机构维护组件
+ * type: unitManager
+     * 机构维护组件
  *    完成机构的增删改功能
  * @author codefan@sina.com
  */

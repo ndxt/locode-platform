@@ -1,0 +1,10 @@
+{
+  "redisWrite": "写入redis数据",
+  "callParams": {
+    "databaseId": "REDIS 数据库资源ID",
+    "key": "数据的key",
+    "expireTime": "数据有效期",
+    "expireTimeUnit": "数据有效期单位，可选值：秒（S） | 分钟（M） | 小时（H） | 天（D） | 用不过期（N）",
+    "data": "{ //\"主键关键字名 optType = insert | update | merge 时有效\", \"__type__\": \"template\", \"value\": \"any\" } "
+  }
+}

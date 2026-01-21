@@ -24,7 +24,8 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * 读取对象文件操作
+ * type: objRead
+     * 读取对象文件操作
  * 支持从文件中读取 JSON 或 XML 格式的对象数据
  *
  * @author codefan@sina.com

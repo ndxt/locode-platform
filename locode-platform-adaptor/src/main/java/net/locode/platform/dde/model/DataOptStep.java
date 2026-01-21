@@ -58,8 +58,8 @@ public class DataOptStep {
                 LinkEdge linkEdge = new LinkEdge(linkJson);
                 // 参数依赖的边，需要判断是否所有的参数都被设置
                 if("P".equals(linkEdge.getEdgeType())) {
-                    OptNode nextNode = nodeMap.get(linkEdge.getEndNodeId());
-                    assert nextNode != null : "连接边的目标节点" + linkEdge.getEndNodeId() + "没有对应的节点信息。";
+                    OptNode nextNode = nodeMap.get(linkEdge.getTargetNodeId());
+                    assert nextNode != null : "连接边的目标节点" + linkEdge.getTargetNodeId() + "没有对应的节点信息。";
                     nextNode.setIndegree(nextNode.getIndegree() + 1);
                 }
                 if (nextNodes != null) {
@@ -94,23 +94,23 @@ public class DataOptStep {
             List<LinkEdge> edges = linkMap.get(curId);
             if (edges != null && !edges.isEmpty()) {
                 for (LinkEdge n : edges) {
-                    if (hasAddedNode.contains(n.getEndNodeId())) {
+                    if (hasAddedNode.contains(n.getTargetNodeId())) {
                         continue;
                     }
-                    hasAddedNode.add(n.getEndNodeId());
-                    OptNode nextNode = nodeMap.get(n.getEndNodeId());
+                    hasAddedNode.add(n.getTargetNodeId());
+                    OptNode nextNode = nodeMap.get(n.getTargetNodeId());
                     //String stepType = nextNode.getString("type");
                     if (ConstantValue.OPT_TYPE_FINISH_CYCLE.equals(nextNode.getType())) {
                         if (cascade == 0) {
                             currentSteps.push(nextNode);
                             return;
                         } else {
-                            branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade-1));;
+                            branchNode.push(new LeftRightPair<>(n.getTargetNodeId(), cascade-1));;
                         }
                     } else if (ConstantValue.OPT_TYPE_CYCLE.equals(nextNode.getType())) {
-                        branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade+1));;
+                        branchNode.push(new LeftRightPair<>(n.getTargetNodeId(), cascade+1));;
                     } else {
-                        branchNode.push(new LeftRightPair<>(n.getEndNodeId(), cascade));
+                        branchNode.push(new LeftRightPair<>(n.getTargetNodeId(), cascade));
                     }
                 }
             }
@@ -153,7 +153,7 @@ public class DataOptStep {
             return;
         }
         for (LinkEdge link : links){
-            OptNode nextNode = nodeMap.get(link.getEndNodeId());
+            OptNode nextNode = nodeMap.get(link.getTargetNodeId());
             if(nextNode != null){
                 if(nextNode.getIndegree()<=1){ // 单依赖 直接运行
                     currentSteps.push(nextNode);

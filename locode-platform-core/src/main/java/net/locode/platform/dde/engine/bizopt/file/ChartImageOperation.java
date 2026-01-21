@@ -32,6 +32,7 @@ public class ChartImageOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: chartImage
      * 生成统计图图片文件
      * data:{
      *    "__type__": "variable",

@@ -1,0 +1,21 @@
+{
+  "http": "**功能描述** 调用第三方服务,目前只支持http(s)协议的rest服务",
+  "callParams": {
+    "serverId": "HTTP(S)服务资源ID,必填,在资源管理中配置",
+    "method": "HTTP请求方法:get|post|put|delete,默认get",
+    "url": "相对URL路径,不是完整http://开头的URL,而是相对于serverId配置的baseUrl的路径",
+    "timeOut": "超时时间,整数,单位毫秒,默认300000(5分钟)",
+    "autoUnpack": "true|false,是否自动解包返回数据,当返回JSON格式为{code,message,data}结构时自动提取data部分,默认true",
+    "returnAsFile": "true|false,是否将响应作为文件返回,默认false",
+    "inheritParameter": "true|false,是否继承上游请求参数,默认false",
+    "parameters": "请求参数MAP,格式:{\"__type__\": \"list-as-map\", \"value\": [{key: \"参数名\", value: \"express-string;参数值\"}]}",
+    "inheritHeader": "true|false,是否继承上游请求头,默认false",
+    "headers": "自定义请求头MAP,格式:{\"__type__\": \"list-as-map\", \"value\": [{key: \"header名\", value: \"express-string;header值\"}]}",
+    "inheritCookie": "true|false,是否继承上游Cookie,默认false",
+    "cookies": "自定义Cookie MAP,格式:{\"__type__\": \"list-as-map\", \"value\": [{key: \"cookie名\", value: \"express-string;cookie值\"}]}",
+    "bodyType": "请求体类型:multipart|file|json|form|soap,仅POST/PUT有效",
+    "fileFieldName": "文件字段名,文件上传时的表单字段名,仅bodyType=file或multipart时有效",
+    "file": "文件数据,可以是文件ID字符串或FileDataSet对象,仅bodyType=file或multipart时有效",
+    "body": "请求体内容,格式:{\"__type__\": \"template\", \"value\": \"any\"},根据bodyType格式化"
+  }
+}

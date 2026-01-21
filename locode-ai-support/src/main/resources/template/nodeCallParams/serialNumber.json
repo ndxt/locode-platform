@@ -1,0 +1,13 @@
+{
+  "serialNumber": "序列号操作",
+  "callParams": {
+    "codeCode": "序列号代码（必填）",
+    "optTye": "序列号类型：new(生成) | view(预览)，默认A",
+    "baseDateType": "基准日期类型：Y(年) | M(月) | W(周) | D(日) | N(无周期)，默认Y",
+    "lshField": "返回结果中序列号字段名，默认lsh",
+    "owner": "序列号拥有者代码，默认空",
+    "isBaseDate": "是否使用自定义基准日期，默认false",
+    "codeBaseDate": "自定义基准日期，默认当前时间",
+    "template": "序列号模板，支持变量替换\""
+  }
+}

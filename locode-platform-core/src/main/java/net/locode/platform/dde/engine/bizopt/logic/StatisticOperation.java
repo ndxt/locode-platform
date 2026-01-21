@@ -22,6 +22,7 @@ import java.util.*;
 public class StatisticOperation implements BizOperation {
 
     /**
+     * type: stat
      * 统计数据
      * data:{
      *     "__type__": "variable",

@@ -23,7 +23,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 序列号生成组件
+ * type: serialNumber
+     * 序列号生成组件
  * 支持生成和预览业务流水号
  * @author codefan@sina.com
  */

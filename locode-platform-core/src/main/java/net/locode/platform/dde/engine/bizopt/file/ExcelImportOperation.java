@@ -32,6 +32,7 @@ public class ExcelImportOperation implements BizOperation {
     private MessageSource messageSource;
 
     /**
+     * type: excelIn
      * 读取Excel文件中的数据
      * excelFile : "excel文件",
      * sheet : "sheetName （文字）或者 sheetIndex（数字）",

@@ -1,0 +1,13 @@
+{
+  "query": "功能描述 这个元数据查询类似于hibernate中的对象查询,支持单个对象查询和列表查询,其中单个对象查询支持接连查询,接连查询需要维护表格元数据的关联关系",
+  "callParams": {
+    "databaseId": "数据库资源ID",
+    "tableId": "元数据表ID,必填",
+    "queryType": "查询类别:get(查询单条记录)|list(查询列表),默认get",
+    "desensitize": "true|false,结果是否脱敏处理,默认false",
+    "withChildrenDeep": "级联查询深度,仅queryType=get时有效,默认1",
+    "isReturnPageInfo": "true|false,是否返回分页数据,仅queryType=list时有效,默认false",
+    "isAppendRequestParams": "true|false,是否将HTTP请求参数追加到查询条件,默认false",
+    "queryParams": "查询参数MAP,格式:{\"__type__\": \"list-as-map\", \"value\": [{key: \"请求参数名\", value: \"express-string;请求参数值\"}]},支持pageNo和pageSize分页参数"
+  }
+}

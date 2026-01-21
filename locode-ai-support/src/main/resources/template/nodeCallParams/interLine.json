@@ -1,0 +1,9 @@
+{
+  "interLine": "跨行计算，进行行间计算 ",
+  "callParams": {
+    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
+    "groupBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
+    "sortBy": "[ \"fieldName\", \"fieldName2\", \"fieldName3\" ],",
+    "calcFields": "[ { \"targetField\": \"fieldName\", \"expression\" : \"计算表达式\" } ] }"
+  }
+}

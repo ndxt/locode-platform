@@ -18,7 +18,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 提交流程节点
+ * type: submitFlow
+     * 提交流程节点
  * @author codefan@sina.com
  */
 @Service("submitFlowOperation")

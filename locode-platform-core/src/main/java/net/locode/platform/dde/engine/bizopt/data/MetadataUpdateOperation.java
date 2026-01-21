@@ -23,7 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 元数据更新组件
+ * type: update
+     * 元数据更新组件
  */
 @Service("metadataUpdateOperation")
 public class MetadataUpdateOperation implements BizOperation {
