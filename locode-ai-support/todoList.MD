@@ -36,3 +36,4 @@
 
 发现不一致的请完善 locode-ai-support/src/main/resources/template/nodeCallParams目录下找到 业务类型.json， 如果不确定可以 添加，可以填多了，但绝对不能少。
 
+locode-ai-support/src/main/resources/template/optNodeList.json 中的json 的key是逻辑组件的类型编码，value是逻辑组件的功能说明，但是有的功能说明 中包括 { } 这样json形式的字符串，不便于阅读，请分析文字的意义，重新整理成一段可以描述其功能的文字

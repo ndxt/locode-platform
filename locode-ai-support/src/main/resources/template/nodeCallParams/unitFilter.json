@@ -3,10 +3,10 @@
   "callParams": {
     "filterType": "查询方式：express | properties | roleFormula ,表达式、关键字、属性过滤",
     "unitFilter": "机构过滤表达式，支持模板变量 queryType = express",
-    "propertyFilter": "{//\"机构属性过滤，支持模板变量 queryType = properties\", \"__type__\": \"list-as-map\", \"value\": [ {  key: \"属性名 支持 _lk ，_in 等后缀，默认 _eq\"，",
-    "value": "参数值\", } ] }，",
+    "propertyFilter": "{//\"机构属性过滤，支持模板变量 queryType = properties\", \"__type__\": \"list-as-map\", \"value\": [ {  key: \"属性名 支持 _lk ，_in 等后缀，默认 _eq\" ",
+    "value": "参数值\", } ] } ",
     "formulaCode": "// \"角色公式ID， queryType = roleFormula ",
-    "calcParams": "{ // \"参数列表，支持模板变量 queryType = roleFormula | express\", \"__type__\": \"list-as-map\", \"value\": [ {  key: \"参数名\"，",
+    "calcParams": "{ // \"参数列表，支持模板变量 queryType = roleFormula | express\", \"__type__\": \"list-as-map\", \"value\": [ {  key: \"参数名\" ",
     "includeSubUnits": "true | false 是否包含子机构",
     "includeUsers": "true | false 是否包含用户列表",
     "asTree": "true | false 是否返回树形结构\""

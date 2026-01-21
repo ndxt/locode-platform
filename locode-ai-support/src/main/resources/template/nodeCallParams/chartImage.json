@@ -1,7 +1,7 @@
 {
   "chartImage": "生成统计图图片文件",
   "callParams": {
-    "data": "{ \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", }，",
+    "data": "{ \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", } ",
     "title": "图表标题 String",
     "chartType": "图表类型：柱状图 bar, 饼状图 pie, 折线图 line",
     "width": "图片宽度 int 默认400",

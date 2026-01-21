@@ -3,6 +3,6 @@
   "callParams": {
     "optType": "commit ｜ rollback",
     "databaseType": "all ｜ list",
-    "databaseCodes": "{ databaseType = list //可以是多个数据库 代码 }，"
+    "databaseCodes": "{ databaseType = list //可以是多个数据库 代码 } "
   }
 }

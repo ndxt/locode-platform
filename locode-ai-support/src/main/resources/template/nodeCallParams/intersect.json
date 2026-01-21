@@ -5,7 +5,7 @@
     "data": "{ \"value\": \"数据集名.变量名\" },",
     "data2": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
     "unionData": "“true|false false: 用data2中的数据过滤data中的数据”,",
-    "primaryKeyMap": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"fieldName\"，",
+    "primaryKeyMap": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"fieldName\" ",
     "value": "express-string; 表达式字符串\", } ] }"
   }
 }

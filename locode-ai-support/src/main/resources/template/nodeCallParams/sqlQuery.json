@@ -7,8 +7,8 @@
     "isPaging": "true|false, 是否分页",
     "isReturnPageInfo": "true|false, 是否返回分页信息， 如果返回分页信息，列表将放在objList属性中，分页信息在pageDesc属性中",
     "isAppendRequestParams": "true|false, 是否添加请求参数",
-    "queryParams": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"请求参数名\"，",
-    "value": "过滤语句\", } ] }，",
-    "extraFilters": "{ // 这个是额外的过滤条件， 一般使用不到可以暂不实现 \"__type__\": \"list-as-map\", \"value\": [ {  key: \"过滤参数与条件\"，"
+    "queryParams": "{ \"__type__\": \"list-as-map\", \"value\": [ {  key: \"请求参数名\" ",
+    "value": "过滤语句\", } ] } ",
+    "extraFilters": "{ // 这个是额外的过滤条件， 一般使用不到可以暂不实现 \"__type__\": \"list-as-map\", \"value\": [ {  key: \"过滤参数与条件\" "
   }
 }
