@@ -209,7 +209,7 @@ public class UserManagerController extends BaseController {
         return PageQueryResult.createResult(users, pageDesc);
     }
 
-    @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日等等")
+    @Operation(summary = "修改用户信息（维护接口，只能维护管理员创建的用户")
     @PutMapping("/update")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN) //topUnit 必须有供权限判断
