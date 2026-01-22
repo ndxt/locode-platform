@@ -81,6 +81,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
     public void saveRolePower(RolePower rolePower) {
         rolePower.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         rolePowerDao.mergeObject(rolePower);
+        SecurityMetadata.evictCache("apiSecurity", rolePower.getOptApiId());
     }
 
     @Override
@@ -89,6 +90,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
         pk.setRoleCode(roleCode);
         pk.setOptApiId(optApiId);
         rolePowerDao.deleteObject(pk);
+        SecurityMetadata.evictCache("apiSecurity", optApiId);
     }
 
     @Override

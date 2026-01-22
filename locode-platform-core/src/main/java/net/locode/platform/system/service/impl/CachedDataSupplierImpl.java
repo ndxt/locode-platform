@@ -2,6 +2,7 @@ package net.locode.platform.system.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.CollectionsOpt;
+import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.dao.*;
@@ -28,6 +29,9 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
 
     @Autowired
     private UserRoleDao userRoleDao;
+
+    @Autowired
+    private RolePowerDao rolePowerDao;
 
     @Autowired
     private WorkGroupDao workGroupDao;
@@ -93,6 +97,6 @@ public class CachedDataSupplierImpl implements CachedDataSupplier {
 
     @Override
     public List<String> listRoleCodesByApiId(String apiId) {
-        return List.of();
+        return rolePowerDao.listRoleCodesByApiId(apiId);
     }
 }
