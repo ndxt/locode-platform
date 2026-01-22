@@ -2,6 +2,7 @@ package net.locode.platform.ai.service.impl;
 
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.alibaba.fastjson2.JSON;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.AiDesignManager;
 import net.locode.platform.ai.utils.AiRequestUtils;
@@ -26,15 +27,17 @@ public class AiDesignManagerImpl implements AiDesignManager {
 
     private static final String DESIGN_SYSTEM_PROMPT = "你是低代码平台的需求分析与流程设计专家，擅长将业务描述转为结构化JSON。";
     private static final String WORKFLOW_SYSTEM_PROMPT = "你是工作流设计专家，擅长将业务流程描述转换为结构化JSON。";
-    private static final String MODULES_SYSTEM_PROMPT = "你是业务需求分析专家，需要结合公开资料给出模块规划与说明。";
+    private static final String MODULES_SYSTEM_PROMPT = "你是业务需求分析专家，需要结合公开资料（请联网检索）给出模块规划与说明。";
     private static final String WORKFLOW_SPEC_RESOURCE = "template/workflowSpecification.json";
     private static final String WORKFLOW_EXAMPLE_RESOURCE = "template/workflowExample.json";
     private static final String MODULES_SPEC_RESOURCE = "template/modules.json";
+    private static final String TABLE_STRUCT_PROMPT_RESOURCE = "prompt/tableStruct.md";
 
     private final ChatClient chatClient;
     private final String workflowSpecification;
     private final String workflowExample;
     private final String modulesSpecification;
+    private final String tableStructSystemPrompt;
 
     @Autowired
     public AiDesignManagerImpl(ChatClient.Builder chatClientBuilder) {
@@ -52,6 +55,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
         this.workflowSpecification = readResource(WORKFLOW_SPEC_RESOURCE);
         this.workflowExample = readResource(WORKFLOW_EXAMPLE_RESOURCE);
         this.modulesSpecification = readResource(MODULES_SPEC_RESOURCE);
+        this.tableStructSystemPrompt = readResource(TABLE_STRUCT_PROMPT_RESOURCE);
     }
 
     @Override
@@ -97,6 +101,28 @@ public class AiDesignManagerImpl implements AiDesignManager {
         return JSON.parse(cleaned);
     }
 
+    @Override
+    public Object generateTableStruct(SimpleRequest request) {
+        String description = StringUtils.trimToEmpty(request.getDescription());
+        if (StringUtils.isBlank(description)) {
+            throw new IllegalArgumentException("模块功能描述不能为空");
+        }
+        // 使用网页搜索 相关领域知识
+        request.setUseWebSearch(true);
+        String response = chatClient.prompt()
+                .system(tableStructSystemPrompt)
+                .user(buildTableStructPrompt(description))
+                .options(
+                        AiRequestUtils.buildChatOptions(request))
+                .call()
+                .content();
+        String cleaned = cleanJsonOutput(response);
+        if (StringUtils.isBlank(cleaned)) {
+            throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的表结构JSON");
+        }
+        return JSON.parse(cleaned);
+    }
+
     private String buildWorkflowPrompt(String description) {
         return "请根据下面的流程描述生成工作流JSON，只输出JSON，不要任何解释或代码块。\n"
                 + "流程描述:\n" + description + "\n\n"
@@ -109,6 +135,14 @@ public class AiDesignManagerImpl implements AiDesignManager {
                 + "要求：尽量结合公开资料进行分析（如无法检索，基于常识合理推断）。\n"
                 + "应用描述:\n" + description + "\n\n"
                 + "模块JSON格式说明(必须遵循):\n" + modulesSpecification + "\n";
+    }
+
+    private String buildTableStructPrompt(String description) {
+        return "请根据下面的模块功能描述生成表结构JSON，只输出JSON，不要任何解释或代码块。\n"
+                + "模块功能描述:\n" + description + "\n\n"
+                + "要求：设计与该模块相关的核心表与关系；字段命名使用大写下划线；主键与外键明确；"
+                + "modules.tables、relations 与 tables.tableInfo 中的 tableId/tableName 保持一致；"
+                + "关系坐标可使用简单的递增数值，但必须是有效数字。\n";
     }
 
     private static String cleanJsonOutput(String content) {

@@ -1,7 +1,13 @@
 {
   "union": "上下连接，合并两个数据集，类似于append",
   "callParams": {
-    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },",
-    "data2": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" },"
+    "data": {
+      "__type__": "variable",
+      "value": "数据集名.变量名"
+    },
+    "data2": {
+      "__type__": "variable",
+      "value": "数据集名.变量名"
+    }
   }
 }

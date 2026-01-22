@@ -9,8 +9,16 @@
     "headerRow": "标题行 headerInRow = true",
     "beginColumn": "开始列 headerInRow = true",
     "endColumn": "结束列 headerInRow = true",
-    "columnFieldMap": "{ // 列字段映射 headerInRow = false\" \"__type__\": \"list-as-map\", \"value\": [ {  key: \"列：列名 AA 或者 列需要 27\" ",
-    "value": "属性名\", } ] } ",
-    "mergedCellUserUpper": "true | false true 合并单元格使用上一行的值， false 为null\""
+    "columnFieldMap": {
+      "__description": "列字段映射 headerInRow = false",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "列：列名 AA 或者 列需要 27",
+          "value": "属性名"
+        }
+      ]
+    },
+    "mergedCellUserUpper": "true | false true 合并单元格使用上一行的值， false 为null"
   }
 }

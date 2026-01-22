@@ -2,11 +2,14 @@
   "signature": "数据签名与验证",
   "callParams": {
     "dataType": "file | data",
-    "data": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名：待签名或者验证的数据\" },",
+    "data": {
+      "__type__": "variable",
+      "value": "数据集名.变量名：待签名或者验证的数据"
+    },
     "optType": "sign | verify",
     "algorithm": "SM2_WITH_SM3 目前只有这一个算法",
     "password": "签名时是私钥，验证时是公钥",
     "encodeType": "签名值编码方式 raw | base64 | hex",
-    "signatureValue": "签名值，只有验证时有这个值 optType = verify\""
+    "signatureValue": "签名值，只有验证时有这个值 optType = verify"
   }
 }

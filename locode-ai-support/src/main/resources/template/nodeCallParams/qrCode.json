@@ -1,7 +1,10 @@
 {
   "qrCode": "创建二维码文件：可以是多文件，也可以合并成 pdf，或者多个二维码一个图片",
   "callParams": {
-    "data": "{ \"__type__\": \"variable\", \"value\": \"变量， 数据集就用这个\", } ",
+    "data": {
+      "__type__": "variable",
+      "value": "变量， 数据集就用这个"
+    },
     "fileType": "single | allInOne | pdf",
     "qrsEachRow": "每行显示的二维码数量 int,  fileType = allInOne",
     "fileName": "动态的  二维码文件名模版 String",
@@ -19,6 +22,6 @@
     "offColor": "二维码的背景色 Color",
     "onColor": "二维码的色块颜色 Color",
     "frameColor": "二维码边框颜色 Color",
-    "logoImage": "二维码中间的logo图片 文件\""
+    "logoImage": "二维码中间的logo图片 文件"
   }
 }

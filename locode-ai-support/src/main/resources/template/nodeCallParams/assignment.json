@@ -2,7 +2,10 @@
   "assignment": "赋值运算",
   "callParams": {
     "assignType": "assign | append | merge | property | delete",
-    "targetData": "{ \"__type__\": \"rightValue\", \"value\": \"变量表达式.通常指向一个数据集\" },",
+    "targetData": {
+      "__type__": "rightValue",
+      "value": "变量表达式.通常指向一个数据集"
+    },
     "property": "property 属性名，assignType 为 property 和 delete 时有效 ",
     "data": "值，可以是任意形式的值,"
   }

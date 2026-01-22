@@ -1,0 +1,1004 @@
+{
+  "code": 0,
+  "data": {
+    "projectInfo": {
+      "projectName": "风险投资投后管理系统",
+      "projectDesc": "集中管理所有被投企业的基本信息、交易记录、股权结构、董事会信息、关键人员变动等核心数据，支持多源异构数据的自动化整合与更新。"
+    },
+    "modules": [
+      {
+        "moduleInfo": {
+          "moduleId": "M1",
+          "moduleName": "投后数据管理"
+        },
+        "tables": [
+          {
+            "info": {
+              "tableId": "T1",
+              "tableName": "INVESTEE_COMPANY",
+              "tableLabelName": "被投企业",
+              "tableComment": "被投企业基本信息"
+            },
+            "extends": {
+              "id": "node-1",
+              "type": "T-node",
+              "x": 0,
+              "y": 0,
+              "tableTag": ""
+            }
+          },
+          {
+            "info": {
+              "tableId": "T2",
+              "tableName": "INVESTMENT_TRANSACTION",
+              "tableLabelName": "投资交易记录",
+              "tableComment": "记录每次投资交易详情"
+            },
+            "extends": {
+              "id": "node-2",
+              "type": "T-node",
+              "x": 240,
+              "y": 0,
+              "tableTag": ""
+            }
+          },
+          {
+            "info": {
+              "tableId": "T3",
+              "tableName": "EQUITY_STRUCTURE",
+              "tableLabelName": "股权结构",
+              "tableComment": "被投企业当前股权结构"
+            },
+            "extends": {
+              "id": "node-3",
+              "type": "T-node",
+              "x": 480,
+              "y": 0,
+              "tableTag": ""
+            }
+          },
+          {
+            "info": {
+              "tableId": "T4",
+              "tableName": "BOARD_MEMBER",
+              "tableLabelName": "董事会成员",
+              "tableComment": "董事会成员信息"
+            },
+            "extends": {
+              "id": "node-4",
+              "type": "T-node",
+              "x": 720,
+              "y": 0,
+              "tableTag": ""
+            }
+          },
+          {
+            "info": {
+              "tableId": "T5",
+              "tableName": "KEY_PERSONNEL_CHANGE",
+              "tableLabelName": "关键人员变动",
+              "tableComment": "关键岗位人员变动记录"
+            },
+            "extends": {
+              "id": "node-5",
+              "type": "T-node",
+              "x": 960,
+              "y": 0,
+              "tableTag": ""
+            }
+          },
+          {
+            "info": {
+              "tableId": "T6",
+              "tableName": "EXTERNAL_DATA_SOURCE",
+              "tableLabelName": "外部数据源",
+              "tableComment": "财务报表、市场舆情等外部数据来源"
+            },
+            "extends": {
+              "id": "node-6",
+              "type": "T-node",
+              "x": 1200,
+              "y": 0,
+              "tableTag": ""
+            }
+          }
+        ],
+        "relations": [
+          {
+            "info": {
+              "relationsName": "INVESTEE_COMPANY - INVESTMENT_TRANSACTION",
+              "parentTable": "INVESTEE_COMPANY",
+              "chileTable": "INVESTMENT_TRANSACTION",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "COMPANY_ID",
+                  "childColumn": "COMPANY_ID",
+                  "key": 1
+                }
+              ]
+            },
+            "extends": {
+              "id": "rel-1",
+              "type": "polyline",
+              "sourceNodeId": "node-1",
+              "targetNodeId": "node-2",
+              "startPoint": {
+                "x": 0,
+                "y": 0
+              },
+              "endPoint": {
+                "x": 240,
+                "y": 0
+              },
+              "properties": {
+                "parentId": "T1",
+                "parentTable": "INVESTEE_COMPANY",
+                "chileId": "T2",
+                "chileTable": "INVESTMENT_TRANSACTION",
+                "relationsName": "INVESTEE_COMPANY - INVESTMENT_TRANSACTION",
+                "relationsDesc": "",
+                "referenceColumns": [
+                  {
+                    "index": 1,
+                    "parentColumn": "COMPANY_ID",
+                    "childColumn": "COMPANY_ID",
+                    "key": 1
+                  }
+                ],
+                "id": "rel-1",
+                "tableType": "R",
+                "projectName": "风险投资投后管理系统"
+              },
+              "text": {
+                "x": 120,
+                "y": -10,
+                "value": "INVESTEE_COMPANY - INVESTMENT_TRANSACTION"
+              },
+              "pointsList": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 240,
+                  "y": 0
+                }
+              ]
+            }
+          },
+          {
+            "info": {
+              "relationsName": "INVESTEE_COMPANY - EQUITY_STRUCTURE",
+              "parentTable": "INVESTEE_COMPANY",
+              "chileTable": "EQUITY_STRUCTURE",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "COMPANY_ID",
+                  "childColumn": "COMPANY_ID",
+                  "key": 1
+                }
+              ]
+            },
+            "extends": {
+              "id": "rel-2",
+              "type": "polyline",
+              "sourceNodeId": "node-1",
+              "targetNodeId": "node-3",
+              "startPoint": {
+                "x": 0,
+                "y": 0
+              },
+              "endPoint": {
+                "x": 480,
+                "y": 0
+              },
+              "properties": {
+                "parentId": "T1",
+                "parentTable": "INVESTEE_COMPANY",
+                "chileId": "T3",
+                "chileTable": "EQUITY_STRUCTURE",
+                "relationsName": "INVESTEE_COMPANY - EQUITY_STRUCTURE",
+                "relationsDesc": "",
+                "referenceColumns": [
+                  {
+                    "index": 1,
+                    "parentColumn": "COMPANY_ID",
+                    "childColumn": "COMPANY_ID",
+                    "key": 1
+                  }
+                ],
+                "id": "rel-2",
+                "tableType": "R",
+                "projectName": "风险投资投后管理系统"
+              },
+              "text": {
+                "x": 240,
+                "y": -10,
+                "value": "INVESTEE_COMPANY - EQUITY_STRUCTURE"
+              },
+              "pointsList": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 480,
+                  "y": 0
+                }
+              ]
+            }
+          },
+          {
+            "info": {
+              "relationsName": "INVESTEE_COMPANY - BOARD_MEMBER",
+              "parentTable": "INVESTEE_COMPANY",
+              "chileTable": "BOARD_MEMBER",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "COMPANY_ID",
+                  "childColumn": "COMPANY_ID",
+                  "key": 1
+                }
+              ]
+            },
+            "extends": {
+              "id": "rel-3",
+              "type": "polyline",
+              "sourceNodeId": "node-1",
+              "targetNodeId": "node-4",
+              "startPoint": {
+                "x": 0,
+                "y": 0
+              },
+              "endPoint": {
+                "x": 720,
+                "y": 0
+              },
+              "properties": {
+                "parentId": "T1",
+                "parentTable": "INVESTEE_COMPANY",
+                "chileId": "T4",
+                "chileTable": "BOARD_MEMBER",
+                "relationsName": "INVESTEE_COMPANY - BOARD_MEMBER",
+                "relationsDesc": "",
+                "referenceColumns": [
+                  {
+                    "index": 1,
+                    "parentColumn": "COMPANY_ID",
+                    "childColumn": "COMPANY_ID",
+                    "key": 1
+                  }
+                ],
+                "id": "rel-3",
+                "tableType": "R",
+                "projectName": "风险投资投后管理系统"
+              },
+              "text": {
+                "x": 360,
+                "y": -10,
+                "value": "INVESTEE_COMPANY - BOARD_MEMBER"
+              },
+              "pointsList": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 720,
+                  "y": 0
+                }
+              ]
+            }
+          },
+          {
+            "info": {
+              "relationsName": "INVESTEE_COMPANY - KEY_PERSONNEL_CHANGE",
+              "parentTable": "INVESTEE_COMPANY",
+              "chileTable": "KEY_PERSONNEL_CHANGE",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "COMPANY_ID",
+                  "childColumn": "COMPANY_ID",
+                  "key": 1
+                }
+              ]
+            },
+            "extends": {
+              "id": "rel-4",
+              "type": "polyline",
+              "sourceNodeId": "node-1",
+              "targetNodeId": "node-5",
+              "startPoint": {
+                "x": 0,
+                "y": 0
+              },
+              "endPoint": {
+                "x": 960,
+                "y": 0
+              },
+              "properties": {
+                "parentId": "T1",
+                "parentTable": "INVESTEE_COMPANY",
+                "chileId": "T5",
+                "chileTable": "KEY_PERSONNEL_CHANGE",
+                "relationsName": "INVESTEE_COMPANY - KEY_PERSONNEL_CHANGE",
+                "relationsDesc": "",
+                "referenceColumns": [
+                  {
+                    "index": 1,
+                    "parentColumn": "COMPANY_ID",
+                    "childColumn": "COMPANY_ID",
+                    "key": 1
+                  }
+                ],
+                "id": "rel-4",
+                "tableType": "R",
+                "projectName": "风险投资投后管理系统"
+              },
+              "text": {
+                "x": 480,
+                "y": -10,
+                "value": "INVESTEE_COMPANY - KEY_PERSONNEL_CHANGE"
+              },
+              "pointsList": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 960,
+                  "y": 0
+                }
+              ]
+            }
+          },
+          {
+            "info": {
+              "relationsName": "INVESTEE_COMPANY - EXTERNAL_DATA_SOURCE",
+              "parentTable": "INVESTEE_COMPANY",
+              "chileTable": "EXTERNAL_DATA_SOURCE",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "COMPANY_ID",
+                  "childColumn": "COMPANY_ID",
+                  "key": 1
+                }
+              ]
+            },
+            "extends": {
+              "id": "rel-5",
+              "type": "polyline",
+              "sourceNodeId": "node-1",
+              "targetNodeId": "node-6",
+              "startPoint": {
+                "x": 0,
+                "y": 0
+              },
+              "endPoint": {
+                "x": 1200,
+                "y": 0
+              },
+              "properties": {
+                "parentId": "T1",
+                "parentTable": "INVESTEE_COMPANY",
+                "chileId": "T6",
+                "chileTable": "EXTERNAL_DATA_SOURCE",
+                "relationsName": "INVESTEE_COMPANY - EXTERNAL_DATA_SOURCE",
+                "relationsDesc": "",
+                "referenceColumns": [
+                  {
+                    "index": 1,
+                    "parentColumn": "COMPANY_ID",
+                    "childColumn": "COMPANY_ID",
+                    "key": 1
+                  }
+                ],
+                "id": "rel-5",
+                "tableType": "R",
+                "projectName": "风险投资投后管理系统"
+              },
+              "text": {
+                "x": 600,
+                "y": -10,
+                "value": "INVESTEE_COMPANY - EXTERNAL_DATA_SOURCE"
+              },
+              "pointsList": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1200,
+                  "y": 0
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "tables": [
+      {
+        "columns": [
+          {
+            "columnName": "COMPANY_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": true,
+            "scale": 0,
+            "key": 1,
+            "index": 1,
+            "fieldLabelName": "企业ID"
+          },
+          {
+            "columnName": "COMPANY_NAME",
+            "columnType": "varchar(128)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 128,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 2,
+            "index": 2,
+            "fieldLabelName": "企业名称"
+          },
+          {
+            "columnName": "INDUSTRY",
+            "columnType": "varchar(64)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": false,
+            "maxLength": 64,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 3,
+            "index": 3,
+            "fieldLabelName": "所属行业"
+          },
+          {
+            "columnName": "REGISTERED_CAPITAL",
+            "columnType": "decimal(18,2)",
+            "fieldType": "money",
+            "javaType": "java.math.BigDecimal",
+            "lazyFetch": false,
+            "mandatory": false,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 2,
+            "key": 4,
+            "index": 4,
+            "fieldLabelName": "注册资本"
+          },
+          {
+            "columnName": "ESTABLISHMENT_DATE",
+            "columnType": "date",
+            "fieldType": "date",
+            "javaType": "java.time.LocalDate",
+            "lazyFetch": false,
+            "mandatory": false,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 5,
+            "index": 5,
+            "fieldLabelName": "成立日期"
+          },
+          {
+            "columnName": "STATUS",
+            "columnType": "varchar(20)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 20,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 6,
+            "index": 6,
+            "fieldLabelName": "状态"
+          }
+        ],
+        "tableInfo": {
+          "tableId": "T1",
+          "tableType": "T",
+          "tableName": "INVESTEE_COMPANY",
+          "tableLabelName": "被投企业",
+          "tableComment": "被投企业基本信息"
+        }
+      },
+      {
+        "columns": [
+          {
+            "columnName": "TRANSACTION_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": true,
+            "scale": 0,
+            "key": 1,
+            "index": 1,
+            "fieldLabelName": "交易ID"
+          },
+          {
+            "columnName": "COMPANY_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 2,
+            "index": 2,
+            "fieldLabelName": "企业ID"
+          },
+          {
+            "columnName": "INVESTMENT_DATE",
+            "columnType": "date",
+            "fieldType": "date",
+            "javaType": "java.time.LocalDate",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 3,
+            "index": 3,
+            "fieldLabelName": "投资日期"
+          },
+          {
+            "columnName": "AMOUNT",
+            "columnType": "decimal(18,2)",
+            "fieldType": "money",
+            "javaType": "java.math.BigDecimal",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 2,
+            "key": 4,
+            "index": 4,
+            "fieldLabelName": "投资金额"
+          },
+          {
+            "columnName": "EQUITY_RATIO",
+            "columnType": "decimal(5,2)",
+            "fieldType": "float",
+            "javaType": "java.math.BigDecimal",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 2,
+            "key": 5,
+            "index": 5,
+            "fieldLabelName": "持股比例"
+          },
+          {
+            "columnName": "ROUND",
+            "columnType": "varchar(20)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": false,
+            "maxLength": 20,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 6,
+            "index": 6,
+            "fieldLabelName": "融资轮次"
+          }
+        ],
+        "tableInfo": {
+          "tableId": "T2",
+          "tableType": "T",
+          "tableName": "INVESTMENT_TRANSACTION",
+          "tableLabelName": "投资交易记录",
+          "tableComment": "记录每次投资交易详情"
+        }
+      },
+      {
+        "columns": [
+          {
+            "columnName": "STRUCTURE_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": true,
+            "scale": 0,
+            "key": 1,
+            "index": 1,
+            "fieldLabelName": "结构ID"
+          },
+          {
+            "columnName": "COMPANY_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 2,
+            "index": 2,
+            "fieldLabelName": "企业ID"
+          },
+          {
+            "columnName": "SHAREHOLDER_NAME",
+            "columnType": "varchar(128)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 128,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 3,
+            "index": 3,
+            "fieldLabelName": "股东名称"
+          },
+          {
+            "columnName": "EQUITY_RATIO",
+            "columnType": "decimal(5,2)",
+            "fieldType": "float",
+            "javaType": "java.math.BigDecimal",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 2,
+            "key": 4,
+            "index": 4,
+            "fieldLabelName": "持股比例"
+          },
+          {
+            "columnName": "SHAREHOLDER_TYPE",
+            "columnType": "varchar(20)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": false,
+            "maxLength": 20,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 5,
+            "index": 5,
+            "fieldLabelName": "股东类型"
+          },
+          {
+            "columnName": "UPDATE_TIME",
+            "columnType": "datetime",
+            "fieldType": "datetime",
+            "javaType": "java.time.LocalDateTime",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 6,
+            "index": 6,
+            "fieldLabelName": "更新时间"
+          }
+        ],
+        "tableInfo": {
+          "tableId": "T3",
+          "tableType": "T",
+          "tableName": "EQUITY_STRUCTURE",
+          "tableLabelName": "股权结构",
+          "tableComment": "被投企业当前股权结构"
+        }
+      },
+      {
+        "columns": [
+          {
+            "columnName": "MEMBER_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": true,
+            "scale": 0,
+            "key": 1,
+            "index": 1,
+            "fieldLabelName": "成员ID"
+          },
+          {
+            "columnName": "COMPANY_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 2,
+            "index": 2,
+            "fieldLabelName": "企业ID"
+          },
+          {
+            "columnName": "NAME",
+            "columnType": "varchar(64)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 64,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 3,
+            "index": 3,
+            "fieldLabelName": "姓名"
+          },
+          {
+            "columnName": "POSITION",
+            "columnType": "varchar(64)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 64,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 4,
+            "index": 4,
+            "fieldLabelName": "职位"
+          },
+          {
+            "columnName": "APPOINTMENT_DATE",
+            "columnType": "date",
+            "fieldType": "date",
+            "javaType": "java.time.LocalDate",
+            "lazyFetch": false,
+            "mandatory": false,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 5,
+            "index": 5,
+            "fieldLabelName": "任命日期"
+          },
+          {
+            "columnName": "IS_ACTIVE",
+            "columnType": "tinyint(1)",
+            "fieldType": "boolean",
+            "javaType": "java.lang.Boolean",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 6,
+            "index": 6,
+            "fieldLabelName": "是否在职"
+          }
+        ],
+        "tableInfo": {
+          "tableId": "T4",
+          "tableType": "T",
+          "tableName": "BOARD_MEMBER",
+          "tableLabelName": "董事会成员",
+          "tableComment": "董事会成员信息"
+        }
+      },
+      {
+        "columns": [
+          {
+            "columnName": "CHANGE_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": true,
+            "scale": 0,
+            "key": 1,
+            "index": 1,
+            "fieldLabelName": "变动ID"
+          },
+          {
+            "columnName": "COMPANY_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 2,
+            "index": 2,
+            "fieldLabelName": "企业ID"
+          },
+          {
+            "columnName": "PERSON_NAME",
+            "columnType": "varchar(64)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 64,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 3,
+            "index": 3,
+            "fieldLabelName": "人员姓名"
+          },
+          {
+            "columnName": "POSITION",
+            "columnType": "varchar(64)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 64,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 4,
+            "index": 4,
+            "fieldLabelName": "职位"
+          },
+          {
+            "columnName": "CHANGE_TYPE",
+            "columnType": "varchar(20)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 20,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 5,
+            "index": 5,
+            "fieldLabelName": "变动类型"
+          },
+          {
+            "columnName": "CHANGE_DATE",
+            "columnType": "date",
+            "fieldType": "date",
+            "javaType": "java.time.LocalDate",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 6,
+            "index": 6,
+            "fieldLabelName": "变动日期"
+          }
+        ],
+        "tableInfo": {
+          "tableId": "T5",
+          "tableType": "T",
+          "tableName": "KEY_PERSONNEL_CHANGE",
+          "tableLabelName": "关键人员变动",
+          "tableComment": "关键岗位人员变动记录"
+        }
+      },
+      {
+        "columns": [
+          {
+            "columnName": "SOURCE_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": true,
+            "scale": 0,
+            "key": 1,
+            "index": 1,
+            "fieldLabelName": "数据源ID"
+          },
+          {
+            "columnName": "COMPANY_ID",
+            "columnType": "varchar(32)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 2,
+            "index": 2,
+            "fieldLabelName": "企业ID"
+          },
+          {
+            "columnName": "DATA_TYPE",
+            "columnType": "varchar(20)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 20,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 3,
+            "index": 3,
+            "fieldLabelName": "数据类型"
+          },
+          {
+            "columnName": "SOURCE_URL",
+            "columnType": "varchar(255)",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": false,
+            "maxLength": 255,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 4,
+            "index": 4,
+            "fieldLabelName": "数据源链接"
+          },
+          {
+            "columnName": "COLLECT_DATE",
+            "columnType": "date",
+            "fieldType": "date",
+            "javaType": "java.time.LocalDate",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 5,
+            "index": 5,
+            "fieldLabelName": "采集日期"
+          },
+          {
+            "columnName": "CONTENT_SUMMARY",
+            "columnType": "text",
+            "fieldType": "text",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": false,
+            "maxLength": 0,
+            "primaryKey": false,
+            "scale": 0,
+            "key": 6,
+            "index": 6,
+            "fieldLabelName": "内容摘要"
+          }
+        ],
+        "tableInfo": {
+          "tableId": "T6",
+          "tableType": "T",
+          "tableName": "EXTERNAL_DATA_SOURCE",
+          "tableLabelName": "外部数据源",
+          "tableComment": "财务报表、市场舆情等外部数据来源"
+        }
+      }
+    ]
+  },
+  "message": "OK"
+}

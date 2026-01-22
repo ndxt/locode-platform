@@ -3,6 +3,6 @@
   "callParams": {
     "serverId": "FTP 服务器资源ID String",
     "file": "文件数据源",
-    "filePath": "FTP 服务器上的目标路径 String 模板，默认为根目录 /\""
+    "filePath": "FTP 服务器上的目标路径 String 模板，默认为根目录 /"
   }
 }

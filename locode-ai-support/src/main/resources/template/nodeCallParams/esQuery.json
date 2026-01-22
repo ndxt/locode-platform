@@ -6,11 +6,38 @@
     "queryWord": "“查询关键字",
     "minimumShouldMath": "最小匹配数量",
     "highlightColor": "高亮颜色",
-    "filterMap": "{ // 这个是过滤条件 \"__type__\": \"list-as-map\", \"value\": [ {  key: \"请求参数名\" ",
-    "value": "ASC|DESC\", } ] } ",
-    "queryFields": "{ // 查询字读啊 \"__type__\": \"list-as-map\", \"value\": [ {  key: \"字段\" ",
-    "sortFields": "{ // 排序字段 \"__type__\": \"list-as-map\", \"value\": [ {  key: \"字段\" ",
+    "filterMap": {
+      "__description": "这个是过滤条件",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "请求参数名",
+          "template": "字符串模版，或者表达式（=开头），优先级高于下面的value",
+          "value": "参数值常量"
+        }
+      ]
+    },
+    "queryFields": {
+      "__description": "查询返回的字段列表",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "字段名",
+          "value": "true|false 是否高亮显示"
+        }
+      ]
+    },
+    "sortFields": {
+      "__description": "排序字段",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "字段",
+          "value": "ASC|DESC"
+        }
+      ]
+    },
     "pageNo": "1 页码",
-    "pageSize": "20 每页数量\""
+    "pageSize": "20 每页数量"
   }
 }

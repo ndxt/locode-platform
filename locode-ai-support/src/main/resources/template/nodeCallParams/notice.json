@@ -8,6 +8,6 @@
     "content": "消息内容",
     "msgType": "消息类别: message 消息、 notify 通知、 warning 警告，默认msg",
     "optTag": "关联业务主键，String",
-    "extraPrams": "其他参数，任意类型，转换为字符串长度不超过500\""
+    "extraPrams": "其他参数，任意类型，转换为字符串长度不超过500"
   }
 }

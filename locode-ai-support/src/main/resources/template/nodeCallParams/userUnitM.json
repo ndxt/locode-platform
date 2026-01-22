@@ -2,6 +2,10 @@
   "userUnitM": "用户机构维护操作",
   "callParams": {
     "optType": "操作类型：create(创建用户机构关系) | update(更新用户机构关系) | delete(删除用户机构关系)",
-    "userUnit": "{ \"__type__\": \"variable\", \"value\": \"数据集名.变量名\" } -------------------------------------------------------------------------------------------------------------- 创建用户机构关系时必须包含： - userUnit: 用户机构关系信息（userCode, unitCode, userStation, userRank等） - topUnit 从上下文自动获取 更新用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID - userUnit中其他要更新的字段 删除用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID"
+    "userUnit": {
+      "__description": "-------------------------------------------------------------------------------------------------------------- 创建用户机构关系时必须包含： - userUnit: 用户机构关系信息（userCode, unitCode, userStation, userRank等） - topUnit 从上下文自动获取 更新用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID - userUnit中其他要更新的字段 删除用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID",
+      "__type__": "variable",
+      "value": "数据集名.变量名"
+    }
   }
 }
