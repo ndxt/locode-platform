@@ -72,7 +72,7 @@ public class CertificateFilterAspect {
             topUnit = attainCallArgs(joinPoint, topUnit);
         }
         if(StringUtils.isBlank(topUnit)){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接口 "+joinPoint.getSignature()+" 中缺少topUnit参数！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "调用接口 "+joinPoint.getSignature()+" 时缺少topUnit参数！");
         }
         // 验证用户角色，所以角色都可以放行， 但要判断是否在当前租户中
         if(ConstValueRepo.GROUP_ROLE_LOGGED_IN_USER.equals(filterInfo.groupRole())){

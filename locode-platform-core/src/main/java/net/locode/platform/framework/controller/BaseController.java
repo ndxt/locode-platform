@@ -38,6 +38,7 @@ public abstract class BaseController {
 
     public static final String OBJ_LIST = "objList";
     public static final String PAGE_DESC = "pageDesc";
+    private static final int trace_info_size = 5;
 
     protected Logger logger = LoggerFactory.getLogger(BaseController.class);
     /**
@@ -95,10 +96,10 @@ public abstract class BaseController {
                                 this.logDebug ? ObjectException.extortExceptionOriginMessage(objex) :
                                         getI18nMessage("error.500.unknown", request));
                 if(this.logDebug) {
-                    responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(objex));
+                    responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(objex, trace_info_size));
                 } else {
                     responseData.addResponseData("originMessage", ObjectException.extortExceptionOriginMessage(objex));
-                    logger.error(ObjectException.extortExceptionTraceMessage(objex));
+                    logger.error(ObjectException.extortExceptionTraceMessage(objex, trace_info_size));
                 }
                 responseData.addResponseData("object", objex.getObjectData());
                 JsonResultUtils.writeResponseDataAsJson(responseData, response);
@@ -106,7 +107,7 @@ public abstract class BaseController {
             return;
         }
         logger.error("请求：{} 发生错误：{} ", request.getRequestURL().toString(),
-                ObjectException.extortExceptionMessage(ex));
+                ObjectException.extortExceptionMessage(ex, trace_info_size));
         BindingResult bindingResult = null;
         if(ex instanceof BindException binder){
             bindingResult = binder.getBindingResult();
@@ -134,9 +135,9 @@ public abstract class BaseController {
                         this.logDebug ? ObjectException.extortExceptionOriginMessage(ex) :
                                 getI18nMessage("error.500.unknown", request));
         if(this.logDebug) {
-            responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(ex));
+            responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(ex, trace_info_size));
         }
-        logger.error("捕获到异常：{}", ObjectException.extortExceptionMessage(ex, 10));
+        logger.error("捕获到异常：{} ", ObjectException.extortExceptionMessage(ex, trace_info_size));
         JsonResultUtils.writeResponseDataAsJson(responseData, response);
     }
 

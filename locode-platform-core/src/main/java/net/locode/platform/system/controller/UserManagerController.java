@@ -15,6 +15,7 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
@@ -114,10 +115,10 @@ public class UserManagerController extends BaseController {
         userInfoManager.changeUserPassword(loginDto, 2);
     }
 
-    @Operation(summary = "修改用户信息", description = "修改用户名、性别、生日等等")
+    @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日等等")
     @PutMapping("/updateSelf")
     @WrapUpResponseBody
-    public void updateUserInfo(@RequestBody UserInfo userInfo, HttpServletRequest request) {
+    public void updateUserSelfInfo(@RequestBody UserInfo userInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         userInfo.setUserCode(currentUser.getUserCode());
         UserInfo dbUser = userInfoManager.getUserByCode(userInfo.getUserCode());
@@ -206,6 +207,25 @@ public class UserManagerController extends BaseController {
         filters.put("topUnit", topUnit);
         List<UserInfo> users = userInfoManager.listUsersByProperties(filters, pageDesc);
         return PageQueryResult.createResult(users, pageDesc);
+    }
+
+    @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日等等")
+    @PutMapping("/update")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN) //topUnit 必须有供权限判断
+    public void updateUserInfo(@RequestBody UserInfo userInfo, String topUnit, HttpServletRequest request) {
+        if(!SecurityMetadata.isTenantUser(topUnit, userInfo.getUserCode())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "用户 " + userInfo.getUserCode() + " 不属于租户 " + topUnit + ", 您没有权限查看其详细信息！");
+        }
+        UserInfo dbUser = userInfoManager.getUserByCode(userInfo.getUserCode());
+        if(!ConstValueRepo.USER_TYPE_ADMIN_CREATE.equals(dbUser.getUserType())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "用户 " + userInfo.getUserCode() + " 不是管理员创建用户， 您没有权限修改其信息！");
+        }
+        userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
+        userInfoManager.updateUserInfo(userInfo);
+        CodeRepositoryCache.evictCache("UserInfo", topUnit);
     }
 
     @Operation(summary = "修改用户状态")
