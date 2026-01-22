@@ -213,7 +213,7 @@ public class UserManagerController extends BaseController {
     @PutMapping("/update")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN) //topUnit 必须有供权限判断
-    public void updateUserInfo(@RequestBody UserInfo userInfo, String topUnit, HttpServletRequest request) {
+    public void updateUserInfo(@RequestBody UserInfo userInfo, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, userInfo.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "用户 " + userInfo.getUserCode() + " 不属于租户 " + topUnit + ", 您没有权限查看其详细信息！");
