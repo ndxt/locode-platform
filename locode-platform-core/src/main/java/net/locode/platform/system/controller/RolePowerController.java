@@ -182,7 +182,7 @@ public class RolePowerController extends BaseController {
         rolePowerManager.deleteUserRole(userCode, roleCode);
     }
 
-    @GetMapping("/userRole/user/{userCode}")
+    @GetMapping("/userRole/{userCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询用户的所有角色")
     @CertificateFilter(topUnit = "topUnit")
@@ -190,7 +190,7 @@ public class RolePowerController extends BaseController {
         return rolePowerManager.listUserRolesByUser(topUnit, userCode);
     }
 
-    @GetMapping("/userRole/role/{roleCode}")
+    @GetMapping("/roleUser/{roleCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询角色的所有用户")
     @CertificateFilter(topUnit = "topUnit")
