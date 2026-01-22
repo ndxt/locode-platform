@@ -2,6 +2,7 @@ package net.locode.platform.ai.controller;
 
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.AiDesignManager;
@@ -9,6 +10,8 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,5 +64,19 @@ public class AiDesignController extends BaseController {
     @Operation(summary = "生成表结构设计", description = "根据模块功能描述生成符合规范的表结构JSON")
     public Object generateTableStruct(@RequestBody SimpleRequest request) {
         return aiDesignManager.generateTableStruct(request);
+    }
+
+    /**
+     * 清除设计历史记忆
+     *
+     * @param conversationId 会话ID
+     */
+    @DeleteMapping("/history/{conversationId}")
+    @WrapUpResponseBody
+    @Operation(summary = "清除设计历史", description = "清除指定会话的设计记忆")
+    public void clearHistory(
+            @Parameter(description = "会话ID", required = true)
+            @PathVariable String conversationId) {
+        aiDesignManager.clearDesignHistory(conversationId);
     }
 }

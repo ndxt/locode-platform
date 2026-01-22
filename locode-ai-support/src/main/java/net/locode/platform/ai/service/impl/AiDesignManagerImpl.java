@@ -8,7 +8,11 @@ import net.locode.platform.ai.service.AiDesignManager;
 import net.locode.platform.ai.utils.AiRequestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -34,6 +38,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
     private static final String TABLE_STRUCT_PROMPT_RESOURCE = "prompt/tableStruct.md";
 
     private final ChatClient chatClient;
+    private final ChatMemory chatMemory;
     private final String workflowSpecification;
     private final String workflowExample;
     private final String modulesSpecification;
@@ -41,9 +46,18 @@ public class AiDesignManagerImpl implements AiDesignManager {
 
     @Autowired
     public AiDesignManagerImpl(ChatClient.Builder chatClientBuilder) {
+        this.chatMemory = MessageWindowChatMemory.builder()
+                .chatMemoryRepository(new InMemoryChatMemoryRepository())
+                .maxMessages(100)
+                .build();
+
         this.chatClient = chatClientBuilder
                 .defaultSystem(DESIGN_SYSTEM_PROMPT)
-                .defaultAdvisors(new SimpleLoggerAdvisor())
+                .defaultAdvisors(
+                        MessageChatMemoryAdvisor.builder(chatMemory)
+                                .build(),
+                        new SimpleLoggerAdvisor()
+                )
                 .defaultOptions(
                         DashScopeChatOptions.builder()
                                 .temperature(0.7)
@@ -66,6 +80,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         }
 
         String response = chatClient.prompt()
+                .advisors(advisorSpec ->
+                        advisorSpec.param("conversationId", request.getConversationId()))
                 .system(WORKFLOW_SYSTEM_PROMPT)
                 .user(buildWorkflowPrompt(description))
                 .options(
@@ -88,6 +104,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         // 使用网页搜索 相关领域知识
         request.setUseWebSearch(true);
         String response = chatClient.prompt()
+                .advisors(advisorSpec ->
+                        advisorSpec.param("conversationId", request.getConversationId()))
                 .system(MODULES_SYSTEM_PROMPT)
                 .user(buildModulesPrompt(description))
                 .options(
@@ -110,6 +128,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         // 使用网页搜索 相关领域知识
         request.setUseWebSearch(true);
         String response = chatClient.prompt()
+                .advisors(advisorSpec ->
+                        advisorSpec.param("conversationId", request.getConversationId()))
                 .system(tableStructSystemPrompt)
                 .user(buildTableStructPrompt(description))
                 .options(
@@ -121,6 +141,11 @@ public class AiDesignManagerImpl implements AiDesignManager {
             throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的表结构JSON");
         }
         return JSON.parse(cleaned);
+    }
+
+    @Override
+    public void clearDesignHistory(String conversationId) {
+        chatMemory.clear(conversationId);
     }
 
     private String buildWorkflowPrompt(String description) {

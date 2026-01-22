@@ -30,4 +30,11 @@ public interface AiDesignManager {
      * @return 表结构JSON对象
      */
     Object generateTableStruct(SimpleRequest request);
+
+    /**
+     * 清除设计会话历史
+     *
+     * @param conversationId 会话ID
+     */
+    void clearDesignHistory(String conversationId);
 }
