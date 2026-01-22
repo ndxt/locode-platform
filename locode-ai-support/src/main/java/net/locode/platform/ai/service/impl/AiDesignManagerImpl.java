@@ -2,6 +2,7 @@ package net.locode.platform.ai.service.impl;
 
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.alibaba.fastjson2.JSON;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.AiDesignManager;
 import net.locode.platform.ai.utils.AiRequestUtils;
@@ -106,7 +107,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         if (StringUtils.isBlank(description)) {
             throw new IllegalArgumentException("模块功能描述不能为空");
         }
-
+        // 使用网页搜索 相关领域知识
+        request.setUseWebSearch(true);
         String response = chatClient.prompt()
                 .system(tableStructSystemPrompt)
                 .user(buildTableStructPrompt(description))
@@ -116,7 +118,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
                 .content();
         String cleaned = cleanJsonOutput(response);
         if (StringUtils.isBlank(cleaned)) {
-            throw new IllegalStateException("AI未返回有效的表结构JSON");
+            throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的表结构JSON");
         }
         return JSON.parse(cleaned);
     }
