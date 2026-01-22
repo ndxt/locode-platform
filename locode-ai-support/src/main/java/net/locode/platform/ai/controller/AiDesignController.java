@@ -49,4 +49,17 @@ public class AiDesignController extends BaseController {
     public Object generateModules(@RequestBody SimpleRequest request) {
         return aiDesignManager.generateModules(request);
     }
+
+    /**
+     * 生成模块相关表结构JSON
+     *
+     * @param request 表结构生成请求
+     * @return 表结构JSON对象
+     */
+    @PostMapping("/gen-table-struct")
+    @WrapUpResponseBody
+    @Operation(summary = "生成表结构设计", description = "根据模块功能描述生成符合规范的表结构JSON")
+    public Object generateTableStruct(@RequestBody SimpleRequest request) {
+        return aiDesignManager.generateTableStruct(request);
+    }
 }

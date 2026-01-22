@@ -1,0 +1,4302 @@
+{
+  "projectInfo": {
+    "creatorCode": "U5iJtAdt",
+    "creatorName": "杨淮生",
+    "followedSum": 1,
+    "industryCategory": "ZZ",
+    "lastUpdateTIme": "2025-10-08 00:00:00",
+    "projectDesc": "乐扣平台2.0版本，用AI重构低代码平台。",
+    "projectForkedTimes": 0,
+    "projectId": "7l5W7dcOQwm2D9ClMV1Luw",
+    "projectName": "乐扣平台2.0 - AI版",
+    "sortScore": 5,
+    "tableForkedTimes": 0,
+    "tableViewedTimes": 0,
+    "visibility": "I"
+  },
+  "modules": [
+    {
+      "tables": [
+        {
+          "info": {
+            "tableId": "FAfJ4bVuTL68P4c2ZzVuXA",
+            "tableName": "f_flow_define",
+            "tableLabelName": "流程定义"
+          },
+          "extends": {
+            "id": "87bdec36-5064-4377-a739-7a5a8598f25e",
+            "type": "T-node",
+            "x": -289,
+            "y": 602,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "2Ht7CZbdTxuYvGWbKt9KiQ",
+            "tableName": "f_flow_event_info",
+            "tableLabelName": "流程时间信息"
+          },
+          "extends": {
+            "id": "007be045-daaa-4e00-bb9f-65cdf272fa6c",
+            "type": "T-node",
+            "x": -288,
+            "y": 872,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "Gx7FedKERq2L5NA1EXZckw",
+            "tableName": "f_flow_role_define",
+            "tableLabelName": "流程角色定义",
+            "tableComment": "流程角色定义"
+          },
+          "extends": {
+            "id": "cbbf58a7-0ece-4e84-bfea-4fbf948f76f0",
+            "type": "T-node",
+            "x": 69,
+            "y": 274,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "kyFf9wsyQDi1gwHHStWSrQ",
+            "tableName": "f_flow_variable_define",
+            "tableLabelName": "流程变量定义"
+          },
+          "extends": {
+            "id": "f8ef4aeb-521f-4088-a25f-4d4c86b199df",
+            "type": "T-node",
+            "x": 528,
+            "y": 266,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "uNwuYp1ZQzmDd2klnL9NgA",
+            "tableName": "F_MODULE_INFO",
+            "tableLabelName": "业务模块"
+          },
+          "extends": {
+            "id": "f79db96b-b13d-4e7d-9082-0a54a580ff52",
+            "type": "T-node",
+            "x": 360,
+            "y": -73,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "fVG1ozuqQgC81AydcvZh3g",
+            "tableName": "f_flow_organize_define",
+            "tableLabelName": "流程组织定义"
+          },
+          "extends": {
+            "id": "e7c31069-b596-4057-9833-547f105be7b4",
+            "type": "T-node",
+            "x": 965,
+            "y": 265,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "EUKRl2pRR-y92ItVtSwk1g",
+            "tableName": "f_flow_instance",
+            "tableLabelName": "流程实例"
+          },
+          "extends": {
+            "id": "a9670444-9ca0-43cb-a8bf-4cca90dc8420",
+            "type": "T-node",
+            "x": 287,
+            "y": 801,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "MKpVAe-QSp2pVonbj1Nehg",
+            "tableName": "f_flow_node_instance",
+            "tableLabelName": "流程节点实例"
+          },
+          "extends": {
+            "id": "226a1a9c-19b6-4b47-bfee-e6df3ca34ebb",
+            "type": "T-node",
+            "x": -599,
+            "y": 1181,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "zN24ACVaSlOfyYRjBthKfQ",
+            "tableName": "f_role_formula",
+            "tableLabelName": "预定义权限表达式",
+            "tableComment": "预定义权限表达式"
+          },
+          "extends": {
+            "id": "3dc140a5-c51f-4a36-84e4-47d2626a6728",
+            "type": "T-node",
+            "x": -535,
+            "y": 115,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "1dJfNgmBTu6Jmg1tbNp9nA",
+            "tableName": "f_flow_stage",
+            "tableLabelName": "流程阶段实例"
+          },
+          "extends": {
+            "id": "9354615c-9087-470d-9f3c-2e1be51a2653",
+            "type": "T-node",
+            "x": 121,
+            "y": 1173,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "kpEYZd8BQi2PgEgavBv2XA",
+            "tableName": "f_flow_variable",
+            "tableLabelName": "流程变量实例"
+          },
+          "extends": {
+            "id": "0bf20402-e1bf-4470-972b-be88074b400d",
+            "type": "T-node",
+            "x": 526,
+            "y": 1180,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "Wm1HZymYTe-g0nbwKeA11g",
+            "tableName": "f_flow_work_team",
+            "tableLabelName": "流程办件角色成员",
+            "tableComment": "wf_team"
+          },
+          "extends": {
+            "id": "a0666a18-05f4-4d00-a0c7-1b3b13273a75",
+            "type": "T-node",
+            "x": 904,
+            "y": 1181,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "hJKlaycDQF2XRO4R57IZuA",
+            "tableName": "f_flow_organize",
+            "tableLabelName": "流程实例机构组织"
+          },
+          "extends": {
+            "id": "3a950033-c57e-4141-ac25-69f47a1e75bd",
+            "type": "T-node",
+            "x": -230,
+            "y": 1177,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "tmfhHWRSSQCU3SSKnQAWMw",
+            "tableName": "f_role_relegate",
+            "tableLabelName": "行政角色委托（用于工作流）",
+            "tableComment": "这里的role 为框架的行政角色\n不是 办件的 flow_role"
+          },
+          "extends": {
+            "id": "94fa6669-b414-451f-acf3-0a1aaa52654c",
+            "type": "T-node",
+            "x": -541,
+            "y": 355,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "0341_fOzRIq9ECfO1VFBng",
+            "tableName": "f_flow_runtime_warning",
+            "tableLabelName": "流程运行时预警信息",
+            "tableComment": "流程运行时预警信息"
+          },
+          "extends": {
+            "id": "5767cea6-024e-46a2-a12b-d240e4ca2320",
+            "type": "T-node",
+            "x": 979,
+            "y": 809,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "-krCza1oQbeKPbYepGFfow",
+            "tableName": "F_Flow_Transition",
+            "tableLabelName": "流程的节点流转",
+            "tableComment": "流程的节点流转"
+          },
+          "extends": {
+            "id": "3ba88748-1aad-4673-87f7-c482d35dfc8f",
+            "type": "T-node",
+            "x": -860,
+            "y": 628,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "_DEEhCHNTJSmheIx_3UodQ",
+            "tableName": "F_FLOW_NODE_INFO",
+            "tableLabelName": "流程节点信息"
+          },
+          "extends": {
+            "id": "98da7d1b-8bb0-4ee3-aafd-2e18f6355626",
+            "type": "T-node",
+            "x": -933,
+            "y": 926,
+            "tableTag": ""
+          }
+        },
+        {
+          "info": {
+            "tableId": "cXAPvSvPQGyvS9KcJ6x_2Q",
+            "tableName": "F_FLOW_STAGE_DEFINE",
+            "tableLabelName": "流程阶段定义"
+          },
+          "extends": {
+            "id": "3c8cd02f-26c2-4372-832e-cd2594335657",
+            "type": "T-node",
+            "x": 1395,
+            "y": 275,
+            "tableTag": ""
+          }
+        }
+      ],
+      "views": [],
+      "relations": [
+        {
+          "info": {
+            "relationsName": "f_flow_role_define - F_MODULE_INFO",
+            "parentTable": "f_flow_role_define",
+            "chileTable": "F_MODULE_INFO",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "MODULE_ID",
+                "childColumn": "MODULE_ID",
+                "key": 1
+              }
+            ]
+          },
+          "extends": {
+            "id": "d57326a6-d27d-4158-a27b-97476916750c",
+            "type": "polyline",
+            "sourceNodeId": "cbbf58a7-0ece-4e84-bfea-4fbf948f76f0",
+            "targetNodeId": "f79db96b-b13d-4e7d-9082-0a54a580ff52",
+            "startPoint": {
+              "x": 69,
+              "y": 189
+            },
+            "endPoint": {
+              "x": 360,
+              "y": 12
+            },
+            "properties": {
+              "parentId": "Gx7FedKERq2L5NA1EXZckw",
+              "parentTable": "f_flow_role_define",
+              "chileId": "uNwuYp1ZQzmDd2klnL9NgA",
+              "chileTable": "F_MODULE_INFO",
+              "relationsName": "f_flow_role_define - F_MODULE_INFO",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "MODULE_ID",
+                  "childColumn": "MODULE_ID",
+                  "key": 1
+                }
+              ],
+              "id": "d57326a6-d27d-4158-a27b-97476916750c",
+              "tableType": "R",
+              "projectName": "乐扣平台AI版"
+            },
+            "text": {
+              "x": 256.5,
+              "y": 42,
+              "value": "f_flow_role_define - F_MODULE_INFO"
+            },
+            "pointsList": [
+              {
+                "x": 69,
+                "y": 189
+              },
+              {
+                "x": 69,
+                "y": 42
+              },
+              {
+                "x": 360,
+                "y": 42
+              },
+              {
+                "x": 360,
+                "y": 12
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "f_flow_define - F_MODULE_INFO",
+            "parentTable": "f_flow_define",
+            "chileTable": "F_MODULE_INFO",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "MODULE_ID",
+                "childColumn": "MODULE_ID",
+                "key": 1
+              }
+            ]
+          },
+          "extends": {
+            "id": "d7cc8367-514b-4c4b-a1f6-89799fe5af88",
+            "type": "polyline",
+            "sourceNodeId": "87bdec36-5064-4377-a739-7a5a8598f25e",
+            "targetNodeId": "f79db96b-b13d-4e7d-9082-0a54a580ff52",
+            "startPoint": {
+              "x": -289,
+              "y": 517
+            },
+            "endPoint": {
+              "x": 210,
+              "y": -73
+            },
+            "properties": {
+              "parentId": "FAfJ4bVuTL68P4c2ZzVuXA",
+              "parentTable": "f_flow_define",
+              "chileId": "uNwuYp1ZQzmDd2klnL9NgA",
+              "chileTable": "F_MODULE_INFO",
+              "relationsName": "f_flow_define - F_MODULE_INFO",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "MODULE_ID",
+                  "childColumn": "MODULE_ID",
+                  "key": 1
+                }
+              ],
+              "id": "d7cc8367-514b-4c4b-a1f6-89799fe5af88",
+              "tableType": "R",
+              "projectName": "乐扣平台AI版"
+            },
+            "text": {
+              "x": -289,
+              "y": 222,
+              "value": "f_flow_define - F_MODULE_INFO"
+            },
+            "pointsList": [
+              {
+                "x": -289,
+                "y": 517
+              },
+              {
+                "x": -289,
+                "y": -73
+              },
+              {
+                "x": 210,
+                "y": -73
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "f_flow_instance - f_flow_define",
+            "parentTable": "f_flow_instance",
+            "chileTable": "f_flow_define",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "FLOW_CODE",
+                "childColumn": "FLOW_CODE",
+                "key": 1
+              },
+              {
+                "index": 2,
+                "parentColumn": "flow_version",
+                "childColumn": "flow_version",
+                "key": 2
+              }
+            ]
+          },
+          "extends": {
+            "id": "6280bd70-79ea-47db-9451-0988e9791073",
+            "type": "polyline",
+            "sourceNodeId": "a9670444-9ca0-43cb-a8bf-4cca90dc8420",
+            "targetNodeId": "87bdec36-5064-4377-a739-7a5a8598f25e",
+            "startPoint": {
+              "x": 287,
+              "y": 716
+            },
+            "endPoint": {
+              "x": -139,
+              "y": 602
+            },
+            "properties": {
+              "parentId": "EUKRl2pRR-y92ItVtSwk1g",
+              "parentTable": "f_flow_instance",
+              "chileId": "FAfJ4bVuTL68P4c2ZzVuXA",
+              "chileTable": "f_flow_define",
+              "relationsName": "f_flow_instance - f_flow_define",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "FLOW_CODE",
+                  "childColumn": "FLOW_CODE",
+                  "key": 1
+                },
+                {
+                  "index": 2,
+                  "parentColumn": "flow_version",
+                  "childColumn": "flow_version",
+                  "key": 2
+                }
+              ],
+              "id": "6280bd70-79ea-47db-9451-0988e9791073",
+              "tableType": "R",
+              "projectName": "乐扣平台AI版"
+            },
+            "text": {
+              "x": 76.5,
+              "y": 602,
+              "value": "f_flow_instance - f_flow_define"
+            },
+            "pointsList": [
+              {
+                "x": 287,
+                "y": 716
+              },
+              {
+                "x": 287,
+                "y": 602
+              },
+              {
+                "x": -139,
+                "y": 602
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "f_flow_event_info - f_flow_instance",
+            "parentTable": "f_flow_event_info",
+            "chileTable": "f_flow_instance",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "FLOW_INST_ID",
+                "childColumn": "FLOW_INST_ID",
+                "key": 1
+              }
+            ]
+          },
+          "extends": {
+            "id": "c174cf26-40e6-4f68-bc6d-06c70060d428",
+            "type": "polyline",
+            "sourceNodeId": "007be045-daaa-4e00-bb9f-65cdf272fa6c",
+            "targetNodeId": "a9670444-9ca0-43cb-a8bf-4cca90dc8420",
+            "startPoint": {
+              "x": -138,
+              "y": 872
+            },
+            "endPoint": {
+              "x": 137,
+              "y": 801
+            },
+            "properties": {
+              "parentId": "2Ht7CZbdTxuYvGWbKt9KiQ",
+              "parentTable": "f_flow_event_info",
+              "chileId": "EUKRl2pRR-y92ItVtSwk1g",
+              "chileTable": "f_flow_instance",
+              "relationsName": "f_flow_event_info - f_flow_instance",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "FLOW_INST_ID",
+                  "childColumn": "FLOW_INST_ID",
+                  "key": 1
+                }
+              ],
+              "id": "c174cf26-40e6-4f68-bc6d-06c70060d428",
+              "tableType": "R",
+              "projectName": "乐扣平台AI版"
+            },
+            "text": {
+              "x": -69.25,
+              "y": 872,
+              "value": "f_flow_event_info - f_flow_instance"
+            },
+            "pointsList": [
+              {
+                "x": -138,
+                "y": 872
+              },
+              {
+                "x": -0.5,
+                "y": 872
+              },
+              {
+                "x": -0.5,
+                "y": 801
+              },
+              {
+                "x": 137,
+                "y": 801
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "f_flow_variable_define - F_MODULE_INFO",
+            "parentTable": "f_flow_variable_define",
+            "chileTable": "F_MODULE_INFO",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "MODULE_ID",
+                "childColumn": "MODULE_ID",
+                "key": 1
+              }
+            ]
+          },
+          "extends": {
+            "id": "e8377d7c-d4e6-4713-a8a3-9976f839130e",
+            "type": "polyline",
+            "sourceNodeId": "f8ef4aeb-521f-4088-a25f-4d4c86b199df",
+            "targetNodeId": "f79db96b-b13d-4e7d-9082-0a54a580ff52",
+            "startPoint": {
+              "x": 528,
+              "y": 181
+            },
+            "endPoint": {
+              "x": 360,
+              "y": 12
+            },
+            "properties": {
+              "parentId": "kyFf9wsyQDi1gwHHStWSrQ",
+              "parentTable": "f_flow_variable_define",
+              "chileId": "uNwuYp1ZQzmDd2klnL9NgA",
+              "chileTable": "F_MODULE_INFO",
+              "relationsName": "f_flow_variable_define - F_MODULE_INFO",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "MODULE_ID",
+                  "childColumn": "MODULE_ID",
+                  "key": 1
+                }
+              ],
+              "id": "e8377d7c-d4e6-4713-a8a3-9976f839130e",
+              "tableType": "R",
+              "projectName": "乐扣平台AI版"
+            },
+            "text": {
+              "x": 444,
+              "y": 96.5,
+              "value": "f_flow_variable_define - F_MODULE_INFO"
+            },
+            "pointsList": [
+              {
+                "x": 528,
+                "y": 181
+              },
+              {
+                "x": 528,
+                "y": 96.5
+              },
+              {
+                "x": 360,
+                "y": 96.5
+              },
+              {
+                "x": 360,
+                "y": 12
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "f_flow_runtime_warning - f_flow_instance",
+            "parentTable": "f_flow_runtime_warning",
+            "chileTable": "f_flow_instance",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "FLOW_INST_ID",
+                "childColumn": "FLOW_INST_ID",
+                "key": 1
+              }
+            ]
+          },
+          "extends": {
+            "id": "ff57173c-cd1b-4a30-af21-60ac415e68d9",
+            "type": "polyline",
+            "sourceNodeId": "5767cea6-024e-46a2-a12b-d240e4ca2320",
+            "targetNodeId": "a9670444-9ca0-43cb-a8bf-4cca90dc8420",
+            "startPoint": {
+              "x": 829,
+              "y": 809
+            },
+            "endPoint": {
+              "x": 437,
+              "y": 801
+            },
+            "properties": {
+              "parentId": "0341_fOzRIq9ECfO1VFBng",
+              "parentTable": "f_flow_runtime_warning",
+              "chileId": "EUKRl2pRR-y92ItVtSwk1g",
+              "chileTable": "f_flow_instance",
+              "relationsName": "f_flow_runtime_warning - f_flow_instance",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "FLOW_INST_ID",
+                  "childColumn": "FLOW_INST_ID",
+                  "key": 1
+                }
+              ],
+              "id": "ff57173c-cd1b-4a30-af21-60ac415e68d9",
+              "tableType": "R",
+              "projectName": "乐扣平台AI版"
+            },
+            "text": {
+              "x": 685,
+              "y": 809,
+              "value": "f_flow_runtime_warning - f_flow_instance"
+            },
+            "pointsList": [
+              {
+                "x": 829,
+                "y": 809
+              },
+              {
+                "x": 633,
+                "y": 809
+              },
+              {
+                "x": 633,
+                "y": 801
+              },
+              {
+                "x": 437,
+                "y": 801
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "F_Flow_Transition - f_flow_define",
+            "parentTable": "F_Flow_Transition",
+            "chileTable": "f_flow_define",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "FLOW_CODE",
+                "childColumn": "FLOW_CODE",
+                "key": 1
+              },
+              {
+                "index": 2,
+                "parentColumn": "flow_version",
+                "childColumn": "flow_version",
+                "key": 2
+              }
+            ]
+          },
+          "extends": {
+            "id": "06d74e86-f193-4c41-8c8f-270d3da2bfe3",
+            "type": "polyline",
+            "sourceNodeId": "3ba88748-1aad-4673-87f7-c482d35dfc8f",
+            "targetNodeId": "87bdec36-5064-4377-a739-7a5a8598f25e",
+            "startPoint": {
+              "x": -710,
+              "y": 628
+            },
+            "endPoint": {
+              "x": -439,
+              "y": 602
+            },
+            "properties": {
+              "parentId": "-krCza1oQbeKPbYepGFfow",
+              "parentTable": "F_Flow_Transition",
+              "chileId": "FAfJ4bVuTL68P4c2ZzVuXA",
+              "chileTable": "f_flow_define",
+              "relationsName": "F_Flow_Transition - f_flow_define",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "FLOW_CODE",
+                  "childColumn": "FLOW_CODE",
+                  "key": 1
+                },
+                {
+                  "index": 2,
+                  "parentColumn": "flow_version",
+                  "childColumn": "flow_version",
+                  "key": 2
+                }
+              ],
+              "id": "06d74e86-f193-4c41-8c8f-270d3da2bfe3",
+              "tableType": "R",
+              "projectName": "乐扣平台2.0 - AI版"
+            },
+            "text": {
+              "x": -575.5,
+              "y": 628,
+              "value": "F_Flow_Transition - f_flow_define"
+            },
+            "pointsList": [
+              {
+                "x": -710,
+                "y": 628
+              },
+              {
+                "x": -574.5,
+                "y": 628
+              },
+              {
+                "x": -574.5,
+                "y": 602
+              },
+              {
+                "x": -439,
+                "y": 602
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "F_FLOW_NODE_INFO - f_flow_define",
+            "parentTable": "F_FLOW_NODE_INFO",
+            "chileTable": "f_flow_define",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "FLOW_CODE",
+                "childColumn": "FLOW_CODE",
+                "key": 1
+              },
+              {
+                "index": 2,
+                "parentColumn": "flow_version",
+                "childColumn": "flow_version",
+                "key": 2
+              }
+            ]
+          },
+          "extends": {
+            "id": "2ed68774-c13b-41b9-aee2-4048254d4da2",
+            "type": "polyline",
+            "sourceNodeId": "98da7d1b-8bb0-4ee3-aafd-2e18f6355626",
+            "targetNodeId": "87bdec36-5064-4377-a739-7a5a8598f25e",
+            "startPoint": {
+              "x": -783,
+              "y": 926
+            },
+            "endPoint": {
+              "x": -439,
+              "y": 602
+            },
+            "properties": {
+              "parentId": "_DEEhCHNTJSmheIx_3UodQ",
+              "parentTable": "F_FLOW_NODE_INFO",
+              "chileId": "FAfJ4bVuTL68P4c2ZzVuXA",
+              "chileTable": "f_flow_define",
+              "relationsName": "F_FLOW_NODE_INFO - f_flow_define",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "FLOW_CODE",
+                  "childColumn": "FLOW_CODE",
+                  "key": 1
+                },
+                {
+                  "index": 2,
+                  "parentColumn": "flow_version",
+                  "childColumn": "flow_version",
+                  "key": 2
+                }
+              ],
+              "id": "2ed68774-c13b-41b9-aee2-4048254d4da2",
+              "tableType": "R",
+              "projectName": "乐扣平台2.0 - AI版"
+            },
+            "text": {
+              "x": -469,
+              "y": 764,
+              "value": "F_FLOW_NODE_INFO - f_flow_define"
+            },
+            "pointsList": [
+              {
+                "x": -783,
+                "y": 926
+              },
+              {
+                "x": -469,
+                "y": 926
+              },
+              {
+                "x": -469,
+                "y": 602
+              },
+              {
+                "x": -439,
+                "y": 602
+              }
+            ]
+          }
+        },
+        {
+          "info": {
+            "relationsName": "F_FLOW_STAGE_DEFINE - F_MODULE_INFO",
+            "parentTable": "F_FLOW_STAGE_DEFINE",
+            "chileTable": "F_MODULE_INFO",
+            "relationsDesc": "",
+            "referenceColumns": [
+              {
+                "index": 1,
+                "parentColumn": "MODULE_ID",
+                "childColumn": "MODULE_ID",
+                "key": 1
+              }
+            ]
+          },
+          "extends": {
+            "id": "f6c87687-d828-4589-a46e-16a2b04e8396",
+            "type": "polyline",
+            "sourceNodeId": "3c8cd02f-26c2-4372-832e-cd2594335657",
+            "targetNodeId": "f79db96b-b13d-4e7d-9082-0a54a580ff52",
+            "startPoint": {
+              "x": 1395,
+              "y": 190
+            },
+            "endPoint": {
+              "x": 510,
+              "y": -73
+            },
+            "properties": {
+              "parentId": "cXAPvSvPQGyvS9KcJ6x_2Q",
+              "parentTable": "F_FLOW_STAGE_DEFINE",
+              "chileId": "uNwuYp1ZQzmDd2klnL9NgA",
+              "chileTable": "F_MODULE_INFO",
+              "relationsName": "F_FLOW_STAGE_DEFINE - F_MODULE_INFO",
+              "relationsDesc": "",
+              "referenceColumns": [
+                {
+                  "index": 1,
+                  "parentColumn": "MODULE_ID",
+                  "childColumn": "MODULE_ID",
+                  "key": 1
+                }
+              ],
+              "id": "f6c87687-d828-4589-a46e-16a2b04e8396",
+              "tableType": "R",
+              "projectName": "乐扣平台2.0 - AI版"
+            },
+            "text": {
+              "x": 952.5,
+              "y": -73,
+              "value": "F_FLOW_STAGE_DEFINE - F_MODULE_INFO"
+            },
+            "pointsList": [
+              {
+                "x": 1395,
+                "y": 190
+              },
+              {
+                "x": 1395,
+                "y": -73
+              },
+              {
+                "x": 510,
+                "y": -73
+              }
+            ]
+          }
+        }
+      ],
+      "moduleInfo": {
+        "moduleId": "aEWPw0FgQgqQ9D7z6BvLJg",
+        "moduleName": "工作流引擎"
+      }
+    }
+  ],
+  "tables": [
+    {
+      "columns": [
+        {
+          "columnName": "FLOW_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "流程代码"
+        },
+        {
+          "columnName": "flow_version",
+          "columnType": "INT",
+          "fieldType": "integer",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 4,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "版本"
+        },
+        {
+          "columnName": "FLOW_NAME",
+          "columnType": "varchar(120)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 120,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "流程名称"
+        },
+        {
+          "columnName": "FLOW_CLASS",
+          "columnType": "varchar(4)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "流程类别"
+        },
+        {
+          "columnName": "FLOW_Publish_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "流程发布时间"
+        },
+        {
+          "columnName": "FLOW_STATE",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "流程状态"
+        },
+        {
+          "columnName": "FLOW_JSON_DESC",
+          "columnType": "LONGTEXT",
+          "fieldType": "text",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "流程图描述json"
+        },
+        {
+          "columnName": "Time_Limit",
+          "columnType": "varchar(200)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 200,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "时间限制"
+        },
+        {
+          "columnName": "Expire_Opt",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "超时操作类别"
+        },
+        {
+          "index": 10,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 10,
+          "fieldLabelName": "超时操作API",
+          "columnName": "EXPIRE_CALL_API",
+          "columnType": "varchar(32)"
+        },
+        {
+          "index": 11,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 11,
+          "fieldLabelName": "所属租户",
+          "columnName": "TOP_UNIT",
+          "mandatory": true,
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnName": "APPLICATION_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 12,
+          "index": 12,
+          "fieldLabelName": "关联应用"
+        },
+        {
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 13,
+          "index": 13,
+          "fieldLabelName": "模块代码"
+        },
+        {
+          "columnName": "Warning_Param",
+          "columnType": "varchar(200)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 200,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 14,
+          "index": 14,
+          "fieldLabelName": "预警参数"
+        },
+        {
+          "columnName": "FIRST_NODE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 15,
+          "index": 15,
+          "fieldLabelName": "首节点ID"
+        },
+        {
+          "columnName": "flow_tag",
+          "columnType": "varchar(256)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 256,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 16,
+          "index": 16,
+          "fieldLabelName": "流程标签"
+        },
+        {
+          "columnName": "FLOW_DESC",
+          "columnType": "varchar(500)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 500,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 17,
+          "index": 17,
+          "fieldLabelName": "流程描述"
+        },
+        {
+          "columnName": "SOURCE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 18,
+          "index": 18,
+          "fieldLabelName": "备份跟踪源ID"
+        },
+        {
+          "index": 19,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 19,
+          "fieldLabelName": "修改人",
+          "columnName": "last_updator",
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnName": "last_update_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 20,
+          "index": 20,
+          "fieldLabelName": "修改时间"
+        },
+        {
+          "index": 21,
+          "fieldType": "boolean",
+          "maxLength": 1,
+          "key": 21,
+          "fieldLabelName": "是否删除",
+          "columnName": "IS_DELETED",
+          "columnType": "varchar(1)"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "FAfJ4bVuTL68P4c2ZzVuXA",
+        "tableType": "T",
+        "tableName": "f_flow_define",
+        "tableLabelName": "流程定义"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "FLOW_EVENT_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "事件ID"
+        },
+        {
+          "columnName": "FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "流程ID"
+        },
+        {
+          "columnName": "SENDER_USER",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "发送人"
+        },
+        {
+          "columnName": "EVENT_NAME",
+          "columnType": "varchar(64)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 64,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "事件名称"
+        },
+        {
+          "columnName": "EVENT_PARAM",
+          "columnType": "varchar(2000)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 2000,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "事件参数"
+        },
+        {
+          "columnName": "RECEIVE_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "接收时间"
+        },
+        {
+          "columnName": "OPT_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "操作时间"
+        },
+        {
+          "columnName": "OPT_STATE",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "操作状态"
+        },
+        {
+          "columnName": "OPT_RESULT",
+          "columnType": "varchar(2000)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 2000,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "操作结果"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "2Ht7CZbdTxuYvGWbKt9KiQ",
+        "tableType": "T",
+        "tableName": "f_flow_event_info",
+        "tableLabelName": "流程时间信息"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnComment": "关联的流程业务id",
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "业务模块ID",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnComment": "办件角色code",
+          "columnName": "ROLE_CODE",
+          "columnType": "varchar(100)",
+          "fieldLabelName": "办件角色code",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 100,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2
+        },
+        {
+          "columnComment": "办件角色名称",
+          "columnName": "ROLE_NAME",
+          "columnType": "varchar(100)",
+          "fieldLabelName": "办件角色名称",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3
+        },
+        {
+          "columnComment": "办件角色的约束范围",
+          "columnName": "FORMULA_CODE",
+          "columnType": "varchar(100)",
+          "fieldLabelName": "办件角色的约束范围",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4
+        },
+        {
+          "columnComment": "办件角色排序",
+          "columnName": "ROLE_ORDER",
+          "columnType": "BIGINT",
+          "fieldLabelName": "办件角色排序",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5
+        },
+        {
+          "index": 6,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 6,
+          "fieldLabelName": "修改人",
+          "columnName": "last_updator",
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnComment": "修改时间",
+          "columnName": "LAST_UPATE_TIME",
+          "columnType": "DATETIME",
+          "fieldLabelName": "修改时间",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "Gx7FedKERq2L5NA1EXZckw",
+        "tableType": "T",
+        "tableName": "f_flow_role_define",
+        "tableLabelName": "流程角色定义",
+        "tableComment": "流程角色定义"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnComment": "关联的流程业务id",
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "业务模块ID",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnComment": "变量名",
+          "columnName": "VAR_NAME",
+          "columnType": "varchar(100)",
+          "fieldLabelName": "变量名",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 100,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2
+        },
+        {
+          "columnComment": "变量中文描述",
+          "columnName": "VAR_DESC",
+          "columnType": "varchar(100)",
+          "fieldLabelName": "变量中文描述",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3
+        },
+        {
+          "columnComment": "变量类型：E:集合 S:单值",
+          "columnName": "VAR_TYPE",
+          "columnType": "varchar(100)",
+          "fieldLabelName": "变量类型：E:集合 S:单值",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4
+        },
+        {
+          "columnComment": "变量默认值",
+          "columnName": "DEFAULT_VALUE",
+          "columnType": "varchar(256)",
+          "fieldLabelName": "变量默认值",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 256,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5
+        },
+        {
+          "columnComment": "修改时间",
+          "columnName": "LAST_UPDATE_TIME",
+          "columnType": "DATETIME",
+          "fieldLabelName": "修改时间",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6
+        },
+        {
+          "index": 7,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 7,
+          "columnName": "last_updator",
+          "fieldLabelName": "修改人员",
+          "columnType": "varchar(32)"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "kyFf9wsyQDi1gwHHStWSrQ",
+        "tableType": "T",
+        "tableName": "f_flow_variable_define",
+        "tableLabelName": "流程变量定义"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "业务模块ID",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnName": "APPLICATION_ID",
+          "columnType": "varchar(8)",
+          "fieldLabelName": "归属业务系统",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 8,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "columnComment": ""
+        },
+        {
+          "columnName": "PRE_MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "上级业务模块",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3
+        },
+        {
+          "columnName": "MODULE_NAME",
+          "columnType": "varchar(100)",
+          "fieldLabelName": "业务名称",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4
+        },
+        {
+          "index": 5,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 5,
+          "fieldLabelName": "模块类别",
+          "columnName": "MODULE_TYPE",
+          "columnComment": "业务类别 S:实施业务, O:普通业务, W:流程业务, I:项目业务, C:通用模块, A:应用入口页面",
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnName": "PAGE_CODE",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "入口页面代码",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6
+        },
+        {
+          "columnName": "IS_IN_TOOLBAR",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "是否放入工具栏",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7
+        },
+        {
+          "columnComment": "D : DIV I:iFrame",
+          "columnName": "PAGE_OPEN_TYPE",
+          "columnType": "varchar(1)",
+          "fieldLabelName": "页面打开方式",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8
+        },
+        {
+          "columnComment": "这个顺序只需在同一个父业务下排序",
+          "columnName": "ORDER_IND",
+          "columnType": "BIGINT",
+          "fieldLabelName": "业务顺序",
+          "fieldType": "long",
+          "javaType": "java.lang.Long",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9
+        },
+        {
+          "columnName": "Icon_uri",
+          "columnType": "varchar(512)",
+          "fieldLabelName": "图标uri",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 512,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10,
+          "columnComment": "图标uri"
+        },
+        {
+          "index": 11,
+          "fieldType": "text",
+          "maxLength": "32",
+          "key": 11,
+          "fieldLabelName": "业务需求描述",
+          "columnName": "REQUIREMENT_DESC",
+          "columnType": "LONGTEXT"
+        },
+        {
+          "index": 12,
+          "fieldType": "text",
+          "maxLength": "32",
+          "key": 12,
+          "columnName": "TABLE_DESIGN_JSON",
+          "fieldLabelName": "表结构设计",
+          "columnType": "LONGTEXT"
+        },
+        {
+          "columnName": "CREATE_TIME",
+          "columnType": "DATETIME",
+          "fieldLabelName": "创建时间",
+          "fieldType": "datetime",
+          "javaType": "java.sql.Date",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 7,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 13,
+          "index": 13
+        },
+        {
+          "columnName": "creator",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "创建人",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 14,
+          "index": 14
+        },
+        {
+          "columnName": "last_updator",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "更新人",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 15,
+          "index": 15
+        },
+        {
+          "columnName": "LAST_UPDATE_TIME",
+          "columnType": "DATETIME",
+          "fieldLabelName": "更新时间",
+          "fieldType": "datetime",
+          "javaType": "java.sql.Date",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 7,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 16,
+          "index": 16
+        },
+        {
+          "index": 17,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 17,
+          "fieldLabelName": "导入导出跟踪id",
+          "columnName": "SOURCE_ID",
+          "columnType": "varchar(32)"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "uNwuYp1ZQzmDd2klnL9NgA",
+        "tableType": "T",
+        "tableName": "F_MODULE_INFO",
+        "tableLabelName": "业务模块"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "业务模块ID",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnName": "ROLE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "角色代码"
+        },
+        {
+          "columnName": "ROLE_NAME",
+          "columnType": "varchar(100)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "角色名称"
+        },
+        {
+          "columnName": "ROLE_ORDER",
+          "columnType": "BIGINT",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 255,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "角色顺序"
+        },
+        {
+          "columnName": "LAST_UPDATE_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "更新时间"
+        },
+        {
+          "index": 6,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 6,
+          "fieldLabelName": "更新人",
+          "columnName": "last_updator",
+          "columnType": "varchar(32)"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "fVG1ozuqQgC81AydcvZh3g",
+        "tableType": "T",
+        "tableName": "f_flow_organize_define",
+        "tableLabelName": "流程组织定义"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "流程实例代码"
+        },
+        {
+          "columnName": "flow_version",
+          "columnType": "BIGINT",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "版本"
+        },
+        {
+          "columnName": "FLOW_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "流程代码"
+        },
+        {
+          "columnName": "FLOW_Opt_Name",
+          "columnType": "varchar(1000)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1000,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "流程业务名称-标题",
+          "columnComment": "用于待办显示\n"
+        },
+        {
+          "index": 5,
+          "fieldType": "string",
+          "maxLength": 200,
+          "key": 5,
+          "fieldLabelName": "流程业务主键",
+          "columnName": "FLOW_Opt_ID",
+          "columnType": "varchar(200)"
+        },
+        {
+          "columnName": "FLOW_Opt_Tag",
+          "columnType": "varchar(500)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 500,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "流程业务标签",
+          "columnComment": "流程业务标签，用于待办过滤"
+        },
+        {
+          "columnName": "INST_STATE",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "实例状态"
+        },
+        {
+          "columnName": "IS_SUB_INST",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "是否是子实例"
+        },
+        {
+          "columnName": "PRE_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "父实例代码"
+        },
+        {
+          "columnName": "PRE_NODE_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10,
+          "fieldLabelName": "父实例节点代码"
+        },
+        {
+          "columnName": "UNIT_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 11,
+          "index": 11,
+          "fieldLabelName": "所属机构代码"
+        },
+        {
+          "columnName": "USER_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 12,
+          "index": 12,
+          "fieldLabelName": "用户代码-发起人"
+        },
+        {
+          "columnName": "FLOW_GROUP_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 13,
+          "index": 13,
+          "fieldLabelName": "流程分组id - 保留"
+        },
+        {
+          "columnName": "APPLICATION_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 14,
+          "index": 14,
+          "fieldLabelName": "应用ID"
+        },
+        {
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 15,
+          "index": 15,
+          "fieldLabelName": "模块ID"
+        },
+        {
+          "columnName": "TOP_UNIT",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 16,
+          "index": 16,
+          "fieldLabelName": "租户代码"
+        },
+        {
+          "columnName": "TIMER_STATUS",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 17,
+          "index": 17,
+          "fieldLabelName": "计时状态"
+        },
+        {
+          "columnName": "warning_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 18,
+          "index": 18,
+          "fieldLabelName": "预警时间"
+        },
+        {
+          "columnName": "deadline_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 19,
+          "index": 19,
+          "fieldLabelName": "最后期限时间"
+        },
+        {
+          "columnName": "pause_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 20,
+          "index": 20,
+          "fieldLabelName": "计时暂停时间"
+        },
+        {
+          "columnName": "CREATE_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 21,
+          "index": 21,
+          "fieldLabelName": "创建时间"
+        },
+        {
+          "columnComment": "从8位修改为32位",
+          "columnName": "last_updator",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "更新人",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 22,
+          "index": 22
+        },
+        {
+          "columnName": "last_update_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 23,
+          "index": 23,
+          "fieldLabelName": "最后更新时间"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "EUKRl2pRR-y92ItVtSwk1g",
+        "tableType": "T",
+        "tableName": "f_flow_instance",
+        "tableLabelName": "流程实例"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "NODE_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "节点实例ID"
+        },
+        {
+          "columnName": "FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "流程实例ID"
+        },
+        {
+          "columnName": "NODE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "节点ID"
+        },
+        {
+          "columnName": "CREATE_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "创建时间按"
+        },
+        {
+          "columnName": "START_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "开始时间"
+        },
+        {
+          "columnName": "PREV_NODE_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "前一个节点实例ID"
+        },
+        {
+          "columnName": "NODE_STATE",
+          "columnType": "varchar(2)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 2,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "节点状态"
+        },
+        {
+          "columnName": "SUB_FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "子流程实例ID"
+        },
+        {
+          "columnName": "UNIT_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "机构代码"
+        },
+        {
+          "columnName": "STAGE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10,
+          "fieldLabelName": "阶段代码"
+        },
+        {
+          "columnName": "ROLE_TYPE",
+          "columnType": "varchar(8)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 8,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 11,
+          "index": 11,
+          "fieldLabelName": "角色类别"
+        },
+        {
+          "columnName": "ROLE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 12,
+          "index": 12,
+          "fieldLabelName": "角色代码"
+        },
+        {
+          "columnName": "USER_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 13,
+          "index": 13,
+          "fieldLabelName": "用户代码-执行人"
+        },
+        {
+          "columnName": "NODE_PARAM",
+          "columnType": "varchar(128)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 128,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 14,
+          "index": 14,
+          "fieldLabelName": "节点参数"
+        },
+        {
+          "columnName": "TASK_ASSIGNED",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 15,
+          "index": 15,
+          "fieldLabelName": "任务分配类别"
+        },
+        {
+          "columnName": "Run_Token",
+          "columnType": "varchar(100)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 16,
+          "index": 16,
+          "fieldLabelName": "运行令牌"
+        },
+        {
+          "columnName": "GRANTOR",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 17,
+          "index": 17,
+          "fieldLabelName": "委托人"
+        },
+        {
+          "columnName": "last_updator",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 18,
+          "index": 18,
+          "fieldLabelName": "最后更新人"
+        },
+        {
+          "columnName": "last_update_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 19,
+          "index": 19,
+          "fieldLabelName": "最后更新时间"
+        },
+        {
+          "columnName": "TRANS_PATH",
+          "columnType": "varchar(512)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 512,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 20,
+          "index": 20,
+          "fieldLabelName": "流转路径"
+        },
+        {
+          "columnName": "TIMER_STATUS",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 21,
+          "index": 21,
+          "fieldLabelName": "计时状态"
+        },
+        {
+          "columnName": "warning_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 22,
+          "index": 22,
+          "fieldLabelName": "预警时间"
+        },
+        {
+          "columnName": "deadline_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 23,
+          "index": 23,
+          "fieldLabelName": "最后期限"
+        },
+        {
+          "columnName": "pause_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 24,
+          "index": 24,
+          "fieldLabelName": "暂停时间"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "MKpVAe-QSp2pVonbj1Nehg",
+        "tableType": "T",
+        "tableName": "f_flow_node_instance",
+        "tableLabelName": "流程节点实例"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "FORMULA_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "表达式代码"
+        },
+        {
+          "columnName": "FORMULA_NAME",
+          "columnType": "varchar(200)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 200,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "表达式名称"
+        },
+        {
+          "columnName": "ROLE_FORMULA",
+          "columnType": "varchar(500)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 500,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "权限表达式"
+        },
+        {
+          "columnName": "ROLE_TYPE",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "表达式类别",
+          "columnComment": "用户/权限"
+        },
+        {
+          "columnName": "top_unit",
+          "columnType": "varchar(64)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 64,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "所属租户"
+        },
+        {
+          "columnName": "FORMULA_DESC",
+          "columnType": "varchar(255)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 255,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "表达式描述"
+        },
+        {
+          "index": 7,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 7,
+          "fieldLabelName": "导入导出跟踪id",
+          "columnName": "SOURCE_ID",
+          "columnType": "varchar(32)"
+        },
+        {
+          "index": 8,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 8,
+          "fieldLabelName": "更新人",
+          "columnName": "last_updator",
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnName": "last_update_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "更新时间"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "zN24ACVaSlOfyYRjBthKfQ",
+        "tableType": "T",
+        "tableName": "f_role_formula",
+        "tableLabelName": "预定义权限表达式",
+        "tableComment": "预定义权限表达式"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "流程实例ID"
+        },
+        {
+          "columnName": "STAGE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "阶段代码"
+        },
+        {
+          "index": 3,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 3,
+          "columnName": "MODULE_ID",
+          "fieldLabelName": "模块ID",
+          "primaryKey": false,
+          "mandatory": true,
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnName": "begin_Time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "阶段开始时间"
+        },
+        {
+          "columnName": "last_update_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "最后更新时间"
+        },
+        {
+          "columnName": "TIMER_STATUS",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "计时状态"
+        },
+        {
+          "columnName": "warning_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "预警时间"
+        },
+        {
+          "columnName": "deadline_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "最后期限时间"
+        },
+        {
+          "columnName": "pause_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "暂停时间"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "1dJfNgmBTu6Jmg1tbNp9nA",
+        "tableType": "T",
+        "tableName": "f_flow_stage",
+        "tableLabelName": "流程阶段实例"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "流程实例ID"
+        },
+        {
+          "columnName": "Run_Token",
+          "columnType": "varchar(100)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 100,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "运行令牌"
+        },
+        {
+          "columnName": "VAR_NAME",
+          "columnType": "varchar(50)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 50,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "变量名"
+        },
+        {
+          "columnName": "VAR_VALUE",
+          "columnType": "varchar(1024)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 1024,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "变量值"
+        },
+        {
+          "columnName": "Var_Type",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "变量类型"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "kpEYZd8BQi2PgEgavBv2XA",
+        "tableType": "T",
+        "tableName": "f_flow_variable",
+        "tableLabelName": "流程变量实例"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "流程实例ID"
+        },
+        {
+          "columnName": "ROLE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "角色代码"
+        },
+        {
+          "columnName": "USER_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "用户代码"
+        },
+        {
+          "columnName": "USER_ORDER",
+          "columnType": "BIGINT",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "用户顺序"
+        },
+        {
+          "columnName": "AUTH_DESC",
+          "columnType": "varchar(255)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 255,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "授权描述"
+        },
+        {
+          "columnName": "AUTH_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "授权时间"
+        },
+        {
+          "columnName": "RUN_TOKEN",
+          "columnType": "varchar(100)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 100,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "运行令牌"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "Wm1HZymYTe-g0nbwKeA11g",
+        "tableType": "T",
+        "tableName": "f_flow_work_team",
+        "tableLabelName": "流程办件角色成员",
+        "tableComment": "wf_team"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "流程实例ID"
+        },
+        {
+          "columnName": "UNIT_CODE",
+          "columnType": "varchar(64)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 64,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "机构代码"
+        },
+        {
+          "columnName": "ROLE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "角色代码"
+        },
+        {
+          "columnName": "UNIT_ORDER",
+          "columnType": "BIGINT",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "机构顺序"
+        },
+        {
+          "columnName": "AUTH_DESC",
+          "columnType": "varchar(255)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 255,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "授权描述"
+        },
+        {
+          "columnName": "AUTH_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "授权时间"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "hJKlaycDQF2XRO4R57IZuA",
+        "tableType": "T",
+        "tableName": "f_flow_organize",
+        "tableLabelName": "流程实例机构组织"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "RELEGATE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "委托ID"
+        },
+        {
+          "columnName": "GRANTOR",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "委托人"
+        },
+        {
+          "columnName": "GRANTEE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "被委托人"
+        },
+        {
+          "columnName": "RELEGATE_STATUS",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "委托状态"
+        },
+        {
+          "columnName": "RELEGATE_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "委托时间"
+        },
+        {
+          "columnName": "EXPIRE_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "过期时间"
+        },
+        {
+          "columnName": "UNIT_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "机构代码"
+        },
+        {
+          "columnName": "ROLE_TYPE",
+          "columnType": "varchar(8)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 8,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "角色类型"
+        },
+        {
+          "columnName": "ROLE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "角色代码"
+        },
+        {
+          "columnName": "grant_Desc",
+          "columnType": "varchar(256)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 256,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10,
+          "fieldLabelName": "委托描述"
+        },
+        {
+          "columnName": "TOP_UNIT",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 11,
+          "index": 11,
+          "fieldLabelName": "租户代码"
+        },
+        {
+          "index": 12,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 12,
+          "fieldLabelName": "应用ID",
+          "columnName": "APPLICATION_ID",
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 13,
+          "index": 13,
+          "fieldLabelName": "业务模块"
+        },
+        {
+          "columnName": "last_updator",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 14,
+          "index": 14,
+          "fieldLabelName": "最后更新人"
+        },
+        {
+          "columnName": "last_update_time",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 15,
+          "index": 15,
+          "fieldLabelName": "最后更新时间"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "tmfhHWRSSQCU3SSKnQAWMw",
+        "tableType": "T",
+        "tableName": "f_role_relegate",
+        "tableLabelName": "行政角色委托（用于工作流）",
+        "tableComment": "这里的role 为框架的行政角色\n不是 办件的 flow_role"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "WARNING_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "预警ID"
+        },
+        {
+          "columnName": "FLOW_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "流程实例ID"
+        },
+        {
+          "columnName": "NODE_INST_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "节点实例ID"
+        },
+        {
+          "index": 4,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 4,
+          "columnName": "MODULE_ID",
+          "fieldLabelName": "模块代码",
+          "columnType": "varchar(32)"
+        },
+        {
+          "columnName": "STAGE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "流程代码"
+        },
+        {
+          "columnName": "OBJ_TYPE",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "预警对象类型"
+        },
+        {
+          "columnName": "WARNING_TYPE",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "预警类型"
+        },
+        {
+          "columnName": "WARNING_TIME",
+          "columnType": "DATETIME",
+          "fieldType": "datetime",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 0,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "预警时间"
+        },
+        {
+          "columnName": "SEND_USERS",
+          "columnType": "varchar(1000)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1000,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "发送用户"
+        },
+        {
+          "columnName": "WARNING_MSG",
+          "columnType": "varchar(500)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 500,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10,
+          "fieldLabelName": "预警消息"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "0341_fOzRIq9ECfO1VFBng",
+        "tableType": "T",
+        "tableName": "f_flow_runtime_warning",
+        "tableLabelName": "流程运行时预警信息",
+        "tableComment": "流程运行时预警信息"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "TRANS_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "流转ID"
+        },
+        {
+          "columnName": "flow_version",
+          "columnType": "BIGINT",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "版本"
+        },
+        {
+          "columnName": "FLOW_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "流程代码"
+        },
+        {
+          "columnName": "TRANS_NAME",
+          "columnType": "varchar(120)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 120,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "流转名称"
+        },
+        {
+          "columnName": "START_NODE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "开始节点"
+        },
+        {
+          "columnName": "END_NODE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "结束节点"
+        },
+        {
+          "columnName": "TRANS_CONDITION",
+          "columnType": "varchar(500)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 500,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "流转条件"
+        },
+        {
+          "columnName": "TRANS_DESC",
+          "columnType": "varchar(500)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 500,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "流转说明"
+        },
+        {
+          "columnName": "Limit_Type",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "时间限制类型"
+        },
+        {
+          "columnName": "Time_Limit",
+          "columnType": "varchar(20)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 20,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10,
+          "fieldLabelName": "时间限制"
+        },
+        {
+          "columnName": "can_ignore",
+          "columnType": "varchar(1)",
+          "fieldType": "boolean",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 11,
+          "index": 11,
+          "fieldLabelName": "是否可以忽略"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "-krCza1oQbeKPbYepGFfow",
+        "tableType": "T",
+        "tableName": "F_Flow_Transition",
+        "tableLabelName": "流程的节点流转",
+        "tableComment": "流程的节点流转"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "NODE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1,
+          "fieldLabelName": "节点ID"
+        },
+        {
+          "columnName": "FLOW_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "流程代码"
+        },
+        {
+          "columnName": "flow_version",
+          "columnType": "BIGINT",
+          "fieldLabelName": "版本",
+          "fieldType": "long",
+          "javaType": "java.lang.Long",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3
+        },
+        {
+          "columnName": "NODE_CODE",
+          "columnType": "varchar(64)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 64,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "节点代码"
+        },
+        {
+          "columnName": "STAGE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "阶段代码"
+        },
+        {
+          "columnName": "NODE_TYPE",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "节点类型"
+        },
+        {
+          "columnName": "NODE_NAME",
+          "columnType": "varchar(120)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 120,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "节点名"
+        },
+        {
+          "columnName": "OPT_TYPE",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "操作类型"
+        },
+        {
+          "columnName": "APPLICATION_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 9,
+          "index": 9,
+          "fieldLabelName": "所属业务系统"
+        },
+        {
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 10,
+          "index": 10,
+          "fieldLabelName": "所属业务模块"
+        },
+        {
+          "columnName": "OPT_PAGE_API_ID",
+          "columnType": "varchar(64)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 64,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 11,
+          "index": 11,
+          "fieldLabelName": "操作页面或者方法ID"
+        },
+        {
+          "columnName": "OPT_PARAM",
+          "columnType": "varchar(2000)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 2000,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 12,
+          "index": 12,
+          "fieldLabelName": "操作参数"
+        },
+        {
+          "columnName": "SUB_FLOW_CODE",
+          "columnType": "varchar(64)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 64,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 13,
+          "index": 13,
+          "fieldLabelName": "子流程代码"
+        },
+        {
+          "columnName": "NOTICE_TYPE",
+          "columnType": "varchar(16)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 16,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 14,
+          "index": 14,
+          "fieldLabelName": "通知了行"
+        },
+        {
+          "columnName": "NOTICE_MESSAGE",
+          "columnType": "varchar(1000)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1000,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 15,
+          "index": 15,
+          "fieldLabelName": "通知消息"
+        },
+        {
+          "columnName": "ROLE_TYPE",
+          "columnType": "varchar(8)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 8,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 16,
+          "index": 16,
+          "fieldLabelName": "角色类别"
+        },
+        {
+          "columnName": "ROLE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 17,
+          "index": 17,
+          "fieldLabelName": "角色代码"
+        },
+        {
+          "columnName": "UNIT_EXP",
+          "columnType": "varchar(128)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 128,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 18,
+          "index": 18,
+          "fieldLabelName": "结构表达式"
+        },
+        {
+          "columnName": "POWER_EXP",
+          "columnType": "varchar(512)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 512,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 19,
+          "index": 19,
+          "fieldLabelName": "权限表达式"
+        },
+        {
+          "columnName": "multi_Inst_Type",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 20,
+          "index": 20,
+          "fieldLabelName": "多实例类型"
+        },
+        {
+          "columnName": "multi_Inst_Param",
+          "columnType": "varchar(512)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 512,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 21,
+          "index": 21,
+          "fieldLabelName": "多实例参数"
+        },
+        {
+          "columnName": "converge_Type",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 22,
+          "index": 22,
+          "fieldLabelName": "汇聚类型"
+        },
+        {
+          "columnName": "converge_Param",
+          "columnType": "varchar(64)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 64,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 23,
+          "index": 23,
+          "fieldLabelName": "汇聚参数"
+        },
+        {
+          "columnName": "NODE_DESC",
+          "columnType": "varchar(500)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 500,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 24,
+          "index": 24,
+          "fieldLabelName": "节点描述"
+        },
+        {
+          "columnName": "Limit_Type",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 25,
+          "index": 25,
+          "fieldLabelName": "时间约束类型"
+        },
+        {
+          "columnName": "Time_Limit",
+          "columnType": "varchar(200)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 200,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 26,
+          "index": 26,
+          "fieldLabelName": "时间约束参数"
+        },
+        {
+          "columnName": "inherit_Type",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 27,
+          "index": 27,
+          "fieldLabelName": "继承类别"
+        },
+        {
+          "columnName": "inherit_Node_Code",
+          "columnType": "varchar(20)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 20,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 28,
+          "index": 28,
+          "fieldLabelName": "继承节点代码"
+        },
+        {
+          "columnName": "Expire_Opt",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 29,
+          "index": 29,
+          "fieldLabelName": "超时操作类别"
+        },
+        {
+          "columnName": "Warning_Rule",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 30,
+          "index": 30,
+          "fieldLabelName": "预警规则"
+        },
+        {
+          "columnName": "Warning_Param",
+          "columnType": "varchar(200)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 200,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 31,
+          "index": 31,
+          "fieldLabelName": "预警参数"
+        },
+        {
+          "columnName": "NOTICE_USER_EXP",
+          "columnType": "varchar(512)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 512,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 32,
+          "index": 32,
+          "fieldLabelName": "通知用户表达式"
+        },
+        {
+          "columnName": "EXPIRE_CALL_API",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 33,
+          "index": 33,
+          "fieldLabelName": "超时操作API"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "_DEEhCHNTJSmheIx_3UodQ",
+        "tableType": "T",
+        "tableName": "F_FLOW_NODE_INFO",
+        "tableLabelName": "流程节点信息"
+      }
+    },
+    {
+      "columns": [
+        {
+          "columnName": "MODULE_ID",
+          "columnType": "varchar(32)",
+          "fieldLabelName": "业务模块ID",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 1,
+          "index": 1
+        },
+        {
+          "columnName": "STAGE_CODE",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 32,
+          "primaryKey": true,
+          "scale": 0,
+          "key": 2,
+          "index": 2,
+          "fieldLabelName": "阶段代码"
+        },
+        {
+          "columnName": "STAGE_NAME",
+          "columnType": "varchar(60)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": true,
+          "maxLength": 60,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 3,
+          "index": 3,
+          "fieldLabelName": "阶段名称"
+        },
+        {
+          "columnName": "Time_Limit",
+          "columnType": "varchar(200)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 200,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 4,
+          "index": 4,
+          "fieldLabelName": "时间限制"
+        },
+        {
+          "columnName": "Expire_Opt",
+          "columnType": "varchar(1)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 1,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 5,
+          "index": 5,
+          "fieldLabelName": "超时操作"
+        },
+        {
+          "columnName": "STAGE_ORDER",
+          "columnType": "BIGINT",
+          "fieldType": "long",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 4,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 6,
+          "index": 6,
+          "fieldLabelName": "阶段排序"
+        },
+        {
+          "columnName": "EXPIRE_CALL_API",
+          "columnType": "varchar(32)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 32,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 7,
+          "index": 7,
+          "fieldLabelName": "超时调用API"
+        },
+        {
+          "columnName": "Warning_Param",
+          "columnType": "varchar(200)",
+          "fieldType": "string",
+          "javaType": "java.lang.String",
+          "lazyFetch": false,
+          "mandatory": false,
+          "maxLength": 200,
+          "primaryKey": false,
+          "scale": 0,
+          "key": 8,
+          "index": 8,
+          "fieldLabelName": "预警参数"
+        },
+        {
+          "index": 9,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 9,
+          "columnName": "last_updator",
+          "fieldLabelName": "修改人",
+          "columnType": "varchar(32)"
+        },
+        {
+          "index": 10,
+          "fieldType": "string",
+          "maxLength": "32",
+          "key": 10,
+          "columnName": "last_update_time",
+          "fieldLabelName": "修改时间",
+          "columnType": "varchar(32)"
+        }
+      ],
+      "indexes": [],
+      "tableInfo": {
+        "tableId": "cXAPvSvPQGyvS9KcJ6x_2Q",
+        "tableType": "T",
+        "tableName": "F_FLOW_STAGE_DEFINE",
+        "tableLabelName": "流程阶段定义"
+      }
+    }
+  ]
+}
+

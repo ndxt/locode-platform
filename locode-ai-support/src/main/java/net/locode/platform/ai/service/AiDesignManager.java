@@ -22,4 +22,12 @@ public interface AiDesignManager {
      * @return 模块描述JSON对象
      */
     Object generateModules(SimpleRequest request);
+
+    /**
+     * 根据模块功能描述生成表结构JSON
+     *
+     * @param request 表结构生成请求
+     * @return 表结构JSON对象
+     */
+    Object generateTableStruct(SimpleRequest request);
 }
