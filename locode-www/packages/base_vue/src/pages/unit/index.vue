@@ -44,7 +44,7 @@
                     <a-descriptions-item label="英文名">{{ unitMenu.selected.englishName }}</a-descriptions-item>
                     <a-descriptions-item label="排序">{{ unitMenu.selected.unitOrder }}</a-descriptions-item>
                     <a-descriptions-item label="类别">
-                        <DictSelect v-model="unitMenu.selected.unitType" readonly catalogCode="DT" />
+                        <DictSelect v-model:value="unitMenu.selected.unitType" readonly catalogCode="DT" />
                     </a-descriptions-item>
                     <a-descriptions-item label="标签">{{ unitMenu.selected.unitTag }}</a-descriptions-item>
                     <a-descriptions-item label="状态">
@@ -60,13 +60,13 @@
                         <a-input v-model:value="unitUser.params.userName" allowClear />
                     </a-form-item>
                     <a-form-item label="岗位" name="userStation">
-                        <DictSelect v-model="unitUser.params.userStation" catalogCode="ST" @change="unitUser.reload" />
+                        <DictSelect v-model:value="unitUser.params.userStation" catalogCode="ST" @change="unitUser.reload" />
                     </a-form-item>
                     <a-form-item label="职务" name="userRank">
-                        <DictSelect v-model="unitUser.params.userRank" catalogCode="RT" @change="unitUser.reload" />
+                        <DictSelect v-model:value="unitUser.params.userRank" catalogCode="RT" @change="unitUser.reload" />
                     </a-form-item>
                     <a-form-item label="关系" name="relType">
-                        <DictSelect v-model="unitUser.params.relType" catalogCode="UserUnitRelType"
+                        <DictSelect v-model:value="unitUser.params.relType" catalogCode="UserUnitRelType"
                             @change="unitUser.reload" />
                     </a-form-item>
                     <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>

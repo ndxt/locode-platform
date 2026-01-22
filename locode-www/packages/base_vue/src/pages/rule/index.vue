@@ -5,7 +5,7 @@
                 <a-input v-model:value="params.ruleName" allowClear />
             </a-form-item>
             <a-form-item name="ruleType" label="类别">
-                <DictSelect v-model="params.ruleType" catalogCode="checkRuleType" @change="reload" />
+                <DictSelect v-model:value="params.ruleType" catalogCode="checkRuleType" @change="reload" />
             </a-form-item>
             <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
             <SetRule v-if="isSA" @ok="reload" />

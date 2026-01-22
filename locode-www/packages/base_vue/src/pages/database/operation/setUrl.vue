@@ -6,7 +6,7 @@
     <div class="panel_div">
       <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 4 }">
         <a-form-item label="类型" name="sourceType">
-          <DictSelect v-model="formData.sourceType" catalogCode="DATABASE_TYPE" @change="changeType" />
+          <DictSelect v-model:value="formData.sourceType" catalogCode="DATABASE_TYPE" @change="changeType" />
         </a-form-item>
         <a-form-item label="名称" name="name">
           <a-input v-model:value="formData.name" />

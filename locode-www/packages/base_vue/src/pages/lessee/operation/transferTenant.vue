@@ -7,7 +7,7 @@
       <a-form-item label="租户名称">{{ userInfo.topUnitName }}</a-form-item>
       <a-form-item label="转让人">{{ userInfo.userName }}</a-form-item>
       <a-form-item label="受让人" name="assigneeUserCode">
-        <UserSelect v-model="formData.assigneeUserCode" :disabledOption="[userInfo.userCode]" />
+        <UserSelect v-model:value="formData.assigneeUserCode" :disabledOption="[userInfo.userCode]" />
       </a-form-item>
       <a-form-item label="原因" name="businessReason">
         <a-textarea v-model:value="formData.businessReason" :rows="3" />

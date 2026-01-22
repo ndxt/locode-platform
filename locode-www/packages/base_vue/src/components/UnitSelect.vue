@@ -12,16 +12,16 @@ import { orgApi } from '@/api'
 import { buildTree } from '@/utils'
 
 const props = defineProps({
-  modelValue: { type: [String, Array], default: '', required: true },
+  value: { type: [String, Array], default: '', required: true },
   disabledOption: { type: Array, default: [] },
 })
-const emits = defineEmits(['update:modelValue', 'change'])
+const emits = defineEmits(['update:value', 'change'])
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
-const internalValue = ref(props.modelValue)
+const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
-  set: value => emits('update:modelValue', value),
+  set: value => emits('update:value', value),
 })
 const options = ref([])
 const reload = async () => {
@@ -61,10 +61,10 @@ const reload = async () => {
 //   }
 //   return
 // }
-const change = value => emits('change', value)
+const change = v => emits('change', v)
 
-watch(() => props.modelValue, value => {
-  internalValue.value = value
+watch(() => props.value, v => {
+  internalValue.value = v
 })
 onMounted(reload)
 </script>

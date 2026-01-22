@@ -47,11 +47,11 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { ruleApi } from '@/api'
 
 const props = defineProps({
-    modelValue: { type: String, default: '', required: true },
+    value: { type: String, default: '', required: true },
     params: Array,
 })
-const emits = defineEmits(['update:modelValue'])
-const value = ref(props.modelValue)
+const emits = defineEmits(['update:value'])
+const value = ref(props.value)
 const result = ref(undefined)
 const loading = ref(false)
 const active = ref('1')
@@ -88,7 +88,7 @@ const view = node => {
 }
 
 watch(() => value.value, val => {
-    emits('update:modelValue', val)
+    emits('update:value', val)
 })
 
 const speedy = [['+', '-', '*', '/'], ['and', 'or', 'not'], [true, false], ['=', '<>', '<', '>', '<=', '>='], ['()', '[]']]

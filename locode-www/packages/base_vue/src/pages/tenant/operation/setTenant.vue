@@ -8,7 +8,7 @@
         <a-input v-model:value="formData.tenantName" />
       </a-form-item>
       <a-form-item name="ownUser" label="归属人">
-        <UserSelect v-model="formData.ownUser" />
+        <UserSelect v-model:value="formData.ownUser" />
       </a-form-item>
       <a-form-item name="tenantDesc" label="描述">
         <a-textarea v-model:value="formData.tenantDesc" :rows="3" />

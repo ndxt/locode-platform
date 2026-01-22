@@ -6,7 +6,7 @@
     <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 6 }">
       <a-form-item label="姓名">{{ user.userName }}</a-form-item>
       <a-form-item label="角色名称" name="roleCode">
-        <RoleSelect v-model="formData.roleCode" />
+        <RoleSelect v-model:value="formData.roleCode" />
       </a-form-item>
       <a-form-item label="生效日期" name="date">
         <a-range-picker v-model:value="formData.date" format="YYYY-MM-DD" />

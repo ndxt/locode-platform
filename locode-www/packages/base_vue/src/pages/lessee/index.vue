@@ -19,7 +19,7 @@
               <a-input v-model:value="formData.topUnit" disabled />
             </a-form-item>
             <a-form-item label="归属人" name="ownUser">
-              <UserSelect v-model="formData.ownUser" disabled />
+              <UserSelect v-model:value="formData.ownUser" disabled />
             </a-form-item>
             <a-form-item label="租户名称" name="unitName">
               <a-input v-model:value="formData.unitName" placeholder="请输入租户名称" :disabled="disabled" />

@@ -5,16 +5,16 @@
     </template>
     <a-form ref="FormRef" :model="formData" :labelCol="{ span: 4 }">
       <a-form-item v-if="type === 'U'" label="用户" name="value">
-        <UserSelect v-model="formData.value" mode="multiple" />
+        <UserSelect v-model:value="formData.value" mode="multiple" />
       </a-form-item>
       <a-form-item v-else-if="type === 'D'" label="机构" name="value">
-        <UnitSelect v-model="formData.value" multiple />
+        <UnitSelect v-model:value="formData.value" multiple />
       </a-form-item>
       <a-form-item v-else-if="type === 'RO'" label="角色" name="value">
-        <RoleSelect v-model="formData.value" multiple />
+        <RoleSelect v-model:value="formData.value" multiple />
       </a-form-item>
       <a-form-item v-else-if="type === 'XZ'" label="职务" name="value">
-        <DictSelect v-model="formData.value" mode="multiple" catalogCode="RT" />
+        <DictSelect v-model:value="formData.value" mode="multiple" catalogCode="RT" />
       </a-form-item>
     </a-form>
   </Modal>

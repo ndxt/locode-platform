@@ -17,28 +17,28 @@ import { ref, computed, watch } from 'vue'
 import * as Icons from '@ant-design/icons-vue'
 
 const props = defineProps({
-  modelValue: { type: String, default: '', required: true },
+  value: { type: String, default: '', required: true },
 })
-const emits = defineEmits(['update:modelValue', 'select'])
+const emits = defineEmits(['update:value', 'select'])
 const iconSpan = ref([])
 Object.keys(Icons).forEach(key => {
   key.includes('Outlined') && iconSpan.value.push(key)
 })
-const internalValue = ref(props.modelValue)
+const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
-  set: value => emits('update:modelValue', value)
+  set: value => emits('update:value', value)
 })
 const params = ref('')
 const iconData = computed(() => iconSpan.value.filter(f => f.toLowerCase().includes(params.value.toLowerCase())))
 const search = value => params.value = value
 const select = value => {
-  internalValue.value = value
+  internalValue.value = v
   emits('select', value)
 }
 
-watch(() => props.modelValue, value => {
-  internalValue.value = value
+watch(() => props.value, v => {
+  internalValue.value = v
 })
 </script>
 

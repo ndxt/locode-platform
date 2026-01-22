@@ -10,15 +10,15 @@
 import { ref, computed, onMounted, watch } from 'vue'
 
 const props = defineProps({
-  modelValue: { type: [String, Array], default: '', required: true },
+  value: { type: [String, Array], default: '', required: true },
   disabledOption: { type: Array, default: [] },
   readonly: { type: Boolean, default: false },
 })
-const emits = defineEmits(['update:modelValue', 'change'])
-const internalValue = ref(props.modelValue)
+const emits = defineEmits(['update:value', 'change'])
+const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
-  set: value => emits('update:modelValue', value),
+  set: value => emits('update:value', value),
 })
 const options = ref([
   { value: 'identity', label: '自增主键' },
@@ -41,10 +41,10 @@ const options = ref([
 const reload = async () => {
   options.value.forEach(v => v.disabled = props.disabledOption.includes(v.value))
 }
-const change = value => emits('change', value)
+const change = v => emits('change', v)
 
-watch(() => props.modelValue, value => {
-  internalValue.value = value
+watch(() => props.value, v => {
+  internalValue.value = v
 })
 onMounted(reload)
 </script>

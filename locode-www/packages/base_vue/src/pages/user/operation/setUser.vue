@@ -4,7 +4,17 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
+    <Form ref="FormRef" :items="row ? setUserItem : addUserItem" :data="formData" :disabled="loading"
+      :labelCol="{ span: 8 }" class="inline_form">
+      <template #newPassword>
+        <a-input v-model:value="formData.newPassword">
+          <template #suffix>
+            <ReloadOutlined @click="formData.newPassword = getRandomString()" style="font-size: 18px;" />
+          </template>
+        </a-input>
+      </template>
+    </Form>
+    <!-- <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
       :labelCol="{ span: 8 }">
       <template v-if="row">
         <a-form-item label="用户ID">{{ formData.userCode }}</a-form-item>
@@ -17,22 +27,22 @@
         <a-input v-model:value="formData.userName" />
       </a-form-item>
       <a-form-item label="主机构" name="unitCode">
-        <UnitSelect v-model="formData.unitCode" />
+        <UnitSelect v-model:value="formData.unitCode" />
       </a-form-item>
       <a-form-item label="类型" name="userType">
-        <DictSelect v-model="formData.userType" catalogCode="UT" />
+        <DictSelect v-model:value="formData.userType" catalogCode="UT" />
       </a-form-item>
       <a-form-item label="岗位" name="userStation">
-        <DictSelect v-model="formData.userStation" catalogCode="ST" />
+        <DictSelect v-model:value="formData.userStation" catalogCode="ST" />
       </a-form-item>
       <a-form-item label="职务" name="userRank">
-        <DictSelect v-model="formData.userRank" catalogCode="RT" />
+        <DictSelect v-model:value="formData.userRank" catalogCode="RT" />
       </a-form-item>
       <a-form-item label="职级" name="postRank">
-        <DictSelect v-model="formData.postRank" catalogCode="PR" />
+        <DictSelect v-model:value="formData.postRank" catalogCode="PR" />
       </a-form-item>
       <a-form-item label="关系" name="relType">
-        <DictSelect v-model="formData.relType" catalogCode="UserUnitRelType" />
+        <DictSelect v-model:value="formData.relType" catalogCode="UserUnitRelType" />
       </a-form-item>
       <a-form-item label="工号" name="userWord">
         <a-input v-model:value="formData.userWord" />
@@ -59,7 +69,7 @@
       <a-form-item label="启用" name="userStatus">
         <a-switch v-model:checked="formData.userStatus" checkedValue="T" unCheckedValue="F" />
       </a-form-item>
-    </a-form>
+    </a-form> -->
   </Modal>
 </template>
 
@@ -69,7 +79,8 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi } from '@/api'
 import { getRandomString } from '@/utils'
-import { Modal, UnitSelect, DictSelect } from '@/components'
+import { addUserItem, setUserItem } from '../form_items'
+import { Modal, Form, UnitSelect, DictSelect } from '@/components'
 
 const props = defineProps({
   row: Object,
@@ -82,14 +93,13 @@ const loading = ref(false)
 const formData = reactive({
   userStatus: 'T',
 })
-const formRule = {
-  userName: [{ required: true, message: '请输入姓名' }],
-  loginName: [{ required: true, message: '请输入登录名' }],
-  unitCode: [{ required: true, message: '请选择主机构' }],
-  userStation: [{ required: true, message: '请选择岗位' }],
-  userRank: [{ required: true, message: '请选择职务' }],
-  // relType: [{ required: true, message: '请选择关系' }],
-}
+// const formRule = {
+//   userName: [{ required: true, message: '请输入姓名' }],
+//   loginName: [{ required: true, message: '请输入登录名' }],
+//   unitCode: [{ required: true, message: '请选择主机构' }],
+//   userStation: [{ required: true, message: '请选择岗位' }],
+//   userRank: [{ required: true, message: '请选择职务' }],
+// }
 const after = async read => {
   const { row } = props
   if (row) {
@@ -110,7 +120,7 @@ const after = async read => {
   }
 }
 const submit = async () => {
-  await FormRef.value.validateFields()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const data = {
     ...formData,
@@ -125,7 +135,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

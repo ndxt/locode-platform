@@ -8,7 +8,7 @@
                 <a-input v-model:value="params.catalogName" allowClear />
             </a-form-item>
             <a-form-item label="所属应用" name="applicationId">
-                <PageSelect v-model="params.applicationId" @change="reload" />
+                <PageSelect v-model:value="params.applicationId" @change="reload" />
             </a-form-item>
             <a-form-item label="类别" name="catalogType">
                 <a-select v-model:value="params.catalogType" @change="reload">
