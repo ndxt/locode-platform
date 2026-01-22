@@ -5,10 +5,10 @@
                 <a-input v-model:value="params.databaseName" allowClear />
             </a-form-item>
             <a-form-item label="类型" name="sourceType">
-                <DictSelect v-model="params.sourceType" catalogCode="databaseType" @change="reload" />
+                <DictSelect v-model:value="params.sourceType" catalogCode="databaseType" @change="reload" />
             </a-form-item>
             <a-form-item label="所属应用" name="applicationId">
-                <PageSelect v-model="params.applicationId" @change="reload" />
+                <PageSelect v-model:value="params.applicationId" @change="reload" />
             </a-form-item>
             <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
             <!-- <addDataBaseInfo v-if="isSA" @reload="reload" /> -->
@@ -22,7 +22,7 @@
                 <template v-else>{{ row.databaseName }}</template>
             </template>
             <template #sourceType="row">
-                <DictSelect v-model="row.sourceType" readonly catalogCode="databaseType" />
+                <DictSelect v-model:value="row.sourceType" readonly catalogCode="databaseType" />
             </template>
             <template #operation="row">
                 <!-- <EditDataBaseInfo :readonly="!isSA" :databaseCode="row.databaseCode" @reload="reload" /> -->

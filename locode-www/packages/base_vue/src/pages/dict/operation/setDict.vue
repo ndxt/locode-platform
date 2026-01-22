@@ -19,7 +19,7 @@
             <a-select v-model:value="formData.catalogStyle" :options="options" />
           </a-form-item>
           <a-form-item label="模块" name="optId">
-            <!-- <MenuSelect v-model="formData.optId" :topOptId="topOptId" /> -->
+            <!-- <MenuSelect v-model:value="formData.optId" :topOptId="topOptId" /> -->
           </a-form-item>
           <a-form-item v-if="!row" label="类别" name="catalogType">
             <a-radio-group v-model:value="formData.catalogType">

@@ -14,7 +14,7 @@
         <a-input v-model:value="formData.ruleName" />
       </a-form-item>
       <a-form-item label="类别" name="ruleType">
-        <DictSelect v-model="formData.ruleType" catalogCode="checkRuleType" />
+        <DictSelect v-model:value="formData.ruleType" catalogCode="checkRuleType" />
       </a-form-item>
       <div class="paramDesc">
         <div class="title">参数描述
@@ -26,7 +26,7 @@
               <a-input v-model:value="v.name" size="small" />
             </a-form-item>
             <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :rules="{ required: true, message: '请选择类型' }">
-              <FieldTypeSelect v-model="v.type" size="small" />
+              <FieldTypeSelect v-model:value="v.type" size="small" />
             </a-form-item>
             <DeleteOutlined class="red" @click="removeParam(i)" />
           </div>

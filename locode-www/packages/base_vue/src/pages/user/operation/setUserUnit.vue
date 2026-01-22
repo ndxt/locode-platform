@@ -9,19 +9,19 @@
       <a-form-item label="姓名">{{ formData.userName }}</a-form-item>
       <a-form-item v-if="row" label="机构">{{ formData.unitName }}</a-form-item>
       <a-form-item v-else label="机构" name="unitCode">
-        <UnitSelect v-model="formData.unitCode" />
+        <UnitSelect v-model:value="formData.unitCode" />
       </a-form-item>
       <a-form-item label="岗位" name="userStation">
-        <DictSelect v-model="formData.userStation" catalogCode="ST" />
+        <DictSelect v-model:value="formData.userStation" catalogCode="ST" />
       </a-form-item>
       <a-form-item label="职务" name="userRank">
-        <DictSelect v-model="formData.userRank" catalogCode="RT" />
+        <DictSelect v-model:value="formData.userRank" catalogCode="RT" />
       </a-form-item>
       <a-form-item label="职级" name="postRank">
-        <DictSelect v-model="formData.postRank" catalogCode="PR" />
+        <DictSelect v-model:value="formData.postRank" catalogCode="PR" />
       </a-form-item>
       <a-form-item label="关系" name="relType">
-        <DictSelect v-model="formData.relType" catalogCode="UserUnitRelType" />
+        <DictSelect v-model:value="formData.relType" catalogCode="UserUnitRelType" />
       </a-form-item>
       <a-form-item label="排序" name="userOrder">
         <a-input-number v-model:value="formData.userOrder" min="1" />

@@ -14,13 +14,13 @@
                     <a-input v-model:value="userList.params.phoneNumber" allowClear />
                 </a-form-item>
                 <a-form-item name="unitCode" label="部门">
-                    <UnitSelect v-model="userList.params.unitCode" @change="reloadLeft" />
+                    <UnitSelect v-model:value="userList.params.unitCode" @change="reloadLeft" />
                 </a-form-item>
                 <a-form-item name="userStation" label="岗位">
-                    <DictSelect v-model="userList.params.userStation" catalogCode="ST" @change="reloadLeft" />
+                    <DictSelect v-model:value="userList.params.userStation" catalogCode="ST" @change="reloadLeft" />
                 </a-form-item>
                 <a-form-item name="userRank" label="职务">
-                    <DictSelect v-model="userList.params.userRank" catalogCode="RT" @change="reloadLeft" />
+                    <DictSelect v-model:value="userList.params.userRank" catalogCode="RT" @change="reloadLeft" />
                 </a-form-item>
                 <a-form-item name="userTag" label="标签">
                     <a-input v-model:value="userList.params.userTag" allowClear />
@@ -86,22 +86,22 @@
                     <a-descriptions-item label="登录名">{{ userList.selected.loginName }}</a-descriptions-item>
                     <a-descriptions-item label="主机构">{{ userList.selected.unitCode }}</a-descriptions-item>
                     <a-descriptions-item label="类型">
-                        <DictSelect v-model="userList.selected.userType" readonly catalogCode="UT" />
+                        <DictSelect v-model:value="userList.selected.userType" readonly catalogCode="UT" />
                     </a-descriptions-item>
                     <a-descriptions-item label="状态">
                         <a-tag :bordered="false" :color="userStatus.color">{{ userStatus.text }}</a-tag>
                     </a-descriptions-item>
                     <a-descriptions-item label="岗位">
-                        <DictSelect v-model="userList.selected.userStation" readonly catalogCode="ST" />
+                        <DictSelect v-model:value="userList.selected.userStation" readonly catalogCode="ST" />
                     </a-descriptions-item>
                     <a-descriptions-item label="职务">
-                        <DictSelect v-model="userList.selected.userRank" readonly catalogCode="RT" />
+                        <DictSelect v-model:value="userList.selected.userRank" readonly catalogCode="RT" />
                     </a-descriptions-item>
                     <a-descriptions-item label="职级">
-                        <DictSelect v-model="userList.selected.postRank" readonly catalogCode="PR" />
+                        <DictSelect v-model:value="userList.selected.postRank" readonly catalogCode="PR" />
                     </a-descriptions-item>
                     <a-descriptions-item label="关系">
-                        <DictSelect v-model="userList.selected.relType" readonly catalogCode="UserUnitRelType" />
+                        <DictSelect v-model:value="userList.selected.relType" readonly catalogCode="UserUnitRelType" />
                     </a-descriptions-item>
                     <a-descriptions-item label="工号">{{ userList.selected.userWord }}</a-descriptions-item>
                     <a-descriptions-item label="手机">{{ userList.selected.phoneNumber }}</a-descriptions-item>

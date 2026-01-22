@@ -8,7 +8,7 @@
         <a-input v-model:value="formData.appName" />
       </a-form-item>
       <a-form-item label="负责人" name="creator">
-        <UserSelect v-model="formData.creator" />
+        <UserSelect v-model:value="formData.creator" />
       </a-form-item>
       <a-form-item label="指定应用ID" name="applicationId">
         <a-input v-model:value="formData.applicationId" />

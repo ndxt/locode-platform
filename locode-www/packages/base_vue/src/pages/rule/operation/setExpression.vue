@@ -4,7 +4,7 @@
     <template #icon>
       <a-textarea v-model:value="row.ruleFormula" readonly :rows="3" style="width: 493px; margin: 0 -5px;" />
     </template>
-    <Expression v-model="ruleFormula" :params="variable" />
+    <Expression v-model:value="ruleFormula" :params="variable" />
   </Modal>
 </template>
 

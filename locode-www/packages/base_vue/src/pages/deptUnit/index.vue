@@ -39,7 +39,7 @@
                     <a-descriptions-item label="英文名">{{ unitMenu.selected.englishName }}</a-descriptions-item>
                     <a-descriptions-item label="排序">{{ unitMenu.selected.unitOrder }}</a-descriptions-item>
                     <a-descriptions-item label="类别">
-                        <DictSelect v-model="unitMenu.selected.unitType" readonly catalogCode="DT" />
+                        <DictSelect v-model:value="unitMenu.selected.unitType" readonly catalogCode="DT" />
                     </a-descriptions-item>
                     <a-descriptions-item label="标签">{{ unitMenu.selected.unitTag }}</a-descriptions-item>
                     <a-descriptions-item label="状态">

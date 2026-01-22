@@ -2,7 +2,7 @@
     <div class="panel_div">
         <a-form :model="formData" layout="inline" @finish="reload">
             <a-form-item name="userCode" label="操作用户">
-                <UserSelect v-model="formData.userCode" @change="reload" />
+                <UserSelect v-model:value="formData.userCode" @change="reload" />
             </a-form-item>
             <a-form-item name="optId" label="操作模块">
                 <a-input v-model:value="formData.optId" allowClear />

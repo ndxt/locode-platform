@@ -31,7 +31,7 @@
         <a-descriptions-item label="编码">{{ tenantMenu.selected.topUnit }}</a-descriptions-item>
         <a-descriptions-item label="名称">{{ tenantMenu.selected.tenantName }}</a-descriptions-item>
         <a-descriptions-item label="归属人">
-          <UserSelect v-model="tenantMenu.selected.ownUser" readonly />
+          <UserSelect v-model:value="tenantMenu.selected.ownUser" readonly />
         </a-descriptions-item>
         <a-descriptions-item label="状态">
           <a-tag :bordered="false" :color="tenantStatus.color">{{ tenantStatus.text }}</a-tag>

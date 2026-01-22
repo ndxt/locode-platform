@@ -10,7 +10,7 @@
         <a-input v-model:value="formData.name" />
       </a-form-item>
       <a-form-item label="目录类型" name="type">
-        <DictSelect v-model="formData.type" catalogCode="UserDirectoryType" />
+        <DictSelect v-model:value="formData.type" catalogCode="UserDirectoryType" />
       </a-form-item>
       <a-form-item label="姓名" name="user">
         <a-input v-model:value="formData.user" />
@@ -22,13 +22,13 @@
         <a-input v-model:value="formData.url" />
       </a-form-item>
       <a-form-item label="默认岗位" name="defaultStation">
-        <DictSelect v-model="formData.defaultStation" catalogCode="ST" />
+        <DictSelect v-model:value="formData.defaultStation" catalogCode="ST" />
       </a-form-item>
       <a-form-item label="默认职务" name="defaultRank">
-        <DictSelect v-model="formData.defaultRank" catalogCode="RT" />
+        <DictSelect v-model:value="formData.defaultRank" catalogCode="RT" />
       </a-form-item>
       <a-form-item label="默认角色" name="defaultUserRole">
-        <RoleSelect v-model="formData.defaultUserRole" />
+        <RoleSelect v-model:value="formData.defaultUserRole" />
       </a-form-item>
       <div style="width: 100%;">
         <a-form-item label="扩展参数" name="searchBase" :labelCol="{ span: 4 }">

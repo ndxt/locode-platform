@@ -7,7 +7,7 @@
     <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
       :labelCol="{ span: 6 }">
       <a-form-item v-if="row" label="父机构" name="parentUnit">
-        <UnitSelect v-model="formData.parentUnit" />
+        <UnitSelect v-model:value="formData.parentUnit" />
       </a-form-item>
       <a-form-item v-else label="父机构">{{ parent.unitName }}</a-form-item>
       <a-form-item label="编码" name="depNo">
@@ -26,7 +26,7 @@
         <a-input-number v-model:value="formData.unitOrder" min="1" />
       </a-form-item>
       <a-form-item label="类别" name="unitType">
-        <DictSelect v-model="formData.unitType" catalogCode="DT" />
+        <DictSelect v-model:value="formData.unitType" catalogCode="DT" />
       </a-form-item>
       <a-form-item label="标签" name="unitTag">
         <a-select v-model:value="formData.unitTag" mode="tags" />
