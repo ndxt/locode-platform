@@ -45,6 +45,20 @@ public class SecurityMetadata {
         return userRolesRepo.get(userCode);
     }
 
+    public static void evictCache(String cacheName, String mapKey){
+        if(cacheName.equals("UserRole")) {
+            if(StringUtils.isNotBlank(mapKey)){
+                if(!userRolesRepo.containsKey(mapKey)) {
+                    userRolesRepo.get(mapKey).evictCache();
+                }
+            }
+        } else if(cacheName.equals("apiSecurity")) {
+            if(StringUtils.isNotBlank(mapKey)){
+                apiSecurityMetadata.evictIdentifiedCache(mapKey);
+            }
+        }
+    }
+
     public static List<String> getApiRoleList(String apiId){
         return apiSecurityMetadata.getCachedValue(apiId);
     }
@@ -94,6 +108,7 @@ public class SecurityMetadata {
     public static void releaseUserRoles(String userCode){
         userRolesRepo.remove(userCode);
     }
+
 
     public static UserPowerInfo fetchUserRoles(String topUnit, String userCode){
         JSONArray roles = SecurityMetadata.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode);

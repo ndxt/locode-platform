@@ -9,6 +9,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.system.dao.TenantMemberApplyDao;
 import net.locode.platform.system.dao.UnitInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
@@ -48,12 +49,17 @@ public class OrganizeManagerImpl implements OrganizeManager {
         }
         unitInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         unitInfoDao.saveNewUnitInfo(unitInfo);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UnitInfo", unitInfo.getTopUnit());
+        CodeRepositoryCache.evictCache("UserUnit", unitInfo.getTopUnit());
     }
 
     @Override
     public void updateUnit(UnitInfo unitInfo) {
         unitInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         unitInfoDao.updateObject(unitInfo);
+        CodeRepositoryCache.evictCache("UnitInfo", unitInfo.getTopUnit());
+        CodeRepositoryCache.evictCache("UserUnit", unitInfo.getTopUnit());
     }
 
     @Override
@@ -63,7 +69,11 @@ public class OrganizeManagerImpl implements OrganizeManager {
             throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED, "机构下有用户，请先删除用户关系");
         }
         // 再删除机构本身
+        UnitInfo unitInfo = unitInfoDao.getObjectById(unitCode);
         unitInfoDao.deleteObjectById(unitCode);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UnitInfo", unitInfo.getTopUnit());
+        CodeRepositoryCache.evictCache("UserUnit", unitInfo.getTopUnit());
     }
 
     @Override
@@ -210,12 +220,16 @@ public class OrganizeManagerImpl implements OrganizeManager {
     public void saveUserUnit(UserUnit userUnit) {
         userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         userUnitDao.saveNewObject(userUnit);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
     }
 
     @Override
     public void updateUserUnit(UserUnit userUnit) {
         userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         userUnitDao.updateObject(userUnit);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
     }
 
     @Override
@@ -227,6 +241,8 @@ public class OrganizeManagerImpl implements OrganizeManager {
                     "这是该用户在本租户下最后一个单位，不能删除，如果需要删除该用户请在用户管理中删除。");
         }
         userUnitDao.deleteObjectById(userUnitId);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
     }
 
     @Override
@@ -296,6 +312,9 @@ public class OrganizeManagerImpl implements OrganizeManager {
         userUnit.setRelType("T");
         userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         userUnitDao.mergeObject(userUnit);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
+        CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
     }
 
     @Override

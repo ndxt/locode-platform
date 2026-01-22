@@ -7,6 +7,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.*;
 import net.locode.platform.system.po.*;
@@ -176,6 +177,9 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
             userUnit.setRelType("T");
             userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
             userUnitDao.mergeObject(userUnit);
+            //刷新缓存
+            CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
+            CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
         } else {
             existApply.setApplyState("R");
             tenantMemberApplyDao.updateObject(existApply);
