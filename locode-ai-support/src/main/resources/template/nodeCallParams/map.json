@@ -10,7 +10,8 @@
       "value": [
         {
           "key": "fieldName",
-          "value": "express-string; 表达式字符串"
+          "template": "字符串模版，或者表达式（=开头），优先级高于下面的value",
+          "value": "数值常量"
         }
       ]
     }

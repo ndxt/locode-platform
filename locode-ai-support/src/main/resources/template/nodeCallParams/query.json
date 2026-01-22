@@ -14,7 +14,8 @@
       "value": [
         {
           "key": "请求参数名",
-          "value": "express-string;请求参数值"
+          "template": "字符串模版，或者表达式（=开头），优先级高于下面的value",
+          "value": "数值常量"
         }
       ]
     }

@@ -13,8 +13,8 @@
       "__type__": "list-as-map",
       "value": [
         {
-          "key": "fieldName",
-          "value": "express-string; 表达式字符串"
+          "key": "data1的属性名",
+          "value": "data2的属性名"
         }
       ]
     }

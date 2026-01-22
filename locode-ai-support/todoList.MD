@@ -64,3 +64,23 @@ locode-ai-support/src/main/resources/template/optNodeList.json 中的json 的key
          }
       ]
    }
+---
+再次遍历  locode-ai-support/src/main/resources/template/nodeCallParams中的json文件 将形如下面的配置
+"__type__": "list-as-map",
+"value": [
+{
+"key": "fieldName",
+"value": "express-string; 表达式字符串"
+}
+]
+更改为
+"__type__": "list-as-map",
+"value": [
+{
+"key": "fieldName",
+"template": "字符串模版，或者表达式（=开头），优先级高于下面的value",
+"value": "数值常量"
+}
+]
+--------
+主要区别就是 添加了 template 属性，这个属性的值可以是字符串模版，也可以是表达式，优先级高于value属性的值， value更改为 数值常量
