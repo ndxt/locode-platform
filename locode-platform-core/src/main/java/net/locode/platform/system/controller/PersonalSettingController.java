@@ -2,6 +2,7 @@ package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -11,15 +12,22 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.TenantMemberApply;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.PersonalSettingManager;
+import net.locode.platform.system.service.UserAuthManager;
+import net.locode.platform.system.service.UserInfoManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -31,13 +39,144 @@ import java.util.List;
  * 用户个人设置信息，保存在服务端
  */
 
-@Tag(name = "个人设置接口", description = "用户租户管理、用户可以在服务端存储针对这应用的设置信息，设置信息有一个json保存内容由客户端定义")
+@Tag(name = "注册与个人设置接口", description = "用户租户管理、用户可以在服务端存储针对这应用的设置信息，设置信息有一个json保存内容由客户端定义")
 @Controller
-@RequestMapping("/sys/personal")
+@RequestMapping("/sys/person")
 public class PersonalSettingController extends BaseController {
 
     @Autowired
     private PersonalSettingManager personalSettingManager;
+
+    @Autowired
+    protected UserAuthManager userAuthManager;
+
+    @Autowired
+    protected UserInfoManager userInfoManager;
+
+    @Autowired
+    protected CodeVerifyManager codeVerifyManager;
+
+    @Autowired
+    protected PasswordEncoder passwordEncoder;
+
+    //---  用户注册接口----
+    @Operation(summary = "验证用户输入的关键字是否可用")
+    @GetMapping(value = "/checkId/{userId}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public void checkUserId(@PathVariable String userId) {
+        if (!userAuthManager.checkUserId(userId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "您输入的ID已经被占用，请重新输入！");
+        }
+    }
+
+    @Operation(summary = "用户注册", description = "输入用户信息完成注册")
+    @PostMapping(value = "/register")
+    @WrapUpResponseBody
+    public UserInfo registerUser(@RequestBody UserInfoDto userInfo) {
+        userInfo.setLoginName(SecurityOptUtils.decodeSecurityString(userInfo.getLoginName()));
+        userInfo.setPassword(SecurityOptUtils.decodeSecurityString(userInfo.getPassword()));
+        if (passwordEncoder.isWeakPassword(userInfo.getPassword(), 6)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "密码强度太低，请输入符合要求的密码！");
+        }
+        codeVerifyManager.checkVerifyCode(userInfo, false);
+        return userInfoManager.registerUser(userInfo);
+    }
+
+    @Operation(summary = "用户修改自己登录密码", description = "修改用户密码，必须通过旧密码验证")
+    @PutMapping("/changePassword")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
+        loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
+        loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        loginDto.setUserCode(currentUser.getUserCode());
+        userInfoManager.changeUserPassword(loginDto, 1);
+    }
+
+    @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日等等")
+    @PutMapping("/updateSelf")
+    @WrapUpResponseBody
+    public void updateUserSelfInfo(@RequestBody UserInfo userInfo, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        userInfo.setUserCode(currentUser.getUserCode());
+        UserInfo dbUser = userInfoManager.getUserByCode(userInfo.getUserCode());
+        dbUser.copyNormalInfo(userInfo);
+        userInfoManager.updateUserInfo(dbUser);
+        currentUser.copyNormalInfo(userInfo);
+        SessionDataUtils.setSessionUser(request, currentUser);
+    }
+
+    @Operation(summary = "修改用户手机号码")
+    @PutMapping("/changePhone")
+    @WrapUpResponseBody
+    public void changePhoneNumber(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
+        SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
+        codeVerifyManager.checkVerifyCode(userInfo, false);
+        userInfoManager.changePhoneNumber(userInfo.getUserCode(), userInfo.getPhoneNumber());
+        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        currentUser.setPhoneNumber(userInfo.getPhoneNumber());
+        SessionDataUtils.setSessionUser(request, currentUser);
+    }
+
+    @Operation(summary = "修改用户登录名")
+    @PutMapping("/changeLoginName")
+    @WrapUpResponseBody
+    public void changeLoginName(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
+        SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
+        codeVerifyManager.checkVerifyCode(userInfo, true);
+        userInfoManager.changeLoginName(userInfo.getUserCode(), userInfo.getLoginName());
+        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        currentUser.setLoginName(userInfo.getLoginName());
+        SessionDataUtils.setSessionUser(request, currentUser);
+    }
+
+    @Operation(summary = "修改用户Email")
+    @PutMapping("/changeEmail")
+    @WrapUpResponseBody
+    public void changeEmailId(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
+        SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
+        codeVerifyManager.checkVerifyCode(userInfo, false);
+        userInfoManager.changeEmailId(userInfo.getUserCode(), userInfo.getEmailId());
+        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        currentUser.setEmailId(userInfo.getEmailId());
+        SessionDataUtils.setSessionUser(request, currentUser);
+    }
+
+    @Operation(summary = "用户忘记密码，根据手机号或者email重置")
+    @PutMapping("/resetPassword")
+    @WrapUpResponseBody
+    public void forgotPassword(@RequestBody UserInfoDto userInfoDto) {
+        UserInfo userInfo;
+        if("P".equals(userInfoDto.getVerifyChannel())){
+            userInfo = userAuthManager.fetchLoginUser(userInfoDto.getPhoneNumber());
+            if(userInfo == null){
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "没有对应 " + userInfoDto.getPhoneNumber() + " 的用户！");
+            }
+        } else {
+            userInfo = userAuthManager.fetchLoginUser(userInfoDto.getEmailId());
+            if(userInfo == null){
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "没有对应 " + userInfoDto.getEmailId() + " 的用户！");
+            }
+        }
+        userInfoDto.setUserCode(userInfo.getUserCode());
+        codeVerifyManager.checkVerifyCode(userInfoDto, false);
+        LoginDto loginDto = new LoginDto();
+        loginDto.setUserCode(userInfo.getUserCode());
+        loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(userInfoDto.getNewPassword()));
+        userInfoManager.changeUserPassword(loginDto, 3);
+    }
+
+    @Operation(summary = "用户注销账户")
+    @PostMapping("/blankOut")
+    @WrapUpResponseBody
+    public void blankOut(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
+        SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
+        codeVerifyManager.checkVerifyCode(userInfo, true);
+        userInfoManager.blankOut(userInfo.getUserCode());
+    }
 
     @Operation(
         summary = "获取当前用户应用设置信息",
