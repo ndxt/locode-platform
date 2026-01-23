@@ -4,6 +4,7 @@ import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.DdeAgentManager;
 import net.locode.platform.ai.utils.AiRequestUtils;
@@ -127,7 +128,7 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
         JSONObject flow = tryParseFlow(cleaned);
         ValidationResult result = validateFlow(flow);
         int attempts = 0;
-        while (!result.isValid() && attempts < MAX_REPAIR_ATTEMPTS) {
+        while (result.hasError() && attempts < MAX_REPAIR_ATTEMPTS) {
             String repairPrompt = buildRepairPrompt(description, cleaned, result.errors, selectedTypes);
             response = callAgent(request, AGENT_SYSTEM_PROMPT, repairPrompt);
             cleaned = cleanJsonOutput(response);
@@ -135,8 +136,9 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
             result = validateFlow(flow);
             attempts++;
         }
-        if (!result.isValid()) {
-            throw new IllegalStateException("AI生成的业务操作流不符合规范: " + String.join("; ", result.errors));
+        if (result.hasError()) {
+            throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED,
+                    "AI生成的业务操作流不符合规范: " + String.join("; ", result.errors));
         }
         return flow;
     }
@@ -412,8 +414,8 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
     }
 
     private record ValidationResult(List<String> errors) {
-        private boolean isValid() {
-                return errors == null || errors.isEmpty();
+        private boolean hasError() {
+                return errors != null && !errors.isEmpty();
             }
         }
 }
