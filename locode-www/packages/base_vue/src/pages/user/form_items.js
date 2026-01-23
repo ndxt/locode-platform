@@ -1,28 +1,60 @@
+﻿import { checkRule } from '@/utils'
+
 const updateUserItem = [
-    { key: 'userName', label: '姓名', type: 'Input', validate: true },
-    { key: 'unitCode', label: '主机构', type: 'UnitSelect', validate: true },
-    { key: 'userType', label: '类型', type: 'DictSelect', validate: true, attrs: { catalogCode: 'UT' } },
-    { key: 'userStation', label: '岗位', type: 'DictSelect', validate: true, attrs: { catalogCode: 'ST' } },
-    { key: 'userRank', label: '职务', type: 'DictSelect', validate: true, attrs: { catalogCode: 'RT' } },
-    { key: 'postRank', label: '职级', type: 'DictSelect', validate: true, attrs: { catalogCode: 'PR' } },
-    { key: 'relType', label: '关系', type: 'DictSelect', attrs: { catalogCode: 'UserUnitRelType' } },
     { key: 'userWord', label: '工号', type: 'Input' },
     { key: 'phoneNumber', label: '手机', type: 'Input' },
     { key: 'emailId', label: '邮箱', type: 'Input' },
     { key: 'userOrder', label: '排序', type: 'InputNumber' },
-    { key: 'userTag', label: '标签', type: 'Select', attrs: { mode: 'tags' } },
+    { key: 'userTag', label: '标签', type: 'Input' },
 ]
-const userStatus = { key: 'userStatus', label: '启用', type: 'Switch', attrs: { checkedValue: 'T', unCheckedValue: 'F' } }
-
+const dictItem = [
+    { key: 'userStation', label: '岗位', type: 'DictSelect', validate: true, property: { catalogCode: 'ST' } },
+    { key: 'userRank', label: '职务', type: 'DictSelect', validate: true, property: { catalogCode: 'RT' } },
+    { key: 'postRank', label: '职级', type: 'DictSelect', validate: true, property: { catalogCode: 'PR' } },
+    { key: 'relType', label: '关系', type: 'DictSelect', validate: true, property: { catalogCode: 'relType' } },
+]
 export const addUserItem = [
     { key: 'loginName', label: '登录名', type: 'Input', validate: true },
+    { key: 'userName', label: '姓名', type: 'Input', validate: true },
+    { key: 'unitCode', label: '主机构', type: 'UnitSelect', validate: true },
+    ...dictItem,
     ...updateUserItem,
-    { key: 'newPassword', label: '密码', type: 'Slot' },
-    userStatus,
+    { key: 'newPassword', label: '密码', type: 'Input' },
+    { key: 'userStatus', label: '启用', type: 'Switch', property: { checkedValue: 'T', unCheckedValue: 'F' } },
 ]
 export const setUserItem = [
     { key: 'userCode', label: '用户ID', readonly: true },
     { key: 'loginName', label: '登录名', readonly: true },
+    { key: 'userName', label: '姓名', type: 'Input', validate: true },
     ...updateUserItem,
-    userStatus,
+    { key: 'userStatus', label: '启用', type: 'Switch', property: { checkedValue: 'T', unCheckedValue: 'F' } },
+]
+export const setPasswordItem = [
+    { key: 'userName', label: '姓名', readonly: true },
+    { key: 'loginName', label: '登录名', readonly: true },
+    {
+        key: 'newPassword', label: '新密码', type: 'Input',
+        validate: (value, formData) => checkRule('password', value, '新密码'),
+    },
+]
+export const setUserRoleItem = [
+    { key: 'userName', label: '姓名', readonly: true },
+    { key: 'roleCode', label: '角色名称', type: 'RoleSelect', validate: true },
+    { key: 'date', label: '生效日期', type: 'RangePicker', validate: true, property: { format: 'YYYY-MM-DD' } },
+    { key: 'changeDesc', label: '描述', type: 'Textarea', property: { rows: 3 } }
+]
+const updateUserUnitItem = [
+    ...dictItem,
+    { key: 'userOrder', label: '排序', type: 'InputNumber', property: { min: 1 } },
+    { key: 'rankMemo', label: '描述', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 3 } }
+]
+export const addUserUnitItem = [
+    { key: 'userName', label: '姓名', readonly: true },
+    { key: 'unitCode', label: '机构', type: 'UnitSelect', validate: true },
+    ...updateUserUnitItem,
+]
+export const setUserUnitItem = [
+    { key: 'userName', label: '姓名', readonly: true },
+    { key: 'unitName', label: '机构', readonly: true },
+    ...updateUserUnitItem,
 ]

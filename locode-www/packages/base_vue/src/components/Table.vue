@@ -1,7 +1,8 @@
 <template>
     <a-table v-bind="$attrs" class="table_container" size="small" :loading="loading" :columns="columns"
         :dataSource="dataSource" :pagination="pagination" :rowSelection="selection ? rowSelection : null"
-        :expandedRowKeys="expandKeys" :scroll="{ y: true }" @change="change" @expand="expand">
+        :customRow="selection ? customRow : null" :expandedRowKeys="expandKeys" :scroll="{ y: true }" @change="change"
+        @expand="expand">
         <template v-if="$attrs?.expandRowByClick" #expandIcon="{ record }">
             <CaretDownOutlined v-if="record.expand" />
             <CaretRightOutlined v-else />
@@ -121,7 +122,6 @@ const rowSelection = computed(() => {
         ...props.selection,
         selectedRowKeys: selectKeys.value,
         onChange: (keys, rows) => {
-            debugger
             selectKeys.value = keys
             emits('select', rows)
         },
@@ -132,14 +132,15 @@ const rowSelection = computed(() => {
         // },
     }
 })
-const customRow = record => {
-    // return {
-    //     onClick: () => {
-    //         if (props.rowSelectionType === 'checkbox') return
-    //         selectKeys.value = [record.key]
-    //         emits('select', [record])
-    //     },
-    // }
+const customRow = row => {
+    return {
+        onClick: () => {
+            if (props.selection?.type === 'radio') {
+                selectKeys.value = [row.key]
+                emits('select', [row])
+            }
+        },
+    }
 }
 const expandKeys = ref([])
 const expand = (expand, record) => {

@@ -5,37 +5,14 @@
       <EditOutlined v-else-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :labelCol="{ span: 8 }">
-      <a-form-item label="编码" name="dataCode">
-        <a-input v-model:value="formData.dataCode" />
-      </a-form-item>
-      <a-form-item label="名称" name="dataValue">
-        <a-input v-model:value="formData.dataValue" />
-      </a-form-item>
-      <a-form-item label="排序" name="dataOrder">
-        <a-input-number v-model:value="formData.dataOrder" min="1" />
-      </a-form-item>
-      <a-form-item label="父级代码" name="parentCode">
-        <a-input v-model:value="formData.parentCode" />
-      </a-form-item>
-      <a-form-item label="附加代码" name="extraCode2">
-        <a-input v-model:value="formData.extraCode2" />
-      </a-form-item>
-      <div style="width: 100%;">
-        <a-form-item label="备注" name="dataDesc" :labelCol="{ span: 4 }">
-          <a-textarea v-model:value="formData.dataDesc" :rows="3" />
-        </a-form-item>
-      </div>
-      <a-form-item label="启用" name="dataStatus">
-        <a-switch v-model:checked="formData.dataStatus" checkedValue="T" unCheckedValue="F" />
-      </a-form-item>
-    </a-form>
+    <Form ref="FormRef" class="inline_form" :items="setDictDetailItem" :data="formData" :labelCol="{ span: 8 }" />
   </Modal>
 </template>
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { Modal } from '@/components'
+import { Modal, Form } from '@/components'
+import { setDictDetailItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
@@ -46,10 +23,6 @@ const FormRef = ref(null)
 const formData = reactive({
   dataStatus: 'T',
 })
-const formRule = {
-  dataCode: [{ required: true, message: '请输入编码' }],
-  dataValue: [{ required: true, message: '请输入名称' }],
-}
 const after = read => {
   read()
   const { row, icon } = props
@@ -59,12 +32,12 @@ const after = read => {
   icon && (formData.parentCode = row.dataCode)
 }
 const submit = async () => {
-  await FormRef.value.validateFields()
+  await FormRef.value.Form.validateFields()
   emits('ok', { ...formData })
   return true
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
 }
 </script>
 

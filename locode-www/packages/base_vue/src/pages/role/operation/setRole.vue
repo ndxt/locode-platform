@@ -4,22 +4,8 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 6 }">
-      <a-form-item label="所属应用" name="applicationId">
-        <template v-if="appInfo">{{ appInfo.appName }}</template>
-        <a-select v-else v-model:value="formData.applicationId" :options="options"
-          :fieldNames="{ value: 'applicationId', label: 'appName' }" />
-      </a-form-item>
-      <a-form-item label="编码" name="roleCode">
-        <a-input v-model:value="formData.roleCode" />
-      </a-form-item>
-      <a-form-item label="名称" name="roleName">
-        <a-input v-model:value="formData.roleName" />
-      </a-form-item>
-      <a-form-item label="描述" name="roleDesc">
-        <a-textarea v-model:value="formData.roleDesc" :rows="3" />
-      </a-form-item>
-    </a-form>
+    <Form ref="FormRef" :items="row ? setRoleItem({ options }) : addRoleItem" :data="formData" :disabled="loading"
+      :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
@@ -28,7 +14,8 @@ import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, powerApi } from '@/api'
-import { Modal } from '@/components'
+import { Modal, Form } from '@/components'
+import { addRoleItem, setRoleItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
@@ -42,11 +29,6 @@ const loading = ref(false)
 const formData = reactive({
   isValid: 'T',
 })
-const formRule = {
-  applicationId: [{ required: true, message: '请选择所属应用' }],
-  roleCode: [{ required: true, message: '请输入编码' }],
-  roleName: [{ required: true, message: '请输入名称' }],
-}
 const options = ref([])
 const after = async read => {
   const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.value.topUnit })
@@ -67,10 +49,14 @@ const after = async read => {
     formData.applicationId = 'GD'
   }
   read()
-  appInfo && (formData.applicationId = appInfo.applicationId)
+  if (appInfo) {
+    const { applicationId, appName } = appInfo
+    formData.applicationId = applicationId
+    formData.appName = appName
+  }
 }
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validate()
   loading.value = true
   const data = {
     ...formData,
@@ -84,8 +70,9 @@ const submit = async () => {
   }
   loading.value = false
 }
+
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

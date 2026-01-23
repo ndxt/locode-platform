@@ -35,21 +35,20 @@ const reload = async () => {
   options.value = []
   const { catalogCode, disabledOption } = props
   if (['DATABASE_CATEGORY', 'DATABASE_TYPE'].includes(catalogCode)) {
-    const data = cloneDeep(store.state.config[catalogCode])
-    data.forEach(v => v.disabled = disabledOption.includes(v.dataCode))
-    options.value = data
+    options.value = cloneDeep(store.state.config[catalogCode])
   } else {
     fieldNames.value = { value: 'dataCode', label: 'dataValue' }
-    const catalog_code = ['UT', 'DT', 'RT', 'ST', 'PR'].includes(catalogCode) ? `${userInfo.value.topUnit}-${catalogCode}` : catalogCode
+    const catalog_code = ['UT', 'DT', 'RT', 'ST', 'PR', 'relType'].includes(catalogCode) ? `${userInfo.value.topUnit}-${catalogCode}` : catalogCode
     const { code, data } = await dictApi.getDetail({
       topUnit: userInfo.value.topUnit,
       catalogCode: catalog_code,
     })
     if (code === 0) {
-      data.forEach(v => v.disabled = disabledOption.includes(v.dataCode))
       options.value = data
     }
   }
+  options.value.forEach(v => v.disabled = disabledOption.includes(v.dataCode))
+  options.value.sort((a, b) => a.dataOrder - b.dataOrder)
 }
 const change = v => emits('change', v)
 

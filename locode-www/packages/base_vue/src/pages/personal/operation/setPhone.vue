@@ -1,24 +1,18 @@
 <template>
-  <Modal title="修改手机号" :width="400" :submit="submit" :close="close">
+  <Modal title="修改手机号" :width="400" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined class="blue" />
     </template>
-    <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 6 }">
-      <a-form-item label="姓名">{{ userInfo.userName }}</a-form-item>
-      <a-form-item label="登录名">{{ userInfo.loginName }}</a-form-item>
-      <a-form-item label="原手机号">{{ userInfo.phoneNumber ?? '暂无' }}</a-form-item>
-      <a-form-item label="新手机号" name="phoneNumber">
-        <a-input v-model:value="formData.phoneNumber" />
-      </a-form-item>
-      <a-form-item label="验证码" name="verifyCode">
+    <Form ref="FormRef" :items="setPhoneItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }">
+      <template #verifyCode>
         <a-input v-model:value="formData.verifyCode">
           <template #suffix>
             <SendVerify verifyType="C" :sendValue="formData.phoneNumber"
-              :checkValue="async () => FormRef.validateFields(['phoneNumber'])" />
+              :checkValue="async () => FormRef.Form.validateFields(['phoneNumber'])" />
           </template>
         </a-input>
-      </a-form-item>
-    </a-form>
+      </template>
+    </Form>
   </Modal>
 </template>
 
@@ -27,8 +21,8 @@ import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi } from '@/api'
-import { checkRule } from '@/utils'
-import { Modal, SendVerify } from '@/components'
+import { Modal, Form, SendVerify } from '@/components'
+import { setPhoneItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -36,12 +30,13 @@ const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
 const formData = reactive({})
-const formRule = {
-  phoneNumber: [{ required: true, validator: (rule, value) => checkRule('phone', value, '新手机号') }],
-  verifyCode: [{ required: true, message: '请输入验证码' }],
+const after = async read => {
+  read()
+  const { userName, loginName, phoneNumber } = userInfo.value
+  Object.assign(formData, { userName, loginName, oldPhone: phoneNumber ?? '暂无' })
 }
 const submit = async () => {
-  await FormRef.value.validateFields()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const { phoneNumber, verifyCode } = formData
   const { code } = await userApi.changePhone({
@@ -58,7 +53,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

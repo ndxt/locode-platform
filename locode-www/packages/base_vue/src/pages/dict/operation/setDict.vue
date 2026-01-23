@@ -6,50 +6,8 @@
     </template>
     <div class="panel_div">
       <div class="left">
-        <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 6 }">
-          <div class="title">基本信息</div>
-          <a-form-item v-if="row" label="编码">{{ formData.catalogCode }}</a-form-item>
-          <a-form-item v-else-if="isSystem" label="编码" name="catalogCode">
-            <a-input v-model:value="formData.catalogCode" />
-          </a-form-item>
-          <a-form-item label="名称" name="catalogName">
-            <a-input v-model:value="formData.catalogName" />
-          </a-form-item>
-          <a-form-item label="类型" name="catalogStyle">
-            <a-select v-model:value="formData.catalogStyle" :options="options" />
-          </a-form-item>
-          <a-form-item label="模块" name="optId">
-            <!-- <MenuSelect v-model:value="formData.optId" :topOptId="topOptId" /> -->
-          </a-form-item>
-          <a-form-item v-if="!row" label="类别" name="catalogType">
-            <a-radio-group v-model:value="formData.catalogType">
-              <a-radio value="L">列表</a-radio>
-              <a-radio value="T">树型</a-radio>
-            </a-radio-group>
-          </a-form-item>
-          <a-form-item label="描述" name="catalogDesc">
-            <a-textarea v-model:value="formData.catalogDesc" :rows="3" />
-          </a-form-item>
-          <div class="title">业务字段</div>
-          <a-form-item label="数据代码" name="dataCode">
-            <a-input v-model:value="formData.fieldDesc.dataCode" placeholder="dataCode" />
-          </a-form-item>
-          <a-form-item label="数据值" name="dataValue">
-            <a-input v-model:value="formData.fieldDesc.dataValue" placeholder="dataValue" />
-          </a-form-item>
-          <a-form-item label="数据排序" name="dataOrder">
-            <a-input-number v-model:value="formData.fieldDesc.dataOrder" min="1" placeholder="dataOrder" />
-          </a-form-item>
-          <a-form-item label="父级代码" name="parentCode">
-            <a-input v-model:value="formData.fieldDesc.parentCode" placeholder="parentCode" />
-          </a-form-item>
-          <a-form-item label="附加代码" name="extraCode2">
-            <a-input v-model:value="formData.fieldDesc.extraCode2" placeholder="extraCode2" />
-          </a-form-item>
-          <a-form-item label="备注" name="dataDesc">
-            <a-input v-model:value="formData.fieldDesc.dataDesc" placeholder="dataDesc" />
-          </a-form-item>
-        </a-form>
+        <Form ref="FormRef" :items="row ? setDictItem : addDictItem({ isSystem })" :data="formData" :disabled="loading"
+          :labelCol="{ span: 6 }" />
       </div>
       <div class="right">
         <div class="title">
@@ -83,9 +41,10 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
 import { flatTree, buildTree } from '@/utils'
-import { Modal, Table, Upload } from '@/components'
+import { Modal, Table, Upload, Form } from '@/components'
 import SyncDict from './syncDict.vue'
 import SetDictDetail from './setDictDetail.vue'
+import { addDictItem, setDictItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
@@ -99,12 +58,6 @@ const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const isSystem = computed(() => store.state.isSystem)
 const loading = ref(false)
-const options = [
-  { value: 'F', label: '框架固有的' },
-  { value: 'D', label: '租户' },
-  { value: 'S', label: '系统' },
-  { value: 'G', label: '国标' },
-]
 const formData = reactive({
   topUnit: userInfo.value.topUnit,
   // optId: '',
@@ -121,10 +74,6 @@ const formData = reactive({
   },
   dataDictionaries: [],
 })
-const formRule = {
-  catalogCode: [{ required: true, message: '请输入编码' }],
-  catalogName: [{ required: true, message: '请输入名称' }],
-}
 const after = async read => {
   const { row, appInfo } = props
   if (row) {
@@ -164,7 +113,7 @@ const reloadDetail = async data => {
     cb: (node, i) => {
       node.id = i + 1
     },
-  })
+  }).sort((a, b) => a.dataOrder - b.dataOrder)
   expandKeys.value = formData.dataDictionaries.map((m, i) => i + 1)
   await nextTick()
   TableRef.value.reload()
@@ -187,7 +136,7 @@ const removeDetail = async ({ id }) => {
   reloadDetail(list)
 }
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const { dataDictionaries, fieldDesc } = formData
   const data = {
@@ -204,7 +153,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   formData.fieldDesc = {
     dataCode: '',
     dataValue: '',

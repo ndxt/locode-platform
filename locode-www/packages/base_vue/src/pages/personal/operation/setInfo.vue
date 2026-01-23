@@ -3,31 +3,8 @@
     <template #icon>
       <a-button class="blue" size="small">修改信息</a-button>
     </template>
-    <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
-      :labelCol="{ span: 6 }">
-      <a-form-item label="登录名">{{ userInfo.loginName }}</a-form-item>
-      <a-form-item label="姓名" name="userName">
-        <a-input v-model:value="formData.userName" />
-      </a-form-item>
-      <a-form-item label="性别" name="userSex">
-        <a-radio-group v-model:value="formData.userSex">
-          <a-radio value="M">男</a-radio>
-          <a-radio value="W">女</a-radio>
-        </a-radio-group>
-      </a-form-item>
-      <a-form-item label="生日" name="userBirthday">
-        <a-date-picker v-model:value="formData.userBirthday" format="YYYY-MM-DD" :disabledDate="disabledDate" />
-      </a-form-item>
-      <div style="width: 100%;">
-        <a-form-item label="描述" name="userDesc" :labelCol="{ span: 3 }">
-          <a-textarea v-model:value="formData.userDesc" :rows="3" />
-        </a-form-item>
-        <a-form-item label="头像" name="avatarImage" :labelCol="{ span: 3 }">
-          <Upload listType="picture-card" applicationId="locode" path="avatar"
-            :ok="({ fileId }) => formData.avatarImage = fileId" />
-        </a-form-item>
-      </div>
-    </a-form>
+    <Form ref="FormRef" class="inline_form" :items="setInfoItem({ disabledDate, uploadOk })" :data="formData"
+      :disabled="loading" :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
@@ -37,7 +14,8 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { userApi } from '@/api'
-import { Modal, Upload } from '@/components'
+import { Modal, Form } from '@/components'
+import { setInfoItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -45,19 +23,17 @@ const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
 const formData = reactive({})
-const formRule = {
-  userName: [{ required: true, message: '请输入姓名' }],
-}
 const after = async read => {
   read()
   Object.assign(formData, userInfo.value, { userBirthday: dayjs(userInfo.value.userBirthday) })
 }
 const disabledDate = c => c && c >= dayjs().endOf('day')
+const uploadOk = ({ fileId }) => formData.avatarImage = fileId
 const submit = async () => {
-  await FormRef.value.validateFields()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const { userCode, userName, userSex, userDesc, avatarImage } = formData
-  const { code } = await userApi.update({
+  const { code } = await userApi.updateSelf({
     userCode,
     userName,
     userSex,
@@ -73,7 +49,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

@@ -4,41 +4,17 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
-      :labelCol="{ span: 8 }">
-      <a-form-item label="机构">{{ formData.unitName }}</a-form-item>
-      <a-form-item label="姓名" name="userCode">
-        <UserSelect v-model:value="formData.userCode" :readonly="row" />
-      </a-form-item>
-      <a-form-item label="岗位" name="userStation">
-        <DictSelect v-model:value="formData.userStation" catalogCode="ST" />
-      </a-form-item>
-      <a-form-item label="职务" name="userRank">
-        <DictSelect v-model:value="formData.userRank" catalogCode="RT" />
-      </a-form-item>
-      <a-form-item label="职级" name="postRank">
-        <DictSelect v-model:value="formData.postRank" catalogCode="PR" />
-      </a-form-item>
-      <a-form-item label="关系" name="relType">
-        <DictSelect v-model:value="formData.relType" catalogCode="UserUnitRelType" />
-      </a-form-item>
-      <a-form-item label="排序" name="userOrder">
-        <a-input-number v-model:value="formData.userOrder" min="1" />
-      </a-form-item>
-      <div style="width: 100%;">
-        <a-form-item label="描述" name="rankMemo" :labelCol="{ span: 4 }">
-          <a-textarea v-model:value="formData.rankMemo" :rows="3" />
-        </a-form-item>
-      </div>
-    </a-form>
+    <Form ref="FormRef" class="inline_form" :items="row ? setUnitUserItem : addUnitUserItem" :data="formData"
+      :disabled="loading" :labelCol="{ span: 8 }" />
   </Modal>
 </template>
 
 <script setup>
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
-import { Modal, DictSelect, UserSelect } from '@/components'
+import { Modal, Form } from '@/components'
 import { orgApi } from '@/api'
+import { addUnitUserItem, setUnitUserItem } from '../form_items'
 
 const props = defineProps({
   unit: Object,
@@ -48,11 +24,6 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const loading = ref(false)
 const formData = reactive({})
-const formRule = {
-  userCode: [{ required: true, message: '请选择用户' }],
-  userRank: [{ required: true, message: '请选择职务' }],
-  userStation: [{ required: true, message: '请选择岗位' }],
-}
 const after = async read => {
   read()
   const { unit, row } = props
@@ -64,7 +35,7 @@ const after = async read => {
   }
 }
 const submit = async () => {
-  await FormRef.value.validateFields()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const { code } = await (props.row ? orgApi.setUserUnit(formData) : orgApi.addUserUnit(formData))
   if (code === 0) {
@@ -75,7 +46,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

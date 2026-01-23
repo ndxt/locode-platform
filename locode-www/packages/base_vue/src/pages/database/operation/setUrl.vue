@@ -4,20 +4,8 @@
       <span class="blue">配置URL</span>
     </template>
     <div class="panel_div">
-      <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 4 }">
-        <a-form-item label="类型" name="sourceType">
-          <DictSelect v-model:value="formData.sourceType" catalogCode="DATABASE_TYPE" @change="changeType" />
-        </a-form-item>
-        <a-form-item label="名称" name="name">
-          <a-input v-model:value="formData.name" />
-        </a-form-item>
-        <a-form-item label="地址" name="address">
-          <a-input v-model:value="formData.address" />
-        </a-form-item>
-        <a-form-item label="端口" name="port">
-          <a-input v-model:value="formData.port" />
-        </a-form-item>
-      </a-form>
+      <Form ref="FormRef" :items="setUrlItem({ changeType })" :data="formData" :disabled="loading"
+        :labelCol="{ span: 4 }" />
     </div>
   </Modal>
 </template>
@@ -25,18 +13,13 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { dictApi } from '@/api'
-import { Modal, DictSelect } from '@/components'
+import { Modal, Form } from '@/components'
+import { setUrlItem } from '../form_items'
 
 const emit = defineEmits(['ok'])
 const FormRef = ref(null)
 const loading = ref(false)
 const formData = reactive({})
-const formRule = {
-  sourceType: [{ required: true, message: '请选择类型' }],
-  name: [{ required: true, message: '请输入名称' }],
-  address: [{ required: true, message: '请输入地址' }],
-  port: [{ required: true, message: '请输入端口' }],
-}
 const info = reactive({})
 const changeType = async value => {
   loading.value = true
@@ -51,7 +34,7 @@ const changeType = async value => {
   loading.value = false
 }
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validateFields()
   const { name, address, port } = formData
   let url = info.pattern
   url = url.replace(/%s/, address)
@@ -61,7 +44,7 @@ const submit = async () => {
   return true
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

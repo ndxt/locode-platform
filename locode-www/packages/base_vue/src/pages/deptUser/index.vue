@@ -63,7 +63,7 @@
                         <DictSelect v-model:value="userList.selected.postRank" readonly catalogCode="PR" />
                     </a-descriptions-item>
                     <a-descriptions-item label="关系">
-                        <DictSelect v-model:value="userList.selected.relType" readonly catalogCode="UserUnitRelType" />
+                        <DictSelect v-model:value="userList.selected.relType" readonly catalogCode="relType" />
                     </a-descriptions-item>
                     <a-descriptions-item label="工号">{{ userList.selected.userWord }}</a-descriptions-item>
                     <a-descriptions-item label="手机">{{ userList.selected.phoneNumber }}</a-descriptions-item>

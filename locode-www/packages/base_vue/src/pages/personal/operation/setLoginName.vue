@@ -1,29 +1,18 @@
 <template>
-  <Modal title="修改登录名" :width="400" :submit="submit" :close="close">
+  <Modal title="修改登录名" :width="400" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined class="blue" />
     </template>
-    <a-form ref="FormRef" :model="formData" :rules="formRules" :disabled="loading" :labelCol="{ span: 6 }">
-      <a-form-item label="姓名">{{ userInfo.userName }}</a-form-item>
-      <a-form-item label="原登录名">{{ userInfo.loginName }}</a-form-item>
-      <a-form-item label="新登录名" name="loginName">
-        <a-input v-model:value="formData.loginName" />
-      </a-form-item>
-      <a-form-item label="发送方式" name="verifyChannel">
-        <a-radio-group v-model:value="formData.verifyChannel">
-          <a-radio value="P">手机</a-radio>
-          <a-radio value="E">邮箱</a-radio>
-        </a-radio-group>
-      </a-form-item>
-      <a-form-item label="验证码" name="verifyCode">
+    <Form ref="FormRef" :items="setLoginNameItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }">
+      <template #verifyCode>
         <a-input v-model:value="formData.verifyCode">
           <template #suffix>
             <SendVerify verifyType="V" :sendValue="formData.verifyChannel"
-              :checkValue="async () => FormRef.validateFields(['verifyChannel'])" />
+              :checkValue="async () => FormRef.Form.validateFields(['verifyChannel'])" />
           </template>
         </a-input>
-      </a-form-item>
-    </a-form>
+      </template>
+    </Form>
   </Modal>
 </template>
 
@@ -32,8 +21,8 @@ import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi } from '@/api'
-import { checkRule } from '@/utils'
-import { Modal, SendVerify } from '@/components'
+import { Modal, Form, SendVerify } from '@/components'
+import { setLoginNameItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -41,13 +30,13 @@ const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
 const formData = reactive({})
-const formRules = {
-  loginName: [{ required: true, validator: async (rule, value) => checkRule('loginName', value, '新登录名') }],
-  verifyChannel: [{ required: true, message: '请选择发送方式' }],
-  verifyCode: [{ required: true, message: '请输入验证码' }],
+const after = async read => {
+  read()
+  const { userName, loginName } = userInfo.value
+  Object.assign(formData, { userName, oldLoginName: loginName })
 }
 const submit = async () => {
-  await FormRef.value.validateFields()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const { loginName, verifyChannel, verifyCode } = formData
   const { code } = await userApi.changeLoginName({
@@ -64,7 +53,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

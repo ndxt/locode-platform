@@ -3,18 +3,8 @@
     <template #icon>
       <a-button class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 6 }">
-      <a-form-item label="角色名称">{{ role.roleName }}</a-form-item>
-      <a-form-item label="姓名" name="userCode">
-        <UserSelect v-model:value="formData.userCode" />
-      </a-form-item>
-      <a-form-item label="生效日期" name="date">
-        <a-range-picker v-model:value="formData.date" format="YYYY-MM-DD" />
-      </a-form-item>
-      <a-form-item label="描述" name="changeDesc">
-        <a-textarea v-model:value="formData.changeDesc" :rows="3" />
-      </a-form-item>
-    </a-form>
+    <Form ref="FormRef" :items="setRoleUserItem({ disabledDate })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
@@ -23,7 +13,8 @@ import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { powerApi } from '@/api'
-import { Modal, UserSelect } from '@/components'
+import { Modal, Form } from '@/components'
+import { setRoleUserItem } from '../form_items'
 
 const props = defineProps({
   role: Object,
@@ -32,17 +23,14 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const loading = ref(false)
 const formData = reactive({})
-const formRule = {
-  userCode: [{ required: true, message: '请选择用户' }],
-  date: [{ required: true, message: '请选择生效日期' }],
-}
 const after = async read => {
   read()
   const { roleCode, roleName } = props.role
   Object.assign(formData, { roleCode, roleName })
 }
+const disabledDate = c => c && c < dayjs().endOf('day')
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validate()
   loading.value = true
   const [obtainDate, secedeDate] = formData.date
   const { code } = await powerApi.addRoleUser({
@@ -57,7 +45,7 @@ const submit = async () => {
   }
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>
