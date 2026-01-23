@@ -1,0 +1,13 @@
+{
+  "callModule": "模块调用节点，调用指定子API并返回其结果",
+  "callParams": {
+    "optApiId": "子API的ID",
+    "requestParams": {
+       "__description": "传给子API的请求参数对象",
+       "__type__": "template",
+       "value" : {
+         "__description": "模板转换json"
+       }
+    }
+  }
+}

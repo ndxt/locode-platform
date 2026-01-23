@@ -1,0 +1,7 @@
+{
+  "jumpCycle": "循环跳出节点，控制continue或break",
+  "callParams": {
+    "endType": "continue|break，默认continue",
+    "columnName": "兼容示例字段，循环节点ID"
+  }
+}
