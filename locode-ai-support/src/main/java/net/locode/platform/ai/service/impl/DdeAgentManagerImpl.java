@@ -355,6 +355,8 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
     }
 
     private String callAgent(SimpleRequest request, String systemPrompt, String userPrompt) {
+        //关闭检索
+        request.setUseWebSearch(false);
         return chatClient.prompt()
                 .advisors(advisorSpec ->
                         advisorSpec.param("conversationId", request.getConversationId()))
