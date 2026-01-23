@@ -1,0 +1,8 @@
+{
+  "results": "返回结果节点，支持返回数据集/状态/文件/错误/内部数据",
+  "callParams": {
+    "resultType": "model|state|data|raw|file|error|dump，默认model",
+    "returnData": "返回数据或数据集引用，resultType为data/raw/file/error时必填",
+    "resultOptions": "兼容旧字段，等同resultType"
+  }
+}

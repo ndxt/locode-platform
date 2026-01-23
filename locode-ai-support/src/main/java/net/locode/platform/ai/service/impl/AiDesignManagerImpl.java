@@ -8,7 +8,9 @@ import net.locode.platform.ai.service.AiDesignManager;
 import net.locode.platform.ai.utils.AiRequestUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -32,18 +34,27 @@ public class AiDesignManagerImpl implements AiDesignManager {
     private static final String WORKFLOW_EXAMPLE_RESOURCE = "template/workflowExample.json";
     private static final String MODULES_SPEC_RESOURCE = "template/modules.json";
     private static final String TABLE_STRUCT_PROMPT_RESOURCE = "prompt/tableStruct.md";
+    private static final String ROLE_FORMULA_PROMPT_RESOURCE = "prompt/roleFormula.md";
 
     private final ChatClient chatClient;
+    private final ChatMemory chatMemory;
     private final String workflowSpecification;
     private final String workflowExample;
     private final String modulesSpecification;
     private final String tableStructSystemPrompt;
+    private final String roleFormulaSystemPrompt;
 
     @Autowired
-    public AiDesignManagerImpl(ChatClient.Builder chatClientBuilder) {
+    public AiDesignManagerImpl(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory) {
+        this.chatMemory = chatMemory;
+
         this.chatClient = chatClientBuilder
                 .defaultSystem(DESIGN_SYSTEM_PROMPT)
-                .defaultAdvisors(new SimpleLoggerAdvisor())
+                .defaultAdvisors(
+                        MessageChatMemoryAdvisor.builder(chatMemory)
+                                .build(),
+                        new SimpleLoggerAdvisor()
+                )
                 .defaultOptions(
                         DashScopeChatOptions.builder()
                                 .temperature(0.7)
@@ -56,6 +67,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
         this.workflowExample = readResource(WORKFLOW_EXAMPLE_RESOURCE);
         this.modulesSpecification = readResource(MODULES_SPEC_RESOURCE);
         this.tableStructSystemPrompt = readResource(TABLE_STRUCT_PROMPT_RESOURCE);
+        this.roleFormulaSystemPrompt = readResource(ROLE_FORMULA_PROMPT_RESOURCE);
     }
 
     @Override
@@ -66,6 +78,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         }
 
         String response = chatClient.prompt()
+                .advisors(advisorSpec ->
+                        advisorSpec.param("conversationId", request.getConversationId()))
                 .system(WORKFLOW_SYSTEM_PROMPT)
                 .user(buildWorkflowPrompt(description))
                 .options(
@@ -88,6 +102,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         // 使用网页搜索 相关领域知识
         request.setUseWebSearch(true);
         String response = chatClient.prompt()
+                .advisors(advisorSpec ->
+                        advisorSpec.param("conversationId", request.getConversationId()))
                 .system(MODULES_SYSTEM_PROMPT)
                 .user(buildModulesPrompt(description))
                 .options(
@@ -110,6 +126,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
         // 使用网页搜索 相关领域知识
         request.setUseWebSearch(true);
         String response = chatClient.prompt()
+                .advisors(advisorSpec ->
+                        advisorSpec.param("conversationId", request.getConversationId()))
                 .system(tableStructSystemPrompt)
                 .user(buildTableStructPrompt(description))
                 .options(
@@ -121,6 +139,28 @@ public class AiDesignManagerImpl implements AiDesignManager {
             throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的表结构JSON");
         }
         return JSON.parse(cleaned);
+    }
+
+    @Override
+    public String generatePermissionExpression(SimpleRequest request) {
+        String prompt = StringUtils.trimToEmpty(request.getDescription());
+        if (StringUtils.isBlank(prompt)) {
+            throw new IllegalArgumentException("权限表达式提示不能为空");
+        }
+        String response = chatClient.prompt()
+                .advisors(advisorSpec ->
+                        advisorSpec.param("conversationId", request.getConversationId()))
+                .system(roleFormulaSystemPrompt)
+                .user(buildPermissionExpressionPrompt(prompt))
+                .options(
+                        AiRequestUtils.buildChatOptions(request))
+                .call()
+                .content();
+        String cleaned = cleanTextOutput(response);
+        if (StringUtils.isBlank(cleaned)) {
+            throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的权限表达式");
+        }
+        return cleaned;
     }
 
     private String buildWorkflowPrompt(String description) {
@@ -145,6 +185,10 @@ public class AiDesignManagerImpl implements AiDesignManager {
                 + "关系坐标可使用简单的递增数值，但必须是有效数字。\n";
     }
 
+    private String buildPermissionExpressionPrompt(String prompt) {
+        return "需求描述:\n" + prompt + "\n";
+    }
+
     private static String cleanJsonOutput(String content) {
         if (content == null) {
             return "";
@@ -161,6 +205,21 @@ public class AiDesignManagerImpl implements AiDesignManager {
         int end = trimmed.lastIndexOf('}');
         if (start >= 0 && end > start) {
             trimmed = trimmed.substring(start, end + 1).trim();
+        }
+        return trimmed;
+    }
+
+    private static String cleanTextOutput(String content) {
+        if (content == null) {
+            return "";
+        }
+        String trimmed = content.trim();
+        if (trimmed.startsWith("```")) {
+            int firstNewline = trimmed.indexOf('\n');
+            int lastFence = trimmed.lastIndexOf("```");
+            if (firstNewline > -1 && lastFence > firstNewline) {
+                trimmed = trimmed.substring(firstNewline + 1, lastFence).trim();
+            }
         }
         return trimmed;
     }

@@ -1,0 +1,14 @@
+{
+  "cycle": "循环控制节点，驱动循环体执行",
+  "callParams": {
+    "cycleType": "forEach|range|traverseTree，默认forEach",
+    "loopObject": "forEach/traverseTree的遍历对象，通常为数据集引用",
+    "source": "兼容旧字段，等同loopObject",
+    "rangeBegin": "range起始值，默认0",
+    "rangeEnd": "range结束值（不包含），默认0",
+    "rangeStep": "range步长，默认1",
+    "traverseType": "traverseTree遍历方式：depthFirst|breadthFirst，默认depthFirst",
+    "childrenField": "traverseTree子节点字段名，默认children",
+    "maxLoopTimes": "最大循环次数，默认10000"
+  }
+}

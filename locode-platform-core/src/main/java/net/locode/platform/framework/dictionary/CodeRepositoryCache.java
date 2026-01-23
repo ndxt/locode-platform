@@ -187,7 +187,7 @@ public abstract class CodeRepositoryCache {
      */
     public static CachedMap<String, UserUnitCache> userUnitsMap =
             new CachedMap<>((topUnit)-> new UserUnitCache(CodeRepositoryCache.cachedDataSupplier.listUserUnitsByTenant(topUnit)),
-                    ICachedObject.NOT_REFRESH_PERIOD);
+                    ICachedObject.DEFAULT_REFRESH_PERIOD);
 
     /**
      * 权限相关缓存

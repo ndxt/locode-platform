@@ -211,8 +211,9 @@ public class EsQueryOperation implements BizOperation {
 
     /**
      * 返回高亮结果（需要高亮是返回）
-     * @param searchResponse
-     * @return
+     * @param searchResponse 搜索结果
+     * @param explain 是否添加解释信息
+     * @return JSONArray
      */
     private static JSONArray returnHighlightResult(SearchResponse<JSONObject> searchResponse, Boolean explain) {
         JSONArray jsonArray = new JSONArray();
@@ -244,8 +245,9 @@ public class EsQueryOperation implements BizOperation {
 
     /**
      * 返回普通结果（不需要高亮显示时返回）
-     * @param searchResponse
-     * @return
+     * @param searchResponse 搜索结果
+     * @param explain 是否添加解释信息
+     * @return JSONArray
      */
     private static JSONArray resultPart(SearchResponse<JSONObject> searchResponse, Boolean explain) {
         JSONArray resultArrays = new JSONArray();

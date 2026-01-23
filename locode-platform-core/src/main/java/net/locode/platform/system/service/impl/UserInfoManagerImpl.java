@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.PasswordEncoder;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.utils.DataValidateUtils;
 import net.locode.platform.system.dao.UserInfoDao;
@@ -118,6 +119,9 @@ public class UserInfoManagerImpl implements UserInfoManager {
         userInfoDao.saveUserInfo(userInfo);
         userUnit.setUserCode(userInfo.getUserCode());
         userUnitDao.saveNewObject(userUnit);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
+        CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());
         return userInfo;
     }
 
@@ -292,6 +296,11 @@ public class UserInfoManagerImpl implements UserInfoManager {
             userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
             userInfoDao.updateObject(new String[]{"userStatus"}, userInfo);
         }
+        //刷新缓存
+        CodeRepositoryCache.evictCache("UserInfo", topUnit);
+        CodeRepositoryCache.evictCache("UnitInfo", topUnit);
+        CodeRepositoryCache.evictCache("UserUnit", topUnit);
+        CodeRepositoryCache.evictCache("RoleUser", topUnit);
     }
 
 }

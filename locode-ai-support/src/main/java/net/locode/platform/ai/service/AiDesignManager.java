@@ -30,4 +30,13 @@ public interface AiDesignManager {
      * @return 表结构JSON对象
      */
     Object generateTableStruct(SimpleRequest request);
+
+    /**
+     * 根据提示生成权限表达式
+     *
+     * @param request 权限表达式生成请求
+     * @return 权限表达式
+     */
+    String generatePermissionExpression(SimpleRequest request);
+
 }

@@ -26,14 +26,10 @@ public abstract class AiRequestUtils {
             return builder.build();
         }
 
-        if(options.getTemperature() != null){
-            return DashScopeChatOptions.builder()
-                    .temperature(options.getTemperature())
-                    .build();
-        }
-
+        double temperature = options.getTemperature()==null?0.7:options.getTemperature();
         return DashScopeChatOptions.builder()
-                .temperature(0.7)
+                .model(DashScopeModel.ChatModel.QWEN3_MAX.value)
+                .temperature(temperature)
                 .build();
     }
 }

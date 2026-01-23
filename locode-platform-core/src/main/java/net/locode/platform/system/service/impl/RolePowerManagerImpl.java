@@ -5,6 +5,8 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.po.RoleInfo;
@@ -47,11 +49,15 @@ public class RolePowerManagerImpl implements RolePowerManager {
 
     @Override
     public void deleteRole(String roleCode) {
+        RoleInfo roleInfo = roleInfoDao.getObjectById(roleCode);
+        if(roleInfo==null) return;
         // 先删除相关的权限和用户角色关系
         rolePowerDao.deleteRolePowersByRole(roleCode);
         userRoleDao.deleteUserRoleByRoleCode(roleCode);
         // 再删除角色本身
         roleInfoDao.deleteObjectById(roleCode);
+        //刷新缓存
+        CodeRepositoryCache.evictCache("RoleUser", roleInfo.getTopUnit());
     }
 
     @Override
@@ -75,6 +81,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
     public void saveRolePower(RolePower rolePower) {
         rolePower.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         rolePowerDao.mergeObject(rolePower);
+        SecurityMetadata.evictCache("apiSecurity", rolePower.getOptApiId());
     }
 
     @Override
@@ -83,6 +90,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
         pk.setRoleCode(roleCode);
         pk.setOptApiId(optApiId);
         rolePowerDao.deleteObject(pk);
+        SecurityMetadata.evictCache("apiSecurity", optApiId);
     }
 
     @Override
@@ -102,6 +110,8 @@ public class RolePowerManagerImpl implements RolePowerManager {
             userRole.setCreateTime(DatetimeOpt.currentUtilDate());
         }
         userRoleDao.mergeObject(userRole);
+        CodeRepositoryCache.evictCache("RoleUser", userRole.getTopUnit());
+        SecurityMetadata.evictCache("UserRole", userRole.getUserCode());
     }
 
     @Override
@@ -111,7 +121,10 @@ public class RolePowerManagerImpl implements RolePowerManager {
 
     @Override
     public void deleteUserRole(String userCode, String roleCode) {
+        UserRole userRole = getUserRoleById(userCode, roleCode);
         userRoleDao.deleteUserRoleById(userCode, roleCode);
+        CodeRepositoryCache.evictCache("RoleUser", userRole.getTopUnit());
+        SecurityMetadata.evictCache("UserRole", userCode);
     }
 
     @Override
