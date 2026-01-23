@@ -6,8 +6,10 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.AiDesignManager;
+import net.locode.platform.ai.service.DdeAgentManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -21,7 +23,13 @@ import org.springframework.web.bind.annotation.*;
 public class AiDesignController extends BaseController {
 
     @Autowired
+    private ChatMemory chatMemory;
+
+    @Autowired
     private AiDesignManager aiDesignManager;
+
+    @Autowired
+    private DdeAgentManager ddeAgentManager;
 
     /**
      * 生成工作流描述JSON
@@ -63,6 +71,32 @@ public class AiDesignController extends BaseController {
     }
 
     /**
+     * 生成权限表达式
+     *
+     * @param request 权限表达式生成请求
+     * @return 权限表达式
+     */
+    @PostMapping("/gen-role-formula")
+    @WrapUpResponseBody
+    @Operation(summary = "生成权限表达式", description = "根据提示生成权限表达式")
+    public String generatePermissionExpression(@RequestBody SimpleRequest request) {
+        return aiDesignManager.generatePermissionExpression(request);
+    }
+
+    /**
+     * 生成业务操作流JSON
+     *
+     * @param request 业务描述
+     * @return 业务操作流JSON
+     */
+    @PostMapping("/gen-api")
+    @WrapUpResponseBody
+    @Operation(summary = "生成业务操作流", description = "根据业务描述生成可运行的业务操作流程JSON")
+    public Object generateOptFlow(@RequestBody SimpleRequest request) {
+        return ddeAgentManager.generateOptFlow(request);
+    }
+
+    /**
      * 清除设计历史记忆
      *
      * @param conversationId 会话ID
@@ -73,6 +107,6 @@ public class AiDesignController extends BaseController {
     public void clearHistory(
             @Parameter(description = "会话ID", required = true)
             @PathVariable String conversationId) {
-        aiDesignManager.clearDesignHistory(conversationId);
+        chatMemory.clear(conversationId);
     }
 }

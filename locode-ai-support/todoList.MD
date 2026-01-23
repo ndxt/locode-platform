@@ -34,3 +34,6 @@ template/nodeCallParams 目录中的[type].json
 
 我在编写 template/optNodeList.json 和 template/nodeCallParams/[type].json 忽略了 start/results/cycle/jumpCycle/finishCycle/branch/callModule 这几个节点，他们的实现代码在locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java
 请根据template/optFlowExample.json中的示例和BizOptFlowImpl类中的代码，在template/optNodeList.json 和 template/nodeCallParams/[type].json中补全相关的内容 。
+
+请在 AiDesignController 中添加 生成 权限表达式的 接口，接口名称为 generatePermissionExpression，参数为 prompt，返回值为 string， 权限表达式的 规则参见 locode-ai-support/src/main/resources/prompt/roleFormula.md
+具体实现还是放在 AiDesignManager 和 AiDesignManagerImpl 类中

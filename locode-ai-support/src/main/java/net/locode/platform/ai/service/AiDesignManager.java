@@ -32,9 +32,11 @@ public interface AiDesignManager {
     Object generateTableStruct(SimpleRequest request);
 
     /**
-     * 清除设计会话历史
+     * 根据提示生成权限表达式
      *
-     * @param conversationId 会话ID
+     * @param request 权限表达式生成请求
+     * @return 权限表达式
      */
-    void clearDesignHistory(String conversationId);
+    String generatePermissionExpression(SimpleRequest request);
+
 }

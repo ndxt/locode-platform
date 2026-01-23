@@ -11,10 +11,4 @@ public interface DdeAgentManager {
      */
     Object generateOptFlow(SimpleRequest request);
 
-    /**
-     * 清除指定会话历史
-     *
-     * @param conversationId 会话ID
-     */
-    void clearHistory(String conversationId);
 }
