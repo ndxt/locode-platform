@@ -30,7 +30,7 @@
 
         <div class="right">
             <a-tabs v-model:activeKey="active" @change="reloadRight">
-                <a-tab-pane key="1" tab="机构信息" />
+                <a-tab-pane key="1" tab="基本信息" />
                 <a-tab-pane key="2" tab="机构用户" />
                 <a-tab-pane v-if="isSA" key="3" tab="待用户确认" />
             </a-tabs>
@@ -66,7 +66,7 @@
                         <DictSelect v-model:value="unitUser.params.userRank" catalogCode="RT" @change="unitUser.reload" />
                     </a-form-item>
                     <a-form-item label="关系" name="relType">
-                        <DictSelect v-model:value="unitUser.params.relType" catalogCode="UserUnitRelType"
+                        <DictSelect v-model:value="unitUser.params.relType" catalogCode="relType"
                             @change="unitUser.reload" />
                     </a-form-item>
                     <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>

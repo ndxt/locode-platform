@@ -3,21 +3,8 @@
     <template #icon>
       <a-button class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 5 }">
-      <a-form-item name="tenantName" label="名称">
-        <a-input v-model:value="formData.tenantName" />
-      </a-form-item>
-      <a-form-item name="ownUser" label="归属人">
-        <UserSelect v-model:value="formData.ownUser" />
-      </a-form-item>
-      <a-form-item name="tenantDesc" label="描述">
-        <a-textarea v-model:value="formData.tenantDesc" :rows="3" />
-      </a-form-item>
-      <a-form-item name="logoFileId" label="租户Logo">
-        <Upload listType="picture-card" applicationId="locode" path="avatar"
-          :ok="({ fileId }) => formData.logoFileId = fileId" />
-      </a-form-item>
-    </a-form>
+    <Form ref="FormRef" :items="setTenantItem({ uploadOk })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 
@@ -25,18 +12,16 @@
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { tenantApi } from '@/api'
-import { Modal, UserSelect, Upload } from '@/components'
+import { Modal, Form } from '@/components'
+import { setTenantItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const loading = ref(false)
 const formData = reactive({})
-const formRule = {
-  tenantName: [{ required: true, message: '请输入名称' }],
-  ownUser: [{ required: true, message: '请选择归属人' }],
-}
+const uploadOk = ({ fileId }) => formData.logoFileId = fileId
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validate()
   loading.value = true
   const { code } = await tenantApi.add(formData)
   if (code === 0) {
@@ -47,7 +32,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

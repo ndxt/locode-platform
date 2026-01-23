@@ -1,0 +1,11 @@
+﻿export const setFormulaItem = [
+    { key: 'formulaName', label: '名称', type: 'Input', validate: true },
+    { key: 'roleFormula', label: '表达式', type: 'Textarea', property: { rows: 2 } },
+    { key: 'formulaDesc', label: '描述', type: 'Textarea', property: { rows: 2 } }
+]
+export const setAppointItem = {
+    U: [{ key: 'value', label: '用户', type: 'UserSelect', property: { mode: 'multiple' } }],
+    D: [{ key: 'value', label: '机构', type: 'UnitSelect', property: { multiple: true } }],
+    RO: [{ key: 'value', label: '角色', type: 'RoleSelect', property: { multiple: true } }],
+    XZ: [{ key: 'value', label: '职务', type: 'DictSelect', property: { mode: 'multiple', catalogCode: 'RT' } }]
+}

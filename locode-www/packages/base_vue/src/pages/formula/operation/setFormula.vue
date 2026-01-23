@@ -6,17 +6,7 @@
     </template>
     <div class="panel_div">
       <div class="left">
-        <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" :labelCol="{ span: 4 }">
-          <a-form-item label="名称" name="formulaName">
-            <a-input v-model:value="formData.formulaName" />
-          </a-form-item>
-          <a-form-item label="表达式" name="roleFormula">
-            <a-textarea v-model:value="formData.roleFormula" :rows="2" />
-          </a-form-item>
-          <a-form-item label="描述" name="formulaDesc">
-            <a-textarea v-model:value="formData.formulaDesc" :rows="2" />
-          </a-form-item>
-        </a-form>
+        <Form ref="FormRef" :items="setFormulaItem" :data="formData" :disabled="loading" :labelCol="{ span: 4 }" />
         <div class="explain">
           <div style="flex: auto;">
             <b>系统内置的用户和机构变量</b><br />
@@ -61,7 +51,8 @@
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { formulaApi } from '@/api'
-import { Modal, Table } from '@/components'
+import { Modal, Form, Table } from '@/components'
+import { setFormulaItem } from '../form_items'
 import SetAppoint from './setAppoint.vue'
 
 const props = defineProps({
@@ -73,10 +64,6 @@ const TableRef = ref(null)
 const loading = ref(false)
 const loadingView = ref(false)
 const formData = reactive({})
-const formRule = {
-  formulaName: [{ required: true, message: '请输入名称' }],
-  roleFormula: [{ required: true, message: '请输入表达式' }],
-}
 const appointType = { U: [], D: [], RO: [], XZ: [] }
 const appoint = async ({ value, type }) => {
   appointType[type] = value
@@ -86,7 +73,7 @@ const appoint = async ({ value, type }) => {
       formData.roleFormula += `${key}(${appointType[key].join(',')})`
     }
   }
-  await FormRef.value.validateFields('roleFormula')
+  await FormRef.value.Form.validateFields(['roleFormula'])
   await viewExpress()
 }
 const viewExpress = async () => {
@@ -102,7 +89,7 @@ const after = read => {
   }
 }
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const { code } = await (props.row ? formulaApi.set(formData) : formulaApi.add(formData))
   if (code === 0) {
@@ -113,7 +100,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

@@ -3,21 +3,7 @@
     <template #icon>
       <a-button class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" :model="formData" :rules="formRule" :labelCol="{ span: 6 }">
-      <a-form-item label="名称" name="appName">
-        <a-input v-model:value="formData.appName" />
-      </a-form-item>
-      <a-form-item label="负责人" name="creator">
-        <UserSelect v-model:value="formData.creator" />
-      </a-form-item>
-      <a-form-item label="指定应用ID" name="applicationId">
-        <a-input v-model:value="formData.applicationId" />
-      </a-form-item>
-      <a-form-item label="Logo" name="logoFileId">
-        <Upload listType="picture-card" applicationId="locode" path="static"
-          @ok="({ fileId }) => formData.logoFileId = fileId" />
-      </a-form-item>
-    </a-form>
+    <Form ref="FormRef" :items="setAppItem({ uploadOk })" :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
@@ -26,7 +12,8 @@ import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi } from '@/api'
-import { Modal, UserSelect, Upload } from '@/components'
+import { Modal, Form } from '@/components'
+import { setAppItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -34,16 +21,13 @@ const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
 const formData = reactive({})
-const formRule = {
-  appName: [{ required: true, message: '请输入名称' }],
-  creator: [{ required: true, message: '请选择负责人' }],
-}
 const after = read => {
   read()
   formData.creator = userInfo.value.userCode
 }
+const uploadOk = ({ fileId }) => formData.logoFileId = fileId
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const { code } = await appApi.add(formData)
   if (code === 0) {
@@ -54,7 +38,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   loading.value = false
 }
 </script>

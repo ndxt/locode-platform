@@ -3,26 +3,14 @@
     <template #icon>
       <a-button class="blue">指定{{ title[type] }}</a-button>
     </template>
-    <a-form ref="FormRef" :model="formData" :labelCol="{ span: 4 }">
-      <a-form-item v-if="type === 'U'" label="用户" name="value">
-        <UserSelect v-model:value="formData.value" mode="multiple" />
-      </a-form-item>
-      <a-form-item v-else-if="type === 'D'" label="机构" name="value">
-        <UnitSelect v-model:value="formData.value" multiple />
-      </a-form-item>
-      <a-form-item v-else-if="type === 'RO'" label="角色" name="value">
-        <RoleSelect v-model:value="formData.value" multiple />
-      </a-form-item>
-      <a-form-item v-else-if="type === 'XZ'" label="职务" name="value">
-        <DictSelect v-model:value="formData.value" mode="multiple" catalogCode="RT" />
-      </a-form-item>
-    </a-form>
+    <Form ref="FormRef" :items="setAppointItem[type]" :data="formData" :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { Modal, UnitSelect, UserSelect, RoleSelect, DictSelect } from '@/components'
+import { Modal, Form } from '@/components'
+import { setAppointItem } from '../form_items'
 
 const props = defineProps({
   value: Array,
@@ -46,6 +34,6 @@ const submit = async () => {
   return true
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
 }
 </script>
