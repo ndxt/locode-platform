@@ -43,7 +43,6 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
             + "cycle/jumpCycle/finishCycle 参考示例的 callParams。";
 
     private final ChatClient chatClient;
-    private final ChatMemory chatMemory;
     private final String optNodeSpecification;
     private final String optFlowExample;
     private final Map<String, String> nodeTypeDescriptions;
@@ -51,8 +50,6 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
 
     @Autowired
     public DdeAgentManagerImpl(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory) {
-        this.chatMemory = chatMemory;
-
         this.chatClient = chatClientBuilder
                 .defaultSystem(AGENT_SYSTEM_PROMPT)
                 .defaultAdvisors(

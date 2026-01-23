@@ -37,7 +37,6 @@ public class AiDesignManagerImpl implements AiDesignManager {
     private static final String ROLE_FORMULA_PROMPT_RESOURCE = "prompt/roleFormula.md";
 
     private final ChatClient chatClient;
-    private final ChatMemory chatMemory;
     private final String workflowSpecification;
     private final String workflowExample;
     private final String modulesSpecification;
@@ -46,8 +45,6 @@ public class AiDesignManagerImpl implements AiDesignManager {
 
     @Autowired
     public AiDesignManagerImpl(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory) {
-        this.chatMemory = chatMemory;
-
         this.chatClient = chatClientBuilder
                 .defaultSystem(DESIGN_SYSTEM_PROMPT)
                 .defaultAdvisors(
