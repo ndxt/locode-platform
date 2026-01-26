@@ -49,7 +49,7 @@ public abstract class UserUnitCalcEngine {
         Set<String> units = SysUnitFilterEngine.calcUnitsExp(ecc);
         if (ecc.hasError()) {
             logger.error(unitExp +":"+ ecc.getLastErrMsg());
-            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROE,
+            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROR,
                 unitExp +":"+ ecc.getLastErrMsg());
         }
         return units;
@@ -70,7 +70,7 @@ public abstract class UserUnitCalcEngine {
         Set<String> sUsers = SysUserFilterEngine.calcRolesExp(ecc);
         if (ecc.hasError()) {
             logger.error(roleExp +":"+ ecc.getLastErrMsg());
-            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROE,
+            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROR,
                 roleExp +":"+ ecc.getLastErrMsg());
         }
         return sUsers;

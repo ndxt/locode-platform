@@ -37,3 +37,11 @@ template/nodeCallParams 目录中的[type].json
 
 请在 AiDesignController 中添加 生成 权限表达式的 接口，接口名称为 generatePermissionExpression，参数为 prompt，返回值为 string， 权限表达式的 规则参见 locode-ai-support/src/main/resources/prompt/roleFormula.md
 具体实现还是放在 AiDesignManager 和 AiDesignManagerImpl 类中
+
+------- 生成参数驱动sql
+
+实现 Text2SqlManagerImpl 类中的 generateParamsDriverSql 函数，这个函数的行为和参数 Text2SqlRequest 的值有关系，
+如果 tableIds 不为空，直接用 metaTableDao.listMetaTableForAi 获取表结构信息，
+如果 tableIds 为空，则用 metaTableDao.listTableSummary 获取数据库中所有的表的摘要信息，根据任务描述调用AI大模型接口获取相关的表id（tableIds），然后再调用metaTableDao.listMetaTableForAi 获取表结构信息，
+根据任务描述调用AI大模型接口 生成参数驱动sql语句， 参数驱动sql语句格式参见 locode-ai-support/src/main/resources/prompt/ParamDriverSql.md
+在 AiDesignController 中添加 对应的 rest服务接口

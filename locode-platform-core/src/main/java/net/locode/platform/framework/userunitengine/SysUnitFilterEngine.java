@@ -524,7 +524,7 @@ public abstract class SysUnitFilterEngine {
 
         if (ecc.hasError()) {
             logger.error(ecc.getLastErrMsg());
-            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROE,
+            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROR,
                 unitExp +":"+ ecc.getLastErrMsg());
         }
         return untis;
@@ -541,7 +541,7 @@ public abstract class SysUnitFilterEngine {
             return null;
         if (ecc.hasError()) {
             logger.error(ecc.getLastErrMsg());
-            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROE,
+            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROR,
                 ecc.getLastErrMsg());
         }
         return untis.iterator().next();

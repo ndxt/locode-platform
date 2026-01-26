@@ -302,7 +302,6 @@ public class TableStructManagerImpl implements TableStructManager {
             metaTable = metaTableDao.getMetaTableWithColumnsById(metaTable.getTableId());
             metaTable.setUpdator(currentUser.getUserCode());
             metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-            metaTableDao.mergeObject(metaTable);
             final Triple<List<MetaColumn>, List<Pair<MetaColumn, MetaColumn>>, List<MetaColumn>> listListListTriple
                     = CollectionsOpt.compareTwoList(metaTable.getColumns(), pendingTable.getColumns(),
                             Comparator.comparing(MetaColumn::getColumnName));
@@ -326,7 +325,11 @@ public class TableStructManagerImpl implements TableStructManager {
             for (MetaColumn del : listListListTriple.getRight()) {
                 metaColumnDao.deleteObject(del);
             }
+            metaTable.setColumns(pendingTable.getColumns());
+            metaTable.makeTableSummary();
+            metaTableDao.mergeObject(metaTable);
         } else {
+            pendingTable.makeTableSummary();
             metaTableDao.saveNewObject(pendingTable);
             for (MetaColumn p : pendingTable.getColumns()) {
                 metaColumnDao.saveNewObject(p);

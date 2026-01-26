@@ -78,7 +78,7 @@ public class MetaColumn  implements TableField, Serializable {
 
     @Column(name = "COLUMN_ORDER")
     @Schema(title = "字段排序")
-    private Long columnOrder;
+    private Integer columnOrder;
 
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "最后更新时间")

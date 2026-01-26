@@ -12,13 +12,7 @@ import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StreamUtils;
-
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 
 /**
  * AI设计管理实现类
@@ -37,7 +31,6 @@ public class AiDesignManagerImpl implements AiDesignManager {
     private static final String ROLE_FORMULA_PROMPT_RESOURCE = "prompt/roleFormula.md";
 
     private final ChatClient chatClient;
-    private final ChatMemory chatMemory;
     private final String workflowSpecification;
     private final String workflowExample;
     private final String modulesSpecification;
@@ -46,8 +39,6 @@ public class AiDesignManagerImpl implements AiDesignManager {
 
     @Autowired
     public AiDesignManagerImpl(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory) {
-        this.chatMemory = chatMemory;
-
         this.chatClient = chatClientBuilder
                 .defaultSystem(DESIGN_SYSTEM_PROMPT)
                 .defaultAdvisors(
@@ -63,11 +54,11 @@ public class AiDesignManagerImpl implements AiDesignManager {
                 )
                 .build();
 
-        this.workflowSpecification = readResource(WORKFLOW_SPEC_RESOURCE);
-        this.workflowExample = readResource(WORKFLOW_EXAMPLE_RESOURCE);
-        this.modulesSpecification = readResource(MODULES_SPEC_RESOURCE);
-        this.tableStructSystemPrompt = readResource(TABLE_STRUCT_PROMPT_RESOURCE);
-        this.roleFormulaSystemPrompt = readResource(ROLE_FORMULA_PROMPT_RESOURCE);
+        this.workflowSpecification = AiRequestUtils.readPromptFromResource(WORKFLOW_SPEC_RESOURCE);
+        this.workflowExample = AiRequestUtils.readPromptFromResource(WORKFLOW_EXAMPLE_RESOURCE);
+        this.modulesSpecification = AiRequestUtils.readPromptFromResource(MODULES_SPEC_RESOURCE);
+        this.tableStructSystemPrompt = AiRequestUtils.readPromptFromResource(TABLE_STRUCT_PROMPT_RESOURCE);
+        this.roleFormulaSystemPrompt = AiRequestUtils.readPromptFromResource(ROLE_FORMULA_PROMPT_RESOURCE);
     }
 
     @Override
@@ -224,12 +215,4 @@ public class AiDesignManagerImpl implements AiDesignManager {
         return trimmed;
     }
 
-    private static String readResource(String path) {
-        ClassPathResource resource = new ClassPathResource(path);
-        try (InputStream inputStream = resource.getInputStream()) {
-            return StreamUtils.copyToString(inputStream, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("无法加载资源: " + path, e);
-        }
-    }
 }

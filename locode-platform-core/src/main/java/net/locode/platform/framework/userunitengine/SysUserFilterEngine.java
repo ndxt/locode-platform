@@ -468,7 +468,7 @@ public abstract class SysUserFilterEngine {
         //if (sUsers == null || ecc.hasError())
         if (ecc.hasError()) {
             logger.error(ecc.getLastErrMsg());
-            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROE,
+            throw new ObjectException(ecc, ObjectException.FORMULA_GRAMMAR_ERROR,
                 roleExp +":"+ ecc.getLastErrMsg());
         }
         return sUsers;

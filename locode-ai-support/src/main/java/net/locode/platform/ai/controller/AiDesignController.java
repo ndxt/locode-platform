@@ -5,8 +5,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import net.locode.platform.ai.dto.SimpleRequest;
+import net.locode.platform.ai.dto.Text2SqlRequest;
 import net.locode.platform.ai.service.AiDesignManager;
 import net.locode.platform.ai.service.DdeAgentManager;
+import net.locode.platform.ai.service.Text2SqlManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -30,6 +32,9 @@ public class AiDesignController extends BaseController {
 
     @Autowired
     private DdeAgentManager ddeAgentManager;
+
+    @Autowired
+    private Text2SqlManager text2SqlManager;
 
     /**
      * 生成工作流描述JSON
@@ -94,6 +99,19 @@ public class AiDesignController extends BaseController {
     @Operation(summary = "生成业务操作流", description = "根据业务描述生成可运行的业务操作流程JSON")
     public Object generateOptFlow(@RequestBody SimpleRequest request) {
         return ddeAgentManager.generateOptFlow(request);
+    }
+
+    /**
+     * 生成参数驱动SQL
+     *
+     * @param request SQL生成请求
+     * @return 参数驱动SQL与参数列表
+     */
+    @PostMapping("/gen-sql")
+    @WrapUpResponseBody
+    @Operation(summary = "生成参数驱动SQL", description = "根据任务描述生成参数驱动SQL与参数列表")
+    public Object generateParamDriverSql(@RequestBody Text2SqlRequest request) {
+        return text2SqlManager.generateParamsDriverSql(request);
     }
 
     /**

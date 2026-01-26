@@ -19,7 +19,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Data
-@ESType(indexName = "operationlog", shards = 5)
+@ESType(indexName = "operation_logs", shards = 5)
 public class OperationLog implements ESDocument, java.io.Serializable {
 
     @Serial

@@ -19,7 +19,7 @@ import java.util.List;
  */
 @Data
 @Schema(title = "调用API日志")
-@ESType(indexName = "callapilog", shards = 5)
+@ESType(indexName = "call_api_logs", shards = 5)
 public class CallApiLog implements ESDocument, Serializable {
 
     private static final long serialVersionUID =  1L;
