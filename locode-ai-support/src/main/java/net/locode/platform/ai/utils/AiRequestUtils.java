@@ -5,6 +5,12 @@ import com.alibaba.cloud.ai.dashscope.spec.DashScopeApiSpec;
 import com.alibaba.cloud.ai.dashscope.spec.DashScopeModel;
 import net.locode.platform.ai.dto.AiRequestOptions;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.util.StreamUtils;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 public abstract class AiRequestUtils {
     public static ChatOptions buildChatOptions(AiRequestOptions options){
@@ -31,5 +37,14 @@ public abstract class AiRequestUtils {
                 .model(DashScopeModel.ChatModel.QWEN3_MAX.value)
                 .temperature(temperature)
                 .build();
+    }
+
+    public static String readPromptFromResource(String path) {
+        ClassPathResource resource = new ClassPathResource(path);
+        try (InputStream inputStream = resource.getInputStream()) {
+            return StreamUtils.copyToString(inputStream, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("无法加载资源: " + path, e);
+        }
     }
 }

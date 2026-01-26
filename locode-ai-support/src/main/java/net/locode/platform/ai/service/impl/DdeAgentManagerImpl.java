@@ -64,8 +64,8 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                 )
                 .build();
 
-        this.optNodeSpecification = readResource(FLOW_SPEC_RESOURCE);
-        this.optFlowExample = readResource(FLOW_EXAMPLE_RESOURCE);
+        this.optNodeSpecification = AiRequestUtils.readPromptFromResource(FLOW_SPEC_RESOURCE);
+        this.optFlowExample = AiRequestUtils.readPromptFromResource(FLOW_EXAMPLE_RESOURCE);
         this.nodeTypeDescriptions = readNodeTypeDescriptions(NODE_LIST_RESOURCE);
         this.nodeTypeSummary = buildNodeTypeSummary(this.nodeTypeDescriptions);
     }
@@ -374,17 +374,8 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
         return trimmed;
     }
 
-    private static String readResource(String path) {
-        ClassPathResource resource = new ClassPathResource(path);
-        try (InputStream inputStream = resource.getInputStream()) {
-            return StreamUtils.copyToString(inputStream, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("无法加载资源: " + path, e);
-        }
-    }
-
     private static Map<String, String> readNodeTypeDescriptions(String resourcePath) {
-        String content = readResource(resourcePath);
+        String content = AiRequestUtils.readPromptFromResource(resourcePath);
         JSONObject jsonObject = JSON.parseObject(content);
         Map<String, String> map = new LinkedHashMap<>();
         for (String key : jsonObject.keySet()) {
