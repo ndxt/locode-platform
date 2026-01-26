@@ -21,5 +21,6 @@ public class ModuleController extends BaseController {
     // 4. 修改模块基本信息
     // 5. 修改模块需求文档信息
     // 6. 获取模块数据关系图
-    // 7. 按应用获取模块列表（树状结构）
+    // 7. 修改模块数据关系图
+    // 8. 按应用获取模块列表（树状结构）
 }

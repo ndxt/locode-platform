@@ -94,16 +94,14 @@ public class UserManagerController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "用户 " + loginDto.getUserCode() + " 不属于租户 " + topUnit + ", 您没有权限查看其详细信息！");
         }
-        loginDto.setUsername(SecurityOptUtils.decodeSecurityString(loginDto.getUsername()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
         if (passwordEncoder.isWeakPassword(loginDto.getNewPassword(), 6)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
         }
-        UserInfo dbUser = userAuthManager.fetchLoginUser(loginDto.getUsername());
+        UserInfo dbUser = userInfoManager.getUserByCode(loginDto.getUserCode());
         if(dbUser == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
         }
-        loginDto.setUserCode(dbUser.getUserCode());
         userInfoManager.changeUserPassword(loginDto, 2);
     }
 

@@ -47,3 +47,6 @@ template/nodeCallParams 目录中的[type].json
 在 AiDesignController 中添加 对应的 rest服务接口
 --
 重构 AiChatManagerImpl 在 ChatRequest 添加了needHelpDoc 如果 needSearchHelpDoc为true则根据问题整理全文检索关键字调用helpDocManager.fullSearchHelp4Ai 函数获取帮助文档中相关的文档，然后根据文档回答问题
+---
+在AiDesignController 添加这个四则运算表达式生成接口 generateFormula ，根据用户的提示 生成一个 包含 +-*/ 四则运算>,>=,<,<=,<>等等比较运算、&& || !逻辑运算和 内置函数调用的 复杂表达式，内置函数在文档 prompt/funcDesc.md 中 ，具体的实现 放在
+AiDesignManagerImpl 类的 generateFormula 函数中

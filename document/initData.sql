@@ -52,23 +52,32 @@ INSERT INTO f_data_catalog
 VALUES('system-PR', '职位级别', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-30 14:40:54', NULL, NULL, NULL, NULL, NULL, 'system');
 INSERT INTO f_data_catalog
 (CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
-VALUES('system-RT', '行政职务', 'F', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2023-08-09 13:56:11', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
+VALUES('system-RT', '行政职务', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2023-08-09 13:56:11', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
 INSERT INTO f_data_catalog
 (CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
-VALUES('system-ST', '用户岗位', 'F', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-06-13 14:16:59', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
+VALUES('system-ST', '用户岗位', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-06-13 14:16:59', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
+INSERT INTO f_data_catalog
+(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+VALUES('system-RL', '用户机构关系', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"关系"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-06-13 14:16:59', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
 
 INSERT INTO f_data_dictionary
 (CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
 VALUES('system-DT', 'A', NULL, NULL, 'T', '一般机构', 'U', '', '2021-12-21 09:58:40', 1);
 INSERT INTO f_data_dictionary
 (CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
-VALUES('system-PR', 'A0', NULL, NULL, 'T', '普通等级', 'S', NULL, '2022-02-23 14:36:21',  1);
+VALUES('system-PR', 'A0', NULL, NULL, 'T', '普通等级', 'U', NULL, '2022-02-23 14:36:21',  1);
 INSERT INTO f_data_dictionary
 (CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
 VALUES('system-RT', 'YG', '', NULL, 'T', '普通员工', 'U', '', '2023-08-09 13:56:11',  1);
 INSERT INTO f_data_dictionary
 (CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
 VALUES('system-ST', 'PT', NULL, NULL, 'T', '日常岗位', 'U', '', '2022-06-13 14:16:59',  1);
+INSERT INTO f_data_dictionary
+(CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('system-RL', 'T', NULL, NULL, 'T', '从属关系', 'U', '', '2022-06-13 14:16:59',  1);
+INSERT INTO f_data_dictionary
+(CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+VALUES('system-RL', 'F', NULL, NULL, 'T', '工作关系', 'U', '', '2022-06-13 14:16:59',  1);
 
 -- 初始化内置校验规则
 INSERT INTO f_data_check_rule

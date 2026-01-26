@@ -94,12 +94,14 @@ public class OrganizeController extends BaseController {
         return PageQueryResult.createResult(units, pageDesc);
     }
 
-
     @GetMapping("/list/subUnit")
     @WrapUpResponseBody
     @Operation(summary = "查询子机构")
     @CertificateFilter(topUnit = "topUnit")
     public JSONArray listSubUnits(String parentUnitCodes, String topUnit) {
+        if(StringUtils.isBlank(parentUnitCodes)){
+            return organizeManager.listSubUnits(topUnit, List.of(topUnit));
+        }
         String[] parentUnitCode = parentUnitCodes.split(",");
         return organizeManager.listSubUnits(topUnit, CollectionsOpt.arrayToList(parentUnitCode));
     }
@@ -109,6 +111,9 @@ public class OrganizeController extends BaseController {
     @Operation(summary = "查询子机构")
     @CertificateFilter(topUnit = "topUnit")
     public JSONArray listSubUnitsWithUser(String parentUnitCodes, String topUnit) {
+        if(StringUtils.isBlank(parentUnitCodes)){
+            return organizeManager.listSubUnitsWithUser(topUnit, List.of(topUnit));
+        }
         String[] parentUnitCode = parentUnitCodes.split(",");
         return organizeManager.listSubUnitsWithUser(topUnit, CollectionsOpt.arrayToList(parentUnitCode));
     }
@@ -165,7 +170,6 @@ public class OrganizeController extends BaseController {
     }
 
     /*---------------------------社区功能--------------------------------------------*/
-
     @GetMapping("/applyList")
     @WrapUpResponseBody
     @Operation(summary = "查询租户邀请和用户申请列表", description = "查询指定租户的邀请和用户申请信息")

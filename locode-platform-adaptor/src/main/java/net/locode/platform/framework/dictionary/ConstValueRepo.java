@@ -57,6 +57,10 @@ public abstract class ConstValueRepo {
     public static final String DATA_CATALOG_POSTRANK = "PostRank";
     //在多租户系统中用户职级字典为 租户代码+这个后缀
     public static final String DATA_CATALOG_POSTRANK_SUFFIX = "-PR";
+    //用户职级字典
+    public static final String DATA_CATALOG_REL_TYPE = "RelType";
+    //在多租户系统中用户职级字典为 租户代码+这个后缀
+    public static final String DATA_CATALOG_REL_TYPE_SUFFIX = "-RL";
 
     public static final String ROLE_CODE_ANONYMOUS = "anonymous"; // 匿名
     public static final String ROLE_CODE_LOGGED_IN = "logged"; // 只要登录

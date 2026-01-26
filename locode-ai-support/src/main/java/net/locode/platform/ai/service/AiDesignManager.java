@@ -38,5 +38,4 @@ public interface AiDesignManager {
      * @return 权限表达式
      */
     String generatePermissionExpression(SimpleRequest request);
-
 }

@@ -327,6 +327,7 @@ public abstract class CodeRepositoryUtil {
             case ConstValueRepo.DATA_CATALOG_RANK -> topUnit + ConstValueRepo.DATA_CATALOG_RANK_SUFFIX;
             case ConstValueRepo.DATA_CATALOG_STATION -> topUnit + ConstValueRepo.DATA_CATALOG_STATION_SUFFIX;
             case ConstValueRepo.DATA_CATALOG_POSTRANK -> topUnit + ConstValueRepo.DATA_CATALOG_POSTRANK_SUFFIX;
+            case ConstValueRepo.DATA_CATALOG_REL_TYPE -> topUnit + ConstValueRepo.DATA_CATALOG_REL_TYPE_SUFFIX;
             default -> sCatalog;
         };
     }

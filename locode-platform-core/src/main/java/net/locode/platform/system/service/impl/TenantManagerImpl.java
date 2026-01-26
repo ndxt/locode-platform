@@ -1,6 +1,7 @@
 package net.locode.platform.system.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
@@ -132,6 +133,13 @@ public class TenantManagerImpl implements TenantManager {
         dataCatalog.setCatalogDesc(catalogDesc);
         dataCatalog.setCatalogType("L");
         dataCatalog.setCatalogStyle("S");
+        dataCatalog.setFieldDesc(JSONObject.parseObject("""
+                {"dataCode":{"isUse":"T","value":"编码"},
+                "dataOrder":{"isUse":"T","value":"排序"},
+                "dataValue":{"isUse":"T","value":"%s"},
+                "dataTag":{"isUse":"T","value":"启用"},
+                "dataDesc":{"isUse":"T","value":"描述"},
+                "extraCode":{"isUse":"F","value":"扩展编码"}}""".formatted(catalogName)));
         dataCatalog.setCreateTime(DatetimeOpt.currentUtilDate());
         dataCatalogDao.saveNewObject(dataCatalog);
         return dataCatalog;
@@ -155,6 +163,12 @@ public class TenantManagerImpl implements TenantManager {
                 ConstValueRepo.DATA_CATALOG_POSTRANK_SUFFIX, "职级", "平台内置的字典，用于关联用户和单位时指定");
         dataCatalogDao.saveNewObject(postRankDataCatalog);
         saveDataDictionary(postRankDataCatalog.getCatalogCode(), "A0", "普通等级");
+        //初始化关联关系字典 REL_TYPE
+        DataCatalog relTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
+                ConstValueRepo.DATA_CATALOG_REL_TYPE_SUFFIX,"用户机构关系", "平台内置的字典，用于关联用户和单位时指定");
+        dataCatalogDao.saveNewObject(relTypeDataCatalog);
+        saveDataDictionary(relTypeDataCatalog.getCatalogCode(), "T", "从属关系");
+        saveDataDictionary(relTypeDataCatalog.getCatalogCode(), "F", "工作关系");
     }
 
     @Override

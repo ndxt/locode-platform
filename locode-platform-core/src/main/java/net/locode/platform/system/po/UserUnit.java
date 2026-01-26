@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 
 import java.io.Serial;
@@ -47,18 +48,22 @@ public class UserUnit implements Serializable {
 
     @Column(name = "USER_STATION")
     @Schema(title = "岗位")
+    @DictionaryMap(fieldName="userStationText", value = ConstValueRepo.DATA_CATALOG_STATION)
     private String userStation;
 
     @Column(name = "USER_RANK")
     @Schema(title = "职务", description = "RANK 代码不是 0开头的可以进行授予")
+    @DictionaryMap(fieldName="userRankText", value = ConstValueRepo.DATA_CATALOG_RANK)
     private String userRank;
 
     @Column(name = "POST_RANK")
     @Schema(title = "职级")
+    @DictionaryMap(fieldName="userPostText", value = ConstValueRepo.DATA_CATALOG_POSTRANK)
     private String postRank;
 
     @Column(name = "REL_TYPE")
     @Schema(title = "关联类型", description = "T：为主， F：兼职，I，O")
+    @DictionaryMap(fieldName="relTypeText", value = ConstValueRepo.DATA_CATALOG_REL_TYPE)
     private String relType;
 
     @Column(name = "USER_ORDER")
