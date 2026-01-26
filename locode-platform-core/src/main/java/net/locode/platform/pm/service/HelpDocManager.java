@@ -24,4 +24,6 @@ public interface HelpDocManager {
     void moveHelpDoc(HelpDoc doc, String newParentDocId, Integer docOrder);
 
     List<Map<String, Object>> fullSearch(Map<String, Object> searchQuery, String keyWord, PageDesc pageDesc);
+
+    List<String> fullSearchHelp4Ai(String keyWords);
 }

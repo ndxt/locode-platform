@@ -10,8 +10,6 @@ import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
 import org.springframework.stereotype.Repository;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 @Repository("metaTableDao")
@@ -83,7 +81,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
                 new Object[]{databaseId});
     }
 
-    public JSONArray listMetaTableForAi(String [] tableIds) {
+    public JSONArray listMetaTable4Ai(String [] tableIds) {
         JSONArray metaTables = new JSONArray();
         if(tableIds!=null) {
             for (String tableId : tableIds) {

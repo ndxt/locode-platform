@@ -4,6 +4,7 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.pm.po.HelpDoc;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
@@ -38,6 +39,11 @@ public class HelpDocDao extends BaseDaoImpl<HelpDoc, String> {
         return super.getObjectById(docId);
     }
 
+    public String getHelpDocFile(String docId) {
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select doc_file from f_help_doc where doc_id = ?",
+                new Object[]{docId}));
+    }
     public List<HelpDoc> listHelpDocsByApplication(String applicationId) {
         return super.listObjectsByProperties(
             CollectionsOpt.createHashMap("applicationId", applicationId)

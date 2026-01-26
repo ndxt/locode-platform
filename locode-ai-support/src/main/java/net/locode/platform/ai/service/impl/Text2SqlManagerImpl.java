@@ -70,7 +70,7 @@ public class Text2SqlManagerImpl implements Text2SqlManager {
             tableIds = resolveTableIds(description, tableSummary, request);
         }
 
-        JSONArray metaTables = metaTableDao.listMetaTableForAi(tableIds);
+        JSONArray metaTables = metaTableDao.listMetaTable4Ai(tableIds);
         if (metaTables == null || metaTables.isEmpty()) {
             throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "未获取到表结构信息");
         }

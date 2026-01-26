@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * AI聊天控制器
- * 提供AI聊天接口
+ * 提供AI聊天接口，后续整合到IM的接口中，需要记录历史聊天记录到IM的表中
  */
 @Controller
 @RequestMapping("/ai/chat")

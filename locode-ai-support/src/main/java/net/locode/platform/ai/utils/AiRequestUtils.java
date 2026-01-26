@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 
 public abstract class AiRequestUtils {
     public static ChatOptions buildChatOptions(AiRequestOptions options){
-        if(options.getUseWebSearch() != null && options.getUseWebSearch() ){
+        if(options.needSearchWeb()){
             var searchOptions = DashScopeApiSpec.SearchOptions.builder()
                     .forcedSearch(true)
                     .enableSource(true)

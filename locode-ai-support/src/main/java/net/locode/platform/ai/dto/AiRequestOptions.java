@@ -25,4 +25,8 @@ public abstract class AiRequestOptions {
      */
     @Schema(description = "温度参数，控制回复的随机性，范围0-1", example = "0.7")
     private Double temperature;
+
+    public boolean needSearchWeb(){
+        return useWebSearch != null && useWebSearch;
+    }
 }
