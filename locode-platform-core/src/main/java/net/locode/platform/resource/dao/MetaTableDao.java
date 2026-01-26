@@ -1,6 +1,7 @@
 package net.locode.platform.resource.dao;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -9,6 +10,8 @@ import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 @Repository("metaTableDao")
@@ -24,6 +27,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
         this.fetchObjectReference(metaTable, "columns");
         return metaTable;
     }
+
     public JSONArray listMetaTable(Map<String, Object> parameters) {
         String sql = " SELECT A.DATABASE_NAME, A.SOURCE_TYPE, B.TABLE_ID, B.TABLE_LABEL_NAME, B.RESOURCE_ID, B.TABLE_NAME, B.TABLE_TYPE, B.ACCESS_TYPE," +
                 " B.TABLE_COMMENT, B.WORKFLOW_OPT_TYPE AS WORK_FLOW_OPT_TYPE, B.RECORD_DATE, " +
@@ -71,5 +75,35 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
 
             }
         }
+    }
+
+    public JSONArray listTableSummary(String databaseId){
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this,
+                "select TABLE_ID, TABLE_NAME, TABLE_SUMMARY from f_meta_table where resource_id = ?",
+                new Object[]{databaseId});
+    }
+
+    public JSONArray listMetaTableForAi(String [] tableIds) {
+        JSONArray metaTables = new JSONArray();
+        if(tableIds!=null) {
+            for (String tableId : tableIds) {
+                MetaTable metaTable = this.getObjectById(tableId);
+                this.fetchObjectReference(metaTable, "columns");
+                JSONObject json = new JSONObject();
+                json.put("tableName", metaTable.getTableName());
+                json.put("tableDesc", metaTable.getTableLabelName() + " " + metaTable.getTableComment());
+                JSONArray columns = new JSONArray();
+                for(MetaColumn col : metaTable.getColumns()){
+                    JSONObject colJson = new JSONObject();
+                    colJson.put("columnName", col.getColumnName());
+                    colJson.put("columnType", col.getColumnType());
+                    colJson.put("columDesc", col.getFieldLabelName() + " " + col.getColumnComment());
+                    columns.add(colJson);
+                }
+                json.put("columns", columns);
+                metaTables.add(json);
+            }
+        }
+        return metaTables;
     }
 }

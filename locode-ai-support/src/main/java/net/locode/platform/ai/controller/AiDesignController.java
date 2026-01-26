@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import net.locode.platform.ai.dto.SimpleRequest;
 import net.locode.platform.ai.service.AiDesignManager;
 import net.locode.platform.ai.service.DdeAgentManager;
+import net.locode.platform.ai.service.Text2SqlManager;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -30,6 +31,9 @@ public class AiDesignController extends BaseController {
 
     @Autowired
     private DdeAgentManager ddeAgentManager;
+
+    @Autowired
+    private Text2SqlManager text2SqlManager;
 
     /**
      * 生成工作流描述JSON
