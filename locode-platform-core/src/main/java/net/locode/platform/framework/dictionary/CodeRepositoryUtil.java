@@ -292,8 +292,8 @@ public abstract class CodeRepositoryUtil {
                         return defaultValue;
                     return ui.getUnitName();
                 }
-
                 default:
+                    sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
                     CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.get(sCatalog);
                     if(extendRepo != null){
                         String svalue = extendRepo.getCachedTarget().get(sKey);
@@ -380,6 +380,7 @@ public abstract class CodeRepositoryUtil {
                     return defaultValue;
                 }
                 default:
+                    sCatalog = transformTenantInitCatalog(topUnit, sCatalog);
                     CachedObject<Map<String, String>> extendRepo = extendedCodeRepo.get(sCatalog);
                     if(extendRepo != null){
                         for(Map.Entry<String, String> ent : extendRepo.getCachedTarget().entrySet()) {

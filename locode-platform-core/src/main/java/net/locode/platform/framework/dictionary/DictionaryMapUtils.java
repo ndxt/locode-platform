@@ -337,7 +337,7 @@ public abstract class DictionaryMapUtils {
                         objs.iterator().next().getClass());
 
         for(Object obj : objs){
-            ja.add(objectToJSON(topUnit, obj,fieldDictionaryMaps));
+            ja.add(objectToJSON(topUnit, obj, fieldDictionaryMaps));
         }
         return ja;
     }
