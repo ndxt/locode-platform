@@ -1,15 +1,11 @@
 <template>
     <div class="panel_div">
-        <a-form :model="params" layout="inline" @finish="reload" style="margin-bottom: 10px">
-            <a-form-item name="ruleName" label="名称">
-                <a-input v-model:value="params.ruleName" allowClear />
-            </a-form-item>
-            <a-form-item name="ruleType" label="类别">
-                <DictSelect v-model:value="params.ruleType" catalogCode="checkRuleType" @change="reload" />
-            </a-form-item>
-            <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-            <SetRule v-if="isSA" @ok="reload" />
-        </a-form>
+        <Form layout="inline" :items="reloadRuleItem({ reload })" :data="params" @finish="reload"
+            style="margin-bottom: 10px">
+            <template #operation>
+                <SetRule v-if="isSA" @ok="reload" />
+            </template>
+        </Form>
         <Table ref="TableRef" column="resourceRuleColumn" :query="ruleApi.list">
             <template #operation="row">
                 <template v-if="isSA && userInfo.topUnit === row.topUnit">
@@ -28,7 +24,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { ruleApi } from '@/api'
-import { Table, DictSelect } from '@/components'
+import { Form, Table } from '@/components'
+import { reloadRuleItem } from './form_items'
 import SetRule from './operation/setRule.vue'
 
 const TableRef = ref(null)
@@ -55,13 +52,5 @@ onMounted(reload)
 <style scoped lang="less">
 .panel_div {
     flex-direction: column;
-
-    .ant-form {
-
-        .ant-input-affix-wrapper,
-        .ant-select {
-            width: 180px;
-        }
-    }
 }
 </style>

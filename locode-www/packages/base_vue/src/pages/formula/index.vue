@@ -1,12 +1,10 @@
 <template>
     <div class="panel_div">
-        <a-form :model="params" layout="inline" @finish="reload" style="margin-bottom: 10px">
-            <a-form-item name="formulaName" label="名称">
-                <a-input v-model:value="params.formulaName" allowClear />
-            </a-form-item>
-            <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-            <SetFormula v-if="isSA" @ok="reload" />
-        </a-form>
+        <Form layout="inline" :items="reloadFormulaItem" :data="params" @finish="reload" style="margin-bottom: 10px">
+            <template #operation>
+                <SetFormula v-if="isSA" @ok="reload" />
+            </template>
+        </Form>
         <Table isPage ref="TableRef" column="resourceFormulaColumn" :query="formulaApi.list">
             <template #operation="row">
                 <template v-if="isSA && userInfo.topUnit === row.topUnit">
@@ -25,7 +23,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { formulaApi } from '@/api'
-import { Table } from '@/components'
+import { Form, Table } from '@/components'
+import { reloadFormulaItem } from './form_items'
 import SetFormula from './operation/setFormula.vue'
 
 const TableRef = ref(null)
@@ -52,11 +51,5 @@ onMounted(reload)
 <style scoped lang="less">
 .panel_div {
     flex-direction: column;
-
-    .ant-form {
-        .ant-input-affix-wrapper {
-            width: 180px;
-        }
-    }
 }
 </style>

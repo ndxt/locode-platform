@@ -1,12 +1,11 @@
 <template>
     <div class="panel">
-        <a-form :model="params" layout="inline" @finish="reload" style="margin-bottom: 10px">
-            <a-form-item label="名称" name="appName">
-                <a-input v-model:value="params.appName" allowClear />
-            </a-form-item>
-            <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-            <SetApp v-if="isSA" @ok="reload" />
-        </a-form>
+        <Form layout="inline" :items="reloadApplicationItem" :data="params" @finish="reload"
+            style="margin-bottom: 10px">
+            <template #operation>
+                <SetApp v-if="isSA" @ok="reload" />
+            </template>
+        </Form>
         <Table ref="TableRef" column="applicationColumn" :query="appApi.list">
             <template #logoFileId="row">
                 <a-image :preview="false" :src="fileApi.preview(row.logoFileId)"
@@ -15,7 +14,7 @@
             <template #appName="row">
                 <a-tooltip title="开发与运行" placement="left">
                     <div class="blue to" @click.exact="console.log('开发')" @click.ctrl="console.log('运行')">{{
-                        row.appName}}
+                        row.appName }}
                     </div>
                 </a-tooltip>
             </template>
@@ -35,7 +34,8 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, fileApi } from '@/api'
 import { getImgUrl } from '@/utils'
-import { Table } from '@/components'
+import { Form, Table } from '@/components'
+import { reloadApplicationItem } from './form_items'
 import SetApp from './operation/setApp.vue'
 
 const TableRef = ref(null)

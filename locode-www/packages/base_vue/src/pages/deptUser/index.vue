@@ -1,28 +1,12 @@
 <template>
     <div class="panel_div">
         <div class="left">
-            <a-form :model="userList.params" layout="inline" @finish="userList.reload" style="margin-bottom: 10px">
-                <a-form-item name="userName" label="姓名">
-                    <a-input v-model:value="userList.params.userName" allowClear />
-                </a-form-item>
-                <a-form-item name="phoneNumber" label="手机">
-                    <a-input v-model:value="userList.params.phoneNumber" allowClear />
-                </a-form-item>
-                <a-form-item name="unitCode" label="部门">
-                    <UnitSelect v-model:value="userList.params.unitCode" @change="userList.reload" />
-                </a-form-item>
-                <a-form-item name="userStation" label="岗位">
-                    <DictSelect v-model:value="userList.params.userStation" catalogCode="ST" @change="userList.reload" />
-                </a-form-item>
-                <a-form-item name="userRank" label="职务">
-                    <DictSelect v-model:value="userList.params.userRank" catalogCode="RT" @change="userList.reload" />
-                </a-form-item>
-                <a-form-item name="userTag" label="标签">
-                    <a-input v-model:value="userList.params.userTag" allowClear />
-                </a-form-item>
-                <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-                <SetUser @ok="userList.reload" />
-            </a-form>
+            <Form layout="inline" :items="reloadUserItem({ reload: userList.reload })" :data="userList.params"
+                @finish="userList.reload" style="margin-bottom: 10px">
+                <template #operation>
+                    <SetUser @ok="userList.reload" />
+                </template>
+            </Form>
             <Table ref="UserTableRef" :selection="{ type: 'radio' }" column="systemUserColumn"
                 :query="orgApi.listSubUnitUser" @select="userList.select">
                 <template v-slot:operation="row">
@@ -116,7 +100,8 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, orgApi, powerApi } from '@/api'
-import { Empty, Table, UnitSelect, DictSelect } from '@/components'
+import { Form, Table, Empty, DictSelect } from '@/components'
+import { reloadUserItem } from './form_items'
 import SetUser from '../user/operation/setUser.vue'
 import SetPassword from '../user/operation/setPassword.vue'
 import SetUserUnit from '../user/operation/setUserUnit.vue'
@@ -219,14 +204,6 @@ onMounted(userList.reload)
 .panel_div {
     .title {
         margin-bottom: 10px;
-    }
-
-    .ant-form {
-
-        .ant-input-affix-wrapper,
-        .ant-select {
-            width: 130px;
-        }
     }
 
     .left {

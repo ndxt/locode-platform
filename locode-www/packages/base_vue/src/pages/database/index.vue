@@ -1,9 +1,8 @@
 <template>
     <div class="panel_div">
-        <Form layout="inline" :items="searchDatabaseItem({ reload })" :data="params" @finish="reload"
+        <Form layout="inline" :items="reloadDatabaseItem({ reload })" :data="params" @finish="reload"
             style="margin-bottom: 10px">
             <template #operation>
-                <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
                 <!-- <addDataBaseInfo v-if="isSA" @reload="reload" /> -->
             </template>
         </Form>
@@ -36,9 +35,9 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
-import { DictSelect, PageSelect, Form, Table } from '@/components'
+import { Form, Table, DictSelect } from '@/components'
+import { reloadDatabaseItem } from './form_items'
 import SetDatabase from './operation/setDatabase.vue'
-import { searchDatabaseItem } from './form_items'
 // import addDataBaseInfo from '../operations/AddDataBaseInfo.vue'
 // import EditDataBaseInfo from '../operations/EditDataBaseInfo.vue'
 // import SetMetadataOperation from '../operations/SetMetadataOperation.vue'

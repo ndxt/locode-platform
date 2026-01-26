@@ -1,4 +1,12 @@
-﻿const updateDictItem = [
+﻿export const reloadDictItem = ({ reload }) => [
+    { key: 'catalogCode', label: '编码', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'catalogName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'applicationId', label: '所属应用', type: 'PageSelect', property: { onChange: reload, style: { width: '180px' } } },
+    { key: 'catalogType', label: '类别', type: 'Select', property: { options: [{ label: '列表', value: 'L' }, { label: '树型', value: 'T' }], onChange: reload, style: { width: '180px' } } },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
+const updateDictItem = [
     // { key: 'optId', label: '模块', type: 'MenuSelect', property: { topOptId } },
     { key: 'catalogDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
     { key: 'fieldDesc', key2: 'dataCode', label: '数据代码', type: 'Input', property: { placeholder: 'dataCode' } },

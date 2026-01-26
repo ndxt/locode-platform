@@ -1,4 +1,9 @@
-﻿export const setFormulaItem = [
+﻿export const reloadFormulaItem = [
+    { key: 'formulaName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
+export const setFormulaItem = [
     { key: 'formulaName', label: '名称', type: 'Input', validate: true },
     { key: 'roleFormula', label: '表达式', type: 'Textarea', property: { rows: 2 } },
     { key: 'formulaDesc', label: '描述', type: 'Textarea', property: { rows: 2 } }

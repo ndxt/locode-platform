@@ -14,7 +14,7 @@ import { message } from 'ant-design-vue'
 import {
     SettingOutlined, DeploymentUnitOutlined, IdcardOutlined, FileSearchOutlined, CalendarOutlined,
     ApartmentOutlined,
-    ControlOutlined, MenuOutlined, SkinOutlined, AppstoreOutlined,
+    ControlOutlined, SkinOutlined, AppstoreOutlined,
     TeamOutlined, UserOutlined, UsergroupAddOutlined,
 } from '@ant-design/icons-vue'
 
@@ -56,7 +56,6 @@ const items = computed(() => [
             icon: () => h(ControlOutlined),
             label: '权限管理',
             children: [
-                { key: 'menu', icon: () => h(MenuOutlined), label: '菜单管理' },
                 { key: 'role', icon: () => h(SkinOutlined), label: '角色管理' },
                 { key: 'mobile', icon: () => h(AppstoreOutlined), label: 'App管理' },
             ],

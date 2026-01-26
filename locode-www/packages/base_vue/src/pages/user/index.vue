@@ -6,32 +6,13 @@
                 <a-tab-pane key="2" tab="待审核用户" />
                 <a-tab-pane key="3" tab="待用户确认" />
             </a-tabs>
-            <a-form :model="userList.params" layout="inline" @finish="reloadLeft" style="margin-bottom: 10px">
-                <a-form-item name="userName" label="姓名">
-                    <a-input v-model:value="userList.params.userName" allowClear />
-                </a-form-item>
-                <a-form-item name="phoneNumber" label="手机">
-                    <a-input v-model:value="userList.params.phoneNumber" allowClear />
-                </a-form-item>
-                <a-form-item name="unitCode" label="部门">
-                    <UnitSelect v-model:value="userList.params.unitCode" @change="reloadLeft" />
-                </a-form-item>
-                <a-form-item name="userStation" label="岗位">
-                    <DictSelect v-model:value="userList.params.userStation" catalogCode="ST" @change="reloadLeft" />
-                </a-form-item>
-                <a-form-item name="userRank" label="职务">
-                    <DictSelect v-model:value="userList.params.userRank" catalogCode="RT" @change="reloadLeft" />
-                </a-form-item>
-                <a-form-item name="userTag" label="标签">
-                    <a-input v-model:value="userList.params.userTag" allowClear />
-                </a-form-item>
-                <a-form-item v-if="activeLeft === '1'" name="subUnit" label="包含下级部门">
-                    <a-checkbox v-model:checked="userList.subUnit" :disabled="!userList.params.unitCode"
-                        @change="userList.reload" />
-                </a-form-item>
-                <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-                <SetUser v-if="isSA && activeLeft === '1'" @ok="userList.reload" />
-            </a-form>
+            <Form layout="inline"
+                :items="reloadUserItem({ reloadLeft, banCheckbox: activeLeft !== '1' || !userList.params.unitCode })"
+                :data="userList.params" @finish="reloadLeft" style="margin-bottom: 10px">
+                <template #operation>
+                    <SetUser v-if="isSA && activeLeft === '1'" @ok="userList.reload" />
+                </template>
+            </Form>
             <Table v-if="activeLeft === '1'" ref="UserTableRef" :selection="{ type: 'radio' }"
                 :column="isSA ? 'systemUserColumn' : 'systemUserColumnHideO'" :query="userApi.list"
                 @select="userList.select">
@@ -137,7 +118,8 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, orgApi, powerApi } from '@/api'
-import { Empty, Table, Modal, UnitSelect, DictSelect } from '@/components'
+import { Form, Table, Modal, Empty } from '@/components'
+import { reloadUserItem } from './form_items'
 import SetUser from './operation/setUser.vue'
 import SetPassword from './operation/setPassword.vue'
 import SetUserUnit from './operation/setUserUnit.vue'
@@ -193,13 +175,12 @@ const userList = reactive({
     params: {
         topUnit: userInfo.value.topUnit,
     },
-    subUnit: false,
     selected: {},
     reload: async () => {
         userList.selected = {}
         await UserTableRef.value.reload({
             ...userList.params,
-            ...(userList.subUnit ? { unitCode: '', unitPath: userList.params.unitCode } : {}),
+            ...(userList.params.subUnit ? { unitCode: '', unitPath: userList.params.unitCode } : {}),
         })
     },
     select: async ([row]) => {
@@ -308,14 +289,6 @@ onMounted(userList.reload)
 .panel_div {
     .title {
         margin: 10px 0;
-    }
-
-    .ant-form {
-
-        .ant-input-affix-wrapper,
-        .ant-select {
-            width: 130px;
-        }
     }
 
     .left {

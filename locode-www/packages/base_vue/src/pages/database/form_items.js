@@ -1,7 +1,8 @@
-export const searchDatabaseItem = ({ reload }) => [
+export const reloadDatabaseItem = ({ reload }) => [
   { key: 'databaseName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
   { key: 'sourceType', label: '类型', type: 'DictSelect', property: { catalogCode: 'databaseType', onChange: reload, style: { width: '180px' } } },
   { key: 'applicationId', label: '所属应用', type: 'PageSelect', property: { onChange: reload, style: { width: '180px' } } },
+  { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
   { key: 'operation' },
 ]
 export const setDatabaseItem = ({ changeType }) => [

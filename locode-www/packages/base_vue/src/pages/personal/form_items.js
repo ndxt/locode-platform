@@ -55,3 +55,7 @@ export const setEmailItem = [
   },
   { key: 'verifyCode', label: '验证码', type: 'Input' },
 ]
+export const reloadJoinTenantItem = [
+  { key: 'unitName', label: '租户名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+  { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+]

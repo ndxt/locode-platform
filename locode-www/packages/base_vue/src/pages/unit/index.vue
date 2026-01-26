@@ -55,26 +55,15 @@
                 <Empty v-else class="center" />
             </template>
             <template v-else-if="active === '2'">
-                <a-form :model="unitUser.params" layout="inline" @finish="unitUser.reload" style="margin-bottom: 10px">
-                    <a-form-item label="姓名" name="userName">
-                        <a-input v-model:value="unitUser.params.userName" allowClear />
-                    </a-form-item>
-                    <a-form-item label="岗位" name="userStation">
-                        <DictSelect v-model:value="unitUser.params.userStation" catalogCode="ST" @change="unitUser.reload" />
-                    </a-form-item>
-                    <a-form-item label="职务" name="userRank">
-                        <DictSelect v-model:value="unitUser.params.userRank" catalogCode="RT" @change="unitUser.reload" />
-                    </a-form-item>
-                    <a-form-item label="关系" name="relType">
-                        <DictSelect v-model:value="unitUser.params.relType" catalogCode="relType"
-                            @change="unitUser.reload" />
-                    </a-form-item>
-                    <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-                    <template v-if="isSA && Object.keys(unitMenu.selected).length">
-                        <SetUnitUser :unit="unitMenu.selected" @ok="unitUser.reload" />
-                        <InviteUser :unit="unitMenu.selected" />
+                <Form layout="inline" :items="reloadUnitUserItem({ reload: unitUser.reload })" :data="unitUser.params"
+                    @finish="unitUser.reload" style="margin-bottom: 10px">
+                    <template #operation>
+                        <template v-if="isSA && Object.keys(unitMenu.selected).length">
+                            <SetUnitUser :unit="unitMenu.selected" @ok="unitUser.reload" />
+                            <InviteUser :unit="unitMenu.selected" />
+                        </template>
                     </template>
-                </a-form>
+                </Form>
                 <Table ref="UserTableRef" :column="isSA ? 'systemUnitUserColumn' : 'systemUnitUserColumnHideO'"
                     :query="orgApi.listUnitUser">
                     <template #operation="row">
@@ -89,12 +78,8 @@
                 </Table>
             </template>
             <template v-else-if="active === '3'">
-                <a-form :model="userWait.params" layout="inline" @finish="userWait.reload" style="margin-bottom: 10px">
-                    <a-form-item label="姓名" name="userName">
-                        <a-input v-model:value="userWait.params.userName" allowClear />
-                    </a-form-item>
-                    <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-                </a-form>
+                <Form layout="inline" :items="reloadUserWaitItem" :data="userWait.params" @finish="userWait.reload"
+                    style="margin-bottom: 10px" />
                 <Table ref="WaitTableRef" column="systemUnitUserWaitColumn" :query="orgApi.applyList">
                     <template #operation="row">
                         <a-popconfirm :title="`撤销邀请（${row.userName}）？`" @confirm="userWait.revoke(row)">
@@ -115,7 +100,8 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { orgApi } from '@/api'
 import { searchTree, buildTree } from '@/utils'
-import { Empty, Table, DictSelect } from '@/components'
+import { Form, Table, Empty, DictSelect } from '@/components'
+import { reloadUnitUserItem, reloadUserWaitItem } from './form_items'
 import SyncLDAP from './operation/syncLDAP.vue'
 import SetUnit from './operation/setUnit.vue'
 import SetUnitUser from './operation/setUnitUser.vue'
@@ -234,14 +220,6 @@ onMounted(unitMenu.reload)
 .panel_div {
     .search {
         display: flex;
-    }
-
-    .ant-form {
-
-        .ant-input-affix-wrapper,
-        .ant-select {
-            width: 130px;
-        }
     }
 
     .left {
