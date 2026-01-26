@@ -29,6 +29,8 @@ public class AiDesignManagerImpl implements AiDesignManager {
     private static final String MODULES_SPEC_RESOURCE = "template/modules.json";
     private static final String TABLE_STRUCT_PROMPT_RESOURCE = "prompt/tableStruct.md";
     private static final String ROLE_FORMULA_PROMPT_RESOURCE = "prompt/roleFormula.md";
+    private static final String FORMULA_FUNC_DESC_RESOURCE = "prompt/funcDesc.md";
+    private static final String FORMULA_SYSTEM_PROMPT = "你是表达式生成专家，擅长根据需求生成可执行的复杂表达式。";
 
     private final ChatClient chatClient;
     private final String workflowSpecification;
@@ -36,6 +38,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
     private final String modulesSpecification;
     private final String tableStructSystemPrompt;
     private final String roleFormulaSystemPrompt;
+    private final String formulaFuncDesc;
 
     @Autowired
     public AiDesignManagerImpl(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory) {
@@ -59,6 +62,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
         this.modulesSpecification = AiRequestUtils.readPromptFromResource(MODULES_SPEC_RESOURCE);
         this.tableStructSystemPrompt = AiRequestUtils.readPromptFromResource(TABLE_STRUCT_PROMPT_RESOURCE);
         this.roleFormulaSystemPrompt = AiRequestUtils.readPromptFromResource(ROLE_FORMULA_PROMPT_RESOURCE);
+        this.formulaFuncDesc = AiRequestUtils.readPromptFromResource(FORMULA_FUNC_DESC_RESOURCE);
     }
 
     @Override
@@ -154,6 +158,28 @@ public class AiDesignManagerImpl implements AiDesignManager {
         return cleaned;
     }
 
+    @Override
+    public String generateFormula(SimpleRequest request) {
+        String prompt = StringUtils.trimToEmpty(request.getDescription());
+        if (StringUtils.isBlank(prompt)) {
+            throw new IllegalArgumentException("表达式提示不能为空");
+        }
+        String response = chatClient.prompt()
+                .advisors(advisorSpec ->
+                        advisorSpec.param("conversationId", request.getConversationId()))
+                .system(FORMULA_SYSTEM_PROMPT)
+                .user(buildFormulaPrompt(prompt))
+                .options(
+                        AiRequestUtils.buildChatOptions(request))
+                .call()
+                .content();
+        String cleaned = AiRequestUtils.cleanTextOutput(response);
+        if (StringUtils.isBlank(cleaned)) {
+            throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的表达式");
+        }
+        return cleaned;
+    }
+
     private String buildWorkflowPrompt(String description) {
         return "请根据下面的流程描述生成工作流JSON，只输出JSON，不要任何解释或代码块。\n"
                 + "流程描述:\n" + description + "\n\n"
@@ -178,6 +204,18 @@ public class AiDesignManagerImpl implements AiDesignManager {
 
     private String buildPermissionExpressionPrompt(String prompt) {
         return "需求描述:\n" + prompt + "\n";
+    }
+
+    private String buildFormulaPrompt(String prompt) {
+        return "需求描述:\n" + prompt + "\n\n"
+                + "生成要求:\n"
+                + "1) 仅输出表达式本身，不要解释或代码块。\n"
+                + "2) 表达式可以包含 + - * / 四则运算。\n"
+                + "3) 表达式可以包含比较运算符 (>, >=, <, <=, <>)。\n"
+                + "4) 表达式可以包含逻辑运算符 &&、||、!。\n"
+                + "5) 表达式可以包含内置函数调用。\n"
+                + "6) 可以使用括号控制优先级，优先使用需求中提到的变量或字段。\n\n"
+                + "内置函数说明:\n" + formulaFuncDesc + "\n";
     }
 
 }

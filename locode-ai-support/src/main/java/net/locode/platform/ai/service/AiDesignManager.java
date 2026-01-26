@@ -38,4 +38,12 @@ public interface AiDesignManager {
      * @return 权限表达式
      */
     String generatePermissionExpression(SimpleRequest request);
+
+    /**
+     * 根据提示生成四则运算表达式
+     *
+     * @param request 表达式生成请求
+     * @return 表达式
+     */
+    String generateFormula(SimpleRequest request);
 }

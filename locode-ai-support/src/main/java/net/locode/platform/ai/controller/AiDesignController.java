@@ -81,11 +81,24 @@ public class AiDesignController extends BaseController {
      * @param request 权限表达式生成请求
      * @return 权限表达式
      */
-    @PostMapping("/gen-role-formula")
+    @PostMapping("/gen-role-express")
     @WrapUpResponseBody
     @Operation(summary = "生成权限表达式", description = "根据提示生成权限表达式")
     public String generatePermissionExpression(@RequestBody SimpleRequest request) {
         return aiDesignManager.generatePermissionExpression(request);
+    }
+
+    /**
+     * 生成四则运算表达式
+     *
+     * @param request 表达式生成请求
+     * @return 表达式
+     */
+    @PostMapping("/gen-formula")
+    @WrapUpResponseBody
+    @Operation(summary = "生成四则运算表达式", description = "根据提示生成复杂表达式")
+    public String generateFormula(@RequestBody SimpleRequest request) {
+        return aiDesignManager.generateFormula(request);
     }
 
     /**
