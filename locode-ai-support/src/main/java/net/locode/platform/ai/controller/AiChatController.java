@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * AI聊天控制器
- * 提供AI聊天接口
+ * 提供AI聊天接口，后续整合到IM的接口中，需要记录历史聊天记录到IM的表中
  */
 @Controller
 @RequestMapping("/ai/chat")
@@ -44,20 +44,6 @@ public class AiChatController extends BaseController {
     @Operation(summary = "发送聊天消息", description = "发送消息给AI并获取回复，支持上下文记忆")
     public String chat(@RequestBody ChatRequest request) {
         return aiChatManager.chat(request);
-    }
-
-    /**
-     * 清除聊天历史
-     *
-     * @param conversationId 会话ID
-     */
-    @DeleteMapping("/history/{conversationId}")
-    @WrapUpResponseBody
-    @Operation(summary = "清除聊天历史", description = "清除指定会话的所有聊天记录")
-    public void clearHistory(
-            @Parameter(description = "会话ID", required = true)
-            @PathVariable String conversationId) {
-        aiChatManager.clearChatHistory(conversationId);
     }
 
     /**
@@ -158,6 +144,21 @@ public class AiChatController extends BaseController {
         }
 
         return emitter;
+    }
+
+
+    /**
+     * 清除聊天历史
+     *
+     * @param conversationId 会话ID
+     */
+    @DeleteMapping("/history/{conversationId}")
+    @WrapUpResponseBody
+    @Operation(summary = "清除聊天历史", description = "清除指定会话的所有聊天记录")
+    public void clearHistory(
+            @Parameter(description = "会话ID", required = true)
+            @PathVariable String conversationId) {
+        aiChatManager.clearChatHistory(conversationId);
     }
 
 }

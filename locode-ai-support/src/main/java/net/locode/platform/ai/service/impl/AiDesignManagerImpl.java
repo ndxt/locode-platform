@@ -77,7 +77,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
                         AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
-        String cleaned = cleanJsonOutput(response);
+        String cleaned = AiRequestUtils.cleanJsonOutput(response);
         if (StringUtils.isBlank(cleaned)) {
             throw new IllegalStateException("AI未返回有效的工作流JSON");
         }
@@ -101,7 +101,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
                         AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
-        String cleaned = cleanJsonOutput(response);
+        String cleaned = AiRequestUtils.cleanJsonOutput(response);
         if (StringUtils.isBlank(cleaned)) {
             throw new IllegalStateException("AI未返回有效的模块JSON");
         }
@@ -125,7 +125,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
                         AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
-        String cleaned = cleanJsonOutput(response);
+        String cleaned = AiRequestUtils.cleanJsonOutput(response);
         if (StringUtils.isBlank(cleaned)) {
             throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的表结构JSON");
         }
@@ -147,7 +147,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
                         AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
-        String cleaned = cleanTextOutput(response);
+        String cleaned = AiRequestUtils.cleanTextOutput(response);
         if (StringUtils.isBlank(cleaned)) {
             throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的权限表达式");
         }
@@ -178,41 +178,6 @@ public class AiDesignManagerImpl implements AiDesignManager {
 
     private String buildPermissionExpressionPrompt(String prompt) {
         return "需求描述:\n" + prompt + "\n";
-    }
-
-    private static String cleanJsonOutput(String content) {
-        if (content == null) {
-            return "";
-        }
-        String trimmed = content.trim();
-        if (trimmed.startsWith("```")) {
-            int firstNewline = trimmed.indexOf('\n');
-            int lastFence = trimmed.lastIndexOf("```");
-            if (firstNewline > -1 && lastFence > firstNewline) {
-                trimmed = trimmed.substring(firstNewline + 1, lastFence).trim();
-            }
-        }
-        int start = trimmed.indexOf('{');
-        int end = trimmed.lastIndexOf('}');
-        if (start >= 0 && end > start) {
-            trimmed = trimmed.substring(start, end + 1).trim();
-        }
-        return trimmed;
-    }
-
-    private static String cleanTextOutput(String content) {
-        if (content == null) {
-            return "";
-        }
-        String trimmed = content.trim();
-        if (trimmed.startsWith("```")) {
-            int firstNewline = trimmed.indexOf('\n');
-            int lastFence = trimmed.lastIndexOf("```");
-            if (firstNewline > -1 && lastFence > firstNewline) {
-                trimmed = trimmed.substring(firstNewline + 1, lastFence).trim();
-            }
-        }
-        return trimmed;
     }
 
 }

@@ -45,3 +45,5 @@ template/nodeCallParams 目录中的[type].json
 如果 tableIds 为空，则用 metaTableDao.listTableSummary 获取数据库中所有的表的摘要信息，根据任务描述调用AI大模型接口获取相关的表id（tableIds），然后再调用metaTableDao.listMetaTableForAi 获取表结构信息，
 根据任务描述调用AI大模型接口 生成参数驱动sql语句， 参数驱动sql语句格式参见 locode-ai-support/src/main/resources/prompt/ParamDriverSql.md
 在 AiDesignController 中添加 对应的 rest服务接口
+--
+重构 AiChatManagerImpl 在 ChatRequest 添加了needHelpDoc 如果 needSearchHelpDoc为true则根据问题整理全文检索关键字调用helpDocManager.fullSearchHelp4Ai 函数获取帮助文档中相关的文档，然后根据文档回答问题

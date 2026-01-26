@@ -6,6 +6,7 @@ import com.centit.search.service.Impl.ESSearcher;
 import com.centit.search.service.IndexerSearcherFactory;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -145,5 +147,21 @@ public class HelpDocManagerImpl implements HelpDocManager {
                 }
             }
         }*/
+    }
+
+    @Override
+    public List<String> fullSearchHelp4Ai(String keyWords) {
+        List<Map<String, Object>> listDoc = fullSearch(
+                Map.of("applicationId", "locode"), // 系统帮助文档
+                keyWords, new PageDesc(1, 3));
+        List<String> docs = new ArrayList<>();
+
+        for (Map<String, Object> doc : listDoc) {
+            String docFile = helpDocDao.getHelpDocFile(StringBaseOpt.castObjectToString(doc.get("docId")));
+            if(StringUtils.isNotBlank(docFile)) {
+                docs.add(docFile);
+            }
+        }
+        return docs;
     }
 }

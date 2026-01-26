@@ -25,9 +25,18 @@ public class ChatRequest extends AiRequestOptions implements Serializable {
     private String message;
 
     /**
+     * 是否需要检索帮助文档
+     */
+    @Schema(description = "是否需要检索帮助文档（可选），默认false")
+    Boolean needHelpDoc;
+
+    /**
      * 系统提示词（可选），如果不指定则使用默认提示词
      */
     @Schema(description = "系统提示词（可选），如果不指定则使用默认提示词")
     private String systemPrompt;
 
+    public boolean needSearchHelpDoc(){
+        return needHelpDoc != null && needHelpDoc;
+    }
 }
