@@ -35,7 +35,7 @@ public class MergeFileOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -54,7 +54,6 @@ public class MergeFileOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-
         List<FileDataSet> fileDataList = bizOptNode.getFileListParam(varTrans, fileInfoOpt, "file");
         if (fileDataList == null || fileDataList.isEmpty()) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -71,22 +70,32 @@ public class MergeFileOperation implements BizOperation {
 
                 ByteArrayOutputStream bytesOS = new ByteArrayOutputStream();
                 List<InputStream> osPdfs = new ArrayList<>();
-                for (FileDataSet file : fileDataList) {
-                    if (file != null) {
-                        InputStream inputStream = file.getFileInputStream();
-                        if (inputStream != null) {
-                            osPdfs.add(inputStream);
+                try {
+                    for (FileDataSet file : fileDataList) {
+                        if (file != null) {
+                            InputStream inputStream = file.getFileInputStream();
+                            if (inputStream != null) {
+                                osPdfs.add(inputStream);
+                            }
+                        }
+                    }
+                    if (osPdfs.isEmpty()) {
+                        return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                                messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
+                    }
+                    PdfUtil.mergePdfFiles(bytesOS, osPdfs);
+                    FileDataSet mergedFile = new FileDataSet(fileName, bytesOS.size(), bytesOS);
+                    bizModel.putDataSet(bizOptNode.getId(), mergedFile.getData());
+                    return BizOptUtil.createResponseSuccessData(1);
+                } finally {
+                    for (InputStream inputStream : osPdfs) {
+                        try {
+                            inputStream.close();
+                        } catch (Exception e) {
+                            logger.warn("Failed to close input stream", e);
                         }
                     }
                 }
-                if (osPdfs.isEmpty()) {
-                    return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                            messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
-                }
-                PdfUtil.mergePdfFiles(bytesOS, osPdfs);
-                FileDataSet mergedFile = new FileDataSet(fileName, bytesOS.size(), bytesOS);
-                bizModel.putDataSet(bizOptNode.getId(), mergedFile.getData());
-                return BizOptUtil.createResponseSuccessData(1);
             } catch (Exception e) {
                 logger.error("Failed to merge PDF files", e);
                 return BizOptUtil.createResponseData(0, 0,

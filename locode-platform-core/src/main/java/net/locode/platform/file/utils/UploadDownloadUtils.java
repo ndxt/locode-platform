@@ -104,7 +104,7 @@ public abstract class UploadDownloadUtils {
             }
             return enCodeName;
         } catch (UnsupportedEncodingException e) {
-            logger.error("转换文件名 " + paramName + " 报错：" + e.getMessage(), e);
+            logger.error("转换文件名 {} 报错：{}", paramName, e.getMessage(), e);
             return paramName;
         }
     }
@@ -118,7 +118,7 @@ public abstract class UploadDownloadUtils {
                 return encodeDownloadFilename(paramName);
             }
         } catch (UnsupportedEncodingException e) {
-            logger.error("转换文件名 " + paramName + " 报错：" + e.getMessage(), e);
+            logger.error("转换文件名 {} 报错：{}", paramName, e.getMessage(), e);
             return paramName;
         }
     }
@@ -126,9 +126,9 @@ public abstract class UploadDownloadUtils {
     private static void innerDownFileRange(HttpServletResponse response,
                                            InputStream inputStream, FileRangeInfo fr) throws IOException {
         long pos = fr.getRangeStart();
-        BufferedInputStream bis = (inputStream instanceof BufferedInputStream)?
+        try (BufferedInputStream bis = (inputStream instanceof BufferedInputStream)?
             (BufferedInputStream) inputStream : new BufferedInputStream(inputStream, 64 * 1024);
-        try (ServletOutputStream out = response.getOutputStream();
+             ServletOutputStream out = response.getOutputStream();
              BufferedOutputStream bufferOut = new BufferedOutputStream(out)) {
             if (pos > 0) {
                 /*pos =*/ bis.skip(pos);
@@ -146,18 +146,18 @@ public abstract class UploadDownloadUtils {
             //bufferOut.close();
             //out.close();
         } catch (SocketException e) {
-            logger.error("客户端断开链接：" + ObjectException.extortExceptionMessage(e));
+            logger.error("客户端断开链接：{}", ObjectException.extortExceptionMessage(e));
         }
     }
 
-    private static void innerDownFileAll(HttpServletResponse response, InputStream inputStream) throws IOException {
-        int fileSize = inputStream.available();
-        if(fileSize>0) {
+    private static void innerDownFileAll(HttpServletResponse response, InputStream inputStream, long fileSize)
+        throws IOException {
+        if(fileSize > 0) {
             response.setHeader("Content-Length", String.valueOf(fileSize));
         }
-        BufferedInputStream bis = (inputStream instanceof BufferedInputStream)?
+        try (BufferedInputStream bis = (inputStream instanceof BufferedInputStream)?
             (BufferedInputStream) inputStream : new BufferedInputStream(inputStream, 64 * 1024);
-        try (ServletOutputStream out = response.getOutputStream();
+             ServletOutputStream out = response.getOutputStream();
              BufferedOutputStream bufferOut = new BufferedOutputStream(out)) {
             byte[] buffer = new byte[64 * 1024];
             int length;
@@ -166,7 +166,7 @@ public abstract class UploadDownloadUtils {
                 bufferOut.flush();
             }
         } catch (SocketException e) {
-            logger.error("客户端断开链接：" + ObjectException.extortExceptionMessage(e));
+            logger.error("客户端断开链接：{}", ObjectException.extortExceptionMessage(e));
         }
     }
 
@@ -203,15 +203,15 @@ public abstract class UploadDownloadUtils {
                 + URLEncoder.encode(fileName, StandardCharsets.UTF_8));
         FileRangeInfo fr = FileRangeInfo.parseRange(request);
         if (fr == null) {
-            innerDownFileAll(response, inputStream);
+            innerDownFileAll(response, inputStream, fSize);
             return;
         }
         int availableSize = inputStream.available();
-        if (availableSize > 0) {
+        if (fSize <= 0 && availableSize > 0) {
             fSize = availableSize;
         }
         if(fSize<0){
-            innerDownFileAll(response, inputStream);
+            innerDownFileAll(response, inputStream, fSize);
             return;
         }
 
@@ -359,8 +359,13 @@ public abstract class UploadDownloadUtils {
         throws IOException {
         response.setContentType("application/octet-stream;");//application/x-msdownload;
         response.setHeader("Content-disposition", "attachment; filename=" + encodeFileName(fileName, characterEncoding));
-        response.setHeader("Content-Length", String.valueOf(downloadFile.available()));
-        IOUtils.copy(downloadFile, response.getOutputStream());
+        int availableSize = downloadFile.available();
+        if (availableSize > 0) {
+            response.setHeader("Content-Length", String.valueOf(availableSize));
+        }
+        try(ServletOutputStream out = response.getOutputStream()) {
+            IOUtils.copy(downloadFile, out);
+        }
     }
 
     public static void downloadFile(InputStream downloadFile, String fileName,

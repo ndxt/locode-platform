@@ -237,29 +237,31 @@ public class UploadController extends BaseController {
         }
 
         String tempFilePath = SystemTempFileUtils.getTempFilePath(fileInfo.getFileMd5(), fileInfo.getFileSize());
-        long uploadSize = UploadDownloadUtils.uploadRange(tempFilePath, formData.getRight(),
-                fileInfo.getFileMd5(), fileInfo.getFileSize(), request);
-        OperationLogCenter.log(OperationLog.create().module("uploadFile")
-            .unit(formData.getLeft().getLibraryId())
-            .topUnit(libraryInfo.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .user(userInfo.getUserCode())
-            .method("上传").tag(formData.getLeft().getFileId())
-            .content(formData.getLeft().getFileName())
-            .newObject(formData.getLeft()));
+        try(InputStream inputStream = formData.getRight()) {
+            long uploadSize = UploadDownloadUtils.uploadRange(tempFilePath, inputStream,
+                    fileInfo.getFileMd5(), fileInfo.getFileSize(), request);
+            OperationLogCenter.log(OperationLog.create().module("uploadFile")
+                    .unit(formData.getLeft().getLibraryId())
+                    .topUnit(libraryInfo.getTopUnit())
+                    .loginIp(WebOptUtils.getRequestAddr(request))
+                    .user(userInfo.getUserCode())
+                    .method("上传").tag(formData.getLeft().getFileId())
+                    .content(formData.getLeft().getFileName())
+                    .newObject(formData.getLeft()));
 
-        if (uploadSize == fileInfo.getFileSize()) {
-            //svg 中js会被移除，可能导致fileMd5 和实际的文件的md5不一致，对文件存储应该没有影响
-            retMsg = checkSensitiveInfo(fileInfo, tempFilePath, retMsg);
-            fileManager.saveFileInfo(fileInfo);
-            storeInfo = fileStore.saveFile(fileInfo.getFileMd5(), tempFilePath, false);
-            fileManager.saveFileStoreInfo(storeInfo);
-            return UploadDownloadUtils.makeRangeUploadCompleteJson(
-                    fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
-                    retMsg);
-        } else {
-            return UploadDownloadUtils.makeRangeUploadJson(uploadSize, fileInfo.getFileMd5(),
-                    fileInfo.getFileMd5() + "_" + fileInfo.getFileSize());
+            if (uploadSize == fileInfo.getFileSize()) {
+                //svg 中js会被移除，可能导致fileMd5 和实际的文件的md5不一致，对文件存储应该没有影响
+                retMsg = checkSensitiveInfo(fileInfo, tempFilePath, retMsg);
+                fileManager.saveFileInfo(fileInfo);
+                storeInfo = fileStore.saveFile(fileInfo.getFileMd5(), tempFilePath, false);
+                fileManager.saveFileStoreInfo(storeInfo);
+                return UploadDownloadUtils.makeRangeUploadCompleteJson(
+                        fileInfo.getFileMd5(), fileInfo.getFileSize(), fileInfo.getFileName(), fileInfo.getFileId(),
+                        retMsg);
+            } else {
+                return UploadDownloadUtils.makeRangeUploadJson(uploadSize, fileInfo.getFileMd5(),
+                        fileInfo.getFileMd5() + "_" + fileInfo.getFileSize());
+            }
         }
     }
 
@@ -288,10 +290,12 @@ public class UploadController extends BaseController {
             fileInfo.setFileName(fileInfo.getFileName()+".rn");
             retMsg = "文件上传成功,但是因为文件名敏感已被重命名为"+fileInfo.getFileName();
         }
+        try (InputStream uploadStream = formData.getRight()) {
+            FileIOOpt.writeInputStreamToFile(uploadStream, tempFilePath);
+        }
         //验证文件中是否有js脚本
         retMsg = checkSensitiveInfo(fileInfo, tempFilePath, retMsg);
-
-        long fileSize = FileIOOpt.writeInputStreamToFile(formData.getRight(), tempFilePath);
+        long fileSize = FileSystemOpt.fetchFileSize(tempFilePath);
         String fileMd5 = FileMD5Maker.makeFileMD5(new File(tempFilePath));
         fileInfo.setFileMd5(fileMd5);
         fileInfo.setFileSize(fileSize);
@@ -346,7 +350,7 @@ public class UploadController extends BaseController {
             fileInfo.setFileState(fileState);
         }
         Long fileSize = NumberBaseOpt.parseLong(
-                WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1l);
+                WebOptUtils.getRequestFirstOneParameter(request, "size", "fileSize"), -1L);
         fileInfo.setFileSize(fileSize);
         fileInfo.setApplicationId(request.getParameter("applicationId"));//*
         fileInfo.setModuleId(request.getParameter("moduleId"));
@@ -367,8 +371,10 @@ public class UploadController extends BaseController {
             org.springframework.core.io.Resource resource = cMultipartFile.getResource();
             String resourceName = resource.getFilename();
             if ("fileInfo".equals(resourceName)) { // 获取文件信息
-                FileInfo info = JSON.parseObject(cMultipartFile.getInputStream(), FileInfo.class);
-                fileInfo.copyNotNullProperty(info);
+                try (InputStream infoStream = cMultipartFile.getInputStream()) {
+                    FileInfo info = JSON.parseObject(infoStream, FileInfo.class);
+                    fileInfo.copyNotNullProperty(info);
+                }
             } else { // 文件流
                 if (StringUtils.isNotBlank(resourceName)) {
                     fileInfo.setFileName(resourceName);

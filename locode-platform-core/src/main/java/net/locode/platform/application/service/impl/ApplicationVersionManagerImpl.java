@@ -294,8 +294,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                     fileInfo.setFileType("zip");
                     fileInfo.setLibraryId("backup");
                     fileInfo.setFileOwner("system");
-                    String fileId = fileInfoOpt.saveFile(fileInfo, Files.newInputStream(Paths.get(compressedPath)));
-                    appVersion.setBackupFilePath(fileId);
+                    try (InputStream in = Files.newInputStream(Paths.get(compressedPath))) {
+                        String fileId = fileInfoOpt.saveFile(fileInfo, in);
+                        appVersion.setBackupFilePath(fileId);
+                    }
                     FileSystemOpt.deleteDirect(repPath);
                     log.debug("已删除临时目录: {}", repPath);
                 }
@@ -1035,32 +1037,39 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             FileSystemOpt.createDirect(tempDir);
 
             // 解压ZIP文件
-            ZipFile zip = new ZipFile(zipFile);
-            String finalTempDir = tempDir;
-            zip.stream().forEach(entry -> {
-                try {
-                    File entryFile = new File(finalTempDir, entry.getName());
-                    if (entry.isDirectory()) {
-                        boolean created = entryFile.mkdirs();
-                        if (!created) {
-                            log.error("无法创建目录: {}", entryFile.getAbsolutePath());
-                            throw new IOException("无法创建目录: " + entryFile.getAbsolutePath());
+            Path destDir = Path.of(tempDir).toAbsolutePath().normalize();
+            try (ZipFile zip = new ZipFile(zipFile)) {
+                zip.stream().forEach(entry -> {
+                    try {
+                        Path entryPath = destDir.resolve(entry.getName()).normalize();
+                        if (!entryPath.startsWith(destDir)) {
+                            throw new ObjectException("解压文件失败: 非法路径 " + entry.getName());
                         }
-                    } else {
-                        boolean created = entryFile.getParentFile().mkdirs();
-                        if (!created) {
-                            log.error("无法创建目录: {}", entryFile.getParentFile().getAbsolutePath());
-                            throw new IOException("无法创建目录: " + entryFile.getParentFile().getAbsolutePath());
+                        File entryFile = entryPath.toFile();
+                        if (entry.isDirectory()) {
+                            boolean created = entryFile.mkdirs();
+                            if (!created) {
+                                log.error("无法创建目录: {}", entryFile.getAbsolutePath());
+                                throw new IOException("无法创建目录: " + entryFile.getAbsolutePath());
+                            }
+                        } else {
+                            File parent = entryFile.getParentFile();
+                            if (parent != null && !parent.exists()) {
+                                boolean created = parent.mkdirs();
+                                if (!created) {
+                                    log.error("无法创建目录: {}", parent.getAbsolutePath());
+                                    throw new IOException("无法创建目录: " + parent.getAbsolutePath());
+                                }
+                            }
+                            try (InputStream is = zip.getInputStream(entry)) {
+                                Files.copy(is, entryFile.toPath());
+                            }
                         }
-                        try (InputStream is = zip.getInputStream(entry)) {
-                            Files.copy(is, entryFile.toPath());
-                        }
+                    } catch (IOException e) {
+                        throw new ObjectException("解压文件失败: " + entry.getName(), e);
                     }
-                } catch (IOException e) {
-                    throw new ObjectException("解压文件失败: " + entry.getName(), e);
-                }
-            });
-            zip.close();
+                });
+            }
 
             // 验证文件结构
             File appJsonFile = new File(tempDir, "application.json");

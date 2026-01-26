@@ -120,10 +120,16 @@ public class DownloadController extends BaseController {
                 fileInfo.setFileName(FileType.truncateFileExtName(fileInfo.getFileName())
                         + "." + fileInfo.getPreviewType());
             }
-            if(fileStoreInfo == null) { // 这一步不可能为null
+            if(fileStoreInfo == null) {
                 fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
             }
-            
+            if (fileStoreInfo == null) {  // 这一步不可能为null
+                JsonResultUtils.writeHttpErrorMessage(
+                    UploadDownloadUtils.ERROR_FILE_NOT_EXIST,
+                    getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
+                return;
+            }
+
             if(fileStoreInfo.getFileSize() == 0){
                 UploadDownloadUtils.downloadFile(new ByteArrayInputStream(new byte[0]) , fileInfo.getFileName(), response);
                 return ;
@@ -152,9 +158,9 @@ public class DownloadController extends BaseController {
             String charset = null;
             if (StringUtils.equalsAnyIgnoreCase(fileType,
                 "txt", "csv")) {
-                try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
-                    if(is!=null)
-                        charset = new AutoDetectReader(is).getCharset().name();
+                try (InputStream is = fileStore.loadFileStream(fileStoreInfo);
+                     AutoDetectReader reader = new AutoDetectReader(is)) {
+                    charset = reader.getCharset().name();
                 }
             }
             try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
@@ -194,14 +200,27 @@ public class DownloadController extends BaseController {
         // 如果只下载一个文件则 不压缩
         if (fileIds.length == 1 && singleNotZip) {
             FileInfo fileInfo = fileManager.getFileInfoById(fileIds[0]);
+            if (fileInfo == null) {
+                JsonResultUtils.writeHttpErrorMessage(
+                    UploadDownloadUtils.ERROR_FILE_NOT_EXIST,
+                    getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
+                return;
+            }
             boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
             FileStoreInfo fileStoreInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
+            if (fileStoreInfo == null) {
+                JsonResultUtils.writeHttpErrorMessage(
+                    UploadDownloadUtils.ERROR_FILE_NOT_EXIST,
+                    getI18nMessage("error.404.file_not_found", request, "{fileStoreInfo is null}"), response);
+                return;
+            }
             long fileSize = fileStoreInfo.getFileSize();
             fileName = fileInfo.getFileName();
-            InputStream inputStream = fileStore.loadFileStream(fileStoreInfo);
-            UploadDownloadUtils.downFileRange(request, response,
-                    inputStream,
-                    fileSize, fileName, request.getParameter("downloadType"), null);
+            try (InputStream inputStream = fileStore.loadFileStream(fileStoreInfo)) {
+                UploadDownloadUtils.downFileRange(request, response,
+                        inputStream,
+                        fileSize, fileName, request.getParameter("downloadType"), null);
+            }
             if(writeLog) {
                 fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
             }
@@ -224,11 +243,11 @@ public class DownloadController extends BaseController {
         }
 
         long fileSize = file.length();
-        InputStream inputStream = Files.newInputStream(file.toPath());
-
-        UploadDownloadUtils.downFileRange(request, response,
-            inputStream,
-            fileSize, fileName, request.getParameter("downloadType"), null);
+        try (InputStream inputStream = Files.newInputStream(file.toPath())) {
+            UploadDownloadUtils.downFileRange(request, response,
+                inputStream,
+                fileSize, fileName, request.getParameter("downloadType"), null);
+        }
         //FileSystemOpt.deleteFile(file);
     }
 
@@ -250,6 +269,7 @@ public class DownloadController extends BaseController {
             JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FORBIDDEN,
                     "用户没有权限下载文件夹中的文件",
                     response);
+            return;
         }
         if(StringUtils.isBlank(fileName)){
             fileName = folderInfo.getFolderName() + ".zip";
@@ -261,11 +281,11 @@ public class DownloadController extends BaseController {
             compressFolderFiles(tempFilePath, folderInfo);
         }
         long fileSize = file.length();
-        InputStream inputStream = Files.newInputStream(file.toPath());
-
-        UploadDownloadUtils.downFileRange(request, response,
-                inputStream,
-                fileSize, fileName, request.getParameter("downloadType"), null);
+        try (InputStream inputStream = Files.newInputStream(file.toPath())) {
+            UploadDownloadUtils.downFileRange(request, response,
+                    inputStream,
+                    fileSize, fileName, request.getParameter("downloadType"), null);
+        }
         //FileSystemOpt.deleteFile(file);
     }
 
@@ -312,11 +332,11 @@ public class DownloadController extends BaseController {
     private void compressFolderFiles(String zipFilePathName, FileFolderInfo folderInfo) {
         try {
             File zipFile = new File(zipFilePathName);
-            FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
-            ZipArchiveOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
-            String basedir = "";
-            compressFolder(folderInfo, out, basedir);
-            out.close();
+            try (FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
+                 ZipArchiveOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream)) {
+                String basedir = "";
+                compressFolder(folderInfo, out, basedir);
+            }
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -325,19 +345,19 @@ public class DownloadController extends BaseController {
     private void compressFiles(String zipFilePathName, String[] fileIds) {
         try {
             File zipFile = new File(zipFilePathName);
-            FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
-            ZipArchiveOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream);
-            String basedir = "";
-            String [] fileNames = new String[fileIds.length + 1];
-            int len=0;
-            for (String fileId : fileIds) {
-                FileInfo fileInfo = fileManager.getFileInfoById(fileId);
-                if(fileInfo != null) {
-                    compressFile(fileInfo, out, basedir, fileNames, len);
-                    len++;
+            try (FileOutputStream fileOutputStream = new FileOutputStream(zipFile);
+                 ZipArchiveOutputStream out = ZipCompressor.convertToZipOutputStream(fileOutputStream)) {
+                String basedir = "";
+                String [] fileNames = new String[fileIds.length + 1];
+                int len=0;
+                for (String fileId : fileIds) {
+                    FileInfo fileInfo = fileManager.getFileInfoById(fileId);
+                    if(fileInfo != null) {
+                        compressFile(fileInfo, out, basedir, fileNames, len);
+                        len++;
+                    }
                 }
             }
-            out.close();
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

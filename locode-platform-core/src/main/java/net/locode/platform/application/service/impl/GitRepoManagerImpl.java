@@ -27,6 +27,7 @@ import org.springframework.util.Assert;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -629,9 +630,11 @@ public class GitRepoManagerImpl implements GitRepoManager {
             fileInfo.setFileType("zip");
             fileInfo.setLibraryId("backup");
             fileInfo.setFileOwner("system");
-            String fileId = fileInfoOpt.saveFile(fileInfo, Files.newInputStream(Paths.get(zipFilePath)));
-            FileSystemOpt.deleteFile(zipFilePath);
-            return fileId;
+            try (InputStream in = Files.newInputStream(Paths.get(zipFilePath))) {
+                String fileId = fileInfoOpt.saveFile(fileInfo, in);
+                FileSystemOpt.deleteFile(zipFilePath);
+                return fileId;
+            }
 
         } catch (Exception e) {
             log.error("克隆本地仓库失败 - applicationId: {}",

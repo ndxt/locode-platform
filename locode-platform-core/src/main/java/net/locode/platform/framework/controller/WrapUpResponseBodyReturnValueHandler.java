@@ -97,8 +97,12 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
                     JsonResultUtils.writeOriginalFile((File) value,
                         httpResponse.getServletResponse());
                 } else if (value instanceof InputStream) {
-                    JsonResultUtils.writeOriginalFile((InputStream) value, "未命名文件",
-                        httpResponse.getServletResponse());
+                    try(InputStream inputStream = (InputStream) value) {
+                        JsonResultUtils.writeOriginalFile(inputStream, "未命名文件",
+                            httpResponse.getServletResponse());
+                    } catch (IOException e) {
+                        throw new ObjectException(500, "文件打开失败：" + e.getLocalizedMessage());
+                    }
                 } else {
                     throw new ObjectException(500, "需要File对象。");
                 }
