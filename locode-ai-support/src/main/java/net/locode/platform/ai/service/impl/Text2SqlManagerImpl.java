@@ -84,7 +84,7 @@ public class Text2SqlManagerImpl implements Text2SqlManager {
                         AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
-        String cleaned = cleanJsonOutput(response);
+        String cleaned = AiRequestUtils.cleanJsonOutput(response);
         if (StringUtils.isBlank(cleaned)) {
             throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的参数驱动SQL");
         }
@@ -105,7 +105,7 @@ public class Text2SqlManagerImpl implements Text2SqlManager {
                         AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
-        String cleaned = cleanJsonOutput(response);
+        String cleaned = AiRequestUtils.cleanJsonOutput(response);
         if (StringUtils.isBlank(cleaned)) {
             throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "AI未返回有效的表选择结果");
         }
@@ -183,31 +183,6 @@ public class Text2SqlManagerImpl implements Text2SqlManager {
         return "请根据任务描述和表结构信息生成参数驱动SQL。\n"
                 + "任务描述:\n" + description + "\n\n"
                 + "表结构信息(JSON数组):\n" + metaTables.toJSONString() + "\n";
-    }
-
-    private static String cleanJsonOutput(String content) {
-        if (StringUtils.isBlank(content )) {
-            return "";
-        }
-        String trimmed = content.trim();
-        if (trimmed.startsWith("```")) {
-            int firstNewline = trimmed.indexOf('\n');
-            int lastFence = trimmed.lastIndexOf("```");
-            if (firstNewline > -1 && lastFence > firstNewline) {
-                trimmed = trimmed.substring(firstNewline + 1, lastFence).trim();
-            }
-        }
-        int arrStart = trimmed.indexOf('[');
-        int arrEnd = trimmed.lastIndexOf(']');
-        int objStart = trimmed.indexOf('{');
-        int objEnd = trimmed.lastIndexOf('}');
-        if (arrStart >= 0 && arrEnd > arrStart && (objStart < 0 || arrStart < objStart)) {
-            return trimmed.substring(arrStart, arrEnd + 1).trim();
-        }
-        if (objStart >= 0 && objEnd > objStart) {
-            return trimmed.substring(objStart, objEnd + 1).trim();
-        }
-        return trimmed;
     }
 
 }

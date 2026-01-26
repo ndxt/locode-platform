@@ -91,7 +91,7 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                 + nodeTypeSummary + "\n"
                 + "业务描述:\n" + description + "\n";
         String response = callAgent(request, AGENT_SYSTEM_PROMPT, prompt);
-        String cleaned = cleanJsonOutput(response);
+        String cleaned = AiRequestUtils.cleanJsonOutput(response);
         List<String> types = new ArrayList<>();
         try {
             JSONArray array = JSON.parseArray(cleaned);
@@ -111,14 +111,14 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                                       String description,
                                       String response,
                                       List<String> selectedTypes) {
-        String cleaned = cleanJsonOutput(response);
+        String cleaned = AiRequestUtils.cleanJsonOutput(response);
         JSONObject flow = tryParseFlow(cleaned);
         ValidationResult result = validateFlow(flow);
         int attempts = 0;
         while (result.hasError() && attempts < MAX_REPAIR_ATTEMPTS) {
             String repairPrompt = buildRepairPrompt(description, cleaned, result.errors, selectedTypes);
             response = callAgent(request, AGENT_SYSTEM_PROMPT, repairPrompt);
-            cleaned = cleanJsonOutput(response);
+            cleaned = AiRequestUtils.cleanJsonOutput(response);
             flow = tryParseFlow(cleaned);
             result = validateFlow(flow);
             attempts++;
@@ -352,26 +352,6 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                 .options(AiRequestUtils.buildChatOptions(request))
                 .call()
                 .content();
-    }
-
-    private static String cleanJsonOutput(String content) {
-        if (content == null) {
-            return "";
-        }
-        String trimmed = content.trim();
-        if (trimmed.startsWith("```")) {
-            int firstNewline = trimmed.indexOf('\n');
-            int lastFence = trimmed.lastIndexOf("```");
-            if (firstNewline > -1 && lastFence > firstNewline) {
-                trimmed = trimmed.substring(firstNewline + 1, lastFence).trim();
-            }
-        }
-        int start = trimmed.indexOf('{');
-        int end = trimmed.lastIndexOf('}');
-        if (start >= 0 && end > start) {
-            trimmed = trimmed.substring(start, end + 1).trim();
-        }
-        return trimmed;
     }
 
     private static Map<String, String> readNodeTypeDescriptions(String resourcePath) {
