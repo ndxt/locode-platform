@@ -1,19 +1,12 @@
 <template>
     <div class="panel_div">
-        <a-form :model="params" layout="inline" @finish="reload" style="margin-bottom: 10px">
-            <a-form-item label="名称" name="databaseName">
-                <a-input v-model:value="params.databaseName" allowClear />
-            </a-form-item>
-            <a-form-item label="类型" name="sourceType">
-                <DictSelect v-model:value="params.sourceType" catalogCode="databaseType" @change="reload" />
-            </a-form-item>
-            <a-form-item label="所属应用" name="applicationId">
-                <PageSelect v-model:value="params.applicationId" @change="reload" />
-            </a-form-item>
-            <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-            <!-- <addDataBaseInfo v-if="isSA" @reload="reload" /> -->
-            <SetDatabase v-if="isSA" @ok="reload" />
-        </a-form>
+        <Form layout="inline" :items="searchDatabaseItem({ reload })" :data="params" @finish="reload"
+            style="margin-bottom: 10px">
+            <template #operation>
+                <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
+                <!-- <addDataBaseInfo v-if="isSA" @reload="reload" /> -->
+            </template>
+        </Form>
         <Table ref="TableRef" column="resourceDatabaseColumn" :query="dictApi.list">
             <template #databaseName="row">
                 <a-tooltip v-if="row.sourceType === 'D'" title="元数据" placement="left">
@@ -43,8 +36,9 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
-import { DictSelect, PageSelect, Table } from '@/components'
+import { DictSelect, PageSelect, Form, Table } from '@/components'
 import SetDatabase from './operation/setDatabase.vue'
+import { searchDatabaseItem } from './form_items'
 // import addDataBaseInfo from '../operations/AddDataBaseInfo.vue'
 // import EditDataBaseInfo from '../operations/EditDataBaseInfo.vue'
 // import SetMetadataOperation from '../operations/SetMetadataOperation.vue'
@@ -80,13 +74,5 @@ onMounted(reload)
 <style scoped lang="less">
 .panel_div {
     flex-direction: column;
-
-    .ant-form {
-
-        .ant-input-affix-wrapper,
-        .ant-select {
-            width: 180px;
-        }
-    }
 }
 </style>
