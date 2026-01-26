@@ -1,29 +1,6 @@
 <template>
     <div class="panel_div">
-        <a-form :model="formData" layout="inline" @finish="reload">
-            <a-form-item name="userCode" label="操作用户">
-                <UserSelect v-model:value="formData.userCode" @change="reload" />
-            </a-form-item>
-            <a-form-item name="optId" label="操作模块">
-                <a-input v-model:value="formData.optId" allowClear />
-            </a-form-item>
-            <a-form-item name="optMethod" label="操作方法">
-                <a-input v-model:value="formData.optMethod" allowClear />
-            </a-form-item>
-            <a-form-item name="date" label="操作时间">
-                <a-range-picker v-model:value="formData.date" format="YYYY-MM-DD" @change="reload"
-                    style="width: 230px;" />
-            </a-form-item>
-            <a-form-item name="logLevel" label="日志级别">
-                <a-radio-group v-model:value="formData.logLevel" @change="reload">
-                    <a-radio value="0">操作日志</a-radio>
-                    <a-radio value="1">错误日志</a-radio>
-                </a-radio-group>
-            </a-form-item>
-            <a-form-item>
-                <a-button class="blue" htmlType="submit">搜索</a-button>
-            </a-form-item>
-        </a-form>
+        <Form layout="inline" :items="reloadLogItem({ reload })" :data="formData" @finish="reload" />
         <a-dropdown v-model:open="open" :trigger="['click']" @openChange="openChange">
             <a-button danger class="batch">批量删除</a-button>
             <template #overlay>
@@ -67,7 +44,8 @@ import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { logApi } from '@/api'
 import { formatDate } from '@/utils'
-import { UserSelect, Table } from '@/components'
+import { Form, Table } from '@/components'
+import { reloadLogItem } from './form_items'
 
 const TableRef = ref(null)
 const store = useStore()
@@ -136,14 +114,6 @@ onMounted(reload)
 <style scoped lang="less">
 .panel_div {
     flex-direction: column;
-
-    .ant-form {
-
-        .ant-input-affix-wrapper,
-        .ant-select {
-            width: 150px;
-        }
-    }
 
     .batch {
         width: fit-content;

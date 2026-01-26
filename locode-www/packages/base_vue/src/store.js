@@ -48,7 +48,7 @@ export default createStore({
     },
     getters: {
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
-        useHeader: ({ config: { NO_AUTH } }) => !NO_AUTH.includes(router.currentRoute.value.path),
+        useHeader: ({ config: { NO_AUTH } }) => !NO_AUTH.includes(router.currentRoute.value.name),
     },
     mutations: {
         setState(state, obj) {

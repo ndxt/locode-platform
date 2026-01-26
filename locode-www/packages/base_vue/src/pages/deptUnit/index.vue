@@ -50,13 +50,12 @@
                 <Empty v-else class="center" />
             </template>
             <template v-else-if="active === '2'">
-                <a-form :model="unitUser.params" layout="inline" @finish="unitUser.reload" style="margin-bottom: 10px">
-                    <a-form-item label="姓名" name="userName">
-                        <a-input v-model:value="unitUser.params.userName" allowClear />
-                    </a-form-item>
-                    <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-                    <SetUnitUser :unit="unitMenu.selected" @ok="unitUser.reload" />
-                </a-form>
+                <Form layout="inline" :items="reloadUnitUserItem" :data="unitUser.params" @finish="unitUser.reload"
+                    style="margin-bottom: 10px">
+                    <template #operation>
+                        <SetUnitUser :unit="unitMenu.selected" @ok="unitUser.reload" />
+                    </template>
+                </Form>
                 <Table ref="UserTableRef" column="systemUnitUserColumn" :query="orgApi.listUnitUser">
                     <template #operation="row">
                         <SetUnitUser :row="row" @ok="unitUser.reload" />
@@ -77,7 +76,8 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { orgApi } from '@/api'
 import { searchTree, buildTree } from '@/utils'
-import { Empty, Table, DictSelect } from '@/components'
+import { Form, Table, Empty, DictSelect } from '@/components'
+import { reloadUnitUserItem } from './form_items'
 import SetUnit from '../unit/operation/setUnit.vue'
 import SetUnitUser from '../unit/operation/setUnitUser.vue'
 
@@ -170,14 +170,6 @@ onMounted(unitMenu.reload)
 .panel_div {
     .search {
         display: flex;
-    }
-
-    .ant-form {
-
-        .ant-input-affix-wrapper,
-        .ant-select {
-            width: 130px;
-        }
     }
 
     .left {

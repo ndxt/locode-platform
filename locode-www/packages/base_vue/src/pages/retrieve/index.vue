@@ -1,29 +1,21 @@
 <template>
   <div class="noAuth_bg">
-    <a-form ref="FormRef" class="retrieve" :model="formData" :rules="formRule" :disabled="loading" @finish="ok">
-      <a-form-item name="loginCode">
-        <a-input v-model:value="formData.loginCode" placeholder="手机号/邮箱" />
-      </a-form-item>
-      <a-form-item name="verifyCode">
+    <Form ref="FormRef" class="retrieve" :items="retrieveItem" :data="formData" @finish="ok">
+      <template #verifyCode>
         <a-input v-model:value="formData.verifyCode" placeholder="验证码">
           <template #suffix>
             <SendVerify verifyType="F" :sendValue="formData.loginCode"
-              :checkValue="() => FormRef.validateFields(['loginCode'])" />
+              :checkValue="() => FormRef.Form.validateFields(['loginCode'])" />
           </template>
         </a-input>
-      </a-form-item>
-      <a-form-item name="password">
-        <a-input-password v-model:value="formData.password" placeholder="新密码" />
-      </a-form-item>
-      <a-form-item name="password2">
-        <a-input-password v-model:value="formData.password2" placeholder="确认密码" />
-      </a-form-item>
-      <div class="other">
-        <a-button type="primary" htmlType="submit">确定</a-button>
-        <a-button @click="back">返回</a-button>
-      </div>
-      <a-spin v-if="loading" />
-    </a-form>
+      </template>
+      <template #operation>
+        <div class="other">
+          <a-button type="primary" htmlType="submit" :loading="loading">确定</a-button>
+          <a-button @click="back">返回</a-button>
+        </div>
+      </template>
+    </Form>
   </div>
 </template>
 
@@ -32,29 +24,17 @@ import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { userApi } from '@/api'
-import { setSecret, checkRule } from '@/utils'
-import { SendVerify } from '@/components'
+import { setSecret } from '@/utils'
+import { Form, SendVerify } from '@/components'
+import { retrieveItem } from './form_items'
 
 const FormRef = ref(null)
 const router = useRouter()
 const loading = ref(false)
 const formData = reactive({})
-const formRule = {
-  loginCode: [{ required: true, message: '请输入手机号/邮箱' }],
-  verifyCode: [{ required: true, message: '请输入验证码' }],
-  password: [{ required: true, validator: (rule, value) => checkRule('password', value) }],
-  password2: [{
-    required: true,
-    validator: (rule, value) => {
-      if (!value) return Promise.reject('请输入确认密码')
-      if (formData.password !== value) return Promise.reject('密码不一致')
-      return Promise.resolve(true)
-    },
-  }],
-}
 const ok = async () => {
   loading.value = true
-  const { loginCode, verifyCode, password } = form
+  const { loginCode, verifyCode, password } = formData
   const prefix = window.$AESLogin ? 'aescbc:' : 'encode:'
   const params = {
     userCode: loginCode,

@@ -1,5 +1,16 @@
 ﻿import { checkRule } from '@/utils'
 
+export const reloadUserItem = ({ reloadLeft, banCheckbox }) => [
+    { key: 'userName', label: '姓名', type: 'Input', property: { allowClear: true, style: { width: '130px' } } },
+    { key: 'phoneNumber', label: '手机', type: 'Input', property: { allowClear: true, style: { width: '130px' } } },
+    { key: 'unitCode', label: '部门', type: 'UnitSelect', property: { onChange: reloadLeft, style: { width: '130px' } } },
+    { key: 'userStation', label: '岗位', type: 'DictSelect', property: { catalogCode: 'ST', onChange: reloadLeft, style: { width: '130px' } } },
+    { key: 'userRank', label: '职务', type: 'DictSelect', property: { catalogCode: 'RT', onChange: reloadLeft, style: { width: '130px' } } },
+    { key: 'userTag', label: '标签', type: 'Input', property: { allowClear: true, style: { width: '130px' } } },
+    { key: 'subUnit', type: 'Checkbox', property: { disabled: banCheckbox, text: '包含下级部门', onChange: reloadLeft } },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
 const updateUserItem = [
     { key: 'userWord', label: '工号', type: 'Input' },
     { key: 'phoneNumber', label: '手机', type: 'Input' },

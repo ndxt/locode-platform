@@ -19,9 +19,11 @@ import {
     RangePicker,
     Textarea,
     Switch,
-    Checkbox,
     Radio,
     RadioGroup,
+    Checkbox,
+    CheckboxGroup,
+    Button,
 } from 'ant-design-vue'
 import * as Components from '@/components'
 
@@ -33,8 +35,8 @@ const slots = useSlots()
 const Form = ref(null)
 const valueType = type => {
     switch (type) {
-        case 'Radio':
         case 'Switch':
+        case 'Radio':
         case 'Checkbox':
             return 'checked'
         default:
@@ -50,9 +52,11 @@ const Widgets = {
     RangePicker,
     Textarea,
     Switch,
-    Checkbox,
     Radio,
     RadioGroup,
+    Checkbox,
+    CheckboxGroup,
+    Button,
     ...Components,
 }
 const Widget = ({ item }) => {
@@ -64,12 +68,15 @@ const Widget = ({ item }) => {
     } else {
         if (slots[key]) {
             return slots[key]()
+        } else if (type === 'Button') {
+            return h(Button, property, () => property?.text || '搜索')
         } else {
+            if (!type) return
             return h(Widgets[type], {
                 ...property,
                 [valueType(type)]: value,
                 [`onUpdate:${valueType(type)}`]: value => key2 ? data[key][key2] = value : data[key] = value,
-            })
+            }, () => property?.text || null)
         }
     }
 }
@@ -82,7 +89,7 @@ const rules = computed(() => {
             if (validate instanceof Function) {
                 result[key].validator = (rule, value) => validate(value, data)
             } else {
-                result[key].message = `${label}不能为空`
+                result[key].message = `${label || ''}不能为空`
             }
             return result
         }, {})

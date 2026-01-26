@@ -1,3 +1,9 @@
+export const reloadRuleItem = ({ reload }) => [
+    { key: 'ruleName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'ruleType', label: '类别', type: 'DictSelect', property: { catalogCode: 'checkRuleType', onChange: reload, style: { width: '180px' } } },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
 export const updateRuleItem = [
     { key: 'ruleName', label: '名称', type: 'Input', validate: true },
     { key: 'ruleType', label: '类别', type: 'DictSelect', validate: true, property: { catalogCode: 'checkRuleType' } },

@@ -31,13 +31,12 @@
         <Empty v-else class="center" />
       </template>
       <template v-else-if="active === '2'">
-        <a-form :model="roleUser.params" layout="inline" @finish="roleUser.reload" style="margin-bottom: 10px">
-          <a-form-item label="姓名" name="userName">
-            <a-input v-model:value="roleUser.params.userName" allowClear />
-          </a-form-item>
-          <a-button class="blue" htmlType="submit" style="margin: 0 5px;">搜索</a-button>
-          <SetRoleUser v-if="Object.keys(roleMenu.selected).length" :role="roleMenu.selected" @ok="roleUser.reload" />
-        </a-form>
+        <Form layout="inline" :items="reloadRoleUserItem" :data="roleUser.params" @finish="roleUser.reload"
+          style="margin-bottom: 10px">
+          <template #operation>
+            <SetRoleUser v-if="Object.keys(roleMenu.selected).length" :role="roleMenu.selected" @ok="roleUser.reload" />
+          </template>
+        </Form>
         <Table ref="UserTableRef" column="systemRoleUserColumn" :query="powerApi.listRoleUser">
           <template #operation="row">
             <a-popconfirm :title="`从角色（${roleUser.selected.roleName}）中删除用户（${row.userName}）？`" placement="topRight"
@@ -67,7 +66,8 @@ import { useStore } from 'vuex'
 import { message, Popconfirm } from 'ant-design-vue'
 import { DeleteOutlined } from '@ant-design/icons-vue'
 import { powerApi } from '@/api'
-import { Empty, Table } from '@/components'
+import { Form, Table, Empty } from '@/components'
+import { reloadRoleUserItem } from './form_items'
 import SetRole from './operation/setRole.vue'
 import SetRoleUser from './operation/setRoleUser.vue'
 
@@ -200,13 +200,6 @@ onMounted(() => {
 
 <style scoped lang="less">
 .panel_div {
-  .ant-form {
-
-    .ant-input-affix-wrapper {
-      width: 130px;
-    }
-  }
-
   .left {
     flex: 3;
     display: flex;

@@ -17,6 +17,19 @@ export const setUnitItem = [
   { key: 'parentUnit', label: '父机构', type: 'UnitSelect', validate: true },
   ...updateUnitItem,
 ]
+export const reloadUnitUserItem = ({ reload }) => [
+  { key: 'userName', label: '姓名', type: 'Input', property: { allowClear: true, style: { width: '130px' } } },
+  { key: 'userStation', label: '岗位', type: 'DictSelect', property: { catalogCode: 'ST', onChange: reload, style: { width: '130px' } } },
+  { key: 'userRank', label: '职务', type: 'DictSelect', property: { catalogCode: 'RT', onChange: reload, style: { width: '130px' } } },
+  { key: 'relType', label: '关系', type: 'DictSelect', property: { catalogCode: 'relType', onChange: reload, style: { width: '130px' } } },
+  { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+  { key: 'operation' },
+]
+export const reloadUserWaitItem = [
+  { key: 'userName', label: '姓名', type: 'Input', property: { allowClear: true, style: { width: '130px' } } },
+  { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+  { key: 'operation' },
+]
 const updateUnitUserItem = [
   { key: 'userStation', label: '岗位', type: 'DictSelect', validate: true, property: { catalogCode: 'ST' } },
   { key: 'userRank', label: '职务', type: 'DictSelect', validate: true, property: { catalogCode: 'RT' } },
@@ -40,10 +53,17 @@ export const setSyncLDAPItem = [
   { key: 'type', label: '目录类型', type: 'DictSelect', validate: true, property: { catalogCode: 'UserDirectoryType' } },
   { key: 'user', label: '姓名', type: 'Input' },
   { key: 'userPwd', label: '密码', type: 'InputPassword' },
-  { key: 'url', label: '目录地址', type: 'Input'},
+  { key: 'url', label: '目录地址', type: 'Input' },
   { key: 'defaultStation', label: '默认岗位', type: 'DictSelect', property: { catalogCode: 'ST' } },
   { key: 'defaultRank', label: '默认职务', type: 'DictSelect', property: { catalogCode: 'RT' } },
   { key: 'defaultUserRole', label: '默认角色', type: 'RoleSelect' },
   { key: 'searchBase', label: '扩展参数', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 10 } }
+]
+export const reloadInviteUserItem = [
+  { key: 'userName', label: '姓名', type: 'Input', property: { allowClear: true, style: { width: '150px' } } },
+  { key: 'loginName', label: '登录名', type: 'Input', property: { allowClear: true, style: { width: '150px' } } },
+  { key: 'phoneNumber', label: '手机', type: 'Input', property: { allowClear: true, style: { width: '150px' } } },
+  { key: 'emailId', label: '邮箱', type: 'Input', property: { allowClear: true, style: { width: '150px' } } },
+  { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
 ]
 
