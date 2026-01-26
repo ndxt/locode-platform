@@ -1,11 +1,16 @@
 package net.locode.platform.pm.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.search.service.Impl.ESIndexer;
+import com.centit.search.service.Impl.ESSearcher;
+import com.centit.search.service.IndexerSearcherFactory;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
+import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.pm.dao.HelpDocDao;
 import net.locode.platform.pm.po.HelpDoc;
 import net.locode.platform.pm.service.HelpDocManager;
@@ -15,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional
@@ -22,6 +28,18 @@ public class HelpDocManagerImpl implements HelpDocManager {
 
     @Autowired
     private HelpDocDao helpDocDao;
+
+    @Autowired
+    private ApplicationProperties applicationProperties;
+
+
+    public ESIndexer fetchIndexer() {
+        return IndexerSearcherFactory.obtainIndexer(applicationProperties.getSystemLogEs(), HelpDoc.class);
+    }
+
+    public ESSearcher fetchSearcher() {
+        return IndexerSearcherFactory.obtainSearcher(applicationProperties.getSystemLogEs(), HelpDoc.class);
+    }
 
     @Override
     public JSONArray getDocTree(String applicationId) {
@@ -49,6 +67,8 @@ public class HelpDocManagerImpl implements HelpDocManager {
         helpDoc.setDocOrder(childCount + 1);
         helpDoc.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         helpDocDao.saveHelpDoc(helpDoc);
+        //索引
+        fetchIndexer().saveNewDocument(helpDoc);
     }
 
     @Override
@@ -58,11 +78,17 @@ public class HelpDocManagerImpl implements HelpDocManager {
         }
         helpDoc.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         helpDocDao.updateHelpDoc(helpDoc);
+        //索引
+        HelpDoc fullDoc = helpDocDao.getHelpDoc(helpDoc.getDocId());
+        fetchIndexer().mergeDocument(fullDoc);
     }
 
     @Override
     public void updateHelpDocContent(String docId, String docFile) {
         helpDocDao.updateHelpDocContent(docId, docFile);
+        //索引
+        HelpDoc fullDoc = helpDocDao.getHelpDoc(docId);
+        fetchIndexer().mergeDocument(fullDoc);
     }
 
     @Override
@@ -77,6 +103,8 @@ public class HelpDocManagerImpl implements HelpDocManager {
         }
         helpDocDao.moveDocsOrder(doc.getApplicationId(), doc.getParentDocId(), doc.getDocOrder(), 10000000);
         helpDocDao.deleteHelpDoc(doc.getDocId());
+        //索引
+        fetchIndexer().deleteDocument(doc.getDocId());
     }
 
     @Override
@@ -96,5 +124,26 @@ public class HelpDocManagerImpl implements HelpDocManager {
             helpDocDao.moveDocsOrder(doc.getApplicationId(), newParentDocId, 10000000, docOrder);
             helpDocDao.updateDocParent(doc.getDocId(), newParentDocId, docOrder);
         }
+        //索引
+        HelpDoc fullDoc = helpDocDao.getHelpDoc(doc.getDocId());
+        fetchIndexer().mergeDocument(fullDoc);
+    }
+
+    //------- 全文检索
+    @Override
+    public List<Map<String, Object>> fullSearch(Map<String, Object> searchQuery, String keyWord, PageDesc pageDesc) {
+        return fetchSearcher().search(searchQuery,
+                keyWord, pageDesc.getPageNo(), pageDesc.getPageSize()).getRight();
+       /* if (list != null && list.size() > 0) {
+            for (int i = 0; i < list.size(); i++) {
+                Map<String, Object> json = list.get(i) ;// JSONObject.parseObject((String) list.get(i).get("optUrl"));
+                //list.get(i).put("docId", json.get("docId").toString());
+                //list.get(i).put("docPath", json.get("docPath").toString());
+                HelpDoc helpDoc = helpDocDao.getObjectById(json.get("docId").toString());
+                if (helpDoc != null) {
+                    list.get(i).put("lastUpdateTime", helpDoc.getLastUpdateTime());
+                }
+            }
+        }*/
     }
 }
