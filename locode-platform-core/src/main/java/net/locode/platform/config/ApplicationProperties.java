@@ -16,7 +16,7 @@ public class ApplicationProperties {
     private JdbcConfig jdbc;
     private RedisConfig sessionRedis;
     private RedisConfig cacheRedis;
-    private ElasticConfig systemLogEs;
+    private ElasticConfig elasticSearch;
     private SessionConfig session;
     private AliyunSmsService aliyunSmsService; // 阿里云短信服务
     private AliyunService aliyunMtService; // 阿里云翻译服务

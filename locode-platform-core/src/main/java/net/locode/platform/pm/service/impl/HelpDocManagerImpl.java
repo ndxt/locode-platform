@@ -36,11 +36,11 @@ public class HelpDocManagerImpl implements HelpDocManager {
 
 
     public ESIndexer fetchIndexer() {
-        return IndexerSearcherFactory.obtainIndexer(applicationProperties.getSystemLogEs(), HelpDoc.class);
+        return IndexerSearcherFactory.obtainIndexer(applicationProperties.getElasticSearch(), HelpDoc.class);
     }
 
     public ESSearcher fetchSearcher() {
-        return IndexerSearcherFactory.obtainSearcher(applicationProperties.getSystemLogEs(), HelpDoc.class);
+        return IndexerSearcherFactory.obtainSearcher(applicationProperties.getElasticSearch(), HelpDoc.class);
     }
 
     @Override

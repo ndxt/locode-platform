@@ -42,8 +42,8 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
 
     @Autowired
     public ElkOptLogManagerImpl(@Autowired ApplicationProperties applicationProperties) {
-        this.elkOptLogIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getSystemLogEs(), OperationLog.class);
-        this.elkOptLogSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getSystemLogEs(), OperationLog.class);
+        this.elkOptLogIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getElasticSearch(), OperationLog.class);
+        this.elkOptLogSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getElasticSearch(), OperationLog.class);
     }
 
     @Override

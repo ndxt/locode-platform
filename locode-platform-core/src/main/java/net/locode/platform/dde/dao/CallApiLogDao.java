@@ -50,10 +50,10 @@ public class CallApiLogDao {
     private final ESSearcher callApiLogDetailSearcher;
 
     public CallApiLogDao(@Autowired ApplicationProperties applicationProperties) {
-        this.callApiLogIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getSystemLogEs(), CallApiLog.class);
-        this.callApiLogSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getSystemLogEs(), CallApiLog.class);
-        this.callApiLogDetailIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getSystemLogEs(), CallApiLogDetails.class);
-        this.callApiLogDetailSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getSystemLogEs(), CallApiLogDetails.class);
+        this.callApiLogIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getElasticSearch(), CallApiLog.class);
+        this.callApiLogSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getElasticSearch(), CallApiLog.class);
+        this.callApiLogDetailIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getElasticSearch(), CallApiLogDetails.class);
+        this.callApiLogDetailSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getElasticSearch(), CallApiLogDetails.class);
     }
 
     public void saveLog(CallApiLog callApiLog) {

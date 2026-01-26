@@ -6,7 +6,7 @@ server:
   #    key-password: centit.1
   #    key-alias: training
   servlet:
-    contextPath: /agent
+    context-path: /agent
 spring:
   application:
     name: locode-agent
@@ -14,7 +14,6 @@ spring:
     multipart:
       max-file-size: 100MB
       max-request-size: 1000MB
-
 agent:
   name: agent-ip-192.168.133.15
   log-path: /Users/codefan/projects/RunData/locode/logs
@@ -31,39 +30,39 @@ agent:
 framework:
   app:
     home: /Users/codefan/projects/RunData/locode
-    tempDir: ${framework.app.home}/temp
-    fileDir: ${framework.app.home}/files
-    fileDbDir: ${framework.app.home}/dbs
-    repoDir: ${framework.app.home}/repo
-    pswEncryptType: Sha1_SALT
-    pswValidityPeriod: 180
+    temp-dir: ${framework.app.home}/temp
+    file-dir: ${framework.app.home}/files
+    file-db-dir: ${framework.app.home}/dbs
+    repo-dir: ${framework.app.home}/repo
+    psw-encrypt-type: Sha1_SALT
+    psw-validity-period: 180
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: locode2
     password: aescbc:k556Ug617iPVULItZldkOQ==
-    validationQuery: select 1
-  cacheRedis:
+    validation-query: select 1
+  cache-redis:
     host: cloud.centit.com
     port: 31729
     password: 7SwNe2FC
     database: 3
   session:
-    cookieFist: false
-    cookiePath: /
-    addAccessToken: true
-  sessionRedis:
+    cookie-fist: false
+    cookie-path: /
+    add-access-token: true
+  session-redis:
     host: cloud.centit.com
     port: 31729
     password: 7SwNe2FC
     database: 4
-  systemLogEs:
-    serverHostIp: 192.168.134.250
-    serverHostPort: 32641
-    clusterName: elastic
+  elastic-search:
+    server-host-ip: 192.168.134.250
+    server-host-port: 32641
+    cluster-name: elastic
     username:
     password:
-    minScore: 0.5
+    min-score: 0.5
   # encrypt: 这个暂未启用，这个需要后期增强
   encrypt:
     userinfo:
@@ -72,21 +71,21 @@ framework:
       fields:
         - phoneNumber
         - idCardNo
-  aliyunSmsService:
-    accessKey: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
-    accessSecret: ${ALIYUN_SMS_SECRET_KEY}
-    smsSignature: 南大先腾
-    smsTemplate:
+  aliyun-sms-service:
+    access-key: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
+    access-secret: ${ALIYUN_SMS_SECRET_KEY}
+    sms-signature: 南大先腾
+    sms-template:
       register: SMS_489795028
       validate: SMS_489850036
     endpoint: dysmsapi.aliyuncs.com
     region: cn-hangzhou
-  aliyunMtService:
-    accessKey: cipher:+GrP3D07U/aR2WDtm9iTSUeJ0F00X0f75Byebbcw8fc=
-    accessSecret: ${ALIYUN_MT_SECRET_KEY}
+  aliyun-mt-service:
+    access-key: cipher:+GrP3D07U/aR2WDtm9iTSUeJ0F00X0f75Byebbcw8fc=
+    access-secret: ${ALIYUN_MT_SECRET_KEY}
     endpoint: mt.cn-hangzhou.aliyuncs.com
     region: cn-wulanchabu
-  msgPushConfig:
+  msg-push-config:
     enable: false
     app-id: 335593915
     access-key: aescbc:3R/G0GdKnF/8ZkWos/3y5JyefKT2ZH+5ks5ojCHFhKE=
@@ -97,17 +96,17 @@ framework:
     android-activity: com.centit.water.ui.activity.PopupPushActivity
     android-popup-activity: com.centit.water.ui.activity.PopupPushActivity
     oppo-msg-template: 691a70d06eded50139342aa7
-  emailService:
-    smtpHost: mail.centit.com
-    smtpPort: 25
-    smtpUser: noreply@centit.com
-    smtpPassword: aescbc:l//dfUDWUHaWNL+LBhM1SA==
-  defaultValues:
+  email-service:
+    smtp-host: mail.centit.com
+    smtp-port: 25
+    smtp-user: noreply@centit.com
+    smtp-password: aescbc:l//dfUDWUHaWNL+LBhM1SA==
+  default-values:
     tenant:
-      useLimitDays: 365
-      databaseNumberLimit: 2
-      userNumberLimit: 10
-      unitNumberLimit: 5
-      dataSpaceLimit: 5
-      appNumberLimit: 2
-      fileSpaceLimit: 5
+      use-limit-days: 365
+      database-number-limit: 2
+      user-number-limit: 10
+      unit-number-limit: 5
+      data-space-limit: 5
+      app-number-limit: 2
+      file-space-limit: 5
