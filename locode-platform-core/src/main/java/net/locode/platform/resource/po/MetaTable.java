@@ -92,6 +92,10 @@ public class MetaTable implements TableInfo, Serializable {
     @Schema(title = "校验版本字段")
     private String checkVersionField;
 
+    @Column(name = "TABLE_SUMMARY")
+    @Schema(title = "表结构（数据）摘要", description = "用于AI生成sql")
+    private String tableSummary;
+
     @OneToMany(targetEntity = MetaColumn.class)
     @JoinColumn(name = "TABLE_ID", referencedColumnName = "TABLE_ID")
     private List<MetaColumn> columns;
@@ -106,6 +110,26 @@ public class MetaTable implements TableInfo, Serializable {
     //@JSONField(deserialize = false, serialize = false)
     private List<MetaRelation> parents;
 
+    /**
+     * 保存表结构前调用
+     * 生成表结构摘要, 用与AI，必须在 获取列信息之后调用
+     */
+    public void makeTableSummary(){
+        StringBuilder textBuilder =
+                new StringBuilder(tableName).append(" ").append(tableLabelName).append(" ").append(tableComment).append(";");
+        if(this.columns != null){
+            for(MetaColumn col : this.columns){
+                textBuilder.append(" ").append(col.getFieldLabelName());
+                if(StringUtils.isNotBlank(col.getColumnComment())) {
+                    textBuilder.append(" ").append(col.getColumnComment()).append(";");
+                }
+            }
+        }
+        tableSummary = textBuilder.toString();
+        if(tableSummary.length()>1980){
+            tableSummary = tableSummary.substring(0, 1980);
+        }
+    }
 
     @Override
     @Schema(hidden = true)
@@ -214,7 +238,6 @@ public class MetaTable implements TableInfo, Serializable {
         return this.tableLabelName;
     }
 
-
     public final List<String> extraVersionFields() {
         if(StringUtils.isBlank(this.checkVersionField))
             return null;
@@ -263,19 +286,16 @@ public class MetaTable implements TableInfo, Serializable {
         if (this.columns == null) {
             return optMap;
         }
-
         for (MetaColumn c : this.columns) {
             DesensitizeOptUtils.SensitiveTypeEnum desenOpt = DesensitizeOptUtils.mapSensitiveType(c.getSensitiveType());
             if(DesensitizeOptUtils.SensitiveTypeEnum.NONE != desenOpt){
                 optMap.put(c.getPropertyName(), desenOpt);
             }
         }
-
         return optMap;
     }
 
     public MetaTable convertFromDbTable(SimpleTableInfo tableInfo) {
-
         this.tableName = tableInfo.getTableName();
         if (StringUtils.isNotBlank(tableInfo.getTableLabelName())) {
             this.tableLabelName = tableInfo.getTableLabelName();

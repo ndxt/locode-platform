@@ -145,7 +145,7 @@ public class TableStruct implements Serializable {
                         //公用属性
                         column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
                         column.setColumnType(FieldType.mapToDatabaseType(column.getFieldType(), dt));
-                        column.setColumnOrder(NumberBaseOpt.castObjectToLong(colMap.get("index"), 0L));
+                        column.setColumnOrder(NumberBaseOpt.castObjectToInteger(colMap.get("index"), 0));
                         if(StringUtils.isNotBlank(column.getColumnName())) {
                             tableInfo.addColumn(column);
                         }

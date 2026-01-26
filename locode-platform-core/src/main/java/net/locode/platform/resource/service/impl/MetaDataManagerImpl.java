@@ -244,13 +244,14 @@ public class MetaDataManagerImpl implements MetaDataManager {
         /*if(syncDBPretreatment!=null){
             syncDBPretreatment.pretreatmentTable(metaTable);
         }*/
-        metaTableDao.saveNewObject(metaTable);
-
         List<SimpleTableField> columns = insertNewTable.getColumns();
-        long colOrder = 0;
+        int colOrder = 0;
         for (SimpleTableField tableField : columns) {
-            addSyncSingleTableColumn(recorder, metaTable, tableField, ++colOrder);
+            MetaColumn metaColumn = addSyncSingleTableColumn(recorder, metaTable, tableField, ++colOrder);
+            metaTable.addColumn(metaColumn);
         }
+        metaTable.makeTableSummary();
+        metaTableDao.saveNewObject(metaTable);
     }
     private void addSyncData(String databaseCode, String recorder, List<SimpleTableInfo> insertNewTables) {
         for (SimpleTableInfo table : insertNewTables) {
@@ -258,7 +259,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         }
     }
 
-    private void addSyncSingleTableColumn(String recorder, MetaTable oldTable, SimpleTableField tableField, long colOrder) {
+    private MetaColumn addSyncSingleTableColumn(String recorder, MetaTable oldTable, SimpleTableField tableField, int colOrder) {
         MetaColumn metaColumn = new MetaColumn().convertFromTableField(tableField);
         metaColumn.setTableId(oldTable.getTableId());
         metaColumn.setUpdator(recorder);
@@ -272,6 +273,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             syncDBPretreatment.pretreatmentColumn(metaColumn);
         }*/
         metaColumnDao.mergeObject(metaColumn);
+        return metaColumn;
     }
 
     private void deleteSyncData(List<MetaTable> deleteTables) {
@@ -286,7 +288,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             MetaTable oldTable = pair.getLeft();
             oldTable.setUpdator(recorder);
             SimpleTableInfo newTable = pair.getRight();
-            metaTableDao.updateObject(oldTable.convertFromDbTable(newTable));
+            MetaTable metaTable = oldTable.convertFromDbTable(newTable);
             oldTable = metaTableDao.fetchObjectReferences(oldTable);
             List<MetaColumn> oldColumns = oldTable.getColumns();
             List<SimpleTableField> newColumns = newTable.getColumns();
@@ -294,45 +296,33 @@ public class MetaDataManagerImpl implements MetaDataManager {
                     StringUtils.compare(o1.getColumnName().toUpperCase(), o2.getColumnName().toUpperCase());
             Triple<List<SimpleTableField>, List<Pair<MetaColumn, SimpleTableField>>, List<MetaColumn>> columnCompared =
                     compareMetaBetweenDbTables(oldColumns, newColumns, columnComparator);
+            metaTable.setColumns(new ArrayList<>( newColumns.size()+1));
+            int colOrder = 0;
             if (columnCompared.getLeft() != null && !columnCompared.getLeft().isEmpty()) {
                 //添加 自动填充插件
-                addSyncSingleTableColumns(recorder, oldTable, columnCompared);
+                for (SimpleTableField tableField : columnCompared.getLeft()) {
+                    metaTable.addColumn(addSyncSingleTableColumn(recorder, oldTable, tableField, ++colOrder));
+                }
             }
             if (columnCompared.getRight() != null && !columnCompared.getRight().isEmpty()) {
-                deleteSyncSingleTableColumns(columnCompared);
+                for (MetaColumn metaColumn : columnCompared.getRight()) {
+                    metaColumnDao.deleteObject(metaColumn);
+                }
             }
             if (columnCompared.getMiddle() != null && !columnCompared.getMiddle().isEmpty()) {
                 //添加 自动填充插件
-                updateSyncSingleTableColumns(recorder, columnCompared.getMiddle());
+                for (Pair<MetaColumn, SimpleTableField> columnPair : columnCompared.getMiddle()) {
+                    MetaColumn oldColumn = columnPair.getLeft();
+                    oldColumn.setUpdator(recorder);
+                    oldColumn.setColumnOrder(++colOrder);
+                    SimpleTableField newColumn = columnPair.getRight();
+                    oldColumn.convertFromTableField(newColumn);
+                    metaColumnDao.updateObject(oldColumn);
+                    metaTable.addColumn(oldColumn);
+                }
             }
-        }
-    }
-
-    private void addSyncSingleTableColumns(String recorder, MetaTable oldTable, Triple<List<SimpleTableField>, List<Pair<MetaColumn, SimpleTableField>>, List<MetaColumn>> columnCompared) {
-        long colOrder =oldTable.getColumns() == null? 0: oldTable.getColumns().size();
-        for (SimpleTableField tableField : columnCompared.getLeft()) {
-            addSyncSingleTableColumn(recorder, oldTable, tableField, ++colOrder);
-        }
-    }
-
-    private void deleteSyncSingleTableColumns(Triple<List<SimpleTableField>, List<Pair<MetaColumn, SimpleTableField>>, List<MetaColumn>> columnCompared) {
-        for (MetaColumn metaColumn : columnCompared.getRight()) {
-            metaColumnDao.deleteObject(metaColumn);
-        }
-    }
-
-    private void updateSyncSingleTableColumns(String recorder,  List<Pair<MetaColumn, SimpleTableField>>  needUpdateColumns) {
-
-        for (Pair<MetaColumn, SimpleTableField> columnPair : needUpdateColumns) {
-            MetaColumn oldColumn = columnPair.getLeft();
-            oldColumn.setUpdator(recorder);
-            SimpleTableField newColumn = columnPair.getRight();
-            oldColumn.convertFromTableField(newColumn);
-            //添加 自动填充插件
-            /*if(syncDBPretreatment!=null){
-                syncDBPretreatment.pretreatmentColumn(oldColumn);
-            }*/
-            metaColumnDao.updateObject(oldColumn);
+            metaTable.makeTableSummary();
+            metaTableDao.updateObject(metaTable);
         }
     }
 
