@@ -47,20 +47,6 @@ public class AiChatController extends BaseController {
     }
 
     /**
-     * 清除聊天历史
-     *
-     * @param conversationId 会话ID
-     */
-    @DeleteMapping("/history/{conversationId}")
-    @WrapUpResponseBody
-    @Operation(summary = "清除聊天历史", description = "清除指定会话的所有聊天记录")
-    public void clearHistory(
-            @Parameter(description = "会话ID", required = true)
-            @PathVariable String conversationId) {
-        aiChatManager.clearChatHistory(conversationId);
-    }
-
-    /**
      * 流式聊天接口
      *
      * @param request 聊天请求参数
@@ -158,6 +144,21 @@ public class AiChatController extends BaseController {
         }
 
         return emitter;
+    }
+
+
+    /**
+     * 清除聊天历史
+     *
+     * @param conversationId 会话ID
+     */
+    @DeleteMapping("/history/{conversationId}")
+    @WrapUpResponseBody
+    @Operation(summary = "清除聊天历史", description = "清除指定会话的所有聊天记录")
+    public void clearHistory(
+            @Parameter(description = "会话ID", required = true)
+            @PathVariable String conversationId) {
+        aiChatManager.clearChatHistory(conversationId);
     }
 
 }
