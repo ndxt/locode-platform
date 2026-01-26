@@ -4,54 +4,35 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
-      :labelCol="{ span: 5 }">
-      <a-form-item label="类型" name="sourceType">
-        <DictSelect v-model:value="formData.sourceType" catalogCode="DATABASE_CATEGORY" @change="changeType" />
-      </a-form-item>
-      <a-form-item label="名称" name="databaseName">
-        <a-input v-model:value="formData.databaseName" />
-      </a-form-item>
-      <div style="width: 100%;">
-        <a-form-item label="URL" name="databaseUrl" :labelCol="{ span: 2 }">
-          <a-input v-model:value="formData.databaseUrl">
-            <template #suffix>
-              <SetUrl v-if="formData.sourceType === 'D'" @ok="url => formData.databaseUrl = url" />
-              <span v-else-if="formData.sourceType === 'H'" class="blue" @click="setSoap"
-                style="cursor: pointer;">设置为soap服务</span>
-            </template>
-          </a-input>
-        </a-form-item>
-      </div>
-      <a-form-item label="用户" name="username">
-        <a-input v-model:value="formData.username" />
-      </a-form-item>
-      <a-form-item label="密码" name="password">
-        <a-input-password v-model:value="formData.password" />
-      </a-form-item>
-      <div style="width: 100%;">
-        <a-form-item label="描述" name="databaseDesc" :labelCol="{ span: 2 }">
-          <a-textarea v-model:value="formData.databaseDesc" />
-        </a-form-item>
-      </div>
-      <div class="title">扩展属性
-        <PlusOutlined class="green" @click="addParam" />
-      </div>
-      <template v-if="formData.paramsTemp.length">
-        <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
-          <a-form-item label="Key" :name="['paramsTemp', i, 'key']" :labelCol="{ span: 4 }">
-            <a-select v-model:value="v.key" size="small" :options="options"
-              :fieldNames="{ value: 'dataCode', label: 'dataCode' }" />
-          </a-form-item>
-          <a-form-item label="Value" :name="['paramsTemp', i, 'value']" :labelCol="{ span: 5 }">
-            <a-input v-model:value="v.value" size="small" />
-          </a-form-item>
-          <DeleteOutlined class="red" @click="removeParam(i)" />
-        </div>
+    <Form ref="FormRef" class="inline_form" :items="setDatabaseItem({ changeType })" :data="formData"
+      :disabled="loading" :labelCol="{ span: 5 }">
+      <template #databaseUrl>
+        <a-input v-model:value="formData.databaseUrl">
+          <template #suffix>
+            <SetUrl v-if="formData.sourceType === 'D'" @ok="url => formData.databaseUrl = url" />
+            <span v-else-if="formData.sourceType === 'H'" class="blue" @click="setSoap"
+              style="cursor: pointer;">设置为soap服务</span>
+          </template>
+        </a-input>
       </template>
-      <Empty v-else class="center" />
-      <a-button v-if="formData.sourceType === 'D'" class="purple" @click="test">链接测试</a-button>
-    </a-form>
+    </Form>
+    <div class="title">扩展属性
+      <PlusOutlined class="green" @click="addParam" />
+    </div>
+    <template v-if="formData.paramsTemp.length">
+      <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
+        <a-form-item label="Key" :name="['paramsTemp', i, 'key']" :labelCol="{ span: 4 }">
+          <a-select v-model:value="v.key" size="small" :options="options"
+            :fieldNames="{ value: 'dataCode', label: 'dataCode' }" />
+        </a-form-item>
+        <a-form-item label="Value" :name="['paramsTemp', i, 'value']" :labelCol="{ span: 5 }">
+          <a-input v-model:value="v.value" size="small" />
+        </a-form-item>
+        <DeleteOutlined class="red" @click="removeParam(i)" />
+      </div>
+    </template>
+    <Empty v-else class="center" />
+    <a-button v-if="formData.sourceType === 'D'" class="purple" @click="test">链接测试</a-button>
   </Modal>
 </template>
 
@@ -60,8 +41,9 @@ import { ref, reactive } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
-import { Modal, DictSelect, Empty } from '@/components'
+import { Modal, Form, Empty } from '@/components'
 import SetUrl from './setUrl.vue'
+import { setDatabaseItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
@@ -75,11 +57,6 @@ const options = ref([])
 const formData = reactive({
   paramsTemp: [],
 })
-const formRule = {
-  sourceType: [{ required: true, message: '请选择类型' }],
-  databaseUrl: [{ required: true, message: '请输入URL' }],
-  databaseName: [{ required: true, message: '请输入名称' }],
-}
 const after = async read => {
   read()
   const { row } = props
@@ -105,7 +82,7 @@ const changeType = async value => {
   }
 }
 const setSoap = async () => {
-  await FormRef.value.validateFields(['databaseUrl'])
+  await FormRef.value.Form.validateFields(['databaseUrl'])
   const { code, data } = await dictApi.soapNameSpace(formData.databaseUrl)
   if (code === 0) {
     const item = formData.paramsTemp.find(f => f.key === 'soapNameSpace')
@@ -133,7 +110,7 @@ const getParams = () => {
   return data
 }
 const test = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validate()
   loading.value = true
   const params = getParams()
   const { data } = await dictApi.testConnect(params)
@@ -141,7 +118,7 @@ const test = async () => {
   loading.value = false
 }
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validate()
   loading.value = true
   const params = getParams()
   const { code } = await (props.row ? dictApi.set(params) : dictApi.add(params))
@@ -153,7 +130,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   formData.paramsTemp = []
   loading.value = false
 }

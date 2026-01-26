@@ -35,4 +35,15 @@ export const setUnitUserItem = [
   { key: 'userName', label: '姓名', readonly: true },
   ...updateUnitUserItem,
 ]
+export const setSyncLDAPItem = [
+  { key: 'name', label: '目录名称', type: 'Input', validate: true },
+  { key: 'type', label: '目录类型', type: 'DictSelect', validate: true, property: { catalogCode: 'UserDirectoryType' } },
+  { key: 'user', label: '姓名', type: 'Input' },
+  { key: 'userPwd', label: '密码', type: 'InputPassword' },
+  { key: 'url', label: '目录地址', type: 'Input'},
+  { key: 'defaultStation', label: '默认岗位', type: 'DictSelect', property: { catalogCode: 'ST' } },
+  { key: 'defaultRank', label: '默认职务', type: 'DictSelect', property: { catalogCode: 'RT' } },
+  { key: 'defaultUserRole', label: '默认角色', type: 'RoleSelect' },
+  { key: 'searchBase', label: '扩展参数', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 10 } }
+]
 

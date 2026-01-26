@@ -4,47 +4,27 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <a-form ref="FormRef" class="inline_form" :model="formData" :rules="formRule" :disabled="loading"
-      :labelCol="{ span: 6 }">
-      <a-form-item v-if="row" label="编码">{{ formData.ruleId }} </a-form-item>
-      <a-form-item v-else label="编码" name="ruleId">
-        <a-input v-model:value="formData.ruleId" />
-      </a-form-item>
-      <a-form-item label="名称" name="ruleName">
-        <a-input v-model:value="formData.ruleName" />
-      </a-form-item>
-      <a-form-item label="类别" name="ruleType">
-        <DictSelect v-model:value="formData.ruleType" catalogCode="checkRuleType" />
-      </a-form-item>
-      <div class="paramDesc">
-        <div class="title">参数描述
-          <PlusOutlined class="green" @click="addParam" />
-        </div>
-        <template v-if="formData.paramsTemp.length">
-          <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
-            <a-form-item label="名称" :name="['paramsTemp', i, 'name']" :rules="{ required: true, message: '请输入名称' }">
-              <a-input v-model:value="v.name" size="small" />
-            </a-form-item>
-            <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :rules="{ required: true, message: '请选择类型' }">
-              <FieldTypeSelect v-model:value="v.type" size="small" />
-            </a-form-item>
-            <DeleteOutlined class="red" @click="removeParam(i)" />
-          </div>
-        </template>
-        <Empty v-else />
+    <Form ref="FormRef" class="inline_form" :items="row ? setRuleItem : addRuleItem" :data="formData"
+      :disabled="loading" :labelCol="{ span: 6 }">
+      <template #ruleFormula>
+        <SetExpression :row="formData" :params="formData.paramsTemp" @ok="changeFormula" />
+      </template>
+    </Form>
+    <div class="title">参数描述
+      <PlusOutlined class="green" @click="addParam" />
+    </div>
+    <template v-if="formData.paramsTemp.length">
+      <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
+        <a-form-item label="名称" :name="['paramsTemp', i, 'name']" :labelCol="{ span: 6 }">
+          <a-input v-model:value="v.name" size="small" />
+        </a-form-item>
+        <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :labelCol="{ span: 6 }">
+          <FieldTypeSelect v-model:value="v.type" size="small" />
+        </a-form-item>
+        <DeleteOutlined class="red" @click="removeParam(i)" />
       </div>
-      <div style="width: 100%;">
-        <a-form-item label="脚本" name="ruleFormula" :labelCol="{ span: 3 }">
-          <SetExpression :row="formData" :params="formData.paramsTemp" @ok="changeFormula" />
-        </a-form-item>
-        <a-form-item label="不符合提示" name="faultMessage" :labelCol="{ span: 4 }">
-          <a-input v-model:value="formData.faultMessage" />
-        </a-form-item>
-        <a-form-item label="说明" name="ruleDesc" :labelCol="{ span: 3 }">
-          <a-textarea v-model:value="formData.ruleDesc" :rows="3" />
-        </a-form-item>
-      </div>
-    </a-form>
+    </template>
+    <Empty v-else class="center" />
   </Modal>
 </template>
 
@@ -52,8 +32,9 @@
 import { ref, reactive, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { ruleApi } from '@/api'
-import { Modal, Empty, DictSelect, FieldTypeSelect } from '@/components'
+import { Modal, Form, Empty, FieldTypeSelect } from '@/components'
 import SetExpression from './setExpression.vue'
+import { addRuleItem, setRuleItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
@@ -65,13 +46,6 @@ const formData = reactive({
   paramsTemp: [],
   ruleFormula: '',
 })
-const formRule = {
-  ruleId: [{ required: true, message: '请输入编码' }],
-  ruleName: [{ required: true, message: '请输入名称' }],
-  ruleType: [{ required: true, message: '请选择类别' }],
-  ruleFormula: [{ required: true, message: '请输入脚本' }],
-  faultMessage: [{ required: true, message: '请输入不符合提示信息' }],
-}
 const after = read => {
   read()
   const { row } = props
@@ -103,10 +77,10 @@ const addParam = () => {
 const removeParam = i => formData.paramsTemp.splice(i, 1)
 const changeFormula = async val => {
   formData.ruleFormula = val
-  await FormRef.value.validateFields(['ruleFormula'])
+  await FormRef.value.Form.validateFields(['ruleFormula'])
 }
 const submit = async () => {
-  await FormRef.value.validate()
+  await FormRef.value.Form.validate()
   loading.value = true
   const { paramsTemp, ruleParamDesc = {} } = formData
   if (paramsTemp.length) {
@@ -128,7 +102,7 @@ const submit = async () => {
   loading.value = false
 }
 const close = () => {
-  FormRef.value?.resetFields()
+  FormRef.value?.Form.resetFields()
   formData.paramsTemp = []
   loading.value = false
 }
@@ -139,31 +113,33 @@ watch(() => formData.paramsTemp, value => {
 </script>
 
 <style scoped lang="less">
-.paramDesc {
+.anticon {
+  cursor: pointer;
+  font-size: 20px;
+}
+
+.title {
+  display: flex;
+  justify-content: space-between;
+}
+
+.params {
   width: 100%;
-  margin-bottom: 15px;
+  display: flex;
+
+  .ant-form-item {
+    margin: 0;
+  }
+
+  &>* {
+    flex: 1;
+  }
 
   .anticon {
     cursor: pointer;
     font-size: 20px;
-  }
-
-  .title {
-    display: flex;
-    justify-content: space-between;
-  }
-
-  .params {
-    display: flex;
-    margin-top: 10px;
-
-    .ant-form-item {
-      margin: 0;
-    }
-
-    .anticon {
-      height: 30px;
-    }
+    flex: none;
+    margin-left: 10px;
   }
 }
 </style>
