@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 @Entity
 @Table(name = "F_HELP_DOC")
 @Schema(title = "帮助文件信息")
-@ESType(indexName="helpdocs", shards = 3)
+@ESType(indexName="help_docs", shards = 3)
 public class HelpDoc implements ESDocument, Serializable {
 
     @Serial

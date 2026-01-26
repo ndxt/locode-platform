@@ -13,7 +13,7 @@ import java.util.Date;
 import java.util.List;
 
 @Data
-@ESType(indexName = "callapilogdetails", shards = 5)
+@ESType(indexName = "call_api_log_details", shards = 5)
 public class CallApiLogDetails implements ESDocument, Serializable {
 
     private static final long serialVersionUID =  1L;
