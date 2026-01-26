@@ -321,7 +321,7 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
             builder.append("[").append(type).append("]\n");
             builder.append(template).append("\n\n");
         }
-        return builder.length() == 0 ? "无" : builder.toString();
+        return builder.isEmpty() ? "无" : builder.toString();
     }
 
     private String readNodeCallParams(String type) {
