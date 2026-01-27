@@ -63,7 +63,7 @@ import { h, ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message, Popconfirm } from 'ant-design-vue'
 import { DeleteOutlined } from '@ant-design/icons-vue'
-import { powerApi } from '@/api'
+import { powerApi, ddeApi } from '@/api'
 import { Form, Table, Empty } from '@/components'
 import { reloadRoleUserItem } from './form_items'
 import SetRole from './operation/setRole.vue'
@@ -131,14 +131,19 @@ const roleMenu = reactive({
     })
   },
   select: async ({ item }) => {
-    const { code, data } = await powerApi.getRole({
-      topUnit: userInfo.value.topUnit,
-      roleCode: item.roleCode,
-    })
-    if (code === 0) {
-      roleMenu.selected = data || item
-      await reloadRight()
+    const { roleType, roleCode } = item
+    if (roleType === 'G') {
+      roleMenu.selected = item
+    } else {
+      const { code, data } = await powerApi.getRole({
+        topUnit: userInfo.value.topUnit,
+        roleCode,
+      })
+      if (code === 0 && data) {
+        roleMenu.selected = data
+      }
     }
+    await reloadRight()
   },
   remove: async ({ roleCode }) => {
     const { code } = await powerApi.removeRole(roleCode)
@@ -166,30 +171,30 @@ const roleUser = reactive({
 })
 const rolePower = reactive({
   reload: async () => {
-    const p = await powerApi.getPower()
-    roleInfo.expandedKeys = []
-    roleInfo.expandedKeys1 = []
-    handleMenu(p.data.data)
-    roleInfo.expandedKeys1 = roleInfo.expandedKeys
-    store.commit('setState', {
-      power: p.data.data || [],
-    })
+    const p = await ddeApi.listPower(userInfo.value.topUnit)
+    // roleInfo.expandedKeys = []
+    // roleInfo.expandedKeys1 = []
+    // handleMenu(p.data.data)
+    // roleInfo.expandedKeys1 = roleInfo.expandedKeys
+    // store.commit('setState', {
+    //   power: p.data.data || [],
+    // })
   },
   handleData: (data = []) => {
-    data.forEach(v => {
-      if (v.children && v.children.length) {
-        handleMenu(v.children)
-      }
-      if (v.optMethods && v.optMethods.length) {
-        v.children = [].concat(v.optMethods.map(m => ({ ...m, text: m.optName })), v?.children || [])
-      }
-    })
+    // data.forEach(v => {
+    //   if (v.children && v.children.length) {
+    //     handleMenu(v.children)
+    //   }
+    //   if (v.optMethods && v.optMethods.length) {
+    //     v.children = [].concat(v.optMethods.map(m => ({ ...m, text: m.optName })), v?.children || [])
+    //   }
+    // })
   }
 })
 
 onMounted(() => {
   roleMenu.reload()
-  // reloadPower()
+  rolePower.reload()
 })
 </script>
 
@@ -210,6 +215,7 @@ onMounted(() => {
 
       :deep(.ant-menu-item) {
         height: 30px;
+        padding-right: 5px;
 
         &:hover {
           .anticon {
@@ -230,7 +236,7 @@ onMounted(() => {
   }
 
   .right {
-    flex: 3;
+    flex: 2;
     display: flex;
     flex-direction: column;
     margin-left: 20px;

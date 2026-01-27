@@ -34,15 +34,13 @@ export const systemUserUnitColumnHideO = [
   { title: '关系', dataIndex: 'relType', align: 'center' },
 ]
 export const systemUserRoleColumn = [
-  { title: '编码', dataIndex: 'roleCode', align: 'center' },
-  { title: '名称', dataIndex: 'roleName', align: 'center' },
-  { title: '生效日期', dataIndex: 'obtainDate', align: 'center', sorter: true },
-  { title: '失效日期', dataIndex: 'secedeDate', align: 'center', sorter: true },
+  { title: '编码', dataIndex: 'roleCode' },
+  { title: '名称', dataIndex: 'roleName' },
+  { title: '分配时间', dataIndex: 'createTime', align: 'center', sorter: true },
   { title: '操作', dataIndex: 'operation', width: 50 },
 ]
 export const systemUserRoleColumnHideO = [
-  { title: '编码', dataIndex: 'roleCode', align: 'center' },
-  { title: '名称', dataIndex: 'roleName', align: 'center' },
-  { title: '生效日期', dataIndex: 'obtainDate', align: 'center', sorter: true },
-  { title: '失效日期', dataIndex: 'secedeDate', align: 'center', sorter: true },
+  { title: '编码', dataIndex: 'roleCode' },
+  { title: '名称', dataIndex: 'roleName' },
+  { title: '分配时间', dataIndex: 'createTime', align: 'center', sorter: true },
 ]

@@ -10,7 +10,8 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { Modal, Form } from '@/components'
 import { orgApi } from '@/api'
@@ -22,16 +23,20 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
-const formData = reactive({})
+const formData = reactive({
+  topUnit: userInfo.value.topUnit,
+})
 const after = async read => {
   read()
   const { user, row } = props
   if (row) {
     Object.assign(formData, row)
   } else {
-    const { topUnit, userCode, userName } = user
-    Object.assign(formData, { topUnit, userCode, userName })
+    const { userCode, userName } = user
+    Object.assign(formData, { userCode, userName })
   }
 }
 const submit = async () => {

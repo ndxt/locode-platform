@@ -1,6 +1,6 @@
 <template>
-  <a-tree-select v-bind="$attrs" v-model:value="selectValue" allowClear treeDefaultExpandAll :treeData="options"
-    treeNodeFilterProp="roleName" :dropdownMatchSelectWidth="false"
+  <a-tree-select v-bind="$attrs" v-model:value="selectValue" allowClear showSearch treeDefaultExpandAll
+    :treeData="options" treeNodeFilterProp="roleName" :dropdownMatchSelectWidth="false"
     :fieldNames="{ value: 'roleCode', label: 'roleName' }" @change="change" />
 </template>
 

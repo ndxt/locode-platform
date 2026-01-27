@@ -32,7 +32,7 @@ const formData = reactive({
 })
 const after = async read => {
   const { code, data: { objList } = {} } = await metadataApi.list({
-    sourceType: 'D',
+    sourceType: 'database',
     pageSize: 999,
   })
   if (code === 0) {

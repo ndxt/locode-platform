@@ -81,6 +81,86 @@ export const personalApi = {
     bindInfos: () => axios.get(`${personal}/bindInfos`),
 }
 
+const rule = '/apis/sys/metadata'
+export const ruleApi = {
+    list: (params = {}) => axios.get(rule, { params }),
+    get: (ruleId = '') => axios.get(`${rule}/dataCheckRule/${ruleId}`),
+    getCurrent: () => axios.get(`${rule}/dataCheckRule/listByTopUnit`),
+    add: (data = {}) => axios.post(`${rule}/dataCheckRule`, data),
+    set: (data = {}) => axios.put(`${rule}/dataCheckRule/${data.ruleId}`, data),
+    calc: (data = {}) => axios.post(`${rule}/dataCheckRule/testformula`, data),
+    remove: (ruleId = '') => axios.delete(`${rule}/dataCheckRule/${ruleId}`),
+}
+
+const formula = '/apis/sys/formula'
+export const formulaApi = {
+    list: (params = {}) => axios.get(formula, { params }),
+    get: (formulaCode = '') => axios.get(`${formula}/formula/${formulaCode}`),
+    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
+    add: (data = {}) => axios.post(`${formula}`, data),
+    set: (data = {}) => axios.put(`${formula}/${data.formulaCode}`, data),
+    remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
+}
+
+const group = '/apis/sys/group'
+export const groupApi = {
+    list: (params = {}) => axios.get(group, { params }),
+    add: (data = {}) => axios.post(group, data),
+    set: (data = {}) => axios.put(group, data),
+    handover: (data = {}) => axios.post(`${group}/handover`, data),
+    remove: (params = {}) => axios.delete(`${group}/${params.groupId}/${params.userCode}`, { params }),
+}
+
+const power = '/apis/sys/power'
+export const powerApi = {
+    listRole: (params = {}) => axios.get(`${power}/topUnitRole/${params.topUnit}`, { params }),
+    listAppRole: (params = {}) => axios.get(`${power}/appRole/${params.applicationId}`, { params }),
+    getRole: (params = {}) => axios.get(`${power}/role/${params.roleCode}`, { params }),
+    addRole: (data = {}) => axios.post(`${power}/role`, data),
+    setRole: (data = {}) => axios.put(`${power}/role`, data),
+    removeRole: (roleCode = '') => axios.delete(`${power}/role/${roleCode}`),
+    listRoleUser: (params = {}) => axios.get(`${power}/roleUser/${params.roleCode}`, { params }),
+    listUserRole: (params = {}) => axios.get(`${power}/userRole/${params.userCode}`, { params }),
+    addUserRole: (data = {}) => axios.post(`${power}/userRole`, data),
+    removeUserRole: (userCode = '', roleCode = '') => axios.delete(`${power}/userRole/${userCode}/${roleCode}`),
+    listRolePower: (params = {}) => axios.get(`${power}/rolePower/${params.roleCode}`, { params }),
+    addRolePower: (data = {}) => axios.post(`${power}/rolePower`, data),
+    removeRolePower: (roleCode = '', optApiId = '') => axios.delete(`${power}/rolePower/${roleCode}/${optApiId}`),
+    listApiPower: (params = {}) => axios.get(`${power}/rolePower/api/${params.optApiId}`, { params }),
+}
+
+const log = '/apis/sys/log'
+export const logApi = {
+    list: (params = {}) => axios.get(log, { params }),
+    get: (logId = '') => axios.get(`${log}/${logId}`),
+    remove: (beginDate = '') => axios.delete(`${log}/delete/${beginDate}`),
+}
+
+const ldap = '/apis/sys/ldap'
+export const ldapApi = {
+    list: (params = {}) => axios.get(`${ldap}/list/${params.topUnit}`),
+    sync: (data = {}) => axios.post(`${ldap}/sync/${data.id}`, data),
+    get: (params = {}) => axios.get(`${ldap}/${params.catalogCode}`, { params }),
+    set: (data = {}) => axios.put(`${ldap}/${data.catalogCode}`, data),
+    remove: (id = '') => axios.delete(`${ldap}/${id}`),
+}
+
+const calendar = '/apis/sys/calendar'
+export const calendarApi = {
+    get: (params = {}) => axios.get(`${calendar}/month/${params.topUnit}`, { params }),
+    add: (data = {}) => axios.post(`${calendar}/save`, data),
+    remove: (topUnit = '', sCurDate = '') => axios.delete(`${calendar}/${topUnit}/${sCurDate}`),
+}
+
+const mobile = '/apis/sys/appInfo'
+export const mobileApi = {
+    list: (params = {}) => axios.get(mobile, { params }),
+    get: (params = {}) => axios.get(`${mobile}/info`, { params }),
+    add: (data = {}) => axios.post(mobile, data),
+    set: (data = {}) => axios.put(mobile, data),
+    remove: (id = '') => axios.delete(`${mobile}/${id}`),
+}
+
 const file = '/apis/file'
 export const fileApi = {
     preview: (fileId = '') => `${file}/download/preview/${fileId}`,
@@ -118,83 +198,13 @@ export const metadataApi = {
     listData: (params = {}) => axios.get(`${metadata}/data/${params.tableId}`, { params }),
 }
 
-const rule = '/apis/sys/metadata'
-export const ruleApi = {
-    list: (params = {}) => axios.get(rule, { params }),
-    get: (ruleId = '') => axios.get(`${rule}/dataCheckRule/${ruleId}`),
-    getCurrent: () => axios.get(`${rule}/dataCheckRule/listByTopUnit`),
-    add: (data = {}) => axios.post(`${rule}/dataCheckRule`, data),
-    set: (data = {}) => axios.put(`${rule}/dataCheckRule/${data.ruleId}`, data),
-    calc: (data = {}) => axios.post(`${rule}/dataCheckRule/testformula`, data),
-    remove: (ruleId = '') => axios.delete(`${rule}/dataCheckRule/${ruleId}`),
-}
-
-const formula = '/apis/sys/formula'
-export const formulaApi = {
-    list: (params = {}) => axios.get(formula, { params }),
-    get: (formulaCode = '') => axios.get(`${formula}/formula/${formulaCode}`),
-    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
-    add: (data = {}) => axios.post(`${formula}`, data),
-    set: (data = {}) => axios.put(`${formula}/${data.formulaCode}`, data),
-    remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
-}
-
-const group = '/apis/sys/group'
-export const groupApi = {
-    list: (params = {}) => axios.get(group, { params }),
-    add: (data = {}) => axios.post(group, data),
-    set: (data = {}) => axios.put(group, data),
-    handover: (data = {}) => axios.post(`${group}/handover`, data),
-    remove: (params = {}) => axios.delete(`${group}/${params.groupId}/${params.userCode}`, { params }),
-}
-
-const power = '/apis/sys/power'
-export const powerApi = {
-    listRole: (params = {}) => axios.get(`${power}/topUnitRole/${params.topUnit}`, { params }),
-    getRole: (params = {}) => axios.get(`${power}/role/${params.roleCode}`, { params }),
-    listAppRole: (params = {}) => axios.get(`${power}/appRole/${params.applicationId}`, { params }),
-    addRole: (data = {}) => axios.post(`${power}/role`, data),
-    setRole: (data = {}) => axios.put(`${power}/role`, data),
-    removeRole: (roleCode = '') => axios.delete(`${power}/role/${roleCode}`),
-    listRoleUser: (params = {}) => axios.get(`${power}/roleUser/${params.roleCode}`, { params }),
-    listUserRole: (params = {}) => axios.get(`${power}/userRole/${params.userCode}`, { params }),
-    addUserRole: (data = {}) => axios.post(`${power}/userRole?topUnit=${data.topUnit}`, data),
-    removeUserRole: (userCode = '', roleCode = '') => axios.delete(`${power}/userRole/${userCode}/${roleCode}`),
-}
 
 const app = '/apis/app/info'
 export const appApi = {
     list: (params = {}) => axios.get(app, { params }),
 }
 
-const log = '/apis/sys/log'
-export const logApi = {
-    list: (params = {}) => axios.get(log, { params }),
-    get: (logId = '') => axios.get(`${log}/${logId}`),
-    remove: (beginDate = '') => axios.delete(`${log}/delete/${beginDate}`),
-}
-
-const ldap = '/apis/sys/ldap'
-export const ldapApi = {
-    list: (params = {}) => axios.get(`${ldap}/list/${params.topUnit}`),
-    sync: (data = {}) => axios.post(`${ldap}/sync/${data.id}`, data),
-    get: (params = {}) => axios.get(`${ldap}/${params.catalogCode}`, { params }),
-    set: (data = {}) => axios.put(`${ldap}/${data.catalogCode}`, data),
-    remove: (id = '') => axios.delete(`${ldap}/${id}`),
-}
-
-const calendar = '/apis/sys/calendar'
-export const calendarApi = {
-    get: (params = {}) => axios.get(`${calendar}/month/${params.topUnit}`, { params }),
-    add: (data = {}) => axios.post(`${calendar}/save`, data),
-    remove: (topUnit = '', sCurDate = '') => axios.delete(`${calendar}/${topUnit}/${sCurDate}`),
-}
-
-const mobile = '/apis/sys/appInfo'
-export const mobileApi = {
-    list: (params = {}) => axios.get(mobile, { params }),
-    get: (params = {}) => axios.get(`${mobile}/info`, { params }),
-    add: (data = {}) => axios.post(mobile, data),
-    set: (data = {}) => axios.put(mobile, data),
-    remove: (id = '') => axios.delete(`${mobile}/${id}`),
+const dde = '/apis/dde/info'
+export const ddeApi = {
+    listPower: (topUnit = '') => axios.get(`${dde}/apiTree/${topUnit}`),
 }
