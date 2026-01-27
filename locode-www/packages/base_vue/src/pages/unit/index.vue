@@ -159,7 +159,6 @@ const unitMenu = reactive({
         unitMenu.loading = false
     },
     select: async ({ unitCode }) => {
-        // unitMenu.selected = {}
         const { code, data } = await orgApi.getUnit({
             topUnit: userInfo.value.topUnit,
             unitCode,

@@ -22,7 +22,7 @@ export const systemUserUnitColumn = [
   { title: '名称', dataIndex: 'unitName' },
   { title: '岗位', dataIndex: 'userStationText', align: 'center' },
   { title: '职务', dataIndex: 'userRankText', align: 'center' },
-  { title: '职级', dataIndex: 'postRankText', align: 'center' },
+  { title: '职级', dataIndex: 'userPostText', align: 'center' },
   { title: '关系', dataIndex: 'relTypeText', align: 'center' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
@@ -30,7 +30,7 @@ export const systemUserUnitColumnHideO = [
   { title: '名称', dataIndex: 'unitName' },
   { title: '岗位', dataIndex: 'userStationText', align: 'center' },
   { title: '职务', dataIndex: 'userRankText', align: 'center' },
-  { title: '职级', dataIndex: 'postRankText', align: 'center' },
+  { title: '职级', dataIndex: 'userPostText', align: 'center' },
   { title: '关系', dataIndex: 'relType', align: 'center' },
 ]
 export const systemUserRoleColumn = [

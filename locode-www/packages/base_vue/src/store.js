@@ -35,6 +35,28 @@ export default createStore({
                 { value: "ClickHouse", label: "ClickHouse（焦点）" },
                 { value: "kingbase", label: "人大金仓" }
             ],
+            DEFAULT_ROLE: [
+                {
+                    topUnit: 'system',
+                    createDate: '2019-12-22 20:44:38',
+                    creator: 'U0000000',
+                    roleCode: 'public',
+                    roleDesc: '所有登录的用户都具备的权限',
+                    roleName: '公共角色',
+                    rolePowers: [],
+                    roleType: 'G',
+                },
+                {
+                    topUnit: 'system',
+                    createDate: '2019-12-22 21:44:38',
+                    creator: 'U0000000',
+                    roleCode: 'anonymous',
+                    roleDesc: '开放的接口，不需要登录就可以访问',
+                    roleName: '匿名角色',
+                    rolePowers: [],
+                    roleType: 'G',
+                },
+            ],
         },
         locale: zhCN,
         theme: {

@@ -72,7 +72,7 @@
                 <a-descriptions-item label="排序">{{ userList.selected.userOrder }}</a-descriptions-item>
                 <a-descriptions-item label="标签">{{ userList.selected.userTag }}</a-descriptions-item>
             </a-descriptions>
-            <Empty v-else class="center" />
+            <Empty v-else class="center" style="flex: 1;" />
             <template v-if="activeLeft === '1'">
                 <div class="title">用户机构
                     <SetUserUnit v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
@@ -81,7 +81,7 @@
                 <Table ref="UnitTableRef" :column="isSA ? 'systemUserUnitColumn' : 'systemUserUnitColumnHideO'"
                     :query="orgApi.listUserUnit" style="flex: 1;">
                     <template v-slot:unitName="row">
-                        <a-tooltip :title="`${row.unitPathName}/${row.unitName}`" placement="left">
+                        <a-tooltip :title="`${row.unitPathName || ''}/${row.unitName}`" placement="left">
                             {{ row.unitName }}
                         </a-tooltip>
                     </template>

@@ -22,7 +22,7 @@
     <div class="right">
       <a-descriptions v-if="Object.keys(tenantMenu.selected).length">
         <a-descriptions-item label="Logo">
-          <a-avatar :src="fileApi.preview(tenantMenu.selected?.logoFileId)">
+          <a-avatar :src="tenantMenu.selected?.logoFileId ? fileApi.preview(tenantMenu.selected.logoFileId) : ''">
             <template #icon>
               <UsergroupAddOutlined />
             </template>
@@ -96,9 +96,9 @@ const tenantMenu = reactive({
     }
     tenantMenu.loading = false
   },
-  select: async ({ topUnit }) => {
+  select: async ({ key }) => {
     tenantMenu.selected = {}
-    const { code, data } = await tenantApi.get(topUnit)
+    const { code, data } = await tenantApi.get(key)
     if (code === 0 && data) {
       tenantMenu.selected = data
     }

@@ -15,38 +15,36 @@
 
     <div class="right">
       <a-tabs v-model:activeKey="active" size="small" @change="reloadRight">
-        <a-tab-pane key="1" tab="角色信息" />
-        <a-tab-pane key="2" tab="角色用户" :disabled="isG" />
-        <a-tab-pane key="3" tab="业务权限" />
+        <a-tab-pane key="1" tab="基本信息/角色用户" />
+        <a-tab-pane key="2" tab="业务权限" />
       </a-tabs>
       <template v-if="active === '1'">
         <a-descriptions v-if="Object.keys(roleMenu.selected).length">
-          <a-descriptions-item label="编码" span="3">{{ roleMenu.selected.roleCode }}</a-descriptions-item>
-          <a-descriptions-item label="名称" span="3">{{ roleMenu.selected.roleName }}</a-descriptions-item>
-          <a-descriptions-item label="类型" span="3">
-            {{ roleMenu.types[roleMenu.selected.roleType] }}
-          </a-descriptions-item>
-          <a-descriptions-item label="描述" span="3">{{ roleMenu.selected.unitDesc }}</a-descriptions-item>
+          <a-descriptions-item label="编码">{{ roleMenu.selected.roleCode }}</a-descriptions-item>
+          <a-descriptions-item label="名称">{{ roleMenu.selected.roleName }}</a-descriptions-item>
+          <a-descriptions-item label="类型">{{ roleMenu.types[roleMenu.selected.roleType] }}</a-descriptions-item>
+          <a-descriptions-item label="描述">{{ roleMenu.selected.roleDesc }}</a-descriptions-item>
         </a-descriptions>
-        <Empty v-else class="center" />
+        <Empty v-else />
+        <template v-if="!isG">
+          <Form layout="inline" :items="reloadRoleUserItem" :data="roleUser.params" @finish="roleUser.reload"
+            style="margin-bottom: 10px">
+            <template #operation>
+              <SetRoleUser v-if="Object.keys(roleMenu.selected).length" :role="roleMenu.selected"
+                @ok="roleUser.reload" />
+            </template>
+          </Form>
+          <Table ref="UserTableRef" column="systemRoleUserColumn" :query="powerApi.listRoleUser">
+            <template #operation="row">
+              <a-popconfirm :title="`从角色（${roleUser.selected.roleName}）中删除用户（${row.userName}）？`" placement="topRight"
+                @confirm="roleUser.remove(row)">
+                <DeleteOutlined class="red" />
+              </a-popconfirm>
+            </template>
+          </Table>
+        </template>
       </template>
-      <template v-else-if="active === '2'">
-        <Form layout="inline" :items="reloadRoleUserItem" :data="roleUser.params" @finish="roleUser.reload"
-          style="margin-bottom: 10px">
-          <template #operation>
-            <SetRoleUser v-if="Object.keys(roleMenu.selected).length" :role="roleMenu.selected" @ok="roleUser.reload" />
-          </template>
-        </Form>
-        <Table ref="UserTableRef" column="systemRoleUserColumn" :query="powerApi.listRoleUser">
-          <template #operation="row">
-            <a-popconfirm :title="`从角色（${roleUser.selected.roleName}）中删除用户（${row.userName}）？`" placement="topRight"
-              @confirm="roleUser.remove(row)">
-              <DeleteOutlined class="red" />
-            </a-popconfirm>
-          </template>
-        </Table>
-      </template>
-      <template v-else-if="active === '3'">
+      <template v-else>
         <!-- <a-tree v-if="Object.keys(roleMenu.selected).length" blockNode checkable
           v-model:checkedKeys="roleInfo.rolePower" v-model:expandedKeys="roleInfo.expandedKeys" :selectable="false"
           :fieldNames="roleInfo.fieldNames" :treeData="power" style="margin-left: 20px;">
@@ -74,15 +72,14 @@ import SetRoleUser from './operation/setRoleUser.vue'
 const UserTableRef = ref(null)
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
-const power = computed(() => store.state.power)
+const { DEFAULT_ROLE } = store.state.config
 const isG = computed(() => roleMenu.selected.roleType === 'G')
+const power = computed(() => store.state.power)
 const active = ref('1')
 const reloadRight = async () => {
   await nextTick()
-  switch (active.value) {
-    case '2':
-      await roleUser.reload()
-      break
+  if (!isG.value && active.value === '1') {
+    await roleUser.reload()
   }
 }
 const roleMenu = reactive({
@@ -90,27 +87,27 @@ const roleMenu = reactive({
   hasRole: false,
   data: [],
   selected: {},
-  openKeys: [],
+  openKeys: ['GD'],
   types: { F: '系统内置的', G: '全局的', D: '租户（机构）角色', S: '业务系统角色', A: '虚拟的，代表全部，用于查询' },
   reload: async () => {
     roleMenu.loading = true
     roleMenu.data = []
     roleMenu.selected = {}
-    roleMenu.openKeys = []
+    const children = [...DEFAULT_ROLE]
     const { code, data } = await powerApi.listRole({
       topUnit: userInfo.value.topUnit,
       hasRole: roleMenu.hasRole,
     })
     if (code === 0 && data && data.length) {
-      roleMenu.handleData(data)
-      roleMenu.data = [{
-        key: 'GD',
-        label: '租户角色',
-        children: data
-      }]
-      roleMenu.select(roleMenu.data[0].children[0])
-      roleMenu.openKeys = [roleMenu.data[0].roleCode]
+      children.push(...data)
     }
+    roleMenu.handleData(children)
+    roleMenu.data = [{
+      key: 'GD',
+      label: '租户角色',
+      children,
+    }]
+    roleMenu.select({ item: roleMenu.data[0].children[0] })
     roleMenu.loading = false
   },
   handleData: data => {
@@ -133,15 +130,13 @@ const roleMenu = reactive({
       }
     })
   },
-  select: async ({ roleCode }) => {
-    roleMenu.selected = {}
-    isG.value && (active.value = '1')
+  select: async ({ item }) => {
     const { code, data } = await powerApi.getRole({
       topUnit: userInfo.value.topUnit,
-      roleCode,
+      roleCode: item.roleCode,
     })
-    if (code === 0 && data) {
-      roleMenu.selected = data
+    if (code === 0) {
+      roleMenu.selected = data || item
       await reloadRight()
     }
   },
@@ -201,7 +196,7 @@ onMounted(() => {
 <style scoped lang="less">
 .panel_div {
   .left {
-    flex: 3;
+    flex: 1;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -215,12 +210,27 @@ onMounted(() => {
 
       :deep(.ant-menu-item) {
         height: 30px;
+
+        &:hover {
+          .anticon {
+            display: block;
+          }
+        }
+
+        .anticon {
+          font-size: 18px;
+          display: none;
+        }
+      }
+
+      :deep([data-menu-id="GD"]) {
+        font-weight: bold;
       }
     }
   }
 
   .right {
-    flex: 7;
+    flex: 3;
     display: flex;
     flex-direction: column;
     margin-left: 20px;

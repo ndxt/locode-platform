@@ -152,7 +152,7 @@ const power = '/apis/sys/power'
 export const powerApi = {
     listRole: (params = {}) => axios.get(`${power}/topUnitRole/${params.topUnit}`, { params }),
     getRole: (params = {}) => axios.get(`${power}/role/${params.roleCode}`, { params }),
-    appRole: (params = {}) => axios.get(`${power}/appRole/${params.applicationId}`, { params }),
+    listAppRole: (params = {}) => axios.get(`${power}/appRole/${params.applicationId}`, { params }),
     addRole: (data = {}) => axios.post(`${power}/role`, data),
     setRole: (data = {}) => axios.put(`${power}/role`, data),
     removeRole: (roleCode = '') => axios.delete(`${power}/role/${roleCode}`),

@@ -16,6 +16,7 @@ const props = defineProps({
 const emits = defineEmits(['update:value', 'change'])
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
+const { DEFAULT_ROLE } = store.state.config
 const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -24,19 +25,21 @@ const selectValue = computed({
 const options = ref([])
 const reload = async () => {
   options.value = []
+  const children = [...DEFAULT_ROLE]
   const { code, data } = await powerApi.listRole({
     topUnit: userInfo.value.topUnit,
   })
   if (code == 0 && data && data.length) {
-    data.forEach(v => v.disabled = props.disabledOption.includes(v.roleCode))
-    options.value = [{
-      roleCode: 'GD',
-      roleName: '租户角色',
-      disabled: true,
-      children: data,
-    }]
-    await reloadAppRole()
+    children.push(...data)
   }
+  children.forEach(v => v.disabled = props.disabledOption.includes(v.roleCode))
+  options.value = [{
+    roleCode: 'GD',
+    roleName: '租户角色',
+    disabled: true,
+    children,
+  }]
+  await reloadAppRole()
 }
 const reloadAppRole = async () => {
   const { code, data: { objList } = {} } = await appApi.list({
@@ -46,7 +49,7 @@ const reloadAppRole = async () => {
   if (code === 0) {
     objList.forEach(v => {
       const { applicationId, appName } = v
-      powerApi.appRole({
+      powerApi.listAppRole({
         topUnit: userInfo.value.topUnit,
         applicationId,
       }).then(({ code, data }) => {
