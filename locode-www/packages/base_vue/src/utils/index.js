@@ -76,6 +76,35 @@ export function getRandomString() {
     }).join('')
     return `${randomNumber}@${randomLetters}`
 }
+export function getRandomPassword(length = 8) {
+    // 确保长度至少为8
+    if (length < 8) length = 8
+    // 定义字符集
+    const lowercase = 'abcdefghijklmnopqrstuvwxyz'
+    const uppercase = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    const numbers = '0123456789'
+    const specials = '!@#$%^&*?'
+    // 所有字符集
+    const allChars = lowercase + uppercase + numbers + specials
+    // 确保包含至少一个字符从每个类别
+    const passwordArray = [
+        lowercase[Math.floor(Math.random() * lowercase.length)],
+        uppercase[Math.floor(Math.random() * uppercase.length)],
+        numbers[Math.floor(Math.random() * numbers.length)],
+        specials[Math.floor(Math.random() * specials.length)],
+    ]
+    // 填充剩余字符
+    for (let i = 4; i < length; i++) {
+        passwordArray.push(allChars[Math.floor(Math.random() * allChars.length)])
+    }
+    // 打乱顺序
+    for (let i = passwordArray.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [passwordArray[i], passwordArray[j]] = [passwordArray[j], passwordArray[i]]
+    }
+    // 返回密码字符串
+    return passwordArray.join('')
+}
 export function searchTree(data, keyword, options = {}) {
     if (!Array.isArray(data)) return []
     // 空关键字时返回原始数据

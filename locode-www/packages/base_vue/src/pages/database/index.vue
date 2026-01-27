@@ -3,7 +3,7 @@
         <Form layout="inline" :items="reloadDatabaseItem({ reload })" :data="params" @finish="reload"
             style="margin-bottom: 10px">
             <template #operation>
-                <!-- <addDataBaseInfo v-if="isSA" @reload="reload" /> -->
+                <SetDatabase v-if="isSA" @reload="reload" />
             </template>
         </Form>
         <Table ref="TableRef" column="resourceDatabaseColumn" :query="dictApi.list">
@@ -13,13 +13,16 @@
                 </a-tooltip>
                 <template v-else>{{ row.databaseName }}</template>
             </template>
-            <template #sourceType="row">
+            <!-- <template #sourceType="row">
                 <DictSelect v-model:value="row.sourceType" readonly catalogCode="databaseType" />
-            </template>
+            </template> -->
             <template #operation="row">
                 <!-- <EditDataBaseInfo :readonly="!isSA" :databaseCode="row.databaseCode" @reload="reload" /> -->
                 <template v-if="isSA">
                     <SetDatabase :row="row" @ok="reload" />
+                    <a-tooltip title="元数据">
+                        <HddOutlined class="purple" />
+                    </a-tooltip>
                     <!-- <SetMetadataOperation v-if="row.sourceType === 'D'" :db="row" /> -->
                     <a-popconfirm :title="`删除资源库（${row.databaseName}）？`" placement="topRight" @confirm="remove(row)">
                         <DeleteOutlined class="red" />

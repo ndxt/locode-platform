@@ -1,6 +1,4 @@
-﻿import { checkRule } from '@/utils'
-
-export const reloadUserItem = ({ reloadLeft, banCheckbox }) => [
+﻿export const reloadUserItem = ({ reloadLeft, banCheckbox }) => [
     { key: 'userName', label: '姓名', type: 'Input', property: { allowClear: true, style: { width: '130px' } } },
     { key: 'phoneNumber', label: '手机', type: 'Input', property: { allowClear: true, style: { width: '130px' } } },
     { key: 'unitCode', label: '部门', type: 'UnitSelect', property: { onChange: reloadLeft, style: { width: '130px' } } },
@@ -43,10 +41,7 @@ export const setUserItem = [
 export const setPasswordItem = [
     { key: 'userName', label: '姓名', readonly: true },
     { key: 'loginName', label: '登录名', readonly: true },
-    {
-        key: 'newPassword', label: '新密码', type: 'Input',
-        validate: (value, formData) => checkRule('password', value, '新密码'),
-    },
+    { key: 'newPassword', label: '新密码', type: 'Input', validate: true },
 ]
 export const setUserRoleItem = [
     { key: 'userName', label: '姓名', readonly: true },

@@ -14,7 +14,7 @@
             <a-tooltip title="个人设置">
                 <span class="self" @click="to('personal')">
                     <span style="margin-right: 5px">{{ userInfo?.userName }}</span>
-                    <a-avatar :src="fileApi.preview(userInfo?.avatarImage)">
+                    <a-avatar :src="userInfo?.avatarImage ? fileApi.preview(userInfo.avatarImage) : ''">
                         <template #icon>
                             <UserOutlined />
                         </template>

@@ -4,7 +4,7 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="row ? setRoleItem({ options }) : addRoleItem" :data="formData" :disabled="loading"
+    <Form ref="FormRef" :items="appInfo ? addRoleItem : setRoleItem({ options })" :data="formData" :disabled="loading"
       :labelCol="{ span: 6 }" />
   </Modal>
 </template>
@@ -27,6 +27,7 @@ const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
 const formData = reactive({
+  topUnit: userInfo.value.topUnit,
   isValid: 'T',
 })
 const options = ref([])

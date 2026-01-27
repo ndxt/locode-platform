@@ -37,7 +37,7 @@ const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
-  const { userName, loginName } = s.row
+  const { userName, loginName } = props.row
   Object.assign(formData, { userName, loginName, newPassword: getRandomString() })
 }
 const submit = async () => {
