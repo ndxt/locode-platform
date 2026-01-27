@@ -91,13 +91,11 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     }
 
     @Override
-    public void deleteFromRecycleBin(String applicationId, Set<String> optApiIds) {
-        for(String optApiId : optApiIds){
-            Map<String, Object> idMap = CollectionsOpt.createHashMap(
-                    "applicationId", applicationId, "deleted", "T", "optApiId", optApiId);
-            optApiInfoDao.deleteObjectsByProperties(idMap);
-            optApiDraftDao.deleteObjectsByProperties(idMap);
-        }
+    public void deleteFromRecycleBin(String applicationId, String optApiId) {
+        Map<String, Object> idMap = CollectionsOpt.createHashMap(
+                "applicationId", applicationId, "deleted", "T", "optApiId", optApiId);
+        optApiInfoDao.deleteObjectsByProperties(idMap);
+        optApiDraftDao.deleteObjectsByProperties(idMap);
     }
 
     @Override

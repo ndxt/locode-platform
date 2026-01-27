@@ -15,6 +15,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
 import net.locode.platform.resource.utils.DataCheckResult;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -110,8 +111,8 @@ public class CheckRuleOperation implements BizOperation {
                     if (appendResult) {
                         jsonObject.put(resultFieldName, result.getResult());
                     }
-                    if (appendMsg) {
-                        jsonObject.put(msgFieldName, result.getErrorMessage());
+                    if (appendMsg && StringUtils.isNotBlank(result.getErrorMessage())) {
+                        jsonObject.put(msgFieldName,"检验"+ checkField + "报错：" + result.getErrorMessage());
                     }
                 }
             }
