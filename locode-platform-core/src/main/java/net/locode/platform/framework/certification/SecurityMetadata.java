@@ -48,7 +48,7 @@ public class SecurityMetadata {
     public static void evictCache(String cacheName, String mapKey){
         if(cacheName.equals("UserRole")) {
             if(StringUtils.isNotBlank(mapKey)){
-                if(!userRolesRepo.containsKey(mapKey)) {
+                if(userRolesRepo.containsKey(mapKey)) {
                     userRolesRepo.get(mapKey).evictCache();
                 }
             }
