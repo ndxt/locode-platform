@@ -111,8 +111,8 @@ public class CheckRuleOperation implements BizOperation {
                     if (appendResult) {
                         jsonObject.put(resultFieldName, result.getResult());
                     }
-                    if (appendMsg && StringUtils.isNotBlank(result.getErrorMessage())) {
-                        jsonObject.put(msgFieldName,"检验"+ checkField + "报错：" + result.getErrorMessage());
+                    if (appendMsg) {
+                        jsonObject.put(msgFieldName, result.getErrorMessage());
                     }
                 }
             }
