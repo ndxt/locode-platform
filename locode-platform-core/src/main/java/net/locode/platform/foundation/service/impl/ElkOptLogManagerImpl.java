@@ -172,7 +172,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
 
             return result;
         } catch (Exception e) {
-            logger.error("查询异常,异常信息：" + e.getMessage());
+            logger.error("查询异常,异常信息：{}", e.getMessage());
             throw new ObjectException(ObjectException.UNKNOWN_EXCEPTION,
                 "查询日志失败:"+e.getMessage(), e);
         }

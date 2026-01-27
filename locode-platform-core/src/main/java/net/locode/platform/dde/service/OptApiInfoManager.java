@@ -1,5 +1,6 @@
 package net.locode.platform.dde.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 
@@ -81,4 +82,11 @@ public interface OptApiInfoManager {
      */
     List<OptApiDraft> listOptApiDrafts(Map<String, Object> filterMap);
 
+    /**
+     * 构建租户下面全局的API树
+     *  顶层为应用，节点模块树
+     * @param topUnit 租户
+     * @return API树
+     */
+    JSONArray listTopUntOptApiTrees(String topUnit);
 }

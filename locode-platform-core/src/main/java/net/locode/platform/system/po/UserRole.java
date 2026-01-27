@@ -25,7 +25,7 @@ public class UserRole implements Serializable {
     @Id
     @Column(name = "USER_CODE")
     @Schema(title = "用户代码")
-    @DictionaryMap(value = {"userCode", "loginName"}, fieldName = {"userName", "loginName"})
+    @DictionaryMap(value = {"userCode", "userInfo.loginName"}, fieldName = {"userName", "loginName"})
     private String userCode;
 
     @Id
