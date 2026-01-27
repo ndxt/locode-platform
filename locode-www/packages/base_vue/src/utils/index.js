@@ -145,6 +145,7 @@ export function flatTree(data, options = {}) {
     if (!Array.isArray(data)) return []
     const {
         subKey = 'children',
+        cb = () => null,
     } = options
     return data.reduce((result, node) => {
         const copyNode = Object.assign({}, node)
@@ -153,6 +154,7 @@ export function flatTree(data, options = {}) {
         if (node[subKey] && node[subKey].length) {
             result.push(...flatTree(node[subKey], options))
         }
+        cb(copyNode)
         return result
     }, [])
 }

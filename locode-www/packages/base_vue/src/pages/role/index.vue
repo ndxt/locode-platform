@@ -36,7 +36,7 @@
           </Form>
           <Table ref="UserTableRef" column="systemRoleUserColumn" :query="powerApi.listRoleUser">
             <template #operation="row">
-              <a-popconfirm :title="`从角色（${roleUser.selected.roleName}）中删除用户（${row.userName}）？`" placement="topRight"
+              <a-popconfirm :title="`从角色（${roleMenu.selected.roleName}）中删除用户（${row.userName}）？`" placement="topRight"
                 @confirm="roleUser.remove(row)">
                 <DeleteOutlined class="red" />
               </a-popconfirm>

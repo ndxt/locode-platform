@@ -31,6 +31,7 @@ const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
   const [obtainDate, secedeDate] = formData.date
+  delete formData.date
   const { code } = await powerApi.addUserRole({
     ...formData,
     obtainDate: dayjs(obtainDate).format('YYYY-MM-DD'),

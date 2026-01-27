@@ -1,22 +1,27 @@
 <template>
     <div class="panel_div">
         <div class="left">
-            <Form layout="inline" :items="reloadUserItem({ reload: userList.reload })" :data="userList.params"
-                @finish="userList.reload" style="margin-bottom: 10px">
-                <template #operation>
-                    <SetUser @ok="userList.reload" />
-                </template>
-            </Form>
-            <Table ref="UserTableRef" :selection="{ type: 'radio' }" column="systemUserColumn"
-                :query="orgApi.listSubUnitUser" @select="userList.select">
-                <template v-slot:operation="row">
-                    <SetUser :row="row" @ok="userList.reload" />
-                    <SetPassword :row="row" />
-                    <a-popconfirm :title="`删除用户（${row.userName}）？`" @confirm="userList.remove(row)">
-                        <DeleteOutlined class="red" />
-                    </a-popconfirm>
-                </template>
-            </Table>
+            <div class="search">
+                <a-input allowClear v-model:value="userList.params" placeholder="请输入姓名或代码" />
+                <SetUser @ok="userList.reload" />
+            </div>
+            <a-spin v-if="userList.loading" class="center" />
+            <template v-else>
+                <a-tree v-if="userList.tree.length" blockNode defaultExpandAll :treeData="userList.tree"
+                    :selectedKeys="[userList.selected?.userCode]" @select="(key, { node }) => userList.select(node)">
+                    <template #title="row">
+                        <span class="text" :class="{ unit: row.unitCode }">{{ row.title }}</span>
+                        <template v-if="row.userCode">
+                            <SetUser :row="row" @ok="userList.reload" />
+                            <SetPassword :row="row" />
+                            <a-popconfirm :title="`删除用户（${row.userName}）？`" @confirm="userList.remove(row)">
+                                <DeleteOutlined class="red" @click.stop />
+                            </a-popconfirm>
+                        </template>
+                    </template>
+                </a-tree>
+                <Empty v-else class="center" />
+            </template>
         </div>
 
         <div class="right">
@@ -90,14 +95,13 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, orgApi, powerApi } from '@/api'
-import { Form, Table, Empty, DictSelect } from '@/components'
-import { reloadUserItem } from './form_items'
+import { searchTree, flatTree, buildTree } from '@/utils'
+import { Table, Empty, DictSelect } from '@/components'
 import SetUser from '../user/operation/setUser.vue'
 import SetPassword from '../user/operation/setPassword.vue'
 import SetUserUnit from '../user/operation/setUserUnit.vue'
 import SetUserRole from '../user/operation/setUserRole.vue'
 
-const UserTableRef = ref(null)
 const UnitTableRef = ref(null)
 const RoleTableRef = ref(null)
 const store = useStore()
@@ -118,17 +122,46 @@ const userStatus = computed(() => {
     }
 })
 const userList = reactive({
-    params: {
-        topUnit: userInfo.value.topUnit,
-        parentUnitCodes: userInfo.value.topUnit, // 暂无
-    },
+    loading: false,
+    params: '',
+    data: [],
+    tree: computed(() => searchTree(userList.data, userList.params, { keys: ['title'] })),
     selected: {},
     reload: async () => {
+        userList.loading = true
+        userList.data = []
         userList.selected = {}
-        await UserTableRef.value.reload(userList.params)
+        const { topUnit } = userInfo.value
+        const { code, data } = await orgApi.listSubUnitUser({
+            topUnit,
+            parentUnitCodes: topUnit,
+        })
+        if (code == 0 && data && data.length) {
+            // 数据长得有点别扭，需要处理一下
+            userList.data = flatTree(data, {
+                subKey: 'subUnits',
+                cb: node => {
+                    const { unitCode, unitName, unitUsers = [] } = node
+                    // 不管机构还是用户，统一用key、title来展示树
+                    unitUsers.forEach(v => {
+                        v.key = v.userCode
+                        v.title = `${v.userName}（${v.loginName}）`
+                    })
+                    node.key = unitCode
+                    node.title = unitName
+                    node.children = unitUsers
+                    delete node.unitUsers
+                },
+            })
+            userList.data = buildTree(userList.data, {
+                key: 'unitCode',
+                parentKey: 'parentUnit',
+            })
+        }
+        userList.loading = false
     },
-    select: async ([row]) => {
-        const { userCode } = row || {}
+    select: async ({ userCode }) => {
+        if (!userCode) return
         const { code, data } = await userApi.get({
             topUnit: userInfo.value.topUnit,
             userCode,
@@ -183,6 +216,10 @@ onMounted(userList.reload)
 
 <style scoped lang="less">
 .panel_div {
+    .search {
+        display: flex;
+    }
+
     .title {
         margin-bottom: 10px;
     }
@@ -191,11 +228,42 @@ onMounted(userList.reload)
         flex: 1;
         display: flex;
         flex-direction: column;
-        overflow: hidden;
+
+        :deep(.ant-tree) {
+            margin-top: 10px;
+            overflow: hidden auto;
+            flex: auto;
+            background: none;
+        }
+
+        :deep(.ant-tree-title) {
+            display: flex;
+            align-items: center;
+
+            .text {
+                flex: auto;
+
+                &.unit {
+                    color: #878787;
+                    cursor: default;
+                }
+            }
+
+            &:hover {
+                .anticon {
+                    display: block;
+                }
+            }
+
+            .anticon {
+                font-size: 18px;
+                display: none;
+            }
+        }
     }
 
     .right {
-        flex: 1;
+        flex: 2;
         display: flex;
         flex-direction: column;
         margin-left: 20px;

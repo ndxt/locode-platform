@@ -8,12 +8,11 @@
             </div>
             <a-spin v-if="unitMenu.loading" class="center" />
             <template v-else>
-                <a-tree v-if="unitMenu.tree.length" blockNode autoExpandParent :treeData="unitMenu.tree"
-                    :selectedKeys="[unitMenu.selected?.unitCode]" v-model:expandedKeys="unitMenu.expandKeys"
-                    :fieldNames="{ key: 'unitCode', title: 'unitName' }"
+                <a-tree v-if="unitMenu.tree.length" blockNode defaultExpandAll :treeData="unitMenu.tree"
+                    :selectedKeys="[unitMenu.selected?.unitCode]" :fieldNames="{ key: 'unitCode', title: 'unitName' }"
                     @select="(key, { node }) => unitMenu.select(node)">
                     <template #title="row">
-                        <span style="flex: auto;">{{ row.unitName }}</span>
+                        <span class="text">{{ row.unitName }}</span>
                         <SetUnit :row="row" @ok="unitMenu.reload" />
                         <a-popconfirm :title="`删除机构（${row.unitName}）？`" @confirm="unitMenu.remove(row)">
                             <DeleteOutlined v-if="!row.children || !row.children.length" class="red" @click.stop />
@@ -107,12 +106,10 @@ const unitMenu = reactive({
     data: [],
     tree: computed(() => searchTree(unitMenu.data, unitMenu.params, { keys: ['unitName', 'unitCode'] })),
     selected: {},
-    expandKeys: [],
     reload: async () => {
         unitMenu.loading = true
         unitMenu.data = []
         unitMenu.selected = {}
-        unitMenu.expandKeys = []
         const { code, data: { objList } = {} } = await orgApi.listUnit({
             topUnit: userInfo.value.topUnit,
             pageSize: 999,
@@ -123,12 +120,10 @@ const unitMenu = reactive({
                 parentKey: 'parentUnit',
             })
             unitMenu.select(unitMenu.data[0])
-            unitMenu.expandKeys = [unitMenu.data[0].unitCode]
         }
         unitMenu.loading = false
     },
     select: async ({ unitCode }) => {
-        // unitMenu.selected = {}
         const { code, data } = await orgApi.getUnit({
             topUnit: userInfo.value.topUnit,
             unitCode,
@@ -173,7 +168,7 @@ onMounted(unitMenu.reload)
     }
 
     .left {
-        flex: 3;
+        flex: 1;
         display: flex;
         flex-direction: column;
 
@@ -187,6 +182,10 @@ onMounted(unitMenu.reload)
         :deep(.ant-tree-title) {
             display: flex;
             align-items: center;
+
+            .text {
+                flex: auto;
+            }
 
             &:hover {
                 .anticon {
@@ -202,7 +201,7 @@ onMounted(unitMenu.reload)
     }
 
     .right {
-        flex: 7;
+        flex: 2;
         display: flex;
         flex-direction: column;
         margin-left: 20px;
