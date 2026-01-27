@@ -128,13 +128,13 @@ public class RolePowerManagerImpl implements RolePowerManager {
     }
 
     @Override
-    public List<UserRole> listUserRolesByUser(String topUnit, String userCode) {
-        return userRoleDao.listObjectsByProperties(Map.of("topUnit", topUnit, "userCode", userCode));
-    }
-
-    @Override
-    public List<UserRole> listUserRolesByRole(String roleCode) {
-        return userRoleDao.listRoleUsers(roleCode);
+    public JSONArray listRoleUserByRole(String roleCode){
+        return DatabaseOptUtils.listObjectsBySqlAsJson(userRoleDao,
+                "select a.USER_CODE, a.ROLE_CODE, a.CHANGE_DESC, a.CREATE_TIME, a.creator," +
+                        " b.ROLE_NAME, b.TOP_UNIT, b.APPLICATION_ID " +
+                        " from F_USER_ROLE a join F_ROLE_INFO b on a.ROLE_CODE = b.ROLE_CODE " +
+                        " where a.ROLE_CODE = ?  ",
+                new Object[]{roleCode});
     }
 
     @Override
@@ -143,13 +143,13 @@ public class RolePowerManagerImpl implements RolePowerManager {
             return DatabaseOptUtils.listObjectsBySqlAsJson(userRoleDao,
                     "select a.USER_CODE, a.ROLE_CODE, a.CHANGE_DESC, a.CREATE_TIME, a.creator," +
                             " b.ROLE_NAME, b.TOP_UNIT, b.APPLICATION_ID " +
-                            " form F_USER_ROLE a join F_ROLE_INFO b on a.ROLE_CODE = b.ROLE_CODE " +
+                            " from F_USER_ROLE a join F_ROLE_INFO b on a.ROLE_CODE = b.ROLE_CODE " +
                             " where b.TOP_UNIT = ? and a.USER_CODE = ? ", new Object[]{topUnit, userCode});
         }
         return DatabaseOptUtils.listObjectsBySqlAsJson(userRoleDao,
                 "select a.USER_CODE, a.ROLE_CODE, a.CHANGE_DESC, a.CREATE_TIME, a.creator," +
                         " b.ROLE_NAME, b.TOP_UNIT, b.APPLICATION_ID " +
-                        " form F_USER_ROLE a join F_ROLE_INFO b on a.ROLE_CODE = b.ROLE_CODE " +
+                        " from F_USER_ROLE a join F_ROLE_INFO b on a.ROLE_CODE = b.ROLE_CODE " +
                         " where b.TOP_UNIT = ?  and b.APPLICATION_ID = ? and a.USER_CODE = ? ",
                 new Object[]{topUnit, applicationId, userCode});
     }
