@@ -19,6 +19,6 @@ export const reloadRoleUserItem = [
 export const setRoleUserItem = ({ disabledDate }) => [
   { key: 'roleName', label: '角色名称', readonly: true },
   { key: 'userCode', label: '姓名', type: 'UserSelect', validate: true },
-  { key: 'date', label: '生效日期', type: 'DatePicker', validate: true, property: { format: 'YYYY-MM-DD', disabledDate } },
+  { key: 'date', label: '生效日期', type: 'RangePicker', validate: true, property: { format: 'YYYY-MM-DD', disabledDate } },
   { key: 'changeDesc', label: '描述', type: 'Textarea', property: { rows: 3 } }
 ]

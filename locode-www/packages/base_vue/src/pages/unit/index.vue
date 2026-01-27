@@ -222,7 +222,7 @@ onMounted(unitMenu.reload)
     }
 
     .left {
-        flex: 3;
+        flex: 1;
         display: flex;
         flex-direction: column;
 
@@ -251,7 +251,7 @@ onMounted(unitMenu.reload)
     }
 
     .right {
-        flex: 7;
+        flex: 2;
         display: flex;
         flex-direction: column;
         margin-left: 20px;

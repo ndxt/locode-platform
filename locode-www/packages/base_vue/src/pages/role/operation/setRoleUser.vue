@@ -9,7 +9,8 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { powerApi } from '@/api'
@@ -21,8 +22,12 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
-const formData = reactive({})
+const formData = reactive({
+  topUnit: userInfo.value.topUnit,
+})
 const after = async read => {
   read()
   const { roleCode, roleName } = props.role
@@ -33,7 +38,8 @@ const submit = async () => {
   await FormRef.value.Form.validate()
   loading.value = true
   const [obtainDate, secedeDate] = formData.date
-  const { code } = await powerApi.addRoleUser({
+  delete formData.date
+  const { code } = await powerApi.addUserRole({
     ...formData,
     obtainDate: dayjs(obtainDate).format('YYYY-MM-DD'),
     secedeDate: dayjs(secedeDate).format('YYYY-MM-DD'),

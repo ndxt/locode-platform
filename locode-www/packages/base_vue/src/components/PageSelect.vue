@@ -2,8 +2,9 @@
   <template v-if="readonly">
     {{options.find(f => f.modelId === internalValue)?.modelName || internalValue}}
   </template>
-  <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear :options="options" optionFilterProp="label"
-    :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'modelId', label: 'modelName' }" @change="change" />
+  <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear showSearch :options="options"
+    optionFilterProp="label" :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'modelId', label: 'modelName' }"
+    @change="change" />
 </template>
 
 <script setup>
