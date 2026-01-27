@@ -64,13 +64,11 @@ public class PageDefineManagerImpl implements PageDefineManager {
     }
 
     @Override
-    public void deleteFromRecycleBin(String applicationId, Set<String> pageIds) {
-        for(String pageId : pageIds) {
-            Map<String, Object> idMap = CollectionsOpt.createHashMap(
-                    "applicationId", applicationId, "deleted", "T", "pageId", pageId);
-            pageDraftDao.deleteObjectsByProperties(idMap);
-            pageDefineDao.deleteObjectsByProperties(idMap);
-        }
+    public void deleteFromRecycleBin(String applicationId, String pageId) {
+        Map<String, Object> idMap = CollectionsOpt.createHashMap(
+                "applicationId", applicationId, "deleted", "T", "pageId", pageId);
+        pageDraftDao.deleteObjectsByProperties(idMap);
+        pageDefineDao.deleteObjectsByProperties(idMap);
     }
 
     @Override

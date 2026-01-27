@@ -1,5 +1,6 @@
 package net.locode.platform.dde.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 
@@ -55,9 +56,9 @@ public interface OptApiInfoManager {
     /**
      * 清空回收站，永久删除应用下的流程
      * @param applicationId 应用ID
-     * @param optApiIds API IDS
+     * @param optApiId API ID
      */
-    void deleteFromRecycleBin(String applicationId, Set<String> optApiIds);
+    void deleteFromRecycleBin(String applicationId, String optApiId);
 
     /**
      * 发布草稿（将OptApiDraft转换为OptApiInfo）
@@ -81,4 +82,11 @@ public interface OptApiInfoManager {
      */
     List<OptApiDraft> listOptApiDrafts(Map<String, Object> filterMap);
 
+    /**
+     * 构建租户下面全局的API树
+     *  顶层为应用，节点模块树
+     * @param topUnit 租户
+     * @return API树
+     */
+    JSONArray listTopUntOptApiTrees(String topUnit);
 }

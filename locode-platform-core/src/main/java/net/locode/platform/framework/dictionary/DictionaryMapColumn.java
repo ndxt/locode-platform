@@ -46,7 +46,7 @@ public class DictionaryMapColumn implements Serializable {
         if(/*dictionaryMap.value()==null ||*/ dictionaryMap.value().length==0)
             return null;
         List<DictionaryMapColumn> columns = new ArrayList<>(dictionaryMap.value().length);
-        String [] fieldNams = dictionaryMap.fieldName();
+        String [] fieldNames = dictionaryMap.fieldName();
         int i=0;
         for(String sValue : dictionaryMap.value()){
             DictionaryMapColumn col = new DictionaryMapColumn();
@@ -54,8 +54,8 @@ public class DictionaryMapColumn implements Serializable {
             col.setDictCatalog(sValue);
             col.setExpression(dictionaryMap.isExpression());
             col.setMapFieldName(
-                /*fieldNams !=null &&*/ fieldNams.length>i && StringUtils.isNotBlank(fieldNams[i])?
-                    fieldNams[i] : fn+ "Aux"+i);
+                /*fieldNames !=null &&*/ fieldNames.length>i && StringUtils.isNotBlank(fieldNames[i])?
+                    fieldNames[i] : fn+ "Aux"+i);
             columns.add(col);
             i++;
         }

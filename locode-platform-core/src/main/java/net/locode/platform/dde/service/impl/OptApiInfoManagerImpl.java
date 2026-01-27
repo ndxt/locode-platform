@@ -1,10 +1,17 @@
 package net.locode.platform.dde.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.TreeNode;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.dao.OptDataScopeDao;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
@@ -13,10 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 @Service("optApiInfoManager")
 @Transactional
@@ -27,6 +31,9 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Autowired
     private OptApiDraftDao optApiDraftDao;
+
+    @Autowired
+    private OptDataScopeDao optDataScopeDao;
 
     @Override
     public OptApiInfo getOptApiInfo(String optApiId) {
@@ -84,15 +91,12 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     }
 
     @Override
-    public void deleteFromRecycleBin(String applicationId, Set<String> optApiIds) {
-        for(String optApiId : optApiIds){
-            Map<String, Object> idMap = CollectionsOpt.createHashMap(
-                    "applicationId", applicationId, "deleted", "T", "optApiId", optApiId);
-            optApiInfoDao.deleteObjectsByProperties(idMap);
-            optApiDraftDao.deleteObjectsByProperties(idMap);
-        }
+    public void deleteFromRecycleBin(String applicationId, String optApiId) {
+        Map<String, Object> idMap = CollectionsOpt.createHashMap(
+                "applicationId", applicationId, "deleted", "T", "optApiId", optApiId);
+        optApiInfoDao.deleteObjectsByProperties(idMap);
+        optApiDraftDao.deleteObjectsByProperties(idMap);
     }
-
 
     @Override
     public OptApiInfo publishOptApiDraft(String optApiId, String optUser) {
@@ -164,4 +168,45 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         return optApiDraftDao.listObjectsByProperties(filterMap);
     }
 
+    @Override
+    public JSONArray listTopUntOptApiTrees(String topUnit) {
+        JSONArray jsonArray = DatabaseOptUtils.listObjectsBySqlAsJson(
+                optApiInfoDao,
+                "select APPLICATION_ID, APP_NAME from F_APPLICATION_INFO where TOP_UNIT = ?",
+                new Object[]{topUnit});
+        if (jsonArray == null || jsonArray.isEmpty()) {
+            return jsonArray;
+        }
+        for(Object jsonObject : jsonArray){
+            if (jsonObject instanceof JSONObject jo){
+                String appId = jo.getString("applicationId");
+                JSONArray objects = DatabaseOptUtils.listObjectsBySqlAsJson(
+                        optApiInfoDao,
+                        "select MODULE_ID, PRE_MODULE_ID, APPLICATION_ID, MODULE_NAME, IS_IN_TOOLBAR, ORDER_IND "+
+                        " from F_MODULE_INFO where APPLICATION_ID =?", new Object[]{appId});
+                if(objects != null && !objects.isEmpty()){
+                    List<JSONObject> moduleList = new ArrayList<>(objects.size()+1);
+                    for(Object module : objects){
+                        if (module instanceof JSONObject mo){
+                            String moduleId = mo.getString("moduleId");
+                            mo.put("optApis", DatabaseOptUtils.listObjectsBySqlAsJson(
+                                    optApiInfoDao,
+                                    "select OPT_API_ID, OPT_NAME, MODULE_ID, OPT_DESC from F_OPT_API_INFO" +
+                                            " where MODULE_ID = ?", new Object[]{moduleId}));
+                            mo.put("dataScopes", DatabaseOptUtils.listObjectsBySqlAsJson(
+                                    optApiInfoDao,
+                                    "select OPT_SCOPE_CODE, SCOPE_NAME, MODULE_ID, SCOPE_MEMO from F_OPT_DATA_SCOPE" +
+                                            " where MODULE_ID = ?", new Object[]{moduleId}));
+                            moduleList.add(mo);
+                        }
+                    }
+                    List<TreeNode<JSONObject>> moduleTree =
+                            CollectionsOpt.storedAsTree(moduleList, (p, c) ->
+                                    p.getString("moduleId").equals(c.getString("preModuleId")));
+                    jo.put("modules", TreeNode.toJSONArray(moduleTree));
+                }
+            }
+        }
+        return jsonArray;
+    }
 }

@@ -1,5 +1,6 @@
 package net.locode.platform.system.controller;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.aliyun.core.utils.StringUtils;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +17,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -191,16 +193,20 @@ public class RolePowerController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "查询用户的所有角色")
     @CertificateFilter(topUnit = "topUnit")
-    public List<UserRole> listUserRolesByUser(@PathVariable String userCode, String topUnit) {
-        return rolePowerManager.listUserRolesByUser(topUnit, userCode);
+    public JSONArray listUserRolesByUser(@PathVariable String userCode, String topUnit) {
+        JSONArray userRoles = rolePowerManager.listUserRoleInfoByUser(topUnit, null, userCode);
+        return DictionaryMapUtils.mapJsonArray(topUnit, userRoles,
+                DictionaryMapUtils.getDictionaryMapColumns(UserRole.class));
     }
 
     @GetMapping("/roleUser/{roleCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询角色的所有用户")
     @CertificateFilter(topUnit = "topUnit")
-    public List<UserRole> listUserRolesByRole(@PathVariable String roleCode, String topUnit) {
-        return rolePowerManager.listUserRolesByRole(roleCode);
+    public JSONArray listUserRolesByRole(@PathVariable String roleCode, String topUnit) {
+        JSONArray userRoles = rolePowerManager.listRoleUserByRole(roleCode);
+        return DictionaryMapUtils.mapJsonArray(topUnit, userRoles,
+                DictionaryMapUtils.getDictionaryMapColumns(UserRole.class));
     }
 
 }

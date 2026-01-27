@@ -38,9 +38,7 @@ public interface RolePowerManager {
 
     void deleteUserRole(String userCode, String roleCode);
 
-    List<UserRole> listUserRolesByUser(String topUnit, String userCode);
-
-    List<UserRole> listUserRolesByRole(String roleCode);
+    JSONArray listRoleUserByRole(String roleCode);
 
     JSONArray listUserRoleInfoByUser(String topUnit, String applicationId, String userCode);
 
