@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -42,6 +44,7 @@ public class UnitInfo implements Serializable {
 
     @Column(name = "UNIT_TYPE")
     @Schema(title = "机构类别")
+    @DictionaryMap(fieldName="unitTypeText", value = ConstValueRepo.DATA_CATALOG_UNIT_TYPE)
     private String unitType;
 
     @Column(name = "UNIT_STATUS")

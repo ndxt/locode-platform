@@ -1,0 +1,100 @@
+package net.locode.platform.application.service.impl;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.ObjectException;
+import lombok.extern.slf4j.Slf4j;
+import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Date;
+import java.util.List;
+
+@Slf4j
+@Service
+@Transactional
+public class ModuleManagerImpl implements ModuleManager {
+
+    @Autowired
+    private ModuleInfoDao moduleInfoDao;
+
+    @Override
+    public ModuleInfo createModule(ModuleInfo moduleInfo, UserInfo currentUser) {
+        if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用ID不能为空");
+        }
+        Date now = DatetimeOpt.currentUtilDate();
+        moduleInfo.setCreator(currentUser.getUserCode());
+        moduleInfo.setCreateTime(now);
+        moduleInfo.setLastUpdator(currentUser.getUserCode());
+        moduleInfo.setLastUpdateTime(now);
+        moduleInfoDao.saveModuleInfo(moduleInfo);
+        return moduleInfo;
+    }
+
+    @Override
+    public void deleteModule(ModuleInfo moduleInfo) {
+        moduleInfoDao.deleteModule(moduleInfo.getModuleId());
+    }
+
+    @Override
+    public ModuleInfo getModuleById(String moduleId) {
+        return moduleInfoDao.getModuleById(moduleId);
+    }
+
+    @Override
+    public void updateModuleInfo(ModuleInfo dbModuleInfo, ModuleInfo moduleInfo, UserInfo currentUser) {
+        dbModuleInfo.setPreModuleId(moduleInfo.getPreModuleId());
+        dbModuleInfo.setModuleName(moduleInfo.getModuleName());
+        dbModuleInfo.setModuleType(moduleInfo.getModuleType());
+        dbModuleInfo.setPageCode(moduleInfo.getPageCode());
+        dbModuleInfo.setIsInToolbar(moduleInfo.getIsInToolbar());
+        dbModuleInfo.setOrderInd(moduleInfo.getOrderInd());
+        dbModuleInfo.setIconUri(moduleInfo.getIconUri());
+        dbModuleInfo.setLastUpdator(currentUser.getUserCode());
+        dbModuleInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        moduleInfoDao.updateModuleInfo(dbModuleInfo);
+    }
+
+    @Override
+    public String getModuleRequirementDesc(String moduleId) {
+        return moduleInfoDao.getModuleRequirementDesc(moduleId);
+    }
+
+    @Override
+    public void updateModuleRequirementDesc(ModuleInfo moduleInfo, String requirementDesc, UserInfo currentUser) {
+        moduleInfo.setRequirementDesc(requirementDesc);
+        moduleInfo.setLastUpdator(currentUser.getUserCode());
+        moduleInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        moduleInfoDao.updateModuleRequirementDesc(moduleInfo);
+    }
+
+    @Override
+    public JSONObject getModuleTableDesignJson(String moduleId) {
+        return moduleInfoDao.getModuleTableDesignJson(moduleId);
+    }
+
+    @Override
+    public void updateModuleTableDesignJson(ModuleInfo moduleInfo, JSONObject tableDesignJson, UserInfo currentUser) {
+        moduleInfo.setTableDesignJson(tableDesignJson);
+        moduleInfo.setLastUpdator(currentUser.getUserCode());
+        moduleInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        moduleInfoDao.updateModuleTableDesignJson(moduleInfo);
+    }
+
+    @Override
+    public List<ModuleInfo> listModulesByApp(String applicationId) {
+        List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(applicationId);
+        CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
+                ModuleInfo::getModuleId , ModuleInfo::getPreModuleId));
+        return modules;
+    }
+}

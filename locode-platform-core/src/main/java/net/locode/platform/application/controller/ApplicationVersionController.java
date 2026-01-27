@@ -35,18 +35,6 @@ public class ApplicationVersionController extends BaseController {
     @Autowired
     private ApplicationManager applicationManager;
 
-    //TODO: 相关接口
-    // 1. 从草稿创建版本
-    // 2. 从运行环境创建版本
-    // 3. 版本列表
-    // 4. Git同步
-    // 5. 从Git拉取版本
-    // 6. 导入版本到开发环境
-    // 7. 导入版本到运行环境
-    // 8. 下载版本
-    // 9. 上传版本
-    // 10. 删除版本
-
     /**
      * 1. 从开发环境（草稿）创建版本
      * 将应用的所有开发数据导出为JSON文件并提交到Git本地仓库

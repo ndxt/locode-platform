@@ -1,5 +1,7 @@
 package net.locode.platform.application.dao;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -20,9 +22,53 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
     public ModuleInfo getModuleById(String moduleId) {
         return this.getObjectById(moduleId);
     }
+
+    public void saveModuleInfo(ModuleInfo moduleInfo) {
+        super.saveNewObject(moduleInfo);
+    }
+
+    public void updateModuleInfo(ModuleInfo moduleInfo) {
+        super.updateObject(new String[]{
+                "preModuleId", "moduleName", "moduleType", "pageCode",
+                "isInToolbar", "orderInd", "iconUri", "lastUpdator", "lastUpdateTime"
+        }, moduleInfo);
+    }
+
+    public void updateModuleRequirementDesc(ModuleInfo moduleInfo) {
+        super.updateObject(new String[]{
+                "requirementDesc", "lastUpdator", "lastUpdateTime"
+        }, moduleInfo);
+    }
+
+    public void updateModuleTableDesignJson(ModuleInfo moduleInfo) {
+        super.updateObject(new String[]{
+                "tableDesignJson", "lastUpdator", "lastUpdateTime"
+        }, moduleInfo);
+    }
+
+    public void deleteModule(String moduleId) {
+        super.deleteObjectById(moduleId);
+    }
+
+    public String getModuleRequirementDesc(String moduleId) {
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select REQUIREMENT_DESC from F_MODULE_INFO where MODULE_ID = ?",
+                new Object[]{moduleId}));
+    }
+
+    public JSONObject getModuleTableDesignJson(String moduleId) {
+        Object jsonObj = DatabaseOptUtils.getScalarObjectQuery(this,
+                "select TABLE_DESIGN_JSON from F_MODULE_INFO where MODULE_ID = ?",
+                new Object[]{moduleId});
+        String jsonStr = StringBaseOpt.castObjectToString(jsonObj);
+        if (StringUtils.isBlank(jsonStr)) {
+            return null;
+        }
+        return JSON.parseObject(jsonStr);
+    }
     public ModuleInfo getCommonModule(String applicationId) {
         return this.getObjectByProperties(CollectionsOpt.createHashMap(
-                "applicationId", applicationId, "moduleName", "C"));
+                "applicationId", applicationId, "moduleType", "C"));
     }
 
     /**

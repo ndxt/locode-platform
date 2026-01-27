@@ -1,5 +1,6 @@
 package net.locode.platform.system.controller;
 
+import com.aliyun.core.utils.StringUtils;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -62,6 +63,10 @@ public class RolePowerController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "新增角色")
     public void saveRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
+        if(StringUtils.isBlank(roleInfo.getTopUnit())){
+            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
+                    "角色归属租户不能为空！");
+        }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkUserEditRolePower(roleInfo, currentUser);
         roleInfo.setCreator(currentUser.getUserCode());
