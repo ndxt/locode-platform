@@ -1,5 +1,7 @@
 package net.locode.platform.resource.service.impl;
 
+import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.dao.DataCheckRuleDao;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
@@ -48,6 +50,21 @@ public class DataCheckRuleManagerImpl implements DataCheckRuleManager {
     @Override
     public List<DataCheckRule> listRulesByIds(Collection<String> ruleIds){
         return dataCheckRuleDao.listObjectsByProperties(Map.of("ruleId_in",ruleIds));
+    }
+
+    @Override
+    public List<DataCheckRule> listRulesByTopUnitWithSystem(String topUnit) {
+        return dataCheckRuleDao.listRulesByTopUnitWithSystem(topUnit);
+    }
+
+    @Override
+    public List<DataCheckRule> listRulesByFilter(String topUnit, Map<String, Object> filterMap, PageDesc pageDesc) {
+        if(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)){
+            filterMap.put("topUnit", topUnit);
+        }else {
+            filterMap.put("topUnit_in", new String[]{topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT});
+        }
+        return dataCheckRuleDao.listObjectsByProperties(filterMap, pageDesc);
     }
 
 }

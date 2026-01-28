@@ -51,11 +51,4 @@ public class DataCheckRuleDao extends BaseDaoImpl<DataCheckRule, String> {
                 new String[]{topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT}));
     }
 
-    public List<DataCheckRule> listRulesByTopUnitWithSystem(String topUnit, PageDesc pageDesc) {
-        if(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)){
-            return this.listObjectsByProperties(Map.of("topUnit", topUnit), pageDesc);
-        }
-        return this.listObjectsByProperties(Map.of("topUnit_in",
-                new String[]{topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT}), pageDesc);
-    }
 }

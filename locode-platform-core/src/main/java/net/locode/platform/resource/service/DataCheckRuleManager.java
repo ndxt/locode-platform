@@ -47,5 +47,8 @@ public interface DataCheckRuleManager {
      */
     List<DataCheckRule> listRulesByIds(Collection<String> ruleIds);
 
+    List<DataCheckRule> listRulesByTopUnitWithSystem(String topUnit);
+
+    List<DataCheckRule> listRulesByFilter(String topUnit, Map<String, Object> filterMap, PageDesc pageDesc);
 
 }
