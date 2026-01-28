@@ -32,9 +32,6 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     @Autowired
     private OptApiDraftDao optApiDraftDao;
 
-    @Autowired
-    private OptDataScopeDao optDataScopeDao;
-
     @Override
     public OptApiInfo getOptApiInfo(String optApiId) {
         return optApiInfoDao.getObjectById(optApiId);

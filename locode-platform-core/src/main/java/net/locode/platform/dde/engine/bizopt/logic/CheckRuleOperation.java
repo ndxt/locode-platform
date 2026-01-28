@@ -15,7 +15,6 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
 import net.locode.platform.resource.utils.DataCheckResult;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -23,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service("checkRuleOperation")
 public class CheckRuleOperation implements BizOperation {
@@ -77,7 +77,7 @@ public class CheckRuleOperation implements BizOperation {
         String msgFieldName = bizOptNode.getStringParam(varTrans, "msgFieldName", "__check_rule_result_msg");
         //fileName
         JSONArray checkRules = bizOptNode.getArrayParam(varTrans,"checkRules");
-        List<String> ruleIds = CollectionsOpt.mapCollectionToList(checkRules,
+        Set<String> ruleIds = CollectionsOpt.mapCollectionToSet(checkRules,
                 (a) -> ((JSONObject) a).getString("ruleId"));
         //这样只需要查询一次
         Map<String,Object> queryParam = new HashMap<>();
@@ -95,7 +95,7 @@ public class CheckRuleOperation implements BizOperation {
         return BizOptUtil.createResponseSuccessData(1);
     }
 
-    private static Object appendChekData(Object data, JSONArray checkRules, Map<String,DataCheckRule> ruleMap,
+    private static Object appendChekData(Object data, JSONArray checkRules, Map<String, DataCheckRule> ruleMap,
                                          boolean appendResult, boolean appendMsg, String resultFieldName, String msgFieldName) {
         if(data instanceof JSONObject jsonObject){
             DataCheckResult result = DataCheckResult.create();
@@ -108,13 +108,14 @@ public class CheckRuleOperation implements BizOperation {
                     String checkField = ruleInfo.getString("fieldName");
                     paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
                     result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, true);
-                    if (appendResult) {
-                        jsonObject.put(resultFieldName, result.getResult());
-                    }
-                    if (appendMsg) {
-                        jsonObject.put(msgFieldName, result.getErrorMessage());
-                    }
+
                 }
+            }
+            if (appendResult) {
+                jsonObject.put(resultFieldName, result.getResult());
+            }
+            if (appendMsg) {
+                jsonObject.put(msgFieldName, result.getErrorMessage());
             }
             return jsonObject;
         }

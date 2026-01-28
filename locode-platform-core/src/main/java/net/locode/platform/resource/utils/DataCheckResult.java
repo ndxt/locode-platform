@@ -19,13 +19,13 @@ import java.util.Map;
 @Data
 public class DataCheckResult {
     /**
-     * 验证结果
+     * 验证结果 true 表示通过 false 表示未通过
      */
     private  Boolean result;
     /**
      * 验证错误消息提示
      */
-    private List<String> errorMsgList;
+    private StringBuilder errorMsg;
 
     public static final  Map<String, ExtendFunc> extraFunc = new HashMap<>();
     static {
@@ -50,42 +50,40 @@ public class DataCheckResult {
         if(result){
             return null;
         }
-        StringBuilder sb = new StringBuilder();
-        for(String msg : errorMsgList){
-            sb.append(msg).append("\r\n");
-        }
-        return sb.toString();
+        return errorMsg.toString();
     }
 
     public DataCheckResult(){
         result = true;
-        errorMsgList = new ArrayList<>(4);
+        errorMsg = new StringBuilder();
     }
 
     public void reset(){
         result = true;
-        errorMsgList.clear();
+        errorMsg.setLength(0);
     }
 
     public static DataCheckResult create(){
         return new DataCheckResult();
     }
 
-    public void runCheckRule(DataCheckRule rule, Map<String, Object> realParams,
+    private void runCheckRule(String fieldName, DataCheckRule rule, Map<String, Object> realParams,
                                         boolean makeErrorMessage, boolean nullAsTrue){
         Object checkValue = realParams.get(DataCheckRule.CHECK_VALUE_TAG);
         if(checkValue==null){
             if(!nullAsTrue) {
                 result = false;
                 if (makeErrorMessage) {
-                    errorMsgList.add(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams));
+                    errorMsg.append(fieldName).append(":")
+                            .append(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams)).append("\r\n");
                 }
             }
         } else if(!BooleanBaseOpt.castObjectToBoolean(
             VariableFormula.calculate(rule.getRuleFormula(), new ObjectTranslate(realParams), extraFunc), false)){
             result = false;
             if(makeErrorMessage) {
-                errorMsgList.add(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams));
+                errorMsg.append(fieldName).append(":")
+                        .append(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams)).append("\r\n");
             }
         }
     }
@@ -100,19 +98,22 @@ public class DataCheckResult {
     public void checkData(Object data, DataCheckRule rule, Map<String, Object> param,
                                      boolean makeErrorMessage, boolean nullAsTrue){
         if(!param.isEmpty()){
+            String checkFieldName = StringBaseOpt.castObjectToString(param.get(DataCheckRule.CHECK_VALUE_TAG));
             Map<String, Object> realParam = new HashMap<>();
             for(Map.Entry<String, Object> ent : param.entrySet()) {
                 if (ent.getValue() instanceof String fieldName) {
-                    Object value = VariableFormula.calculate(fieldName, data);
-                    if (value == null) {
-                        value = fieldName;
+                    if(fieldName.startsWith("f:")){
+                        realParam.put(ent.getKey(), VariableFormula.calculate(fieldName.substring(2), data));
+                    } else if(DataCheckRule.CHECK_VALUE_TAG.equals(ent.getKey())){
+                        realParam.put(ent.getKey(), VariableFormula.calculate(fieldName, data));
+                    } else {
+                        realParam.put(ent.getKey(), fieldName);
                     }
-                    realParam.put(ent.getKey(), value);
                 } else {
                     realParam.put(ent.getKey(), ent.getValue());
                 }
             }
-            runCheckRule(rule, realParam, makeErrorMessage, nullAsTrue);
+            runCheckRule(checkFieldName, rule, realParam, makeErrorMessage, nullAsTrue);
         }
     }
 

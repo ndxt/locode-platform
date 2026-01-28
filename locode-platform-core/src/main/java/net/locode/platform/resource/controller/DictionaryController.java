@@ -170,7 +170,6 @@ public class DictionaryController extends BaseController {
         return datas;
     }
 
-
     @Operation(summary = "导入excel到数据字典明细")
     @RequestMapping(value = "/excelData/{catalogCode}", method = {RequestMethod.POST})
     @WrapUpResponseBody
@@ -216,5 +215,5 @@ public class DictionaryController extends BaseController {
         InputStream inputStream = ExcelExportUtil.generateExcelStream(data, DataDictionary.class);
         UploadDownloadUtils.downloadFile(inputStream, catalogCode+"数据字典明细.xlsx", request, response);
     }
-    // 同步接口
+
 }
