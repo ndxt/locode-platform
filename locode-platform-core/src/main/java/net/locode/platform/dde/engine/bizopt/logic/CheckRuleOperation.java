@@ -35,7 +35,7 @@ public class CheckRuleOperation implements BizOperation {
 
     /**
      * type: check
-     * 校验数据集
+     * 校验数据集； 返回不符合项列表
      * targetData : {
      *     "__type__": "rightValue",
      *     "value": "变量表达式.通常指向一个数据集"
@@ -69,10 +69,6 @@ public class CheckRuleOperation implements BizOperation {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         boolean appendResult = bizOptNode.getBooleanParam(varTrans, "appendResult", false);
         boolean appendMsg = bizOptNode.getBooleanParam(varTrans, "appendMsg", false);
-        if(!appendResult && !appendMsg){
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    messageSource.getMessage("error.701.field_is_blank", new String[]{"必须附加校验结果信息"}, dataOptContext.getLocale()));
-        }
         String resultFieldName = bizOptNode.getStringParam(varTrans, "resultFieldName", "__check_rule_result");
         String msgFieldName = bizOptNode.getStringParam(varTrans, "msgFieldName", "__check_rule_result_msg");
         //fileName
@@ -86,15 +82,17 @@ public class CheckRuleOperation implements BizOperation {
             dataCheckRuleMap.put(dataCheckRule.getRuleId(),dataCheckRule);
         }
         LeftRightPair<String, Object> targetData = bizOptNode.getRightValue(varTrans, "targetData");
-        Object tData = appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
-                appendResult, appendMsg, resultFieldName, msgFieldName);
+        JSONArray errorDataList = new JSONArray();
+        appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
+                appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
-        BizOptUtil.setTargetData(bizModel, targetId, tData);
+        BizOptUtil.setTargetData(bizModel, targetId, errorDataList);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
-    private static Object appendChekData(Object data, JSONArray checkRules, Map<String, DataCheckRule> ruleMap,
-                                         boolean appendResult, boolean appendMsg, String resultFieldName, String msgFieldName) {
+    private static void appendChekData(Object data, JSONArray checkRules, Map<String, DataCheckRule> ruleMap,
+                                         boolean appendResult, boolean appendMsg, String resultFieldName, String msgFieldName,
+                                       JSONArray errorDataList) {
         if(data instanceof JSONObject jsonObject){
             DataCheckResult result = DataCheckResult.create();
             for(Object or : checkRules){
@@ -105,7 +103,16 @@ public class CheckRuleOperation implements BizOperation {
                     DataCheckRule dataCheckRule = ruleMap.get(ruleId);
                     String checkField = ruleInfo.getString("fieldName");
                     paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
-                    result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, false);
+                    boolean checkResult = result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, false);
+                    if(!checkResult){
+                        JSONObject errorData = new JSONObject();
+                        errorData.put("data", jsonObject);
+                        errorData.put("ruleId", ruleId);
+                        errorData.put("ruleName", dataCheckRule.getRuleName());
+                        errorData.put("fieldName", checkField);
+                        errorData.put("errorMsg", result.getLastError());
+                        errorDataList.add(errorData);
+                    }
                 }
             }
             if (appendResult) {
@@ -114,16 +121,13 @@ public class CheckRuleOperation implements BizOperation {
             if (appendMsg) {
                 jsonObject.put(msgFieldName, result.getErrorMessage());
             }
-            return jsonObject;
+            return;
         }
 
         if(data instanceof JSONArray jsonArray){
-            JSONArray resArray = new JSONArray(jsonArray.size());
             for (Object obj : jsonArray) {
-                resArray.add(appendChekData(obj, checkRules, ruleMap, appendResult, appendMsg, resultFieldName, msgFieldName));
+                appendChekData(obj, checkRules, ruleMap, appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);
             }
-            return resArray;
         }
-        return data;
     }
 }

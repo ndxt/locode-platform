@@ -26,6 +26,10 @@ public class DataCheckResult {
      * 验证错误消息提示
      */
     private StringBuilder errorMsg;
+    /**
+     * 最新的错误
+     */
+    private String lastError;
 
     public static final  Map<String, ExtendFunc> extraFunc = new HashMap<>();
     static {
@@ -55,11 +59,13 @@ public class DataCheckResult {
 
     public DataCheckResult(){
         result = true;
+        lastError = null;
         errorMsg = new StringBuilder();
     }
 
     public void reset(){
         result = true;
+        lastError = null;
         errorMsg.setLength(0);
     }
 
@@ -67,20 +73,25 @@ public class DataCheckResult {
         return new DataCheckResult();
     }
 
-    private void runCheckRule(String fieldName, DataCheckRule rule, Map<String, Object> realParams,
+    private boolean runCheckRule(String fieldName, DataCheckRule rule, Map<String, Object> realParams,
                                         boolean makeErrorMessage, boolean nullAsTrue){
         Object checkValue = realParams.get(DataCheckRule.CHECK_VALUE_TAG);
         if(checkValue==null && nullAsTrue){
-            return;
+            return true;
         }
         if(!BooleanBaseOpt.castObjectToBoolean(
             VariableFormula.calculate(rule.getRuleFormula(), new ObjectTranslate(realParams), extraFunc), false)){
             result = false;
             if(makeErrorMessage) {
-                errorMsg.append(fieldName).append(":")
-                        .append(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams)).append("\r\n");
+                if(!errorMsg.isEmpty()){
+                    errorMsg.append("\r\n");
+                }
+                lastError = Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams);
+                errorMsg.append(fieldName).append(":").append(lastError);
             }
+            return false;
         }
+        return true;
     }
     /**
      * 规则校验
@@ -90,7 +101,7 @@ public class DataCheckResult {
      * @param makeErrorMessage 不符合规范时返回的错误信息
      * @param nullAsTrue checkValue 是null的时候 忽略规则
      */
-    public void checkData(Object data, DataCheckRule rule, Map<String, Object> param,
+    public boolean checkData(Object data, DataCheckRule rule, Map<String, Object> param,
                                      boolean makeErrorMessage, boolean nullAsTrue){
         if(!param.isEmpty()){
             String checkFieldName = StringBaseOpt.castObjectToString(param.get(DataCheckRule.CHECK_VALUE_TAG));
@@ -108,7 +119,7 @@ public class DataCheckResult {
                     realParam.put(ent.getKey(), ent.getValue());
                 }
             }
-            runCheckRule(checkFieldName, rule, realParam, makeErrorMessage, nullAsTrue);
+            return runCheckRule(checkFieldName, rule, realParam, makeErrorMessage, nullAsTrue);
         }
     }
 
