@@ -15,4 +15,5 @@ public class ResourceController  extends BaseController {
     @Autowired
     private ApplicationProperties applicationProperties;
 
+
 }

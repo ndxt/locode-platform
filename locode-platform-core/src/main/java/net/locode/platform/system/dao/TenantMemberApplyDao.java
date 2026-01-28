@@ -14,7 +14,7 @@ public class TenantMemberApplyDao extends BaseDaoImpl<TenantMemberApply, JSONObj
         String sqlSen = "select a.user_code, a.top_unit, a.apply_type, a.apply_time, a.apply_state, a.apply_remark," +
                 " a.approve_remark, a.unit_code, a.user_station, a.user_rank, a.POST_RANK ," +
                 " b.tenant_name, c.UNIT_NAME" +
-                " form f_tenant_member_apply a join f_tenant_info b on a.top_unit = b.top_unit " +
+                " from f_tenant_member_apply a join f_tenant_info b on a.top_unit = b.top_unit " +
                 " left join F_UNIT_INFO c on a.unit_code = c.unit_code " +
                 " where a.user_code = ? and a.apply_type =? ";
 
