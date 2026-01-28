@@ -80,9 +80,7 @@ public class CheckRuleOperation implements BizOperation {
         Set<String> ruleIds = CollectionsOpt.mapCollectionToSet(checkRules,
                 (a) -> ((JSONObject) a).getString("ruleId"));
         //这样只需要查询一次
-        Map<String,Object> queryParam = new HashMap<>();
-        queryParam.put("ruleId_in",ruleIds);
-        List<DataCheckRule> dataCheckRuleList = dataCheckRuleManager.listObjectsByProperties(queryParam);
+        List<DataCheckRule> dataCheckRuleList = dataCheckRuleManager.listRulesByIds(ruleIds);
         Map<String,DataCheckRule> dataCheckRuleMap = new HashMap<>();
         for (DataCheckRule dataCheckRule : dataCheckRuleList) {
             dataCheckRuleMap.put(dataCheckRule.getRuleId(),dataCheckRule);

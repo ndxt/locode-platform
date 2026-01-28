@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.resource.po.DataCheckRule;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -41,16 +42,10 @@ public interface DataCheckRuleManager {
 
     /**
      * 查询校验规则
-     * @param properties 查询条件
+     * @param ruleIds 规则Ids
      * @return 校验规则列表
      */
-    List<DataCheckRule> listObjectsByProperties(Map<String, Object> properties);
+    List<DataCheckRule> listRulesByIds(Collection<String> ruleIds);
 
-    /**
-     * 分页查询校验规则
-     * @param properties 查询条件
-     * @param pageDesc 分页信息
-     * @return 校验规则列表
-     */
-    JSONArray listObjectsByPropertiesAsJson(Map<String, Object> properties, PageDesc pageDesc);
+
 }

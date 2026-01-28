@@ -1,5 +1,6 @@
 package net.locode.platform.system.controller;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.SecurityOptUtils;
@@ -260,7 +261,7 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "查询用户申请和邀请信息", description = "查询当前用户的租户申请信息和租户邀请信息")
     @GetMapping(value = "/applyList")
     @WrapUpResponseBody
-    public List<TenantMemberApply> listUserApplyJoinTenant(
+    public JSONArray listUserApplyJoinTenant(
             @Parameter(description = "申请类型：U-用户申请加入租户，T-租户邀请用户", example = "U")
             @RequestParam String applyType,
             @Parameter(description = "申请状态：A-申请中，C-已接受，R-已拒绝，D-已撤销", example = "A")

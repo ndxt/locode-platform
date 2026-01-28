@@ -1,10 +1,16 @@
 package net.locode.platform.dde.controller;
 
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.compiler.ObjectTranslate;
+import com.centit.support.compiler.VariableFormula;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.resource.utils.DataCheckResult;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
@@ -55,5 +61,15 @@ public class DebugApiController extends DoApiController {
                 null, request, response);
     }
 
-    //TODO 添加测试表达式
+    @PostMapping(value = "/testFormula")
+    @Operation(summary = "测试表达式")
+    @WrapUpResponseBody
+    public Object testFormula(@RequestBody JSONObject jsonObject) {
+        VariableFormula variableFormula = new VariableFormula();
+        variableFormula.setExtendFuncMap(DataSetOptUtil.extendFuncs);
+        variableFormula.setTrans( new ObjectTranslate(jsonObject.get("params")));
+        variableFormula.setFormula(jsonObject.containsKey("formula")?jsonObject.getString("formula"):"");
+        return variableFormula.calcFormula();
+    }
+
 }
