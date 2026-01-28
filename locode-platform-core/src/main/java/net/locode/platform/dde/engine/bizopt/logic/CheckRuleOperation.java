@@ -99,6 +99,9 @@ public class CheckRuleOperation implements BizOperation {
                 if(or instanceof JSONObject ruleInfo) {
                     //组装校验参数
                     JSONObject paramMap = ruleInfo.getJSONObject("params");
+                    if(paramMap==null){
+                        paramMap = new JSONObject();
+                    }
                     String ruleId = ruleInfo.getString("ruleId");
                     DataCheckRule dataCheckRule = ruleMap.get(ruleId);
                     String checkField = ruleInfo.getString("fieldName");

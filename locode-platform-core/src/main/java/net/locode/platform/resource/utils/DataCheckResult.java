@@ -103,24 +103,22 @@ public class DataCheckResult {
      */
     public boolean checkData(Object data, DataCheckRule rule, Map<String, Object> param,
                                      boolean makeErrorMessage, boolean nullAsTrue){
-        if(!param.isEmpty()){
-            String checkFieldName = StringBaseOpt.castObjectToString(param.get(DataCheckRule.CHECK_VALUE_TAG));
-            Map<String, Object> realParam = new HashMap<>();
-            for(Map.Entry<String, Object> ent : param.entrySet()) {
-                if (ent.getValue() instanceof String fieldName) {
-                    if(fieldName.startsWith("f:")){
-                        realParam.put(ent.getKey(), VariableFormula.calculate(fieldName.substring(2), data));
-                    } else if(DataCheckRule.CHECK_VALUE_TAG.equals(ent.getKey())){
-                        realParam.put(ent.getKey(), VariableFormula.calculate(fieldName, data));
-                    } else {
-                        realParam.put(ent.getKey(), fieldName);
-                    }
+        String checkFieldName = StringBaseOpt.castObjectToString(param.get(DataCheckRule.CHECK_VALUE_TAG));
+        Map<String, Object> realParam = new HashMap<>();
+        for(Map.Entry<String, Object> ent : param.entrySet()) {
+            if (ent.getValue() instanceof String fieldName) {
+                if(fieldName.startsWith("f:")){
+                    realParam.put(ent.getKey(), VariableFormula.calculate(fieldName.substring(2), data));
+                } else if(DataCheckRule.CHECK_VALUE_TAG.equals(ent.getKey())){
+                    realParam.put(ent.getKey(), VariableFormula.calculate(fieldName, data));
                 } else {
-                    realParam.put(ent.getKey(), ent.getValue());
+                    realParam.put(ent.getKey(), fieldName);
                 }
+            } else {
+                realParam.put(ent.getKey(), ent.getValue());
             }
-            return runCheckRule(checkFieldName, rule, realParam, makeErrorMessage, nullAsTrue);
         }
+        return runCheckRule(checkFieldName, rule, realParam, makeErrorMessage, nullAsTrue);
     }
 
 }
