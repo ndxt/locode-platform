@@ -25,4 +25,5 @@ public class OptDataScopeDao extends BaseDaoImpl<OptDataScope, String> {
         }
         return filters;
     }
+
 }

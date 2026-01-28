@@ -1,0 +1,97 @@
+package net.locode.platform.dde.controller;
+
+
+import com.centit.support.common.ObjectException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.dde.po.OptDataScope;
+import net.locode.platform.dde.service.OptDataScopeManager;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.UserInfo;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * @author codefan@sina.com
+ */
+@Tag(name ="接口数据操作范围维护，用于权限和角色关联")
+@RestController
+@RequestMapping(value = "/dde/optScope")
+public class OptScopeController extends DoApiController {
+    @Autowired
+    private OptDataScopeManager optDataScopeManager;
+
+    @Autowired
+    private ModuleManager moduleManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
+
+    private void checkOptModulePower(String moduleId, UserInfo currentUser) {
+        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
+        if (moduleInfo == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块"+moduleId+"不存在");
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
+        assert applicationInfo != null;
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
+                moduleInfo.getApplicationId(), currentUser.getUserCode());
+    }
+
+    @Operation(summary = "新增数据权限范围", description = "创建新的数据权限范围")
+    @PostMapping
+    @WrapUpResponseBody
+    public OptDataScope createOptDataScope(
+            @Parameter(description = "数据权限范围信息", required = true) @RequestBody OptDataScope optDataScope,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkOptModulePower(optDataScope.getModuleId(), currentUser);
+        optDataScope.setUpdator(currentUser.getUserCode());
+        return optDataScopeManager.createOptDataScope(optDataScope);
+    }
+
+    @Operation(summary = "修改数据权限范围", description = "更新已有的数据权限范围")
+    @PutMapping
+    @WrapUpResponseBody
+    public OptDataScope updateOptDataScope(
+            @Parameter(description = "数据权限范围信息", required = true) @RequestBody OptDataScope optDataScope,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkOptModulePower(optDataScope.getModuleId(), currentUser);
+        optDataScope.setUpdator(currentUser.getUserCode());
+        return optDataScopeManager.updateOptDataScope(optDataScope);
+    }
+
+    @Operation(summary = "删除数据权限范围", description = "删除指定的数据权限范围")
+    @DeleteMapping("/{optScopeCode}")
+    @WrapUpResponseBody
+    public void deleteOptDataScope(
+            @Parameter(description = "数据权限代码", required = true) @PathVariable String optScopeCode,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        OptDataScope optDataScope = optDataScopeManager.getOptDataScope(optScopeCode);
+        checkOptModulePower(optDataScope.getModuleId(), currentUser);
+        optDataScopeManager.deleteOptDataScope(optScopeCode);
+    }
+
+    @Operation(summary = "按模块查询数据权限范围", description = "根据模块ID查询数据权限范围列表")
+    @GetMapping("/module/{moduleId}")
+    @WrapUpResponseBody
+    public List<OptDataScope> listOptDataScopesByModule(
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkOptModulePower(moduleId, currentUser);
+        return optDataScopeManager.listOptDataScopesByModule(moduleId);
+    }
+}
