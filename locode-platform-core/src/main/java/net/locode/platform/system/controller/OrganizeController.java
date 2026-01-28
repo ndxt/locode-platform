@@ -174,14 +174,15 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "查询租户邀请和用户申请列表", description = "查询指定租户的邀请和用户申请信息")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "topUnit")
-    public PageQueryResult<TenantMemberApply> listTenantInviteUser(
+    public PageQueryResult<Object> listTenantInviteUser(
             @Parameter(description = "租户代码", required = true, example = "tenant001")
             @RequestParam String topUnit,
             @Parameter(description = "申请类型：U-用户申请加入，T-租户邀请用户", example = "U")
             @RequestParam(required = false) String applyType,
             PageDesc pageDesc) {
         List<TenantMemberApply> applies = organizeManager.listTenantInviteUser(topUnit, applyType, pageDesc);
-        return PageQueryResult.createResult(applies, pageDesc);
+        return PageQueryResult.createJSONArrayResult(
+               DictionaryMapUtils.objectsToJSONArray(topUnit, applies), pageDesc);
     }
 
     @PostMapping("/inviteUser")

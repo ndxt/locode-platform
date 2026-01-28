@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -23,6 +24,7 @@ public class TenantMemberApply implements Serializable {
     @Id
     @Column(name = "user_code")
     @Schema(title = "用户代码")
+    @DictionaryMap(value = {"userCode", "userInfo.loginName"}, fieldName = {"userName", "loginName"})
     private String userCode;
 
     @Id
@@ -56,6 +58,7 @@ public class TenantMemberApply implements Serializable {
 
     @Column(name = "unit_code")
     @Schema(title = "加入机构")
+    @DictionaryMap(value = "unitCode", fieldName = "unitName")
     private String unitCode;
 
     @Column(name = "user_station")
