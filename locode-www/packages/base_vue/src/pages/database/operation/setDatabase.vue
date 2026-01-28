@@ -9,8 +9,8 @@
       <template #databaseUrl>
         <a-input v-model:value="formData.databaseUrl">
           <template #suffix>
-            <SetUrl v-if="formData.sourceType === 'D'" @ok="url => formData.databaseUrl = url" />
-            <span v-else-if="formData.sourceType === 'H'" class="blue" @click="setSoap"
+            <SetUrl v-if="formData.sourceType === 'database'" @ok="url => formData.databaseUrl = url" />
+            <span v-else-if="formData.sourceType === 'restFul'" class="blue" @click="setSoap"
               style="cursor: pointer;">设置为soap服务</span>
           </template>
         </a-input>
@@ -32,13 +32,12 @@
       </div>
     </template>
     <Empty v-else class="center" />
-    <a-button v-if="formData.sourceType === 'D'" class="purple" @click="test">链接测试</a-button>
+    <a-button v-if="formData.sourceType === 'database'" class="purple" @click="test">链接测试</a-button>
   </Modal>
 </template>
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
 import { Modal, Form, Empty } from '@/components'
@@ -50,8 +49,6 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const store = useStore()
-const { DATABASE_CATEGORY } = store.state.config
 const loading = ref(false)
 const options = ref([])
 const formData = reactive({
@@ -75,8 +72,7 @@ const after = async read => {
 }
 const changeType = async value => {
   formData.paramsTemp = []
-  const property = DATABASE_CATEGORY.find(f => f.value === value)?.property
-  const { code, data } = await dictApi.getDatabaseType(property)
+  const { code, data } = await dictApi.getDatabaseType(value)
   if (code === 0) {
     options.value = data
   }

@@ -10,7 +10,7 @@
                 <a-tree v-if="userList.tree.length" blockNode defaultExpandAll :treeData="userList.tree"
                     :selectedKeys="[userList.selected?.userCode]" @select="(key, { node }) => userList.select(node)">
                     <template #title="row">
-                        <span class="text" :class="{ unit: row.unitCode }">{{ row.title }}</span>
+                        <span class="text">{{ row.title }}</span>
                         <template v-if="row.userCode">
                             <SetUser :row="row" @ok="userList.reload" />
                             <SetPassword :row="row" />
@@ -30,24 +30,11 @@
                 <a-descriptions-item label="用户ID">{{ userList.selected.userCode }}</a-descriptions-item>
                 <a-descriptions-item label="姓名">{{ userList.selected.userName }}</a-descriptions-item>
                 <a-descriptions-item label="登录名">{{ userList.selected.loginName }}</a-descriptions-item>
-                <a-descriptions-item label="主机构">{{ userList.selected.unitCode }}</a-descriptions-item>
                 <a-descriptions-item label="类型">
-                    <DictSelect v-model:value="userList.selected.userType" readonly catalogCode="UT" />
+                    <a-tag :bordered="false" :color="userType.color">{{ userType.text }}</a-tag>
                 </a-descriptions-item>
                 <a-descriptions-item label="状态">
                     <a-tag :bordered="false" :color="userStatus.color">{{ userStatus.text }}</a-tag>
-                </a-descriptions-item>
-                <a-descriptions-item label="岗位">
-                    <DictSelect v-model:value="userList.selected.userStation" readonly catalogCode="ST" />
-                </a-descriptions-item>
-                <a-descriptions-item label="职务">
-                    <DictSelect v-model:value="userList.selected.userRank" readonly catalogCode="RT" />
-                </a-descriptions-item>
-                <a-descriptions-item label="职级">
-                    <DictSelect v-model:value="userList.selected.postRank" readonly catalogCode="PR" />
-                </a-descriptions-item>
-                <a-descriptions-item label="关系">
-                    <DictSelect v-model:value="userList.selected.relType" readonly catalogCode="relType" />
                 </a-descriptions-item>
                 <a-descriptions-item label="工号">{{ userList.selected.userWord }}</a-descriptions-item>
                 <a-descriptions-item label="手机">{{ userList.selected.phoneNumber }}</a-descriptions-item>
@@ -96,7 +83,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, orgApi, powerApi } from '@/api'
 import { searchTree, flatTree, buildTree } from '@/utils'
-import { Table, Empty, DictSelect } from '@/components'
+import { Table, Empty } from '@/components'
 import SetUser from '../user/operation/setUser.vue'
 import SetPassword from '../user/operation/setPassword.vue'
 import SetUserUnit from '../user/operation/setUserUnit.vue'
@@ -111,6 +98,14 @@ const reloadRight = async () => {
     userUnitRole.reloadUnit()
     userUnitRole.reloadRole()
 }
+const userType = computed(() => {
+    switch (userList.selected.userType) {
+        case 'R':
+            return { text: '自行注册', color: 'blue' }
+        case 'M':
+            return { text: '系统创建', color: 'purple' }
+    }
+})
 const userStatus = computed(() => {
     switch (userList.selected.userStatus) {
         case 'T':
@@ -143,13 +138,14 @@ const userList = reactive({
                 cb: node => {
                     const { unitCode, unitName, unitUsers = [] } = node
                     // 不管机构还是用户，统一用key、title来展示树
-                    unitUsers.forEach(v => {
-                        v.key = v.userCode
-                        v.title = `${v.userName}（${v.loginName}）`
-                    })
                     node.key = unitCode
                     node.title = unitName
-                    node.children = unitUsers
+                    node.children = unitUsers.map(m => ({
+                        ...m,
+                        key: m.userCode,
+                        title: `${m.userName}（${m.loginName}）`,
+                    }))
+                    node.disabled = true
                     delete node.unitUsers
                 },
             })
@@ -172,6 +168,7 @@ const userList = reactive({
         }
     },
     remove: async ({ userCode }) => {
+        if (!userCode) return
         const { code } = await userApi.remove({
             topUnit: userInfo.value.topUnit,
             userCode,
@@ -242,11 +239,6 @@ onMounted(userList.reload)
 
             .text {
                 flex: auto;
-
-                &.unit {
-                    color: #878787;
-                    cursor: default;
-                }
             }
 
             &:hover {

@@ -97,7 +97,6 @@ const tenantMenu = reactive({
     tenantMenu.loading = false
   },
   select: async ({ key }) => {
-    tenantMenu.selected = {}
     const { code, data } = await tenantApi.get(key)
     if (code === 0 && data) {
       tenantMenu.selected = data

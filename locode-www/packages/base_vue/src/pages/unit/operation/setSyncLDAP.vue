@@ -4,7 +4,7 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" class="inline_form" :items="setSyncLDAPItem" :model="formData" :disabled="loading"
+    <Form ref="FormRef" class="inline_form" :items="setSyncLDAPItem" :data="formData" :disabled="loading"
       :labelCol="{ span: 8 }" />
   </Modal>
 </template>
@@ -12,8 +12,9 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
-import { Modal, Form } from '@/components'
 import { ldapApi } from '@/api'
+import { getRandomString } from '@/utils'
+import { Modal, Form } from '@/components'
 import { setSyncLDAPItem } from '../form_items'
 
 const props = defineProps({
@@ -27,6 +28,8 @@ const after = async read => {
   read()
   if (props.row) {
     Object.assign(formData, props.row)
+  } else {
+    formData.userPwd = getRandomString()
   }
 }
 const submit = async () => {

@@ -8,7 +8,7 @@
         </Form>
         <Table ref="TableRef" column="resourceDatabaseColumn" :query="dictApi.list">
             <template #databaseName="row">
-                <a-tooltip v-if="row.sourceType === 'D'" title="元数据" placement="left">
+                <a-tooltip v-if="row.sourceType === 'database'" title="元数据" placement="left">
                     <div class="blue to">{{ row.databaseName }}</div>
                 </a-tooltip>
                 <template v-else>{{ row.databaseName }}</template>
@@ -23,7 +23,7 @@
                     <a-tooltip title="元数据">
                         <HddOutlined class="purple" />
                     </a-tooltip>
-                    <!-- <SetMetadataOperation v-if="row.sourceType === 'D'" :db="row" /> -->
+                    <!-- <SetMetadataOperation v-if="row.sourceType === 'database'" :db="row" /> -->
                     <a-popconfirm :title="`删除资源库（${row.databaseName}）？`" placement="topRight" @confirm="remove(row)">
                         <DeleteOutlined class="red" />
                     </a-popconfirm>

@@ -3,12 +3,14 @@
     <template #icon>
       <a-button class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="setUserRoleItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
+    <Form ref="FormRef" :items="setUserRoleItem({ disabledDate })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { powerApi } from '@/api'
@@ -20,13 +22,18 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
-const formData = reactive({})
+const formData = reactive({
+  topUnit: userInfo.value.topUnit,
+})
 const after = async read => {
   read()
-  const { topUnit, userCode, userName } = props.user
-  Object.assign(formData, { topUnit, userCode, userName })
+  const { userCode, userName } = props.user
+  Object.assign(formData, { userCode, userName })
 }
+const disabledDate = c => c && c < dayjs().endOf('day')
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true

@@ -43,10 +43,10 @@ export const setPasswordItem = [
     { key: 'loginName', label: '登录名', readonly: true },
     { key: 'newPassword', label: '新密码', type: 'Input', validate: true },
 ]
-export const setUserRoleItem = [
+export const setUserRoleItem = ({ disabledDate }) => [
     { key: 'userName', label: '姓名', readonly: true },
     { key: 'roleCode', label: '角色名称', type: 'RoleSelect', validate: true },
-    { key: 'date', label: '生效日期', type: 'RangePicker', validate: true, property: { format: 'YYYY-MM-DD' } },
+    { key: 'date', label: '生效日期', type: 'RangePicker', validate: true, property: { format: 'YYYY-MM-DD', disabledDate } },
     { key: 'changeDesc', label: '描述', type: 'Textarea', property: { rows: 3 } }
 ]
 const updateUserUnitItem = [

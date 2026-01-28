@@ -52,7 +52,7 @@ export const setSyncLDAPItem = [
   { key: 'name', label: '目录名称', type: 'Input', validate: true },
   { key: 'type', label: '目录类型', type: 'DictSelect', validate: true, property: { catalogCode: 'UserDirectoryType' } },
   { key: 'user', label: '姓名', type: 'Input' },
-  { key: 'userPwd', label: '密码', type: 'InputPassword' },
+  { key: 'userPwd', label: '密码', type: 'Input' },
   { key: 'url', label: '目录地址', type: 'Input' },
   { key: 'defaultStation', label: '默认岗位', type: 'DictSelect', property: { catalogCode: 'ST' } },
   { key: 'defaultRank', label: '默认职务', type: 'DictSelect', property: { catalogCode: 'RT' } },

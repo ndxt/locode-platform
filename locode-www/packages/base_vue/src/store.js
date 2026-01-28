@@ -13,28 +13,6 @@ export default createStore({
             UPLOAD_SIZE: 120, // mb
             UPLOAD_IMAGE_SUFFIX: '.jpg,.jpeg,.png',
             UPLOAD_IMAGE_TYPE: ['image/jpg', 'image/jpeg', 'image/png'],
-            DATABASE_CATEGORY: [
-                { label: '关系型数据库', value: 'D', property: 'databaseProperty' },
-                { label: 'Restful服务', value: 'H', property: 'restFulProperty' },
-                { label: 'FTP服务', value: 'F', property: 'FTPProperty' },
-                { label: 'MongoDb', value: 'M', property: 'MongoDbProperty' },
-                { label: 'Redis', value: 'R', property: 'RedisProperty' },
-                { label: 'ES', value: 'E', property: 'ESProperty' },
-                { label: 'Kafka', value: 'K', property: 'KafkaProperty' },
-                { label: 'Rabbitmq', value: 'B', property: 'RabbitmqProperty' },
-                { label: '邮件服务', value: 'L', property: 'mailProperty' },
-                { label: 'IM服务', value: 'T', property: 'tioImProperty' },
-            ],
-            DATABASE_TYPE: [
-                { value: "MySQL", label: "MySQL" },
-                { value: "PostgreSQL", label: "PostgreSQL" },
-                { value: "ORACLE", label: "Oracle" },
-                { value: "DM", label: "达梦" },
-                { value: "SQLServer", label: "SQLServer" },
-                { value: "DB2", label: "DB2" },
-                { value: "ClickHouse", label: "ClickHouse（焦点）" },
-                { value: "kingbase", label: "人大金仓" }
-            ],
             DEFAULT_ROLE: [
                 {
                     topUnit: 'system',
@@ -66,9 +44,33 @@ export default createStore({
         userInfo: {},
         isSystem: true,
         isAdmin: true,
-        power: [],
+        dict: {
+            DATABASE_CATEGORY: [
+                { dataCode: 'database', dataValue: '关系型数据库' },
+                { dataCode: 'restFul', dataValue: 'Restful服务' },
+                { dataCode: 'FTP', dataValue: 'FTP服务' },
+                { dataCode: 'MongoDb', dataValue: 'MongoDb' },
+                { dataCode: 'Redis', dataValue: 'Redis' },
+                { dataCode: 'ES', dataValue: 'ES' },
+                { dataCode: 'Kafka', dataValue: 'Kafka' },
+                { dataCode: 'Rabbitmq', dataValue: 'Rabbitmq' },
+                { dataCode: 'mail', dataValue: '邮件服务' },
+                { dataCode: 'tioIm', dataValue: 'IM服务' },
+            ],
+            DATABASE_TYPE: [
+                { dataCode: "MySQL", dataValue: "MySQL" },
+                { dataCode: "PostgreSQL", dataValue: "PostgreSQL" },
+                { dataCode: "ORACLE", dataValue: "Oracle" },
+                { dataCode: "DM", dataValue: "达梦" },
+                { dataCode: "SQLServer", dataValue: "SQLServer" },
+                { dataCode: "DB2", dataValue: "DB2" },
+                { dataCode: "ClickHouse", dataValue: "ClickHouse（焦点）" },
+                { dataCode: "kingbase", dataValue: "人大金仓" }
+            ],
+        },
     },
     getters: {
+        getDict: ({ dict }) => catalogCode => dict[catalogCode] || [],
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
         useHeader: ({ config: { NO_AUTH } }) => !NO_AUTH.includes(router.currentRoute.value.name),
     },
@@ -91,6 +93,14 @@ export default createStore({
                 commit('setState', { userInfo })
                 return userInfo
             }
+        },
+        setDict({ commit, state }, { catalogCode, options }) {
+            commit('setState', {
+                dict: {
+                    ...state.dict,
+                    [catalogCode]: options,
+                },
+            })
         },
         setTheme({ commit, state }, dark) {
             commit('setState', {
