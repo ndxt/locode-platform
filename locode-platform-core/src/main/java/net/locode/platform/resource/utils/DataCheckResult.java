@@ -70,15 +70,10 @@ public class DataCheckResult {
     private void runCheckRule(String fieldName, DataCheckRule rule, Map<String, Object> realParams,
                                         boolean makeErrorMessage, boolean nullAsTrue){
         Object checkValue = realParams.get(DataCheckRule.CHECK_VALUE_TAG);
-        if(checkValue==null){
-            if(!nullAsTrue) {
-                result = false;
-                if (makeErrorMessage) {
-                    errorMsg.append(fieldName).append(":")
-                            .append(Pretreatment.mapTemplateString(rule.getFaultMessage(), realParams)).append("\r\n");
-                }
-            }
-        } else if(!BooleanBaseOpt.castObjectToBoolean(
+        if(checkValue==null && nullAsTrue){
+            return;
+        }
+        if(!BooleanBaseOpt.castObjectToBoolean(
             VariableFormula.calculate(rule.getRuleFormula(), new ObjectTranslate(realParams), extraFunc), false)){
             result = false;
             if(makeErrorMessage) {
@@ -117,7 +112,4 @@ public class DataCheckResult {
         }
     }
 
-    public void checkData(Object data, DataCheckRule rule, Map<String, Object> param){
-        checkData( data, rule, param, true, true);
-    }
 }

@@ -105,8 +105,7 @@ public class CheckRuleOperation implements BizOperation {
                     DataCheckRule dataCheckRule = ruleMap.get(ruleId);
                     String checkField = ruleInfo.getString("fieldName");
                     paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
-                    result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, true);
-
+                    result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, false);
                 }
             }
             if (appendResult) {
