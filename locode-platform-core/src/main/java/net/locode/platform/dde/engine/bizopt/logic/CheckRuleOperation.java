@@ -11,6 +11,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
@@ -36,9 +37,9 @@ public class CheckRuleOperation implements BizOperation {
     /**
      * type: check
      * 校验数据集； 返回不符合项列表
-     * targetData : {
-     *     "__type__": "rightValue",
-     *     "value": "变量表达式.通常指向一个数据集"
+     * data:{
+     *     "__type__": "variable",
+     *     "value": "数据集名.变量名"
      * },
      * appendResult: "true | false ，是否在源数据中追加校验结果",
      * resultFieldName: "__check_rule_result 校验结果属性标签 ",
@@ -86,8 +87,9 @@ public class CheckRuleOperation implements BizOperation {
         appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
                 appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
-        BizOptUtil.setTargetData(bizModel, targetId, errorDataList);
-        return BizOptUtil.createResponseSuccessData(1);
+        //BizOptUtil.setTargetData(bizModel, targetId, errorDataList);
+        bizModel.putDataSet(bizOptNode.getId(), errorDataList);
+        return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(errorDataList));
     }
 
     private static void appendChekData(Object data, JSONArray checkRules, Map<String, DataCheckRule> ruleMap,
