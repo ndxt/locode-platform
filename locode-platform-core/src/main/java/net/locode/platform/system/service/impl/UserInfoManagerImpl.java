@@ -267,7 +267,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
         //判断用户和租户的关系
         WorkGroup workGroup = workGroupDao.getMember(topUnit, userCode);
-        if(workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
+        if(workGroup!=null && workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "不能移出租户归属人！");
         }

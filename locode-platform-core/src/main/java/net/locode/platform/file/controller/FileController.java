@@ -1,9 +1,11 @@
 package net.locode.platform.file.controller;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.controller.BaseController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -16,6 +18,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @Tag(name = "文件库、文件目录维护", description = "文件库、文件目录维护")
 public class FileController extends BaseController {
     private static final Logger logger = LoggerFactory.getLogger(FileController.class);
+
+    @Autowired
+    private FileManager fileManager;
 
     //创建库接口
 

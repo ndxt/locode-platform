@@ -149,7 +149,7 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
     }
 
     public List<String> listUserTenantCodes(String userCode) {
-        String sql = " SELECT DISTINCT TOP_UNIT FROM F_USER_UNIT WHERE USER_CODE = :userCode ";
+        String sql = " SELECT DISTINCT TOP_UNIT FROM F_USER_UNIT WHERE USER_CODE = ? ";
         List<Object[]> objects =DatabaseOptUtils.listObjectsBySql(this, sql, new Object[]{userCode});
         List<String> topUnits = new ArrayList<>();
         if(objects != null && !objects.isEmpty()){
