@@ -3,9 +3,13 @@ package net.locode.platform.application.dao;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.application.po.ApplicationResources;
 import org.springframework.stereotype.Repository;
+
+import java.util.List;
 
 @Repository("applicationResourcesDao")
 public class ApplicationResourcesDao extends BaseDaoImpl<ApplicationResources, JSONObject> {
@@ -22,4 +26,12 @@ public class ApplicationResourcesDao extends BaseDaoImpl<ApplicationResources, J
         this.saveNewObject(ar);
     }
 
+    public List<String> listResourceApps(String resourceId){
+        return CollectionsOpt.mapCollectionToList(
+                DatabaseOptUtils.listObjectsBySql(this,
+                "select APPLICATION_ID from f_application_resources " +
+                        " where resource_id = ?",
+                new Object[]{resourceId}),
+                obj -> StringBaseOpt.castObjectToString(obj[0]));
+    }
 }

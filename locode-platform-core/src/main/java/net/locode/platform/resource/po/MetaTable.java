@@ -60,9 +60,9 @@ public class MetaTable implements TableInfo, Serializable {
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "修改人", description = "修改人")
+    private String lastUpdator;
 
     @Column(name = "FULLTEXT_SEARCH")
     @Schema(title = "全文检索文字")

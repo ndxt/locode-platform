@@ -132,7 +132,7 @@ public class RolePowerController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(rolePower.getRoleCode());
         checkUserEditRolePower(roleInfo, currentUser);
-        rolePower.setUpdator(currentUser.getUserCode());
+        rolePower.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.saveRolePower(rolePower);
     }
 

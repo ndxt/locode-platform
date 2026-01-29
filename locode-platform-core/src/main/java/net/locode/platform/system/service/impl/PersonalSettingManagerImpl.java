@@ -2,7 +2,6 @@ package net.locode.platform.system.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
@@ -15,14 +14,11 @@ import net.locode.platform.system.dao.*;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.PersonalSettingManager;
 import net.locode.platform.system.service.TenantManager;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class PersonalSettingManagerImpl implements PersonalSettingManager {
@@ -167,15 +163,8 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
             tenantMemberApplyDao.updateObject(existApply);
             UserUnit userUnit = new UserUnit();
             userUnit.setUserUnitId(UuidOpt.getUuidAsString22());
-            userUnit.setTopUnit(existApply.getTopUnit());
-            userUnit.setUserCode(existApply.getUserCode());
-            userUnit.setUnitCode(existApply.getUnitCode());
-            userUnit.setUserStation(existApply.getUserStation());
-            userUnit.setUserRank(existApply.getUserRank());
-            userUnit.setPostRank(existApply.getPostRank());
-            userUnit.setRelType("T");
-            userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-            userUnitDao.mergeObject(userUnit);
+            userUnit.copyForm(existApply);
+            userUnitDao.saveNewObject(userUnit);
             //刷新缓存
             CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
             CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());

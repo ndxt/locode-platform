@@ -29,6 +29,7 @@ import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.PersonalSettingManager;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -302,17 +303,24 @@ public class PersonalSettingController extends BaseController {
         personalSettingManager.cancelApplyJoinTenant(tenantMemberApply);
     }
 
-    @Operation(summary = "接受/拒绝租户邀请", description = "回复租户邀请，isAccept为true表示接受，false表示拒绝")
-    @PutMapping(value = "/replyTenant")
+    @PostMapping("/acceptTenant")
     @WrapUpResponseBody
-    public void replyJoinTenant(
-            @RequestBody TenantMemberApply tenantMemberApply,
-            @Parameter(description = "是否接受邀请", required = true, example = "true")
-            @RequestParam boolean isAccept,
-            HttpServletRequest request) {
+    @Operation(summary = "接受租户邀请", description = "接受租户管理员邀请加入租户")
+    public void acceptJoinTenant(@RequestBody TenantMemberApply tenantMemberApply,
+                                          HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         tenantMemberApply.setUserCode(userInfo.getUserCode());
-        personalSettingManager.replyTenantInvite(tenantMemberApply, isAccept);
+        personalSettingManager.replyTenantInvite(tenantMemberApply, true);
+    }
+
+    @PostMapping("/rejectTenant")
+    @WrapUpResponseBody
+    @Operation(summary = "拒绝租户邀请", description = "拒绝租户管理员邀请，不加入租户")
+    public void rejectJoinTenant(@RequestBody TenantMemberApply tenantMemberApply,
+                                          HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        tenantMemberApply.setUserCode(userInfo.getUserCode());
+        personalSettingManager.replyTenantInvite(tenantMemberApply, false);
     }
 
     @Operation(summary = "退出租户", description = "退出指定租户，解除用户与租户的关联关系")

@@ -45,9 +45,9 @@ public class OptDataScope implements Serializable {
     @Schema(title = "数据权限说明", description = "数据权限说明")
     private String scopeMemo;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人员")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "修改人", description = "修改人")
+    private String lastUpdator;
 
     @Column(name = "last_update_time")
     @Schema(title = "更新时间")

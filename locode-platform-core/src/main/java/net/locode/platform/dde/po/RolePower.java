@@ -30,9 +30,9 @@ public class RolePower implements Serializable {
     @Schema(title = "操作代码")
     private String optApiId;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "修改人", description = "修改人")
+    private String lastUpdator;
 
     @Column(name = "OPT_SCOPE_CODES")
     @Schema(title = "数据权限[集合]", description = "用逗号隔开的数据范围结合（空 | all 表示全部）")

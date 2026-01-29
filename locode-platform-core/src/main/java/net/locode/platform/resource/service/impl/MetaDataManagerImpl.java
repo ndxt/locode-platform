@@ -236,7 +236,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         if (metaTable.getTableLabelName() == null || "".equals(metaTable.getTableLabelName())) {
             metaTable.setTableLabelName(insertNewTable.getTableName());
         }
-        metaTable.setUpdator(recorder);
+        metaTable.setLastUpdator(recorder);
         if (tableId != null) {
             metaTable.setTableId(tableId);
         }
@@ -262,7 +262,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private MetaColumn addSyncSingleTableColumn(String recorder, MetaTable oldTable, SimpleTableField tableField, int colOrder) {
         MetaColumn metaColumn = new MetaColumn().convertFromTableField(tableField);
         metaColumn.setTableId(oldTable.getTableId());
-        metaColumn.setUpdator(recorder);
+        metaColumn.setLastUpdator(recorder);
         metaColumn.setColumnOrder(colOrder);
 
         if (StringUtils.isBlank(metaColumn.getFieldLabelName())) {
@@ -286,7 +286,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private void updateSyncData(String recorder,  List<Pair<MetaTable, SimpleTableInfo>> updateTables) {
         for (Pair<MetaTable, SimpleTableInfo> pair : updateTables) {
             MetaTable oldTable = pair.getLeft();
-            oldTable.setUpdator(recorder);
+            oldTable.setLastUpdator(recorder);
             SimpleTableInfo newTable = pair.getRight();
             MetaTable metaTable = oldTable.convertFromDbTable(newTable);
             oldTable = metaTableDao.fetchObjectReferences(oldTable);
@@ -313,7 +313,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
                 //添加 自动填充插件
                 for (Pair<MetaColumn, SimpleTableField> columnPair : columnCompared.getMiddle()) {
                     MetaColumn oldColumn = columnPair.getLeft();
-                    oldColumn.setUpdator(recorder);
+                    oldColumn.setLastUpdator(recorder);
                     oldColumn.setColumnOrder(++colOrder);
                     SimpleTableField newColumn = columnPair.getRight();
                     oldColumn.convertFromTableField(newColumn);

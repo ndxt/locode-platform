@@ -84,9 +84,9 @@ public class MetaColumn  implements TableField, Serializable {
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "修改人", description = "修改人")
+    private String lastUpdator;
 
     @Column(name = "REFERENCE_TYPE")
     @Schema(title = "引用类型")
