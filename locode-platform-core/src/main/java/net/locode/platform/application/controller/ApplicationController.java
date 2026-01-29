@@ -8,7 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
-import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -35,7 +35,7 @@ import java.util.Map;
 public class ApplicationController  extends BaseController {
 
     @Autowired
-    private ApplicationProperties applicationProperties;
+    private ApplicationResourcesManager applicationResourcesManager;
 
     @Autowired
     private ApplicationManager applicationManager;
@@ -166,7 +166,7 @@ public class ApplicationController  extends BaseController {
             @Parameter(description = "资源配置信息") @RequestBody ApplicationResources applicationResources,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.configureApplicationResources(applicationResources, currentUser);
+        applicationResourcesManager.configureApplicationResources(applicationResources, currentUser);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -180,7 +180,7 @@ public class ApplicationController  extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
-        applicationManager.deleteApplicationResource(applicationId, resourceId);
+        applicationResourcesManager.deleteApplicationResource(applicationId, resourceId);
         return ResponseData.makeSuccessResponse();
     }
 
@@ -198,7 +198,7 @@ public class ApplicationController  extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
-        List<ApplicationResources> resources = applicationManager.listApplicationResources(applicationId, resourceType, pageDesc);
+        List<ApplicationResources> resources = applicationResourcesManager.listApplicationResources(applicationId, resourceType, pageDesc);
         return PageQueryResult.createResult(resources, pageDesc);
     }
 
@@ -214,7 +214,7 @@ public class ApplicationController  extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
-        return applicationManager.getApplicationStatistics(applicationId);
+        return applicationResourcesManager.getApplicationStatistics(applicationId);
     }
 
 }

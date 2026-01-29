@@ -259,17 +259,22 @@ public class TableStructManagerImpl implements TableStructManager {
     public TableStruct retrieveTableStruct(String tableId) {
         MetaTable metaTable = metaTableDao.getMetaTableWithColumnsById(tableId);
         TableStruct tableStruct = tableStructDao.getObjectById(tableId);
+        boolean isNew = tableStruct == null;
         if(tableStruct == null){
             tableStruct = new TableStruct();
         }
-        tableStruct.copyMetaTable(metaTable);
-        tableStruct.setPublishStatus("S");
+        if(metaTable!=null) {
+            tableStruct.copyMetaTable(metaTable);
+            if(isNew) {
+                tableStruct.setPublishStatus("S");
+            }
+        }
         return tableStruct;
     }
 
     @Override
-    public List<TableStruct> listProjectTables(String projectId, Map<String, Object> filterMap, PageDesc pageDesc) {
-        filterMap.put("projectId", projectId);
+    public List<TableStruct> listDatabaseTables(String databaseId, Map<String, Object> filterMap, PageDesc pageDesc) {
+        filterMap.put("resourceId", databaseId);
         return tableStructDao.listObjectsByProperties(filterMap, pageDesc);
     }
 

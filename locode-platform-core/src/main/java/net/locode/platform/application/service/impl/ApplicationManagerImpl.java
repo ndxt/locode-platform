@@ -8,10 +8,8 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.dao.ApplicationInfoDao;
-import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.file.po.FileFolderInfo;
@@ -41,9 +39,6 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Autowired
     private ApplicationInfoDao applicationInfoDao;
-
-    @Autowired
-    private ApplicationResourcesDao applicationResourcesDao;
 
     @Autowired
     private ModuleInfoDao moduleInfoDao;
@@ -235,36 +230,6 @@ public class ApplicationManagerImpl implements ApplicationManager {
         }
     }
 
-    @Override
-    public void configureApplicationResources(ApplicationResources applicationResources, UserInfo currentUser) {
-        ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationResources.getApplicationId());
-        if (existingApp == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
-        }
-
-        applicationResources.setTopUnit(existingApp.getTopUnit());
-        applicationResources.setAllotTime(new Date());
-        applicationResources.setAllotUser(currentUser.getUserCode());
-        applicationResourcesDao.saveNewObject(applicationResources);
-    }
-
-    @Override
-    public List<ApplicationResources> listApplicationResources(String applicationId, String resourceType, PageDesc pageDesc) {
-        Map<String, Object> filterMap = CollectionsOpt.createHashMap("applicationId", applicationId,
-                "resourceType", resourceType);
-        return applicationResourcesDao.listObjectsByProperties(filterMap, pageDesc);
-    }
-
-    @Override
-    public void deleteApplicationResource(String applicationId, String resourceId){
-        applicationResourcesDao.deleteObjectById(
-                CollectionsOpt.createHashMap("applicationId", applicationId, "resourceId", resourceId));
-    }
-
-    @Override
-    public Map<String, Object> getApplicationStatistics(String applicationId) {
-        return applicationInfoDao.statApplicationInfo(applicationId);
-    }
 
 
 }

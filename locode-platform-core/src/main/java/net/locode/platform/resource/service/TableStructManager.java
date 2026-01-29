@@ -28,7 +28,7 @@ public interface TableStructManager {
 
     TableStruct retrieveTableStruct(String tableId);
 
-    List<TableStruct> listProjectTables(String projectId, Map<String, Object> filterMap, PageDesc pageDesc);
+    List<TableStruct> listDatabaseTables(String databaseId, Map<String, Object> filterMap, PageDesc pageDesc);
 
     JSONArray statTables(String keyWord);
 

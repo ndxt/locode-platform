@@ -1,16 +1,29 @@
 package net.locode.platform.resource.controller;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.database.utils.DBType;
+import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.resource.po.TableStruct;
+import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.resource.service.TranslateColumn;
+import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
 
 @Tag(name = "表结构设计接口", description = "数据库表结构设计接口")
 @Controller
@@ -20,11 +33,131 @@ public class TableDesignController extends BaseController {
     @Autowired
     private TranslateColumn translateColumn;
 
+    @Autowired
+    private TableStructManager tableStructManager;
+
+    @Autowired
+    private ApplicationResourcesManager applicationResourcesManager;
+
     @Operation(summary = "根据中文名称翻译表名或者字段名", description = "查询所有字典目录列表。")
     @RequestMapping(value = "/translate", method = RequestMethod.GET)
     @WrapUpResponseBody
     public LeftRightPair<String, String> mapLabelToColumn(@RequestParam("labelName") String labelName) {
         return translateColumn.translateLabel(labelName);
     }
+
+
+    @Operation(summary = "获取数据库中的所有表")
+    @GetMapping("/list/{databaseId}")
+    @WrapUpResponseBody
+    public PageQueryResult<TableStruct> listAllTables(
+            @Parameter(description = "项目ID", required = true) @PathVariable String databaseId,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        List<TableStruct> tables = tableStructManager.listDatabaseTables(databaseId, filterMap, pageDesc);
+        return PageQueryResult.createResult(tables, pageDesc);
+    }
+
+    @Operation(summary = "查询单个表")
+    @GetMapping("/{tableId}")
+    @WrapUpResponseBody
+    public TableStruct getTableStruct(
+            @Parameter(description = "表结构ID", required = true) @PathVariable String tableId,
+            HttpServletRequest request) {
+        TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
+        if (tableStruct == null) {
+            return null;
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        return tableStruct;
+    }
+
+    @Operation(summary = "删除单个表结构", description = "删除单个表结构，不会删除表")
+    @DeleteMapping("/{tableId}")
+    @WrapUpResponseBody
+    public ResponseData deleteTableStruct(
+            @Parameter(description = "表结构ID", required = true) @PathVariable String tableId,
+            HttpServletRequest request) {
+        TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
+        if (tableStruct == null) {
+            return ResponseData.makeErrorMessage(604,
+                    getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        tableStructManager.deleteTableStruct(tableId);
+        return ResponseData.makeSuccessResponse();
+    }
+
+    @Operation(summary = "新建表结构数据")
+    @PostMapping
+    @WrapUpResponseBody
+    public TableStruct saveTableStruct(
+            @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        tableStruct.setLastUpdator(currentUser.getUserCode());
+        tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        tableStructManager.saveTableStruct(tableStruct);
+        return tableStruct;
+    }
+
+    @Operation(summary = "根据视图SQL更新字段")
+    @PostMapping("/updateViewSql")
+    @WrapUpResponseBody
+    public TableStruct updateViewSql(
+            @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        return tableStructManager.updateViewSql(tableStruct);
+    }
+
+    @Operation(summary = "修改表结构数据")
+    @PutMapping
+    @WrapUpResponseBody
+    public ResponseData updateTableStruct(
+            @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        tableStruct.setLastUpdator(currentUser.getUserCode());
+        tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        tableStructManager.updateTableStruct(tableStruct);
+        return ResponseData.makeSuccessResponse();
+    }
+
+    @Operation(summary = "根据创建表SQL导入字段")
+    @PostMapping("/updateFromSql")
+    @WrapUpResponseBody
+    public TableStruct updateFromSql(
+            @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        return tableStructManager.updateFromSql(tableStruct);
+    }
+
+    @Operation(summary = "生成创建表结构的脚本", description = "生成创建表结构的脚本")
+    @GetMapping("/sql/{tableId}")
+    @WrapUpResponseBody
+    public String createSql(
+            @Parameter(description = "表结构ID", required = true) @PathVariable String tableId,
+            @Parameter(description = "数据库类型") String dbtype,
+            HttpServletRequest request) {
+        TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
+        if (tableStruct == null) {
+            return null;
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        return tableStructManager.makeCreateSql(tableId, DBType.mapDBType(dbtype, DBType.MySql));
+    }
+    //-----------------------------------------------------------------------------------------------------------------
 
 }
