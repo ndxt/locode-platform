@@ -441,17 +441,20 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             Map<String, Object> checkParam = CollectionsOpt.objectToMap(metaColumn.getCheckRuleParams());
             Map<String, Object> param = new HashMap<>();
             param.put(DataCheckRule.CHECK_VALUE_TAG, columnName);
-            checkParam.forEach((key, value) -> {
-                Map<String, Object> checkRuleInfo = CollectionsOpt.objectToMap(value);
-                Object checkValue = checkRuleInfo.get("value");
-                if (checkValue != null) {
-                    param.put(key, checkValue);
-                }
-            });
-            result.checkData(object, dataCheckRule, param);
+            if(checkParam!=null && !checkParam.isEmpty()) {
+                checkParam.forEach((key, value) -> {
+                    Map<String, Object> checkRuleInfo = CollectionsOpt.objectToMap(value);
+                    Object checkValue = checkRuleInfo.get("value");
+                    if (checkValue != null) {
+                        param.put(key, checkValue);
+                    }
+                });
+            }
+            result.checkData(object, dataCheckRule, param, true, true);
         }
         if (!result.getResult()) {
-            throw new ObjectException(StringBaseOpt.castObjectToString(result.getErrorMsgList()));
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    result.getErrorMessage());
         }
     }
 

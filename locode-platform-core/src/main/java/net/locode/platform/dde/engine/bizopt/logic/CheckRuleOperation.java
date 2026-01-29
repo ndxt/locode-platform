@@ -11,11 +11,11 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
+import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
 import net.locode.platform.resource.utils.DataCheckResult;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service("checkRuleOperation")
 public class CheckRuleOperation implements BizOperation {
@@ -35,10 +36,10 @@ public class CheckRuleOperation implements BizOperation {
 
     /**
      * type: check
-     * 校验数据集
-     * targetData : {
-     *     "__type__": "rightValue",
-     *     "value": "变量表达式.通常指向一个数据集"
+     * 校验数据集； 返回不符合项列表
+     * data:{
+     *     "__type__": "variable",
+     *     "value": "数据集名.变量名"
      * },
      * appendResult: "true | false ，是否在源数据中追加校验结果",
      * resultFieldName: "__check_rule_result 校验结果属性标签 ",
@@ -69,63 +70,69 @@ public class CheckRuleOperation implements BizOperation {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         boolean appendResult = bizOptNode.getBooleanParam(varTrans, "appendResult", false);
         boolean appendMsg = bizOptNode.getBooleanParam(varTrans, "appendMsg", false);
-        if(!appendResult && !appendMsg){
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                    messageSource.getMessage("error.701.field_is_blank", new String[]{"必须附加校验结果信息"}, dataOptContext.getLocale()));
-        }
         String resultFieldName = bizOptNode.getStringParam(varTrans, "resultFieldName", "__check_rule_result");
         String msgFieldName = bizOptNode.getStringParam(varTrans, "msgFieldName", "__check_rule_result_msg");
         //fileName
         JSONArray checkRules = bizOptNode.getArrayParam(varTrans,"checkRules");
-        List<String> ruleIds = CollectionsOpt.mapCollectionToList(checkRules,
+        Set<String> ruleIds = CollectionsOpt.mapCollectionToSet(checkRules,
                 (a) -> ((JSONObject) a).getString("ruleId"));
         //这样只需要查询一次
-        Map<String,Object> queryParam = new HashMap<>();
-        queryParam.put("ruleId_in",ruleIds);
-        List<DataCheckRule> dataCheckRuleList = dataCheckRuleManager.listObjectsByProperties(queryParam);
+        List<DataCheckRule> dataCheckRuleList = dataCheckRuleManager.listRulesByIds(ruleIds);
         Map<String,DataCheckRule> dataCheckRuleMap = new HashMap<>();
         for (DataCheckRule dataCheckRule : dataCheckRuleList) {
             dataCheckRuleMap.put(dataCheckRule.getRuleId(),dataCheckRule);
         }
         LeftRightPair<String, Object> targetData = bizOptNode.getRightValue(varTrans, "targetData");
-        Object tData = appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
-                appendResult, appendMsg, resultFieldName, msgFieldName);
+        JSONArray errorDataList = new JSONArray();
+        appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
+                appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
-        BizOptUtil.setTargetData(bizModel, targetId, tData);
-        return BizOptUtil.createResponseSuccessData(1);
+        //BizOptUtil.setTargetData(bizModel, targetId, errorDataList);
+        bizModel.putDataSet(bizOptNode.getId(), errorDataList);
+        return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(errorDataList));
     }
 
-    private static Object appendChekData(Object data, JSONArray checkRules, Map<String,DataCheckRule> ruleMap,
-                                         boolean appendResult, boolean appendMsg, String resultFieldName, String msgFieldName) {
+    private static void appendChekData(Object data, JSONArray checkRules, Map<String, DataCheckRule> ruleMap,
+                                         boolean appendResult, boolean appendMsg, String resultFieldName, String msgFieldName,
+                                       JSONArray errorDataList) {
         if(data instanceof JSONObject jsonObject){
             DataCheckResult result = DataCheckResult.create();
             for(Object or : checkRules){
                 if(or instanceof JSONObject ruleInfo) {
                     //组装校验参数
                     JSONObject paramMap = ruleInfo.getJSONObject("params");
+                    if(paramMap==null){
+                        paramMap = new JSONObject();
+                    }
                     String ruleId = ruleInfo.getString("ruleId");
                     DataCheckRule dataCheckRule = ruleMap.get(ruleId);
                     String checkField = ruleInfo.getString("fieldName");
                     paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
-                    result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, true);
-                    if (appendResult) {
-                        jsonObject.put(resultFieldName, result.getResult());
-                    }
-                    if (appendMsg) {
-                        jsonObject.put(msgFieldName, result.getErrorMessage());
+                    boolean checkResult = result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, false);
+                    if(!checkResult){
+                        JSONObject errorData = new JSONObject();
+                        errorData.put("data", jsonObject);
+                        errorData.put("ruleId", ruleId);
+                        errorData.put("ruleName", dataCheckRule.getRuleName());
+                        errorData.put("fieldName", checkField);
+                        errorData.put("errorMsg", result.getLastError());
+                        errorDataList.add(errorData);
                     }
                 }
             }
-            return jsonObject;
+            if (appendResult) {
+                jsonObject.put(resultFieldName, result.getResult());
+            }
+            if (appendMsg) {
+                jsonObject.put(msgFieldName, result.getErrorMessage());
+            }
+            return;
         }
 
         if(data instanceof JSONArray jsonArray){
-            JSONArray resArray = new JSONArray(jsonArray.size());
             for (Object obj : jsonArray) {
-                resArray.add(appendChekData(obj, checkRules, ruleMap, appendResult, appendMsg, resultFieldName, msgFieldName));
+                appendChekData(obj, checkRules, ruleMap, appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);
             }
-            return resArray;
         }
-        return data;
     }
 }

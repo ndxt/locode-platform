@@ -1,6 +1,8 @@
 package net.locode.platform.system.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
@@ -45,9 +47,6 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
 
     @Autowired
     private UserUnitDao userUnitDao;
-
-    @Autowired
-    private UserInfoDao userInfoDao;
 
     @Autowired
     private WorkGroupDao workGroupDao;
@@ -187,14 +186,8 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     }
 
     @Override
-    public List<TenantMemberApply> listUserApplyJoinTenant(String userCode, String applyType, String applyStaus) {
-        Map<String, Object> filterMap = new HashMap<>();
-        filterMap.put("userCode", userCode);
-        filterMap.put("applyType", "U".equals(applyType)?"U":"T");
-        if(StringUtils.equalsAny(applyStaus, "A", "R", "C", "D")) {
-            filterMap.put("applyState", applyStaus);
-        }
-        return tenantMemberApplyDao.listObjectsByProperties(filterMap);
+    public JSONArray listUserApplyJoinTenant(String userCode, String applyType, String applyStaus) {
+        return tenantMemberApplyDao.listUserApplyJoinTenant(userCode, applyType, applyStaus);
     }
 
     @Override

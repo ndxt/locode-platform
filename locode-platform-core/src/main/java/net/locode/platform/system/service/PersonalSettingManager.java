@@ -1,5 +1,6 @@
 package net.locode.platform.system.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.system.po.*;
 
@@ -52,7 +53,7 @@ public interface PersonalSettingManager {
      * @param applyType 申请类别
      * @return 用户申请加入租户信息
      */
-    List<TenantMemberApply> listUserApplyJoinTenant(String userCode, String applyType, String applyStaus);
+    JSONArray listUserApplyJoinTenant(String userCode, String applyType, String applyStaus);
 
     void exitTenant(String topUnit, UserInfo userInfo);
 }

@@ -1,5 +1,8 @@
 package net.locode.platform.dde.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,6 +26,7 @@ public class OptDataScope implements Serializable {
     @Id
     @Column(name = "OPT_SCOPE_CODE")
     @Schema(title = "数据权限")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String optScopeCode;
 
     @Column(name = "SCOPE_NAME")
@@ -34,7 +38,7 @@ public class OptDataScope implements Serializable {
     private String moduleId;
 
     @Column(name = "FILTER_CONDITION")
-    @Schema(title = "过滤条件", description = "条件语句，可以有的参数 [mt] 业务表 [uc] 用户代码 [uu] 用户机构代码")
+    @Schema(title = "过滤条件", description = "条件语句，可以有的参数 [currentUser] 用户信息 [userRanks] 用户职务 [userUnits] 用户机构代码")
     private String filterCondition;
 
     @Column(name = "SCOPE_MEMO")
