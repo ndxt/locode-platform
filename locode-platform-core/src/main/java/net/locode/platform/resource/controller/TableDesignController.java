@@ -2,13 +2,19 @@ package net.locode.platform.resource.controller;
 
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -34,6 +40,12 @@ public class TableDesignController extends BaseController {
     private TranslateColumn translateColumn;
 
     @Autowired
+    private ModuleManager moduleManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
+
+    @Autowired
     private TableStructManager tableStructManager;
 
     @Autowired
@@ -46,12 +58,11 @@ public class TableDesignController extends BaseController {
         return translateColumn.translateLabel(labelName);
     }
 
-
     @Operation(summary = "获取数据库中的所有表")
     @GetMapping("/list/{databaseId}")
     @WrapUpResponseBody
     public PageQueryResult<TableStruct> listAllTables(
-            @Parameter(description = "项目ID", required = true) @PathVariable String databaseId,
+            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
@@ -158,6 +169,52 @@ public class TableDesignController extends BaseController {
         applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
         return tableStructManager.makeCreateSql(tableId, DBType.mapDBType(dbtype, DBType.MySql));
     }
-    //-----------------------------------------------------------------------------------------------------------------
 
+    //-----------------------------------------------------------------------------------------------------------------
+    @Operation(summary = "发布表结构")
+    @PostMapping("/publish/{tableId}")
+    @WrapUpResponseBody
+    public ResponseData publishSingleTable(
+            @Parameter(description = "表结构ID", required = true) @PathVariable String tableId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
+        if (tableStruct == null) {
+            return ResponseData.makeErrorMessage(604,
+                    getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
+        }
+        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        return tableStructManager.publishTable(tableStruct, currentUser);
+    }
+
+    @Operation(summary = "发布模块表结构", description = "发布模块下所有表结构")
+    @PostMapping("/publishModule/{moduleId}")
+    @WrapUpResponseBody
+    public ResponseData publishModuleTables(
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
+        if (moduleInfo == null) {
+            return ResponseData.makeErrorMessage(604,
+                    getI18nMessage("error.604.object_not_found", request, "ModuleInfo", moduleId));
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getModuleId());
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
+        }
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), moduleInfo.getApplicationId(), currentUser.getUserCode());
+        return tableStructManager.publishModuleTables(moduleInfo, currentUser);
+    }
+
+    @Operation(summary = "发布数据库表结构", description = "发布数据库下所有待发布表结构")
+    @PostMapping("/publishDatabase/{databaseId}")
+    @WrapUpResponseBody
+    public ResponseData publishDatabaseTables(
+            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        return tableStructManager.publishDatabaseTables(databaseId, currentUser);
+    }
 }

@@ -1,6 +1,5 @@
 package net.locode.platform.resource.service;
 
-import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.resource.po.DataCheckRule;
 

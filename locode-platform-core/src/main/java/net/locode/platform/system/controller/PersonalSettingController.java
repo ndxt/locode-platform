@@ -29,7 +29,6 @@ import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.PersonalSettingManager;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;

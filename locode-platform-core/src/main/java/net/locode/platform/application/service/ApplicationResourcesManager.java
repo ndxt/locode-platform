@@ -2,7 +2,6 @@ package net.locode.platform.application.service;
 
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationResources;
-import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.system.po.UserInfo;
 
 import java.util.List;
@@ -10,7 +9,7 @@ import java.util.Map;
 
 public interface ApplicationResourcesManager {
 
-    ResourceInfo assertResourcePower(String resourceId, String userCode);
+    void assertResourcePower(String resourceId, String userCode);
 
     /**
      * 8. 配置项目资源（不包括国际化资源）

@@ -39,7 +39,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     private ResourceInfoDao resourceInfoDao;
 
     @Override
-    public ResourceInfo assertResourcePower(String resourceId, String userCode) {
+    public void assertResourcePower(String resourceId, String userCode) {
         if (StringUtils.isBlank(resourceId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
         }
@@ -52,13 +52,13 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
                 ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
-            return resourceInfo;
+            return ;
         }
         List<String> resourceApps = applicationResourcesDao.listResourceApps(resourceId);
         if(resourceApps !=null && !resourceApps.isEmpty()){
             for(String appId : resourceApps) {
                 if (SecurityMetadata.isApplicationDeveloper(resourceInfo.getTopUnit(),appId, userCode)){
-                    return resourceInfo;
+                    return ;
                 }
             }
         }

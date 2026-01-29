@@ -68,10 +68,6 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
-        //if(!moduleInfoDao.checkMember(tableStruct.getResourceId(), tableStruct.getUpdator())){
-        //    throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户 "+
-        //            tableStruct.getUpdator()+" 无权操作 " + tableStruct.getResourceId()+" 项目。");
-        //}
         if(tableStructDao.isTableNameExist(tableStruct.getResourceId(), tableStruct.getTableName())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "表或者视图 "+
                     tableStruct.getTableName()+" 已存在。");
@@ -259,15 +255,13 @@ public class TableStructManagerImpl implements TableStructManager {
     public TableStruct retrieveTableStruct(String tableId) {
         MetaTable metaTable = metaTableDao.getMetaTableWithColumnsById(tableId);
         TableStruct tableStruct = tableStructDao.getObjectById(tableId);
-        boolean isNew = tableStruct == null;
-        if(tableStruct == null){
-            tableStruct = new TableStruct();
+        if(tableStruct != null){
+            return tableStruct;
         }
+        tableStruct = new TableStruct();
         if(metaTable!=null) {
             tableStruct.copyMetaTable(metaTable);
-            if(isNew) {
-                tableStruct.setPublishStatus("S");
-            }
+            tableStruct.setPublishStatus("S");
         }
         return tableStruct;
     }
@@ -281,11 +275,6 @@ public class TableStructManagerImpl implements TableStructManager {
     @Override
     public JSONArray statTables(String keyWord){
         return tableStructDao.statTables(keyWord);
-    }
-
-    @Override
-    public JSONArray searchTables(String keyWord, String industryCategory, PageDesc pageDesc) {
-        return tableStructDao.searchTables(keyWord, industryCategory, pageDesc);
     }
 
     @Override
@@ -455,9 +444,8 @@ public class TableStructManagerImpl implements TableStructManager {
     }
 
     @Override
-    public ResponseData publishModuleTables(String moduleId, UserInfo recorder) {
+    public ResponseData publishModuleTables(ModuleInfo curModule, UserInfo recorder) {
         //获取模块下所有表或者视图
-        ModuleInfo curModule = moduleInfoDao.getModuleById(moduleId);
         List<String> tableIds = curModule.extraReferenceTables("TV");
         int successTable =0, failTable =0 , successRel =0, failRel =0;
         if(tableIds!=null && !tableIds.isEmpty()) {
@@ -499,6 +487,26 @@ public class TableStructManagerImpl implements TableStructManager {
                         ), 0,
                 String.format("发布成功，成功发布表%d个，失败表%d个，成功发布关系%d个，失败关系%d个",
                         successTable, failTable, successRel, failRel));
+    }
+
+    @Override
+    public ResponseData publishDatabaseTables(String databaseId, UserInfo recorder) {
+        List<TableStruct>  tables = tableStructDao.listNeedPublishedTables(databaseId);
+        int successTable =0, failTable =0;
+        for (TableStruct struct : tables) {
+            ResponseData res = publishTable(struct, recorder);
+            if(res.getCode()==0){
+                successTable++;
+            } else if(res.getCode() !=2) {
+                failTable++;
+            }
+        }
+        return  ResponseData.makeErrorMessageWithData(
+                CollectionsOpt.createHashMap("successTables", successTable,
+                        "failTables", failTable
+                ), 0,
+                String.format("发布成功，成功发布表%d个，失败表%d个。",
+                        successTable, failTable));
     }
 
 }

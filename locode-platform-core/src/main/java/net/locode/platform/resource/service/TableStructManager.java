@@ -3,6 +3,7 @@ package net.locode.platform.resource.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.system.po.UserInfo;
@@ -32,10 +33,10 @@ public interface TableStructManager {
 
     JSONArray statTables(String keyWord);
 
-    JSONArray searchTables(String keyWord, String industryCategory, PageDesc pageDesc);
-
     ResponseData publishTable(TableStruct struct, UserInfo recorder);
 
-    ResponseData publishModuleTables(String moduleId, UserInfo recorder);
+    ResponseData publishModuleTables(ModuleInfo curModule, UserInfo recorder);
+
+    ResponseData publishDatabaseTables(String databaseId, UserInfo recorder);
 
 }

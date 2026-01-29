@@ -2,7 +2,6 @@ package net.locode.platform.application.service;
 
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.system.po.UserInfo;
 
 import java.util.List;
