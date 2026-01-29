@@ -1,11 +1,50 @@
 package net.locode.platform.resource.controller;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.algorithm.StringRegularOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.database.metadata.SimpleTableInfo;
+import com.centit.support.database.utils.DatabaseAccess;
+import com.centit.support.database.utils.DBType;
+import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.QueryAndNamedParams;
+import com.centit.support.database.utils.QueryUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.resource.po.MetaColumn;
+import net.locode.platform.resource.po.MetaRelation;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
+import net.locode.platform.resource.transaction.AbstractDBConnectPools;
+import net.locode.platform.system.po.LoginInfo;
+import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 @Tag(name = "数据可元数据管理")
 @Controller
@@ -15,7 +54,325 @@ public class MetaDataController extends BaseController {
     @Autowired
     private MetaDataManager metaDataManager;
 
+    @Autowired
+    private MetaDataCache metaDataCache;
 
+    @Operation(summary = "数据库中表分页查询")
+    @GetMapping("/dbTables/{databaseId}")
+    @WrapUpResponseBody
+    public PageQueryResult<Object> metaTables(
+            @Parameter(description = "数据库资源ID", required = true) @PathVariable String databaseId,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        Map<String, Object> searchColumn = collectRequestParameters(request);
+        searchColumn.put("resourceId", databaseId);
+        JSONArray list = metaDataManager.listMetaTables(searchColumn, pageDesc);
+        return PageQueryResult.createJSONArrayResult(list, pageDesc);
+    }
 
+    @Operation(summary = "查询单个表元数据")
+    @GetMapping("/table/{tableId}")
+    @WrapUpResponseBody
+    public MetaTable getMetaTable(
+            @Parameter(description = "表ID", required = true) @PathVariable String tableId) {
+        return metaDataManager.getMetaTable(tableId);
+    }
 
+    @Operation(summary = "查询列元数据")
+    @GetMapping("/columns/{tableId}")
+    @WrapUpResponseBody
+    public PageQueryResult<MetaColumn> listColumns(
+            @Parameter(description = "表ID", required = true) @PathVariable String tableId,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        Map<String, Object> searchColumn = collectRequestParameters(request);
+        searchColumn.put("tableId", tableId);
+        List<MetaColumn> list = metaDataManager.listMetaColumns(searchColumn, pageDesc);
+        return PageQueryResult.createResult(list, pageDesc);
+    }
+
+    @Operation(summary = "查询关联关系元数据")
+    @GetMapping("/relations/{tableId}")
+    @WrapUpResponseBody
+    public PageQueryResult<MetaRelation> metaRelation(
+            @Parameter(description = "表ID", required = true) @PathVariable String tableId,
+            @Parameter(description = "分页信息") PageDesc pageDesc) {
+        List<MetaRelation> list = metaDataManager.listMetaRelation(tableId, pageDesc);
+        return PageQueryResult.createResult(list, pageDesc);
+    }
+
+    @Operation(summary = "查询单个列关联数据", description = "REFERENCE_TYPE != '0'有效")
+    @GetMapping("/reference/{tableId}/{columnName}")
+    @WrapUpResponseBody
+    public Map<String, String> getColumnReferenceData(
+            @Parameter(description = "表元数据ID", required = true) @PathVariable String tableId,
+            @Parameter(description = "列名", required = true) @PathVariable String columnName,
+            HttpServletRequest request) {
+        MetaColumn col = metaDataManager.getMetaColumn(tableId, columnName);
+        if (col == null || StringUtils.isBlank(col.getReferenceType())
+                || "0".equals(col.getReferenceType())) {
+            return null;
+        }
+        MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
+        ResourceInfo resourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
+        String topUnit = resolveTopUnit(request, resourceInfo);
+        String lang = WebOptUtils.getCurrentLang(request);
+        switch (col.getReferenceType()) {
+            case "1":
+                return CodeRepositoryUtil.getLabelValueMap(topUnit, col.getReferenceData(), lang, true);
+            case "2":
+                return CollectionsOpt.objectMapToStringMap(CollectionsOpt.objectToMap(
+                    JSON.parse(col.getReferenceData())));
+            case "3":
+                Map<String, Object> searchColumn = collectRequestParameters(request);
+                try (Connection conn = AbstractDBConnectPools.getDbcpConnect(resourceInfo)) {
+                    QueryAndNamedParams qAp = QueryUtils.translateQuery(col.getReferenceData(), searchColumn);
+                    List<Object[]> objects = DatabaseAccess.findObjectsBySql(
+                        conn, qAp.getQuery(), qAp.getParams());
+                    if (objects != null) {
+                        Map<String, String> stringMap = new HashMap<>(objects.size() * 3 / 2 + 1);
+                        for (Object[] objs : objects) {
+                            if (objs != null && objs.length >= 2) {
+                                stringMap.put(StringBaseOpt.objectToString(objs[0]),
+                                    StringBaseOpt.objectToString(objs[1]));
+                            }
+                        }
+                        return stringMap;
+                    }
+                } catch (SQLException | IOException e) {
+                    throw new ObjectException(col, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
+                }
+                return null;
+            case "Y": {
+                Map<String, String> stringMap = new HashMap<>(120);
+                for (int i = 1; i < 100; i++) {
+                    stringMap.put(String.valueOf(1950 + i), String.valueOf(1950 + i));
+                }
+                return stringMap;
+            }
+            case "M": {
+                Map<String, String> stringMap = new HashMap<>(100);
+                for (int i = 1; i < 13; i++) {
+                    stringMap.put(String.valueOf(i), String.valueOf(i));
+                }
+                return stringMap;
+            }
+            default:
+                return null;
+        }
+    }
+
+    @Operation(summary = "获取数据库原表")
+    @GetMapping("/database/{databaseId}")
+    @WrapUpResponseBody
+    public List<SimpleTableInfo> listDatabaseTablesMetadata(
+            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId) {
+        return metaDataManager.listRealTablesWithoutColumn(databaseId);
+    }
+
+    @Operation(summary = "查询表的SQL向导元数据")
+    @GetMapping("/sqlWizard/{tableId}/{aliasName}")
+    @WrapUpResponseBody
+    public JSONObject sqlWizardMateData(
+            @Parameter(description = "表ID", required = true) @PathVariable String tableId,
+            @Parameter(description = "表别名", required = true) @PathVariable String aliasName) {
+        MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
+        ResourceInfo resourceInfo = metaDataManager.getDatabaseInfo(tableInfo.getResourceId());
+        JSONObject json = new JSONObject();
+        json.put("databaseType", DBType.mapDBType(resourceInfo.getDatabaseUrl()).name());
+        JSONArray tableList = new JSONArray();
+        JSONObject tableJson = new JSONObject();
+        tableJson.put("table", tableInfo.getTableName());
+        tableJson.put("tableAlias", aliasName);
+        tableJson.put("title", tableInfo.getTableLabelName());
+        tableJson.put("tableId", tableInfo.getTableId());
+        tableList.add(tableJson);
+        List<MetaRelation> relations = tableInfo.getRelations();
+        if (relations != null) {
+            int ind = 0;
+            for (MetaRelation relation : relations) {
+                tableJson = new JSONObject();
+                MetaTable childTableInfo = metaDataCache.getTableInfo(relation.getChildTableId());
+                tableJson.put("table", childTableInfo.getTableName());
+                tableJson.put("tableAlias", aliasName + "_" + ind);
+                tableJson.put("title", childTableInfo.getTableLabelName());
+                tableJson.put("tableId", relation.getChildTableId());
+
+                JSONArray joinColumns = new JSONArray();
+                JSONObject relationDetail = relation.getRelationDetail();
+                if (relationDetail != null) {
+                    for (Map.Entry<String, Object> entry : relationDetail.entrySet()) {
+                        JSONObject relJson = new JSONObject();
+                        relJson.put("leftColumn", entry.getKey());
+                        relJson.put("rightColumn", StringBaseOpt.castObjectToString(entry.getValue()));
+                        joinColumns.add(relJson);
+                    }
+                }
+                tableJson.put("joinColumns", joinColumns);
+                tableList.add(tableJson);
+                ind++;
+            }
+        }
+        json.put("tableList", tableList);
+
+        JSONArray tableFields = new JSONArray();
+        for (MetaColumn column : tableInfo.getColumns()) {
+            JSONObject colJson = new JSONObject();
+            colJson.put("column", column.getColumnName());
+            colJson.put("tableAlias", aliasName);
+            colJson.put("title", column.getFieldLabelName());
+            tableFields.add(colJson);
+        }
+        json.put("tableFields", tableFields);
+        return json;
+    }
+
+    @Operation(summary = "修改表元数据")
+    @PutMapping("/table/{tableId}")
+    @WrapUpResponseBody
+    public void updateMetaTable(
+            @Parameter(description = "表ID", required = true) @PathVariable String tableId,
+            @RequestBody MetaTable metaTable,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        metaTable.setTableId(tableId);
+        metaTable.setLastUpdator(currentUser.getUserCode());
+        metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        metaDataManager.updateMetaTable(metaTable);
+    }
+
+    @Operation(summary = "修改列元数据")
+    @PutMapping("/column/{tableId}/{columnCode}")
+    @WrapUpResponseBody
+    public void updateMetaColumns(
+            @Parameter(description = "表ID", required = true) @PathVariable String tableId,
+            @Parameter(description = "字段名", required = true) @PathVariable String columnCode,
+            @RequestBody MetaColumn metaColumn) {
+        metaColumn.setTableId(tableId);
+        metaColumn.setColumnName(columnCode);
+        if ("A".equals(metaColumn.getAutoCreateRule()) && !metaColumn.isPrimaryKey()) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "自动增长生成规则只能配置在主键上！");
+        }
+        metaDataManager.updateMetaColumn(metaColumn);
+    }
+
+    @Operation(summary = "新建关联关系元数据")
+    @PostMapping("/relation/{tableId}")
+    @WrapUpResponseBody
+    public void createRelations(
+            @Parameter(description = "表ID", required = true) @PathVariable String tableId,
+            @RequestBody MetaTable metaTable) {
+        metaDataManager.saveRelations(tableId, metaTable.getRelations());
+    }
+
+    @Operation(summary = "批量修改表的属性", description = "可修改：fulltextSearch、writeOptLog、deleteTagField、checkVersionField")
+    @PutMapping("/batchUpdateTable")
+    @WrapUpResponseBody
+    public void batchUpdateTableProps(@RequestBody JSONObject formJson) {
+        JSONObject filter = formJson.getJSONObject("filter");
+        if (filter == null) {
+            return;
+        }
+
+        JSONObject props = formJson.getJSONObject("props");
+        if (props == null || props.isEmpty()) {
+            return;
+        }
+
+        List<MetaTable> tables = metaDataManager.searchMateTable(filter);
+        if (tables == null || tables.isEmpty()) {
+            return;
+        }
+
+        MetaTable tableInfo = new MetaTable();
+        Object fulltextSearch = props.get("fulltextSearch");
+        if (fulltextSearch != null) {
+            tableInfo.setFulltextSearch(BooleanBaseOpt.castObjectToBoolean(fulltextSearch, false) ? "T" : "F");
+        }
+
+        Object writeOptLog = props.get("writeOptLog");
+        if (writeOptLog != null) {
+            tableInfo.setWriteOptLog(BooleanBaseOpt.castObjectToBoolean(writeOptLog, false) ? "T" : "F");
+        }
+
+        tableInfo.setDeleteTagField(StringRegularOpt.trimStringBlankAsNull(props.getString("deleteTagField")));
+        tableInfo.setCheckVersionField(StringRegularOpt.trimStringBlankAsNull(props.getString("checkVersionField")));
+
+        for (MetaTable metaTable : tables) {
+            tableInfo.setTableId(metaTable.getTableId());
+            metaDataManager.updateMetaTable(tableInfo);
+        }
+    }
+
+    @Operation(summary = "批量修改表的字段属性", description = "可修改：生成规则、脱敏、校验、延时加载、必填等")
+    @PutMapping("/batchUpdateColumn")
+    @WrapUpResponseBody
+    public int batchUpdateTableColumns(@RequestBody JSONObject formJson) {
+        JSONObject filter = formJson.getJSONObject("filter");
+        if (filter == null) {
+            return 0;
+        }
+
+        JSONObject props = formJson.getJSONObject("props");
+        if (props == null || props.isEmpty()) {
+            return 0;
+        }
+        String columnName = props.getString("columnName");
+        if (StringUtils.isBlank(columnName)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "批量修改表的字段属性，必须指定字段名：columnName！");
+        }
+
+        List<MetaTable> tables = metaDataManager.searchMateTable(filter);
+        if (tables == null || tables.isEmpty()) {
+            return 0;
+        }
+        MetaColumn columnInfo = new MetaColumn();
+
+        columnInfo.setColumnName(columnName);
+        Object mandatory = props.get("mandatory");
+        if (mandatory != null) {
+            columnInfo.setMandatory(BooleanBaseOpt.castObjectToBoolean(mandatory, null));
+        }
+        Object lazyFetch = props.get("lazyFetch");
+        if (lazyFetch != null) {
+            columnInfo.setLazyFetch(BooleanBaseOpt.castObjectToBoolean(lazyFetch, null));
+        }
+        columnInfo.setReferenceType(StringRegularOpt.trimStringBlankAsNull(props.getString("referenceType")));
+        columnInfo.setReferenceData(StringRegularOpt.trimStringBlankAsNull(props.getString("referenceData")));
+        columnInfo.setCheckRuleId(StringRegularOpt.trimStringBlankAsNull(props.getString("checkRuleId")));
+        Object checkRuleParams = props.get("checkRuleParams");
+        if (checkRuleParams != null) {
+            columnInfo.setCheckRuleParams(checkRuleParams instanceof String
+                ? (String) checkRuleParams
+                : JSON.toJSONString(checkRuleParams));
+        }
+
+        columnInfo.setAutoCreateCondition(StringRegularOpt.trimStringBlankAsNull(props.getString("autoCreateCondition")));
+        columnInfo.setAutoCreateRule(StringRegularOpt.trimStringBlankAsNull(props.getString("autoCreateRule")));
+        columnInfo.setAutoCreateParam(StringRegularOpt.trimStringBlankAsNull(props.getString("autoCreateParam")));
+        columnInfo.setSensitiveType(StringRegularOpt.trimStringBlankAsNull(props.getString("sensitiveType")));
+        int updated = 0;
+        for (MetaTable metaTable : tables) {
+            MetaColumn column = metaDataManager.getMetaColumn(metaTable.getTableId(), columnName);
+            if (column != null) {
+                columnInfo.setTableId(metaTable.getTableId());
+                metaDataManager.updateMetaColumn(columnInfo);
+                updated++;
+            }
+        }
+        return updated;
+    }
+
+    private String resolveTopUnit(HttpServletRequest request, ResourceInfo resourceInfo) {
+        LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
+        if (loginInfo != null && StringUtils.isNotBlank(loginInfo.getTopUnit())) {
+            return loginInfo.getTopUnit();
+        }
+        String topUnit = WebOptUtils.getRequestFirstOneParameter(request, "topUnit", "topUnitCode");
+        if (StringUtils.isNotBlank(topUnit)) {
+            return topUnit;
+        }
+        return resourceInfo == null ? null : resourceInfo.getTopUnit();
+    }
 }
