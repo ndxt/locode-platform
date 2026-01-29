@@ -285,4 +285,12 @@ public interface FlowEngine {
      */
     FlowStage getFlowStageByNodeInstId(String nodeInstId);
 
+    /**
+     * 获取节点实例信息
+     *
+     * @param nodeInstId 节点实例id
+     * @return 节点实例
+     */
+    NodeInstance getNodeInstById(String nodeInstId);
+
 }

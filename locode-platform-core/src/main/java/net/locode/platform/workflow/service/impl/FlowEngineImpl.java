@@ -366,6 +366,11 @@ public class FlowEngineImpl implements FlowEngine {
         return flowInst.getFlowStageByCode(nodeInfo.getStageCode());
     }
 
+    @Override
+    public NodeInstance getNodeInstById(String nodeInstId) {
+        return nodeInstanceDao.getObjectById(nodeInstId);
+    }
+
     private void endFlowInstance(FlowInstance flowInst, FlowInfo flowInfo, NodeInfo endNode,
                                  String transPath, FlowTransition trans,
                                  String preNodeInstId, String userCode, String unitCode,
