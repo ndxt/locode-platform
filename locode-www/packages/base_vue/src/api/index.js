@@ -17,21 +17,12 @@ export const authApi = {
 const user = '/apis/sys/user'
 export const userApi = {
     list: (params = {}) => axios.get(user, { params }, { data: params }),
-    checkId: (userId = '') => axios.get(`${user}/checkId/${userId}`),
     create: (data = {}) => axios.post(`${user}/create`, data),
-    register: (data = {}) => axios.post(`${user}/register`, data),
     get: (params = {}) => axios.get(`${user}/get/${params.userCode}`, { params }),
     exactQueryUser: (params = {}) => axios.get(`${user}/exactQueryUser`, { params }),
     update: (data = {}) => axios.put(`${user}/update?topUnit=${data.topUnit}`, data),
-    updateSelf: (data = {}) => axios.put(`${user}/updateSelf`, data),
-    changeLoginName: (data = {}) => axios.put(`${user}/changeLoginName`, data),
-    changePhone: (data = {}) => axios.put(`${user}/changePhone`, data),
-    changeEmail: (data = {}) => axios.put(`${user}/changeEmail`, data),
-    resetPassword: (data = {}) => axios.put(`${user}/resetPassword`, data),
-    changePassword: (data = {}) => axios.put(`${user}/changePassword`, data),
     changeUserPassword: (data = {}) => axios.put(`${user}/changeUserPassword?topUnit=${data.topUnit}`, data),
     listTenant: () => axios.get(`${user}/listTenant`),
-    blankOut: () => axios.post(`${user}/blankOut`),
     remove: (topUnit = '', userCode = '') => axios.delete(`${user}/remove/${topUnit}/${userCode}`),
 }
 
@@ -69,8 +60,16 @@ export const tenantApi = {
     listTopUnit: (params = {}) => axios.get(`${tenant}/listTopUnit`, { params }),
 }
 
-const personal = '/apis/sys/personal'
+const personal = '/apis/sys/person'
 export const personalApi = {
+    checkId: (userId = '') => axios.get(`${personal}/checkId/${userId}`),
+    register: (data = {}) => axios.post(`${personal}/register`, data),
+    updateSelf: (data = {}) => axios.put(`${personal}/updateSelf`, data),
+    changeLoginName: (data = {}) => axios.put(`${personal}/changeLoginName`, data),
+    changePhone: (data = {}) => axios.put(`${personal}/changePhone`, data),
+    changeEmail: (data = {}) => axios.put(`${personal}/changeEmail`, data),
+    changePassword: (data = {}) => axios.put(`${personal}/changePassword`, data),
+    resetPassword: (data = {}) => axios.put(`${personal}/resetPassword`, data),
     getAppSet: (applicationId = '') => axios.get(`${personal}/appSet/${applicationId}`),
     setAppSet: (data = {}) => axios.post(`${personal}/appSet/${data.applicationId}`, data),
     applyList: (params = {}) => axios.get(`${personal}/applyList`, { params }),
@@ -78,6 +77,7 @@ export const personalApi = {
     cancelJoinTenant: (data = {}) => axios.post(`${personal}/cancelJoinTenant`, data),
     applyJoinTenant: (data = {}) => axios.post(`${personal}/applyJoinTenant`, data),
     replyTenant: (data = {}) => axios.put(`${personal}/replyTenant`, data),
+    blankOut: () => axios.post(`${personal}/blankOut`),
     bindInfos: () => axios.get(`${personal}/bindInfos`),
 }
 

@@ -23,7 +23,7 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { userApi } from '@/api'
+import { personalApi } from '@/api'
 import { setSecret } from '@/utils'
 import { Form, SendVerify } from '@/components'
 import { retrieveItem } from './form_items'
@@ -34,12 +34,12 @@ const loading = ref(false)
 const formData = reactive({})
 const ok = async () => {
   loading.value = true
-  const { loginCode, verifyCode, password } = formData
+  const { loginCode, verifyCode, newPassword } = formData
   const prefix = window.$AESLogin ? 'aescbc:' : 'encode:'
   const params = {
     userCode: loginCode,
     verifyCode,
-    password: prefix + setSecret(password),
+    newPassword: prefix + setSecret(newPassword),
   }
   if (loginCode.includes('@')) {
     params.verifyChannel = 'E'
@@ -48,7 +48,7 @@ const ok = async () => {
     params.verifyChannel = 'P'
     params.phoneNumber = loginCode
   }
-  const { code } = await userApi.resetPassword(params)
+  const { code } = await personalApi.resetPassword(params)
   if (code === 0) {
     message.success('密码已重置')
     back()

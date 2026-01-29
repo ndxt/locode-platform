@@ -62,16 +62,20 @@ const sequence = ref({
     sort: '',
     order: '',
 })
+const setKey = list => {
+    if (!list || !list.length) return []
+    return list.map((m, i) => {
+        i++
+        return { ...m, key: i, index: i }
+    })
+}
 const reload = async (params, page, sort) => {
     loading.value = true
     dataSource.value = []
     selectKeys.value = []
     expandKeys.value = []
     if (props.data) {
-        dataSource.value = props.data.map((m, i) => {
-            i++
-            return { ...m, key: i, index: i }
-        })
+        dataSource.value = setKey(props.data)
     } else {
         parameter.value = params ?? parameter.value
         const { current: pageNo, pageSize } = page ?? pagination
@@ -84,10 +88,7 @@ const reload = async (params, page, sort) => {
         })
         if (code === 0) {
             const { objList, pageDesc = {} } = data
-            dataSource.value = (objList || data).map((m, i) => {
-                i++
-                return { ...m, key: i, index: i }
-            })
+            dataSource.value = setKey(objList || data)
             if (dataSource.value.length) {
                 const { totalRows } = pageDesc
                 pagination.total = totalRows || 0

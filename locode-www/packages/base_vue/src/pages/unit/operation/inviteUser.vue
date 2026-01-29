@@ -6,9 +6,12 @@
     <Form layout="inline" :items="reloadInviteUserItem" :data="formData" @finish="reload" style="margin-bottom: 10px" />
     <Table ref="TableRef" column="systemUserColumn" :query="userApi.exactQueryUser">
       <template #operation="row">
+        <a-tooltip title="已邀请" placement="right">
+          <CheckOutlined v-if="row.invited" class="green" style="cursor: default;" />
+        </a-tooltip>
         <a-popconfirm :title="`邀请用户（${row.userName}）加入租户（${unit.unitName}）？`" @confirm="invite(row)">
           <a-tooltip title="邀请加入" placement="right">
-            <UserAddOutlined class="green" />
+            <UserAddOutlined v-if="!row.invited" class="orange" />
           </a-tooltip>
         </a-popconfirm>
       </template>
@@ -32,7 +35,8 @@ const formData = reactive({})
 const reload = async () => {
   await TableRef.value.reload(formData)
 }
-const invite = async ({ userCode }) => {
+const invite = async row => {
+  const { userCode } = row
   const { topUnit, unitCode } = props.unit
   const { code, message: msg } = await orgApi.inviteUser({
     topUnit,
@@ -41,6 +45,7 @@ const invite = async ({ userCode }) => {
     applyType: 'T',
   })
   if (code === 0) {
+    row.invited = true
     message.success(msg || '邀请成功')
     emits('ok')
   }

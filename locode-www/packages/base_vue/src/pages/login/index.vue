@@ -16,24 +16,29 @@
             </template>
         </Form>
         <!-- <ChoiceTenant ref="TenantRef" :userInfo="userInfo" @ok="go" /> -->
+        <SetPassword ref="SetPwdRef" :username="formData.username" />
     </div>
 </template>
 
 <script setup>
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
-import { useStore } from 'vuex'
 import { authApi } from '@/api'
 import { getCache, setCache, delCache, getSecret, setSecret } from '@/utils'
 import { Form, Captcha } from '@/components'
 import { loginItem } from './form_items'
 import ChoiceTenant from './operation/choiceTenant.vue'
+import SetPassword from './operation/setPassword.vue'
+
+// setTimeout(() => {
+//     SetPwdRef.value?.ModalRef.open()
+// }, 1000)
 
 const FormRef = ref(null)
 const CaptchaRef = ref(null)
 const TenantRef = ref(null)
+const SetPwdRef = ref(null)
 const router = useRouter()
-const store = useStore()
 const loading = ref(false)
 const formData = reactive({})
 const onChangeName = async () => {
