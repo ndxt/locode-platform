@@ -3,22 +3,15 @@ package net.locode.platform.resource.controller;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.BooleanBaseOpt;
-import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.algorithm.StringRegularOpt;
+import com.centit.support.algorithm.*;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.SimpleTableInfo;
-import com.centit.support.database.utils.DatabaseAccess;
-import com.centit.support.database.utils.DBType;
-import com.centit.support.database.utils.PageDesc;
-import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryUtils;
+import com.centit.support.database.utils.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -32,7 +25,6 @@ import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
-import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +49,9 @@ public class MetaDataController extends BaseController {
     @Autowired
     private MetaDataCache metaDataCache;
 
+    @Autowired
+    private ApplicationResourcesManager applicationResourcesManager;
+
     @Operation(summary = "数据库中表分页查询")
     @GetMapping("/dbTables/{databaseId}")
     @WrapUpResponseBody
@@ -64,6 +59,8 @@ public class MetaDataController extends BaseController {
             @Parameter(description = "数据库资源ID", required = true) @PathVariable String databaseId,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.put("resourceId", databaseId);
         JSONArray list = metaDataManager.listMetaTables(searchColumn, pageDesc);
@@ -74,7 +71,10 @@ public class MetaDataController extends BaseController {
     @GetMapping("/table/{tableId}")
     @WrapUpResponseBody
     public MetaTable getMetaTable(
-            @Parameter(description = "表ID", required = true) @PathVariable String tableId) {
+            @Parameter(description = "表ID", required = true) @PathVariable String tableId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(tableId, currentUser);
         return metaDataManager.getMetaTable(tableId);
     }
 
@@ -85,6 +85,8 @@ public class MetaDataController extends BaseController {
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(tableId, currentUser);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.put("tableId", tableId);
         List<MetaColumn> list = metaDataManager.listMetaColumns(searchColumn, pageDesc);
@@ -96,7 +98,10 @@ public class MetaDataController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<MetaRelation> metaRelation(
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
-            @Parameter(description = "分页信息") PageDesc pageDesc) {
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(tableId, currentUser);
         List<MetaRelation> list = metaDataManager.listMetaRelation(tableId, pageDesc);
         return PageQueryResult.createResult(list, pageDesc);
     }
@@ -108,6 +113,8 @@ public class MetaDataController extends BaseController {
             @Parameter(description = "表元数据ID", required = true) @PathVariable String tableId,
             @Parameter(description = "列名", required = true) @PathVariable String columnName,
             HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(tableId, currentUser);
         MetaColumn col = metaDataManager.getMetaColumn(tableId, columnName);
         if (col == null || StringUtils.isBlank(col.getReferenceType())
                 || "0".equals(col.getReferenceType())) {
@@ -115,7 +122,7 @@ public class MetaDataController extends BaseController {
         }
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         ResourceInfo resourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
-        String topUnit = resolveTopUnit(request, resourceInfo);
+        String topUnit = resourceInfo.getTopUnit();
         String lang = WebOptUtils.getCurrentLang(request);
         switch (col.getReferenceType()) {
             case "1":
@@ -166,7 +173,10 @@ public class MetaDataController extends BaseController {
     @GetMapping("/database/{databaseId}")
     @WrapUpResponseBody
     public List<SimpleTableInfo> listDatabaseTablesMetadata(
-            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId) {
+            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
         return metaDataManager.listRealTablesWithoutColumn(databaseId);
     }
 
@@ -175,7 +185,10 @@ public class MetaDataController extends BaseController {
     @WrapUpResponseBody
     public JSONObject sqlWizardMateData(
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
-            @Parameter(description = "表别名", required = true) @PathVariable String aliasName) {
+            @Parameter(description = "表别名", required = true) @PathVariable String aliasName,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(tableId, currentUser);
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         ResourceInfo resourceInfo = metaDataManager.getDatabaseInfo(tableInfo.getResourceId());
         JSONObject json = new JSONObject();
@@ -235,6 +248,7 @@ public class MetaDataController extends BaseController {
             @RequestBody MetaTable metaTable,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(tableId, currentUser);
         metaTable.setTableId(tableId);
         metaTable.setLastUpdator(currentUser.getUserCode());
         metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
@@ -247,7 +261,10 @@ public class MetaDataController extends BaseController {
     public void updateMetaColumns(
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
             @Parameter(description = "字段名", required = true) @PathVariable String columnCode,
-            @RequestBody MetaColumn metaColumn) {
+            @RequestBody MetaColumn metaColumn,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(tableId, currentUser);
         metaColumn.setTableId(tableId);
         metaColumn.setColumnName(columnCode);
         if ("A".equals(metaColumn.getAutoCreateRule()) && !metaColumn.isPrimaryKey()) {
@@ -261,14 +278,18 @@ public class MetaDataController extends BaseController {
     @WrapUpResponseBody
     public void createRelations(
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
-            @RequestBody MetaTable metaTable) {
+            @RequestBody MetaTable metaTable,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(tableId, currentUser);
         metaDataManager.saveRelations(tableId, metaTable.getRelations());
     }
 
     @Operation(summary = "批量修改表的属性", description = "可修改：fulltextSearch、writeOptLog、deleteTagField、checkVersionField")
     @PutMapping("/batchUpdateTable")
     @WrapUpResponseBody
-    public void batchUpdateTableProps(@RequestBody JSONObject formJson) {
+    public void batchUpdateTableProps(@RequestBody JSONObject formJson, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         JSONObject filter = formJson.getJSONObject("filter");
         if (filter == null) {
             return;
@@ -283,6 +304,7 @@ public class MetaDataController extends BaseController {
         if (tables == null || tables.isEmpty()) {
             return;
         }
+        assertTableListPower(tables, currentUser);
 
         MetaTable tableInfo = new MetaTable();
         Object fulltextSearch = props.get("fulltextSearch");
@@ -307,7 +329,8 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "批量修改表的字段属性", description = "可修改：生成规则、脱敏、校验、延时加载、必填等")
     @PutMapping("/batchUpdateColumn")
     @WrapUpResponseBody
-    public int batchUpdateTableColumns(@RequestBody JSONObject formJson) {
+    public int batchUpdateTableColumns(@RequestBody JSONObject formJson, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         JSONObject filter = formJson.getJSONObject("filter");
         if (filter == null) {
             return 0;
@@ -327,6 +350,7 @@ public class MetaDataController extends BaseController {
         if (tables == null || tables.isEmpty()) {
             return 0;
         }
+        assertTableListPower(tables, currentUser);
         MetaColumn columnInfo = new MetaColumn();
 
         columnInfo.setColumnName(columnName);
@@ -364,15 +388,21 @@ public class MetaDataController extends BaseController {
         return updated;
     }
 
-    private String resolveTopUnit(HttpServletRequest request, ResourceInfo resourceInfo) {
-        LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
-        if (loginInfo != null && StringUtils.isNotBlank(loginInfo.getTopUnit())) {
-            return loginInfo.getTopUnit();
+    private void assertTablePower(String tableId, UserInfo currentUser) {
+        MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
+        applicationResourcesManager.assertResourcePower(
+            tableInfo.getResourceId(), currentUser.getUserCode());
+    }
+
+    private void assertTableListPower(List<MetaTable> tables, UserInfo currentUser) {
+        if (tables == null || tables.isEmpty()) {
+            return;
         }
-        String topUnit = WebOptUtils.getRequestFirstOneParameter(request, "topUnit", "topUnitCode");
-        if (StringUtils.isNotBlank(topUnit)) {
-            return topUnit;
+        for (MetaTable table : tables) {
+            if (table != null && StringUtils.isNotBlank(table.getResourceId())) {
+                applicationResourcesManager.assertResourcePower(
+                    table.getResourceId(), currentUser.getUserCode());
+            }
         }
-        return resourceInfo == null ? null : resourceInfo.getTopUnit();
     }
 }

@@ -4,13 +4,14 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.system.po.TenantMemberApply;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
 @Repository("tenantMemberApplyDao")
 public class TenantMemberApplyDao extends BaseDaoImpl<TenantMemberApply, JSONObject> {
-    public JSONArray listUserApplyJoinTenant(String userCode, String applyType, String applyStaus) {
+    public JSONArray listUserApplyJoinTenant(String userCode, String applyType, String applyStatus) {
         String sqlSen = "select a.user_code, a.top_unit, a.apply_type, a.apply_time, a.apply_state, a.apply_remark," +
                 " a.approve_remark, a.unit_code, a.user_station, a.user_rank, a.POST_RANK ," +
                 " b.tenant_name, c.UNIT_NAME" +
@@ -18,12 +19,32 @@ public class TenantMemberApplyDao extends BaseDaoImpl<TenantMemberApply, JSONObj
                 " left join F_UNIT_INFO c on a.unit_code = c.unit_code " +
                 " where a.user_code = ? and a.apply_type =? ";
 
-        if (StringUtils.equalsAny(applyStaus, "A", "R", "C", "D")) {
+        if (StringUtils.equalsAny(applyStatus, "A", "R", "C", "D")) {
             return DatabaseOptUtils.listObjectsBySqlAsJson(this,
                     sqlSen + "and a.apply_state =?",
-                    new Object[]{userCode, applyType, applyStaus});
+                    new Object[]{userCode, applyType, applyStatus});
         }
         return DatabaseOptUtils.listObjectsBySqlAsJson(this, sqlSen ,
                 new Object[]{userCode, applyType});
     }
+
+    public JSONArray listTenantInviteUser(String topUnit, String applyType, String applyState, PageDesc pageDesc){
+
+        String sqlSen = "select a.user_code, a.top_unit, a.apply_type, a.apply_time, a.apply_state, a.apply_remark," +
+                " a.approve_remark, a.unit_code, a.user_station, a.user_rank, a.POST_RANK ," +
+                " b.user_name, b.login_name, c.UNIT_NAME" +
+                " from f_tenant_member_apply a join f_user_info b on a.user_code = b.user_code " +
+                " left join F_UNIT_INFO c on a.unit_code = c.unit_code " +
+                " where a.topUnit = ? and a.apply_type = ? ";
+
+        if (StringUtils.equalsAny(applyState, "A", "R", "C", "D")) {
+            return DatabaseOptUtils.listObjectsBySqlAsJson(this,
+                    sqlSen + " and a.apply_state = ? order by a.apply_time desc",
+                    new Object[]{topUnit, applyType, applyState}, pageDesc);
+        }
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this,
+                sqlSen  + " order by a.apply_time desc",
+                new Object[]{topUnit, applyType}, pageDesc);
+    }
+
 }
