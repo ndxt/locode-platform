@@ -31,7 +31,7 @@
             style="margin-bottom: 10px">
             <template #operation>
               <SetRoleUser v-if="Object.keys(roleMenu.selected).length" :role="roleMenu.selected"
-                @ok="roleUser.reload" />
+                :disabledUser="roleUser.listUser" @ok="roleUser.reload" />
             </template>
           </Form>
           <Table ref="UserTableRef" column="systemRoleUserColumn" :query="powerApi.listRoleUser">
@@ -157,9 +157,10 @@ const roleUser = reactive({
   params: {
     topUnit: userInfo.value.topUnit,
   },
+  listUser: [],
   reload: async () => {
     roleUser.params.roleCode = roleMenu.selected.roleCode
-    await UserTableRef.value.reload(roleUser.params)
+    roleUser.listUser = await UserTableRef.value.reload(roleUser.params)
   },
   remove: async ({ userCode }) => {
     const { code } = await powerApi.removeUserRole(userCode, roleMenu.select.roleCode)

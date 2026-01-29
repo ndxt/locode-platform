@@ -4,8 +4,9 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" class="inline_form" :items="row ? setUnitUserItem : addUnitUserItem" :data="formData"
-      :disabled="loading" :labelCol="{ span: 8 }" />
+    <Form ref="FormRef" class="inline_form"
+      :items="row ? setUnitUserItem : addUnitUserItem({ disabledUser: disabledUser.map(m => m.userCode) })"
+      :data="formData" :disabled="loading" :labelCol="{ span: 8 }" />
   </Modal>
 </template>
 
@@ -19,6 +20,7 @@ import { addUnitUserItem, setUnitUserItem } from '../form_items'
 const props = defineProps({
   unit: Object,
   row: Object,
+  disabledUser: Array,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)

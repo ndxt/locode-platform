@@ -59,8 +59,9 @@
                     @finish="unitUser.reload" style="margin-bottom: 10px">
                     <template #operation>
                         <template v-if="isSA && Object.keys(unitMenu.selected).length">
-                            <SetUnitUser :unit="unitMenu.selected" @ok="unitUser.reload" />
-                            <InviteUser :unit="unitMenu.selected" />
+                            <SetUnitUser :unit="unitMenu.selected" :disabledUser="unitUser.listUser"
+                                @ok="unitUser.reload" />
+                            <QueryUser :unit="unitMenu.selected" />
                         </template>
                     </template>
                 </Form>
@@ -84,7 +85,7 @@
                     <template #operation="row">
                         <a-popconfirm :title="`撤销邀请（${row.userName}）？`" @confirm="userWait.revoke(row)">
                             <a-tooltip title="撤销" placement="left">
-                                <UndoOutlined />
+                                <UndoOutlined class="orange" />
                             </a-tooltip>
                         </a-popconfirm>
                     </template>
@@ -105,7 +106,7 @@ import { reloadUnitUserItem, reloadUserWaitItem } from './form_items'
 import SyncLDAP from './operation/syncLDAP.vue'
 import SetUnit from './operation/setUnit.vue'
 import SetUnitUser from './operation/setUnitUser.vue'
-import InviteUser from './operation/inviteUser.vue'
+import QueryUser from './operation/queryUser.vue'
 
 const UserTableRef = ref(null)
 const WaitTableRef = ref(null)
@@ -180,9 +181,10 @@ const unitUser = reactive({
     params: {
         topUnit: userInfo.value.topUnit,
     },
+    listUser: [],
     reload: async () => {
         unitUser.params.unitCode = unitMenu.selected.unitCode
-        await UserTableRef.value.reload(unitUser.params)
+        unitUser.listUser = await UserTableRef.value.reload(unitUser.params)
     },
     remove: async ({ userUnitId }) => {
         const { code } = await orgApi.removeUserUnit(userUnitId)

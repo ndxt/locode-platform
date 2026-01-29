@@ -86,6 +86,10 @@ defineExpose({
     backdrop-filter: blur(3px);
 }
 
+.ant-modal-header {
+    margin-bottom: 20px !important;
+}
+
 .full-modal {
     .ant-modal {
         width: 100% !important;

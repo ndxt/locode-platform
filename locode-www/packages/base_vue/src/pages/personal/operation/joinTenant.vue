@@ -1,9 +1,10 @@
 <template>
-  <Modal title="搜索并申请加入租户" :width="600" :footer="null">
+  <Modal title="搜索并申请加入租户" :width="600" :footer="null" :close="close">
     <template #icon>
       <a-button class="green" size="small">加入租户</a-button>
     </template>
-    <Form layout="inline" :items="reloadJoinTenantItem" :data="formData" @finish="reload" style="margin-bottom: 10px" />
+    <Form ref="FormRef" layout="inline" :items="reloadJoinTenantItem" :data="formData" @finish="reload"
+      style="margin-bottom: 10px" />
     <Table ref="TableRef" column="personalTenantColumn" :query="tenantApi.listTopUnit">
       <template #operate="row">
         <a-popconfirm :title="`申请加入租户（${row.tenantName}）?`" @confirm="apply(row.topUnit)">
@@ -25,6 +26,7 @@ import { Modal, Form, Table } from '@/components'
 import { reloadJoinTenantItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
+const FormRef = ref(null)
 const TableRef = ref(null)
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
@@ -42,6 +44,9 @@ const apply = async topUnit => {
     message.success(msg || '申请成功')
     emits('ok')
   }
+}
+const close = () => {
+  FormRef.value?.Form.resetFields()
 }
 </script>
 
