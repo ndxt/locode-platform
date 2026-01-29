@@ -150,7 +150,7 @@ public class MetaObjectController extends BaseController {
     }
 
     @Operation(summary = "根据自定义查询获取数据")
-    @PutMapping("/sqlQuery")
+    @PostMapping("/sqlQuery")
     @WrapUpResponseBody
     @MetadataJdbcTransaction
     public JSONArray queryDatabaseBySql(
@@ -159,13 +159,13 @@ public class MetaObjectController extends BaseController {
         String databaseCode = queryJson.getString("database");
         checkUserOptPowerByDB(request, databaseCode);
         String sqlSen = queryJson.getString("sql");
-        if (StringUtils.isBlank(sqlSen) || !sqlSen.startsWith("aescbc:")) {
+        if (StringUtils.isBlank(sqlSen) || !sqlSen.startsWith("aescbc:") || !sqlSen.endsWith(":cipher")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "查询语句格式不正确!");
         }
         sqlSen = SecurityOptUtils.decodeSecurityString(sqlSen);
         if (!StringUtils.startsWithIgnoreCase(sqlSen, "select")
             || StringUtils.containsAnyIgnoreCase(sqlSen, ";",
-            "update", "delete", "insert", "drop", "create")) {
+            "update", "delete", "insert", "drop", "create", "alter")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "查询语句格式不正确!");
         }
         JSONObject params = queryJson.getJSONObject("params");
