@@ -53,7 +53,7 @@ public interface PersonalSettingManager {
      * @param applyType 申请类别
      * @return 用户申请加入租户信息
      */
-    JSONArray listUserApplyJoinTenant(String userCode, String applyType, String applyStaus);
+    JSONArray listUserApplyJoinTenant(String userCode, String applyType, String [] applyStates);
 
     void exitTenant(String topUnit, UserInfo userInfo);
 }

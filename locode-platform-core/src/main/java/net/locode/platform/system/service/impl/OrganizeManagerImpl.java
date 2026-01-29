@@ -320,8 +320,8 @@ public class OrganizeManagerImpl implements OrganizeManager {
     }
 
     @Override
-    public JSONArray listTenantInviteUser(String topUnit, String applyType, String applyState, PageDesc pageDesc) {
-        return tenantMemberApplyDao.listTenantInviteUser(topUnit, applyType, applyState, pageDesc);
+    public JSONArray listTenantInviteUser(String topUnit, String applyType, String [] applyStates, PageDesc pageDesc) {
+        return tenantMemberApplyDao.listTenantInviteUser(topUnit, applyType, applyStates, pageDesc);
     }
 
 }

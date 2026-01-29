@@ -180,9 +180,9 @@ public class OrganizeController extends BaseController {
             @Parameter(description = "申请类型：U-用户申请加入，T-租户邀请用户", example = "U")
             @RequestParam String applyType,
             @Parameter(description = "申请状态：A-申请中，C-已接受，R-已拒绝，D-已撤销", example = "A")
-            @RequestParam(required = false) String applyState,
+            @RequestParam(required = false) String [] applyStates,
             PageDesc pageDesc) {
-        JSONArray applies = organizeManager.listTenantInviteUser(topUnit, applyType, applyState, pageDesc);
+        JSONArray applies = organizeManager.listTenantInviteUser(topUnit, applyType, applyStates, pageDesc);
         return PageQueryResult.createJSONArrayResult(applies, pageDesc);
     }
 

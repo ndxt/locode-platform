@@ -265,10 +265,10 @@ public class PersonalSettingController extends BaseController {
             @Parameter(description = "申请类型：U-用户申请加入租户，T-租户邀请用户", example = "U")
             @RequestParam String applyType,
             @Parameter(description = "申请状态：A-申请中，C-已接受，R-已拒绝，D-已撤销", example = "A")
-            @RequestParam(required = false) String applyState,
+            @RequestParam(required = false) String [] applyStates,
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return personalSettingManager.listUserApplyJoinTenant(userInfo.getUserCode(), applyType, applyState);
+        return personalSettingManager.listUserApplyJoinTenant(userInfo.getUserCode(), applyType, applyStates);
     }
 
     @Operation(summary = "创建个人租户", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")
