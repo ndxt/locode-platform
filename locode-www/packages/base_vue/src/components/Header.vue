@@ -13,7 +13,7 @@
             </a-tooltip>
             <a-tooltip title="个人设置">
                 <span class="self" @click="to('personal')">
-                    <span style="margin-right: 5px">{{ userInfo?.userName }}</span>
+                    <span style="margin-right: 5px">{{ userInfo.tenantName }} / {{ userInfo?.userName }}</span>
                     <a-avatar :src="userInfo?.avatarImage ? fileApi.preview(userInfo.avatarImage) : ''">
                         <template #icon>
                             <UserOutlined />

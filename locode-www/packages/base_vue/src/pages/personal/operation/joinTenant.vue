@@ -7,9 +7,12 @@
       style="margin-bottom: 10px" />
     <Table ref="TableRef" column="personalTenantColumn" :query="tenantApi.listTopUnit">
       <template #operate="row">
-        <a-popconfirm :title="`申请加入租户（${row.tenantName}）?`" @confirm="apply(row.topUnit)">
+        <a-tooltip title="已申请" placement="right">
+          <CheckOutlined v-if="row.applied" class="green" style="cursor: default;" />
+        </a-tooltip>
+        <a-popconfirm :title="`申请加入租户（${row.tenantName}）?`" @confirm="apply(row)">
           <a-tooltip title="申请加入" placement="right">
-            <UserAddOutlined class="blue" />
+            <UserAddOutlined v-if="!row.applied" class="orange" />
           </a-tooltip>
         </a-popconfirm>
       </template>
@@ -21,7 +24,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { tenantApi } from '@/api'
+import { tenantApi, personalApi } from '@/api'
 import { Modal, Form, Table } from '@/components'
 import { reloadJoinTenantItem } from '../form_items'
 
@@ -34,13 +37,14 @@ const formData = reactive({})
 const reload = async () => {
   await TableRef.value.reload(formData)
 }
-const apply = async topUnit => {
-  const { code, message: msg } = await tenantApi.applyJoinTenant({
-    topUnit,
+const apply = async row => {
+  const { code, message: msg } = await personalApi.applyJoinTenant({
+    topUnit: row.topUnit,
     inviterUserCode: userInfo.value.userCode,
     applyType: 'U',
   })
   if (code === 0) {
+    row.applied = true
     message.success(msg || '申请成功')
     emits('ok')
   }

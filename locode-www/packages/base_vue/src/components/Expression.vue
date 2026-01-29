@@ -62,7 +62,7 @@ const test = async () => {
     loading.value = true
     const jsonString = {}
     props.params.forEach(v => jsonString[v.key] = v.value || '')
-    const { code, data } = await ruleApi.calc({
+    const { code, data } = await ruleApi.test({
         formula: value.value,
         jsonString,
     })

@@ -2,20 +2,20 @@
     <div class="panel_div">
         <div class="left">
             <a-tabs v-if="isSA" v-model:activeKey="activeLeft" @change="reloadLeft">
-                <a-tab-pane key="1" tab="已加入用户" />
-                <a-tab-pane key="2" tab="待审核用户" />
-                <a-tab-pane key="3" tab="待用户确认" />
+                <a-tab-pane key="O" tab="已加入用户" />
+                <a-tab-pane key="U" tab="待审核用户" />
+                <a-tab-pane key="T" tab="待用户确认" />
             </a-tabs>
             <Form layout="inline"
-                :items="reloadUserItem({ reloadLeft, banCheckbox: activeLeft !== '1' || !userList.params.unitCode })"
+                :items="reloadUserItem({ reloadLeft, banCheckbox: activeLeft !== 'O' || !userList.params.unitCode })"
                 :data="userList.params" @finish="reloadLeft" style="margin-bottom: 10px">
                 <template #operation>
-                    <SetUser v-if="isSA && activeLeft === '1'" @ok="userList.reload" />
+                    <SetUser v-if="isSA && activeLeft === 'O'" @ok="userList.reload" />
                 </template>
             </Form>
-            <Table v-if="activeLeft === '1'" ref="UserTableRef" :selection="{ type: 'radio' }"
+            <Table v-if="activeLeft === 'O'" ref="UserTableRef"
                 :column="isSA ? 'systemUserColumn' : 'systemUserColumnHideO'" :query="userApi.list"
-                @select="userList.select">
+                :selection="{ type: 'radio' }" @select="userList.select">
                 <template v-slot:operation="row">
                     <template v-if="isSA">
                         <SetUser :row="row" @ok="userList.reload" />
@@ -26,32 +26,20 @@
                     </template>
                 </template>
             </Table>
-            <Table v-else-if="activeLeft === '2'" ref="CheckTableRef" :selection="{ type: 'radio' }"
-                column="systemUserWaitColumn" :query="orgApi.applyList" @select="userList.select">
+            <Table v-else ref="CheckTableRef" column="systemUserWaitColumn" :query="orgApi.applyList"
+                :selection="{ type: 'radio' }" @select="userList.select">
                 <template #operation="row">
-                    <a-popconfirm :title="`同意（${row.userName}）加入？`" @confirm="userCheck.reply(row, true)">
-                        <a-tooltip title="同意" placement="left">
-                            <CheckOutlined class="green" />
+                    <CheckUser v-if="activeLeft === 'U'" :row="row" @ok="userCheckWait.reload" />
+                    <template v-else>
+                        <a-tooltip v-if="row.applyState === 'R'" title="已拒绝" placement="right">
+                            <FrownOutlined class="red" style="cursor: default;" />
                         </a-tooltip>
-                    </a-popconfirm>
-                    <Modal title="请给出拒绝理由" :width="300" :submit="() => userCheck.reply(row, false)">
-                        <template #icon>
-                            <a-tooltip title="拒绝" placement="right">
-                                <CloseOutlined class="red" />
+                        <a-popconfirm v-else :title="`撤销邀请（${row.userName}）加入？`" @confirm="userCheckWait.revoke(row)">
+                            <a-tooltip title="撤销" placement="right">
+                                <UndoOutlined class="orange" />
                             </a-tooltip>
-                        </template>
-                        <a-textarea v-model:value="userCheck.applyRemark" :rows="3" />
-                    </Modal>
-                </template>
-            </Table>
-            <Table v-else :selection="{ type: 'radio' }" ref="WaitTableRef" column="systemUserWaitColumn"
-                :query="orgApi.applyList" @select="userList.select">
-                <template #operation="row">
-                    <a-popconfirm :title="`撤销邀请（${row.userName}）加入？`" @confirm="userWait.revoke(row)">
-                        <a-tooltip title="撤销" placement="right">
-                            <UndoOutlined class="orange" />
-                        </a-tooltip>
-                    </a-popconfirm>
+                        </a-popconfirm>
+                    </template>
                 </template>
             </Table>
         </div>
@@ -75,7 +63,7 @@
                 <a-descriptions-item label="标签">{{ userList.selected.userTag }}</a-descriptions-item>
             </a-descriptions>
             <Empty v-else class="center" style="flex: 1;" />
-            <template v-if="activeLeft === '1'">
+            <template v-if="activeLeft === 'O'">
                 <div class="title">用户机构
                     <SetUserUnit v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
                         :disabledUnit="userUnitRole.listUnit" @ok="userUnitRole.reloadUnit" />
@@ -120,38 +108,36 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, orgApi, powerApi } from '@/api'
-import { Form, Table, Modal, Empty } from '@/components'
+import { Form, Table, Empty } from '@/components'
 import { reloadUserItem } from './form_items'
 import SetUser from './operation/setUser.vue'
 import SetPassword from './operation/setPassword.vue'
+import CheckUser from './operation/checkUser.vue'
 import SetUserUnit from './operation/setUserUnit.vue'
 import SetUserRole from './operation/setUserRole.vue'
 
 const UserTableRef = ref(null)
 const CheckTableRef = ref(null)
-const WaitTableRef = ref(null)
 const UnitTableRef = ref(null)
 const RoleTableRef = ref(null)
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
-const activeLeft = ref('1')
+const activeLeft = ref('O')
 const reloadLeft = async () => {
     await nextTick()
     switch (activeLeft.value) {
-        case '1':
+        case 'O':
             await userList.reload()
             break
-        case '2':
-            await userCheck.reload()
-            break
-        case '3':
-            await userWait.reload()
+        case 'U':
+        case 'T':
+            await userCheckWait.reload()
             break
     }
 }
 const reloadRight = async () => {
-    if (activeLeft.value !== '1') return
+    if (activeLeft.value !== 'O') return
     await nextTick()
     userUnitRole.reloadUnit()
     userUnitRole.reloadRole()
@@ -187,13 +173,13 @@ const userList = reactive({
         })
     },
     select: async ([row]) => {
-        const { userCode } = row || {}
-        const { code, data } = await userApi.get({
+        const { userCode, loginName } = row || {}
+        const { code, data } = await (activeLeft.value === 'O' ? userApi.get({
             topUnit: userInfo.value.topUnit,
             userCode,
-        })
+        }) : userApi.exactQueryUser({ loginName })) // 未加入的用户没权限调用userApi.get，只能暂时调用exactQueryUser来展示右侧信息
         if (code === 0 && data) {
-            userList.selected = data
+            userList.selected = (activeLeft.value === 'O' ? data : data?.[0]) || {}
             await reloadRight()
         }
     },
@@ -208,41 +194,12 @@ const userList = reactive({
         }
     },
 })
-const userCheck = reactive({
+const userCheckWait = reactive({
     reload: async () => {
-        userList.selected = {}
         await CheckTableRef.value.reload({
             ...userList.params,
-            applyType: 'U',
-            // applyState_in: activeLeft.value === 'U' ? 'A' : '', // A-申请中，C-已接受，R-已拒绝，D-已撤销
-        })
-    },
-    reply: async ({ userCode }, isAccept) => {
-        if (!isAccept && !userCheck.applyRemark) {
-            message.error('请给出拒绝理由')
-            return
-        }
-        const data = {
-            topUnit: userInfo.value.topUnit,
-            userCode,
-            applyRemark: userCheck.applyRemark,
-        }
-        const { code } = await (isAccept ? orgApi.acceptApply(data) : orgApi.rejectApply(data))
-        if (code === 0) {
-            message.success(isAccept ? '已同意' : '已拒绝')
-            userCheck.reload()
-        }
-        userCheck.applyRemark = ''
-        return true
-    },
-})
-const userWait = reactive({
-    reload: async () => {
-        userList.selected = {}
-        await WaitTableRef.value.reload({
-            ...userList.params,
-            applyType: 'T',
-            // applyState_in: activeLeft.value === 'U' ? 'A' : '', // A-申请中，C-已接受，R-已拒绝，D-已撤销
+            applyType: activeLeft.value,
+            applyStates: activeLeft.value === 'U' ? ['A'] : ['A', 'R'], // A-申请中，C-已接受，R-已拒绝，D-已撤销
         })
     },
     revoke: async ({ userCode }) => {
@@ -252,7 +209,7 @@ const userWait = reactive({
         })
         if (code === 0) {
             message.success('已撤销')
-            await userWait.reload()
+            await userCheckWait.reload()
         }
     },
 })

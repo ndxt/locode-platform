@@ -1,5 +1,5 @@
 <template>
-  <Modal title="查询并邀请用户" :width="1000" :footer="null" :close="close">
+  <Modal title="搜索并邀请用户加入" :width="1000" :footer="null" :close="close">
     <template #icon>
       <a-button class="orange">邀请</a-button>
     </template>

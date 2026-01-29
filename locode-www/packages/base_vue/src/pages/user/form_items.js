@@ -43,6 +43,19 @@ export const setPasswordItem = [
     { key: 'loginName', label: '登录名', readonly: true },
     { key: 'newPassword', label: '新密码', type: 'Input', validate: true },
 ]
+export const checkUserItem = ({ clearValidate }) => [
+    { key: 'userName', label: '姓名', readonly: true },
+    { key: 'isAccept', label: '回复', type: 'RadioGroup', validate: true, property: { options: [{ label: '同意', value: true }, { label: '拒绝', value: false }], onChange: clearValidate } },
+]
+export const acceptUserItem = ({ clearValidate }) => [
+    ...checkUserItem({ clearValidate }),
+    { key: 'userStation', label: '岗位', type: 'DictSelect', validate: true, property: { catalogCode: 'ST' } },
+    { key: 'userRank', label: '职务', type: 'DictSelect', validate: true, property: { catalogCode: 'RT' } },
+]
+export const rejectUserItem = ({ clearValidate }) => [
+    ...checkUserItem({ clearValidate }),
+    { key: 'approveRemark', label: '理由', type: 'Textarea', validate: true, property: { rows: 3 } }
+]
 export const setUserRoleItem = ({ disabledDate }) => [
     { key: 'userName', label: '姓名', readonly: true },
     { key: 'roleCode', label: '角色名称', type: 'RoleSelect', validate: true },

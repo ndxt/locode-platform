@@ -8,6 +8,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
+import { useStore } from 'vuex'
 import { ruleApi } from '@/api'
 
 const props = defineProps({
@@ -16,6 +17,8 @@ const props = defineProps({
   readonly: { type: Boolean, default: false },
 })
 const emits = defineEmits(['update:value', 'change'])
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
 const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -24,10 +27,10 @@ const selectValue = computed({
 const options = ref([])
 const reload = async () => {
   options.value = []
-  const { code, data: { objList } = {} } = await ruleApi.list({ pageSize: 999 })
+  const { code, data } = await ruleApi.listAll({ topUnit: userInfo.value.topUnit })
   if (code === 0) {
-    objList.forEach(v => v.disabled = props.disabledOption.includes(v.ruleId))
-    options.value = objList
+    data.forEach(v => v.disabled = props.disabledOption.includes(v.ruleId))
+    options.value = data
   }
 }
 const change = v => emits('change', v)

@@ -51,7 +51,7 @@ const tenant = '/apis/sys/tenant'
 export const tenantApi = {
     list: (params = {}) => axios.get(`${tenant}/list`, { params }),
     get: (topUnit = '') => axios.get(`${tenant}/${topUnit}`),
-    add: (data = {}) => axios.post(tenant, data),
+    add: (data = {}) => axios.post(`${tenant}/`, data),
     remove: (data = {}) => axios.post(`${tenant}/blankOut`, data),
     transfer: (data = {}) => axios.post(`${tenant}/transferOwner`, data),
     config: (data = {}) => axios.post(`${tenant}/configResources`, data),
@@ -77,20 +77,9 @@ export const personalApi = {
     applyJoinTenant: (data = {}) => axios.post(`${personal}/applyJoinTenant`, data),
     acceptTenant: (data = {}) => axios.post(`${personal}/acceptTenant`, data),
     rejectTenant: (data = {}) => axios.post(`${personal}/rejectTenant`, data),
-    quitTenant: (data = {}) => axios.delete(`${personal}/exitTenant`, data),
+    quitTenant: (params = {}) => axios.delete(`${personal}/exitTenant`, { params }),
     blankOut: () => axios.post(`${personal}/blankOut`),
     bindInfos: () => axios.get(`${personal}/bindInfos`),
-}
-
-const rule = '/apis/sys/metadata'
-export const ruleApi = {
-    list: (params = {}) => axios.get(rule, { params }),
-    get: (ruleId = '') => axios.get(`${rule}/dataCheckRule/${ruleId}`),
-    getCurrent: () => axios.get(`${rule}/dataCheckRule/listByTopUnit`),
-    add: (data = {}) => axios.post(`${rule}/dataCheckRule`, data),
-    set: (data = {}) => axios.put(`${rule}/dataCheckRule/${data.ruleId}`, data),
-    calc: (data = {}) => axios.post(`${rule}/dataCheckRule/testformula`, data),
-    remove: (ruleId = '') => axios.delete(`${rule}/dataCheckRule/${ruleId}`),
 }
 
 const formula = '/apis/sys/formula'
@@ -189,6 +178,17 @@ export const dictApi = {
     import: (data = {}) => axios.post(`${dict}/excelData/${params.catalogCode}`, data),
     export: (params = {}) => axios.get(`${dict}/export/${params.catalogCode}`, { params }),
     remove: (params = {}) => axios.delete(`${dict}/${params.catalogCode}`, { params }),
+}
+
+const rule = '/apis/res/check'
+export const ruleApi = {
+    list: (params = {}) => axios.get(`${rule}/list`, { params }),
+    listAll: (params = {}) => axios.get(`${rule}/listAll`, { params }),
+    get: (ruleId = '') => axios.get(`${rule}/${ruleId}`),
+    add: (data = {}) => axios.post(rule, data),
+    set: (data = {}) => axios.put(rule, data),
+    test: (data = {}) => axios.post(`${rule}/testFormula`, data),
+    remove: (ruleId = '') => axios.delete(`${rule}/${ruleId}`),
 }
 
 const metadata = '/apis/res/metadata'

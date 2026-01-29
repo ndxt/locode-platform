@@ -35,6 +35,7 @@ const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     await TableRef.value.reload({
+        topUnit: userInfo.value.topUnit,
         '(like)ruleName_lk': params.ruleName
     })
 }
