@@ -297,21 +297,12 @@ public class OrganizeManagerImpl implements OrganizeManager {
             throw new ObjectException("申请记录不存在");
         }
         assert "U".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
-
         tenantMemberApply.setApplyState("C");
         tenantMemberApplyDao.updateObject(tenantMemberApply);
-
         UserUnit userUnit = new UserUnit();
         userUnit.setUserUnitId(UuidOpt.getUuidAsString22());
-        userUnit.setTopUnit(existApply.getTopUnit());
-        userUnit.setUserCode(existApply.getUserCode());
-        userUnit.setUnitCode(tenantMemberApply.getUnitCode());
-        userUnit.setUserStation(tenantMemberApply.getUserStation());
-        userUnit.setUserRank(tenantMemberApply.getUserRank());
-        userUnit.setPostRank(tenantMemberApply.getPostRank());
-        userUnit.setRelType("T");
-        userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        userUnitDao.mergeObject(userUnit);
+        userUnit.copyForm(tenantMemberApply);
+        userUnitDao.saveNewObject(userUnit);
         //刷新缓存
         CodeRepositoryCache.evictCache("UserInfo", userUnit.getTopUnit());
         CodeRepositoryCache.evictCache("UserUnit", userUnit.getTopUnit());

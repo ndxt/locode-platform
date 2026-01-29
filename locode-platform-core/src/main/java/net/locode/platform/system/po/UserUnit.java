@@ -1,5 +1,7 @@
 package net.locode.platform.system.po;
 
+import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
@@ -11,6 +13,7 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMap;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -81,4 +84,16 @@ public class UserUnit implements Serializable {
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "更新时间")
     private Date lastUpdateTime;
+
+    public void copyForm(TenantMemberApply tenantMemberApply) {
+        this.setTopUnit(tenantMemberApply.getTopUnit());
+        this.setUserCode(tenantMemberApply.getUserCode());
+        this.setUnitCode(tenantMemberApply.getUnitCode());
+        this.setUserStation(StringUtils.isBlank(tenantMemberApply.getUserStation())?"PT":tenantMemberApply.getUserStation());
+        this.setUserRank(StringUtils.isBlank(tenantMemberApply.getUserRank())?"YG":tenantMemberApply.getUserRank());
+        this.setPostRank(tenantMemberApply.getPostRank());
+        this.setRelType("T");
+        this.setLastUpdator(tenantMemberApply.getInviterUserCode());
+        this.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+    }
 }
