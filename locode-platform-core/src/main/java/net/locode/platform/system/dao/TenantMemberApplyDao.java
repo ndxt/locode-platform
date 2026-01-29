@@ -35,7 +35,7 @@ public class TenantMemberApplyDao extends BaseDaoImpl<TenantMemberApply, JSONObj
                 " b.user_name, b.login_name, c.UNIT_NAME" +
                 " from f_tenant_member_apply a join f_user_info b on a.user_code = b.user_code " +
                 " left join F_UNIT_INFO c on a.unit_code = c.unit_code " +
-                " where a.topUnit = ? and a.apply_type = ? ";
+                " where a.top_unit = ? and a.apply_type = ? ";
 
         if (StringUtils.equalsAny(applyState, "A", "R", "C", "D")) {
             return DatabaseOptUtils.listObjectsBySqlAsJson(this,
