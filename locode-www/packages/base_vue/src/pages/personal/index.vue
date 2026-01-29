@@ -33,17 +33,17 @@
             <template v-if="!orgLoading">
                 <template v-if="orgList.length">
                     <a-card-grid v-for="(v, i) in orgList" :key="i">
-                        <b>{{ v.tenantName }}</b>
+                        <b>{{ v.tenantName || '暂无名称' }}</b>
                         <p>{{ v.tenantDesc }}</p>
                         <div class="operate">
                             <a-popconfirm v-for="(m, k) in orgOperate[orgActive]" :key="k"
-                                :title="`${m.title}（${v.tenantName}）?`" @confirm="m.ok(v.topUnit)">
+                                :title="`${m.title}（${v.tenantName || '暂无名称'}）?`" @confirm="m.ok(v.topUnit)">
                                 <a-tooltip :title="m.tip" placement="bottom">
                                     <component :is="m.icon" :class="m.class" />
                                 </a-tooltip>
                             </a-popconfirm>
                         </div>
-                        <span v-if="userInfo.topUnit === v.topUnit" class="current">当前登录</span>
+                        <span v-if="userInfo.topUnit === v.topUnit" class="current green">当前登录</span>
                     </a-card-grid>
                 </template>
                 <Empty v-else class="center" />
@@ -219,7 +219,6 @@ onMounted(reloadOrg)
                 position: absolute;
                 top: 12px;
                 right: -5px;
-                color: #00bc6a;
                 font-weight: bold;
                 font-size: 11px;
             }

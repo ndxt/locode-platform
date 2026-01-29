@@ -20,7 +20,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { userApi } from '@/api'
+import { personalApi } from '@/api'
 import { Modal, Form, SendVerify } from '@/components'
 import { setLoginNameItem } from '../form_items'
 
@@ -39,7 +39,7 @@ const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
   const { loginName, verifyChannel, verifyCode } = formData
-  const { code } = await userApi.changeLoginName({
+  const { code } = await personalApi.changeLoginName({
     userCode: userInfo.value.userCode,
     loginName,
     verifyChannel,

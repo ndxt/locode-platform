@@ -28,7 +28,7 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { userApi } from '@/api'
+import { personalApi } from '@/api'
 import { setSecret } from '@/utils'
 import { Form, SendVerify } from '@/components'
 import { registerItem } from './form_items'
@@ -54,7 +54,7 @@ const ok = async () => {
     params.verifyChannel = 'P'
     params.phoneNumber = loginCode
   }
-  const { code } = await userApi.register(params)
+  const { code } = await personalApi.register(params)
   if (code === 0) {
     message.success('注册成功')
     back()

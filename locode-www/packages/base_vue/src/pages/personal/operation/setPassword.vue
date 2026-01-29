@@ -11,7 +11,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { userApi } from '@/api'
+import { personalApi } from '@/api'
 import { setSecret } from '@/utils'
 import { Modal, Form } from '@/components'
 import { setPasswordItem } from '../form_items'
@@ -22,19 +22,17 @@ const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
 const formData = reactive({})
-
 const after = async read => {
   read()
   const { userName, loginName } = userInfo.value
   Object.assign(formData, { userName, loginName })
 }
-
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
   const { password, newPassword } = formData
   const prefix = window.$AESLogin ? 'aescbc:' : 'encode:'
-  const { code } = await userApi.changePassword({
+  const { code } = await personalApi.changePassword({
     username: userInfo.value.userCode,
     password: prefix + setSecret(password),
     newPassword: prefix + setSecret(newPassword),

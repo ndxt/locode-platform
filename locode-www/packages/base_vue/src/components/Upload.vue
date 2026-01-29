@@ -17,6 +17,7 @@ import { fileApi } from '@/api'
 import { Modal } from '@/components'
 
 const props = defineProps({
+    value: { type: [String, Array], default: []},
     text: { type: String, default: '上传' },
     listType: { type: String, default: 'text' },
     maxCount: { type: Number, default: 1 },

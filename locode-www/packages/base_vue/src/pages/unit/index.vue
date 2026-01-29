@@ -206,7 +206,7 @@ const userWait = reactive({
             userCode,
         })
         if (code === 0) {
-            message.success(data.message)
+            message.success('撤销成功')
             await userWait.reload()
         }
     },
