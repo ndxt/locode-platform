@@ -15,7 +15,7 @@ import java.util.Date;
 @Entity
 @Table(name = "f_i18n_messages")
 @Schema(title = "国际化信息资源")
-public class I18nMessages implements Serializable {
+public class I18nMessage implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -25,6 +25,7 @@ public class I18nMessages implements Serializable {
     @Schema(title = "应用ID", description = "应用ID")
     private String applicationId;
 
+    @Id
     @Column(name = "MSG_KEY")
     @Schema(title = "标签ID", description = "标签ID")
     private String msgKey;
