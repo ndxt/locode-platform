@@ -100,7 +100,7 @@ const reloadOrg = async () => {
         const { code, data } = await personalApi.applyList({
             topUnit: userInfo.value.topUnit,
             applyType: orgActive.value,
-            // applyState_in: orgActive.value === 'U' ? 'A' : '', // A-申请中，C-已接受，R-已拒绝，D-已撤销
+            applyState: 'A', // A-申请中，C-已接受，R-已拒绝，D-已撤销
         })
         code === 0 && (orgList.value = data)
     }
@@ -127,14 +127,23 @@ const revokeOrg = async topUnit => {
         reloadOrg()
     }
 }
-const replyOrg = async (topUnit, isAccept) => {
-    const { code } = await personalApi.replyTenant({
+const acceptOrg = async topUnit => {
+    const { code } = await personalApi.acceptTenant({
         topUnit,
-        isAccept,
         userCode: userInfo.value.userCode,
     })
     if (code === 0) {
-        message.success(isAccept ? '已同意' : '已拒绝')
+        message.success('已同意')
+        reloadOrg()
+    }
+}
+const rejectOrg = async topUnit => {
+    const { code } = await personalApi.rejectTenant({
+        topUnit,
+        userCode: userInfo.value.userCode,
+    })
+    if (code === 0) {
+        message.success('已拒绝')
         reloadOrg()
     }
 }
@@ -142,8 +151,8 @@ const orgOperate = {
     O: [{ tip: '退出', title: '退出租户', icon: 'LogoutOutlined', class: 'red', ok: quitOrg }],
     U: [{ tip: '撤销', title: '撤销申请加入', icon: 'UndoOutlined', class: 'orange', ok: revokeOrg }],
     T: [
-        { tip: '同意', title: '同意加入租户', icon: 'CheckOutlined', class: 'green', ok: (topUnit) => replyOrg(topUnit, true) },
-        { tip: '拒绝', title: '拒绝加入租户', icon: 'CloseOutlined', class: 'red', ok: (topUnit) => replyOrg(topUnit, false) },
+        { tip: '同意', title: '同意加入租户', icon: 'CheckOutlined', class: 'green', ok: topUnit => acceptOrg(topUnit) },
+        { tip: '拒绝', title: '拒绝加入租户', icon: 'CloseOutlined', class: 'red', ok: topUnit => rejectOrg(topUnit) },
     ],
 }
 

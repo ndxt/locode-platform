@@ -13,8 +13,8 @@ export const addUnitItem = [
   { key: 'parentUnitName', label: '父机构', readonly: true },
   ...updateUnitItem,
 ]
-export const setUnitItem = [
-  { key: 'parentUnit', label: '父机构', type: 'UnitSelect', validate: true },
+export const setUnitItem = ({ disabledUnit }) => [
+  { key: 'parentUnit', label: '父机构', type: 'UnitSelect', validate: true, property: { disabledOption: disabledUnit } },
   ...updateUnitItem,
 ]
 export const reloadUnitUserItem = ({ reload }) => [
@@ -38,9 +38,9 @@ const updateUnitUserItem = [
   { key: 'userOrder', label: '排序', type: 'InputNumber', property: { min: 1 } },
   { key: 'rankMemo', label: '描述', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 3 } }
 ]
-export const addUnitUserItem = [
+export const addUnitUserItem = ({ disabledUser }) => [
   { key: 'unitName', label: '机构', readonly: true },
-  { key: 'userCode', label: '姓名', type: 'UserSelect', validate: true },
+  { key: 'userCode', label: '姓名', type: 'UserSelect', validate: true, property: { disabledOption: disabledUser } },
   ...updateUnitUserItem,
 ]
 export const setUnitUserItem = [
@@ -59,11 +59,16 @@ export const setSyncLDAPItem = [
   { key: 'defaultUserRole', label: '默认角色', type: 'RoleSelect' },
   { key: 'searchBase', label: '扩展参数', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 10 } }
 ]
-export const reloadInviteUserItem = [
+export const queryUserItem = [
   { key: 'userName', label: '姓名', type: 'Input', property: { allowClear: true, style: { width: '150px' } } },
   { key: 'loginName', label: '登录名', type: 'Input', property: { allowClear: true, style: { width: '150px' } } },
   { key: 'phoneNumber', label: '手机', type: 'Input', property: { allowClear: true, style: { width: '150px' } } },
   { key: 'emailId', label: '邮箱', type: 'Input', property: { allowClear: true, style: { width: '150px' } } },
   { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
 ]
-
+export const inviteUserItem = [
+  { key: 'userName', label: '姓名', readonly: true },
+  { key: 'unitName', label: '租户', readonly: true },
+  { key: 'userStation', label: '岗位', type: 'DictSelect', validate: true, property: { catalogCode: 'ST' } },
+  { key: 'userRank', label: '职务', type: 'DictSelect', validate: true, property: { catalogCode: 'RT' } },
+]

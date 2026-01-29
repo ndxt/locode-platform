@@ -46,11 +46,13 @@
             </Table>
             <Table v-else :selection="{ type: 'radio' }" ref="WaitTableRef" column="systemUserWaitColumn"
                 :query="orgApi.applyList" @select="userList.select">
-                <a-popconfirm :title="`撤销邀请（${row.userName}）加入？`" @confirm="userWait.revoke(row, true)">
-                    <a-tooltip title="撤销" placement="right">
-                        <UndoOutlined class="orange" />
-                    </a-tooltip>
-                </a-popconfirm>
+                <template #operation="row">
+                    <a-popconfirm :title="`撤销邀请（${row.userName}）加入？`" @confirm="userWait.revoke(row)">
+                        <a-tooltip title="撤销" placement="right">
+                            <UndoOutlined class="orange" />
+                        </a-tooltip>
+                    </a-popconfirm>
+                </template>
             </Table>
         </div>
 
@@ -76,7 +78,7 @@
             <template v-if="activeLeft === '1'">
                 <div class="title">用户机构
                     <SetUserUnit v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
-                        @ok="userUnitRole.reloadUnit" />
+                        :disabledUnit="userUnitRole.listUnit" @ok="userUnitRole.reloadUnit" />
                 </div>
                 <Table ref="UnitTableRef" :column="isSA ? 'systemUserUnitColumn' : 'systemUserUnitColumnHideO'"
                     :query="orgApi.listUserUnit" style="flex: 1;">
@@ -90,7 +92,7 @@
                             <SetUserUnit :row="row" @ok="userUnitRole.reloadUnit" />
                             <a-popconfirm :title="`删除用户（${userList.selected.userName}）的机构（${row.unitName}）中？`"
                                 placement="topRight" @confirm="userUnitRole.removeUnit(row)">
-                                <DeleteOutlined class="red" />
+                                <DeleteOutlined v-if="userUnitRole.listUnit.length > 1" class="red" />
                             </a-popconfirm>
                         </template>
                     </template>
@@ -149,6 +151,7 @@ const reloadLeft = async () => {
     }
 }
 const reloadRight = async () => {
+    if (activeLeft.value !== '1') return
     await nextTick()
     userUnitRole.reloadUnit()
     userUnitRole.reloadRole()
@@ -249,13 +252,14 @@ const userWait = reactive({
         })
         if (code === 0) {
             message.success('已撤销')
-            await userCheck.reload()
+            await userWait.reload()
         }
     },
 })
 const userUnitRole = reactive({
+    listUnit: [],
     reloadUnit: async () => {
-        await UnitTableRef.value.reload({
+        userUnitRole.listUnit = await UnitTableRef.value.reload({
             topUnit: userInfo.value.topUnit,
             userCode: userList.selected.userCode,
         })

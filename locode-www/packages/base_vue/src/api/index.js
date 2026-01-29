@@ -23,7 +23,7 @@ export const userApi = {
     update: (data = {}) => axios.put(`${user}/update?topUnit=${data.topUnit}`, data),
     changeUserPassword: (data = {}) => axios.put(`${user}/changeUserPassword?topUnit=${data.topUnit}`, data),
     listTenant: () => axios.get(`${user}/listTenant`),
-    remove: (topUnit = '', userCode = '') => axios.delete(`${user}/remove/${topUnit}/${userCode}`),
+    remove: (params = {}) => axios.delete(`${user}/remove/${params.topUnit}/${params.userCode}`),
 }
 
 const org = '/apis/sys/org'
@@ -73,10 +73,11 @@ export const personalApi = {
     getAppSet: (applicationId = '') => axios.get(`${personal}/appSet/${applicationId}`),
     setAppSet: (data = {}) => axios.post(`${personal}/appSet/${data.applicationId}`, data),
     applyList: (params = {}) => axios.get(`${personal}/applyList`, { params }),
-    quitTenant: (data = {}) => axios.post(`${personal}/quitTenant`, data),
     cancelJoinTenant: (data = {}) => axios.post(`${personal}/cancelJoinTenant`, data),
     applyJoinTenant: (data = {}) => axios.post(`${personal}/applyJoinTenant`, data),
-    replyTenant: (data = {}) => axios.put(`${personal}/replyTenant`, data),
+    acceptTenant: (data = {}) => axios.post(`${personal}/acceptTenant`, data),
+    rejectTenant: (data = {}) => axios.post(`${personal}/rejectTenant`, data),
+    quitTenant: (data = {}) => axios.delete(`${personal}/exitTenant`, data),
     blankOut: () => axios.post(`${personal}/blankOut`),
     bindInfos: () => axios.get(`${personal}/bindInfos`),
 }

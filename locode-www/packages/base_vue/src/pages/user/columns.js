@@ -16,7 +16,7 @@ export const systemUserWaitColumn = [
   { title: '姓名', dataIndex: 'userName', align: 'center', sorter: true },
   { title: '登录名', dataIndex: 'loginName', align: 'center' },
   { title: '部门', dataIndex: 'unitName' },
-  { title: '操作', dataIndex: 'operation', width: 80 },
+  { title: '操作', dataIndex: 'operation', width: 50 },
 ]
 export const systemUserUnitColumn = [
   { title: '名称', dataIndex: 'unitName' },

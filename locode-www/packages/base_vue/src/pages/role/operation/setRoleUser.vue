@@ -3,8 +3,8 @@
     <template #icon>
       <a-button class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="setRoleUserItem({ disabledDate })" :data="formData" :disabled="loading"
-      :labelCol="{ span: 6 }" />
+    <Form ref="FormRef" :items="setRoleUserItem({ disabledUser: disabledUser.map(m => m.userCode), disabledDate })"
+      :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
@@ -19,6 +19,7 @@ import { setRoleUserItem } from '../form_items'
 
 const props = defineProps({
   role: Object,
+  disabledUser: Array,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)

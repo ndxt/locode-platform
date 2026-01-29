@@ -4,8 +4,8 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" class="inline_form" :items="row ? setUnitItem : addUnitItem" :data="formData"
-      :disabled="loading" :labelCol="{ span: 6 }" />
+    <Form ref="FormRef" class="inline_form" :items="row ? setUnitItem({ disabledUnit: [row.unitCode] }) : addUnitItem"
+      :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
