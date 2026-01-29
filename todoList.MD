@@ -1,0 +1,15 @@
+# 工作流引擎重构
+0. 重构的任务是将老版本的工作流引擎接口进行梳理，删除重复的接口，并按照规则重新分为6类：
+    - 1 业务和流程相关的定义 ，包括：流程变量、流程（办件）角色、流程机构 和流程阶段，流程阶段就版本是定义在流程中的，新的版本统一定义在业务模块中
+    - 2 流程定义与发布 FlowDefineController
+    - 3 流程执行引擎 FlowEngineController
+    - 4 流程实例管理 FlowManagerController
+    - 5 流程代办查询 FlowTaskController
+    - 6 流程数据、状态、查询、统计、分析 ViewFlowController
+1. 旧版的代码在：/Users/codefan/projects/centit/centit-workflow/centit-workflow-module/src/main/java/com/centit/workflow/controller 目录中
+2. 新版的代码在 locode-platform-core/src/main/java/net/locode/platform/workflow/controller
+现在的工作是：
+仔细阅读分析 旧版代码，并在新版的代码中重构， 按照新的类别重新将接口安排在上面的6个类中，舍弃重复的内容，具体的实现代码在
+   locode-platform-core/src/main/java/net/locode/platform/workflow/service
+目录中，尽量直接使用 service 中的实现代码 ，
+并且为所有的接口添加上 开发人员的权限限制 （ SecurityMetadata.assertAdminOrDeveloper）

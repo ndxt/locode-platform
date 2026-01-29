@@ -161,12 +161,10 @@ public class TenantManagerImpl implements TenantManager {
         //初始化职级字典 PostRank
         DataCatalog postRankDataCatalog = defaultDataCatalog(userCode, topUnit,
                 ConstValueRepo.DATA_CATALOG_POSTRANK_SUFFIX, "职级", "平台内置的字典，用于关联用户和单位时指定");
-        dataCatalogDao.saveNewObject(postRankDataCatalog);
         saveDataDictionary(postRankDataCatalog.getCatalogCode(), "A0", "普通等级");
         //初始化关联关系字典 REL_TYPE
         DataCatalog relTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
                 ConstValueRepo.DATA_CATALOG_REL_TYPE_SUFFIX,"用户机构关系", "平台内置的字典，用于关联用户和单位时指定");
-        dataCatalogDao.saveNewObject(relTypeDataCatalog);
         saveDataDictionary(relTypeDataCatalog.getCatalogCode(), "T", "从属关系");
         saveDataDictionary(relTypeDataCatalog.getCatalogCode(), "F", "工作关系");
     }

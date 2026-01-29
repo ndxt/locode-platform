@@ -320,12 +320,8 @@ public class OrganizeManagerImpl implements OrganizeManager {
     }
 
     @Override
-    public List<TenantMemberApply> listTenantInviteUser(String topUnit, String applyType, PageDesc pageDesc) {
-        Map<String, Object> filterMap = new HashMap<>();
-        filterMap.put("topUnit", topUnit);
-        filterMap.put("applyType", "U".equals(applyType)?"U":"T");
-        filterMap.put("applyState", "A");
-        return tenantMemberApplyDao.listObjectsByProperties(filterMap, pageDesc);
+    public JSONArray listTenantInviteUser(String topUnit, String applyType, String [] applyStates, PageDesc pageDesc) {
+        return tenantMemberApplyDao.listTenantInviteUser(topUnit, applyType, applyStates, pageDesc);
     }
 
 }

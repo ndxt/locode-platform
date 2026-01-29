@@ -89,7 +89,7 @@ public class MetaColumn  implements TableField, Serializable {
     private String lastUpdator;
 
     @Column(name = "REFERENCE_TYPE")
-    @Schema(title = "引用类型")
+    @Schema(title = "引用类型， 0：没有：1： 数据字典 2：JSON表达式 3：sql语句  4：复合数据字典， Y 年 M 月")
     private String referenceType;
 
     @Column(name = "REFERENCE_DATA")

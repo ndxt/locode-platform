@@ -143,7 +143,21 @@ public class RoleFormulaController extends BaseController {
                 formulaCode, currentUser.getUserCode(), usedUnitCode);
     }
 
-    @Operation(summary = "测试用户表达式", description = "预览权限表达式对应用户")
+    @Operation(summary = "预览权限表达式对应用户", description =
+            """
+                表达式为itemExp ([或| itemExp][与& itemExp][非! itemExp])的形式，itemExp为下列形式
+                D()P()DT()DL()GW()XZ()R()UT()UL()U()RO()
+                * D 根据机构代码过滤 D(机构表达式)
+                * P 根据机构代码过滤主要机构
+                * DT 根据机构类型过滤 DT("角色代码常量" [,"角色代码常量"])
+                * DL 根据机构标签过滤 DL("角色代码常量" [,"角色代码常量"])
+                * GW 根据岗位过滤 GW("角色代码常量" [,"角色代码常量"])
+                * XZ 根据行政职务过滤 XZ("角色代码常量" [,"角色代码常量"])
+                * R 根据行政职务等级过滤 R(U) / R(U-) / R(U-1) / R(U--) /R(U-1--)
+                * U 根据用户代码过滤 U(用户变量|"用户代码常量" [,用户变量|"用户代码常量])
+                * UT 根据用户类型过滤 UT("用户类型常量" [,"用户类型常量"])
+                * UL 根据用户标签过滤 UL("用户标记常量" [,"用户标记常量"])
+                * RO 根据用户角色过滤 RO("系统角色代码常量" [,"系统角色代码常量"])""")
     @GetMapping("/calcUsers")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
@@ -163,7 +177,14 @@ public class RoleFormulaController extends BaseController {
                 usedUnitCode);
     }
 
-    @Operation(summary = "测试机构表达式", description = "预览权限表达式对应机构")
+    @Operation(summary = "预览权限表达式对应机构", description =
+            """
+                表达式为itemExp ([或| itemExp][与& itemExp][非! itemExp])的形式，itemExp为下列形式:
+                D()P()DT()DL()
+                * D 根据机构代码过滤 D(机构表达式)
+                * P 根据机构代码过滤主要机构
+                * DT 根据机构类型过滤 DT("角色代码常量" [,"角色代码常量"])
+                * DL 根据机构标签过滤 DL("角色代码常量" [,"角色代码常量"])])""")
     @GetMapping("/calcUnits")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)

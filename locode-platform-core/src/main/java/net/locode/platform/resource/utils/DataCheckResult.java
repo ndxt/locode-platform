@@ -11,9 +11,7 @@ import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.utils.DataValidateUtils;
 import net.locode.platform.resource.po.DataCheckRule;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 @Data

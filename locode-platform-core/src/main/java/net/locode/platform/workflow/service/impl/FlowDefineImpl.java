@@ -158,6 +158,17 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
+    @Transactional
+    public void updateFlowDefine(FlowInfo wfDef) {
+        wfDef.setFlowVersion(0);
+        flowInfoDao.updateObject(new String[]{
+            "flowName", "flowDesc", "flowClass", "moduleId", "applicationId",
+            "topUnit", "timeLimit", "expireOpt", "expireCallApi", "warningParam",
+            "flowTag", "lastUpdator", "lastUpdateTime"
+        }, wfDef);
+    }
+
+    @Override
     public void saveDraftFlowDefJson(String flowCode, JSONObject flowDefJson) {
         FlowInfo flowDef = flowInfoDao.getFlowDefineById(flowCode, 0);
         if (flowDef == null) {

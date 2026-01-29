@@ -3,7 +3,6 @@ package net.locode.platform.resource.dao;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.po.DataCheckRule;
 import org.apache.commons.lang3.StringUtils;

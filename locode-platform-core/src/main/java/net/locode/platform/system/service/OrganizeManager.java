@@ -63,5 +63,5 @@ public interface OrganizeManager {
      * @param pageDesc 分页信息
      * @return 用户租户申请信息
      */
-    List<TenantMemberApply> listTenantInviteUser(String topUnit, String applyType, PageDesc pageDesc);
+    JSONArray listTenantInviteUser(String topUnit, String applyType, String [] applyStates, PageDesc pageDesc);
 }

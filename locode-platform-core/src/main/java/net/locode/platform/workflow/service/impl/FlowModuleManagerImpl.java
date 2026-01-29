@@ -80,6 +80,12 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     }
 
     @Override
+    @Transactional
+    public void deleteFlowRoleDefine(String moduleId, String roleCode) {
+        flowRoleDefineDao.deleteObjectById(new Object[]{moduleId, roleCode});
+    }
+
+    @Override
     public List<FlowVariableDefine> listFlowVariableDefines(String moduleId) {
         return flowVariableDefineDao.listObjectsByProperties(Map.of("moduleId", moduleId));
     }
@@ -117,6 +123,12 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Transactional
     public void deleteFlowVariableDefineById(String variableId) {
         flowVariableDefineDao.deleteObjectById(variableId);
+    }
+
+    @Override
+    @Transactional
+    public void deleteFlowVariableDefine(String moduleId, String varName) {
+        flowVariableDefineDao.deleteObjectById(new Object[]{moduleId, varName});
     }
 
     @Override

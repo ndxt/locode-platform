@@ -129,6 +129,11 @@ public interface FlowDefine {
     void saveNewFlowDefine(FlowInfo wfDef);
 
     /**
+     * 更新流程定义对象(版本只能为0)
+     */
+    void updateFlowDefine(FlowInfo wfDef);
+
+    /**
      * 获取某个流程全部版本
      */
     List<FlowInfo> listFlowsByCode(String wfCode, PageDesc pageDesc);

@@ -41,6 +41,13 @@ public interface FlowModuleManager {
     void deleteFlowRoleDefineById(String roleId);
 
     /**
+     * 根据模块和角色代码删除角色定义
+     * @param moduleId 模块ID
+     * @param roleCode 角色代码
+     */
+    void deleteFlowRoleDefine(String moduleId, String roleCode);
+
+    /**
      * 获取模块中相关变量定义列表
      * @param moduleId 过滤条件
      * @return 变量定义列表
@@ -70,6 +77,13 @@ public interface FlowModuleManager {
      * @param variableId 变量定义id
      */
     void deleteFlowVariableDefineById(String variableId);
+
+    /**
+     * 根据模块和变量名删除变量定义
+     * @param moduleId 模块ID
+     * @param varName 变量名
+     */
+    void deleteFlowVariableDefine(String moduleId, String varName);
 
     List<FlowStageDefine> listFlowStageDefines(String moduleId);
 

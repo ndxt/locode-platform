@@ -175,8 +175,8 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     }
 
     @Override
-    public JSONArray listUserApplyJoinTenant(String userCode, String applyType, String applyStaus) {
-        return tenantMemberApplyDao.listUserApplyJoinTenant(userCode, applyType, applyStaus);
+    public JSONArray listUserApplyJoinTenant(String userCode, String applyType, String [] applyStates) {
+        return tenantMemberApplyDao.listUserApplyJoinTenant(userCode, applyType, applyStates);
     }
 
     @Override
