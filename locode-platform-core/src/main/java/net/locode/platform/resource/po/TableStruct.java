@@ -72,9 +72,9 @@ public class TableStruct implements Serializable {
     @Schema(title = "发布状态", description = "发布状态：新建 N 待发布 W、已发布 S")
     private String publishStatus;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "修改人", description = "修改人")
+    private String lastUpdator;
 
     @Column(name = "LAST_UPDATE_TIME")
     @Schema(title = "最新更新时间", description = "最新更新时间")
@@ -260,7 +260,7 @@ public class TableStruct implements Serializable {
         this.setTableLabelName(metaTable.getTableLabelName());
         this.setTableComment(metaTable.getTableComment());
         this.setTableType(metaTable.getTableType());
-        this.setUpdator(metaTable.getUpdator());
+        this.setLastUpdator(metaTable.getLastUpdator());
         this.setLastUpdateTime(metaTable.getLastUpdateTime());
         // 将 MetaColumn 列表转换为 JSON 并存入 metadataJson 字段
         if (metaTable.getColumns() != null && !metaTable.getColumns().isEmpty()) {

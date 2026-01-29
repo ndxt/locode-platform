@@ -16,4 +16,5 @@ public class ResourceController  extends BaseController {
     private ApplicationProperties applicationProperties;
 
 
+
 }

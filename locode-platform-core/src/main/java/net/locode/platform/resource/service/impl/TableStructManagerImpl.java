@@ -300,7 +300,7 @@ public class TableStructManagerImpl implements TableStructManager {
         MetaTable metaTable = metaTableDao.getMetaTableByName(pendingTable.getResourceId(), pendingTable.getTableName());
         if (metaTable != null) {
             metaTable = metaTableDao.getMetaTableWithColumnsById(metaTable.getTableId());
-            metaTable.setUpdator(currentUser.getUserCode());
+            metaTable.setLastUpdator(currentUser.getUserCode());
             metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
             final Triple<List<MetaColumn>, List<Pair<MetaColumn, MetaColumn>>, List<MetaColumn>> listListListTriple
                     = CollectionsOpt.compareTwoList(metaTable.getColumns(), pendingTable.getColumns(),
@@ -417,7 +417,7 @@ public class TableStructManagerImpl implements TableStructManager {
             metaPublishLogDao.saveNewObject(chgLog);
 
             if (errors.isEmpty()) {
-                struct.setUpdator(recorder.getUserCode());
+                struct.setLastUpdator(recorder.getUserCode());
                 struct.setPublishStatus("S");//已发布
                 struct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
                 tableStructDao.mergeObject(struct);

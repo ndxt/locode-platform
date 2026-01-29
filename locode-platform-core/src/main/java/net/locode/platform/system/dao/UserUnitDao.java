@@ -99,7 +99,7 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
         pageDesc.setTotalRows(rowCount);
 
         sql = "select USER_UNIT_ID, UNIT_CODE, USER_CODE, REL_TYPE, USER_STATION, USER_RANK, RANK_MEMO, USER_ORDER, " +
-            "LAST_UPDATE_TIME, CREATE_TIME, CREATOR, UPDATOR " +
+            "LAST_UPDATE_TIME, CREATE_TIME, CREATOR, LAST_UPDATOR " +
             "FROM F_USER_UNIT WHERE 1=1 " +
             "[:(STARTWITH)unitPath | and UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]"+
             "[:(like)userName | and USER_CODE in (select USER_CODE from F_USER_INFO where USER_NAME like :userName or LOGIN_NAME like :userName)]" +

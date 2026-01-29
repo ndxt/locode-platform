@@ -56,7 +56,7 @@ public class OptScopeController extends DoApiController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkOptModulePower(optDataScope.getModuleId(), currentUser);
-        optDataScope.setUpdator(currentUser.getUserCode());
+        optDataScope.setLastUpdator(currentUser.getUserCode());
         return optDataScopeManager.createOptDataScope(optDataScope);
     }
 
@@ -68,7 +68,7 @@ public class OptScopeController extends DoApiController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkOptModulePower(optDataScope.getModuleId(), currentUser);
-        optDataScope.setUpdator(currentUser.getUserCode());
+        optDataScope.setLastUpdator(currentUser.getUserCode());
         return optDataScopeManager.updateOptDataScope(optDataScope);
     }
 

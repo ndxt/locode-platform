@@ -37,7 +37,7 @@ public class I18nMessages implements Serializable {
     @Schema(title = "最后更新时间", description = "最后更新时间")
     private Date lastUpdateTime;
 
-    @Column(name = "updator")
-    @Schema(title = "更新人员", description = "更新人员")
-    private String updator;
+    @Column(name = "last_updator")
+    @Schema(title = "修改人", description = "修改人")
+    private String lastUpdator;
 }
