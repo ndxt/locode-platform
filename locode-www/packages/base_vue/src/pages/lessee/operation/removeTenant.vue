@@ -1,5 +1,5 @@
 <template>
-  <Modal title="注销租户" :width="400" :submit="submit" :close="close">
+  <Modal title="注销租户" :width="400" :after="after" :submit="submit" :close="close">
     <template #icon>
       <a-button class="red">注销租户</a-button>
     </template>
@@ -9,33 +9,35 @@
         <ExclamationCircleOutlined />
       </template>
     </a-alert>
-    <Form ref="FormRef" :items="removeTenantItem({ userInfo })" :data="formData" :disabled="loading"
-      :labelCol="{ span: 6 }" />
+    <Form ref="FormRef" :items="removeTenantItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { tenantApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { removeTenantItem } from '../form_items'
 
+const props = defineProps({
+  row: Object,
+})
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
 const loading = ref(false)
 const formData = reactive({})
+const after = read => {
+  read()
+  const { topUnit, tenantName } = props.row
+  Object.assign(formData, { topUnit, tenantNameConf: tenantName })
+}
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
-  const { topUnit, userCode } = userInfo.value
-  const { code, message: msg } = await tenantApi.remove({
-    topUnit,
-    ownUser: userCode,
-  })
+  const { code, message: msg } = await tenantApi.remove(formData)
   if (code === 0) {
     message.success(msg || '注销成功')
     // await setTenantUser(user)

@@ -16,6 +16,9 @@ import { tenantApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { transferTenantItem } from '../form_items'
 
+const props = defineProps({
+  row: Object,
+})
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const store = useStore()
@@ -24,12 +27,12 @@ const loading = ref(false)
 const formData = reactive({})
 const after = read => {
   read()
-  const { topUnit, topUnitName, userCode, userName } = userInfo.value
+  const { userName } = userInfo.value
+  const { topUnit, tenantName } = props.row
   Object.assign(formData, {
     topUnit,
-    topUnitName,
-    assignorUserCode: userCode,
-    assignorUserName: userName,
+    tenantName,
+    userName,
   })
 }
 const submit = async () => {
