@@ -99,6 +99,17 @@ public abstract class CodeRepositoryUtil {
         return CodeRepositoryCache.userUnitsMap.getCachedValue(topUnit).getUserUnits(userCode);
     }
 
+    public static boolean unitABelongToUnitB(String topUnit, String unitCodeA, String unitCodeB) {
+        if(StringUtils.isBlank(unitCodeA) || StringUtils.isBlank(unitCodeB)) return false;
+        if(StringUtils.equals(unitCodeA, unitCodeB)) return true;
+        while(true){
+            UnitInfo unitInfo = getUnitInfoByCode(topUnit, unitCodeA);
+            if(unitInfo==null || StringUtils.isBlank(unitInfo.getParentUnit())) return false;
+            if(StringUtils.equals(unitInfo.getParentUnit(), unitCodeB)) return true;
+            unitCodeA = unitInfo.getParentUnit();
+        }
+    }
+
     public static List<UserRole> listRoleUsers(String topUnit, String roleCode) {
         return CodeRepositoryCache.roleUsersRepo.getCachedValue(topUnit).getCachedValue(roleCode);
     }
