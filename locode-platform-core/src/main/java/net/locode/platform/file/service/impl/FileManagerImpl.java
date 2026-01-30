@@ -195,7 +195,7 @@ public class FileManagerImpl implements FileManager {
         //       G ： global 这个只要用户登录就可以访问
         //       T ： tenant 这个要求是相同租户的用户才能访问 :: 默认值
         //       W ： workgroup 这个要求在同一个工作组下的用户才能访问，比如项目的开发人员 :: 研发文档
-        //       U ： unit 用户属于 fileUnit 这个机构才可以访问
+        //       U ： unit 对 libraryType = 'U' 考虑用户属于 library.ownUnit 这个机构才可以访问
         //       O ： owner 这个要求是文件夹的所有者 才可以访问
         //       P ： private 这个只能通过平台组件操作，不能直接通过文件服务器接口获得。项目
         if ("A".equals(power)){
@@ -221,7 +221,7 @@ public class FileManagerImpl implements FileManager {
             if( uus==null || uus.isEmpty()) return false;
             if ("T".equals(power)) return true;
             for(UserUnit uu : uus){
-                if(StringUtils.equals(uu.getUnitCode(), libraryInfo.getOwnUnit())){
+                if(CodeRepositoryUtil.unitABelongToUnitB(libraryInfo.getTopUnit(), uu.getUnitCode(), libraryInfo.getOwnUnit()) ){
                     return true;
                 }
             }
@@ -346,7 +346,10 @@ public class FileManagerImpl implements FileManager {
             }
             if ("T".equals(power)) return true;
             for(UserUnit uu : uus){
-                if(StringUtils.equals(uu.getUnitCode(), fileInfo.getFileUnit())){
+                if(CodeRepositoryUtil.unitABelongToUnitB(libraryInfo.getTopUnit(), uu.getUnitCode(), libraryInfo.getOwnUnit()) ){
+                    return true;
+                }
+                if(CodeRepositoryUtil.unitABelongToUnitB(libraryInfo.getTopUnit(), uu.getUnitCode(), fileInfo.getFileUnit())){
                     return true;
                 }
             }

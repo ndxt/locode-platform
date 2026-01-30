@@ -34,7 +34,7 @@ public class ImGroup implements Serializable {
     private String topUnit;
 
     @Column(name = "GROUP_TYPE", nullable = false, length = 1)
-    @Schema(title = "群类别", description = "W workGroup 工作组群不能删除，不能退出（用户成员在WorkGroup中维护），G Group 普通群")
+    @Schema(title = "群类别", description = "W workGroup 工作组群不能删除，不能退出（用户成员在WorkGroup中维护），U 组织架构群 ,G Group 普通群")
     private String groupType;
 
     @Column(name = "GROUP_NAME", nullable = false, length = 100)

@@ -17,6 +17,8 @@ import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.im.dao.ImGroupDao;
+import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
@@ -47,6 +49,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
     private WorkGroupDao workGroupDao;
 
     @Autowired
+    private ImGroupDao imGroupDao;
+
+    @Autowired
     private FileManager fileManager;
 
     @Override
@@ -73,10 +78,22 @@ public class ApplicationManagerImpl implements ApplicationManager {
         applicationInfoDao.saveNewObject(applicationInfo);
         // 创建内置模块（应用入口和通用模块）
         createDefaultModules(applicationInfo.getApplicationId(), currentUser);
-        //设置项目经
+        //设置项目经理
         setApplicationManager(applicationInfo, applicationInfo.getProjectManager(), currentUser);
         //创建文件库和默认目录
         createFileLibrary(applicationInfo, currentUser);
+        //创建即时聊天群
+        ImGroup group = new ImGroup();
+        group.setGroupId(applicationInfo.getApplicationId());
+        group.setTopUnit(applicationInfo.getTopUnit());
+        group.setGroupName(applicationInfo.getAppName() + "-项目群");
+        group.setCreator(currentUser.getUserCode());
+        group.setLastUpdator(currentUser.getUserCode());
+        group.setCreateTime(currentTime);
+        group.setLastUpdateTime(currentTime);
+        group.setGroupType("W");//工作组
+
+        imGroupDao.saveGroup(group);
         return applicationInfo.getApplicationId();
     }
 

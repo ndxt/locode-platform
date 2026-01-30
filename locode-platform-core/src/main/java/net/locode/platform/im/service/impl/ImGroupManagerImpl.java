@@ -53,6 +53,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
         Date now = new Date();
         group.setCreateTime(now);
         group.setLastUpdateTime(now);
+        group.setGroupType("G");
 
         imGroupDao.saveGroup(group);
 
