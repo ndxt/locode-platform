@@ -139,6 +139,11 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
     @Schema(title = "标签")
     private String apiTag;
 
+    @Column(name = "fake_data")
+    @Schema(title = "桩数据")
+    @Basic(fetch = FetchType.LAZY)
+    private String fakeData;
+
     @Column(name = "creator")
     @Schema(title = "创建人")
     private String creator;

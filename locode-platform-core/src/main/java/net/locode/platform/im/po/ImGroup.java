@@ -53,6 +53,10 @@ public class ImGroup implements Serializable {
     @Schema(title = "群公告", description = "群公告/群描述")
     private String groupNotice;
 
+    @Column(name = "is_deleted")
+    @Schema(title = "是否已删除")
+    private Boolean isDeleted;
+
     @Column(name = "LAST_UPDATOR", length = 32)
     @Schema(title = "最后修改人")
     private String lastUpdator;

@@ -56,6 +56,10 @@ public class FileLibraryInfo implements Serializable {
     @Schema(title = "所属人员", description = "所属人员")
     private String ownUser;
 
+    @Column(name = "is_deleted")
+    @Schema(title = "是否已删除")
+    private Boolean isDeleted;
+
     @Column(name = "last_updator")
     @Schema(title = "修改人", description = "修改人")
     private String lastUpdator;
