@@ -11,9 +11,10 @@
         <template v-if="tenantMenu.data.length">
           <a-menu :items="tenantMenu.data" :selectedKeys="[tenantMenu.selected?.topUnit]" mode="inline"
             @select="tenantMenu.select" />
-          <a-pagination v-model:current="tenantMenu.page.current" v-model:pageSize="tenantMenu.page.pageSize"
-            :total="tenantMenu.page.total" :showTotal="tenantMenu.page.showTotal"
-            @change="tenantMenu.reload(tenantMenu.page)" style="margin-top: 10px;" />
+          <a-pagination hideOnSinglePage v-model:current="tenantMenu.page.current"
+            v-model:pageSize="tenantMenu.page.pageSize" :total="tenantMenu.page.total"
+            :showTotal="tenantMenu.page.showTotal" @change="tenantMenu.reload(tenantMenu.page)"
+            style="margin-top: 10px;" />
         </template>
         <Empty v-else class="center" />
       </template>
@@ -41,8 +42,8 @@
         <a-descriptions-item label="用户数量">{{ tenantMenu.selected.userNumberLimit || 0 }}</a-descriptions-item>
         <a-descriptions-item label="机构数量">{{ tenantMenu.selected.unitNumberLimit || 0 }}</a-descriptions-item>
         <a-descriptions-item label="数据空间">{{ tenantMenu.selected.dataSpaceLimit || 0 }}</a-descriptions-item>
-        <a-descriptions-item label="文件空间">{{ tenantMenu.selected.fileSpaceLimit || 0 }}</a-descriptions-item>
-        <a-descriptions-item label="描述">{{ tenantMenu.selected.tenantDesc }}</a-descriptions-item>
+        <a-descriptions-item label="文件空间" :span="2">{{ tenantMenu.selected.fileSpaceLimit || 0 }}</a-descriptions-item>
+        <a-descriptions-item label="描述" :span="3">{{ tenantMenu.selected.tenantDesc }}</a-descriptions-item>
       </a-descriptions>
       <Empty v-else class="center" />
     </div>

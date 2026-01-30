@@ -36,7 +36,10 @@
                         <b>{{ v.tenantName || '暂无名称' }}</b>
                         <p>{{ v.tenantDesc }}</p>
                         <div class="operate">
-                            <a-popconfirm v-for="(m, k) in orgOperate[orgActive]" :key="k"
+                            <a-tooltip v-if="v.applyState === 'R'" :title="`拒绝：${v.approveRemark}`" placement="bottom">
+                                <FrownOutlined class="red" style="cursor: default;" />
+                            </a-tooltip>
+                            <a-popconfirm v-else v-for="(m, k) in orgOperate[orgActive]" :key="k"
                                 :title="`${m.title}（${v.tenantName || '暂无名称'}）?`" @confirm="m.ok(v.topUnit)">
                                 <a-tooltip :title="m.tip" placement="bottom">
                                     <component :is="m.icon" :class="m.class" />
@@ -100,7 +103,7 @@ const reloadOrg = async () => {
         const { code, data } = await personalApi.applyList({
             topUnit: userInfo.value.topUnit,
             applyType: orgActive.value,
-            applyState: 'A', // A-申请中，C-已接受，R-已拒绝，D-已撤销
+            applyStates: orgActive.value === 'U' ? ['A', 'R'] : ['A'], // A-申请中，C-已接受，R-已拒绝，D-已撤销
         })
         code === 0 && (orgList.value = data)
     }
@@ -127,23 +130,14 @@ const revokeOrg = async topUnit => {
         reloadOrg()
     }
 }
-const acceptOrg = async topUnit => {
-    const { code } = await personalApi.acceptTenant({
+const replyOrg = async (topUnit, isAccept) => {
+    const params = {
         topUnit,
         userCode: userInfo.value.userCode,
-    })
-    if (code === 0) {
-        message.success('已同意')
-        reloadOrg()
     }
-}
-const rejectOrg = async topUnit => {
-    const { code } = await personalApi.rejectTenant({
-        topUnit,
-        userCode: userInfo.value.userCode,
-    })
+    const { code } = await (isAccept ? personalApi.acceptTenant(params) : personalApi.rejectTenant(params))
     if (code === 0) {
-        message.success('已拒绝')
+        message.success(isAccept ? '已同意' : '已拒绝')
         reloadOrg()
     }
 }
@@ -151,8 +145,8 @@ const orgOperate = {
     O: [{ tip: '退出', title: '退出租户', icon: 'LogoutOutlined', class: 'red', ok: quitOrg }],
     U: [{ tip: '撤销', title: '撤销申请加入', icon: 'UndoOutlined', class: 'orange', ok: revokeOrg }],
     T: [
-        { tip: '同意', title: '同意加入租户', icon: 'CheckOutlined', class: 'green', ok: topUnit => acceptOrg(topUnit) },
-        { tip: '拒绝', title: '拒绝加入租户', icon: 'CloseOutlined', class: 'red', ok: topUnit => rejectOrg(topUnit) },
+        { tip: '同意', title: '同意加入租户', icon: 'CheckOutlined', class: 'green', ok: topUnit => replyOrg(topUnit, true) },
+        { tip: '拒绝', title: '拒绝加入租户', icon: 'CloseOutlined', class: 'red', ok: topUnit => replyOrg(topUnit, false) },
     ],
 }
 
@@ -198,6 +192,9 @@ onMounted(reloadOrg)
             width: 25%;
             padding: 10px;
             position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
 
             b {
                 font-size: 16px;

@@ -2,12 +2,12 @@ import { createStore } from 'vuex'
 import router from '@/router'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { theme } from 'ant-design-vue'
-import { authApi } from '@/api'
+import { authApi, tenantApi } from '@/api'
 
 export default createStore({
     state: {
         config: {
-            CATCH_CODES: [404, 500, 622, 611, 601],
+            CATCH_CODES: [404, 500, 622, 627, 611, 601],
             AUTH: ['deptUnit', 'deptUser', 'role', 'mobile', 'lessee', 'tenant'],
             NO_AUTH: ['/', 'login', 'retrieve', 'register'],
             UPLOAD_SIZE: 120, // mb
@@ -89,6 +89,10 @@ export default createStore({
                 { code: code2, data: data2 },
             ] = await Promise.all([authApi.currentUser(), authApi.loginInfo()])
             if (code1 === 0 && code2 === 0) {
+                if (data2.topUnit) {
+                    const { code, data: { tenantName = '未知租户' } = {} } = await tenantApi.get(data2.topUnit)
+                    code === 0 && (data2.tenantName = tenantName)
+                }
                 const userInfo = Object.assign(data1, data2, { tenantRole: 'orgadmin' })
                 commit('setState', { userInfo })
                 return userInfo

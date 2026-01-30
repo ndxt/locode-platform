@@ -83,7 +83,10 @@
                     style="margin-bottom: 10px" />
                 <Table ref="WaitTableRef" column="systemUnitUserWaitColumn" :query="orgApi.applyList">
                     <template #operation="row">
-                        <a-popconfirm :title="`撤销邀请（${row.userName}）？`" @confirm="userWait.revoke(row)">
+                        <a-tooltip v-if="row.applyState === 'R'" title="已拒绝" placement="left">
+                            <FrownOutlined class="red" style="cursor: default;" />
+                        </a-tooltip>
+                        <a-popconfirm v-else :title="`撤销邀请（${row.userName}）？`" @confirm="userWait.revoke(row)">
                             <a-tooltip title="撤销" placement="left">
                                 <UndoOutlined class="orange" />
                             </a-tooltip>
@@ -198,6 +201,7 @@ const userWait = reactive({
     params: {
         topUnit: userInfo.value.topUnit,
         applyType: 'T',
+        applyStates: ['A', 'R'], // A-申请中，C-已接受，R-已拒绝，D-已撤销
     },
     reload: async () => {
         await WaitTableRef.value.reload(userWait.params)
