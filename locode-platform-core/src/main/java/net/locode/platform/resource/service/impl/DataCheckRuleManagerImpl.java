@@ -67,4 +67,8 @@ public class DataCheckRuleManagerImpl implements DataCheckRuleManager {
         return dataCheckRuleDao.listObjectsByProperties(filterMap, pageDesc);
     }
 
+
+    public List<DataCheckRule> fetchTableCheckRules(String tableId) {
+        return null;
+    }
 }

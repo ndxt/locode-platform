@@ -45,6 +45,7 @@ public class CheckRuleOperation implements BizOperation {
      * resultFieldName: "__check_rule_result 校验结果属性标签 ",
      * appendMsg: "true | false ，是否在源数据中追加校验结果描述",
      * msgFieldName: "__check_rule_result_msg 校验结果描述属性标签 ",
+     * ruleRefTableMate:["tableIds","表id，可以是多个"]，
      * checkRules: [
      *     {  fieldName : "fieldName"，
      *        ruleId : "ruleId",
@@ -73,6 +74,8 @@ public class CheckRuleOperation implements BizOperation {
         String resultFieldName = bizOptNode.getStringParam(varTrans, "resultFieldName", "__check_rule_result");
         String msgFieldName = bizOptNode.getStringParam(varTrans, "msgFieldName", "__check_rule_result_msg");
         //fileName
+        bizOptNode.getStringListParam(varTrans, "ruleRefTableMate");
+
         JSONArray checkRules = bizOptNode.getArrayParam(varTrans,"checkRules");
         Set<String> ruleIds = CollectionsOpt.mapCollectionToSet(checkRules,
                 (a) -> ((JSONObject) a).getString("ruleId"));

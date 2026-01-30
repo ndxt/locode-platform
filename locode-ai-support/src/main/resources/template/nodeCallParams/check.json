@@ -9,6 +9,7 @@
     "resultFieldName": "__check_rule_result 校验结果属性标签 boolean值",
     "appendMsg": "true | false ，是否在源数据中追加校验结果描述",
     "msgFieldName": "__check_rule_result_msg 校验结果描述属性标签 boolean值",
+    "ruleRefTableMate":["tableIds","表id可以是多个"],
     "checkRules": [
       {
         "fieldName": "代校验的字段名称",

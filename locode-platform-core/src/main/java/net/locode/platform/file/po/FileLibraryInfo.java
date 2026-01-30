@@ -33,7 +33,7 @@ public class FileLibraryInfo implements Serializable {
     private String libraryName;
 
     @Column(name = "library_type")
-    @Schema(title = "类别(个人、组织、项目)", description = "类别(个人 P、组织 U 、项目 I)")
+    @Schema(title = "类别(组织 U 、项目 I)")
     private String libraryType;
 
     @Column(name = "top_unit")

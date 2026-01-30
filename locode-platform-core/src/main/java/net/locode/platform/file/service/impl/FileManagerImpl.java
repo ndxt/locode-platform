@@ -26,7 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service("fileManager")
 @Transactional
@@ -176,6 +178,119 @@ public class FileManagerImpl implements FileManager {
         rootFolder.setCreator(fileLibraryInfo.getCreator());
         rootFolder.setLastUpdator(fileLibraryInfo.getCreator());
         saveFileFolderInfo(rootFolder);
+    }
+
+    @Override
+    public void updateFileLibraryInfo(FileLibraryInfo fileLibraryInfo) {
+        fileLibraryInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        fileLibraryInfoDao.updateObject(fileLibraryInfo);
+    }
+
+    @Override
+    public void deleteFileLibrary(String libraryId) {
+        FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(libraryId);
+        if(libraryInfo == null){
+            return;
+        }
+        deleteFileFolder(libraryId);
+        fileLibraryInfoDao.deleteObjectById(libraryId);
+    }
+
+    @Override
+    public void deleteFileFolder(String folderId) {
+        if(StringUtils.isBlank(folderId)) {
+            return;
+        }
+        FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(folderId);
+        if(folderInfo == null) {
+            return;
+        }
+        List<FileFolderInfo> subFolders = fileFolderInfoDao.listSubFolders(folderId);
+        if(subFolders != null && !subFolders.isEmpty()){
+            for(FileFolderInfo subFolder : subFolders) {
+                deleteFolderFiles(subFolder.getFolderId());
+            }
+            for(int i = subFolders.size() - 1; i >= 0; i--) {
+                fileFolderInfoDao.deleteObjectById(subFolders.get(i).getFolderId());
+            }
+        }
+        deleteFolderFiles(folderId);
+        fileFolderInfoDao.deleteObjectById(folderId);
+    }
+
+    private void deleteFolderFiles(String folderId) {
+        List<FileInfo> files = fileInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap("folderId", folderId));
+        if(files == null || files.isEmpty()){
+            return;
+        }
+        for(FileInfo fileInfo : files){
+            deleteFile(fileInfo.getFileId());
+        }
+    }
+
+    @Override
+    public List<FileLibraryInfo> listAccessibleLibraries(String topUnit, UserInfo userInfo, String libraryType) {
+        if(StringUtils.isBlank(topUnit) || userInfo == null){
+            return List.of();
+        }
+        Map<String, Object> filterMap = CollectionsOpt.createHashMap("topUnit", topUnit);
+        if(StringUtils.isNotBlank(libraryType)){
+            filterMap.put("libraryType", libraryType);
+        }
+        List<FileLibraryInfo> libraries = fileLibraryInfoDao.listObjectsByProperties(filterMap);
+        if(libraries == null || libraries.isEmpty()){
+            return List.of();
+        }
+        List<FileLibraryInfo> accessible = new ArrayList<>();
+        for(FileLibraryInfo libraryInfo : libraries){
+            if(Boolean.TRUE.equals(libraryInfo.getIsDeleted())){
+                continue;
+            }
+            if(checkWebAccessLibraryPower(userInfo, libraryInfo)){
+                accessible.add(libraryInfo);
+            }
+        }
+        return accessible;
+    }
+
+    @Override
+    public boolean checkWebAccessLibraryPower(UserInfo userInfo, FileLibraryInfo libraryInfo) {
+        if(libraryInfo == null || userInfo == null){
+            return false;
+        }
+        String topUnit = libraryInfo.getTopUnit();
+        String userCode = userInfo.getUserCode();
+        if(SecurityMetadata.isTenantAdmin(topUnit, userCode)){
+            return true;
+        }
+        if(StringUtils.isNotBlank(libraryInfo.getOwnUser()) &&
+                StringUtils.equals(libraryInfo.getOwnUser(), userCode)){
+            return true;
+        }
+        if("U".equalsIgnoreCase(libraryInfo.getLibraryType())){
+            return isUserInUnit(topUnit, userCode, libraryInfo.getOwnUnit());
+        }
+        if(StringUtils.isNotBlank(SecurityMetadata.getUserGroupRoleCode(
+                topUnit, userCode, libraryInfo.getLibraryId()))){
+            return true;
+        }
+        return isUserInUnit(topUnit, userCode, libraryInfo.getOwnUnit());
+    }
+
+    private boolean isUserInUnit(String topUnit, String userCode, String unitCode) {
+        if(StringUtils.isBlank(topUnit) || StringUtils.isBlank(unitCode)){
+            return false;
+        }
+        List<UserUnit> userUnits = CodeRepositoryUtil.listUserUnits(topUnit, userCode);
+        if(userUnits == null || userUnits.isEmpty()){
+            return false;
+        }
+        for(UserUnit userUnit : userUnits){
+            if(CodeRepositoryUtil.unitABelongToUnitB(topUnit, userUnit.getUnitCode(), unitCode)){
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

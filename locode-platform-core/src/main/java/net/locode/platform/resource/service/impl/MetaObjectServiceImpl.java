@@ -48,7 +48,6 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Autowired
     private DataCheckRuleDao dataCheckRuleDao;
 
-
     private static Map<String, Object> prepareObjectForSave(Map<String, Object> object, MetaTable metaTable) {
         for (MetaColumn col : metaTable.getColumns()) {
             String fieldName = col.getPropertyName();
@@ -438,19 +437,12 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         for (MetaColumn metaColumn : checkFieldList) {
             String columnName = metaColumn.getColumnName();
             DataCheckRule dataCheckRule = dataCheckRuleDao.getObjectById(metaColumn.getCheckRuleId());
-            Map<String, Object> checkParam = CollectionsOpt.objectToMap(metaColumn.getCheckRuleParams());
-            Map<String, Object> param = new HashMap<>();
-            param.put(DataCheckRule.CHECK_VALUE_TAG, columnName);
-            if(checkParam!=null && !checkParam.isEmpty()) {
-                checkParam.forEach((key, value) -> {
-                    Map<String, Object> checkRuleInfo = CollectionsOpt.objectToMap(value);
-                    Object checkValue = checkRuleInfo.get("value");
-                    if (checkValue != null) {
-                        param.put(key, checkValue);
-                    }
-                });
+            Map<String, Object> checkParam = metaColumn.getCheckRuleParams();
+            if(checkParam==null) {
+                checkParam = new HashMap<>();
             }
-            result.checkData(object, dataCheckRule, param, true, true);
+            checkParam.put(DataCheckRule.CHECK_VALUE_TAG, columnName);
+            result.checkData(object, dataCheckRule, checkParam, true, true);
         }
         if (!result.getResult()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
