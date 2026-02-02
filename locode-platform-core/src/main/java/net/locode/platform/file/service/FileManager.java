@@ -100,6 +100,41 @@ public interface FileManager {
     void createFileLibraryInfo(FileLibraryInfo fileLibraryInfo);
 
     /**
+     * 更新文件库信息
+     * @param fileLibraryInfo 文件库信息对象
+     */
+    void updateFileLibraryInfo(FileLibraryInfo fileLibraryInfo);
+
+    /**
+     * 删除文件库
+     * @param libraryId 文件库ID
+     */
+    void deleteFileLibrary(String libraryId);
+
+    /**
+     * 删除文件夹(包含子目录和文件)
+     * @param folderId 文件夹ID
+     */
+    void deleteFileFolder(String folderId);
+
+    /**
+     * 查询用户可访问的文件库
+     * @param topUnit 租户ID
+     * @param userInfo 用户信息
+     * @param libraryType 库类型，可为空
+     * @return 文件库列表
+     */
+    List<FileLibraryInfo> listAccessibleLibraries(String topUnit, UserInfo userInfo, String libraryType);
+
+    /**
+     * 检查用户是否可访问文件库
+     * @param userInfo 用户信息
+     * @param libraryInfo 文件库信息
+     * @return boolean 是否可访问
+     */
+    boolean checkWebAccessLibraryPower(UserInfo userInfo, FileLibraryInfo libraryInfo);
+
+    /**
      * 检查Web访问文件夹权限
      * @param userInfo 用户信息，可能为null
      * @param folderInfo 文件夹信息

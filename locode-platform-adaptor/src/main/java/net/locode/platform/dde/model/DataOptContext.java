@@ -165,4 +165,8 @@ public class DataOptContext {
         }
         return objectMap.toJSONString();
     }
+
+    public JSONObject toJSONObject(){
+        return JSONObject.from(this.callStackData);
+    }
 }

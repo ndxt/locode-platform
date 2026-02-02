@@ -33,7 +33,7 @@ public class FileLibraryInfo implements Serializable {
     private String libraryName;
 
     @Column(name = "library_type")
-    @Schema(title = "类别(个人、组织、项目)", description = "类别(个人 P、组织 U 、项目 I)")
+    @Schema(title = "类别(组织 U 、项目 I)")
     private String libraryType;
 
     @Column(name = "top_unit")
@@ -55,6 +55,10 @@ public class FileLibraryInfo implements Serializable {
     @Column(name = "own_user")
     @Schema(title = "所属人员", description = "所属人员")
     private String ownUser;
+
+    @Column(name = "is_deleted")
+    @Schema(title = "是否已删除")
+    private Boolean isDeleted;
 
     @Column(name = "last_updator")
     @Schema(title = "修改人", description = "修改人")

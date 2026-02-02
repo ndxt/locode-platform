@@ -51,7 +51,7 @@ public abstract class DoApiController extends BaseController {
 
     protected Map<String, OptApiInfo> optApiCachedMap = new ConcurrentHashMap<>(10000);
 
-    private void judgePower(String topUnit, String apiId, UserInfo ud, HttpServletRequest request){
+    protected void judgePower(String topUnit, String apiId, UserInfo ud, HttpServletRequest request){
 
         List<String> needRoles = SecurityMetadata.getApiRoleList(apiId);
         if (needRoles==null || needRoles.isEmpty() ){ // 没有配置角色，后面如果严格就抛无权限
@@ -102,10 +102,153 @@ public abstract class DoApiController extends BaseController {
         throw new ObjectException(ResponseData.HTTP_FORBIDDEN, errorMsgBuilder.toString());
     }
 
+    protected DataOptContext makeDataOptContext(UserInfo userDetails, IOptApiInfo optApiInfo, String runType,
+                                                String taskType, List<String> urlParams, HttpServletRequest request)
+            throws IOException{
+
+        //根据api默认值初始化， 并且准备执行上下文环境
+        Map<String, Object> params = new HashMap<>(optApiInfo.getApiDefaultParams());
+        params.putAll(collectRequestParameters(request));
+        //保存内部逻辑变量，有些时候需要将某些值传递到其它标签节点，这时候需要用到它
+        DataOptContext dataOptContext = new DataOptContext(WebOptUtils.getCurrentLocale(request));
+        dataOptContext.setRunType(runType);
+        Object obj =  params.get("debugId");
+        if(obj!=null) {
+            dataOptContext.setDebugId(StringBaseOpt.castObjectToString(obj));
+        }
+        obj =  params.get("breakStepNo");
+        if(obj!=null) {
+            dataOptContext.setBreakStepNo(NumberBaseOpt.castObjectToInteger(obj, -1));
+        }
+
+        if (ConstantValue.TASK_TYPE_POST.equals(taskType) || ConstantValue.TASK_TYPE_PUT.equals(taskType) ||
+                "POST".equalsIgnoreCase(request.getMethod()) || "PUT".equalsIgnoreCase(request.getMethod())) {
+            String contentType = request.getHeader("Content-Type");
+            if (StringBaseOpt.isNvl(contentType)) {
+                contentType="application/json";
+            }
+            if (StringUtils.contains(contentType, "application/json")) {
+                String bodyString = FileIOOpt.readStringFromInputStream(request.getInputStream(), String.valueOf(StandardCharsets.UTF_8));
+                dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, JSON.parse(bodyString));
+            } else if(StringUtils.contains(contentType, "application/x-www-form-urlencoded")){
+                Map<String, Object> bodyMap = new HashMap<>(32);
+                for(Map.Entry<String, String[]> ent : request.getParameterMap().entrySet()){
+                    if(ent.getValue().length==1){
+                        bodyMap.put(ent.getKey(), ent.getValue()[0]);
+                    }else {
+                        bodyMap.put(ent.getKey(), ent.getValue());
+                    }
+                }
+                dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyMap);
+            } else if(StringUtils.contains(contentType, "application/octet-stream")){
+                String filename = request.getHeader("filename");
+                if (StringUtils.isBlank(filename)) {
+                    filename = request.getHeader("fileName");
+                    if (StringUtils.isBlank(filename)) {
+                        filename = StringBaseOpt.castObjectToString(params.get("filename"));
+                    }
+                }
+                String fileName2 = StringBaseOpt.castObjectToString(params.get("fileName"));
+                if (StringUtils.isNotBlank(filename) && StringUtils.isBlank(fileName2)) {
+                    params.put("fileName", filename);
+                }
+                if (StringUtils.isBlank(filename)) {
+                    filename = fileName2;
+                    if (StringUtils.isBlank(filename)) {
+                        filename = "attachment.dat";
+                    }
+                }
+
+                InputStream inputStream = UploadDownloadUtils.fetchInputStreamFromRequest(request).getRight();
+                if (inputStream != null) {
+                    dataOptContext.setStackData(ConstantValue.REQUEST_FILE_TAG,
+                            CollectionsOpt.createHashMap(
+                                    "fileName", filename,
+                                    "fileSize", inputStream.available(),
+                                    "fileContent", inputStream));
+                }
+            } else if(StringUtils.contains(contentType, "text/plain")){
+                String bodyString = FileIOOpt.readStringFromInputStream(request.getInputStream(),
+                        String.valueOf(StandardCharsets.UTF_8));
+                dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyString);
+            } else if(StringUtils.contains(contentType, "multipart/form-data")){
+                //spring boot 项目支持 StandardServletMultipartResolver //request.getSession().getServletContext()
+                MultipartResolver resolver = new StandardServletMultipartResolver();
+                MultipartHttpServletRequest multiRequest = resolver.resolveMultipart(request);
+                Map<String, Object> bodyMap = new HashMap<>(32);
+                Map<String, String[]> mParams =  multiRequest.getParameterMap();
+                if(mParams!=null) {
+                    for (Map.Entry<String, String[]> entry : mParams.entrySet()) {
+                        if(entry.getValue()!=null) {
+                            if (entry.getValue().length == 1) {
+                                bodyMap.put(entry.getKey(), entry.getValue()[0]);
+                            } else {
+                                bodyMap.put(entry.getKey(), entry.getValue());
+                            }
+                        }
+                    }
+                }
+
+                Map<String, MultipartFile> map = multiRequest.getFileMap();
+                for (Map.Entry<String, MultipartFile> entry : map.entrySet()) {
+                    MultipartFile cMultipartFile = entry.getValue();
+                    String fieldName = cMultipartFile.getName();
+                    String filename = cMultipartFile.getResource().getFilename();
+                    InputStream inputStream = cMultipartFile.getInputStream();
+                    Map<String, Object> fileData = CollectionsOpt.createHashMap(
+                            ConstantValue.FILE_NAME, filename,
+                            ConstantValue.FILE_SIZE, inputStream.available(),
+                            ConstantValue.FILE_CONTENT, inputStream);
+                    dataOptContext.setStackData(ConstantValue.REQUEST_FILE_TAG, fileData);
+                    if(StringUtils.isNotBlank(fieldName)) {
+                        Object object = bodyMap.get(fieldName);
+                        if(object == null) {
+                            bodyMap.put(fieldName, fileData);
+                        } else if(object instanceof Map){
+                            List<Object> fileList = new ArrayList<>();
+                            fileList.add(object);
+                            fileList.add(fileData);
+                            bodyMap.put(fieldName, fileList);
+                        } else if(object instanceof List<?> listObj){
+                            //noinspection unchecked
+                            ((List<Object>) listObj).add(fileData);
+                        } else {
+                            bodyMap.put(fieldName, fileData);
+                        }
+                    }
+                }
+                dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyMap);
+            } else { //
+                throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
+                        getI18nMessage("dde.613.form_type_not_support", request, contentType));
+            }
+        }
+
+        params.put(ConstValueRepo.SecurityContextTokenName, request.getSession().getId());
+        params.put(ConstValueRepo.REQUEST_LOCAL_LANG, WebOptUtils.getCurrentLang(request));
+        dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, params);
+        if(urlParams != null && !urlParams.isEmpty()) {
+            dataOptContext.setStackData(ConstantValue.REQUEST_URL_PARAMS_TAG, urlParams);
+        }
+
+        Map<String, String> cookies = WebOptUtils.fetchRequestCookies(request);
+        if(cookies!=null){
+            dataOptContext.setStackData(ConstantValue.REQUEST_COOKIES_TAG, cookies);
+        }
+
+        Map<String, String> headers = WebOptUtils.fetchRequestHeaders(request);
+        if(cookies!=null){
+            dataOptContext.setStackData(ConstantValue.REQUEST_HEADERS_TAG, headers);
+        }
+        //request.getCookies().
+        if(userDetails!=null) {
+            dataOptContext.setStackData(ConstantValue.SESSION_DATA_TAG, userDetails);
+        } // 准备运行环境完毕
+        return dataOptContext;
+    }
+
     protected void returnObject(String optApiId, String runType, String taskType, List<String> urlParams,
                                 HttpServletRequest request, HttpServletResponse response) throws IOException {
-        UserInfo userDetails = SessionDataUtils.getSessionUser(request);
-
         // 获取接口信息
         IOptApiInfo optApiInfo;
         if(ConstantValue.RUN_TYPE_DEBUG.equals(runType)){
@@ -148,147 +291,11 @@ public abstract class DoApiController extends BaseController {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 getI18nMessage("dde.405.api_is_disable", request, errorApi));
         }
+        UserInfo userDetails = SessionDataUtils.getSessionUser(request);
         //权限判断
         judgePower(optApiInfo.getTopUnit(), optApiId, userDetails, request);
-
-        //根据api默认值初始化， 并且准备执行上下文环境
-        Map<String, Object> params = new HashMap<>(optApiInfo.getApiDefaultParams());
-        params.putAll(collectRequestParameters(request));
-        //保存内部逻辑变量，有些时候需要将某些值传递到其它标签节点，这时候需要用到它
-        DataOptContext dataOptContext = new DataOptContext(WebOptUtils.getCurrentLocale(request));
-        dataOptContext.setRunType(runType);
-        Object obj =  params.get("debugId");
-        if(obj!=null) {
-            dataOptContext.setDebugId(StringBaseOpt.castObjectToString(obj));
-        }
-        obj =  params.get("breakStepNo");
-        if(obj!=null) {
-            dataOptContext.setBreakStepNo(NumberBaseOpt.castObjectToInteger(obj, -1));
-        }
-
-        if (ConstantValue.TASK_TYPE_POST.equals(taskType) || ConstantValue.TASK_TYPE_PUT.equals(taskType) ||
-            "POST".equalsIgnoreCase(request.getMethod()) || "PUT".equalsIgnoreCase(request.getMethod())) {
-            String contentType = request.getHeader("Content-Type");
-            if (StringBaseOpt.isNvl(contentType)) {
-               contentType="application/json";
-            }
-            if (StringUtils.contains(contentType, "application/json")) {
-                String bodyString = FileIOOpt.readStringFromInputStream(request.getInputStream(), String.valueOf(StandardCharsets.UTF_8));
-                dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, JSON.parse(bodyString));
-            } else if(StringUtils.contains(contentType, "application/x-www-form-urlencoded")){
-                Map<String, Object> bodyMap = new HashMap<>(32);
-                for(Map.Entry<String, String[]> ent : request.getParameterMap().entrySet()){
-                    if(ent.getValue().length==1){
-                        bodyMap.put(ent.getKey(), ent.getValue()[0]);
-                    }else {
-                        bodyMap.put(ent.getKey(), ent.getValue());
-                    }
-                }
-                dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyMap);
-            } else if(StringUtils.contains(contentType, "application/octet-stream")){
-                String filename = request.getHeader("filename");
-                if (StringUtils.isBlank(filename)) {
-                    filename = request.getHeader("fileName");
-                    if (StringUtils.isBlank(filename)) {
-                        filename = StringBaseOpt.castObjectToString(params.get("filename"));
-                    }
-                }
-                String fileName2 = StringBaseOpt.castObjectToString(params.get("fileName"));
-                if (StringUtils.isNotBlank(filename) && StringUtils.isBlank(fileName2)) {
-                    params.put("fileName", filename);
-                }
-                if (StringUtils.isBlank(filename)) {
-                    filename = fileName2;
-                    if (StringUtils.isBlank(filename)) {
-                        filename = "attachment.dat";
-                    }
-                }
-
-                InputStream inputStream = UploadDownloadUtils.fetchInputStreamFromRequest(request).getRight();
-                if (inputStream != null) {
-                    dataOptContext.setStackData(ConstantValue.REQUEST_FILE_TAG,
-                        CollectionsOpt.createHashMap(
-                            "fileName", filename,
-                            "fileSize", inputStream.available(),
-                            "fileContent", inputStream));
-                }
-            } else if(StringUtils.contains(contentType, "text/plain")){
-                String bodyString = FileIOOpt.readStringFromInputStream(request.getInputStream(),
-                    String.valueOf(StandardCharsets.UTF_8));
-                dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyString);
-            } else if(StringUtils.contains(contentType, "multipart/form-data")){
-                //spring boot 项目支持 StandardServletMultipartResolver //request.getSession().getServletContext()
-                MultipartResolver resolver = new StandardServletMultipartResolver();
-                MultipartHttpServletRequest multiRequest = resolver.resolveMultipart(request);
-                Map<String, Object> bodyMap = new HashMap<>(32);
-                Map<String, String[]> mParams =  multiRequest.getParameterMap();
-                if(mParams!=null) {
-                    for (Map.Entry<String, String[]> entry : mParams.entrySet()) {
-                        if(entry.getValue()!=null) {
-                            if (entry.getValue().length == 1) {
-                                bodyMap.put(entry.getKey(), entry.getValue()[0]);
-                            } else {
-                                bodyMap.put(entry.getKey(), entry.getValue());
-                            }
-                        }
-                    }
-                }
-
-                Map<String, MultipartFile> map = multiRequest.getFileMap();
-                for (Map.Entry<String, MultipartFile> entry : map.entrySet()) {
-                    MultipartFile cMultipartFile = entry.getValue();
-                    String fieldName = cMultipartFile.getName();
-                    String filename = cMultipartFile.getResource().getFilename();
-                    InputStream inputStream = cMultipartFile.getInputStream();
-                    Map<String, Object> fileData = CollectionsOpt.createHashMap(
-                        ConstantValue.FILE_NAME, filename,
-                            ConstantValue.FILE_SIZE, inputStream.available(),
-                            ConstantValue.FILE_CONTENT, inputStream);
-                    dataOptContext.setStackData(ConstantValue.REQUEST_FILE_TAG, fileData);
-                    if(StringUtils.isNotBlank(fieldName)) {
-                        Object object = bodyMap.get(fieldName);
-                        if(object == null) {
-                            bodyMap.put(fieldName, fileData);
-                        } else if(object instanceof Map){
-                            List<Object> fileList = new ArrayList<>();
-                            fileList.add(object);
-                            fileList.add(fileData);
-                            bodyMap.put(fieldName, fileList);
-                        } else if(object instanceof List<?> listObj){
-                            //noinspection unchecked
-                            ((List<Object>) listObj).add(fileData);
-                        } else {
-                            bodyMap.put(fieldName, fileData);
-                        }
-                    }
-                }
-                dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyMap);
-            } else { //
-                throw new ObjectException(ObjectException.FUNCTION_NOT_SUPPORT,
-                    getI18nMessage("dde.613.form_type_not_support", request, contentType));
-            }
-        }
-
-        params.put(ConstValueRepo.SecurityContextTokenName, request.getSession().getId());
-        params.put(ConstValueRepo.REQUEST_LOCAL_LANG, WebOptUtils.getCurrentLang(request));
-        dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, params);
-        if(urlParams != null && !urlParams.isEmpty()) {
-            dataOptContext.setStackData(ConstantValue.REQUEST_URL_PARAMS_TAG, urlParams);
-        }
-
-        Map<String, String> cookies = WebOptUtils.fetchRequestCookies(request);
-        if(cookies!=null){
-            dataOptContext.setStackData(ConstantValue.REQUEST_COOKIES_TAG, cookies);
-        }
-
-        Map<String, String> headers = WebOptUtils.fetchRequestHeaders(request);
-        if(cookies!=null){
-            dataOptContext.setStackData(ConstantValue.REQUEST_HEADERS_TAG, headers);
-        }
-        //request.getCookies().
-        if(userDetails!=null) {
-            dataOptContext.setStackData(ConstantValue.SESSION_DATA_TAG, userDetails);
-        } // 准备运行环境完毕
+        DataOptContext dataOptContext = makeDataOptContext(userDetails,
+                optApiInfo, runType, taskType, urlParams, request);
         // 调用DDE数据执行引擎
         DataOptResult result = runOptApi.callOptApi(optApiInfo, dataOptContext);
         // 返回

@@ -1,5 +1,6 @@
 package net.locode.platform.resource.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;
@@ -102,7 +103,7 @@ public class MetaColumn  implements TableField, Serializable {
 
     @Column(name = "CHECK_RULE_PARAMS")
     @Schema(title = "校验规则参数")
-    private String checkRuleParams;
+    private JSONObject checkRuleParams;
 
     @Column(name = "AUTO_CREATE_RULE")
     @Schema(title = "自动创建规则")

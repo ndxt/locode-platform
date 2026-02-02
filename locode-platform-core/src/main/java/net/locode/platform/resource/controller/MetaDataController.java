@@ -365,11 +365,9 @@ public class MetaDataController extends BaseController {
         columnInfo.setReferenceType(StringRegularOpt.trimStringBlankAsNull(props.getString("referenceType")));
         columnInfo.setReferenceData(StringRegularOpt.trimStringBlankAsNull(props.getString("referenceData")));
         columnInfo.setCheckRuleId(StringRegularOpt.trimStringBlankAsNull(props.getString("checkRuleId")));
-        Object checkRuleParams = props.get("checkRuleParams");
+        JSONObject checkRuleParams = props.getJSONObject("checkRuleParams");
         if (checkRuleParams != null) {
-            columnInfo.setCheckRuleParams(checkRuleParams instanceof String
-                ? (String) checkRuleParams
-                : JSON.toJSONString(checkRuleParams));
+            columnInfo.setCheckRuleParams(checkRuleParams);
         }
 
         columnInfo.setAutoCreateCondition(StringRegularOpt.trimStringBlankAsNull(props.getString("autoCreateCondition")));

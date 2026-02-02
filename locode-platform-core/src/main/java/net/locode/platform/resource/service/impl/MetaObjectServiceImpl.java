@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.*;
 import com.centit.support.common.CachedObject;
 import com.centit.support.common.ICachedObject;
+import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.VariableFormula;
@@ -47,7 +48,6 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
     @Autowired
     private DataCheckRuleDao dataCheckRuleDao;
-
 
     private static Map<String, Object> prepareObjectForSave(Map<String, Object> object, MetaTable metaTable) {
         for (MetaColumn col : metaTable.getColumns()) {
@@ -430,27 +430,27 @@ public class MetaObjectServiceImpl implements MetaObjectService {
      * @param object 待校验对象
      */
     private void checkFieldRule(MetaTable tableInfo, Map<String, Object> object) {
-        List<MetaColumn> columns = tableInfo.getColumns();
-        //过滤出需要校验的字段
-        List<MetaColumn> checkFieldList = columns.stream().filter(metaColumn ->
-            StringUtils.isNotBlank(metaColumn.getCheckRuleId())).toList();
+        LeftRightPair<Set<String>, JSONArray> checkRules = DataCheckResult.makeTableCheckRules(tableInfo);
+        if(checkRules.getLeft().isEmpty()) return;
+        List<DataCheckRule> dataCheckRuleList = dataCheckRuleDao
+                .listObjectsByProperties(Map.of("ruleId_in", checkRules.getLeft()));
+        Map<String, DataCheckRule> dataCheckRuleMap = new HashMap<>();
+        for (DataCheckRule dataCheckRule : dataCheckRuleList) {
+            dataCheckRuleMap.put(dataCheckRule.getRuleId(),dataCheckRule);
+        }
         DataCheckResult result = DataCheckResult.create();
-        for (MetaColumn metaColumn : checkFieldList) {
-            String columnName = metaColumn.getColumnName();
-            DataCheckRule dataCheckRule = dataCheckRuleDao.getObjectById(metaColumn.getCheckRuleId());
-            Map<String, Object> checkParam = CollectionsOpt.objectToMap(metaColumn.getCheckRuleParams());
-            Map<String, Object> param = new HashMap<>();
-            param.put(DataCheckRule.CHECK_VALUE_TAG, columnName);
-            if(checkParam!=null && !checkParam.isEmpty()) {
-                checkParam.forEach((key, value) -> {
-                    Map<String, Object> checkRuleInfo = CollectionsOpt.objectToMap(value);
-                    Object checkValue = checkRuleInfo.get("value");
-                    if (checkValue != null) {
-                        param.put(key, checkValue);
-                    }
-                });
+        for(Object param : checkRules.getRight()){
+            if(param instanceof JSONObject ruleInfo){
+                JSONObject paramMap = ruleInfo.getJSONObject("params");
+                if(paramMap==null){
+                    paramMap = new JSONObject();
+                }
+                String ruleId = ruleInfo.getString("ruleId");
+                DataCheckRule dataCheckRule = dataCheckRuleMap.get(ruleId);
+                String checkField = ruleInfo.getString("fieldName");
+                paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
+                result.checkData(object, dataCheckRule, paramMap, true, true);
             }
-            result.checkData(object, dataCheckRule, param, true, true);
         }
         if (!result.getResult()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
