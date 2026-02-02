@@ -4,14 +4,14 @@ import store from '@/store'
 import { message, notification, Tag } from 'ant-design-vue'
 import { ExclamationCircleOutlined } from '@ant-design/icons-vue'
 import { authApi } from '@/api'
-import { getCache } from '@/utils'
+import { getCache, setCache } from '@/utils'
 // import { Icons } from '@/components'
 
 const { config: { CATCH_CODES } } = store.state
 
 axios.interceptors.request.use(res => {
     res.headers['Accept-Language'] = 'zh-CN'
-    const token = localStorage.getItem('accessToken_lc')
+    const token = getCache('accessToken')
     if (token) {
         res.headers['x-auth-token'] = token
         // res.params = {
@@ -24,7 +24,7 @@ axios.interceptors.request.use(res => {
 axios.interceptors.response.use(res => {
     const { config, headers, data: { code, data, message: msg } = {} } = res
     if (headers['x-auth-token']) {
-        localStorage.setItem('accessToken_lc', headers['x-auth-token'])
+        setCache('accessToken', headers['x-auth-token'])
     }
     if (code && code !== 0) {
         if (code === 302) {
@@ -55,8 +55,8 @@ const autoLogin = async () => {
     if (autoShake) return
     autoShake = true
     setTimeout(() => autoShake = false, 2000)
-    const loginName = localStorage.getItem('loginName_lc')
-    const user = getCache('saveMe_lc')
+    const loginName = getCache('userInfo')?.loginName
+    const user = getCache('saveMe')
     if (user[loginName]) {
         const { userCode, accessToken, loginSource } = user[loginName]
         message.loading('登录已失效，即将自动登录...', 2, async () => {
@@ -66,7 +66,7 @@ const autoLogin = async () => {
                 loginSource,
             })
             if (code === 0) {
-                // localStorage.setItem('accessToken-lc', data.lastAccessToken)
+                // setCache('accessToken', data.lastAccessToken)
                 message.loading('自动登录成功，即将刷新...', 1, () => location.reload())
             }
         })

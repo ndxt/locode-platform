@@ -133,7 +133,7 @@ import { ref, computed, provide, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { importTableUrl, importRelUrl, batchPublish, exportMetadata, deleteMdtableData } from '../../api/metadata'
-import { checkLogin, timeToString } from '../commons/utils'
+import {getCache, checkLogin, timeToString } from '../commons/utils'
 import AddMetadataOperation from './AddMetadataOperation.vue'
 import SetMetadataViewOperation from './SetMetadataViewOperation.vue'
 import SetMetadataFieldOperation from './SetMetadataFieldOperation.vue'
@@ -174,7 +174,7 @@ const batchParam = computed(() => {
 })
 const headers = computed(() => {
     return {
-        'x-auth-token': localStorage.getItem('accessToken'),
+        'x-auth-token': getCache('accessToken'),
     }
 })
 const params = ref({

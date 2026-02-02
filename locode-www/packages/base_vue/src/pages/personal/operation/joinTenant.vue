@@ -21,18 +21,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { tenantApi, personalApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form, Table } from '@/components'
 import { reloadJoinTenantItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const TableRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const formData = reactive({})
 const reload = async () => {
   await TableRef.value.reload(formData)
@@ -40,7 +39,7 @@ const reload = async () => {
 const apply = async row => {
   const { code, message: msg } = await personalApi.applyJoinTenant({
     topUnit: row.topUnit,
-    inviterUserCode: userInfo.value.userCode,
+    inviterUserCode: userInfo.userCode,
     applyType: 'U',
   })
   if (code === 0) {

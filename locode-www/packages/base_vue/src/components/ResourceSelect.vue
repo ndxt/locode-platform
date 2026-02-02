@@ -8,8 +8,8 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { useStore } from 'vuex'
 import { appApi } from '@/api'
+import { getCache } from '@/utils'
 
 const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
@@ -17,8 +17,7 @@ const props = defineProps({
   readonly: { type: Boolean, default: false },
 })
 const emits = defineEmits(['update:value', 'change'])
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -27,7 +26,7 @@ const selectValue = computed({
 const options = ref([])
 const reload = async () => {
   options.value = []
-  const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.value.topUnit })
+  const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.topUnit })
   if (code === 0) {
     objList.forEach(v => v.disabled = props.disabledOption.includes(v.databaseCode))
     options.value = objList

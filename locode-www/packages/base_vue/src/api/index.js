@@ -61,6 +61,15 @@ export const tenantApi = {
     listTopUnit: (params = {}) => axios.get(`${tenant}/listTopUnit`, { params }),
 }
 
+const group = '/apis/sys/group'
+export const groupApi = {
+    list: (params = {}) => axios.get(group, { params }),
+    add: (data = {}) => axios.post(group, data),
+    set: (data = {}) => axios.put(group, data),
+    handover: (data = {}) => axios.post(`${group}/handover`, data),
+    remove: (params = {}) => axios.delete(`${group}/${params.groupId}/${params.userCode}`, { params }),
+}
+
 const personal = '/apis/sys/person'
 export const personalApi = {
     checkId: (userId = '') => axios.get(`${personal}/checkId/${userId}`),
@@ -91,15 +100,6 @@ export const formulaApi = {
     add: (data = {}) => axios.post(`${formula}`, data),
     set: (data = {}) => axios.put(`${formula}/${data.formulaCode}`, data),
     remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
-}
-
-const group = '/apis/sys/group'
-export const groupApi = {
-    list: (params = {}) => axios.get(group, { params }),
-    add: (data = {}) => axios.post(group, data),
-    set: (data = {}) => axios.put(group, data),
-    handover: (data = {}) => axios.post(`${group}/handover`, data),
-    remove: (params = {}) => axios.delete(`${group}/${params.groupId}/${params.userCode}`, { params }),
 }
 
 const power = '/apis/sys/power'

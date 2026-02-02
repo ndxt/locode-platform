@@ -1,7 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { message } from 'ant-design-vue'
 import store from '@/store'
-import { setCache } from '@/utils'
+import { getCache, setCache } from '@/utils'
 import { NotFound } from '@/components'
 import {
     Login, Retrieve, Register, Personal,
@@ -79,12 +79,8 @@ router.beforeEach(async (to, from, next) => {
     if (AUTH.includes(name) && !beforeAuth(to)) {
         return next(false)
     }
-    if (await store.dispatch('reloadUser')) {
-        setCache('lastRoute_lc', to)
-        return next()
-    } else {
-        return next(false)
-    }
+    setCache('lastRoute', to)
+    return next()
 })
 
 export default router

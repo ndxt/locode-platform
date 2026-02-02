@@ -11,6 +11,7 @@ import { h, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
+import { getCache } from '@/utils'
 import {
     SettingOutlined, DeploymentUnitOutlined, IdcardOutlined, FileSearchOutlined, CalendarOutlined,
     ApartmentOutlined,
@@ -21,7 +22,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const isSystem = computed(() => store.state.isSystem)
 const isAdmin = computed(() => store.state.isAdmin)
 const isSA = computed(() => isSystem.value || isAdmin.value)
@@ -40,7 +41,7 @@ const items = computed(() => [
         ],
     },
     (
-        userInfo.value?.tenantRole?.includes('orgadmin') ? {
+        userInfo?.tenantRole?.includes('orgadmin') ? {
             key: '2',
             icon: () => h(ApartmentOutlined),
             label: '部门管理',
@@ -77,7 +78,7 @@ const select = ({ key }) => {
     })
 }
 
-// watch(() => userInfo.value.topUnit,
+// watch(() => userInfo.topUnit,
 //     () => {
 //         if (!isSystem.value && (route.path.includes('tenant'))) {
 //             message.error('您暂无权限查看此页面')

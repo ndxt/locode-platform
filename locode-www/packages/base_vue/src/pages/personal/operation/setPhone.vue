@@ -17,22 +17,21 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { personalApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form, SendVerify } from '@/components'
 import { setPhoneItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
-  const { userName, loginName, phoneNumber } = userInfo.value
+  const { userName, loginName, phoneNumber } = userInfo
   Object.assign(formData, { userName, loginName, oldPhone: phoneNumber ?? '暂无' })
 }
 const submit = async () => {
@@ -40,7 +39,7 @@ const submit = async () => {
   loading.value = true
   const { phoneNumber, verifyCode } = formData
   const { code } = await personalApi.changePhone({
-    userCode: userInfo.value.userCode,
+    userCode: userInfo.userCode,
     phoneNumber,
     verifyCode,
     verifyChannel: 'P',
