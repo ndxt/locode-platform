@@ -8,6 +8,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useStore } from 'vuex'
 import { powerApi, appApi } from '@/api'
+import { getCache } from '@/utils'
 
 const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
@@ -15,7 +16,7 @@ const props = defineProps({
 })
 const emits = defineEmits(['update:value', 'change'])
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const { DEFAULT_ROLE } = store.state.config
 const internalValue = ref(props.value)
 const selectValue = computed({
@@ -27,7 +28,7 @@ const reload = async () => {
   options.value = []
   const children = [...DEFAULT_ROLE]
   const { code, data } = await powerApi.listRole({
-    topUnit: userInfo.value.topUnit,
+    topUnit: userInfo.topUnit,
   })
   if (code == 0 && data && data.length) {
     children.push(...data)
@@ -43,14 +44,14 @@ const reload = async () => {
 }
 const reloadAppRole = async () => {
   const { code, data: { objList } = {} } = await appApi.list({
-    topUnit: userInfo.value.topUnit,
+    topUnit: userInfo.topUnit,
     pageSize: 999,
   })
   if (code === 0) {
     objList.forEach(v => {
       const { applicationId, appName } = v
       powerApi.listAppRole({
-        topUnit: userInfo.value.topUnit,
+        topUnit: userInfo.topUnit,
         applicationId,
       }).then(({ code, data }) => {
         if (code === 0 && data && data.length) {

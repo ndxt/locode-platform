@@ -6,19 +6,19 @@ import { authApi } from '@/api'
 export { default as checkRule } from './rules'
 
 export function getCache(name) {
-    const cache = localStorage.getItem(name)
-    return cache ? JSON.parse(cache) : {}
+    const cache = localStorage.getItem('locode2_store') || '{}'
+    return name ? JSON.parse(cache)[name] : JSON.parse(cache)
 }
 export function setCache(name, value = {}) {
-    localStorage.setItem(name, JSON.stringify({
-        ...getCache(name),
-        ...value,
-    }))
+    const cache = getCache() || {}
+    cache[name] = ['string', 'number', 'boolean'].includes(typeof value) ? value : { ...cache[name], ...value }
+    localStorage.setItem('locode2_store', JSON.stringify(cache))
 }
 export function delCache(name, key = '') {
-    const cache = getCache(name)
+    if (!key) return
+    const cache = getCache(name) || {}
     delete cache?.[key]
-    localStorage.setItem(name, JSON.stringify(cache))
+    localStorage.setItem('locode2_store', JSON.stringify(cache))
 }
 export function requestFormData(data) {
     if (!data || typeof data === 'string') return data

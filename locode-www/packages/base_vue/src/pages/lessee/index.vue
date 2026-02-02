@@ -45,17 +45,16 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { fileApi, tenantApi } from '@/api'
+import { getCache } from '@/utils'
 import { Empty, Table, UserSelect } from '@/components'
 import SetAdmin from './operation/setAdmin.vue'
 import TransferTenant from './operation/transferTenant.vue'
 import RemoveTenant from './operation/removeTenant.vue'
 
 const TableRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const current = ref({})
 const admins = ref([])
 const tenantStatus = computed(() => {
@@ -67,7 +66,7 @@ const tenantStatus = computed(() => {
   }
 })
 const reload = async () => {
-  const { code, data } = await tenantApi.get(userInfo.value.topUnit)
+  const { code, data } = await tenantApi.get(userInfo.topUnit)
   if (code === 0) {
     current.value = data
   }
@@ -78,7 +77,7 @@ const reloadAdmin = async () => {
 }
 const removeAdmin = async ({ userCode }) => {
   const { code } = await tenantApi.removeAdmin({
-    topUnit: userInfo.value.topUnit,
+    topUnit: userInfo.topUnit,
     userCode,
   })
   if (code === 0) {
@@ -88,7 +87,7 @@ const removeAdmin = async ({ userCode }) => {
 }
 
 watch(
-  () => userInfo.value.topUnit,
+  () => userInfo.topUnit,
   async value => value && await reload(),
   { immediate: true },
 )

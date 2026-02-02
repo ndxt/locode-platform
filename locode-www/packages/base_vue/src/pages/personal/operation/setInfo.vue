@@ -9,23 +9,22 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { personalApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { setInfoItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
-  Object.assign(formData, userInfo.value, { userBirthday: dayjs(userInfo.value.userBirthday) })
+  Object.assign(formData, userInfo, { userBirthday: dayjs(userInfo.userBirthday) })
 }
 const disabledDate = c => c && c >= dayjs().endOf('day')
 const uploadOk = ({ fileId }) => formData.avatarImage = fileId

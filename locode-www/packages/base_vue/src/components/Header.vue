@@ -37,12 +37,12 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { fileApi } from '@/api'
-import { getImgUrl } from '@/utils'
+import { getCache, getImgUrl } from '@/utils'
 
 const route = useRoute()
 const router = useRouter()
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const useDark = computed(() => store.getters.useDark)
 const clickDark = () => store.dispatch('setTheme', !useDark.value)
 const to = name => router.push({ name })

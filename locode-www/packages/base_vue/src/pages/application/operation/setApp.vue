@@ -8,22 +8,21 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { appApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { setAppItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({})
 const after = read => {
   read()
-  formData.creator = userInfo.value.userCode
+  formData.creator = userInfo.userCode
 }
 const uploadOk = ({ fileId }) => formData.logoFileId = fileId
 const submit = async () => {

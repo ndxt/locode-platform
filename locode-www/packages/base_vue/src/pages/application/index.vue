@@ -33,17 +33,17 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, fileApi } from '@/api'
-import { getImgUrl } from '@/utils'
+import { getCache, getImgUrl } from '@/utils'
 import { Form, Table } from '@/components'
 import { reloadApplicationItem } from './form_items'
 import SetApp from './operation/setApp.vue'
 
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({
-    topUnit: userInfo.value.topUnit,
+    topUnit: userInfo.topUnit,
 })
 const reload = async () => {
     await TableRef.value.reload(params)

@@ -12,7 +12,7 @@
       <div class="right">
         <div class="title">
           <a-button @click="download" style="margin-right: 10px;">导出</a-button>
-          <!-- TODO 暂时不管了 -->
+          <!-- TODO 暂时不管�?-->
           <Upload applicationId="locode" path="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
           <SyncDict :parent="formData" />
           <SetDictDetail @ok="setDetail" />
@@ -25,7 +25,7 @@
           <template #operation="row">
             <SetDictDetail icon :row="row" @ok="setDetail" />
             <SetDictDetail :row="row" @ok="data => setDetail(data, row)" />
-            <a-popconfirm :title="`删除明细（${row.dataValue}）？`" @confirm="removeDetail(row)" placement="topRight">
+            <a-popconfirm :title="`删除明细�?{row.dataValue}）？`" @confirm="removeDetail(row)" placement="topRight">
               <DeleteOutlined v-if="!row.children && !row.children?.length" class="red" />
             </a-popconfirm>
           </template>
@@ -40,7 +40,7 @@ import { ref, reactive, computed, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
-import { flatTree, buildTree } from '@/utils'
+import { flatTree, buildTree, getCache } from '@/utils'
 import { Modal, Table, Upload, Form } from '@/components'
 import SyncDict from './syncDict.vue'
 import SetDictDetail from './setDictDetail.vue'
@@ -55,11 +55,11 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const isSystem = computed(() => store.state.isSystem)
 const loading = ref(false)
 const formData = reactive({
-  topUnit: userInfo.value.topUnit,
+  topUnit: userInfo.topUnit,
   // optId: '',
   catalogStyle: 'F',
   catalogType: 'L',
@@ -78,7 +78,7 @@ const after = async read => {
   const { row, appInfo } = props
   if (row) {
     const { code, data } = await dictApi.get({
-      topUnit: userInfo.value.topUnit,
+      topUnit: userInfo.topUnit,
       catalogCode: row.catalogCode,
     })
     read()
@@ -96,13 +96,13 @@ const after = async read => {
 }
 const download = async () => {
   window.open(dictApi.export({
-    topUnit: userInfo.value.topUnit,
+    topUnit: userInfo.topUnit,
     catalogCode: props.row.catalogCode,
   }))
 }
 const uploadOk = async file => {
   debugger
-  await message.loading('导入成功，即将替换当前字典明细...', 2)
+  await message.loading('导入成功，即将替换当前字典明�?..', 2)
   // formData.dataDictionaries = res.data.data.dataDictionaries
 }
 const expandKeys = ref([])

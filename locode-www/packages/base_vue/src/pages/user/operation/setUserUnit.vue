@@ -11,11 +11,11 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { Modal, Form } from '@/components'
 import { orgApi } from '@/api'
+import { getCache } from '@/utils'
 import { addUserUnitItem, setUserUnitItem } from '../form_items'
 
 const props = defineProps({
@@ -25,11 +25,10 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({
-  topUnit: userInfo.value.topUnit,
+  topUnit: userInfo.topUnit,
 })
 const after = async read => {
   read()

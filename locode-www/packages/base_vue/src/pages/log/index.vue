@@ -38,20 +38,18 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { logApi } from '@/api'
-import { formatDate } from '@/utils'
+import { getCache, formatDate } from '@/utils'
 import { Form, Table } from '@/components'
 import { reloadLogItem } from './form_items'
 
 const TableRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const formData = reactive({
-    topUnit: userInfo.value.topUnit,
+    topUnit: userInfo.topUnit,
     date: [],
     logLevel: '0',
 })

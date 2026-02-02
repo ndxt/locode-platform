@@ -38,6 +38,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
+import { getCache } from '@/utils'
 import { Form, Table, DictSelect } from '@/components'
 import { reloadDatabaseItem } from './form_items'
 import SetDatabase from './operation/setDatabase.vue'
@@ -47,13 +48,13 @@ import SetDatabase from './operation/setDatabase.vue'
 
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     const { databaseName, sourceType, applicationId } = params
     await TableRef.value.reload({
-        topUnit: userInfo.value.topUnit,
+        topUnit: userInfo.topUnit,
         '(like)databaseName_lk': databaseName,
         sourceType,
         applicationId,
@@ -61,7 +62,7 @@ const reload = async () => {
 }
 const remove = async ({ databaseCode }) => {
     const { code } = await dictApi.remove({
-        topUnit: userInfo.value.topUnit,
+        topUnit: userInfo.topUnit,
         databaseCode,
     })
     if (code === 0) {

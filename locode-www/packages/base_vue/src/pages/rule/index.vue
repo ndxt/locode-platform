@@ -24,18 +24,19 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { ruleApi } from '@/api'
+import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
 import { reloadRuleItem } from './form_items'
 import SetRule from './operation/setRule.vue'
 
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     await TableRef.value.reload({
-        topUnit: userInfo.value.topUnit,
+        topUnit: userInfo.topUnit,
         '(like)ruleName_lk': params.ruleName
     })
 }

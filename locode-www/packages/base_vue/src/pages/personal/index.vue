@@ -57,10 +57,11 @@
 </template>
 
 <script setup>
-import { h, ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, personalApi } from '@/api'
+import { getCache } from '@/utils'
 import { Empty } from '@/components'
 import SetInfo from './operation/setInfo.vue'
 import SetPassword from './operation/setPassword.vue'
@@ -70,10 +71,10 @@ import SetEmail from './operation/setEmail.vue'
 import JoinTenant from './operation/joinTenant.vue'
 
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const userTag = computed(() => {
     let text = '失效', color = 'purple'
-    switch (userInfo.value.userStatus) {
+    switch (userInfo.userStatus) {
         case 'T':
             text = '正常'
             color = 'green'
@@ -101,7 +102,7 @@ const reloadOrg = async () => {
         code === 0 && (orgList.value = data)
     } else if (['U', 'T'].includes(orgActive.value)) {
         const { code, data } = await personalApi.applyList({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             applyType: orgActive.value,
             applyStates: orgActive.value === 'U' ? ['A', 'R'] : ['A'], // A-申请中，C-已接受，R-已拒绝，D-已撤销
         })
@@ -123,7 +124,7 @@ const quitOrg = async topUnit => {
 const revokeOrg = async topUnit => {
     const { code } = await personalApi.cancelJoinTenant({
         topUnit,
-        userCode: userInfo.value.userCode,
+        userCode: userInfo.userCode,
     })
     if (code === 0) {
         message.success('已撤销')
@@ -133,7 +134,7 @@ const revokeOrg = async topUnit => {
 const replyOrg = async (topUnit, isAccept) => {
     const params = {
         topUnit,
-        userCode: userInfo.value.userCode,
+        userCode: userInfo.userCode,
     }
     const { code } = await (isAccept ? personalApi.acceptTenant(params) : personalApi.rejectTenant(params))
     if (code === 0) {

@@ -16,6 +16,7 @@ import { useStore } from 'vuex'
 import { message, notification } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
+import { getCache } from '@/utils'
 import { Header, Footer } from '@/components'
 
 const store = useStore()
@@ -25,8 +26,8 @@ const useDark = computed(() => store.getters.useDark)
 const useHeader = computed(() => store.getters.useHeader)
 
 onMounted(() => {
-  const dark = localStorage.getItem('dark_lc')
-  dark && store.dispatch('setTheme', JSON.parse(dark))
+  const dark = getCache('dark')
+  dark && store.dispatch('setTheme', dark)
   message.config({ top: '30px' })
   notification.config({
     duration: 10,

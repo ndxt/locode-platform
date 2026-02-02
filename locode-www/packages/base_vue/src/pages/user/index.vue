@@ -108,6 +108,7 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, orgApi, powerApi } from '@/api'
+import { getCache } from '@/utils'
 import { Form, Table, Empty } from '@/components'
 import { reloadUserItem } from './form_items'
 import SetUser from './operation/setUser.vue'
@@ -121,7 +122,7 @@ const CheckTableRef = ref(null)
 const UnitTableRef = ref(null)
 const RoleTableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const activeLeft = ref('O')
 const reloadLeft = async () => {
@@ -162,7 +163,7 @@ const userStatus = computed(() => {
 })
 const userList = reactive({
     params: {
-        topUnit: userInfo.value.topUnit,
+        topUnit: userInfo.topUnit,
     },
     selected: {},
     reload: async () => {
@@ -175,7 +176,7 @@ const userList = reactive({
     select: async ([row]) => {
         const { userCode, loginName } = row || {}
         const { code, data } = await (activeLeft.value === 'O' ? userApi.get({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode,
         }) : userApi.exactQueryUser({ loginName })) // 未加入的用户没权限调用userApi.get，只能暂时调用exactQueryUser来展示右侧信息
         if (code === 0 && data) {
@@ -185,7 +186,7 @@ const userList = reactive({
     },
     remove: async ({ userCode }) => {
         const { code } = await userApi.remove({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode,
         })
         if (code === 0) {
@@ -204,7 +205,7 @@ const userCheckWait = reactive({
     },
     revoke: async ({ userCode }) => {
         const { code } = await orgApi.cancelInvite({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode,
         })
         if (code === 0) {
@@ -217,7 +218,7 @@ const userUnitRole = reactive({
     listUnit: [],
     reloadUnit: async () => {
         userUnitRole.listUnit = await UnitTableRef.value.reload({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode: userList.selected.userCode,
         })
     },
@@ -230,7 +231,7 @@ const userUnitRole = reactive({
     },
     reloadRole: async () => {
         await RoleTableRef.value.reload({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode: userList.selected.userCode,
         })
     },

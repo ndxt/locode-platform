@@ -3,6 +3,7 @@ import router from '@/router'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { theme } from 'ant-design-vue'
 import { authApi, tenantApi } from '@/api'
+import { setCache, delCache } from '@/utils'
 
 export default createStore({
     state: {
@@ -41,7 +42,6 @@ export default createStore({
             algorithm: [],
             token: {},
         },
-        userInfo: {},
         isSystem: true,
         isAdmin: true,
         dict: {
@@ -72,7 +72,10 @@ export default createStore({
     getters: {
         getDict: ({ dict }) => catalogCode => dict[catalogCode] || [],
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
-        useHeader: ({ config: { NO_AUTH } }) => !NO_AUTH.includes(router.currentRoute.value.name),
+        useHeader: ({ config: { NO_AUTH } }) => {
+            const { name } = router.currentRoute.value
+            return name && !NO_AUTH.includes(name)
+        },
     },
     mutations: {
         setState(state, obj) {
@@ -83,18 +86,20 @@ export default createStore({
         },
     },
     actions: {
-        async reloadUser({ commit }) {
+        async reloadUser() {
             const [
-                { code: code1, data: data1 },
-                { code: code2, data: data2 },
+                { code: userCode, data: userData },
+                { code: loginCode, data: loginData },
             ] = await Promise.all([authApi.currentUser(), authApi.loginInfo()])
-            if (code1 === 0 && code2 === 0) {
-                if (data2.topUnit) {
-                    const { code, data: { tenantName = '未知租户' } = {} } = await tenantApi.get(data2.topUnit)
-                    code === 0 && (data2.tenantName = tenantName)
+            if (userCode === 0 && loginCode === 0) {
+                const userInfo = { ...userData, ...loginData }
+                if (loginData.topUnit) {
+                    const { code, data } = await tenantApi.get(loginData.topUnit)
+                    if (code === 0) {
+                        Object.assign(userInfo, data)
+                    }
                 }
-                const userInfo = Object.assign(data1, data2, { tenantRole: 'orgadmin' })
-                commit('setState', { userInfo })
+                setCache('userInfo', userInfo)
                 return userInfo
             }
         },
@@ -113,14 +118,13 @@ export default createStore({
                     algorithm: dark ? [theme.darkAlgorithm] : [],
                 },
             })
-            localStorage.setItem('dark_lc', dark)
+            setCache('dark', dark)
         },
-        async logout({ commit }) {
+        async logout() {
             const { code } = await authApi.logout()
             if (code === 0) {
-                commit('setState', { userInfo: {} })
-                localStorage.removeItem('accessToken_lc')
-                localStorage.removeItem('loginName_lc')
+                delCache('accessToken')
+                delCache('userInfo')
                 window.location.href = '/'
             }
         },
