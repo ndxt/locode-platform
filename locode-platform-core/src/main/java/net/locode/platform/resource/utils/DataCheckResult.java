@@ -1,7 +1,11 @@
 package net.locode.platform.resource.utils;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.compiler.ObjectTranslate;
 import com.centit.support.compiler.Pretreatment;
@@ -10,9 +14,11 @@ import lombok.Data;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.utils.DataValidateUtils;
 import net.locode.platform.resource.po.DataCheckRule;
+import net.locode.platform.resource.po.MetaColumn;
+import net.locode.platform.resource.po.MetaTable;
+import org.apache.commons.lang3.StringUtils;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 @Data
 public class DataCheckResult {
@@ -119,4 +125,21 @@ public class DataCheckResult {
         return runCheckRule(checkFieldName, rule, realParam, makeErrorMessage, nullAsTrue);
     }
 
+    public static LeftRightPair<Set<String>, JSONArray> makeTableCheckRules(MetaTable tableInfo){
+        JSONArray checkRules = new JSONArray();
+        Set<String> ruleIds = new HashSet<>();
+        List<MetaColumn> columns = tableInfo.getColumns();
+        //过滤出需要校验的字段
+        List<MetaColumn> checkFieldList = columns.stream().filter(metaColumn ->
+                StringUtils.isNotBlank(metaColumn.getCheckRuleId())).toList();
+        for (MetaColumn metaColumn : checkFieldList) {
+            JSONObject checkRule = new JSONObject();
+            checkRule.put("ruleId", metaColumn.getCheckRuleId());
+            checkRule.put("fieldName",  metaColumn.getColumnName());
+            checkRule.put("params", metaColumn.getCheckRuleParams());
+            ruleIds.add(metaColumn.getCheckRuleId());
+            checkRules.add(checkRule);
+        }
+        return LeftRightPair.of(ruleIds, checkRules);
+    }
 }

@@ -3,7 +3,6 @@ package net.locode.platform.dde.engine.bizopt.logic;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.common.LeftRightPair;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
@@ -14,10 +13,11 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataCheckRule;
+import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.DataCheckRuleManager;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.utils.DataCheckResult;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
@@ -32,7 +32,7 @@ public class CheckRuleOperation implements BizOperation {
     private DataCheckRuleManager dataCheckRuleManager;
 
     @Autowired
-    private MessageSource messageSource;
+    private MetaDataCache metaDataCache;
 
     /**
      * type: check
@@ -74,9 +74,18 @@ public class CheckRuleOperation implements BizOperation {
         String resultFieldName = bizOptNode.getStringParam(varTrans, "resultFieldName", "__check_rule_result");
         String msgFieldName = bizOptNode.getStringParam(varTrans, "msgFieldName", "__check_rule_result_msg");
         //fileName
-        bizOptNode.getStringListParam(varTrans, "ruleRefTableMate");
-
         JSONArray checkRules = bizOptNode.getArrayParam(varTrans,"checkRules");
+        //引用的表
+        List<String> refTables = bizOptNode.getStringListParam(varTrans, "ruleRefTableMate");
+        if(refTables!=null){ // 添加引用表的规则
+            for(String refTable : refTables){
+                MetaTable tableInfo = metaDataCache.getTableInfo(refTable);
+                if(tableInfo!=null){
+                    LeftRightPair<Set<String>, JSONArray> tableRules = DataCheckResult.makeTableCheckRules(tableInfo);
+                    checkRules.addAll(tableRules.getRight());
+                }
+            }
+        }
         Set<String> ruleIds = CollectionsOpt.mapCollectionToSet(checkRules,
                 (a) -> ((JSONObject) a).getString("ruleId"));
         //这样只需要查询一次
@@ -89,7 +98,7 @@ public class CheckRuleOperation implements BizOperation {
         JSONArray errorDataList = new JSONArray();
         appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
                 appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);
-        LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
+        //LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
         //BizOptUtil.setTargetData(bizModel, targetId, errorDataList);
         bizModel.putDataSet(bizOptNode.getId(), errorDataList);
         return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(errorDataList));
