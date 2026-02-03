@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "页面管理", description = "页面的新建、维护、发布、模版创建")
 @Controller
-@RequestMapping("/pageInfo")
+@RequestMapping("/page/info")
 public class PageController extends ResourceBaseController {
 
     @Autowired
