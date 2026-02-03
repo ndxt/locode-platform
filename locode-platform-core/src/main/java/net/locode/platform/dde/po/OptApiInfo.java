@@ -72,7 +72,7 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
     private JSONObject dataOptDescJson;
 
     @Column(name = "EXT_PROPS")
-    @Schema(title = "扩展信息", description = "扩展信息 桩数据信息、请求默认参数信息、kafka消息")
+    @Schema(title = "扩展信息", description = "扩展信息： 请求参数和默认值、kafka消息")
     @Basic(fetch = FetchType.LAZY)
     private JSONObject extProps;
 

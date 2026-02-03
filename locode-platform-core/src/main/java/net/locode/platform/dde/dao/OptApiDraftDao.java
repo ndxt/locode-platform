@@ -1,5 +1,6 @@
 package net.locode.platform.dde.dao;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -93,5 +94,19 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
         DatabaseOptUtils.doExecuteSql(this,
                 "update F_OPT_API_DRAFT set IS_DELETED = 'F', publish_time = ?  where OPT_API_ID = ?",
                 new Object[]{DatetimeOpt.currentUtilDate(), optApiId});
+    }
+
+    public void updateApiDocument(String optApiId, JSONObject requestParams, String fakeData) {
+        String extProps = StringBaseOpt.objectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select EXT_PROPS from F_OPT_API_INFO where OPT_API_ID = ?",
+                new Object[]{optApiId}));
+        JSONObject extPropsObj = JSONObject.parseObject(extProps);
+        if(extPropsObj == null){
+            extPropsObj = new JSONObject();
+        }
+        extPropsObj.put("params", requestParams);
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_OPT_API_DRAFT set EXT_PROPS = ?, fake_data = ? where OPT_API_ID = ?",
+                new Object[]{extPropsObj.toJSONString(), fakeData, optApiId});
     }
 }

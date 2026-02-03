@@ -1,16 +1,19 @@
 package net.locode.platform.dde.dao;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
@@ -85,5 +88,41 @@ public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
         DatabaseOptUtils.doExecuteSql(this,
                 "update F_OPT_API_INFO set IS_DELETED = 'F', publish_time = ?  where OPT_API_ID = ?",
                 new Object[]{DatetimeOpt.currentUtilDate(), optApiId});
+    }
+
+    public void updateApiDocument(String optApiId, JSONObject requestParams, String fakeData) {
+        String extProps = StringBaseOpt.objectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select EXT_PROPS from F_OPT_API_INFO where OPT_API_ID = ?",
+                new Object[]{optApiId}));
+        JSONObject extPropsObj = JSONObject.parseObject(extProps);
+        if(extPropsObj == null){
+            extPropsObj = new JSONObject();
+        }
+        extPropsObj.put("params", requestParams);
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_OPT_API_INFO set EXT_PROPS = ?, fake_data = ? where OPT_API_ID = ?",
+                new Object[]{extPropsObj.toJSONString(), fakeData, optApiId});
+    }
+
+    public JSONObject getApiDocument(String optApiId) {
+        JSONObject optInfo = DatabaseOptUtils.getObjectBySqlAsJson(this,
+                "select EXT_PROPS as extProps, fake_data as fakeData " +
+                        "from F_OPT_API_INFO where OPT_API_ID = ?",
+                new Object[]{optApiId});
+        JSONObject jsonObject = new JSONObject();
+        if (optInfo != null) {
+            String extProps = optInfo.getString("extProps");
+            JSONObject extPropsObj = JSONObject.parseObject(extProps);
+            if(extPropsObj != null){
+                jsonObject.put("params", extPropsObj.get("params"));
+            }
+            String fakeData = optInfo.getString("fakeData");
+            if(StringUtils.isNotBlank(fakeData) && (fakeData.startsWith("{") || fakeData.startsWith("["))){
+                jsonObject.put("fakeData", JSON.parse(fakeData));
+            }else{
+                jsonObject.put("fakeData", fakeData);
+            }
+        }
+        return jsonObject;
     }
 }
