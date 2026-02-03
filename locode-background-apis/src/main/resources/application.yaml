@@ -46,7 +46,9 @@ springdoc:
       packages-to-scan: 'net.locode.platform.workflow.controller'
     - group: '9. 项目管理'
       packages-to-scan: 'net.locode.platform.pm.controller'
-    - group: 'A. AI服务'
+    - group: 'A. IM即时通讯'
+      packages-to-scan: 'net.locode.platform.im.controller'
+    - group: 'B. AI服务'
       packages-to-scan: 'net.locode.platform.ai.controller'
 
 # keytool -genkey -alias training -keyalg RSA -keystore training.jks -validity 3650
