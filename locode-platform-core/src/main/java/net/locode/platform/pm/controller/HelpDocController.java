@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "项目文档", description = "项目帮助文档、操作手册和开发指南")
 @Controller
-@RequestMapping("/pm/document")
+@RequestMapping("/pm/help")
 public class HelpDocController extends BaseController {
 
     @Autowired
