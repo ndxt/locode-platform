@@ -1,5 +1,6 @@
 <template>
     <div class="panel">
+        <UserSelect  v-model:value="userss"  :groupId="userInfo.topUnit"/>
         <Form layout="inline" :items="reloadApplicationItem" :data="params" @finish="reload"
             style="margin-bottom: 10px">
             <template #operation>
@@ -34,13 +35,14 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, fileApi } from '@/api'
 import { getCache, getImgUrl } from '@/utils'
-import { Form, Table } from '@/components'
+import { Form, Table, UserSelect } from '@/components'
 import { reloadApplicationItem } from './form_items'
 import SetApp from './operation/setApp.vue'
 
 const TableRef = ref(null)
 const store = useStore()
 const userInfo = getCache('userInfo')
+const userss = ref('')
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({
     topUnit: userInfo.topUnit,

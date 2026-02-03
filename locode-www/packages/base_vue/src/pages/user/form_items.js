@@ -45,7 +45,13 @@ export const setPasswordItem = [
 ]
 export const checkUserItem = ({ clearValidate }) => [
     { key: 'userName', label: '姓名', readonly: true },
-    { key: 'isAccept', label: '回复', type: 'RadioGroup', validate: true, property: { options: [{ label: '同意', value: true }, { label: '拒绝', value: false }], onChange: clearValidate } },
+    {
+        key: 'isAccept', label: '回复', type: 'RadioGroup', validate: true,
+        property: {
+            options: [{ label: '同意', value: true }, { label: '拒绝', value: false }],
+            onChange: clearValidate,
+        },
+    },
 ]
 export const acceptUserItem = ({ clearValidate }) => [
     ...checkUserItem({ clearValidate }),

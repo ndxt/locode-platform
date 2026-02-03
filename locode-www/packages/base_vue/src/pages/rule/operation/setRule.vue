@@ -19,7 +19,7 @@
           <a-input v-model:value="v.name" size="small" />
         </a-form-item>
         <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :labelCol="{ span: 6 }">
-          <FieldTypeSelect v-model:value="v.type" size="small" />
+          <DictSelect v-model:value="v.type" size="small" catalogCode="FIELD_TYPE" />
         </a-form-item>
         <DeleteOutlined class="red" @click="removeParam(i)" />
       </div>
@@ -32,9 +32,9 @@
 import { ref, reactive, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { ruleApi } from '@/api'
-import { Modal, Form, Empty, FieldTypeSelect } from '@/components'
-import SetExpression from './setExpression.vue'
+import { Modal, Form, Empty, DictSelect } from '@/components'
 import { addRuleItem, setRuleItem } from '../form_items'
+import SetExpression from './setExpression.vue'
 
 const props = defineProps({
   row: Object,
@@ -46,23 +46,28 @@ const formData = reactive({
   paramsTemp: [],
   ruleFormula: '',
 })
-const after = read => {
-  read()
+const after = async read => {
   const { row } = props
   if (row) {
-    Object.assign(formData, row)
-    const { ruleParamDesc } = formData
-    if (ruleParamDesc) {
-      typeof ruleParamDesc === 'string' && (formData.ruleParamDesc = JSON.parse(ruleParamDesc))
-      for (const key in formData.ruleParamDesc) {
-        const { name, type } = formData.ruleParamDesc[key]
-        formData.paramsTemp.push({
-          key,
-          name,
-          type,
-        })
+    const { code, data } = await ruleApi.get(row.ruleId)
+    read()
+    if (code === 0) {
+      Object.assign(formData, data)
+      const { ruleParamDesc } = formData
+      if (ruleParamDesc) {
+        typeof ruleParamDesc === 'string' && (formData.ruleParamDesc = JSON.parse(ruleParamDesc))
+        for (const key in formData.ruleParamDesc) {
+          const { name, type } = formData.ruleParamDesc[key]
+          formData.paramsTemp.push({
+            key,
+            name,
+            type,
+          })
+        }
       }
     }
+  } else {
+    read()
   }
 }
 const addParam = () => {

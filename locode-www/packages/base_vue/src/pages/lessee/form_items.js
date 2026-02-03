@@ -1,7 +1,10 @@
 export const setAdminItem = ({ disabledAdmin }) => [
   { key: 'tenantName', label: '租户名称', readonly: true },
   { key: 'userCode', label: '用户', type: 'UserSelect', validate: true, property: { disabledOption: disabledAdmin } },
-  { key: 'roleCode', label: '角色', type: 'Select', validate: true, property: { options: [{ label: '租户管理员', value: 'ZHGLY' }, { label: '部门管理员', value: 'orgadmin' }] } },
+  {
+    key: 'roleCode', label: '角色', type: 'Select', validate: true,
+    property: { options: [{ label: '租户管理员', value: 'ZHGLY' }, { label: '部门管理员', value: 'orgadmin' }] },
+  },
   { key: 'authDesc', label: '说明', type: 'Textarea', property: { rows: 3 } },
 ]
 export const removeTenantItem = [

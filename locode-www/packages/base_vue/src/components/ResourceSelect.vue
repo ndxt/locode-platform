@@ -1,14 +1,14 @@
 <template>
   <template v-if="readonly">
-    {{options.find(f => f.databaseCode === internalValue)?.databaseName || internalValue}}
+    {{options.find(f => f.resourceId === internalValue)?.resourceName || internalValue}}
   </template>
   <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear :options="options" optionFilterProp="label"
-    :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'databaseCode', label: 'databaseName' }" @change="change" />
+    :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'resourceId', label: 'resourceName' }" @change="change" />
 </template>
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { appApi } from '@/api'
+import { serviceApi } from '@/api'
 import { getCache } from '@/utils'
 
 const props = defineProps({
@@ -26,9 +26,12 @@ const selectValue = computed({
 const options = ref([])
 const reload = async () => {
   options.value = []
-  const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.topUnit })
+  const { code, data: { objList } = {} } = await serviceApi.list({
+    topUnit: userInfo.topUnit,
+    pageSize: 999,
+  })
   if (code === 0) {
-    objList.forEach(v => v.disabled = props.disabledOption.includes(v.databaseCode))
+    objList.forEach(v => v.disabled = props.disabledOption.includes(v.resourceId))
     options.value = objList
   }
 }

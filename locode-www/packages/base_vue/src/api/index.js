@@ -63,7 +63,7 @@ export const tenantApi = {
 
 const group = '/apis/sys/group'
 export const groupApi = {
-    list: (params = {}) => axios.get(group, { params }),
+    list: (params = {}) => axios.get(`${group}/${params.groupId}`, { params }),
     add: (data = {}) => axios.post(group, data),
     set: (data = {}) => axios.put(group, data),
     handover: (data = {}) => axios.post(`${group}/handover`, data),
@@ -90,16 +90,6 @@ export const personalApi = {
     quitTenant: (params = {}) => axios.delete(`${personal}/exitTenant`, { params }),
     blankOut: () => axios.post(`${personal}/blankOut`),
     bindInfos: () => axios.get(`${personal}/bindInfos`),
-}
-
-const formula = '/apis/sys/formula'
-export const formulaApi = {
-    list: (params = {}) => axios.get(formula, { params }),
-    get: (formulaCode = '') => axios.get(`${formula}/formula/${formulaCode}`),
-    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
-    add: (data = {}) => axios.post(`${formula}`, data),
-    set: (data = {}) => axios.put(`${formula}/${data.formulaCode}`, data),
-    remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
 }
 
 const power = '/apis/sys/power'
@@ -169,6 +159,45 @@ export const fileApi = {
     },
 }
 
+const service = '/apis/res/service'
+export const serviceApi = {
+    list: (params = {}) => axios.get(service, { params }),
+    get: (resourceId = '') => axios.get(`${service}/${resourceId}`),
+    add: (data = {}) => axios.post(service, data),
+    set: (data = {}) => axios.put(service, data),
+    piece: (params = {}) => axios.get(`${service}/dictionaryPiece/${params.type}`, { params }),
+    soap: (params = {}) => axios.get(`${service}/soapnamespace`, { params }),
+    test: (data = {}) => axios.post(`${service}/testConnect`, data),
+    create: (data = {}) => axios.post(`${service}/createH2/${data.applicationId}`, data),
+    remove: (resourceId = '') => axios.delete(`${service}/${resourceId}`),
+}
+
+const table = '/apis/res/table'
+export const tableApi = {
+    list: (params = {}) => axios.get(`${table}/list/${params.databaseId}`, { params }),
+    get: (tableId = '') => axios.get(`${table}/${tableId}`),
+    add: (data = {}) => axios.post(table, data),
+    set: (data = {}) => axios.put(table, data),
+    updateFromSql: (data = {}) => axios.post(`${table}/updateFromSql`, data),
+    updateViewSql: (data = {}) => axios.post(`${table}/updateViewSql`, data),
+    publish: (data = {}) => axios.post(`${table}/publish/${data.tableId}`, data),
+    publishDatabase: (data = {}) => axios.post(`${table}/publishDatabase/${data.databaseId}`, data),
+    publishModule: (data = {}) => axios.post(`${table}/publishModule/${data.moduleIdId}`, data),
+    sql: (params = {}) => axios.get(`${table}/sql/${data.tableId}`, { params }),
+    translate: (params = {}) => axios.get(`${table}/translate`, { params }),
+    remove: (tableId = '') => axios.delete(`${table}/${tableId}`),
+}
+
+const meta = '/apis/res/meta'
+export const metaApi = {
+    list: (params = {}) => axios.get(`${meta}/columns/${params.tableId}`, { params }),
+    get: (tableId = '') => axios.get(`${meta}/table/${tableId}`),
+    set: (data = {}) => axios.put(`${meta}/table/${data.tableId}`, data),
+    listRel: (params = {}) => axios.get(`${meta}/relations/${params.tableId}`, { params }),
+    getRel: (params = {}) => axios.get(`${meta}/reference/${params.tableId}/${params.columnName}`),
+    addRel: (data = {}) => axios.post(`${meta}/relation/${data.tableId}`, data),
+}
+
 const dict = '/apis/res/dict'
 export const dictApi = {
     list: (params = {}) => axios.get(dict, { params }),
@@ -178,7 +207,7 @@ export const dictApi = {
     set: (data = {}) => axios.put(`${dict}/${data.catalogCode}`, data),
     import: (data = {}) => axios.post(`${dict}/excelData/${params.catalogCode}`, data),
     export: (params = {}) => axios.get(`${dict}/export/${params.catalogCode}`, { params }),
-    remove: (params = {}) => axios.delete(`${dict}/${params.catalogCode}`, { params }),
+    remove: (catalogCode = '') => axios.delete(`${dict}/${catalogCode}`),
 }
 
 const rule = '/apis/res/check'
@@ -192,14 +221,16 @@ export const ruleApi = {
     remove: (ruleId = '') => axios.delete(`${rule}/${ruleId}`),
 }
 
-const metadata = '/apis/res/metadata'
-export const metadataApi = {
-    list: (params = {}) => axios.get(metadata, { params }),
-    listTables: (params = {}) => axios.get(`${metadata}/tables/${params.tableType}`, { params }),
-    listColumns: (params = {}) => axios.get(`${metadata}/columns/${params.tableId}`, { params }),
-    listData: (params = {}) => axios.get(`${metadata}/data/${params.tableId}`, { params }),
+const formula = '/apis/res/roleFormula'
+export const formulaApi = {
+    list: (params = {}) => axios.get(formula, { params }),
+    get: (formulaCode = '') => axios.get(`${formula}/${formulaCode}`),
+    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
+    listUnit: (params = {}) => axios.get(`${formula}/calcUnits`, { params }),
+    add: (data = {}) => axios.post(formula, data),
+    set: (data = {}) => axios.put(formula, data),
+    remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
 }
-
 
 const app = '/apis/app/info'
 export const appApi = {

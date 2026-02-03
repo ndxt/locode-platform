@@ -7,6 +7,9 @@
             </template>
         </Form>
         <Table ref="TableRef" column="resourceRuleColumn" :query="ruleApi.list">
+            <template #ruleType="row">
+                <DictSelect v-model:value="row.ruleType" readonly catalogCode="RULE_TYPE" />
+            </template>
             <template #operation="row">
                 <template v-if="isSA && userInfo.topUnit === row.topUnit">
                     <SetRule :row="row" @ok="reload" />
@@ -25,7 +28,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { ruleApi } from '@/api'
 import { getCache } from '@/utils'
-import { Form, Table } from '@/components'
+import { Form, Table, DictSelect } from '@/components'
 import { reloadRuleItem } from './form_items'
 import SetRule from './operation/setRule.vue'
 
@@ -37,6 +40,7 @@ const params = reactive({})
 const reload = async () => {
     await TableRef.value.reload({
         topUnit: userInfo.topUnit,
+        ruleType: params.ruleType,
         '(like)ruleName_lk': params.ruleName
     })
 }

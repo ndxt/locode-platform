@@ -11,7 +11,7 @@
             <template #operation="row">
                 <template v-if="isSA">
                     <SetDict :row="row" @ok="reload" />
-                    <a-popconfirm v-if="!['S', 'F'].includes(row.catalogStyle)" :title="`删除字典�?{row.catalogName}）？`"
+                    <a-popconfirm v-if="!['S', 'F'].includes(row.catalogStyle)" :title="`删除字典（${row.catalogName}）？`"
                         @confirm="remove(row)" placement="topRight">
                         <DeleteOutlined class="red" />
                     </a-popconfirm>
@@ -47,10 +47,7 @@ const reload = async () => {
     })
 }
 const remove = async ({ catalogCode }) => {
-    const { code } = await dictApi.remove({
-        topUnit: userInfo.topUnit,
-        catalogCode,
-    })
+    const { code } = await dictApi.remove(catalogCode)
     if (code === 0) {
         message.success('删除成功')
         await reload()

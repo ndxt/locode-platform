@@ -3,7 +3,10 @@
 export const setInfoItem = ({ disabledDate, uploadOk }) => [
   { key: 'loginName', label: '登录名', readonly: true },
   { key: 'userName', label: '姓名', type: 'Input', validate: true },
-  { key: 'userSex', label: '性别', type: 'RadioGroup', property: { options: [{ label: '男', value: 'M' }, { label: '女', value: 'W' }] } },
+  {
+    key: 'userSex', label: '性别', type: 'RadioGroup',
+    property: { options: [{ label: '男', value: 'M' }, { label: '女', value: 'W' }] },
+  },
   { key: 'userBirthday', label: '生日', type: 'DatePicker', property: { format: 'YYYY-MM-DD', disabledDate } },
   { key: 'userDesc', label: '描述', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 3 } }, property: { rows: 3 } },
   { key: 'avatarImage', label: '头像', type: 'Upload', attrs: { class: 'full-width', labelCol: { span: 3 } }, property: { listType: 'picture-card', applicationId: 'locode', path: 'avatar', ok: uploadOk } },
@@ -32,7 +35,10 @@ export const setLoginNameItem = [
     key: 'loginName', label: '新登录名', type: 'Input',
     validate: (value, formData) => checkRule('loginName', value, '新登录名'),
   },
-  { key: 'verifyChannel', label: '发送方式', type: 'RadioGroup', validate: true, property: { options: [{ label: '手机', value: 'P' }, { label: '邮箱', value: 'E' }] } },
+  {
+    key: 'verifyChannel', label: '发送方式', type: 'RadioGroup', validate: true,
+    property: { options: [{ label: '手机', value: 'P' }, { label: '邮箱', value: 'E' }] },
+  },
   { key: 'verifyCode', label: '验证码', type: 'Input' },
 ]
 export const setPhoneItem = [
