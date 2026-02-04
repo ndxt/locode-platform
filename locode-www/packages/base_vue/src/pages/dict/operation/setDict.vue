@@ -12,20 +12,20 @@
       <div class="right">
         <div class="title">
           <a-button @click="download" style="margin-right: 10px;">导出</a-button>
-          <!-- TODO 暂时不管�?-->
+          <!-- TODO 暂时不管-->
           <Upload applicationId="locode" path="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
           <SyncDict :parent="formData" />
           <SetDictDetail @ok="setDetail" />
         </div>
         <Table ref="TableRef" defaultExpandAllRows v-model:expandedRowKeys="expandKeys"
-          column="resourceDictDetailColumn" :data="formData.dataDictionaries">
+          column="resourceDictDetailColumn" :data="formData.dataDictionaries" :useOrder="false">
           <template #dataStatus="row">
             <CheckOutlined v-if="row.dataStatus === 'T'" style="font-size: 16px !important; cursor: default;" />
           </template>
           <template #operation="row">
             <SetDictDetail icon :row="row" @ok="setDetail" />
             <SetDictDetail :row="row" @ok="data => setDetail(data, row)" />
-            <a-popconfirm :title="`删除明细�?{row.dataValue}）？`" @confirm="removeDetail(row)" placement="topRight">
+            <a-popconfirm :title="`删除明细（${row.dataValue}）？`" @confirm="removeDetail(row)" placement="topRight">
               <DeleteOutlined v-if="!row.children && !row.children?.length" class="red" />
             </a-popconfirm>
           </template>
@@ -42,9 +42,9 @@ import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
 import { flatTree, buildTree, getCache } from '@/utils'
 import { Modal, Table, Upload, Form } from '@/components'
+import { addDictItem, setDictItem } from '../form_items'
 import SyncDict from './syncDict.vue'
 import SetDictDetail from './setDictDetail.vue'
-import { addDictItem, setDictItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
@@ -102,7 +102,7 @@ const download = async () => {
 }
 const uploadOk = async file => {
   debugger
-  await message.loading('导入成功，即将替换当前字典明�?..', 2)
+  await message.loading('导入成功，即将替换当前字典明细...', 2)
   // formData.dataDictionaries = res.data.data.dataDictionaries
 }
 const expandKeys = ref([])

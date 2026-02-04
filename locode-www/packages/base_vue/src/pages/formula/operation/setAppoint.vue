@@ -1,9 +1,9 @@
 <template>
-  <Modal :title="`指定（${title[type]}）权限表达式`" :width="400" :after="after" :submit="submit" :close="close">
+  <Modal :title="`指定（${title[type]}）权限表达式`" :width="600" :after="after" :submit="submit" :close="close">
     <template #icon>
       <a-button class="blue">指定{{ title[type] }}</a-button>
     </template>
-    <Form ref="FormRef" :items="setAppointItem[type]" :data="formData" :labelCol="{ span: 4 }" />
+    <Form ref="FormRef" :items="setAppointItem[type]" :data="formData" :labelCol="{ span: 2 }" />
   </Modal>
 </template>
 
@@ -30,7 +30,7 @@ const after = read => {
   }
 }
 const submit = async () => {
-  emits('ok', { value: formData.value, type: props.type })
+  emits('ok', { type: props.type, value: formData.value })
   return true
 }
 const close = () => {

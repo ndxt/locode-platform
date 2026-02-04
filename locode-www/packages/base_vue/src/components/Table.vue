@@ -21,6 +21,7 @@ const props = defineProps({
     query: { type: Function, default: async () => [] },
     data: { type: Array, default: null },
     selection: { type: Object, default: null },
+    useOrder: { type: Boolean, default: true },
 })
 const emits = defineEmits(['select', 'expand'])
 const colData = reactive({})
@@ -29,7 +30,7 @@ for (const [key, module] of Object.entries(colJs)) {
     module().then(col => {
         Object.keys(col).forEach(name => {
             colData[name] = col[name].map(m => ({ ...m, ellipsis: true }))
-            if (!props.data) {
+            if (props.useOrder) {
                 colData[name].unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' })
             }
         })

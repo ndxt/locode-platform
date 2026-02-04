@@ -12,7 +12,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { metadataApi } from '@/api'
+import { metaApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { syncDictItem } from '../form_items'
 
@@ -31,14 +31,14 @@ const formData = reactive({
   order: 'asc',
 })
 const after = async read => {
-  const { code, data: { objList } = {} } = await metadataApi.list({
-    sourceType: 'database',
+  const { code, data: { objList } = {} } = await metaApi.list({
+    resourceType: 'D',
     pageSize: 999,
   })
   if (code === 0) {
     objList.forEach(v => {
-      v.value = v.databaseCode
-      v.label = v.databaseName
+      v.value = v.resourceId
+      v.label = v.resourceName
     })
     resOptions.value = objList
   }
@@ -46,8 +46,8 @@ const after = async read => {
 }
 const changeRes = async value => {
   formData.tableId = ''
-  const { code, data: { objList } = {} } = await metadataApi.listTables({
-    databaseCode: value,
+  const { code, data: { objList } = {} } = await metaApi.listTables({
+    resourceId: value,
     tableType: 'T',
     pageSize: 999,
   })
@@ -60,7 +60,7 @@ const changeRes = async value => {
   }
 }
 const changeTable = async value => {
-  const { code, data: { objList } = {} } = await metadataApi.listColumns({
+  const { code, data: { objList } = {} } = await metaApi.listColumns({
     tableId: value,
     pageSize: 999,
   })
@@ -95,7 +95,7 @@ const submit = async () => {
       }
     }, {}) : {}),
   }
-  const { code, data: { objList } = {} } = await metadataApi.listData({ ...params, tableId })
+  const { code, data: { objList } = {} } = await metaApi.listData({ ...params, tableId })
   if (code === 0) {
     const data = objList.map((o, i) => ({
       dataCode: o[valueKey],

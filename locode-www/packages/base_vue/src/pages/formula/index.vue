@@ -35,12 +35,13 @@ const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     await TableRef.value.reload({
+        topUnit: userInfo.topUnit,
         '(like)formulaName_lk': params.formulaName
     })
 }
 const remove = async ({ formulaCode }) => {
-    const res = await formulaApi.remove(formulaCode)
-    if (res.data.code === 0) {
+    const { code } = await formulaApi.remove(formulaCode)
+    if (code === 0) {
         message.success('删除成功')
         await reload()
     }

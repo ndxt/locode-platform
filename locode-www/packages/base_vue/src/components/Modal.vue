@@ -96,7 +96,7 @@ defineExpose({
     }
 
     .ant-modal-body {
-        height: calc(100vh - 150px);
+        height: calc(100vh - 160px);
         overflow: hidden;
         display: flex;
     }
