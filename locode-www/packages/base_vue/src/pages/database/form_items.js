@@ -1,5 +1,3 @@
-import { checkRule } from '@/utils'
-
 export const reloadDatabaseItem = ({ reload }) => [
   { key: 'resourceName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
   { key: 'resourceType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DATABASE_CATEGORY', onChange: reload, style: { width: '180px' } } },
@@ -42,35 +40,51 @@ export const reloadTableItem = ({ reload }) => [
 ]
 export const setTableItem = [
   { key: 'resourceName', label: '资源库', readonly: true },
-  {
-    key: 'tableLabelName', label: '名称', type: 'Input',
-    validate: (value, formData) => checkRule('chinese', value, '名称'),
-  },
+  { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
   { key: 'tableName', label: '代码', type: 'Input', validate: true },
   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ]
-export const updateTableFieldItem = [
+const labelNameItem = [
+  {
+    key: 'fieldLabelName', label: '名称', type: 'Input', validate: true,
+    attrs: { class: 'full-width', labelCol: { span: 3 } },
+  },
+]
+const updateTableFieldItem = [
   { key: 'fieldType', label: '类型', type: 'DictSelect', validate: true, property: { catalogCode: 'FIELD_TYPE' } },
   { key: 'columnLength', label: '长度', type: 'InputNumber', property: { min: 1 } },
-  { key: 'scale', label: '精度', type: 'InputNumber' , property: { min: 1 }},
+  { key: 'scale', label: '精度', type: 'InputNumber', property: { min: 1 } },
   { key: 'columnOrder', label: '排序', type: 'InputNumber', property: { min: 1 } },
   { key: 'mandatory', label: '必填', type: 'Switch' },
   { key: 'primaryKey', label: '主键', type: 'Switch' },
-  { key: 'columnComment', label: '描述', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 2 } }, property: { rows: 3 } },
+  { key: 'columnComment', label: '描述', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 3 } }, property: { rows: 3 } },
 ]
 export const addTableFieldItem = [
-  {
-    key: 'fieldLabelName', label: '名称', type: 'Input',
-    validate: (value, formData) => checkRule('chinese', value, '名称'),
-  },
-  { key: 'columnName', label: '代码', type: 'Input', validate: true },
+  { key: 'resourceName', label: '资源库', readonly: true },
+  ...labelNameItem,
+  { key: 'columnName', label: '代码', type: 'Input', validate: true, attrs: { class: 'full-width', labelCol: { span: 3 } } },
   ...updateTableFieldItem,
 ]
 export const setTableFieldItem = [
-  { key: 'columnName', label: '代码', type: 'Input', readonly: true },
-  {
-    key: 'fieldLabelName', label: '名称', type: 'Input',
-    validate: (value, formData) => checkRule('chinese', value, '名称'),
-  },
+  { key: 'resourceName', label: '资源库', readonly: true },
+  { key: 'columnName', label: '代码', type: 'Input', readonly: true, attrs: { class: 'full-width', labelCol: { span: 3 } } },
+  ...labelNameItem,
   ...updateTableFieldItem,
+]
+export const editTableItem = [
+  { key: 'resourceName', label: '资源库', readonly: true },
+  { key: 'tableName', label: '代码', readonly: true },
+  { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
+  { key: 'deleteTagField', label: '逻辑删除标识', type: 'Input' },
+  { key: 'checkVersionField', label: '更新版本标识', type: 'Input' },
+  { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+]
+export const setTableAttrItem = ({ selected }) => [
+  { key: 'resourceName', label: '资源库', readonly: true },
+  selected ? { key: 'tables', label: '已选表', readonly: true } : '',
+  { key: 'deleteTagField', label: '逻辑删除标识', type: 'Input' },
+  { key: 'checkVersionField', label: '更新版本标识', type: 'Input' },
+]
+export const delTableFieldItem = [
+  { key: 'columnName', label: '代码', type: 'Input', validate: true },
 ]

@@ -150,7 +150,7 @@ const unitMenu = reactive({
         unitMenu.expandKeys = []
         const { code, data: { objList } = {} } = await orgApi.listUnit({
             topUnit: userInfo.topUnit,
-            pageSize: 999,
+            pageSize: -1,
         })
         if (code === 0 && objList && objList?.length) {
             unitMenu.data = buildTree(objList, {

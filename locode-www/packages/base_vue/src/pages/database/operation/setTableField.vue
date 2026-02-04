@@ -1,15 +1,16 @@
 <template>
-  <Modal :title="`${row ? '修改' : '新建'}表字段`" :width="700" :after="after" :submit="submit" :close="close">
+  <Modal :title="`${row ? '修改' : '新建'}表字段`" :width="500" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
     <Form ref="FormRef" class="inline_form" :items="row ? setTableFieldItem : addTableFieldItem" :data="formData"
-      :labelCol="{ span: 5 }">
+      :labelCol="{ span: 6 }">
       <template #columnName>
         <a-input v-model:value="formData.columnName">
           <template #suffix>
-            <TranslationOutlined class="blue" @click="translate" style="font-size: 20px;" />
+            <TranslationOutlined v-if="!translateLoading" class="blue" @click="translate" style="font-size: 20px;" />
+            <LoadingOutlined v-else class="blue" style="font-size: 20px;" />
           </template>
         </a-input>
       </template>
@@ -22,19 +23,26 @@ import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { snakeCase } from 'lodash'
 import { tableApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { addTableFieldItem, setTableFieldItem } from '../form_items'
 
 const props = defineProps({
+  database: Object,
   row: Object,
   mdColumns: Array,
+  batchParams: Object,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
+const userInfo = getCache('userInfo')
+const translateLoading = ref(false)
 const formData = reactive({})
 const after = read => {
   read()
-  const { row } = props
+  const { database, row } = props
+  const { resourceId, resourceName } = database
+  Object.assign(formData, { resourceId, resourceName })
   if (row) {
     Object.assign(formData, row)
   }
@@ -45,10 +53,15 @@ const translate = async () => {
     message.error('请输入名称')
     return
   }
-  const { code, data } = await tableApi.translate({ labelName: fieldLabelName })
+  translateLoading.value = true
+  const { code, data } = await tableApi.translate({
+    topUnit: userInfo.topUnit,
+    labelName: fieldLabelName,
+  })
   if (code === 0) {
-    formData.columnName = data
+    formData.columnName = data.left
   }
+  translateLoading.value = false
   await FormRef.value.Form.validateFields(['columnName'])
 }
 const submit = async () => {

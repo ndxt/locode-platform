@@ -28,7 +28,7 @@ const reload = async () => {
   options.value = []
   const { code, data: { objList } = {} } = await serviceApi.list({
     topUnit: userInfo.topUnit,
-    pageSize: 999,
+    pageSize: -1,
   })
   if (code === 0) {
     objList.forEach(v => v.disabled = props.disabledOption.includes(v.resourceId))

@@ -26,7 +26,7 @@ const reload = async () => {
   options.value = []
   const { code, data: { objList } = {} } = await orgApi.listUnit({
     topUnit: userInfo.topUnit,
-    pageSize: 999,
+    pageSize: -1,
   })
   if (code === 0 && objList && objList?.length) {
     options.value = buildTree(objList, {

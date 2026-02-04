@@ -13,7 +13,7 @@
             <template #operation="row">
                 <template v-if="isSA">
                     <SetDatabase :row="row" @ok="reload" />
-                    <GetTable v-if="row.resourceType === 'D'" :row="row" />
+                    <GetTable v-if="row.resourceType === 'D'" :database="row" />
                     <a-popconfirm :title="`删除资源库（${row.resourceName}）？`" placement="topRight" @confirm="remove(row)">
                         <DeleteOutlined class="red" />
                     </a-popconfirm>

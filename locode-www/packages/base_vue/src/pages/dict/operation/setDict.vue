@@ -81,7 +81,6 @@ const after = async read => {
       topUnit: userInfo.topUnit,
       catalogCode: row.catalogCode,
     })
-    read()
     if (code === 0) {
       Object.assign(formData, data)
       const { dataDictionaries } = data
@@ -89,9 +88,8 @@ const after = async read => {
         reloadDetail(dataDictionaries)
       }
     }
-  } else {
-    read()
   }
+  read()
   appInfo && (formData.applicationId = appInfo.applicationId)
 }
 const download = async () => {

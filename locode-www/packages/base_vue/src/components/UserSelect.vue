@@ -30,7 +30,7 @@ const reload = async () => {
   const { groupId, disabledOption } = props
   const params = {
     topUnit: userInfo.topUnit,
-    pageSize: 999,
+    pageSize: -1,
   }
   const { code, data: { objList } = {} } = groupId ? await groupApi.list({ ...params, groupId }) : await userApi.list(params)
   if (code === 0) {

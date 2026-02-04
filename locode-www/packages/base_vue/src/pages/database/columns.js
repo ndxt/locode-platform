@@ -30,6 +30,18 @@ export const resourceTableFieldColumn = [
   { title: '修改日期', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 170 },
   { title: '操作', dataIndex: 'operation', width: 80 }
 ]
+export const resourceTableField2Column = [
+  { title: '代码', dataIndex: 'columnName' },
+  { title: '名称', dataIndex: 'fieldLabelName' },
+  { title: '属性名', dataIndex: 'columnNameDesc' },
+  { title: '长度', dataIndex: 'columnLength', align: 'center', width: 90 },
+  { title: '必填', dataIndex: 'mandatory', align: 'center', width: 90 },
+  { title: '主键', dataIndex: 'primaryKey', align: 'center', width: 90 },
+  { title: '生成规则', dataIndex: 'autoCreateRule' },
+  { title: '引用数据', dataIndex: 'referenceData' },
+  { title: '描述', dataIndex: 'columnComment' },
+  { title: '操作', dataIndex: 'operation', width: 50 }
+]
 export const applicationDatabaseColumn = [
   { title: '名称', dataIndex: 'resourceName' },
   { title: 'URL', dataIndex: 'resourceUrl' },
