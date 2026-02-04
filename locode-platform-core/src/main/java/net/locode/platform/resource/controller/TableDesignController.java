@@ -14,11 +14,13 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.TableStructManager;
@@ -54,7 +56,9 @@ public class TableDesignController extends BaseController {
     @Operation(summary = "根据中文名称翻译表名或者字段名", description = "查询所有字典目录列表。")
     @RequestMapping(value = "/translate", method = RequestMethod.GET)
     @WrapUpResponseBody
-    public LeftRightPair<String, String> mapLabelToColumn(@RequestParam("labelName") String labelName) {
+    @CertificateFilter(topUnit = "topUnit", groupRole= ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
+    public LeftRightPair<String, String> mapLabelToColumn(@RequestParam("labelName") String labelName,
+                                                          String topUnit/*用于权限*/) {
         return translateColumn.translateLabel(labelName);
     }
 

@@ -107,10 +107,10 @@ framework:
     endpoint: dysmsapi.aliyuncs.com
     region: cn-hangzhou
   aliyun-mt-service:
-    access-key: cipher:+GrP3D07U/aR2WDtm9iTSUeJ0F00X0f75Byebbcw8fc=
+    access-key: aescbc:TONKvx2YV04PN4jFgz133lJh4D+iA6aYruotddfjNso=
     access-secret: ${ALIYUN_MT_SECRET_KEY}
     endpoint: mt.cn-hangzhou.aliyuncs.com
-    region: cn-wulanchabu
+    region:  cn-hangzhou
   msg-push-config:
     enable: false
     app-id: 335593915
