@@ -50,13 +50,14 @@ public class TranslateColumnImpl implements TranslateColumn {
                 // Client-level configuration rewrite, can set Endpoint, Http request parameters, etc.
                 .overrideConfiguration(
                         ClientOverrideConfiguration.create()
-                                .setEndpointOverride(applicationProperties.getAliyunMtService().getEndpoint())//"dysmsapi.aliyuncs.com"
+                                .setEndpointOverride(applicationProperties.getAliyunMtService().getEndpoint())
+                        //"mt.cn-hangzhou.aliyuncs.com"
                         //.setConnectTimeout(Duration.ofSeconds(30))
                 )
                 .build();
     }
 
-    private String translate (String labelName) throws Exception {
+    private String translate (String labelName) {
         if(StringUtils.isBlank(labelName)){
             return null;
         }
@@ -84,26 +85,20 @@ public class TranslateColumnImpl implements TranslateColumn {
             }
             return englishName;
         }catch (Exception e) {
-            throw new ObjectException("调用aliyun翻译接口失败：" + e.getMessage() ,e);
+            throw new ObjectException("调用aliyun翻译接口失败，请确认开通了aliyun翻译接口服务，并且已正确配置。\r\n" + e.getMessage()
+                    ,e);
         }
     }
 
     @Override
     public LeftRightPair<String, String> translateLabel(String labelName) {
-        try {
-            String english = translate(labelName);
-            if(StringUtils.isBlank(english)){
-                return LeftRightPair.of(labelName, labelName);
-            }
-            english = english.replaceAll(" ", "_");
-            String columnName = english.toUpperCase(Locale.ROOT);
-            return LeftRightPair.of(columnName, FieldType.mapPropName(columnName));
-        } catch (Exception e){
-            throw new ObjectException(ObjectException.SYSTEM_CONFIG_ERROR,
-                "请确认开通了aliyun翻译接口服务，并且已正确配置：\r\n" +
-                    "translate.service.aliyun.access.key 和 translate.service.aliyun.access.secret参数。");
+        String english = translate(labelName);
+        if(StringUtils.isBlank(english)){
+            return LeftRightPair.of(labelName, labelName);
         }
+        english = english.replaceAll(" ", "_");
+        String columnName = english.toUpperCase(Locale.ROOT);
+        return LeftRightPair.of(columnName, FieldType.mapPropName(columnName));
     }
-
 
 }
