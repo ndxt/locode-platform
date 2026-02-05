@@ -20,9 +20,37 @@ public class AWorkflowOperationRegister {
     @Autowired
     protected SubmitFlowOperation submitFlowOperation;
 
+    @Autowired
+    protected FlowRuntimeOperation flowRuntimeOperation;
+
+    @Autowired
+    protected FlowScriptOperation flowScriptOperation;
+
+    @Autowired
+    protected FlowDispatchOperation flowDispatchOperation;
+
+    @Autowired
+    protected TaskListOperation taskListOperation;
+
+    @Autowired
+    protected FlowStatusOperation flowStatusOperation;
+
+    @Autowired
+    protected TaskManagerOperation taskManagerOperation;
+
+    @Autowired
+    protected ViewFlowOperation viewFlowOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("createFlow", createFlowOperation);
         bizOptFlow.registerOperation("submitFlow", submitFlowOperation);
+        bizOptFlow.registerOperation("flowRuntime", flowRuntimeOperation);
+        bizOptFlow.registerOperation("flowScript", flowScriptOperation);
+        bizOptFlow.registerOperation("flowDispatch", flowDispatchOperation);
+        bizOptFlow.registerOperation("taskList", taskListOperation);
+        bizOptFlow.registerOperation("flowStatus", flowStatusOperation);
+        bizOptFlow.registerOperation("taskManager", taskManagerOperation);
+        bizOptFlow.registerOperation("viewFlow", viewFlowOperation);
     }
 }
