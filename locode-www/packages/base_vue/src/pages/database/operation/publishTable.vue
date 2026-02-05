@@ -1,5 +1,6 @@
 <template>
-  <Modal :title="`发布表 ${row.tableName}（${row.tableLabelName}）`" :width="1000" :after="after" :submit="submit">
+  <Modal :title="`发布表 ${row.tableName}（${row.tableLabelName}）`" :width="1000" :after="after" :submit="submit"
+    :close="close">
     <template #icon>
       <a-tooltip title="发布" placement="right">
         <SendOutlined class="orange" />
@@ -28,10 +29,10 @@ const after = async read => {
     tableId: row.tableId,
     dbtype: database.resourceType,
   })
-  if (code === 0) {
-    sql.value = data.join('\n')
-  }
   read()
+  if (code === 0) {
+    sql.value = data
+  }
 }
 const submit = async () => {
   loading.value = true
@@ -41,6 +42,9 @@ const submit = async () => {
     emits('ok')
     return true
   }
+  loading.value = false
+}
+const close = () => {
   loading.value = false
 }
 </script>

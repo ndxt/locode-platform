@@ -63,21 +63,19 @@ const Widget = ({ item }) => {
     const { data } = props
     const { key, key2, type, readonly, property } = item
     const value = key2 ? data[key][key2] : data[key]
-    if (readonly) {
+    if (slots[key]) {
+        return slots[key]()
+    } else if (readonly) {
         return h('span', value)
+    } else if (type === 'Button') {
+        return h(Button, property, () => property?.text || '搜索')
     } else {
-        if (slots[key]) {
-            return slots[key]()
-        } else if (type === 'Button') {
-            return h(Button, property, () => property?.text || '搜索')
-        } else {
-            if (!type) return
-            return h(Widgets[type], {
-                ...property,
-                [valueType(type)]: value,
-                [`onUpdate:${valueType(type)}`]: value => key2 ? data[key][key2] = value : data[key] = value,
-            }, () => property?.text || null)
-        }
+        if (!type) return
+        return h(Widgets[type], {
+            ...property,
+            [valueType(type)]: value,
+            [`onUpdate:${valueType(type)}`]: value => key2 ? data[key][key2] = value : data[key] = value,
+        }, () => property?.text || null)
     }
 }
 const rules = computed(() => {

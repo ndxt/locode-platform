@@ -91,12 +91,10 @@
                 </a-tag>
             </template>
             <template #operation="row">
-                <!-- <EditMetadataOperation v-if="['W', 'S'].includes(row.tableStatus)" :row="row" @ok="reload" /> -->
-                <EditTable v-if="['W', 'S'].includes(row.tableStatus)" :database="database" :row="row" @ok="reload" />
-                <!-- <SetMetadataViewOperation v-else-if="row.tableType === 'V'" isEdit :row="row" @ok="reload" /> -->
-                <PublishTable v-if="['N', 'W'].includes(row.tableStatus)" :database="database" :row="row"
+                <EditTable :database="database" :row="row" @ok="reload" />
+                <SetTable v-if="row.tableType === 'T'" :database="database" :row="row" @ok="reload" />
+                <PublishTable v-if="['N', 'W'].includes(row.publishStatus)" :database="database" :row="row"
                     @ok="reload" />
-                <!-- <ResetMetadataOperation v-if="row.tableType === 'T'" :row="row" @ok="reload" /> -->
                 <a-popconfirm :title="`删除表（${row.tableLabelName}）？`" @confirm="remove(row)" placement="topRight">
                     <DeleteOutlined v-if="row.publishStatus === 'N'" class="red" />
                 </a-popconfirm>
@@ -109,7 +107,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick } from 'vue'
+import { ref, reactive, nextTick } from 'vue'
 import { message } from 'ant-design-vue'
 import { tableApi } from '@/api'
 // import { getCache, checkLogin, timeToString } from '@/utils'
@@ -165,19 +163,6 @@ const publish = async () => {
         await reload()
     }
 }
-// const batchParam = computed(() => {
-//     const { resourceId, resourceName } = props.db
-//     const res = {
-//         isAll: filterType.value === 'database',
-//         list: selected.value.map(m => (`${m.tableName}（${m.tableLabelName}）`)).join('\n'),
-//         parentLabel: '数据库名',
-//         parentName: resourceName,
-//         params: { filterType: filterType.value },
-//     }
-//     if (res.isAll) res.params.resourceId = resourceId
-//     else res.params.tableIds = selected.value.map(m => m.tableId)
-//     return res
-// })
 // const headers = computed(() => {
 //     return {
 //         'x-auth-token': getCache('accessToken'),

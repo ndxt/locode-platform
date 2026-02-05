@@ -3,13 +3,19 @@
     <template #icon>
       <div style="width: 126px; padding: 5px 10px;">编辑表属性</div>
     </template>
-    <Form ref="FormRef" :items="setTableAttrItem({ selected: batchParams.selected.length })" :data="formData"
-      :disabled="loading" :labelCol="{ span: 6 }" />
+    <Form ref="FormRef" :items="setTableAttrItem({ selected: hasTables })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 6 }">
+      <template #tables>
+        <ul v-if="hasTables">
+          <li v-for="v in formData.selected">{{ v.tableName }}（{{ v.tableLabelName }}）</li>
+        </ul>
+      </template>
+    </Form>
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { message } from 'ant-design-vue'
 import { metaApi } from '@/api'
 import { Modal, Form } from '@/components'
@@ -20,15 +26,13 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
+const hasTables = computed(() => formData.filterType === 'select' && formData.selected.length)
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
   const { batchParams } = props
-  Object.assign(formData, {
-    ...batchParams,
-    tables: batchParams.selected.map(m => (`${m.tableName}（${m.tableLabelName}）`)).join('\n'),
-  })
+  Object.assign(formData, batchParams)
 }
 const submit = async () => {
   const { resourceId: databaseId, filterType, selected, deleteTagField, checkVersionField } = formData
@@ -50,7 +54,13 @@ const submit = async () => {
 }
 const close = () => {
   FormRef.value?.Form.resetFields()
+  loading.value = false
 }
 </script>
 
-<style scoped lang="less"></style>
+<style scoped lang="less">
+ul {
+  max-height: 300px;
+  overflow: hidden auto;
+}
+</style>

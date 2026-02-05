@@ -188,7 +188,7 @@ defineExpose({
 }
 
 :deep(.ant-table-tbody) {
-    .anticon {
+    .anticon:not(.mark_check) {
         font-size: 20px !important;
         margin: 0 5px;
     }

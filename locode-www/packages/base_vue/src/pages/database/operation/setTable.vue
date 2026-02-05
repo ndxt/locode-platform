@@ -2,7 +2,7 @@
   <Modal :title="`${row ? '重构' : '新建'}表`" wrapClassName="full-modal" :after="after" :submit="submit" :close="close">
     <template #icon>
       <a-tooltip v-if="row" title="重构" placement="left">
-        <FileSyncOutlined class="blue" />
+        <FileSyncOutlined class="pink" />
       </a-tooltip>
       <a-button v-else class="green">新建</a-button>
     </template>
@@ -22,17 +22,17 @@
       </div>
       <div class="right">
         <div class="title">
-          <SetTableField :database="database" :mdColumns="formData.mdColumns" @ok="setField" />
+          <SetTableField :database="database" :metaColumns="formData.metaColumns" @ok="setField" />
         </div>
-        <Table ref="TableRef" column="resourceTableFieldColumn" :data="formData.mdColumns">
+        <Table ref="TableRef" column="resourceTableFieldColumn" :data="formData.metaColumns">
           <template #fieldType="row">
             <DictSelect v-model:value="row.fieldType" readonly catalogCode="FIELD_TYPE" />
           </template>
           <template #mandatory="row">
-            <CheckOutlined v-if="row.mandatory" style="font-size: 16px !important; cursor: default;" />
+            <CheckOutlined v-if="row.mandatory" class="mark_check" />
           </template>
           <template #primaryKey="row">
-            <CheckOutlined v-if="row.primaryKey" style="font-size: 16px !important; cursor: default;" />
+            <CheckOutlined v-if="row.primaryKey" class="mark_check" />
           </template>
           <template #operation="row">
             <SetTableField :database="database" :row="row" @ok="data => setField(data, row)" />
@@ -68,7 +68,7 @@ const userInfo = getCache('userInfo')
 const loading = ref(false)
 const translateLoading = ref(false)
 const formData = reactive({
-  mdColumns: [],
+  metaColumns: [],
 })
 const after = async read => {
   const { database, row } = props
@@ -76,6 +76,7 @@ const after = async read => {
   Object.assign(formData, { resourceId, resourceName })
   if (row) {
     const { code, data } = await tableApi.get(row.tableId)
+    read()
     if (code === 0) {
       Object.assign(formData, data)
       reloadField()
@@ -101,32 +102,34 @@ const translate = async () => {
   await FormRef.value.Form.validateFields(['tableName'])
 }
 const reloadField = async () => {
-  const { mdColumns } = formData
-  mdColumns.forEach(v => v.columnName = snakeCase(v.columnName).toLowerCase())
-  mdColumns.sort((a, b) => a.columnOrder - b.columnOrder)
+  const { metaColumns } = formData
+  metaColumns.forEach(v => v.columnName = snakeCase(v.columnName).toUpperCase())
+  metaColumns.sort((a, b) => a.columnOrder - b.columnOrder)
   await nextTick()
   TableRef.value.reload()
 }
 const setField = async (data, { columnName } = {}) => {
-  const { mdColumns } = formData
+  const { metaColumns } = formData
   if (columnName) {
-    const item = mdColumns.find(f => f.columnName === columnName)
+    const item = metaColumns.find(f => f.columnName === columnName)
     if (item) {
       Object.assign(item, data)
     }
   } else {
-    mdColumns.push(data)
+    metaColumns.push(data)
   }
   reloadField()
 }
 const removeField = async ({ columnName }) => {
-  const { mdColumns } = formData
-  mdColumns.splice(mdColumns.indexOf(mdColumns.find(f => f.columnName === columnName)), 1)
+  const { metaColumns } = formData
+  metaColumns.splice(metaColumns.indexOf(metaColumns.find(f => f.columnName === columnName)), 1)
   reloadField()
 }
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
+  formData.metadataJson = formData.metaColumns
+  delete formData.metaColumns
   const { code } = await (props.row ? tableApi.set(formData) : tableApi.add(formData))
   if (code === 0) {
     message.success('保存成功')
@@ -137,7 +140,8 @@ const submit = async () => {
 }
 const close = () => {
   FormRef.value?.Form.resetFields()
-  formData.mdColumns = []
+  formData.metaColumns = []
+  loading.value = false
 }
 </script>
 

@@ -8,7 +8,7 @@
     <Table ref="TableRef" column="personalTenantColumn" :query="tenantApi.listTopUnit">
       <template #operate="row">
         <a-tooltip title="已申请" placement="right">
-          <CheckOutlined v-if="row.applied" class="green" style="cursor: default;" />
+          <CheckOutlined v-if="row.applied" class="mark_check green" />
         </a-tooltip>
         <a-popconfirm :title="`申请加入租户（${row.tenantName}）?`" @confirm="apply(row)">
           <a-tooltip title="申请加入" placement="right">

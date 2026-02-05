@@ -20,7 +20,7 @@
         <Table ref="TableRef" defaultExpandAllRows v-model:expandedRowKeys="expandKeys"
           column="resourceDictDetailColumn" :data="formData.dataDictionaries" :useOrder="false">
           <template #dataStatus="row">
-            <CheckOutlined v-if="row.dataStatus === 'T'" style="font-size: 16px !important; cursor: default;" />
+            <CheckOutlined v-if="row.dataStatus === 'T'" class="mark_check" />
           </template>
           <template #operation="row">
             <SetDictDetail icon :row="row" @ok="setDetail" />
@@ -81,6 +81,7 @@ const after = async read => {
       topUnit: userInfo.topUnit,
       catalogCode: row.catalogCode,
     })
+    read()
     if (code === 0) {
       Object.assign(formData, data)
       const { dataDictionaries } = data
