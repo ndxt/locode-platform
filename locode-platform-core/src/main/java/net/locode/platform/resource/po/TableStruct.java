@@ -36,7 +36,7 @@ public class TableStruct implements Serializable {
     @Id
     @Column(name = "TABLE_ID")
     @Schema(title = "表ID", description = "表ID")
-    @ValueGenerator(strategy = GeneratorType.AUTO, occasion = GeneratorTime.NEW)
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String tableId;
 
     @Column(name = "resource_id")
