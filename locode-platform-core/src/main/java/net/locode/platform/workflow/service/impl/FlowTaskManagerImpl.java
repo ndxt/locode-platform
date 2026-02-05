@@ -176,6 +176,11 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         return userTaskListDao.listUserCompletedTask(filterMap, pageDesc);
     }
 
+    @Override
+    public List<UserTask> listUnitTask(Map<String, Object> searchColumn, PageDesc pageDesc) {
+        return userTaskListDao.listUnitTask(searchColumn, pageDesc);
+    }
+
 
     private void pretreatment(RoleRelegate roleRelegate) {
         if (roleRelegate.getRelegateTime() == null) {

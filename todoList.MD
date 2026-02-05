@@ -13,3 +13,10 @@
    locode-platform-core/src/main/java/net/locode/platform/workflow/service
 目录中，尽量直接使用 service 中的实现代码 ，
 并且为所有的接口添加上 开发人员的权限限制 （ SecurityMetadata.assertAdminOrDeveloper）
+
+# 查询待办组件 TaskListOperation 重构
+0. 旧版代码在：/Users/codefan/projects/centit/centit-dde/centit-dde-core/src/main/java/com/centit/dde/bizopt/WorkFlowUserTaskOperation.java
+1. 认真阅读旧版代码，并分析，将WorkFlowUserTaskOperation中的功能重构到新的组件TaskListOperation中，并添加配置文件格式
+2. 重新设计 taskType 的值，并添加值和代表列表的映射关系
+3. src/main/java/net/locode/platform/workflow/service/FlowTaskManager.java 、src/main/java/net/locode/platform/workflow/service/impl/FlowTaskManagerImpl 中实现了获取待办的功能
+4. 

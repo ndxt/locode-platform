@@ -93,6 +93,15 @@ public interface FlowTaskManager {
      */
     List<UserTask> listUserCompleteTasks(Map<String, Object> filterMap, PageDesc pageDesc);
 
+    /**
+     * 查看机构下的待办，并且分页
+     *
+     * @param searchColumn 查询参数
+     * @param pageDesc     分页信息
+     * @return 机构待办列表
+     */
+    List<UserTask> listUnitTask(Map<String, Object> searchColumn, PageDesc pageDesc);
+
     // ---------节点任务委托--------------------
     /**
      * 保存角色委托信息

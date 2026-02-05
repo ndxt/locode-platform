@@ -77,5 +77,6 @@
   "sessionData": "会话数据操作 optType: 操作类型：login(登录) | logout(登出) | kickOthers(踢掉其他会话) | sessionData(修改会话数据), userId: 用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作, sessionData: 会话数据JSON，用于sessionData操作",
   "workCalendar": "工作日操作 calcType: 计算类型：isWorkDay | calcHolidays | calcWorkDays | calcWorkingDeadline | rangeHolidays | rangeWorkDays, startDate: 开始日期（必填）, endDate: 结束日期（calcHolidays、calcWorkDays、rangeHolidays、rangeWorkDays时必填）, timeLimit: 时间期限，格式如'5D'表示5天（calcWorkingDeadline时必填）",
   "createFlow": "创建业务流程实例，需提供流程代码、业务主键和创建人；可设置业务名称/标签、机构、流程变量、全局变量、办理人员与其他参数。",
-  "submitFlow": "提交流程节点，需提供节点实例与创建人；可选授权用户、业务名称/标签、机构、流程变量、全局变量、办理人员及其他参数。"
+  "submitFlow": "提交流程节点，需提供节点实例与创建人；可选授权用户、业务名称/标签、机构、流程变量、全局变量、办理人员及其他参数。",
+  "taskList": "流程待办查询，支持静态待办、委托待办、岗位待办、全部待办、节点任务与机构待办。"
 }
