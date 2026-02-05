@@ -45,7 +45,7 @@ const reload = async () => {
 const reloadAppRole = async () => {
   const { code, data: { objList } = {} } = await appApi.list({
     topUnit: userInfo.topUnit,
-    pageSize: 999,
+    pageSize: -1,
   })
   if (code === 0) {
     objList.forEach(v => {

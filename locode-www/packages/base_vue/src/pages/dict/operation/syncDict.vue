@@ -33,7 +33,7 @@ const formData = reactive({
 const after = async read => {
   const { code, data: { objList } = {} } = await metaApi.list({
     resourceType: 'D',
-    pageSize: 999,
+    pageSize: -1,
   })
   if (code === 0) {
     objList.forEach(v => {
@@ -49,7 +49,7 @@ const changeRes = async value => {
   const { code, data: { objList } = {} } = await metaApi.listTables({
     resourceId: value,
     tableType: 'T',
-    pageSize: 999,
+    pageSize: -1,
   })
   if (code === 0) {
     objList.forEach(v => {
@@ -62,7 +62,7 @@ const changeRes = async value => {
 const changeTable = async value => {
   const { code, data: { objList } = {} } = await metaApi.listColumns({
     tableId: value,
-    pageSize: 999,
+    pageSize: -1,
   })
   if (code === 0) {
     objList.forEach(v => {
@@ -84,7 +84,7 @@ const submit = async () => {
     params: queryParams,
   } = formData
   const params = {
-    pageSize: 99999999,
+    pageSize: -1,
     order,
     sort,
     ...(queryParams ? queryParams.split('&').reduce((pre, cur) => {

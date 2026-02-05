@@ -190,12 +190,15 @@ export const tableApi = {
 
 const meta = '/apis/res/meta'
 export const metaApi = {
-    list: (params = {}) => axios.get(`${meta}/columns/${params.tableId}`, { params }),
-    get: (tableId = '') => axios.get(`${meta}/table/${tableId}`),
-    set: (data = {}) => axios.put(`${meta}/table/${data.tableId}`, data),
+    getTable: (tableId = '') => axios.get(`${meta}/table/${tableId}`),
+    setTable: (data = {}) => axios.put(`${meta}/table/${data.tableId}`, data),
+    listField: (params = {}) => axios.get(`${meta}/columns/${params.tableId}`, { params }),
+    setField: (data = {}) => axios.put(`${meta}/column/${data.tableId}/${data.columnCode}`, data),
     listRel: (params = {}) => axios.get(`${meta}/relations/${params.tableId}`, { params }),
     getRel: (params = {}) => axios.get(`${meta}/reference/${params.tableId}/${params.columnName}`),
     addRel: (data = {}) => axios.post(`${meta}/relation/${data.tableId}`, data),
+    batchTableAttr: (data = {}) => axios.put(`${meta}/batchUpdateTable`, data),
+    batchTableField: (data = {}) => axios.put(`${meta}/batchUpdateColumn`, data),
 }
 
 const dict = '/apis/res/dict'

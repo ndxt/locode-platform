@@ -73,13 +73,11 @@ const after = async read => {
   const { row } = props
   if (row) {
     const { code, data } = await formulaApi.get(row.formulaCode)
-    read()
     if (code === 0) {
       Object.assign(formData, data)
     }
-  } else {
-    read()
   }
+  read()
 }
 const appoint = async ({ type, value }) => {
   appointType[type] = value

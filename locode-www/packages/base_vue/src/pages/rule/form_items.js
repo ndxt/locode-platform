@@ -4,7 +4,7 @@ export const reloadRuleItem = ({ reload }) => [
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
     { key: 'operation' },
 ]
-export const updateRuleItem = [
+const updateRuleItem = [
     { key: 'ruleName', label: '名称', type: 'Input', validate: true },
     { key: 'ruleType', label: '类别', type: 'DictSelect', validate: true, property: { catalogCode: 'RULE_TYPE' } },
     { key: 'ruleFormula', label: '脚本', type: 'Textarea', validate: true, attrs: { class: 'full-width', labelCol: { span: 3 } }, property: { rows: 3 } },
