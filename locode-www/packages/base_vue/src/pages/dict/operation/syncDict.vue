@@ -35,6 +35,7 @@ const after = async read => {
     resourceType: 'D',
     pageSize: -1,
   })
+  read()
   if (code === 0) {
     objList.forEach(v => {
       v.value = v.resourceId
@@ -42,7 +43,6 @@ const after = async read => {
     })
     resOptions.value = objList
   }
-  read()
 }
 const changeRes = async value => {
   formData.tableId = ''

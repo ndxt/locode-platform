@@ -13,19 +13,33 @@
           <a-tab-pane key="1" tab="字段信息" />
           <a-tab-pane key="2" tab="关联关系" />
         </a-tabs>
-        <!-- <FielsInformation v-if="active === '1'" :row="formState" ref="FieldRef" />
-        <Relationships v-else :row="formState" ref="relationRef" /> -->
+        <Table v-if="active === '1'" ref="FieldRef" column="resourceTableField2Column" :query="metaApi.listField">
+          <template #mandatory="row">
+            <CheckOutlined v-if="row.mandatory" class="mark_check" />
+          </template>
+          <template #primaryKey="row">
+            <CheckOutlined v-if="row.primaryKey" class="mark_check" />
+          </template>
+          <template #autoCreateRule="row">
+            {{AUTO_RULE_TYPE.find(f => f.dataCode === row.autoCreateRule)?.dataValue}}
+          </template>
+          <template #operation="row">
+            <!-- <EditTableField :database="database" :row="row" @ok="reload" /> -->
+          </template>
+        </Table>
+        <!-- <Relationships v-else :row="formState" ref="relationRef" /> -->
       </div>
     </div>
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, nextTick } from 'vue'
-// import { getTableData, updateTableData, updateRelation } from '../../api/metadata'
+import { ref, reactive, computed, nextTick } from 'vue'
+import { useStore } from 'vuex'
 import { metaApi } from '@/api'
-import { Modal, Form } from '@/components'
+import { Modal, Form, Table } from '@/components'
 import { editTableItem } from '../form_items'
+// import { EditTableField } from './editTableField.vue'
 
 const props = defineProps({
   database: Object,
@@ -35,10 +49,12 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const FieldRef = ref(null)
 const RelRef = ref(null)
+const store = useStore()
+const { AUTO_RULE_TYPE } = computed(() => store.state.dict)
 const loading = ref(false)
 const active = ref('1')
 const formData = reactive({
-  mdColumns: [],
+  metaColumns: [],
 })
 const after = async read => {
   const { database, row } = props
@@ -46,6 +62,7 @@ const after = async read => {
   Object.assign(formData, { resourceId, resourceName })
   if (row) {
     const { code, data } = await metaApi.getTable(row.tableId)
+    read()
     if (code === 0) {
       Object.assign(formData, data)
     }
@@ -55,7 +72,7 @@ const after = async read => {
 const reloadRight = async () => {
   await nextTick()
   if (active.value === '1') {
-    // await FieldRef.value.reload()
+    await FieldRef.value.reload()
   } else {
     // await RelRef.value.reload()
   }
@@ -73,7 +90,8 @@ const submit = async () => {
 }
 const close = () => {
   FormRef.value?.Form.resetFields()
-  formData.mdColumns = []
+  formData.metaColumns = []
+  loading.value = false
 }
 </script>
 

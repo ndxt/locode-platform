@@ -183,7 +183,7 @@ export const tableApi = {
     publish: (data = {}) => axios.post(`${table}/publish/${data.tableId}`, data),
     publishDatabase: (data = {}) => axios.post(`${table}/publishDatabase/${data.databaseId}`, data),
     publishModule: (data = {}) => axios.post(`${table}/publishModule/${data.moduleIdId}`, data),
-    sql: (params = {}) => axios.get(`${table}/sql/${data.tableId}`, { params }),
+    sql: (params = {}) => axios.get(`${table}/sql/${params.tableId}`, { params }),
     translate: (params = {}) => axios.get(`${table}/translate`, { params }),
     remove: (tableId = '') => axios.delete(`${table}/${tableId}`),
 }
