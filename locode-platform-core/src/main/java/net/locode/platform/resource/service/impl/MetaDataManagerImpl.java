@@ -342,8 +342,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private void fetchMetaTableRelations(MetaTable metaTable) {
-        metaTableDao.fetchObjectReference(metaTable, "mdColumns");
-        metaTableDao.fetchObjectReference(metaTable, "mdRelations");
+        metaTableDao.fetchObjectReference(metaTable, "columns");
+        metaTableDao.fetchObjectReference(metaTable, "relations");
         if (metaTable != null && metaTable.getRelations() != null) {
             for (MetaRelation mr : metaTable.getRelations()) {
                 metaRelationDao.fetchObjectReference(mr, "relationDetails");
