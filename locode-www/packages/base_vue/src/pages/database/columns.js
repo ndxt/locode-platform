@@ -6,7 +6,7 @@ export const resourceDatabaseColumn = [
   { title: '所属应用', dataIndex: 'applicationId' },
   { title: '创建人', dataIndex: 'creator', align: 'center', width: 90 },
   { title: '创建时间', dataIndex: 'createTime', align: 'center', sorter: true, width: 170 },
-  { title: '操作', dataIndex: 'operation', width: 110 }
+  { title: '操作', dataIndex: 'operation', width: 110 },
 ]
 export const resourceTableColumn = [
   { title: '名称', dataIndex: 'tableName' },
@@ -16,7 +16,7 @@ export const resourceTableColumn = [
   { title: '修改日期', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 170 },
   { title: '修改人', dataIndex: 'lastUpdator', align: 'center', width: 90 },
   { title: '描述', dataIndex: 'tableComment' },
-  { title: '操作', dataIndex: 'operation', width: 110 }
+  { title: '操作', dataIndex: 'operation', width: 110 },
 ]
 export const resourceTableFieldColumn = [
   { title: '代码', dataIndex: 'columnName' },
@@ -28,7 +28,7 @@ export const resourceTableFieldColumn = [
   { title: '主键', dataIndex: 'primaryKey', align: 'center', width: 80 },
   { title: '排序', dataIndex: 'columnOrder', align: 'center', width: 80 },
   { title: '修改日期', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 170 },
-  { title: '操作', dataIndex: 'operation', width: 80 }
+  { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const resourceTableField2Column = [
   { title: '代码', dataIndex: 'columnName' },
@@ -40,7 +40,13 @@ export const resourceTableField2Column = [
   { title: '生成规则', dataIndex: 'autoCreateRule' },
   { title: '引用数据', dataIndex: 'referenceData' },
   { title: '描述', dataIndex: 'columnComment' },
-  { title: '操作', dataIndex: 'operation', width: 50 }
+  { title: '操作', dataIndex: 'operation', width: 50 },
+]
+export const resourceTableRelColumn = [
+  { title: '表名', dataIndex: 'tableName' },
+  { title: '名称', dataIndex: 'relationName' },
+  { title: '描述', dataIndex: 'relationComment' },
+  { title: '操作', dataIndex: 'operation', width: 110 },
 ]
 export const applicationDatabaseColumn = [
   { title: '名称', dataIndex: 'resourceName' },
@@ -48,5 +54,5 @@ export const applicationDatabaseColumn = [
   { title: '类型', dataIndex: 'resourceType' },
   { title: '关联时间', dataIndex: 'allotTime', align: 'center', width: 170 },
   { title: '分配人', dataIndex: 'allotUser', width: 90, align: 'center' },
-  { title: '操作', dataIndex: 'operation', width: 80 }
+  { title: '操作', dataIndex: 'operation', width: 80 },
 ]

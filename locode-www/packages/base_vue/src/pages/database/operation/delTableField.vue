@@ -1,60 +1,71 @@
 <template>
-  <Modal :title="vary.title" :width="vary.width" :submit="ok" :close="cancel">
+  <Modal title="批量删除表字段" :width="500" :after="after" :submit="submit" :close="close">
     <template #icon>
-      <div>
-        删除表字段
-        <a-tooltip title="这是一个重构操作">
-          <QuestionCircleOutlined style="color: #929292; margin-left: 5px; cursor: help;" />
-        </a-tooltip>
-      </div>
+      <a-tooltip title="这是一个重构操作" placement="right">
+        <div style="width: 75px; padding: 5px 10px;">删除表字段</div>
+      </a-tooltip>
     </template>
-
-    <Form ref="FormRef" :items="delTableFieldItem" :data="data" :labelCol="{ span: vary.span }" />
+    <Form ref="FormRef" :items="delTableFieldItem" :data="formData" :disabled="loading" :labelCol="{ span: 3 }">
+      <template #tables>
+        <ul v-if="tables.length">
+          <li v-for="v in tables">{{ v.tableName }}（{{ v.tableLabelName }}）</li>
+        </ul>
+        <div v-else>全部表</div>
+      </template>
+    </Form>
   </Modal>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
-import { batchDelField } from '../../api/metadata'
+import { metaApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { delTableFieldItem } from '../form_items'
 
 const props = defineProps({
-  batchParam: Object,
+  database: Object,
+  tables: Array,
 })
 const emits = defineEmits(['ok'])
-
 const FormRef = ref(null)
-const data = ref({})
-const vary = computed(() => {
-  if (props.batchParam.isAll) {
-    return {
-      title: '删除全部表字段',
-      width: 500,
-      span: 4,
+const loading = ref(false)
+const formData = reactive({})
+const after = async read => {
+  read()
+  const { database, tables } = props
+  const { resourceId, resourceName } = database
+  Object.assign(formData, { resourceId, resourceName },
+    {
+      filterType: tables.length ? 'select' : 'database',
+      tableIds: tables.map(m => m.tableId),
     }
-  } else {
-    return {
-      title: '删除选中表字段',
-      width: 700,
-      span: 3,
-    }
-  }
-})
-const ok = async () => {
-  await FormRef.value.Form.validateFields()
-  const res = await batchDelField({ filter: props.batchParam.params, props: data.value })
-  if (res.data.code === 0) {
-    message.success('批量删除成功')
+  )
+}
+const submit = async () => {
+  const { resourceId: databaseId, filterType, tableIds } = formData
+  loading.value = true
+  const { code } = await metaApi.batchTableAttr({
+    filter: { databaseId, filterType, tableIds },
+    props: {},
+  })
+  if (code === 0) {
+    message.success('删除成功')
     emits('ok')
     return true
   }
-  return false
+  loading.value = false
 }
-const cancel = () => {
+const close = () => {
   FormRef.value?.Form.resetFields()
+  loading.value = false
 }
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+ul {
+  max-height: 300px;
+  overflow: hidden auto;
+  font-size: 12px;
+}
+</style>

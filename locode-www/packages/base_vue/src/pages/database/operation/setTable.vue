@@ -36,7 +36,6 @@
           </template>
           <template #operation="row">
             <SetTableField :database="database" :row="row" @ok="data => setField(data, row)" />
-            <!-- <SetMetadataFieldOperation isEdit :row="record" @ok="data => updateFields(record.index, data)" /> -->
             <a-popconfirm :title="`删除表字段（${row.fieldLabelName}）？`" @confirm="removeField(row)" placement="topRight">
               <DeleteOutlined class="red" />
             </a-popconfirm>

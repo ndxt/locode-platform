@@ -1,233 +1,143 @@
 <template>
-    <Modal wrapClassName="set_metadata_field_modal" :title="vary.title" :width="800" :after="after" :submit="ok"
-        :close="cancel">
+    <Modal :title="`${useBatch ? '批量' : ''}修改表字段`" :width="700" :after="after" :submit="submit" :close="close">
         <template #icon>
-            <div>更改表字段</div>
+            <div v-if="useBatch" style="width: 75px; padding: 5px 10px;">修改表字段</div>
+            <EditOutlined v-else class="blue" />
         </template>
-        <a-form ref="FormRef" :model="data" :rules="rule" :labelCol="{ span: 6 }">
-            <div class="item">
-                <div class="a-item-checked"></div>
-                <a-form-item :label="batchParam.parentLabel">
-                    <a-input v-model:value="batchParam.parentName" disabled />
-                </a-form-item>
-                <div class="a-item-checked"></div>
-                <a-form-item label="代码" name="columnName">
-                    <a-input v-model:value="data.columnName" placeholder="请输入代码" />
-                </a-form-item>
-            </div>
-            <div class="item">
-                <a-checkbox v-model:checked="checked.autoCreateRule" class="a-item-checked"
-                    @change="change('autoCreateRule')" />
-                <a-form-item label="生成规则" name="autoCreateRule">
-                    <a-input-group compact>
-                        <DictSelect v-model:value="data.autoCreateRule" catalogCode="metadataRule" style="width: 138px;"
-                            @change="(val) => data.autoCreateParam = ''" />
-                        <a-select v-model:value="data.autoCreateCondition" placeholder="请选择"
-                            :options="autoConditionOption" style="width: 100px;" />
-                    </a-input-group>
-                </a-form-item>
-                <div class="a-item-checked"></div>
-                <a-form-item :label="data.autoCreateRule === 'F' ? '表达式' : '生成参数'" name="autoCreateParam">
-                    <SetMetadataExpressionOperation v-if="data.autoCreateRule === 'F'" :row="data"
-                        @ok="changeExpression" />
-                    <a-input v-else v-model:value="data.autoCreateParam" placeholder="请输入生成参数" />
-                </a-form-item>
-            </div>
-            <div class="item">
-                <a-checkbox v-model:checked="checked.sensitiveType" class="a-item-checked"
-                    @change="change('sensitiveType')" />
-                <a-form-item label="脱敏操作" name="sensitiveType">
-                    <a-select v-model:value="data.sensitiveType" placeholder="请选择脱敏操作" :options="sensitiveTypeValues" />
-                </a-form-item>
-                <a-checkbox v-model:checked="checked.checkRuleId" class="a-item-checked"
-                    @change="change('checkRuleId')" />
-                <a-form-item label="校验规则" name="checkRuleId">
-                    <RuleSelect all v-model:value="data.checkRuleId"
-                        @change="(val, option) => data.checkRuleParams = option?.ruleParamDesc" />
-                </a-form-item>
-            </div>
-            <div class="item" v-if="data.checkRuleParams && Object.keys(data.checkRuleParams).length > 0">
-                <template v-for="(v, k) in data.checkRuleParams">
-                    <div class="a-item-checked"></div>
-                    <a-form-item :label="v.name" :name="k">
-                        <a-input v-model:value="v.value" :placeholder="`请输入${v.name}（${k}）`" />
-                    </a-form-item>
+        <Form ref="FormRef" class="inline_form"
+            :items="editTableFieldItem({ useBatch, formData, onRuleChange, ruleParamsItems })" :data="formData"
+            :disabled="loading" :labelCol="{ span: 6 }">
+            <template #tables>
+                <template v-if="useBatch">
+                    <ul v-if="tables.length">
+                        <li v-for="v in tables">{{ v.tableName }}（{{ v.tableLabelName }}）</li>
+                    </ul>
+                    <div v-else>全部表</div>
                 </template>
-            </div>
-            <div class="item">
-                <a-checkbox v-model:checked="checked.referenceType" class="a-item-checked"
-                    @change="change('referenceType')" />
-                <a-form-item label="引用类型" name="referenceType">
-                    <a-select v-model:value="data.referenceType" placeholder="请选择引用类型" :options="referenceTypeValues" />
-                </a-form-item>
-                <a-form-item label="关联数据" name="referenceData" v-if="['1', '4'].includes(data.referenceType)">
-                    <a-select showSearch v-model:value="data.referenceData" :options="options"
-                        :filter-option="filterOption" placeholder="请选择关联数据" />
-                </a-form-item>
-                <a-form-item label="引用数据" name="referenceData" v-else>
-                    <a-textarea v-model:value="data.referenceData" placeholder="请输入引用数据"
-                        :autoSize="{ minRows: 4, maxRows: 4 }" />
-                </a-form-item>
-            </div>
-            <div class="item">
-                <div class="a-item-checked"></div>
-                <a-form-item label="延迟加载" name="lazyFetch">
-                    <a-switch v-model:checked="data.lazyFetch" />
-                </a-form-item>
-                <div class="a-item-checked"></div>
-                <a-form-item label="是否必填" name="mandatory">
-                    <a-switch v-model:checked="data.mandatory" />
-                </a-form-item>
-            </div>
-        </a-form>
+            </template>
+            <template #autoCreateRule>
+                <a-input-group compact>
+                    <DictSelect v-model:value="formData.autoCreateRule" catalogCode="AUTO_RULE_TYPE"
+                        @change="formData.autoCreateParam = ''" />
+                    <a-form-item-rest>
+                        <a-select v-model:value="formData.autoCreateCondition">
+                            <a-select-option value="N">空时生成</a-select-option>
+                            <a-select-option value="A">总是生成</a-select-option>
+                        </a-select>
+                    </a-form-item-rest>
+                </a-input-group>
+            </template>
+            <template #autoCreateParam>
+                <SetExpression v-if="formData?.autoCreateRule === 'F'" :value="formData.autoCreateParam"
+                    @ok="value => formData.autoCreateParam = value" />
+                <a-input v-else v-model:value="formData.autoCreateParam" />
+            </template>
+        </Form>
     </Modal>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { message } from 'ant-design-vue'
-import { getDictionary, batchUpdateField } from '../../api/metadata'
-import { Modal, DictSelect, RuleSelect } from '@/components'
-import SetMetadataExpressionOperation from './SetMetadataExpressionOperation.vue'
+import { metaApi } from '@/api'
+import { Modal, Form, DictSelect } from '@/components'
+import { editTableFieldItem } from '../form_items'
+import SetExpression from './setExpression.vue'
 
 const props = defineProps({
-    batchParam: Object,
+    database: Object,
+    row: Object,
+    useBatch: Boolean,
+    tables: Array,
 })
 const emits = defineEmits(['ok'])
-
 const FormRef = ref(null)
-const data = ref({
-    lazyFetch: false,
-    mandatory: false,
-})
-const checked = ref({})
-const vary = computed(() => {
-    return {
-        title: props.batchParam.isAll ? '更改全部表字段' : '更改选中表字段',
-    }
-})
-const options = ref([])
-const autoConditionOption = [
-    { value: 'N', label: '空时生成' },
-    { value: 'A', label: '总是生成' },
-]
-const sensitiveTypeValues = [
-    { value: 'none', label: '无' },
-    { value: 'chineseName', label: '姓名' },
-    { value: 'idCard', label: '身份证号' },
-    { value: 'phone', label: '电话' },
-    { value: 'address', label: '地址' },
-    { value: 'email', label: '邮箱' },
-    { value: 'bankCard', label: '银行卡号' },
-    { value: 'account', label: '虚拟账号（id）' },
-    { value: 'password', label: '密码' },
-]
-const referenceTypeValues = [
-    { value: '0', label: '无' },
-    { value: '1', label: '数据字典' },
-    { value: '2', label: 'JSON表达式' },
-    { value: '3', label: 'SQL语句' },
-    { value: '4', label: '多选数据字典' },
-]
-const filterOption = (input, option) => {
-    let { value, label } = option
-    value = value.toLowerCase()
-    label = label.toLowerCase()
-    input = input?.toLowerCase()
-    return input && (value.includes(input) || label.includes(input))
-}
-const rule = ref({
-    columnName: { required: true, message: '请输入代码' },
-})
-const change = async field => {
-    if (field === 'autoCreateRule') {
-        rule.value.autoCreateParam = { required: checked.value.autoCreateRule, message: '请输入' }
-    }
-    if (field === 'referenceType') {
-        rule.value.referenceData = { required: checked.value.referenceType, message: '数据为必填' }
-    }
-    rule.value[field] = { ...rule.value[field], required: checked.value[field] }
-    FormRef.value.validateFields(field)
-}
-const changeExpression = value => {
-    data.value.autoCreateParam = value
-    FormRef.value.validateFields('autoCreateParam')
-}
-const after = async () => {
-    options.value = []
-    const { data: res } = await getDictionary({ pageSize: -1 })
-    if (res.code !== 0) return
-    options.value = [
-        { value: 'userCode', label: 'userCode' },
-        { value: 'unitCode', label: 'unitCode' },
-    ]
-    res.data.objList.forEach(v => {
-        options.value.push({
-            label: v.catalogName,
-            value: v.catalogCode,
+const loading = ref(false)
+const formData = reactive({})
+const after = async read => {
+    read()
+    const { database, row, useBatch, tables } = props
+    const { resourceId, resourceName } = database
+    Object.assign(formData, { resourceId, resourceName })
+    if (useBatch) {
+        Object.assign(formData, {
+            filterType: tables.length ? 'select' : 'database',
+            tableIds: tables.map(m => m.tableId),
         })
-    })
-}
-const ok = async () => {
-    await FormRef.value.validate()
-    const { columnName, autoCreateCondition, autoCreateParam, checkRuleParams, referenceData } = data.value
-    const field = { columnName }
-    for (const key in checked.value) {
-        if (checked.value[key]) {
-            field[key] = data.value[key]
-            switch (key) {
-                case 'autoCreateRule':
-                    field.autoCreateCondition = autoCreateCondition
-                    field.autoCreateParam = autoCreateParam
-                    break
-                case 'checkRuleId':
-                    field.checkRuleParams = {}
-                    for (const k in checkRuleParams) {
-                        field.checkRuleParams[k] = checkRuleParams[k].value
-                    }
-                    break
-                case 'referenceType':
-                    field.referenceData = referenceData
-                    break
-            }
+    } else {
+        if (row) {
+            Object.assign(formData, row)
         }
     }
-    const res = await batchUpdateField({ filter: props.batchParam.params, props: field })
-    if (res.data.code === 0) {
-        message.success('批量修改成功')
+    //     if (checkRuleParams && Object.keys(checkRuleParams).length) {
+    //     formState.value.checkRuleParams = {}
+    //     for (const key in checkRuleParams) {
+    //       formState.value.checkRuleParams[key] = {
+    //         name: key,
+    //         value: checkRuleParams[key],
+    //       }
+    //     }
+    //   }
+}
+const onRuleChange = (value, { ruleParamDesc } = {}) => {
+    formData.checkRuleParams = {}
+    if (ruleParamDesc) {
+        if (typeof ruleParamDesc === 'string') {
+            ruleParamDesc = JSON.parse(ruleParamDesc)
+        }
+        formData.checkRuleParams = ruleParamDesc
+    }
+}
+const ruleParamsItems = computed(() => {
+    const result = []
+    for (const [key, { name }] of Object.entries(formData?.checkRuleParams || {})) {
+        result.push({
+            key,
+            label: name,
+            type: 'Input',
+        })
+    }
+    return result
+})
+const submit = async () => {
+    await FormRef.value.Form.validateFields()
+    loading.value = true
+    const { code } = await metaApi.batchTableField({
+        filter: { databaseId, filterType, tableIds: selected.map(m => m.tableId) },
+        props: { deleteTagField, checkVersionField },
+    })
+    if (code === 0) {
+        message.success('保存成功')
         emits('ok')
         return true
     }
-    return false
+    loading.value = false
 }
-const cancel = () => {
-    FormRef.value?.resetFields()
-    checked.value = {}
+const close = () => {
+    FormRef.value?.Form.resetFields()
+    loading.value = false
 }
 </script>
 
 <style lang="less" scoped>
-.ant-form {
-    .ant-form-item {
-        padding-right: 20px;
-        flex: 0 0 45%;
-    }
+ul {
+    max-height: 300px;
+    overflow: hidden auto;
+    font-size: 12px;
 }
 
-.item {
+.ant-input-group {
     display: flex;
-}
-</style>
 
-<style lang="less">
-.set_metadata_field_modal {
-    .a-item-checked {
-        width: 16px;
-        margin: 0 10px;
+    .ant-select {
+        min-width: auto;
 
-        .ant-checkbox {
-            align-self: flex-start;
-            margin-top: 8px;
+        &:first-of-type {
+            flex: 3;
+        }
+
+        &:last-of-type {
+            flex: 2;
         }
     }
 }

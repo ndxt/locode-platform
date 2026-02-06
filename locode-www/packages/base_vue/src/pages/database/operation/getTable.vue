@@ -16,33 +16,23 @@
                     </a-button>
                     <template #overlay>
                         <a-menu>
-                            <a-radio-group v-model:value="batchParams.filterType" style="padding: 8px 10px;">
-                                <a-radio value="select">选中</a-radio>
-                                <a-radio value="database">全部</a-radio>
-                            </a-radio-group>
-                            <a-menu-item v-if="batchParams.filterType === 'select' && !batchParams.selected.length"
-                                disabled>
-                                <div style="padding: 5px 10px; margin: 0 5px; text-align: center;">请至少选择一张表</div>
+                            <a-menu-item v-if="!tables.length">
+                                <a-popconfirm title="批量发布全部表？" @confirm="publish">
+                                    <div style="padding: 5px 10px; margin: 0 5px;">发布表</div>
+                                </a-popconfirm>
                             </a-menu-item>
-                            <template v-else>
-                                <a-menu-item v-if="batchParams.filterType === 'database'">
-                                    <a-popconfirm title="发布全部表？" @confirm="publish">
-                                        <div style="padding: 5px 10px; margin: 0 5px;">发布表</div>
-                                    </a-popconfirm>
-                                </a-menu-item>
-                                <a-menu-item>
-                                    <SetTableAttr :batchParams="batchParams" @ok="reload" />
-                                </a-menu-item>
-                                <a-menu-item>
-                                    <!-- <BatchMetadataFieldOperation :batchParam="batchParam" @ok="reload" /> -->
-                                </a-menu-item>
-                                <a-menu-item>
-                                    <SetTableField :batchParams="batchParams" @ok="reload" />
-                                </a-menu-item>
-                                <a-menu-item>
-                                    <!-- <BatchMetadataDelFieldOperation :batchParam="batchParam" @ok="reload" /> -->
-                                </a-menu-item>
-                            </template>
+                            <a-menu-item>
+                                <SetTableAttr :database="database" :tables="tables" @ok="reload" />
+                            </a-menu-item>
+                            <a-menu-item>
+                                <EidtTableField useBatch :database="database" :tables="tables" @ok="reload" />
+                            </a-menu-item>
+                            <a-menu-item>
+                                <SetTableField useBatch :database="database" :tables="tables" @ok="reload" />
+                            </a-menu-item>
+                            <a-menu-item>
+                                <DelTableField :database="database" :tables="tables" @ok="reload" />
+                            </a-menu-item>
                         </a-menu>
                     </template>
                 </a-dropdown>
@@ -51,35 +41,29 @@
                         <DownOutlined />
                     </a-button>
                     <template #overlay>
-                        <!-- <a-menu>
-                                    <a-menu-item>
-                                        <a-upload v-model:fileList="tableData.file" class="upload-ts" accept=".json"
-                                            :headers="headers" :action="importTableUrl(db.resourceId)"
-                                            :beforeUpload="() => true" :remove="() => tableData.file = []"
-                                            @change="({ file }) => changeFile(file, tableData)">
-                                            TableStore表
-                                        </a-upload>
-                                    </a-menu-item>
-                                    <a-menu-item>
-                                        <a-upload v-model:fileList="relData.file" class="upload-ts" accept=".json"
-                                            :headers="headers" :action="importRelUrl(db.resourceId)"
-                                            :beforeUpload="() => true" :remove="() => relData.file = []"
-                                            @change="({ file }) => changeFile(file, relData)">
-                                            TableStore关系
-                                        </a-upload>
-                                    </a-menu-item>
-                                    <a-menu-item>
-                                        <SetMetadataImportPDMOperation :resourceId="db.resourceId" @ok="reload" />
-                                    </a-menu-item>
-                                </a-menu> -->
+                        <a-menu>
+                            <a-menu-item>
+                                <a-form-item-rest>
+                                    <Upload applicationId="locode" path="static" text="TableStore表" :ok="reload" />
+                                </a-form-item-rest>
+                            </a-menu-item>
+                            <a-menu-item>
+                                <a-form-item-rest>
+                                    <Upload applicationId="locode" path="static" text="TableStore关系" :ok="reload" />
+                                </a-form-item-rest>
+                            </a-menu-item>
+                            <a-menu-item>PDM</a-menu-item>
+                        </a-menu>
                     </template>
                 </a-dropdown>
-                <a-button @click="download" style="margin-left: 10px;">导出</a-button>
-                <!-- <RollbackMetadataOperation @ok="reload" /> -->
+                <a download :href="serviceApi.get(database.resourceId)">
+                    <a-button style="margin-left: 10px;">导出</a-button>
+                </a>
+                <SetRollback :database="database" @ok="reload" />
             </template>
         </Form>
         <Table ref="TableRef" column="resourceTableColumn" :query="tableApi.list" :selection="{ type: 'checkbox' }"
-            @select="rows => batchParams.selected = rows">
+            @select="rows => tables = rows">
             <template #tableType="row">
                 <a-tag :bordered="false" :color="tableType[row.tableType]?.color">
                     {{ tableType[row.tableType]?.text }}
@@ -109,24 +93,22 @@
 <script setup>
 import { ref, reactive, nextTick } from 'vue'
 import { message } from 'ant-design-vue'
-import { tableApi } from '@/api'
-// import { getCache, checkLogin, timeToString } from '@/utils'
-import { Modal, Form, Table } from '@/components'
+import { serviceApi, tableApi } from '@/api'
+import { Modal, Form, Table, Upload } from '@/components'
 import { reloadTableItem } from '../form_items'
 import SetTable from './setTable.vue'
 import EditTable from './editTable.vue'
 import SetTableAttr from './setTableAttr.vue'
 import SetTableField from './setTableField.vue'
-// import DelTableField from './delTableField.vue'
+import EidtTableField from './editTableField.vue'
+import DelTableField from './delTableField.vue'
 import PublishTable from './publishTable.vue'
+import SetRollback from './setRollback.vue'
 
 const props = defineProps({
     database: Object,
 })
 const TableRef = ref(null)
-// const tableData = ref({})
-// const relData = ref({})
-// 
 const tableType = {
     T: { text: '表', color: 'purple' },
     V: { text: '视图', color: 'blue' },
@@ -139,21 +121,14 @@ const tableStatus = {
 const params = reactive({
     databaseId: props.database.resourceId,
 })
-const batchParams = reactive({
-    resourceId: '',
-    resourceName: '',
-    filterType: 'select',
-    selected: [],
-})
+const tables = ref([])
 const after = async read => {
     read()
-    const { resourceId, resourceName } = props.database
-    Object.assign(batchParams, { resourceId, resourceName })
     reload()
 }
 const reload = async () => {
     await nextTick()
-    // selected.value = []
+    // tables.value = []
     await TableRef.value.reload(params)
 }
 const publish = async () => {
@@ -163,33 +138,6 @@ const publish = async () => {
         await reload()
     }
 }
-// const headers = computed(() => {
-//     return {
-//         'x-auth-token': getCache('accessToken'),
-//     }
-// })
-// const change = async (file, data) => {
-//     if (file) {
-//         await checkLogin({ data: file })
-//         if (file.code === 0) {
-//             message.success('导入成功')
-//             await reload()
-//         } else {
-//             message.error('导入失败')
-//         }
-//     }
-// }
-// const changeFile = async (file, data) => {
-//     if (file.status === 'removed') return false
-//     if (file.status === 'done' && file.response) {
-//         await change(file.response, data)
-//     }
-// }
-const download = () => {
-    // var a = document.createElement('a')
-    // a.setAttribute('href', exportMetadata(props.db.resourceId))
-    // a.click()
-}
 const remove = async ({ tableId }) => {
     const { code } = await tableApi.remove(tableId)
     if (code === 0) {
@@ -197,17 +145,6 @@ const remove = async ({ tableId }) => {
         await reload()
     }
 }
-
-// watch(
-//     () => Table.value,
-//     async () => await reload(),
-// )
-
-// onMounted(() => {
-//     reload()
-// })
-
-// provide('db', props.db)
 </script>
 
 <style scoped lang="less">
