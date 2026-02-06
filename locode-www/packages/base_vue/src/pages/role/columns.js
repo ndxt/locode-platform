@@ -5,8 +5,3 @@ export const systemRoleUserColumn = [
     { title: '分配时间', dataIndex: 'createTime', align: 'center', sorter: true },
     { title: '操作', dataIndex: 'operation', width: 50 },
 ]
-export const applicationRoleColumn = [
-    { title: '角色名称', dataIndex: 'roleName' },
-    { title: '角色描述', dataIndex: 'roleDesc' },
-    { title: '操作', dataIndex: 'operation', width: 80 },
-]

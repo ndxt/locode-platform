@@ -251,6 +251,9 @@ onMounted(userList.reload)
 .panel_div {
     .title {
         margin: 10px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
     }
 
     .left {

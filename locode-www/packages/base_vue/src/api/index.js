@@ -231,16 +231,24 @@ const formula = '/apis/res/roleFormula'
 export const formulaApi = {
     list: (params = {}) => axios.get(formula, { params }),
     get: (formulaCode = '') => axios.get(`${formula}/${formulaCode}`),
-    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
-    listUnit: (params = {}) => axios.get(`${formula}/calcUnits`, { params }),
     add: (data = {}) => axios.post(formula, data),
     set: (data = {}) => axios.put(formula, data),
     remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
+    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
+    listUnit: (params = {}) => axios.get(`${formula}/calcUnits`, { params }),
 }
 
 const app = '/apis/app/info'
 export const appApi = {
     list: (params = {}) => axios.get(app, { params }),
+    get: (applicationId = '') => axios.get(`${app}/${applicationId}`),
+    add: (data = {}) => axios.post(app, data),
+    set: (data = {}) => axios.put(app, data),
+    chgPM: (data = {}) => axios.put(`${app}/chgPM/${applicationId}`, data),
+    remove: (applicationId = '') => axios.delete(`${app}/${applicationId}`),
+    listDispense: (params = {}) => axios.get(`${app}/resources/${params.applicationId}`, { params }),
+    addDispense: (data = {}) => axios.post(`${app}/resources`, data),
+    removeDispense: (applicationId = '', resourceId = '') => axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
 }
 
 const dde = '/apis/dde/info'

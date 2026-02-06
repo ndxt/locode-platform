@@ -1,6 +1,5 @@
 <template>
     <div class="panel">
-        <UserSelect  v-model:value="userss"  :groupId="userInfo.topUnit"/>
         <Form layout="inline" :items="reloadApplicationItem" :data="params" @finish="reload"
             style="margin-bottom: 10px">
             <template #operation>
@@ -12,18 +11,17 @@
                 <a-image :preview="false" :src="fileApi.preview(row.logoFileId)"
                     :fallback="getImgUrl('centit_icon.png')" />
             </template>
-            <template #appName="row">
-                <a-tooltip title="开发与运行" placement="left">
-                    <div class="blue to" @click.exact="console.log('开发')" @click.ctrl="console.log('运行')">{{
-                        row.appName }}
-                    </div>
-                </a-tooltip>
-            </template>
             <template #operation="row">
                 <a-tooltip title="运行" placement="left">
                     <PlayCircleOutlined class="green" @click="preview(row)" />
                 </a-tooltip>
-                <!-- <SetAppDispenseOperation v-if="isSA" :osInfo="row" :nowUserCode="row.userCode" @ok="reload" /> -->
+                <template v-if="isSA">
+                    <SetApp :row="row" @ok="reload" />
+                    <SetDispense :row="row" @ok="reload" />
+                    <a-popconfirm :title="`删除应用（${row.appName}）？`" @confirm="remove(row)">
+                        <DeleteOutlined class="red" />
+                    </a-popconfirm>
+                </template>
             </template>
         </Table>
     </div>
@@ -35,9 +33,10 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, fileApi } from '@/api'
 import { getCache, getImgUrl } from '@/utils'
-import { Form, Table, UserSelect } from '@/components'
+import { Form, Table } from '@/components'
 import { reloadApplicationItem } from './form_items'
 import SetApp from './operation/setApp.vue'
+import SetDispense from './operation/setDispense.vue'
 
 const TableRef = ref(null)
 const store = useStore()
@@ -51,6 +50,13 @@ const reload = async () => {
     await TableRef.value.reload(params)
 }
 const preview = ({ applicationId }) => window.open(`/locode/page/#/apps/${applicationId}`)
+const remove = async ({ applicationId }) => {
+    const { code } = await appApi.remove(applicationId)
+    if (code === 0) {
+        message.success('删除成功')
+        await reload()
+    }
+}
 
 onMounted(reload)
 </script>

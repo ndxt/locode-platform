@@ -10,14 +10,15 @@ export function getCache(name) {
     return name ? JSON.parse(cache)[name] : JSON.parse(cache)
 }
 export function setCache(name, value = {}) {
+    if (!name) return
     const cache = getCache() || {}
     cache[name] = ['string', 'number', 'boolean'].includes(typeof value) ? value : { ...cache[name], ...value }
     localStorage.setItem('locode2_store', JSON.stringify(cache))
 }
 export function delCache(name, key = '') {
-    if (!key) return
-    const cache = getCache(name) || {}
-    delete cache?.[key]
+    if (!name) return
+    const cache = getCache() || {}
+    delete (key ? cache[name]?.[key] : cache[name])
     localStorage.setItem('locode2_store', JSON.stringify(cache))
 }
 export function requestFormData(data) {
