@@ -1,48 +1,54 @@
 <template>
-  <Modal title="编辑表属性" :width="500" :after="after" :submit="submit" :close="close">
+  <Modal title="批量修改表属性" :width="500" :after="after" :submit="submit" :close="close">
     <template #icon>
-      <div style="width: 126px; padding: 5px 10px;">编辑表属性</div>
+      <div style="width: 75px; padding: 5px 10px;">修改表属性</div>
     </template>
-    <Form ref="FormRef" :items="setTableAttrItem({ selected: hasTables })" :data="formData" :disabled="loading"
-      :labelCol="{ span: 6 }">
+    <Form ref="FormRef" :items="setTableAttrItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }">
       <template #tables>
-        <ul v-if="hasTables">
-          <li v-for="v in formData.selected">{{ v.tableName }}（{{ v.tableLabelName }}）</li>
+        <ul v-if="tables.length">
+          <li v-for="v in tables">{{ v.tableName }}（{{ v.tableLabelName }}）</li>
         </ul>
+        <div v-else>全部表</div>
       </template>
     </Form>
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { metaApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { setTableAttrItem } from '../form_items'
 
 const props = defineProps({
-  batchParams: Object,
+  database: Object,
+  tables: Array,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const hasTables = computed(() => formData.filterType === 'select' && formData.selected.length)
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
-  const { batchParams } = props
-  Object.assign(formData, batchParams)
+  const { database, tables } = props
+  const { resourceId, resourceName } = database
+  Object.assign(formData, { resourceId, resourceName },
+    {
+      filterType: tables.length ? 'select' : 'database',
+      tableIds: tables.map(m => m.tableId),
+    }
+  )
 }
 const submit = async () => {
-  const { resourceId: databaseId, filterType, selected, deleteTagField, checkVersionField } = formData
+  const { resourceId: databaseId, filterType, tableIds, deleteTagField, checkVersionField } = formData
   if (!deleteTagField && !checkVersionField) {
     message.error('请至少输入一项')
     return
   }
   loading.value = true
   const { code } = await metaApi.batchTableAttr({
-    filter: { databaseId, filterType, tableIds: selected.map(m => m.tableId) },
+    filter: { databaseId, filterType, tableIds },
     props: { deleteTagField, checkVersionField },
   })
   if (code === 0) {
@@ -62,5 +68,6 @@ const close = () => {
 ul {
   max-height: 300px;
   overflow: hidden auto;
+  font-size: 12px;
 }
 </style>

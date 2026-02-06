@@ -3,7 +3,6 @@
     <template #icon>
       <EditOutlined class="blue" />
     </template>
-
     <div class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="editTableItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
@@ -12,6 +11,9 @@
         <a-tabs v-model:activeKey="active" @change="reloadRight">
           <a-tab-pane key="1" tab="字段信息" />
           <a-tab-pane key="2" tab="关联关系" />
+          <template #rightExtra>
+            <SetTableRel v-if="active === '2'" :database="database" @ok="reloadRight" />
+          </template>
         </a-tabs>
         <Table v-if="active === '1'" ref="FieldRef" column="resourceTableField2Column" :query="metaApi.listField">
           <template #mandatory="row">
@@ -24,10 +26,17 @@
             {{AUTO_RULE_TYPE.find(f => f.dataCode === row.autoCreateRule)?.dataValue}}
           </template>
           <template #operation="row">
-            <!-- <EditTableField :database="database" :row="row" @ok="reload" /> -->
+            <EditTableField :database="database" :row="row" @ok="reloadRight" />
           </template>
         </Table>
-        <!-- <Relationships v-else :row="formState" ref="relationRef" /> -->
+        <Table v-else ref="RelRef" column="resourceTableRelColumn" :query="metaApi.listRel">
+          <template #operation="row">
+            <SetTableRel :database="database" :row="row" @ok="reloadRight" />
+            <a-popconfirm :title="`删除关联（${row.relationName}）？`" @confirm="removeRel(row)" placement="topRight">
+              <DeleteOutlined class="red" />
+            </a-popconfirm>
+          </template>
+        </Table>
       </div>
     </div>
   </Modal>
@@ -39,7 +48,8 @@ import { useStore } from 'vuex'
 import { metaApi } from '@/api'
 import { Modal, Form, Table } from '@/components'
 import { editTableItem } from '../form_items'
-// import { EditTableField } from './editTableField.vue'
+import EditTableField from './editTableField.vue'
+import SetTableRel from './setTableRel.vue'
 
 const props = defineProps({
   database: Object,
@@ -71,11 +81,17 @@ const after = async read => {
 }
 const reloadRight = async () => {
   await nextTick()
-  if (active.value === '1') {
-    await FieldRef.value.reload()
-  } else {
-    // await RelRef.value.reload()
+  const params = {
+    tableId: props.row.tableId,
   }
+  if (active.value === '1') {
+    await FieldRef.value.reload(params)
+  } else {
+    await RelRef.value.reload(params)
+  }
+}
+const removeRel = async () => {
+
 }
 const submit = async () => {
   await FormRef.value.Form.validateFields()

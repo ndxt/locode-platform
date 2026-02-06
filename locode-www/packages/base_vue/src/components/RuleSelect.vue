@@ -32,7 +32,7 @@ const reload = async () => {
     options.value = data
   }
 }
-const change = v => emits('change', v)
+const change = (v, o) => emits('change', v, o)
 
 watch(() => props.value, v => {
   internalValue.value = v

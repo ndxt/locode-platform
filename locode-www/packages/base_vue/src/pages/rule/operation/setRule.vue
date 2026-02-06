@@ -7,7 +7,7 @@
     <Form ref="FormRef" class="inline_form" :items="row ? setRuleItem : addRuleItem" :data="formData"
       :disabled="loading" :labelCol="{ span: 6 }">
       <template #ruleFormula>
-        <SetExpression :row="formData" :params="formData.paramsTemp" @ok="changeFormula" />
+        <SetExpression :value="formData.ruleFormula" :params="formData.paramsTemp" @ok="changeFormula" />
       </template>
     </Form>
     <div class="title">参数描述
@@ -79,8 +79,8 @@ const addParam = () => {
   })
 }
 const removeParam = i => formData.paramsTemp.splice(i, 1)
-const changeFormula = async val => {
-  formData.ruleFormula = val
+const changeFormula = async value => {
+  formData.ruleFormula = value
   await FormRef.value.Form.validateFields(['ruleFormula'])
 }
 const submit = async () => {

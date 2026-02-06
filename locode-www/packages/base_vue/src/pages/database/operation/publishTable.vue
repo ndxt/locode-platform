@@ -1,5 +1,5 @@
 <template>
-  <Modal :title="`发布表 ${row.tableName}（${row.tableLabelName}）`" :width="1000" :after="after" :submit="submit"
+  <Modal :title="`发布表 ${row.tableName}（${row.tableLabelName}）`" :width="800" :after="after" :submit="submit"
     :close="close">
     <template #icon>
       <a-tooltip title="发布" placement="right">
