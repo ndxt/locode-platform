@@ -44,7 +44,7 @@ const submit = async () => {
   loading.value = true
   const { code } = await appApi.add(formData)
   if (code === 0) {
-    message.success('新增成功')
+    message.success('保存成功')
     emits('ok')
     return true
   }

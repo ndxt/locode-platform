@@ -23,3 +23,8 @@ export { default as Rule } from './rule/index.vue'
 export { default as Formula } from './formula/index.vue'
 
 export { default as Application } from './application/index.vue'
+export { default as App } from './app/index.vue'
+export { default as Design } from './app/design/index.vue'
+export { default as Develop } from './app/develop/index.vue'
+export { default as Setting } from './app/setting/index.vue'
+export { default as Recycle } from './app/recycle/index.vue'
