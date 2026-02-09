@@ -6,7 +6,7 @@
         <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" @finish="send">
             <a-form-item name="captchaCode">
                 <a-input-group compact>
-                    <a-input v-model:value="formData.captchaCode" placeholder="请输入校验码" style="width: calc(100% - 85px)">
+                    <a-input v-model:value="formData.captchaCode" placeholder="请输入校验码">
                         <template #suffix>
                             <Captcha ref="CaptchaRef" />
                         </template>
@@ -134,5 +134,9 @@ onUnmounted(() => clearInterval(interval))
     .anticon-loading {
         margin-right: 5px;
     }
+}
+
+.ant-input-group {
+    display: flex;
 }
 </style>

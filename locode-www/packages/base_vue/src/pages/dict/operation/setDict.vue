@@ -85,6 +85,7 @@ const after = async read => {
     if (code === 0) {
       Object.assign(formData, data)
       const { dataDictionaries } = data
+
       if (dataDictionaries && dataDictionaries.length) {
         reloadDetail(dataDictionaries)
       }
@@ -138,15 +139,15 @@ const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
   const { dataDictionaries, fieldDesc } = formData
-  const data = {
+  const form_data = {
     ...formData,
     dataDictionaries: flatTree(dataDictionaries),
     fieldDesc: JSON.stringify(fieldDesc)
   }
-  const { code } = await (props.row ? dictApi.set(data) : dictApi.add(data))
+  const { code, data } = await (props.row ? dictApi.set(form_data) : dictApi.add(form_data))
   if (code === 0) {
     message.success('保存成功')
-    emits('ok')
+    emits('ok', data)
     return true
   }
   loading.value = false

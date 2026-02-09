@@ -104,11 +104,11 @@ const reload = async (params, page, sort) => {
     // dataSource.value = [{
     //     key: 1,
     //     index: 1,
-    //     tableId: 1,
-    //     tableName: 'testApp',
-    //     tableLabelName: 'testApp',
-    //     tableType:'T',
-    //     tableStatus: 'N',
+    //     applicationId: 1,
+    //     appName: 'testApp',
+    //     appType: 'T',
+    //     appStatus: 'N',
+    //     creator: "U0000000"
     // }]
     return dataSource.value
 }

@@ -4,8 +4,8 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="appInfo ? addRoleItem : setRoleItem({ options })" :data="formData" :disabled="loading"
-      :labelCol="{ span: 6 }" />
+    <Form ref="FormRef" :items="app ? addRoleItem : setRoleItem({ options })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 
@@ -19,7 +19,7 @@ import { addRoleItem, setRoleItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
-  appInfo: Object,
+  app: Object,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -36,7 +36,7 @@ const after = async read => {
   if (code === 0 && objList && objList.length) {
     options.value.push(...objList)
   }
-  const { row, appInfo } = props
+  const { row, app } = props
   if (row) {
     const { code: code2, data } = await powerApi.getRole({
       topUnit: userInfo.topUnit,
@@ -49,8 +49,8 @@ const after = async read => {
     formData.applicationId = 'GD'
   }
   read()
-  if (appInfo) {
-    const { applicationId, appName } = appInfo
+  if (app) {
+    const { applicationId, appName } = app
     formData.applicationId = applicationId
     formData.appName = appName
   }
@@ -58,14 +58,14 @@ const after = async read => {
 const submit = async () => {
   await FormRef.value.Form.validate()
   loading.value = true
-  const data = {
+  const form_data = {
     ...formData,
     roleType: formData.applicationId === 'GD' ? 'D' : 'S'
   }
-  const { code } = await (props.row ? powerApi.setRole(data) : powerApi.addRole(data))
+  const { code, data } = await (props.row ? powerApi.setRole(form_data) : powerApi.addRole(form_data))
   if (code === 0) {
     message.success('保存成功')
-    emits('ok')
+    emits('ok', data)
     return true
   }
   loading.value = false

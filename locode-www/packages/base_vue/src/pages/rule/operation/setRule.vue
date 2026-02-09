@@ -97,10 +97,10 @@ const submit = async () => {
   }
   delete formData.paramsTemp
   debugger
-  const { code } = await (props.row ? ruleApi.set(formData) : ruleApi.add(formData))
+  const { code, data } = await (props.row ? ruleApi.set(formData) : ruleApi.add(formData))
   if (code === 0) {
     message.success('保存成功')
-    emits('ok')
+    emits('ok', data)
     return true
   }
   loading.value = false

@@ -4,7 +4,33 @@ export const applicationColumn = [
   { title: '创建人', dataIndex: 'creator', align: 'center', width: 100 },
   { title: '修改时间', dataIndex: 'lastUpdateTime', align: 'center' },
   { title: '修改人', dataIndex: 'lastUpdator', width: 100 },
-  { title: '操作', dataIndex: 'operation', width: 110 },
+  { title: '操作', dataIndex: 'operation', width: 140 },
+]
+export const appDatabaseColumn = [
+  { title: '名称', dataIndex: 'resourceName' },
+  { title: 'URL', dataIndex: 'resourceUrl' },
+  { title: '类型', dataIndex: 'resourceType' },
+  { title: '关联时间', dataIndex: 'allotTime', align: 'center', width: 170 },
+  { title: '分配人', dataIndex: 'allotUser', width: 90, align: 'center' },
+  { title: '操作', dataIndex: 'operation', width: 50 },
+]
+export const appDictColumn = [
+  { title: '编码', dataIndex: 'catalogCode' },
+  { title: '名称', dataIndex: 'catalogName' },
+  { title: '描述', dataIndex: 'catalogDesc' },
+  { title: '操作', dataIndex: 'operation', width: 50 },
+]
+export const appRuleColumn = [
+  { title: '名称', dataIndex: 'ruleName' },
+  { title: '类别', dataIndex: 'ruleType', align: 'center' },
+  { title: '表达式', dataIndex: 'ruleFormula' },
+  { title: '描述', dataIndex: 'ruleDesc' },
+  { title: '操作', dataIndex: 'operation', align: 'center', width: 50 },
+]
+export const appRoleColumn = [
+  { title: '名称', dataIndex: 'roleName' },
+  { title: '描述', dataIndex: 'roleDesc' },
+  { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const appI18nColumn = [
   { title: '条目', dataIndex: 'msgKey' },

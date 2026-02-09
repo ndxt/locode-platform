@@ -127,10 +127,10 @@ const submit = async () => {
   await FormRef.value.Form.validate()
   loading.value = true
   const params = getParams()
-  const { code } = await (props.row ? serviceApi.set(params) : serviceApi.add(params))
+  const { code, data } = await (props.row ? serviceApi.set(params) : serviceApi.add(params))
   if (code === 0) {
     message.success('保存成功')
-    emits('ok')
+    emits('ok', data)
     return true
   }
   loading.value = false
@@ -152,6 +152,7 @@ const close = () => {
   width: 100%;
   display: flex;
   margin-bottom: 10px;
+  align-items: center;
   justify-content: space-between;
 
   .anticon {
