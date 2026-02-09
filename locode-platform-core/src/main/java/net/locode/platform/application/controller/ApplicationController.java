@@ -1,5 +1,6 @@
 package net.locode.platform.application.controller;
 
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -197,6 +198,9 @@ public class ApplicationController  extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if(null == applicationInfo){
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+        }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
         List<ApplicationResources> resources = applicationResourcesManager.listApplicationResources(applicationId, resourceType, pageDesc);
         return PageQueryResult.createResult(resources, pageDesc);
