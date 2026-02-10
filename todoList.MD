@@ -21,9 +21,10 @@
 3. src/main/java/net/locode/platform/workflow/service/FlowTaskManager.java 、src/main/java/net/locode/platform/workflow/service/impl/FlowTaskManagerImpl 中实现了获取待办的功能
 4. 
 
-重构 待办管理 组件 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/TaskManagerOperation.java
-1. 旧版代码在：/Users/codefan/projects/centit/centit-dde/centit-dde-core/src/main/java/com/centit/dde/bizopt/WorkFlowTaskManagerOperation.java
-2. 认真阅读旧版代码，并分析，将 WorkFlowTaskManagerOperation 中的能重构到新的组件TaskManagerOperation中，并添加配置文件格式
-3. 可以调用的工作流相关的接口 在 locode-platform-core/src/main/java/net/locode/platform/workflow/service 并且已经添加了部分bean
-4. 在 locode-ai-support/src/main/resources/template/optNodeList.json 添加待办管理组件信息，
-5. 在 locode-ai-support/src/main/resources/template/nodeCallParams 中添加这个组件的参数信息
+重构 流程 流程运行时管理 组件 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/FlowRuntimeOperation.java
+1. 旧版代码在：/Users/codefan/projects/centit/centit-dde/centit-dde-core/src/main/java/com/centit/dde/bizopt/ManageFlowTeamAndVarOperation.java
+2. 认真阅读旧版代码，并分析，将 ManageFlowTeamAndVarOperation 中的功能重构到新的组件 FlowRuntimeOperation 中，并添加配置文件格式
+3. 就代码中只有 流程变量管理、流程角色管理 没有 流程机构管理，需要添加 流程机构管理，管理操作包括： 保存（新增、修改）和 删除。相关的操作在 FlowInstManager 接口中
+4. 可以调用的工作流相关的接口 在 locode-platform-core/src/main/java/net/locode/platform/workflow/service 并且已经添加了部分bean
+5. 在 locode-ai-support/src/main/resources/template/optNodeList.json 添加待办管理组件信息，
+6. 在 locode-ai-support/src/main/resources/template/nodeCallParams 中添加这个组件的参数信息

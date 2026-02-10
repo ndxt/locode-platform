@@ -322,7 +322,7 @@ public interface FlowInstManager {
     List<FlowWorkTeam> viewFlowWorkTeam(String flowInstId, String roleCode);
 
     /**
-     * 分配流程组织机构
+     * 分配流程机构
      *
      * @param flowInstId 流程实例号 不能为空
      * @param roleCode   机构角色 不能为空
@@ -331,7 +331,7 @@ public interface FlowInstManager {
     void assignFlowOrganize(String flowInstId, String roleCode, String unitCode);
 
     /**
-     * 分配工作小组 --办件角色
+     * 分配流程机构 --办件角色
      *
      * @param flowInstId  流程实例号 不能为空
      * @param roleCode    机构角色 不能为空
@@ -340,7 +340,7 @@ public interface FlowInstManager {
     void assignFlowOrganize(String flowInstId, String roleCode, List<String> unitCodeSet);
 
     /**
-     * 分配流程组织机构
+     * 分配流程机构
      *
      * @param flowInstId 流程实例号 不能为空
      * @param roleCode   机构角色 不能为空
@@ -350,7 +350,7 @@ public interface FlowInstManager {
                             String unitCode, String authdesc);
 
     /**
-     * 分配工作小组 --办件角色
+     * 分配流程机构 -- 机构角色
      *
      * @param flowInstId  流程实例号 不能为空
      * @param roleCode    机构角色 不能为空
@@ -360,7 +360,7 @@ public interface FlowInstManager {
                             List<String> unitCodeSet, String authdesc);
 
     /**
-     * 删除工作小组--办件角色
+     * 删除流程机构 -- 机构角色
      *
      * @param flowInstId 流程实例号 不能为空
      * @param roleCode   机构角色 不能为空
@@ -369,7 +369,7 @@ public interface FlowInstManager {
     void deleteFlowOrganize(String flowInstId, String roleCode, String unitCode);
 
     /**
-     * 删除工作小组--办件角色
+     * 删除流程机构 -- 机构角色
      *
      * @param flowInstId 流程实例号 不能为空
      * @param roleCode   机构角色 不能为空
@@ -377,7 +377,7 @@ public interface FlowInstManager {
     void deleteFlowOrganize(String flowInstId, String roleCode);
 
     /**
-     * 查看工作小组
+     * 查看流程机构
      *
      * @param flowInstId 流程实例号 不能为空
      * @return Map roleCode,Set unitCode
