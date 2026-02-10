@@ -1,12 +1,11 @@
 {
   "flowStatus": "流程状态管理",
   "callParams": {
-    "optType": "stopFlow | suspendFlow | activateFlow | rollbackNode | reclaimNode | resetNode | deleteFlow",
+    "optType": "stopFlow | suspendFlow | activateFlow | deleteFlow | suspendNode | activateNode | updateNodeState",
     "flowInstId": "流程实例ID（stopFlow/suspendFlow/activateFlow/deleteFlow必填）",
-    "nodeInstId": "节点实例ID（rollbackNode/reclaimNode/resetNode必填）",
-    "managerUser": "用户代码（reclaimNode/deleteFlow可选，默认当前用户）",
-    "userCode": "用户代码（resetNode可选，没有默认值，标识重置节点时同时指定操作人员）",
     "adminDesc": "管理原因说明（stopFlow/suspendFlow/activateFlow可选）",
-    "closeNodeType": "关闭节点类型（resetNode可选，默认A）"
+    "nodeInstId": "节点实例ID（suspendNode/activateNode/updateNodeState必填）",
+    "newState": "节点状态（updateNodeState必填）",
+    "managerUser": "用户代码（deleteFlow可选，默认当前用户）"
   }
 }

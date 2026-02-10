@@ -8,7 +8,6 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.FlowInstManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,24 +21,19 @@ public class FlowStatusOperation implements BizOperation {
     private FlowInstManager flowInstManager;
 
     @Autowired
-    private FlowEngine flowEngine;
-
-    @Autowired
     private MessageSource messageSource;
 
     /**
      * 流程状态管理，流程实例状态管理（包括删除流程），和流程节点状态管理,
-     * optType: "stopFlow | suspendFlow | activateFlow | rollbackNode | reclaimNode | resetNode | deleteFlow",
+     * optType: "stopFlow | suspendFlow | activateFlow | deleteFlow | suspendNode | activateNode | updateNodeState",
      *
      * stopFlow/suspendFlow/activateFlow:
      * flowInstId: "流程实例ID（必填）",
      * adminDesc: "管理原因说明（可选）",
      *
-     * rollbackNode/reclaimNode/resetNode:
+     * suspendNode/activateNode/updateNodeState:
      * nodeInstId: "节点实例ID（必填）",
-     * managerUser: "用户代码（reclaimNode/deleteFlow可选，默认当前用户）",
-     * closeNodeType: "关闭节点类型（resetNode可选，默认A）",
-     * userCode: "用户代码（resetNode可选，没有默认值，标识重置节点时同时指定操作人员）",
+     * newState: "节点状态（updateNodeState必填）",
      *
      * deleteFlow:
      * flowInstId: "流程实例ID（必填）",
@@ -65,10 +59,10 @@ public class FlowStatusOperation implements BizOperation {
             case "stopFlow" -> handleFlowInstStatus(bizOptNode, varTrans, dataOptContext, "stop");
             case "suspendFlow" -> handleFlowInstStatus(bizOptNode, varTrans, dataOptContext, "suspend");
             case "activateFlow" -> handleFlowInstStatus(bizOptNode, varTrans, dataOptContext, "activate");
-            case "rollbackNode" -> handleRollbackNode(bizOptNode, varTrans, dataOptContext);
-            case "reclaimNode" -> handleReclaimNode(bizOptNode, varTrans, dataOptContext);
-            case "resetNode" -> handleResetNode(bizOptNode, varTrans, dataOptContext);
             case "deleteFlow" -> handleDeleteFlow(bizOptNode, varTrans, dataOptContext);
+            case "suspendNode" -> handleSuspendNode(bizOptNode, varTrans, dataOptContext);
+            case "activateNode" -> handleActivateNode(bizOptNode, varTrans, dataOptContext);
+            case "updateNodeState" -> handleUpdateNodeState(bizOptNode, varTrans, dataOptContext);
             default -> ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("dde.614.parameter_not_correct",
                     new Object[]{"optType"}, dataOptContext.getLocale()));
@@ -110,7 +104,25 @@ public class FlowStatusOperation implements BizOperation {
         return BizOptUtil.createResponseSuccessData(1);
     }
 
-    private ResponseData handleRollbackNode(OptNode bizOptNode, BizModelJSONTransform varTrans,
+    private ResponseData handleSuspendNode(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                           DataOptContext dataOptContext) {
+        String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
+        if (StringUtils.isBlank(nodeInstId)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank",
+                    new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
+        }
+        UserInfo managerUser = dataOptContext.getCurrentUser();
+        if (managerUser == null) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank",
+                    new Object[]{"currentUser"}, dataOptContext.getLocale()));
+        }
+        flowInstManager.suspendNodeInstance(nodeInstId, managerUser);
+        return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private ResponseData handleActivateNode(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                             DataOptContext dataOptContext) {
         String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
         if (StringUtils.isBlank(nodeInstId)) {
@@ -124,30 +136,23 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        flowEngine.rollBackNode(nodeInstId, managerUser);
+        flowInstManager.activizeNodeInstance(nodeInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
-    private ResponseData handleReclaimNode(OptNode bizOptNode, BizModelJSONTransform varTrans,
-                                           DataOptContext dataOptContext) {
+    private ResponseData handleUpdateNodeState(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                               DataOptContext dataOptContext) {
         String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
         if (StringUtils.isBlank(nodeInstId)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
-        String managerUser = bizOptNode.getStringParam(varTrans, "managerUser", dataOptContext.getCurrentUserCode());
-        flowEngine.reclaimNode(nodeInstId, managerUser);
-        return BizOptUtil.createResponseSuccessData(1);
-    }
-
-    private ResponseData handleResetNode(OptNode bizOptNode, BizModelJSONTransform varTrans,
-                                         DataOptContext dataOptContext) {
-        String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
-        if (StringUtils.isBlank(nodeInstId)) {
+        String newState = bizOptNode.getStringParam(varTrans, "newState", null);
+        if (StringUtils.isBlank(newState)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
-                    new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
+                    new Object[]{"newState"}, dataOptContext.getLocale()));
         }
         UserInfo managerUser = dataOptContext.getCurrentUser();
         if (managerUser == null) {
@@ -155,12 +160,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        String closeNodeType = bizOptNode.getStringParam(varTrans, "closeNodeType", "A");
-        flowEngine.resetFlowToThisNode(nodeInstId, closeNodeType, managerUser);
-        String userCode = bizOptNode.getStringParam(varTrans, "userCode", null);
-        if (StringUtils.isNotBlank(userCode)) {
-            flowInstManager.assignNodeTask(nodeInstId, userCode, managerUser, "重置节点时指定");
-        }
+        flowInstManager.updateNodeState(nodeInstId, newState, managerUser);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -173,6 +173,11 @@ public class FlowStatusOperation implements BizOperation {
                     new Object[]{"flowInstId"}, dataOptContext.getLocale()));
         }
         String managerUser = bizOptNode.getStringParam(varTrans, "managerUser", dataOptContext.getCurrentUserCode());
+        if (StringUtils.isBlank(managerUser)) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank",
+                    new Object[]{"managerUser"}, dataOptContext.getLocale()));
+        }
         boolean deleted = flowInstManager.deleteFlowInstById(flowInstId, managerUser);
         return BizOptUtil.createResponseSuccessData(deleted ? 1 : 0);
     }

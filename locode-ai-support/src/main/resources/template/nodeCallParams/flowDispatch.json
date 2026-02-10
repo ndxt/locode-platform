@@ -1,0 +1,14 @@
+{
+  "flowDispatch": "流程调度管理",
+  "callParams": {
+    "optType": "rollbackNode | reclaimNode | resetNode | addPreNode",
+    "nodeInstId": "节点实例ID（rollbackNode/reclaimNode/resetNode/addPreNode必填）",
+    "managerUser": "用户代码（reclaimNode可选，默认当前用户）",
+    "closeNodeType": "关闭节点类型（resetNode可选，默认A）",
+    "userCode": "用户代码（resetNode指定操作人员 / addPreNode节点处理人必填）",
+    "flowInstId": "流程实例ID（addPreNode必填）",
+    "nodeCode": "加签节点代码（addPreNode必填）",
+    "createUser": "创建人代码（addPreNode可选，默认当前用户）",
+    "unitCode": "加签节点处理机构（addPreNode可选）"
+  }
+}

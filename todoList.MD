@@ -36,3 +36,11 @@
 根据 参数 flowVariable 变量、flowTeam 办件角色（流程工作组）和 flowOrganize （流程机构）中的数据
 来设置对应的流程变量、角色 和 机构， 如果对应的值为 空（null 或者 blank） 则删除对应的流程变量、角色 和 机构
 setType: "byFlow | byNode" 逻辑不变，是为了获取流程的实例信息和对应的token
+----
+
+重构 FlowStatusOperation 和 FlowDispatchOperation 
+1. 将 FlowStatusOperation 中的  rollbackNode | reclaimNode | resetNode  迁移到 FlowDispatchOperation 中
+2. 在 FlowStatusOperation 中添加 节点的状态管理: 挂起节点 suspendNodeInstance 激活节点 activizeNodeInstance 关闭节点 updateNodeState
+3. 在 FlowDispatchOperation 添加 加签操作 （调用 flowEngine.createPrepNodeInst)
+4. 在 locode-ai-support/src/main/resources/template/optNodeList.json 修改对应的两个组件信息
+5. 在 locode-ai-support/src/main/resources/template/nodeCallParams 修改对应的两个组件信息
