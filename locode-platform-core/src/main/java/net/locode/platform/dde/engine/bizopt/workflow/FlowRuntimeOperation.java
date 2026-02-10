@@ -6,10 +6,23 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.workflow.service.FlowInstManager;
+import net.locode.platform.workflow.service.FlowTaskManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 @Service("flowRuntimeOperation")
 public class FlowRuntimeOperation implements BizOperation {
+    @Autowired
+    private FlowTaskManager flowTaskManager;
+
+    @Autowired
+    private FlowInstManager flowInstManager;
+
+    @Autowired
+    private MessageSource messageSource;
+
 
 
     /**
