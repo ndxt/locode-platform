@@ -67,7 +67,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
                         "应用ID已存在：" + applicationInfo.getApplicationId());
             }
         }
-        if(StringUtils.isNotBlank(applicationInfo.getProjectManager())){
+        if(StringUtils.isBlank(applicationInfo.getProjectManager())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "创建项目时必须同时指定项目经理。");
         }
