@@ -15,9 +15,12 @@
                 <a-tooltip title="运行" placement="left">
                     <PlayCircleOutlined class="green" @click="preview(row)" />
                 </a-tooltip>
+                <a-tooltip title="开发" placement="right">
+                    <CodeOutlined class="orange" @click="dev(row)" />
+                </a-tooltip>
                 <template v-if="isSA">
+                    <SetDispense :app="row" @ok="reload" />
                     <SetApp :row="row" @ok="reload" />
-                    <SetDispense :row="row" @ok="reload" />
                     <a-popconfirm :title="`删除应用（${row.appName}）？`" @confirm="remove(row)">
                         <DeleteOutlined class="red" />
                     </a-popconfirm>
@@ -29,6 +32,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, fileApi } from '@/api'
@@ -39,9 +43,9 @@ import SetApp from './operation/setApp.vue'
 import SetDispense from './operation/setDispense.vue'
 
 const TableRef = ref(null)
+const router = useRouter()
 const store = useStore()
 const userInfo = getCache('userInfo')
-const userss = ref('')
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({
     topUnit: userInfo.topUnit,
@@ -50,6 +54,14 @@ const reload = async () => {
     await TableRef.value.reload(params)
 }
 const preview = ({ applicationId }) => window.open(`/locode/page/#/apps/${applicationId}`)
+const dev = async row => {
+    const { applicationId } = row
+    const resolve = router.resolve({
+        name: 'design',
+        params: { applicationId },
+    })
+    window.open(resolve.href, '_blank')
+}
 const remove = async ({ applicationId }) => {
     const { code } = await appApi.remove(applicationId)
     if (code === 0) {

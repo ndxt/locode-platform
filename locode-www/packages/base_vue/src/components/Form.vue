@@ -1,7 +1,7 @@
 <template>
     <a-form ref="Form" v-bind="$attrs" :model="data" :rules="rules">
         <template v-for="(v, i) in items" :key="i">
-            <a-form-item v-if="v" v-bind="v.attrs" :name="v.key2 ? v.key[v.key2] : v.key" :label="v.label">
+            <a-form-item v-if="v" v-bind="v.attrs" :name="v.key" :label="v.label">
                 <Widget :item="v" />
             </a-form-item>
         </template>
@@ -61,8 +61,8 @@ const Widgets = {
 }
 const Widget = ({ item }) => {
     const { data } = props
-    const { key, key2, type, readonly, property } = item
-    const value = key2 ? data[key][key2] : data[key]
+    const { key, type, readonly, property } = item
+    const value = data[key]
     if (slots[key]) {
         return slots[key]()
     } else if (readonly) {
@@ -74,7 +74,7 @@ const Widget = ({ item }) => {
         return h(Widgets[type], {
             ...property,
             [valueType(type)]: value,
-            [`onUpdate:${valueType(type)}`]: value => key2 ? data[key][key2] = value : data[key] = value,
+            [`onUpdate:${valueType(type)}`]: value => data[key] = value,
         }, () => property?.text || null)
     }
 }

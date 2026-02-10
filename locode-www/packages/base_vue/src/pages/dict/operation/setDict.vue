@@ -8,6 +8,7 @@
       <div class="left">
         <Form ref="FormRef" :items="row ? setDictItem : addDictItem({ isSystem })" :data="formData" :disabled="loading"
           :labelCol="{ span: 6 }" />
+        <Form :items="setDictFieldDescItem" :data="fieldDesc" :disabled="loading" :labelCol="{ span: 6 }" />
       </div>
       <div class="right">
         <div class="title">
@@ -42,7 +43,7 @@ import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
 import { flatTree, buildTree, getCache } from '@/utils'
 import { Modal, Table, Upload, Form } from '@/components'
-import { addDictItem, setDictItem } from '../form_items'
+import { addDictItem, setDictItem, setDictFieldDescItem } from '../form_items'
 import SyncDict from './syncDict.vue'
 import SetDictDetail from './setDictDetail.vue'
 
@@ -60,19 +61,18 @@ const isSystem = computed(() => store.state.isSystem)
 const loading = ref(false)
 const formData = reactive({
   topUnit: userInfo.topUnit,
-  // optId: '',
   catalogStyle: 'F',
   catalogType: 'L',
-  fieldDesc: {
-    dataCode: '',
-    dataValue: '',
-    dataOrder: '',
-    parentCode: '',
-    extraCode2: '',
-    dataDesc: '',
-    dataStatus: 'F',
-  },
   dataDictionaries: [],
+})
+const fieldDesc = reactive({
+  dataCode: '',
+  dataValue: '',
+  dataOrder: '',
+  parentCode: '',
+  extraCode2: '',
+  dataDesc: '',
+  dataStatus: 'F',
 })
 const after = async read => {
   const { row, appInfo } = props
@@ -84,8 +84,8 @@ const after = async read => {
     read()
     if (code === 0) {
       Object.assign(formData, data)
+      Object.assign(fieldDesc, data?.fieldDesc)
       const { dataDictionaries } = data
-
       if (dataDictionaries && dataDictionaries.length) {
         reloadDetail(dataDictionaries)
       }
@@ -138,11 +138,11 @@ const removeDetail = async ({ id }) => {
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
-  const { dataDictionaries, fieldDesc } = formData
+  const { dataDictionaries } = formData
   const form_data = {
     ...formData,
+    fieldDesc,
     dataDictionaries: flatTree(dataDictionaries),
-    fieldDesc: JSON.stringify(fieldDesc)
   }
   const { code, data } = await (props.row ? dictApi.set(form_data) : dictApi.add(form_data))
   if (code === 0) {
@@ -154,15 +154,6 @@ const submit = async () => {
 }
 const close = () => {
   FormRef.value?.Form.resetFields()
-  formData.fieldDesc = {
-    dataCode: '',
-    dataValue: '',
-    dataOrder: '',
-    parentCode: '',
-    extraCode2: '',
-    dataDesc: '',
-    dataStatus: 'F',
-  }
   formData.dataDictionaries = []
   loading.value = false
 }

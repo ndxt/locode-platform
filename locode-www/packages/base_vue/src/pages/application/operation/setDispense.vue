@@ -10,7 +10,7 @@
       <template #creator>
         <a-input-group compact>
           <UserSelect v-model:value="formData.creator" :allowClear="false" :disabledOption="[formData.creator]" />
-          <a-button class="blue" @click="transfer">保存</a-button>
+          <a-button class="blue" :loading="loading" @click="transfer">保存</a-button>
         </a-input-group>
       </template>
     </Form>

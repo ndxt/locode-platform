@@ -2,7 +2,7 @@ import { createStore } from 'vuex'
 import router from '@/router'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { theme } from 'ant-design-vue'
-import { authApi, tenantApi } from '@/api'
+import { authApi, tenantApi, appApi } from '@/api'
 import { setCache, delCache } from '@/utils'
 
 export default createStore({
@@ -44,6 +44,7 @@ export default createStore({
         },
         isSystem: true,
         isAdmin: true,
+        appInfo: {},
         dict: {     // 以下暂时写死，其它字典会发请求后暂存
             DATABASE_CATEGORY: [
                 { dataCode: 'D', dataValue: '关系型数据库' },
@@ -152,6 +153,13 @@ export default createStore({
                 }
                 setCache('userInfo', userInfo)
                 return userInfo
+            }
+        },
+        async reloadApp({ commit }, { params }) {
+            const { applicationId, menuId } = params
+            const { code, data } = await appApi.get(applicationId)
+            if (code === 0) {
+                commit('setState', { appInfo: data })
             }
         },
         setDict({ commit, state }, { catalogCode, options }) {
