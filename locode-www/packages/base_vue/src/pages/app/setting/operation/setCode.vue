@@ -10,7 +10,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 import { Modal, MonacoEditor } from '@/components'
 
 const props = defineProps({
@@ -32,15 +32,6 @@ const submit = () => {
 const close = () => {
   internalValue.value = ''
 }
-
-// watch(
-//   () => Modal.value?.visible,
-//   (isOpen) => {
-//     if (isOpen && !props.modelValue && props.defaultValue) {
-//       emits('update:modelValue', props.defaultValue)
-//     }
-//   },
-// )
 </script>
 
 <style scoped lang="less"></style>

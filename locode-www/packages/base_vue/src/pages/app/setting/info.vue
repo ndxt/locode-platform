@@ -1,4 +1,7 @@
 <template>
+    <div class="save">
+        <a-button class="blue" :loading="loading" @click="save">保存</a-button>
+    </div>
     <div class="info_form">
         <Form ref="FormRef" :items="settingInfoItem({ uploadOk })" :data="formData" :disabled="loading"
             :labelCol="{ span: 3 }">
@@ -29,22 +32,13 @@
             </template>
         </Form>
     </div>
-    <a-button class="blue save" :loading="loading" @click="save">保存</a-button>
-    <!-- <div style="margin-top: 30px; display: flex; justify-content: space-around;">
-        <b></b>
-        <a-button type="primary" :loading="exporting" @click="prepareExport">
-            <ExportOutlined v-if="!exporting" />{{ exporting ? '导出中...' : '导出应用' }}
-        </a-button>
-        <ExportApplicationOperation />
-        <a-button @click="prepareWrap" style="background: #2db7f5; color: #fff; border-color: #2db7f5;">
-            <ExportOutlined />导出资源包
-        </a-button>
-        <ImportApplicationOperation />
-        <a-button danger type="primary" :disabled="!leader" @click="remove">
-            <DeleteOutlined />删除应用
-        </a-button>
-        <RemoveApplicationOperation ref="RemoveRef" />
-    </div> -->
+    <div class="operate">
+        <a-button class="blue" :loading="exporting" @click="exportApp">导出应用</a-button>
+        <a-button class="purple" @click="exportWrap">导出资源包</a-button>
+        <ExportApp />
+        <!-- <ImportApp /> -->
+        <RemoveApp />
+    </div>
 </template>
 
 <script setup>
@@ -57,16 +51,18 @@ import { getCache } from '@/utils'
 import { Form } from '@/components'
 import { settingInfoItem, settingInfoSetUpItem } from '../form_items'
 import SetCode from './operation/setCode.vue'
+import ExportApp from './operation/exportApp.vue'
+// import ImportApp from './operation/importApp.vue'
+import RemoveApp from './operation/removeApp.vue'
 
 const FormRef = ref(null)
-const RemoveRef = ref(null)
 const route = useRoute()
 const store = useStore()
 const userInfo = getCache('userInfo')
 const appInfo = computed(() => store.state.appInfo)
 // const languageOption = computed(() => store.state.language)
 const loading = ref(false)
-// const exporting = ref(false)
+const exporting = ref(false)
 // const leader = ref(false)
 const loginPageOption = ref([])
 const formData = reactive({})
@@ -81,6 +77,23 @@ const appSetUp = reactive({
     useRoute: false,
     routeCode: '',
 })
+const reload = async () => {
+    Object.assign(formData, appInfo.value)
+    appSetUp.applicationId = appInfo.value?.applicationId
+    // const res = await groupAsk.query({
+    //     params: { groupId: route.params.appId },
+    //     page: { pageSize: 999 },
+    // })
+    // if (res.data.code === 0) {
+    //     const list = res.data.data.objList
+    //     if (list && list.length) {
+    //         const ld = list.filter(d => d.workGroupParameter.roleCode === '组长' && userInfo.value.userCode === d.workGroupParameter.userCode)
+    //         leader.value = ld && ld.length > 0
+    //     }
+    // }
+    // const LoginPagelist = await appApi.getLoginPage(appInfo.value.osId)
+    // data.value.LoginList = LoginPagelist.data.data.submenu
+}
 const copyId = () => {
     const input = document.createElement('input')
     input.value = appInfo.value.applicationId
@@ -102,42 +115,16 @@ const save = async () => {
     }
     loading.value = false
 }
-const reload = async () => {
-    Object.assign(formData, appInfo.value)
-    appSetUp.applicationId = appInfo.value?.applicationId
-    // const res = await groupAsk.query({
-    //     params: { groupId: route.params.appId },
-    //     page: { pageSize: 999 },
-    // })
-    // if (res.data.code === 0) {
-    //     const list = res.data.data.objList
-    //     if (list && list.length) {
-    //         const ld = list.filter(d => d.workGroupParameter.roleCode === '组长' && userInfo.value.userCode === d.workGroupParameter.userCode)
-    //         leader.value = ld && ld.length > 0
-    //     }
-    // }
-    // const LoginPagelist = await appApi.getLoginPage(appInfo.value.osId)
-    // data.value.LoginList = LoginPagelist.data.data.submenu
-}
-const setI18n = () => {
-    const { i18n } = data.value.appSetUp
-    if (i18n) {
-        store.commit('setState', { i18n })
-    }
-}
-const prepareExport = async () => {
+const exportApp = async () => {
     exporting.value = true
-    const res = await appApi.prepareExport(appInfo.value.osId)
-    if (res.data) {
-        window.open(appApi.export(res.data))
+    const { code, data } = await appApi.get(appInfo.value?.applicationId)
+    if (code === 0 && data) {
+        window.open(appApi.get(data))
     }
     exporting.value = false
 }
-const prepareWrap = async () => {
-    window.open(appApi.exportWrap(appInfo.value.osId))
-}
-const remove = () => {
-    dangerRemove(`删除当前应用：[${appInfo.value.osName}]`, () => RemoveRef.value.Modal.open())
+const exportWrap = async () => {
+    window.open(appApi.get(appInfo.value?.applicationId))
 }
 
 onMounted(() => {
@@ -147,7 +134,6 @@ onMounted(() => {
     //     if (data.value.appSetUp && typeof data.value.appSetUp === 'string') {
     //         data.value.appSetUp = JSON.parse(data.value.appSetUp)
     //     }
-    //     setI18n()
     // }
 })
 </script>
@@ -183,7 +169,17 @@ onMounted(() => {
 }
 
 .save {
-    width: auto;
+    width: 900px;
+    margin: 0 auto 20px auto;
+    text-align: right;
+}
+
+.operate {
+    width: 900px;
+    display: flex;
     margin: 20px auto 0 auto;
+    padding: 0 10px;
+    display: flex;
+    justify-content: space-around;
 }
 </style>

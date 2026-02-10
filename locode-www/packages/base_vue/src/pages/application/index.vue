@@ -15,7 +15,7 @@
                 <a-tooltip title="运行" placement="left">
                     <PlayCircleOutlined class="green" @click="preview(row)" />
                 </a-tooltip>
-                <a-tooltip title="开发" placement="right">
+                <a-tooltip title="开发" >
                     <CodeOutlined class="orange" @click="dev(row)" />
                 </a-tooltip>
                 <template v-if="isSA">

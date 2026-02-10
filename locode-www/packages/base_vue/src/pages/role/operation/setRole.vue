@@ -5,7 +5,7 @@
       <a-button v-else class="green">新建</a-button>
     </template>
     <Form ref="FormRef" :items="app ? addRoleItem : setRoleItem({ options })" :data="formData" :disabled="loading"
-      :labelCol="{ span: 5 }" />
+      :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 

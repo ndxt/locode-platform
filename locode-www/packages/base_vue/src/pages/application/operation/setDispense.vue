@@ -17,7 +17,7 @@
     <div class="title">资源配置
       <div>
         <PullDispense :app="app" resourceType="1" :disabledData="databaseList" @ok="reloadDatabase" />
-        <SetDatabase @ok="({ resourceId }) => add({ resourceId, resourceType: '1', reloadDatabase })" />
+        <SetDatabase @ok="({ resourceId }) => dispense({ resourceId, resourceType: '1', reloadDatabase })" />
       </div>
     </div>
     <Table ref="DatabaseRef" column="appDatabaseColumn" :query="appApi.listDispense">
@@ -35,7 +35,7 @@
     <div class="title">字典配置
       <div>
         <PullDispense :app="app" resourceType="2" :disabledData="dictList" @ok="reloadDict" />
-        <SetDict @ok="({ catalogCode }) => add({ resourceId: catalogCode, resourceType: '2', reloadDict })" />
+        <SetDict @ok="({ catalogCode }) => dispense({ resourceId: catalogCode, resourceType: '2', reloadDict })" />
       </div>
     </div>
     <Table ref="DictRef" column="appDictColumn" :query="appApi.listDispense">
@@ -50,7 +50,7 @@
     <div class="title">规则配置
       <div>
         <PullDispense :app="app" resourceType="3" :disabledData="ruleList" @ok="reloadRule" />
-        <SetRule @ok="({ ruleId }) => add({ resourceId: ruleId, resourceType: '3', reloadRule })" />
+        <SetRule @ok="({ ruleId }) => dispense({ resourceId: ruleId, resourceType: '3', reloadRule })" />
       </div>
     </div>
     <Table ref="RuleRef" column="appRuleColumn" :query="appApi.listDispense">
@@ -164,7 +164,7 @@ const reloadRole = async () => {
     RoleRef.value.reload()
   }
 }
-const add = async ({ resourceId, resourceType, reload = () => null }) => {
+const dispense = async ({ resourceId, resourceType, reload = () => null }) => {
   const { code } = appApi.addDispense({
     // topUnit: userInfo.topUnit,
     applicationId: props.app.applicationId,

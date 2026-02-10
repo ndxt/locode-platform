@@ -23,3 +23,50 @@ export const settingInfoSetUpItem = ({ loginPageOption }) => [
     { key: 'useJsCode', label: 'JS脚本', type: 'Switch' },
     { key: 'useRouteCode', label: '路由脚本', type: 'Switch' },
 ]
+export const settingExportAppItem = [
+    { key: 'appName', label: '名称', readonly: true },
+    { key: 'moduleId', label: '业务模块', type: 'Select', validate: true },
+]
+export const settingImportAppItem = [
+    { key: 'appName', label: '名称', readonly: true },
+]
+export const settingRemoveAppItem = [
+    {
+        key: 'appName', label: '名称', type: 'Input',
+        validate: (value, { appNameConf }) => {
+            if (!value) return Promise.reject('名称不能为空')
+            if (appNameConf !== value) return Promise.reject('当前应用名称不正确')
+            return Promise.resolve(true)
+        },
+    },
+]
+export const settingReloadDatabaseItem = ({ reload }) => [
+    { key: 'resourceName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'resourceType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DATABASE_CATEGORY', onChange: reload, style: { width: '180px' } } },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
+export const settingReloadDictItem = ({ reload }) => [
+    { key: 'catalogCode', label: '编码', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'catalogName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    {
+        key: 'catalogType', label: '类别', type: 'Select',
+        property: {
+            options: [{ label: '列表', value: 'L' }, { label: '树型', value: 'T' }],
+            onChange: reload, style: { width: '180px' },
+        },
+    },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
+export const settingReloadRuleItem = ({ reload }) => [
+    { key: 'ruleName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'ruleType', label: '类别', type: 'DictSelect', property: { catalogCode: 'RULE_TYPE', onChange: reload, style: { width: '180px' } } },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
+export const settingReloadRoleItem = [
+    { key: 'roleName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]

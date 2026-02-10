@@ -38,15 +38,16 @@ const userInfo = getCache('userInfo')
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
+    const { ruleName, ruleType } = params
     await TableRef.value.reload({
         topUnit: userInfo.topUnit,
-        ruleType: params.ruleType,
-        '(like)ruleName_lk': params.ruleName
+        ruleType: ruleType,
+        '(like)ruleName_lk': ruleName,
     })
 }
 const remove = async ({ ruleId }) => {
-    const res = await ruleApi.remove(ruleId)
-    if (res.data.code === 0) {
+    const { code } = await ruleApi.remove(ruleId)
+    if (code === 0) {
         message.success('删除成功')
         await reload()
     }
