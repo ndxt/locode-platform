@@ -28,3 +28,10 @@
 4. 可以调用的工作流相关的接口 在 locode-platform-core/src/main/java/net/locode/platform/workflow/service 并且已经添加了部分bean
 5. 在 locode-ai-support/src/main/resources/template/optNodeList.json 添加待办管理组件信息，
 6. 在 locode-ai-support/src/main/resources/template/nodeCallParams 中添加这个组件的参数信息
+
+---
+
+根据FlowRuntimeOperation的36～57行的注释 重写 FlowRuntimeOperation 的操作逻辑
+根据 参数 flowVariable 变量、flowTeam 办件角色（流程工作组）和 flowOrganize （流程机构）中的数据
+来设置对应的流程变量、角色 和 机构， 如果对应的值为 空（null 或者 blank） 则删除对应的流程变量、角色 和 机构
+setType: "byFlow | byNode" 逻辑不变，是为了获取流程的实例信息和对应的token

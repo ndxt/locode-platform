@@ -13,7 +13,7 @@ public class FlowDispatchOperation implements BizOperation {
 
 
     /**
-     * 流程调度管理：回退、从某节点重新运行（可以指定人员）、
+     * 流程调度管理：回退、从某节点重新运行（可以指定人员）、加签
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
