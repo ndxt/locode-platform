@@ -211,7 +211,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (StringUtils.isNotBlank(topUnit)) {
             filterMap.put("topUnit", topUnit);
         }
-        filterMap.put("appStatus", ConstValueRepo.DATA_VALID_STATUS_FALSE); // 排除已删除的应用 F : "!X"
+        filterMap.put("appStatus", ConstValueRepo.DATA_VALID_STATUS_TRUE); // 排除已删除的应用 F : "!X"
         return applicationInfoDao.listObjectsByProperties(filterMap, pageDesc);
     }
 
