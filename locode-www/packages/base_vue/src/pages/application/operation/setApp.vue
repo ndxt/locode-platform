@@ -26,8 +26,8 @@ const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
-  const { topUnit, userCode } = userInfo
-  Object.assign(formData, { topUnit, creator: userCode })
+  const { topUnit } = userInfo
+  Object.assign(formData, { topUnit })
   const { row } = props
   if (row) {
     const { code, data } = await appApi.get(row.applicationId)

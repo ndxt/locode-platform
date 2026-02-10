@@ -157,10 +157,10 @@ export default createStore({
         },
         async reloadApp({ commit }, { params }) {
             const { applicationId, menuId } = params
-            const { code, data } = await appApi.get(applicationId)
-            if (code === 0) {
-                commit('setState', { appInfo: data })
-            }
+            // const { code, data } = await appApi.get(applicationId)
+            // if (code === 0) {
+            //     commit('setState', { appInfo: data })
+            // }
         },
         setDict({ commit, state }, { catalogCode, options }) {
             commit('setState', {

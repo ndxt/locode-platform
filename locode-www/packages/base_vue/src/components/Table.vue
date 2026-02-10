@@ -101,15 +101,15 @@ const reload = async (params, page, sort) => {
         }
     }
     loading.value = false
-    dataSource.value = [{
-        key: 1,
-        index: 1,
-        applicationId: 1,
-        appName: 'testApp',
-        appType: 'T',
-        appStatus: 'N',
-        creator: "U0000000"
-    }]
+    // dataSource.value = [{
+    //     key: 1,
+    //     index: 1,
+    //     applicationId: 1,
+    //     appName: 'testApp',
+    //     appType: 'T',
+    //     appStatus: 'N',
+    //     creator: "U0000000"
+    // }]
     return dataSource.value
 }
 const change = ({ current, pageSize }, filters, { field, order }) => {
