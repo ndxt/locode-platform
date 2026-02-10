@@ -67,6 +67,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
                         "应用ID已存在：" + applicationInfo.getApplicationId());
             }
         }
+        if(StringUtils.isNotBlank(applicationInfo.getAppType())){
+            applicationInfo.setAppType("L");
+        }
         // 生成应用ID
         Date currentTime = DatetimeOpt.currentUtilDate();
         applicationInfo.setCreator(currentUser.getUserCode());

@@ -39,7 +39,7 @@ public class ApplicationInfo implements Serializable {
     private String appStatus;
 
     @Column(name = "APP_TYPE")
-    @Schema(title = "应用类型")
+    @Schema(title = "应用类型，P(PaaS平台业务） L(基于Locde研发的业务) O（外部业务）")
     private String appType;
 
     @Basic(fetch = FetchType.LAZY)
@@ -79,4 +79,8 @@ public class ApplicationInfo implements Serializable {
     @Schema(title = "项目经理", description = "项目经理")
     @Transient
     private String projectManager;
+
+    public ApplicationInfo() {
+        appType = "L";
+    }
 }
