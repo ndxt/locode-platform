@@ -20,3 +20,10 @@
 2. 重新设计 taskType 的值，并添加值和代表列表的映射关系
 3. src/main/java/net/locode/platform/workflow/service/FlowTaskManager.java 、src/main/java/net/locode/platform/workflow/service/impl/FlowTaskManagerImpl 中实现了获取待办的功能
 4. 
+
+重构 待办管理 组件 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/TaskManagerOperation.java
+1. 旧版代码在：/Users/codefan/projects/centit/centit-dde/centit-dde-core/src/main/java/com/centit/dde/bizopt/WorkFlowTaskManagerOperation.java
+2. 认真阅读旧版代码，并分析，将 WorkFlowTaskManagerOperation 中的能重构到新的组件TaskManagerOperation中，并添加配置文件格式
+3. 可以调用的工作流相关的接口 在 locode-platform-core/src/main/java/net/locode/platform/workflow/service 并且已经添加了部分bean
+4. 在 locode-ai-support/src/main/resources/template/optNodeList.json 添加待办管理组件信息，
+5. 在 locode-ai-support/src/main/resources/template/nodeCallParams 中添加这个组件的参数信息
