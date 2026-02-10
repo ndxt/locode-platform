@@ -68,7 +68,7 @@ public class ModuleController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
         if (applicationInfo == null) {
-            throw new IllegalArgumentException("应用信息不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
                 moduleInfo.getApplicationId(), currentUser.getUserCode());
