@@ -67,7 +67,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
                         "应用ID已存在：" + applicationInfo.getApplicationId());
             }
         }
-        if(StringUtils.isNotBlank(applicationInfo.getProjectManager())){
+        if(StringUtils.isBlank(applicationInfo.getProjectManager())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "创建项目时必须同时指定项目经理。");
         }
@@ -211,7 +211,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (StringUtils.isNotBlank(topUnit)) {
             filterMap.put("topUnit", topUnit);
         }
-        filterMap.put("appStatus", ConstValueRepo.DATA_VALID_STATUS_FALSE); // 排除已删除的应用 F : "!X"
+        filterMap.put("appStatus", ConstValueRepo.DATA_VALID_STATUS_TRUE); // 排除已删除的应用 F : "!X"
         return applicationInfoDao.listObjectsByProperties(filterMap, pageDesc);
     }
 
