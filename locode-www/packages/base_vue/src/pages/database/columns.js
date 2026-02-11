@@ -19,16 +19,23 @@ export const resourceTableColumn = [
   { title: '操作', dataIndex: 'operation', width: 110 },
 ]
 export const resourceTableFieldColumn = [
-  { title: '代码', dataIndex: 'columnName' },
+  { title: '序', dataIndex: 'index', align: 'center', width: 50 },
   { title: '名称', dataIndex: 'fieldLabelName' },
-  { title: '类型', dataIndex: 'fieldType', align: 'center', width: 100 },
-  { title: '长度', dataIndex: 'columnLength', align: 'center', width: 80 },
-  { title: '精度', dataIndex: 'scale', align: 'center', width: 80 },
-  { title: '必填', dataIndex: 'mandatory', align: 'center', width: 80 },
-  { title: '主键', dataIndex: 'primaryKey', align: 'center', width: 80 },
-  { title: '排序', dataIndex: 'columnOrder', align: 'center', width: 80 },
-  { title: '修改日期', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 170 },
-  { title: '操作', dataIndex: 'operation', width: 80 },
+  { title: '代码', dataIndex: 'columnName' },
+  { title: '类型', dataIndex: 'fieldType', width: 120 },
+  { title: '长度', dataIndex: 'maxLength', width: 80 },
+  { title: '精度', dataIndex: 'scale', width: 80 },
+  { title: '必填', dataIndex: 'mandatory', align: 'center', width: 50 },
+  { title: '主键', dataIndex: 'primaryKey', align: 'center', width: 50 },
+  { title: '描述', dataIndex: 'columnComment' },
+  { title: '操作', dataIndex: 'operation', width: 50 },
+]
+export const resourceTableIndexColumn = [
+  { title: '名称', dataIndex: 'indexName' },
+  { title: '字段', dataIndex: 'indexFields' },
+  { title: '类型', dataIndex: 'indexType', width: 120 },
+  { title: '描述', dataIndex: 'indexComment' },
+  { title: '操作', dataIndex: 'operation', width: 50 },
 ]
 export const resourceTableField2Column = [
   { title: '代码', dataIndex: 'columnName' },

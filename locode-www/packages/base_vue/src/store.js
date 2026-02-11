@@ -85,6 +85,13 @@ export default createStore({
                 { dataCode: 'fileId', dataValue: '文件ID' },
                 { dataCode: 'money', dataValue: '金额' },
             ],
+            INDEX_TYPE: [
+                { dataCode: 'NORMAL', dataValue: 'NORMAL' },
+                { dataCode: 'UNIQUE', dataValue: 'UNIQUE' },
+                { dataCode: 'BITMAP', dataValue: 'BITMAP' },
+                { dataCode: 'HASH', dataValue: 'HASH' },
+                { dataCode: 'FULLTEXT', dataValue: 'FULLTEXT' },
+            ],
             RULE_TYPE: [
                 { dataCode: 'yw', dataValue: '业务类型' },
                 { dataCode: 'sz', dataValue: '数值校验' },
@@ -157,10 +164,10 @@ export default createStore({
         },
         async reloadApp({ commit }, { params }) {
             const { applicationId, menuId } = params
-            // const { code, data } = await appApi.get(applicationId)
-            // if (code === 0) {
-            //     commit('setState', { appInfo: data })
-            // }
+            const { code, data } = await appApi.get(applicationId)
+            if (code === 0) {
+                commit('setState', { appInfo: data })
+            }
         },
         setDict({ commit, state }, { catalogCode, options }) {
             commit('setState', {

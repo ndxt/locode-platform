@@ -65,10 +65,12 @@ const sequence = ref({
 })
 const setKey = list => {
     if (!list || !list.length) return []
-    return list.map((m, i) => {
+    list.forEach((v, i) => {
         i++
-        return { ...m, key: i, index: i }
+        v.key = i
+        v.index = i
     })
+    return list
 }
 const reload = async (params, page, sort) => {
     loading.value = true
@@ -188,9 +190,19 @@ defineExpose({
 }
 
 :deep(.ant-table-tbody) {
+
     .anticon:not(.mark_check) {
         font-size: 20px !important;
         margin: 0 5px;
+    }
+
+    .ant-select {
+        min-width: 0;
+
+        .anticon {
+            font-size: 12px !important;
+            margin: 0;
+        }
     }
 
     .open_span {
@@ -212,8 +224,17 @@ defineExpose({
         display: flex;
     }
 
-    .ant-table-container {
+    .ant-table-container,
+    .ant-spin-container {
         flex-direction: column;
+    }
+
+    .ant-table {
+        overflow: hidden;
+    }
+
+    .ant-pagination {
+        flex: none;
     }
 }
 </style>

@@ -1,7 +1,8 @@
 import crypto from 'crypto-js'
 import qs from 'qs'
 import { encode, decode } from 'js-base64'
-import { authApi } from '@/api'
+import { message } from 'ant-design-vue'
+import { tableApi } from '@/api'
 
 export { default as checkRule } from './rules'
 
@@ -177,4 +178,26 @@ export function buildTree(data, options = {}) {
         cb(node, index)
         return result
     }, [])
+}
+export function bottoming(id) {
+    const table = document.getElementById(id).getElementsByClassName('ant-table-body')
+    setTimeout(() => {
+        table[0].scrollTo({
+            top: table[0].scrollHeight,
+            behavior: 'smooth',
+        })
+    }, 0)
+}
+export async function translate(labelName, topUnit) {
+    if (!labelName) {
+        message.error('名称不能为空')
+        return ''
+    }
+    const { code, data } = await tableApi.translate({
+        topUnit,
+        labelName,
+    })
+    if (code === 0) {
+        return data.left
+    }
 }

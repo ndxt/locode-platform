@@ -20,7 +20,7 @@
                 </a-tooltip>
                 <template v-if="isSA">
                     <SetDispense :app="row" @ok="reload" />
-                    <SetApp :row="row" @ok="reload" />
+                    <!-- <SetApp :row="row" @ok="reload" /> -->
                     <a-popconfirm :title="`删除应用（${row.appName}）？`" @confirm="remove(row)">
                         <DeleteOutlined class="red" />
                     </a-popconfirm>

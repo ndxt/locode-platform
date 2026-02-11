@@ -112,11 +112,16 @@ const dictList = ref([])
 const ruleList = ref([])
 const roleList = ref([])
 const after = async read => {
+  const { app } = props
+  if (app) {
+    const { code, data } = await appApi.get(app.applicationId)
+    read()
+    if (code === 0) {
+      Object.assign(formData, data)
+    }
+  }
   read()
   await nextTick()
-  // const { topUnit } = userInfo
-  const { applicationId, appName, creator } = props.app
-  Object.assign(formData, { applicationId, appName, creator })
   reloadDatabase()
   reloadDict()
   reloadRule()
