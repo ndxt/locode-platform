@@ -23,7 +23,8 @@
       <template #columnName>
         <a-input v-model:value="formData.columnName">
           <template #suffix>
-            <TranslationOutlined v-if="!translateLoading" class="blue" @click="translateEn" style="font-size: 20px;" />
+            <TranslationOutlined v-if="!translateLoading" class="blue" :class="{ ban: !formData.fieldLabelName }"
+              @click="translateEn" style="font-size: 20px;" />
             <LoadingOutlined v-else class="blue" style="font-size: 20px;" />
           </template>
         </a-input>
@@ -35,7 +36,7 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
-import { snakeCase } from 'lodash'
+import { metaApi } from '@/api'
 import { getCache, translate } from '@/utils'
 import { Modal, Form } from '@/components'
 import { addTableFieldItem, setTableFieldItem } from '../form_items'
@@ -43,7 +44,7 @@ import { addTableFieldItem, setTableFieldItem } from '../form_items'
 const props = defineProps({
   database: Object,
   row: Object,
-  metaColumns: Array,
+  columns: Array,
   useBatch: Boolean,
   tables: Array,
 })
@@ -70,8 +71,8 @@ const after = read => {
   }
 }
 const translateEn = async () => {
+  if (!formData.fieldLabelName) return
   translateLoading.value = true
-  await FormRef.value.Form.validateFields(['fieldLabelName'])
   const en = await translate(formData.fieldLabelName, userInfo.topUnit)
   if (en) {
     formData.columnName = en
@@ -80,8 +81,8 @@ const translateEn = async () => {
   translateLoading.value = false
 }
 const submit = async () => {
-  const { row, metaColumns, useBatch } = props
-  const { resourceId: databaseId, filterType, tableIds } = formData
+  const { row, columns, useBatch } = props
+  const { resourceId: databaseId, filterType, tableIds, columnName } = formData
   if (useBatch) {
     await FormRef.value.Form.validateFields()
     loading.value = true
@@ -97,8 +98,8 @@ const submit = async () => {
     loading.value = false
   } else {
     if (!row) {
-      const name = snakeCase(formData.columnName).toUpperCase()
-      const item = metaColumns?.find(f => f.columnName === name)
+      const name = columnName.toUpperCase()
+      const item = columns?.find(f => f.columnName === name)
       if (item) {
         message.error(`${name} 已存在`)
         return

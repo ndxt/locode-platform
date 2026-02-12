@@ -43,9 +43,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick } from 'vue'
+import { ref, reactive, nextTick } from 'vue'
 import { useStore } from 'vuex'
-import { metaApi } from '@/api'
+import { tableApi, metaApi } from '@/api'
 import { Modal, Form, Table } from '@/components'
 import { editTableItem } from '../form_items'
 import EditTableField from './editTableField.vue'
@@ -60,7 +60,7 @@ const FormRef = ref(null)
 const FieldRef = ref(null)
 const RelRef = ref(null)
 const store = useStore()
-const { AUTO_RULE_TYPE } = computed(() => store.state.dict)
+const { AUTO_RULE_TYPE } = store.state.dict
 const loading = ref(false)
 const active = ref('1')
 const formData = reactive({
@@ -78,6 +78,7 @@ const after = async read => {
     }
   }
   read()
+  reloadRight()
 }
 const reloadRight = async () => {
   await nextTick()

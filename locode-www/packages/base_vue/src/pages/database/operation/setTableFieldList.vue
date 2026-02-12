@@ -16,7 +16,8 @@
       <a-form-item-rest>
         <a-input v-model:value="row.columnName" size="small">
           <template #suffix>
-            <TranslationOutlined v-if="!row.loading" class="blue" @click="translateEn(row)" style="margin: 0;" />
+            <TranslationOutlined v-if="!row.loading" class="blue" :class="{ ban: !row.fieldLabelName }"
+              @click="translateEn(row)" style="margin: 0;" />
             <LoadingOutlined v-else class="blue" style="margin: 0;" />
           </template>
         </a-input>
@@ -101,10 +102,7 @@ const reload = async () => {
   TableRef.value.reload()
 }
 const translateEn = async row => {
-  if (!row.fieldLabelName) {
-    message.error('名称不能为空')
-    return
-  }
+  if (!row.fieldLabelName) return
   row.loading = true
   const en = await translate(row.fieldLabelName, userInfo.topUnit)
   if (en) {

@@ -12,8 +12,8 @@
           <template #tableName>
             <a-input v-model:value="formData.tableName">
               <template #suffix>
-                <TranslationOutlined v-if="!translateLoading" class="blue" @click="translateEn"
-                  style="font-size: 20px;" />
+                <TranslationOutlined v-if="!translateLoading" class="blue" :class="{ ban: !formData.tableLabelName }"
+                  @click="translateEn" style="font-size: 20px;" />
                 <LoadingOutlined v-else class="blue" style="font-size: 20px;" />
               </template>
             </a-input>
@@ -24,13 +24,11 @@
         <a-tabs v-model:activeKey="active">
           <a-tab-pane key="1" tab="字段明细" />
           <a-tab-pane key="2" tab="索引" />
-          <a-tab-pane key="3" tab="DDL" />
-          <a-tab-pane key="4" tab="EntityClass" :disabled="!formData.tableId" />
+          <a-tab-pane key="3" tab="DDL" :disabled="!formData.tableId" />
         </a-tabs>
         <SetTableFieldList v-if="active === '1'" :formData="formData" />
         <SetTableFieldIndex v-else-if="active === '2'" :formData="formData" />
         <SetTableFieldCode v-else-if="active === '3'" :formData="formData" language="sql" />
-        <SetTableFieldCode v-else-if="active === '4'" :formData="formData" language="java" />
       </div>
     </div>
   </Modal>
@@ -67,6 +65,9 @@ const after = async read => {
     read()
     if (code === 0) {
       Object.assign(formData, data)
+      const { metadataJson } = formData
+      !metadataJson?.columns && (metadataJson.columns = [])
+      !metadataJson?.indexes && (metadataJson.indexes = [])
     }
   } else {
     formData.metadataJson = {
@@ -83,7 +84,7 @@ const after = async read => {
   read()
 }
 const translateEn = async () => {
-  await FormRef.value.Form.validateFields(['tableLabelName'])
+  if (!formData.tableLabelName) return
   translateLoading.value = true
   const en = await translate(formData.tableLabelName, userInfo.topUnit)
   if (en) {

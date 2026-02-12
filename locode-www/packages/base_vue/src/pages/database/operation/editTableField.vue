@@ -69,15 +69,6 @@ const after = async read => {
             Object.assign(formData, row)
         }
     }
-    //     if (checkRuleParams && Object.keys(checkRuleParams).length) {
-    //     formState.value.checkRuleParams = {}
-    //     for (const key in checkRuleParams) {
-    //       formState.value.checkRuleParams[key] = {
-    //         name: key,
-    //         value: checkRuleParams[key],
-    //       }
-    //     }
-    //   }
 }
 const onRuleChange = (value, { ruleParamDesc } = {}) => {
     formData.checkRuleParams = {}
@@ -90,22 +81,32 @@ const onRuleChange = (value, { ruleParamDesc } = {}) => {
 }
 const ruleParamsItems = computed(() => {
     const result = []
-    for (const [key, { name }] of Object.entries(formData?.checkRuleParams || {})) {
+    delete formData.param1
+    delete formData.param2
+    for (const [key, { name, value }] of Object.entries(formData?.checkRuleParams || {})) {
         result.push({
             key,
             label: name,
             type: 'Input',
         })
+        formData[key] = value
     }
     return result
 })
 const submit = async () => {
+    const { resourceId: databaseId, filterType, tableIds, checkRuleParams } = formData
     await FormRef.value.Form.validateFields()
     loading.value = true
-    const { code } = await metaApi.batchTableField({
-        filter: { databaseId, filterType, tableIds: selected.map(m => m.tableId) },
-        props: { deleteTagField, checkVersionField },
-    })
+    if (checkRuleParams && Object.keys(checkRuleParams).length) {
+        for (const [key, node] of Object.entries(formData?.checkRuleParams || {})) {
+            node.value = formData[key]
+            delete formData[key]
+        }
+    }
+    const { code } = await (props.useBatch ? metaApi.batchTableField({
+        filter: { databaseId, filterType, tableIds },
+        props: formData,
+    }) : metaApi.setField(formData))
     if (code === 0) {
         message.success('保存成功')
         emits('ok')

@@ -194,7 +194,7 @@ export const metaApi = {
     getTable: (tableId = '') => axios.get(`${meta}/table/${tableId}`),
     setTable: (data = {}) => axios.put(`${meta}/table/${data.tableId}`, data),
     listField: (params = {}) => axios.get(`${meta}/columns/${params.tableId}`, { params }),
-    setField: (data = {}) => axios.put(`${meta}/column/${data.tableId}/${data.columnCode}`, data),
+    setField: (data = {}) => axios.put(`${meta}/column/${data.tableId}/${data.columnName}`, data),
     listRel: (params = {}) => axios.get(`${meta}/relations/${params.tableId}`, { params }),
     getRel: (params = {}) => axios.get(`${meta}/reference/${params.tableId}/${params.columnName}`),
     addRel: (data = {}) => axios.post(`${meta}/relation/${data.tableId}`, data),
