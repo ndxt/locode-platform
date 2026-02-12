@@ -1,10 +1,10 @@
 <template>
-  <div  ref="Monaco" class="monaco_editor" :style="style"></div>
+  <div ref="Monaco" class="monaco_editor" :style="style"></div>
   <a-spin v-if="loading"></a-spin>
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import loader from '@monaco-editor/loader'
 
 const props = defineProps({
@@ -36,6 +36,10 @@ const init = () => {
 onMounted(init)
 onUnmounted(() => {
   editor?.dispose()
+})
+watch(() => props.value, async value => {
+  await nextTick()
+  editor && editor.setValue(value)
 })
 </script>
 

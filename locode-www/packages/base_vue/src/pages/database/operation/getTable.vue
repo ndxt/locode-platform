@@ -76,7 +76,6 @@
             </template>
             <template #operation="row">
                 <EditTable v-if="row.publishStatus !== 'N'" :database="database" :row="row" @ok="reload" />
-                <!-- <EditTable :database="database" :row="row" @ok="reload" /> -->
                 <SetTable v-if="row.tableType === 'T'" :database="database" :row="row" @ok="reload" />
                 <PublishTable v-if="['N', 'W'].includes(row.publishStatus)" :database="database" :row="row"
                     @ok="reload" />

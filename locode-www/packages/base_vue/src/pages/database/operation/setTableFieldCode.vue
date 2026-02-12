@@ -1,13 +1,12 @@
 <template>
-  <div v-if="language === 'sql'">
-    <a-radio-group v-model:value="type" :options="options" @change="reload" style="margin-bottom: 20px;" />
-  </div>
-  <MonacoEditor v-model:value="value" :language="language" />
+  <a-radio-group v-model:value="type" :options="options" @change="reload" style="margin-bottom: 20px;" />
+  <MonacoEditor v-model:value="value" readOnly :language="language" />
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
+import { tableApi } from '@/api'
 import { MonacoEditor } from '@/components'
 
 const props = defineProps({
@@ -20,8 +19,16 @@ const options = computed(() => store.state.dict.DATABASE_TYPE.map(m => ({ value:
 const type = ref('MySQL')
 const value = ref('')
 const reload = async () => {
-
+  const { code, data } = await tableApi.sql({
+    tableId: props.formData.tableId,
+    dbtype: type.value,
+  })
+  if (code === 0) {
+    value.value = data
+  }
 }
+
+onMounted(reload)
 </script>
 
 <style scoped lang="less"></style>
