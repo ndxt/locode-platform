@@ -11,9 +11,12 @@ import org.springframework.stereotype.Service;
 @Service("viewFlowOperation")
 public class ViewFlowOperation implements BizOperation {
 
-
     /**
-     * 流程预览：获取流程状态图、获取流程时序图
+     * 流程预览：获取流程状态图、获取流程时序图； 旧版本还有统计信息，如果需要应该单独建一个组件
+     * flowInstId: "流程实例ID（必填）",
+     * viewType: "查看类型（必填）：
+     *         nodeList 返回所有已办节点和在办节点，供前端展示时序图,
+     *         flowGraph 返回所有已办节点和在办节点和流程图json供前端展示流程状态图 "
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文

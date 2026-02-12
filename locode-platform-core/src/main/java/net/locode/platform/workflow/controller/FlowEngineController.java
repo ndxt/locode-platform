@@ -56,12 +56,30 @@ public class FlowEngineController extends BaseController {
         return flowInst;
     }
 
+    private FlowInstance assertFlowInstanceTenant(String flowInstId, HttpServletRequest request) {
+        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
+        if (flowInst == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertTenantUser(flowInst.getTopUnit(), currentUser.getUserCode());
+        return flowInst;
+    }
+
     private FlowInstance assertFlowInstanceByNode(String nodeInstId, HttpServletRequest request) {
         NodeInstance nodeInst = flowEngine.getNodeInstById(nodeInstId);
         if (nodeInst == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "节点实例不存在");
         }
         return assertFlowInstance(nodeInst.getFlowInstId(), request);
+    }
+
+    private FlowInstance assertFlowInstanceByNodeTenant(String nodeInstId, HttpServletRequest request) {
+        NodeInstance nodeInst = flowEngine.getNodeInstById(nodeInstId);
+        if (nodeInst == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "节点实例不存在");
+        }
+        return assertFlowInstanceTenant(nodeInst.getFlowInstId(), request);
     }
 
     private FlowInfo assertFlowByCode(String flowCode, HttpServletRequest request) {
@@ -113,7 +131,7 @@ public class FlowEngineController extends BaseController {
         if (StringUtils.isBlank(options.getNodeInstId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少节点实例ID");
         }
-        assertFlowInstanceByNode(options.getNodeInstId(), request);
+        assertFlowInstanceByNodeTenant(options.getNodeInstId(), request);
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         return flowEngine.viewNextNode(options);
@@ -128,7 +146,7 @@ public class FlowEngineController extends BaseController {
         if (options == null || StringUtils.isBlank(options.getNodeInstId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少节点实例ID");
         }
-        assertFlowInstanceByNode(options.getNodeInstId(), request);
+        assertFlowInstanceByNodeTenant(options.getNodeInstId(), request);
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         return flowEngine.viewNextNodeOperator(nextNodeId, options);
@@ -148,7 +166,7 @@ public class FlowEngineController extends BaseController {
     @GetMapping("/nodeCanBeReclaim/{nodeInstId}")
     @WrapUpResponseBody
     public boolean nodeCanBeReclaim(@PathVariable String nodeInstId, HttpServletRequest request) {
-        assertFlowInstanceByNode(nodeInstId, request);
+        assertFlowInstanceByNodeTenant(nodeInstId, request);
         return flowEngine.nodeCanBeReclaim(nodeInstId);
     }
 
@@ -165,7 +183,7 @@ public class FlowEngineController extends BaseController {
     @GetMapping("/nodeForCreate/{flowInstId}")
     @WrapUpResponseBody
     public Map<String, String> listFlowNodeForCreate(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowEngine.listFlowNodeForCreate(flowInstId);
     }
 
@@ -262,7 +280,7 @@ public class FlowEngineController extends BaseController {
             @PathVariable String flowInstId,
             @PathVariable String nodeCode,
             HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowEngine.listNodeInstanceByNodeCode(flowInstId, nodeCode);
     }
 
@@ -270,7 +288,7 @@ public class FlowEngineController extends BaseController {
     @GetMapping("/nodeStage/{nodeInstId}")
     @WrapUpResponseBody
     public FlowStage getFlowStageByNodeInstId(@PathVariable String nodeInstId, HttpServletRequest request) {
-        assertFlowInstanceByNode(nodeInstId, request);
+        assertFlowInstanceByNodeTenant(nodeInstId, request);
         return flowEngine.getFlowStageByNodeInstId(nodeInstId);
     }
 
@@ -313,7 +331,7 @@ public class FlowEngineController extends BaseController {
     @GetMapping("/flowVariables/{flowInstId}")
     @WrapUpResponseBody
     public List<FlowVariable> listFlowVariables(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.listFlowVariables(flowInstId);
     }
 
@@ -322,7 +340,7 @@ public class FlowEngineController extends BaseController {
     @WrapUpResponseBody
     public List<FlowVariable> viewFlowVariablesByVarname(
             @PathVariable String flowInstId, @PathVariable String varName, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.viewFlowVariablesByVarName(flowInstId, varName);
     }
 
@@ -334,7 +352,7 @@ public class FlowEngineController extends BaseController {
             @PathVariable String runToken,
             @PathVariable String varName,
             HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.viewNodeVariable(flowInstId, runToken, varName);
     }
 
@@ -394,7 +412,7 @@ public class FlowEngineController extends BaseController {
     @GetMapping("/workTeam/{flowInstId}")
     @WrapUpResponseBody
     public List<FlowWorkTeam> viewFlowWorkTeam(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.viewFlowWorkTeam(flowInstId);
     }
 
@@ -405,7 +423,7 @@ public class FlowEngineController extends BaseController {
             @PathVariable String flowInstId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.viewFlowWorkTeam(flowInstId, roleCode);
     }
 
@@ -463,7 +481,7 @@ public class FlowEngineController extends BaseController {
     @GetMapping("/organize/{flowInstId}")
     @WrapUpResponseBody
     public Map<String, List<String>> viewFlowOrganize(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.viewFlowOrganize(flowInstId);
     }
 
@@ -474,7 +492,7 @@ public class FlowEngineController extends BaseController {
             @PathVariable String flowInstId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.viewFlowOrganizeList(flowInstId, roleCode);
     }
 

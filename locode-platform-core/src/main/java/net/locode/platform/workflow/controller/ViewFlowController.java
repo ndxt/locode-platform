@@ -45,9 +45,9 @@ public class ViewFlowController extends BaseController {
     @Autowired
     private ApplicationManager applicationManager;
 
-    private void assertAdminOrDeveloper(String topUnit, String applicationId, HttpServletRequest request) {
+    private void assertTenantUser(String topUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertAdminOrDeveloper(topUnit, applicationId, currentUser.getUserCode());
+        SecurityMetadata.assertTenantUser(topUnit, currentUser.getUserCode());
     }
 
     private ApplicationInfo assertApplication(String applicationId, HttpServletRequest request) {
@@ -58,7 +58,7 @@ public class ViewFlowController extends BaseController {
         if (applicationInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
         }
-        assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, request);
+        assertTenantUser(applicationInfo.getTopUnit(), request);
         return applicationInfo;
     }
 
@@ -70,7 +70,7 @@ public class ViewFlowController extends BaseController {
         if (flowInst == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在");
         }
-        assertAdminOrDeveloper(flowInst.getTopUnit(), flowInst.getApplicationId(), request);
+        assertTenantUser(flowInst.getTopUnit(), request);
         return viewFlowManager.viewFlowNodes(flowInstId);
     }
 
@@ -87,7 +87,7 @@ public class ViewFlowController extends BaseController {
             if (flowInst == null) {
                 throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在");
             }
-            assertAdminOrDeveloper(flowInst.getTopUnit(), flowInst.getApplicationId(), request);
+            assertTenantUser(flowInst.getTopUnit(), request);
             searchColumn.putIfAbsent("topUnit", flowInst.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }
@@ -99,7 +99,7 @@ public class ViewFlowController extends BaseController {
             if (flowInfo == null) {
                 throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程定义不存在");
             }
-            assertAdminOrDeveloper(flowInfo.getTopUnit(), flowInfo.getApplicationId(), request);
+            assertTenantUser(flowInfo.getTopUnit(), request);
             searchColumn.putIfAbsent("topUnit", flowInfo.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }

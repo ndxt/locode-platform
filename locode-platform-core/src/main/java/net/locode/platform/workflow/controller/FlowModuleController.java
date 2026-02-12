@@ -59,12 +59,26 @@ public class FlowModuleController extends BaseController {
         return moduleInfo;
     }
 
+    private ModuleInfo assertModuleTenant(String moduleId, HttpServletRequest request) {
+        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
+        if (moduleInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "模块不存在");
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用信息不存在");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        return moduleInfo;
+    }
+
     @Operation(summary = "获取模块角色定义列表")
     @GetMapping("/roles/{moduleId}")
     @WrapUpResponseBody
     public PageQueryResult<FlowRoleDefine> listFlowRoleDefines(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         List<FlowRoleDefine> roles = flowModuleManager.listFlowRoleDefines(moduleId);
         if (roles != null) {
             pageDesc.setTotalRows(roles.size());
@@ -77,7 +91,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowRoleDefine> listFlowRoleDefinesForMap(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         List<FlowRoleDefine> roles = flowModuleManager.listFlowRoleDefinesForMap(moduleId);
         if (roles != null) {
             pageDesc.setTotalRows(roles.size());
@@ -120,7 +134,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowVariableDefine> listFlowVariableDefines(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         List<FlowVariableDefine> variables = flowModuleManager.listFlowVariableDefines(moduleId);
         if (variables != null) {
             pageDesc.setTotalRows(variables.size());
@@ -133,7 +147,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowVariableDefine> listFlowVariableDefinesForMap(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         List<FlowVariableDefine> variables = flowModuleManager.listFlowVariableDefinesForMap(moduleId);
         if (variables != null) {
             pageDesc.setTotalRows(variables.size());
@@ -176,7 +190,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowStageDefine> listFlowStageDefines(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         List<FlowStageDefine> stages = flowModuleManager.listFlowStageDefines(moduleId);
         if (stages != null) {
             pageDesc.setTotalRows(stages.size());
@@ -189,7 +203,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowStageDefine> listFlowStageDefinesForMap(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         List<FlowStageDefine> stages = flowModuleManager.listFlowStageDefinesForMap(moduleId);
         if (stages != null) {
             pageDesc.setTotalRows(stages.size());
@@ -232,7 +246,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowOrganizeDefine> listFlowOrganizeDefines(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         List<FlowOrganizeDefine> organizes = flowModuleManager.listFlowOrganizeDefines(moduleId);
         if (organizes != null) {
             pageDesc.setTotalRows(organizes.size());
@@ -245,7 +259,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowOrganizeDefine> listFlowOrganizeDefinesForMap(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         List<FlowOrganizeDefine> organizes = flowModuleManager.listFlowOrganizeDefinesForMap(moduleId);
         if (organizes != null) {
             pageDesc.setTotalRows(organizes.size());

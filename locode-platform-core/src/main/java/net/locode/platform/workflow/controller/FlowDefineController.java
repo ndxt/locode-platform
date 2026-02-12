@@ -13,11 +13,13 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
@@ -61,6 +63,19 @@ public class FlowDefineController extends BaseController {
         return applicationInfo;
     }
 
+    private ApplicationInfo assertApplicationTenant(String applicationId, HttpServletRequest request) {
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 applicationId");
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        return applicationInfo;
+    }
+
     private ModuleInfo assertModule(String moduleId, HttpServletRequest request) {
         ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
         if (moduleInfo == null) {
@@ -71,6 +86,22 @@ public class FlowDefineController extends BaseController {
             moduleInfo.setApplicationId(applicationInfo.getApplicationId());
         }
         return moduleInfo;
+    }
+
+    private void assertModuleTenant(String moduleId, HttpServletRequest request) {
+        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
+        if (moduleInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "模块不存在");
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
+            moduleInfo.setApplicationId(applicationInfo.getApplicationId());
+        }
     }
 
     private FlowInfo assertFlow(String flowCode, HttpServletRequest request) {
@@ -86,12 +117,24 @@ public class FlowDefineController extends BaseController {
         return flowInfo;
     }
 
+    private void assertFlowTenant(String flowCode, HttpServletRequest request) {
+        FlowInfo flowInfo = flowDefine.getFlowInfo(flowCode, 0);
+        if (flowInfo == null) {
+            flowInfo = flowDefine.getLastVersionFlowInfo(flowCode);
+        }
+        if (flowInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程不存在");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertTenantUser(flowInfo.getTopUnit(), currentUser.getUserCode());
+    }
+
     @Operation(summary = "模块流程列表")
     @GetMapping("/module/{moduleId}")
     @WrapUpResponseBody
     public PageQueryResult<Object> listFlowByModule(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         JSONArray listObjects = flowDefine.listFlowByModule(moduleId, pageDesc);
         return PageQueryResult.createJSONArrayResult(listObjects, pageDesc);
     }
@@ -100,7 +143,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/module/{moduleId}/map")
     @WrapUpResponseBody
     public JSONArray listFlowForSelectedByModule(@PathVariable String moduleId, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        assertModuleTenant(moduleId, request);
         return flowDefine.listFlowForSelectedByModule(moduleId);
     }
 
@@ -109,7 +152,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowInfo> listFlowVersions(
             @PathVariable String flowCode, PageDesc pageDesc, HttpServletRequest request) {
-        assertFlow(flowCode, request);
+        assertFlowTenant(flowCode, request);
         return PageQueryResult.createResult(flowDefine.listFlowsByCode(flowCode, pageDesc), pageDesc);
     }
 
@@ -117,7 +160,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/draft/{flowCode}")
     @WrapUpResponseBody
     public FlowInfo getFlowDraft(@PathVariable String flowCode, HttpServletRequest request) {
-        assertFlow(flowCode, request);
+        assertFlowTenant(flowCode, request);
         return flowDefine.getFlowInfo(flowCode, 0);
     }
 
@@ -125,7 +168,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/last/{flowCode}")
     @WrapUpResponseBody
     public FlowInfo getLastFlow(@PathVariable String flowCode, HttpServletRequest request) {
-        assertFlow(flowCode, request);
+        assertFlowTenant(flowCode, request);
         return flowDefine.getLastVersionFlowInfo(flowCode);
     }
 
@@ -133,13 +176,15 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/detail/{flowCode}/{version}")
     @WrapUpResponseBody
     public FlowInfo getFlowInfo(@PathVariable String flowCode, @PathVariable int version, HttpServletRequest request) {
-        assertFlow(flowCode, request);
+        assertFlowTenant(flowCode, request);
         return flowDefine.getFlowInfo(flowCode, version);
     }
 
     @Operation(summary = "新增流程定义")
     @PostMapping
     @WrapUpResponseBody
+    /*@CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
+            topUnit = "flowInfo.topUnit", projectId = "flowInfo.applicationId")*/
     public ResponseData createFlowDefine(@RequestBody FlowInfo flowInfo, HttpServletRequest request) {
         if (StringUtils.isNotBlank(flowInfo.getModuleId())) {
             ModuleInfo moduleInfo = assertModule(flowInfo.getModuleId(), request);
@@ -161,6 +206,8 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "更新流程定义基本信息")
     @PutMapping("/{flowCode}")
     @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
+            topUnit = "flowInfo.topUnit", projectId = "flowInfo.applicationId")
     public ResponseData updateFlowDefine(
             @PathVariable String flowCode, @RequestBody FlowInfo flowInfo, HttpServletRequest request) {
         FlowInfo dbFlow = assertFlow(flowCode, request);
@@ -194,7 +241,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public JSONObject getFlowDefJson(
             @PathVariable String flowCode, @PathVariable int version, HttpServletRequest request) {
-        assertFlow(flowCode, request);
+        assertFlowTenant(flowCode, request);
         return flowDefine.getFlowDefJson(flowCode, version);
     }
 
@@ -274,7 +321,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/optTypes")
     @WrapUpResponseBody
     public Map<String, String> listAllOptType(String applicationId, HttpServletRequest request) {
-        assertApplication(applicationId, request);
+        assertApplicationTenant(applicationId, request);
         return flowDefine.listAllOptType();
     }
 
@@ -282,7 +329,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/nodeTypes")
     @WrapUpResponseBody
     public Map<String, String> listAllNodeType(String applicationId, HttpServletRequest request) {
-        assertApplication(applicationId, request);
+        assertApplicationTenant(applicationId, request);
         return flowDefine.listAllNoteType();
     }
 
@@ -290,7 +337,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/roleTypes")
     @WrapUpResponseBody
     public Map<String, String> listRoleType(String applicationId, HttpServletRequest request) {
-        assertApplication(applicationId, request);
+        assertApplicationTenant(applicationId, request);
         return flowDefine.listRoleType();
     }
 
@@ -298,7 +345,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/roles")
     @WrapUpResponseBody
     public Map<String, Map<String, String>> listAllRole(String applicationId, HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         return flowDefine.listAllRole(applicationInfo.getTopUnit());
     }
 
@@ -307,7 +354,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public Map<String, String> listRoleByType(
             @PathVariable String roleType, String applicationId, HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         return flowDefine.listRoleByType(roleType, applicationInfo.getTopUnit());
     }
 
@@ -315,7 +362,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/insideUnitExp")
     @WrapUpResponseBody
     public Map<String, String> listInsideUnitExp(String applicationId, HttpServletRequest request) {
-        assertApplication(applicationId, request);
+        assertApplicationTenant(applicationId, request);
         return flowDefine.listInsideUnitExp();
     }
 
@@ -323,7 +370,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/flowNodes/{flowCode}")
     @WrapUpResponseBody
     public JSONArray getFlowNodes(@PathVariable String flowCode, HttpServletRequest request) {
-        assertFlow(flowCode, request);
+        assertFlowTenant(flowCode, request);
         JSONObject flowJson = flowDefine.getFlowDefJson(flowCode, 0);
         if (flowJson == null) {
             return null;
@@ -350,7 +397,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/checkFormula")
     @WrapUpResponseBody
     public Integer checkFormula(String applicationId, String formula, HttpServletRequest request) {
-        assertApplication(applicationId, request);
+        assertApplicationTenant(applicationId, request);
         return VariableFormula.checkFormula(formula);
     }
 }

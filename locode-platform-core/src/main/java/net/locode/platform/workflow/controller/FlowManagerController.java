@@ -52,7 +52,7 @@ public class FlowManagerController extends BaseController {
     @Autowired
     private ApplicationManager applicationManager;
 
-    private ApplicationInfo assertApplication(String applicationId, HttpServletRequest request) {
+    private ApplicationInfo assertApplicationTenant(String applicationId, HttpServletRequest request) {
         if (StringUtils.isBlank(applicationId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 applicationId");
         }
@@ -61,7 +61,7 @@ public class FlowManagerController extends BaseController {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         return applicationInfo;
     }
 
@@ -72,6 +72,16 @@ public class FlowManagerController extends BaseController {
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertAdminOrDeveloper(flowInst.getTopUnit(), flowInst.getApplicationId(), currentUser.getUserCode());
+        return flowInst;
+    }
+
+    private FlowInstance assertFlowInstanceTenant(String flowInstId, HttpServletRequest request) {
+        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
+        if (flowInst == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertTenantUser(flowInst.getTopUnit(), currentUser.getUserCode());
         return flowInst;
     }
 
@@ -103,7 +113,7 @@ public class FlowManagerController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         JSONArray listObjects = flowInstManager.listFlowInstance(searchColumn, pageDesc);
@@ -114,7 +124,7 @@ public class FlowManagerController extends BaseController {
     @GetMapping("/instance/{flowInstId}")
     @WrapUpResponseBody
     public Map<String, Object> getFlowInstance(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowInstance flowInst = assertFlowInstance(flowInstId, request);
+        FlowInstance flowInst = assertFlowInstanceTenant(flowInstId, request);
         Map<String, Object> result = new HashMap<>();
         result.put("flowInst", flowInst);
         result.put("viewFlowInst", flowInstManager.viewFlowInstance(flowInstId));
@@ -126,7 +136,7 @@ public class FlowManagerController extends BaseController {
     @GetMapping("/instance/{flowInstId}/nodes")
     @WrapUpResponseBody
     public String viewFlowNodeInstance(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.viewFlowNodeInstance(flowInstId);
     }
 
@@ -134,7 +144,7 @@ public class FlowManagerController extends BaseController {
     @GetMapping("/instance/{flowInstId}/nodeList")
     @WrapUpResponseBody
     public List<NodeInstance> listFlowInstNodes(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.listFlowInstNodes(flowInstId);
     }
 
@@ -142,7 +152,7 @@ public class FlowManagerController extends BaseController {
     @GetMapping("/instance/{flowInstId}/activeNodes")
     @WrapUpResponseBody
     public List<NodeInstance> listFlowActiveNodes(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.listFlowActiveNodes(flowInstId);
     }
 
@@ -150,7 +160,7 @@ public class FlowManagerController extends BaseController {
     @GetMapping("/instance/{flowInstId}/stages")
     @WrapUpResponseBody
     public List<FlowStage> listStageInstByFlowInstId(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.listStageInstByFlowInstId(flowInstId);
     }
 
@@ -313,7 +323,7 @@ public class FlowManagerController extends BaseController {
             @PathVariable String flowInstId,
             @PathVariable String nodeInstId,
             HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.listNodeActionLogs(flowInstId, nodeInstId);
     }
 
@@ -321,7 +331,7 @@ public class FlowManagerController extends BaseController {
     @GetMapping("/flowLogs/{flowInstId}")
     @WrapUpResponseBody
     public List<? extends OperationLog> listFlowLogs(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowInstance flowInst = assertFlowInstance(flowInstId, request);
+        FlowInstance flowInst = assertFlowInstanceTenant(flowInstId, request);
         return flowInstManager.listFlowActionLogs(flowInstId, flowInst.getTopUnit());
     }
 
@@ -334,7 +344,7 @@ public class FlowManagerController extends BaseController {
             PageDesc pageDesc,
             @RequestParam String applicationId,
             HttpServletRequest request) {
-        assertApplication(applicationId, request);
+        assertApplicationTenant(applicationId, request);
         return flowInstManager.listUserActionLogs(userCode,
             DatetimeOpt.castObjectToDate(lastTime), pageDesc);
     }
@@ -343,7 +353,7 @@ public class FlowManagerController extends BaseController {
     @GetMapping("/warnings/{flowInstId}")
     @WrapUpResponseBody
     public List<FlowWarning> listFlowWarningLogs(@PathVariable String flowInstId, HttpServletRequest request) {
-        assertFlowInstance(flowInstId, request);
+        assertFlowInstanceTenant(flowInstId, request);
         return flowEngine.listFlowWarningByInst(flowInstId, PageDesc.createNotPaging());
     }
 
@@ -354,7 +364,7 @@ public class FlowManagerController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         JSONArray listObjects = flowInstManager.listFlowInstDetailed(searchColumn, pageDesc);
@@ -368,7 +378,7 @@ public class FlowManagerController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         List<NodeInstance> nodeInstances = flowInstManager.listNodeInstance(searchColumn, pageDesc);

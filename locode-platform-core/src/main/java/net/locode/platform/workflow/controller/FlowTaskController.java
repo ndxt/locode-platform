@@ -55,6 +55,19 @@ public class FlowTaskController extends BaseController {
         return applicationInfo;
     }
 
+    private ApplicationInfo assertApplicationTenant(String applicationId, HttpServletRequest request) {
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 applicationId");
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
+        return applicationInfo;
+    }
+
     @Operation(summary = "查询节点待办用户")
     @GetMapping("/nodeOperators/{nodeInstId}")
     @WrapUpResponseBody
@@ -62,7 +75,7 @@ public class FlowTaskController extends BaseController {
             @PathVariable String nodeInstId,
             @RequestParam String applicationId,
             HttpServletRequest request) {
-        assertApplication(applicationId, request);
+        assertApplicationTenant(applicationId, request);
         return flowTaskManager.listNodeOperators(nodeInstId);
     }
 
@@ -73,7 +86,7 @@ public class FlowTaskController extends BaseController {
             @PathVariable String flowInstId,
             @RequestParam String applicationId,
             HttpServletRequest request) {
-        assertApplication(applicationId, request);
+        assertApplicationTenant(applicationId, request);
         return flowTaskManager.listFlowActiveNodeOperators(flowInstId);
     }
 
@@ -84,7 +97,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserAllTask(searchColumn, pageDesc);
@@ -98,7 +111,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserStaticTask(searchColumn, pageDesc);
@@ -112,7 +125,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserGrantorTask(searchColumn, pageDesc);
@@ -126,7 +139,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserDynamicTask(searchColumn, pageDesc);
@@ -140,7 +153,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserStaticAndGrantorTask(searchColumn, pageDesc);
@@ -154,7 +167,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         List<UserTask> userTasks = flowTaskManager.listUserCompleteTasks(searchColumn, pageDesc);
@@ -221,7 +234,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> filterMap = collectRequestParameters(request);
         filterMap.put("grantor", grantor);
         filterMap.putIfAbsent("topUnit", applicationInfo.getTopUnit());
@@ -237,7 +250,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> filterMap = collectRequestParameters(request);
         filterMap.put("grantee", grantee);
         filterMap.putIfAbsent("topUnit", applicationInfo.getTopUnit());
@@ -252,7 +265,7 @@ public class FlowTaskController extends BaseController {
             @RequestParam String applicationId,
             PageDesc pageDesc,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+        ApplicationInfo applicationInfo = assertApplicationTenant(applicationId, request);
         Map<String, Object> filterMap = collectRequestParameters(request);
         filterMap.putIfAbsent("topUnit", applicationInfo.getTopUnit());
         List<RoleRelegate> relegates = flowTaskManager.listRoleRelegates(filterMap, pageDesc);
