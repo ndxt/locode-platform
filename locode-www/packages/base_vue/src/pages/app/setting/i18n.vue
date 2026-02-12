@@ -1,4 +1,5 @@
-<template>21
+<template>
+    国际化
 </template>
 
 <script setup>

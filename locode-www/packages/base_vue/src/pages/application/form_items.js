@@ -11,7 +11,7 @@ export const setAppItem = ({ uploadOk }) => [
 ]
 export const setDispenseItem = [
     { key: 'appName', label: '名称', readonly: true },
-    { key: 'projectManager', label: '负责人', type: 'UserSelect', validate: true },
+    { key: 'creator', label: '负责人', type: 'UserSelect', validate: true },
 ]
 export const pullDispenseItem = ({ resourceType, disabledOption }) => [
     { key: 'appName', label: '名称', readonly: true },

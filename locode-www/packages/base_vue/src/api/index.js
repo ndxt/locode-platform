@@ -252,6 +252,14 @@ export const appApi = {
     removeDispense: (applicationId = '', resourceId = '') => axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
 }
 
+const version = '/apis/app/version'
+export const versionApi = {
+    list: (params = {}) => axios.get(`${version}/list/${params.applicationId}`, { params }),
+    download: (versionId = '') => `${version}/download/${versionId}`,
+    add: (data = {}) => axios.post(version, data),
+    remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
+}
+
 const dde = '/apis/dde/info'
 export const ddeApi = {
     listPower: (topUnit = '') => axios.get(`${dde}/apiTree/${topUnit}`),

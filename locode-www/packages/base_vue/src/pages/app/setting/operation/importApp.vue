@@ -82,16 +82,16 @@
     </a-form>
 
     <Table v-show="current === 1" expandRowByClick ref="TableRef" columnName="templateDatabaseColumn">
-      <template v-slot:sourceType="row">{{ typeDesc(row.sourceType) }}</template>
-      <template v-slot:databaseUrl="row">
+      <template #sourceType="row">{{ typeDesc(row.sourceType) }}</template>
+      <template #databaseUrl="row">
         <ResourceSelect v-model="row.mapDataCode" label="资源" style="width: 100%;" :sourceType="row.sourceType"
           @change="(val, option) => row.more = option" />
       </template>
-      <template v-slot:expandIcon="{ row }">
+      <template #expandIcon="{ row }">
         <CaretDownOutlined v-if="row.expand" />
         <CaretRightOutlined v-else />
       </template>
-      <template v-slot:expandedRowRender="{ row: { more } }">
+      <template #expandedRowRender="{ row: { more } }">
         <template v-if="more">
           <a-descriptions :column="2" :labelStyle="{ width: '80px' }">
             <a-descriptions-item label="资源名">{{ more.databaseName }}</a-descriptions-item>
@@ -112,7 +112,7 @@
       </template>
     </Table>
 
-    <template v-slot:footer>
+    <template #footer>
       <a-button type="text" @click="cancel">取消</a-button>
       <a-button v-if="current !== 0" type="link" :loading="loading" @click="back">上一步</a-button>
       <a-button v-if="current !== 3" type="link" :loading="loading" @click="next">下一步</a-button>
@@ -129,7 +129,7 @@
           <a-textarea autosize :value="v" />
         </a-form-item>
       </a-form>
-      <template v-slot:footer>
+      <template #footer>
         <a-button type="text" @click="close">关闭</a-button>
         <a-button type="primary" class="edit" @click="copy">复制并关闭</a-button>
       </template>

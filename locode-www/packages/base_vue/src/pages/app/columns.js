@@ -25,19 +25,13 @@ export const settingAppRoleColumn = [
   { title: '描述', dataIndex: 'roleDesc' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
-// export const appI18nColumn = [
-//   { title: '条目', dataIndex: 'msgKey' },
-//   { title: '描述', dataIndex: 'msgValue' },
-//   { title: '操作', dataIndex: 'operation', width: 110, align: 'center' },
-// ]
-// export const appVersionColumn = [
-//   { title: 'id', dataIndex: 'versionId', align: 'center', width: 256 },
-//   { title: '标签', dataIndex: 'versionLabel' },
-//   { title: '创建日期', dataIndex: 'dateCreated', align: 'center', width: 170 },
-//   { title: '创建人', dataIndex: 'creatorName', width: 100, align: 'center' },
-//   { title: '说明', dataIndex: 'noteInfo' },
-//   { title: '操作', dataIndex: 'operation', width: 140 },
-// ]
+export const settingAppVersionColumn = [
+  { title: '标签', dataIndex: 'versionLabel' },
+  { title: '创建日期', dataIndex: 'createTime', align: 'center', sorter: true, width: 170 },
+  { title: '创建人', dataIndex: 'creator', align: 'center', width: 90 },
+  { title: '描述', dataIndex: 'noteInfo' },
+  { title: '操作', dataIndex: 'operation', width: 170 },
+]
 // export const appVersionFileColumn = [
 //   { title: '名称', dataIndex: 'name' },
 //   { title: '业务模块', dataIndex: 'optName' },
@@ -55,5 +49,10 @@ export const settingAppRoleColumn = [
 //   { title: '说明', dataIndex: 'mergeDesc' },
 //   { title: '时间', dataIndex: 'mergeTime', align: 'center', width: 170 },
 //   { title: '操作人', dataIndex: 'updateUserName', width: 100, align: 'center' },
+//   { title: '操作', dataIndex: 'operation', width: 110, align: 'center' },
+// ]
+// export const appI18nColumn = [
+//   { title: '条目', dataIndex: 'msgKey' },
+//   { title: '描述', dataIndex: 'msgValue' },
 //   { title: '操作', dataIndex: 'operation', width: 110, align: 'center' },
 // ]

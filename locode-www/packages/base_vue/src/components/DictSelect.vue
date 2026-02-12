@@ -3,8 +3,8 @@
     {{options.find(f => f.dataCode === internalValue)?.dataValue || internalValue}}
   </template>
   <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear showSearch :options="options"
-    optionFilterProp="label" :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'dataCode', label: 'dataValue' }"
-    @change="change" />
+    optionFilterProp="dataValue" :dropdownMatchSelectWidth="false"
+    :fieldNames="{ value: 'dataCode', label: 'dataValue' }" @change="change" />
 </template>
 
 <script setup>

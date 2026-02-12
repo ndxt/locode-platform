@@ -1,5 +1,5 @@
 <template>
-  <div id="monaco_editor" ref="Monaco" :style="style"></div>
+  <div  ref="Monaco" class="monaco_editor" :style="style"></div>
   <a-spin v-if="loading"></a-spin>
 </template>
 
@@ -32,6 +32,7 @@ const init = () => {
     loading.value = false
   })
 }
+
 onMounted(init)
 onUnmounted(() => {
   editor?.dispose()
@@ -39,7 +40,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="less">
-#monaco_editor {
+.monaco_editor {
   min-height: 600px;
 }
 </style>

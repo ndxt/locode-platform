@@ -3,7 +3,7 @@
     {{options.find(f => f.modelId === internalValue)?.modelName || internalValue}}
   </template>
   <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear showSearch :options="options"
-    optionFilterProp="label" :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'modelId', label: 'modelName' }"
+    optionFilterProp="modelName" :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'modelId', label: 'modelName' }"
     @change="change" />
 </template>
 

@@ -12,7 +12,7 @@
           <template #tableName>
             <a-input v-model:value="formData.tableName">
               <template #suffix>
-                <TranslationOutlined v-if="!translateLoading" class="blue" @click="translate"
+                <TranslationOutlined v-if="!translateLoading" class="blue" @click="translateEn"
                   style="font-size: 20px;" />
                 <LoadingOutlined v-else class="blue" style="font-size: 20px;" />
               </template>
@@ -21,40 +21,31 @@
         </Form>
       </div>
       <div class="right">
-        <div class="title">
-          <SetTableField :database="database" :metaColumns="formData.metaColumns" @ok="setField" />
-        </div>
-        <Table ref="TableRef" column="resourceTableFieldColumn" :data="formData.metaColumns">
-          <template #fieldType="row">
-            <DictSelect v-model:value="row.fieldType" readonly catalogCode="FIELD_TYPE" />
-          </template>
-          <template #mandatory="row">
-            <CheckOutlined v-if="row.mandatory" class="mark_check" />
-          </template>
-          <template #primaryKey="row">
-            <CheckOutlined v-if="row.primaryKey" class="mark_check" />
-          </template>
-          <template #operation="row">
-            <SetTableField :database="database" :row="row" @ok="data => setField(data, row)" />
-            <a-popconfirm :title="`删除表字段（${row.fieldLabelName}）？`" @confirm="removeField(row)" placement="topRight">
-              <DeleteOutlined class="red" />
-            </a-popconfirm>
-          </template>
-        </Table>
+        <a-tabs v-model:activeKey="active">
+          <a-tab-pane key="1" tab="字段明细" />
+          <a-tab-pane key="2" tab="索引" />
+          <a-tab-pane key="3" tab="DDL" />
+          <a-tab-pane key="4" tab="EntityClass" :disabled="!formData.tableId" />
+        </a-tabs>
+        <SetTableFieldList v-if="active === '1'" :formData="formData" />
+        <SetTableFieldIndex v-else-if="active === '2'" :formData="formData" />
+        <SetTableFieldCode v-else-if="active === '3'" :formData="formData" language="sql" />
+        <SetTableFieldCode v-else-if="active === '4'" :formData="formData" language="java" />
       </div>
     </div>
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, nextTick } from 'vue'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
-import { snakeCase } from 'lodash'
 import { tableApi } from '@/api'
-import { getCache } from '@/utils'
-import { Modal, Form, Table, DictSelect } from '@/components'
+import { getCache, translate } from '@/utils'
+import { Modal, Form } from '@/components'
 import { setTableItem } from '../form_items'
-import SetTableField from './setTableField.vue'
+import SetTableFieldList from './setTableFieldList.vue'
+import SetTableFieldIndex from './setTableFieldIndex.vue'
+import SetTableFieldCode from './setTableFieldCode.vue'
 
 const props = defineProps({
   database: Object,
@@ -62,13 +53,11 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const TableRef = ref(null)
 const userInfo = getCache('userInfo')
 const loading = ref(false)
 const translateLoading = ref(false)
-const formData = reactive({
-  metaColumns: [],
-})
+const active = ref('1')
+const formData = reactive({})
 const after = async read => {
   const { database, row } = props
   const { resourceId, resourceName } = database
@@ -78,57 +67,39 @@ const after = async read => {
     read()
     if (code === 0) {
       Object.assign(formData, data)
-      reloadField()
+    }
+  } else {
+    formData.metadataJson = {
+      columns: [
+        { index: 1, fieldType: 'string', maxLength: '32' },
+        { index: 2, fieldType: 'string', maxLength: '32' },
+        { index: 3, fieldType: 'string', maxLength: '32' },
+        { index: 4, fieldType: 'string', maxLength: '32' },
+        { index: 5, fieldType: 'string', maxLength: '32' },
+      ],
+      indexes: [],
     }
   }
   read()
 }
-const translate = async () => {
-  const { tableLabelName } = formData
-  if (!tableLabelName) {
-    message.error('请输入名称')
-    return
-  }
+const translateEn = async () => {
+  await FormRef.value.Form.validateFields(['tableLabelName'])
   translateLoading.value = true
-  const { code, data } = await tableApi.translate({
-    topUnit: userInfo.topUnit,
-    labelName: tableLabelName,
-  })
-  if (code === 0) {
-    formData.tableName = data.left
+  const en = await translate(formData.tableLabelName, userInfo.topUnit)
+  if (en) {
+    formData.tableName = en
+    await FormRef.value.Form.validateFields(['tableName'])
   }
   translateLoading.value = false
-  await FormRef.value.Form.validateFields(['tableName'])
-}
-const reloadField = async () => {
-  const { metaColumns } = formData
-  metaColumns.forEach(v => v.columnName = snakeCase(v.columnName).toUpperCase())
-  metaColumns.sort((a, b) => a.columnOrder - b.columnOrder)
-  await nextTick()
-  TableRef.value.reload()
-}
-const setField = async (data, { columnName } = {}) => {
-  const { metaColumns } = formData
-  if (columnName) {
-    const item = metaColumns.find(f => f.columnName === columnName)
-    if (item) {
-      Object.assign(item, data)
-    }
-  } else {
-    metaColumns.push(data)
-  }
-  reloadField()
-}
-const removeField = async ({ columnName }) => {
-  const { metaColumns } = formData
-  metaColumns.splice(metaColumns.indexOf(metaColumns.find(f => f.columnName === columnName)), 1)
-  reloadField()
 }
 const submit = async () => {
   await FormRef.value.Form.validateFields()
+  const { metadataJson: { columns } = {} } = formData
+  if (!columns || !columns.length) {
+    message.error('表字段不能为空')
+    return
+  }
   loading.value = true
-  formData.metadataJson = formData.metaColumns
-  delete formData.metaColumns
   const { code } = await (props.row ? tableApi.set(formData) : tableApi.add(formData))
   if (code === 0) {
     message.success('保存成功')
@@ -139,7 +110,6 @@ const submit = async () => {
 }
 const close = () => {
   FormRef.value?.Form.resetFields()
-  formData.metaColumns = []
   loading.value = false
 }
 </script>
@@ -149,10 +119,6 @@ const close = () => {
   flex: auto;
   display: flex;
   overflow: hidden;
-
-  .title {
-    margin-bottom: 10px;
-  }
 
   .left {
     width: 400px;

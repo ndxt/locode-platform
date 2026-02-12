@@ -23,7 +23,7 @@
       <template #columnName>
         <a-input v-model:value="formData.columnName">
           <template #suffix>
-            <TranslationOutlined v-if="!translateLoading" class="blue" @click="translate" style="font-size: 20px;" />
+            <TranslationOutlined v-if="!translateLoading" class="blue" @click="translateEn" style="font-size: 20px;" />
             <LoadingOutlined v-else class="blue" style="font-size: 20px;" />
           </template>
         </a-input>
@@ -36,8 +36,7 @@
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { snakeCase } from 'lodash'
-import { tableApi } from '@/api'
-import { getCache } from '@/utils'
+import { getCache, translate } from '@/utils'
 import { Modal, Form } from '@/components'
 import { addTableFieldItem, setTableFieldItem } from '../form_items'
 
@@ -70,22 +69,15 @@ const after = read => {
     }
   }
 }
-const translate = async () => {
-  const { fieldLabelName } = formData
-  if (!fieldLabelName) {
-    message.error('请输入名称')
-    return
-  }
+const translateEn = async () => {
   translateLoading.value = true
-  const { code, data } = await tableApi.translate({
-    topUnit: userInfo.topUnit,
-    labelName: fieldLabelName,
-  })
-  if (code === 0) {
-    formData.columnName = data.left
+  await FormRef.value.Form.validateFields(['fieldLabelName'])
+  const en = await translate(formData.fieldLabelName, userInfo.topUnit)
+  if (en) {
+    formData.columnName = en
+    await FormRef.value.Form.validateFields(['columnName'])
   }
   translateLoading.value = false
-  await FormRef.value.Form.validateFields(['columnName'])
 }
 const submit = async () => {
   const { row, metaColumns, useBatch } = props

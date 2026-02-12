@@ -55,6 +55,7 @@ import ExportApp from './operation/exportApp.vue'
 // import ImportApp from './operation/importApp.vue'
 import RemoveApp from './operation/removeApp.vue'
 
+const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const route = useRoute()
 const store = useStore()

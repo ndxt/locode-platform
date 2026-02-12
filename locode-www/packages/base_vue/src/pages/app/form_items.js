@@ -70,3 +70,15 @@ export const settingReloadRoleItem = [
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
     { key: 'operation' },
 ]
+export const settingReloadVersionItem = ({ reload }) => [
+    { key: 'versionLabel', label: '标签', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+    { key: 'creator', label: '创建人', type: 'UserSelect', property: { onChange: reload, style: { width: '180px' } } },
+    { key: 'createTime', label: '创建日期', type: 'RangePicker', property: { format: 'YYYY-MM-DD', onChange: reload, style: { width: '230px' } } },
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
+export const settingSetVersionItem = [
+    { key: 'appName', label: '名称', readonly: true },
+    { key: 'versionLabel', label: '标签', type: 'Input', validate: true },
+    { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
+]
