@@ -78,4 +78,11 @@ public interface TenantManager {
      */
     void configureResources(TenantInfo tenantInfo);
 
+    /**
+     * 验证用户是否可以创建资源
+     * @param topUnit 租户代码
+     * @param resourceType 资源类型 A 应用  S :数据服务源  U: 用户  D :机构
+     */
+    void assertCanCreateResource(String topUnit, String resourceType);
+
 }

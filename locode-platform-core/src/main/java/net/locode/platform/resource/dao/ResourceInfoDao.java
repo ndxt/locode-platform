@@ -7,7 +7,6 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.PageDesc;
-import com.centit.support.database.utils.QueryAndParams;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.resource.po.ResourceInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -32,11 +31,6 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
         return filterField;
     }
 
-    public List<ResourceInfo> listResourcesByTopUnit(String topUnit) {
-        return this.listObjectsByProperties(
-                CollectionsOpt.createHashMap("topUnit", topUnit));
-    }
-
     public List<ResourceInfo> listResourcesByAppId(String applicationId) {
         return this.listObjectsByProperties(
             CollectionsOpt.createHashMap("applicationId", applicationId));
@@ -57,18 +51,21 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
 
     /**
      * 统计租户下数据个数
-     * @param params 过滤参数
+     * @param topUnit 用户租户
+     * @param resourceType 资源类别
      * @return 统计租户下数据个数
      */
-    public int countDataBase(Map<String,Object> params){
-        String sql = "  SELECT COUNT(1) COUNT FROM f_resource_info WHERE 1 = 1" +
-                " [ :topUnit | AND TOP_UNIT = :topUnit ]  [ :resourceType |  AND resource_type  = :resourceType ]  ";
-        QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, params));
+    public int countResourcesByUnit(String topUnit, String resourceType){
+        String sql = "  SELECT COUNT(1) COUNT FROM f_resource_info WHERE  TOP_UNIT = ?";
+        if(StringUtils.isBlank(resourceType)){
+            return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
+                    this, sql, new Object[]{topUnit}));
+        }
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
-                this, queryAndParams.getQuery(),queryAndParams.getParams()));
+                this, sql + " AND resource_type  =  ?", new Object[]{topUnit, resourceType}));
     }
 
-    public JSONArray listRelativeOppInfo(String databaseId) {
+    public JSONArray listRelativeAppInfo(String databaseId) {
         String sqlSen = "select a.APPLICATION_ID, a.APP_NAME "+
             "from m_application_resources b join F_APPLICATION_INFO a on (b.application_id = a.application_id) "+
             "where b.resource_id = ?";

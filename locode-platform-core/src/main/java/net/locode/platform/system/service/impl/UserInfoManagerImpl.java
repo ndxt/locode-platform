@@ -19,6 +19,7 @@ import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserInfoManager;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -53,6 +54,10 @@ public class UserInfoManagerImpl implements UserInfoManager {
 
     @Autowired
     protected PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TenantManager tenantManager;
+
     private static void checkLoginName(String loginName) {
         if(loginName.contains("@")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -105,8 +110,15 @@ public class UserInfoManagerImpl implements UserInfoManager {
         return newUser;
     }
 
+    /**
+     * 管理员 创建用户同时指定到 部门
+     * @param userInfo 用户信息
+     * @param userUnit 用户部门信息
+     * @return 用户信息
+     */
     @Override
     public UserInfo createUser(UserInfo userInfo, UserUnit userUnit) {
+        tenantManager.assertCanCreateResource(userUnit.getTopUnit(), "U");
         userInfo.setUserPin("用户根据email或者phone找回密码");
         userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
         userInfo.setPwdExpiredTime(DatetimeOpt.addDays(DatetimeOpt.currentUtilDate(),
