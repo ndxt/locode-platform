@@ -1,0 +1,96 @@
+package net.locode.platform.workflow.controller;
+
+import com.centit.support.common.ObjectException;
+import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.po.FlowInfo;
+import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInstance;
+import net.locode.platform.workflow.service.FlowDefine;
+import net.locode.platform.workflow.service.FlowEngine;
+import org.apache.commons.lang3.StringUtils;
+
+public abstract class FlowOptAuthUtil {
+
+    private FlowOptAuthUtil() {
+    }
+
+    private static void assertPermission(String topUnit, String applicationId,
+                                         HttpServletRequest request, boolean requireAdmin) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        if (requireAdmin) {
+            SecurityMetadata.assertAdminOrDeveloper(topUnit, applicationId, currentUser.getUserCode());
+        } else {
+            SecurityMetadata.assertTenantUser(topUnit, currentUser.getUserCode());
+        }
+    }
+
+    public static ApplicationInfo assertApplication(ApplicationManager applicationManager, String applicationId,
+                                                    HttpServletRequest request, boolean requireAdmin) {
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 applicationId");
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
+        }
+        assertPermission(applicationInfo.getTopUnit(), applicationInfo.getApplicationId(), request, requireAdmin);
+        return applicationInfo;
+    }
+
+    public static ModuleInfo assertModule(ModuleManager moduleManager, ApplicationManager applicationManager,
+                                          String moduleId, HttpServletRequest request, boolean requireAdmin) {
+        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
+        if (moduleInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "模块不存在");
+        }
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
+        if (applicationInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
+        }
+        assertPermission(applicationInfo.getTopUnit(), moduleInfo.getApplicationId(), request, requireAdmin);
+        if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
+            moduleInfo.setApplicationId(applicationInfo.getApplicationId());
+        }
+        return moduleInfo;
+    }
+
+    public static FlowInfo assertFlow(FlowDefine flowDefine, String flowCode, HttpServletRequest request,
+                                      boolean requireAdmin, String notFoundMessage) {
+        FlowInfo flowInfo = flowDefine.getFlowInfo(flowCode, 0);
+        if (flowInfo == null) {
+            flowInfo = flowDefine.getLastVersionFlowInfo(flowCode);
+        }
+        if (flowInfo == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                StringUtils.defaultIfBlank(notFoundMessage, "流程不存在"));
+        }
+        assertPermission(flowInfo.getTopUnit(), flowInfo.getApplicationId(), request, requireAdmin);
+        return flowInfo;
+    }
+
+    public static FlowInstance assertFlowInstance(FlowEngine flowEngine, String flowInstId,
+                                                  HttpServletRequest request, boolean requireAdmin) {
+        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
+        if (flowInst == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在");
+        }
+        assertPermission(flowInst.getTopUnit(), flowInst.getApplicationId(), request, requireAdmin);
+        return flowInst;
+    }
+
+    public static FlowInstance assertFlowInstanceByNode(FlowEngine flowEngine, String nodeInstId,
+                                                        HttpServletRequest request, boolean requireAdmin) {
+        NodeInstance nodeInst = flowEngine.getNodeInstById(nodeInstId);
+        if (nodeInst == null) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "节点实例不存在");
+        }
+        return assertFlowInstance(flowEngine, nodeInst.getFlowInstId(), request, requireAdmin);
+    }
+}
