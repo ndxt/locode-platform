@@ -260,7 +260,26 @@ export const versionApi = {
     remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
 }
 
-const dde = '/apis/dde/info'
+// const page = '/apis/app/info'
+const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
+export const pageApi = {
+    list: (params = {}) => axios.get(page, { params }),
+    remove: (modelId = '') => axios.delete(`${page}/${modelId}`),
+    batchRemove: (data = {}) => axios.post(`${page}/batchDeleteByModelIds`, data),
+}
+
+// const dde = '/apis/app/info'
+const dde = '/locode/api/centit-dde/dde/packetDraft'
 export const ddeApi = {
-    listPower: (topUnit = '') => axios.get(`${dde}/apiTree/${topUnit}`),
+    list: (params = {}) => axios.get(dde, { params }),
+    remove: (packetId = '') => axios.delete(`${dde}/${packetId}`),
+    batchRemove: (data = {}) => axios.post(`${dde}/batchDeleteByPacketIds`, data),
+}
+
+// const flow = '/apis/app/info'
+const flow = '/locode/api/workflow/workflow/flow/define/listFlow'
+export const flowApi = {
+    list: (params = {}) => axios.get(flow, { params }),
+    remove: (flowCode = '') => axios.delete(`${flow}/${flowCode}`),
+    batchRemove: (data = {}) => axios.post(`${flow}/batchDeleteByFlowCodes`, data),
 }

@@ -1,12 +1,12 @@
 <template>
-    <Form layout="inline" :items="settingReloadDatabaseItem({ reload })" :data="params" @finish="reload"
+    <Form layout="inline" :items="settingItems.reloadDatabaseItem({ reload })" :data="params" @finish="reload"
         style="margin-bottom: 10px">
         <template #operation>
             <a-button class="orange" style="margin-right: 5px;" @click="create">一键生成文件数据库</a-button>
             <SetDatabase @ok="({ resourceId }) => dispense({ resourceId })" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingAppDatabaseColumn" :query="serviceApi.list">
+    <Table ref="TableRef" column="settingDatabaseColumn" :query="serviceApi.list">
         <template #resourceType="row">
             <DictSelect v-model:value="row.resourceType" readonly catalogCode="DATABASE_CATEGORY" />
         </template>
@@ -23,7 +23,7 @@ import { useStore } from 'vuex'
 import { serviceApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form, Table, DictSelect } from '@/components'
-import { settingReloadDatabaseItem } from '../form_items'
+import { settingItems } from '../form_items'
 import SetDatabase from '../../database/operation/setDatabase.vue'
 import GetTable from '../../database/operation/getTable.vue'
 

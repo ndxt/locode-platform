@@ -3,7 +3,7 @@
     <template #icon>
       <a-button class="pink">按模块导出</a-button>
     </template>
-    <Form ref="FormRef" :items="settingExportAppItem" :data="formData" :labelCol="{ span: 4 }" />
+    <Form ref="FormRef" :items="settingItems.exportAppItem" :data="formData" :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
@@ -13,7 +13,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi } from '@/api'
 import { Modal, Form } from '@/components'
-import { settingExportAppItem } from '../../form_items'
+import { settingItems } from '../../form_items'
 
 const FormRef = ref(null)
 const store = useStore()

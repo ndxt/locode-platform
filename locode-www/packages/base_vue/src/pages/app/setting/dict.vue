@@ -1,11 +1,11 @@
 <template>
-    <Form layout="inline" :items="settingReloadDictItem({ reload })" :data="params" @finish="reload"
+    <Form layout="inline" :items="settingItems.reloadDictItem({ reload })" :data="params" @finish="reload"
         style="margin-bottom: 10px">
         <template #operation>
             <SetDict @ok="({ catalogCode }) => dispense({ resourceId: catalogCode })" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingAppDictColumn" :query="dictApi.list">
+    <Table ref="TableRef" column="settingDictColumn" :query="dictApi.list">
         <template #catalogType="row">{{ row.catalogType === 'L' ? '列表' : '树型' }}</template>
         <template #operation="row">
             <SetDict :row="row" @ok="reload" />
@@ -18,7 +18,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { dictApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
-import { settingReloadDictItem } from '../form_items'
+import { settingItems } from '../form_items'
 import SetDict from '../../dict/operation/setDict.vue'
 
 const emits = defineEmits(['ok'])

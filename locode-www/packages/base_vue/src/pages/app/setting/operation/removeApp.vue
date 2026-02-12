@@ -9,7 +9,7 @@
         <AlertOutlined />
       </template>
     </a-alert>
-    <Form ref="FormRef" :items="settingRemoveAppItem" :data="formData" :labelCol="{ span: 3 }" />
+    <Form ref="FormRef" :items="settingItems.removeAppItem" :data="formData" :labelCol="{ span: 3 }" />
   </Modal>
 </template>
 
@@ -20,7 +20,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi } from '@/api'
 import { Modal, Form } from '@/components'
-import { settingRemoveAppItem } from '../../form_items'
+import { settingItems } from '../../form_items'
 
 const FormRef = ref(null)
 const router = useRouter()

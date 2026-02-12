@@ -1,6 +1,6 @@
 <template>
     <div class="panel_div">
-        <a-tabs v-model:activeKey="active" size="small">
+        <a-tabs v-model:activeKey="active" >
             <a-tab-pane v-for="v in tabs" :key="v.key" :tab="v.title" />
         </a-tabs>
         <component :is="Widget" @ok="dispense" />

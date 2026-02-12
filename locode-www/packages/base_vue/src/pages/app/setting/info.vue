@@ -3,17 +3,17 @@
         <a-button class="blue" :loading="loading" @click="save">保存</a-button>
     </div>
     <div class="info_form">
-        <Form ref="FormRef" :items="settingInfoItem({ uploadOk })" :data="formData" :disabled="loading"
+        <Form ref="FormRef" :items="settingItems.infoItem({ uploadOk })" :data="formData" :disabled="loading"
             :labelCol="{ span: 3 }">
             <template #applicationId>
                 <div class="copy">{{ appInfo.applicationId }}
                     <a-tooltip title="复制">
-                        <CopyOutlined class="blue" @click="copyId" />
+                        <CopyOutlined class="blue" @click="copyId" style="margin-left: 10px;" />
                     </a-tooltip>
                 </div>
             </template>
         </Form>
-        <Form :items="settingInfoSetUpItem({ loginPageOption })" :data="appSetUp" :disabled="loading"
+        <Form :items="settingItems.infoSetUpItem({ loginPageOption })" :data="appSetUp" :disabled="loading"
             :labelCol="{ span: 6 }">
             <template #useCssCode>
                 <a-switch v-model:checked="appSetUp.useCss" />
@@ -49,7 +49,7 @@ import { message } from 'ant-design-vue'
 import { appApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form } from '@/components'
-import { settingInfoItem, settingInfoSetUpItem } from '../form_items'
+import { settingItems } from '../form_items'
 import SetCode from './operation/setCode.vue'
 import ExportApp from './operation/exportApp.vue'
 // import ImportApp from './operation/importApp.vue'

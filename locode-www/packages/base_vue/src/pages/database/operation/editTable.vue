@@ -12,7 +12,7 @@
           <a-tab-pane key="1" tab="字段信息" />
           <a-tab-pane key="2" tab="关联关系" />
           <template #rightExtra>
-            <SetTableRel v-if="active === '2'" :database="database" @ok="reloadRight" />
+            <SetTableRel v-if="active === '2'" :parant="formData" @ok="reloadRight" />
           </template>
         </a-tabs>
         <Table v-if="active === '1'" ref="FieldRef" column="resourceTableField2Column" :query="metaApi.listField">
@@ -31,7 +31,7 @@
         </Table>
         <Table v-else ref="RelRef" column="resourceTableRelColumn" :query="metaApi.listRel">
           <template #operation="row">
-            <SetTableRel :database="database" :row="row" @ok="reloadRight" />
+            <SetTableRel :parant="formData" :row="row" @ok="reloadRight" />
             <a-popconfirm :title="`删除关联（${row.relationName}）？`" @confirm="removeRel(row)" placement="topRight">
               <DeleteOutlined class="red" />
             </a-popconfirm>

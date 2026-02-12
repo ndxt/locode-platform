@@ -1,10 +1,11 @@
 <template>
-    <Form layout="inline" :items="settingReloadRoleItem" :data="params" @finish="reload" style="margin-bottom: 10px">
+    <Form layout="inline" :items="settingItems.reloadRoleItem" :data="params" @finish="reload"
+        style="margin-bottom: 10px">
         <template #operation>
             <SetRole :app="appInfo" @ok="reload" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingAppRoleColumn" :data="list">
+    <Table ref="TableRef" column="settingRoleColumn" :data="list">
         <template #operation="row">
             <SetRole :app="appInfo" :row="row" @ok="reload" />
             <a-popconfirm :title="`删除角色（${row.roleName}）？`" @confirm="remove(row)">
@@ -21,7 +22,7 @@ import { message } from 'ant-design-vue'
 import { powerApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
-import { settingReloadRoleItem } from '../form_items'
+import { settingItems } from '../form_items'
 import SetRole from '../../role/operation/setRole.vue'
 
 const emits = defineEmits(['ok'])
@@ -43,11 +44,11 @@ const reload = async () => {
     }
 }
 const remove = async ({ roleCode }) => {
-  const { code } = await powerApi.removeRole(roleCode)
-  if (code === 0) {
-    message.success('删除成功')
-    await reload()
-  }
+    const { code } = await powerApi.removeRole(roleCode)
+    if (code === 0) {
+        message.success('删除成功')
+        await reload()
+    }
 }
 
 onMounted(reload)
