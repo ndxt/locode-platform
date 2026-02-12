@@ -34,19 +34,16 @@ public class ResponseMapData extends ResponseSingleData {
     }
 
     @SuppressWarnings("unchecked")
+    @Override
     public Map<String, Object> getData() {
         return (Map<String, Object>) data;
     }
 
+    @Override
     public void setData(Object objValue) {
         if(! (objValue instanceof Map)){
             throw new ObjectException("参数必须式 Map<String, Object> 类型");
         }
-        this.data = objValue;
-    }
-
-    public void setData(Map<String, Object> objValue) {
-        Object oldObj = data;
         this.data = objValue;
     }
 
