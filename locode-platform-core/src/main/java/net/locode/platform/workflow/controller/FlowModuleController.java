@@ -1,21 +1,15 @@
 package net.locode.platform.workflow.controller;
 
-import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
-import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowOrganizeDefine;
 import net.locode.platform.workflow.po.FlowRoleDefine;
 import net.locode.platform.workflow.po.FlowStageDefine;
@@ -44,27 +38,12 @@ public class FlowModuleController extends BaseController {
     @Autowired
     private ApplicationManager applicationManager;
 
-    private ModuleInfo assertModule(String moduleId, HttpServletRequest request) {
-        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
-        if (moduleInfo == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "模块不存在");
-        }
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
-        if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用信息不存在");
-        }
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
-            moduleInfo.getApplicationId(), currentUser.getUserCode());
-        return moduleInfo;
-    }
-
     @Operation(summary = "获取模块角色定义列表")
     @GetMapping("/roles/{moduleId}")
     @WrapUpResponseBody
     public PageQueryResult<FlowRoleDefine> listFlowRoleDefines(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowRoleDefine> roles = flowModuleManager.listFlowRoleDefines(moduleId);
         if (roles != null) {
             pageDesc.setTotalRows(roles.size());
@@ -77,7 +56,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowRoleDefine> listFlowRoleDefinesForMap(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowRoleDefine> roles = flowModuleManager.listFlowRoleDefinesForMap(moduleId);
         if (roles != null) {
             pageDesc.setTotalRows(roles.size());
@@ -89,7 +68,7 @@ public class FlowModuleController extends BaseController {
     @PostMapping("/role")
     @WrapUpResponseBody
     public ResponseData saveFlowRoleDefine(@RequestBody FlowRoleDefine roleDefine, HttpServletRequest request) {
-        assertModule(roleDefine.getModuleId(), request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true);
         flowModuleManager.saveFlowRoleDefine(roleDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -98,7 +77,7 @@ public class FlowModuleController extends BaseController {
     @PutMapping("/role")
     @WrapUpResponseBody
     public ResponseData updateFlowRoleDefine(@RequestBody FlowRoleDefine roleDefine, HttpServletRequest request) {
-        assertModule(roleDefine.getModuleId(), request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true);
         flowModuleManager.updateFlowRoleDefine(roleDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -110,7 +89,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, true);
         flowModuleManager.deleteFlowRoleDefine(moduleId, roleCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -120,7 +99,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowVariableDefine> listFlowVariableDefines(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowVariableDefine> variables = flowModuleManager.listFlowVariableDefines(moduleId);
         if (variables != null) {
             pageDesc.setTotalRows(variables.size());
@@ -133,7 +112,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowVariableDefine> listFlowVariableDefinesForMap(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowVariableDefine> variables = flowModuleManager.listFlowVariableDefinesForMap(moduleId);
         if (variables != null) {
             pageDesc.setTotalRows(variables.size());
@@ -145,7 +124,7 @@ public class FlowModuleController extends BaseController {
     @PostMapping("/variable")
     @WrapUpResponseBody
     public ResponseData saveFlowVariableDefine(@RequestBody FlowVariableDefine variableDefine, HttpServletRequest request) {
-        assertModule(variableDefine.getModuleId(), request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true);
         flowModuleManager.saveFlowVariableDefine(variableDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -154,7 +133,7 @@ public class FlowModuleController extends BaseController {
     @PutMapping("/variable")
     @WrapUpResponseBody
     public ResponseData updateFlowVariableDefine(@RequestBody FlowVariableDefine variableDefine, HttpServletRequest request) {
-        assertModule(variableDefine.getModuleId(), request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true);
         flowModuleManager.updateFlowVariableDefine(variableDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -166,7 +145,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId,
             @PathVariable String varName,
             HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, true);
         flowModuleManager.deleteFlowVariableDefine(moduleId, varName);
         return ResponseData.makeSuccessResponse();
     }
@@ -176,7 +155,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowStageDefine> listFlowStageDefines(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowStageDefine> stages = flowModuleManager.listFlowStageDefines(moduleId);
         if (stages != null) {
             pageDesc.setTotalRows(stages.size());
@@ -189,7 +168,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowStageDefine> listFlowStageDefinesForMap(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowStageDefine> stages = flowModuleManager.listFlowStageDefinesForMap(moduleId);
         if (stages != null) {
             pageDesc.setTotalRows(stages.size());
@@ -201,7 +180,7 @@ public class FlowModuleController extends BaseController {
     @PostMapping("/stage")
     @WrapUpResponseBody
     public ResponseData saveFlowStageDefine(@RequestBody FlowStageDefine stageDefine, HttpServletRequest request) {
-        assertModule(stageDefine.getModuleId(), request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true);
         flowModuleManager.saveFlowStageDefine(stageDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -210,7 +189,7 @@ public class FlowModuleController extends BaseController {
     @PutMapping("/stage")
     @WrapUpResponseBody
     public ResponseData updateFlowStageDefine(@RequestBody FlowStageDefine stageDefine, HttpServletRequest request) {
-        assertModule(stageDefine.getModuleId(), request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true);
         flowModuleManager.updateFlowStageDefine(stageDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -222,7 +201,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId,
             @PathVariable String stageCode,
             HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, true);
         flowModuleManager.deleteFlowStageDefineById(moduleId, stageCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -232,7 +211,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowOrganizeDefine> listFlowOrganizeDefines(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowOrganizeDefine> organizes = flowModuleManager.listFlowOrganizeDefines(moduleId);
         if (organizes != null) {
             pageDesc.setTotalRows(organizes.size());
@@ -245,7 +224,7 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowOrganizeDefine> listFlowOrganizeDefinesForMap(
             @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
         List<FlowOrganizeDefine> organizes = flowModuleManager.listFlowOrganizeDefinesForMap(moduleId);
         if (organizes != null) {
             pageDesc.setTotalRows(organizes.size());
@@ -257,7 +236,7 @@ public class FlowModuleController extends BaseController {
     @PostMapping("/organize")
     @WrapUpResponseBody
     public ResponseData saveFlowOrganizeDefine(@RequestBody FlowOrganizeDefine organizeDefine, HttpServletRequest request) {
-        assertModule(organizeDefine.getModuleId(), request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true);
         flowModuleManager.saveFlowOrganizeDefine(organizeDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -266,7 +245,7 @@ public class FlowModuleController extends BaseController {
     @PutMapping("/organize")
     @WrapUpResponseBody
     public ResponseData updateFlowOrganizeDefine(@RequestBody FlowOrganizeDefine organizeDefine, HttpServletRequest request) {
-        assertModule(organizeDefine.getModuleId(), request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true);
         flowModuleManager.updateFlowOrganizeDefine(organizeDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -278,7 +257,7 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        assertModule(moduleId, request);
+        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, true);
         flowModuleManager.deleteFlowOrganizeDefineById(moduleId, roleCode);
         return ResponseData.makeSuccessResponse();
     }

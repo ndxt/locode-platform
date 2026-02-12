@@ -22,6 +22,7 @@ import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -52,6 +53,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
     private ImGroupDao imGroupDao;
 
     @Autowired
+    private TenantManager tenantManager;
+
+    @Autowired
     private FileManager fileManager;
 
     @Override
@@ -71,6 +75,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "创建项目时必须同时指定项目经理。");
         }
+
+        tenantManager.assertCanCreateResource(applicationInfo.getTopUnit(), "A");
+
         if(StringUtils.isNotBlank(applicationInfo.getAppType())){
             applicationInfo.setAppType("L");
         }

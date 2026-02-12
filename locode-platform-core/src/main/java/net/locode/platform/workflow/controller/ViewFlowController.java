@@ -8,12 +8,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
-import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.service.FlowDefine;
@@ -45,32 +42,11 @@ public class ViewFlowController extends BaseController {
     @Autowired
     private ApplicationManager applicationManager;
 
-    private void assertAdminOrDeveloper(String topUnit, String applicationId, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertAdminOrDeveloper(topUnit, applicationId, currentUser.getUserCode());
-    }
-
-    private ApplicationInfo assertApplication(String applicationId, HttpServletRequest request) {
-        if (StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 applicationId");
-        }
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
-        }
-        assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, request);
-        return applicationInfo;
-    }
-
     @Operation(summary = "获取流程实例业务节点信息")
     @GetMapping("/nodes/{flowInstId}")
     @WrapUpResponseBody
     public JSONArray viewFlowNodes(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
-        if (flowInst == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在");
-        }
-        assertAdminOrDeveloper(flowInst.getTopUnit(), flowInst.getApplicationId(), request);
+        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
         return viewFlowManager.viewFlowNodes(flowInstId);
     }
 
@@ -83,28 +59,20 @@ public class ViewFlowController extends BaseController {
         String flowCode = String.valueOf(searchColumn.getOrDefault("flowCode", ""));
         String applicationId = String.valueOf(searchColumn.getOrDefault("applicationId", ""));
         if (StringUtils.isNotBlank(flowInstId) && !"null".equalsIgnoreCase(flowInstId)) {
-            FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
-            if (flowInst == null) {
-                throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在");
-            }
-            assertAdminOrDeveloper(flowInst.getTopUnit(), flowInst.getApplicationId(), request);
+            FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(
+                flowEngine, flowInstId, request, false);
             searchColumn.putIfAbsent("topUnit", flowInst.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }
         if (StringUtils.isNotBlank(flowCode) && !"null".equalsIgnoreCase(flowCode)) {
-            FlowInfo flowInfo = flowDefine.getFlowInfo(flowCode, 0);
-            if (flowInfo == null) {
-                flowInfo = flowDefine.getLastVersionFlowInfo(flowCode);
-            }
-            if (flowInfo == null) {
-                throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程定义不存在");
-            }
-            assertAdminOrDeveloper(flowInfo.getTopUnit(), flowInfo.getApplicationId(), request);
+            FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(
+                flowDefine, flowCode, request, false, "流程定义不存在");
             searchColumn.putIfAbsent("topUnit", flowInfo.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }
         if (StringUtils.isNotBlank(applicationId) && !"null".equalsIgnoreCase(applicationId)) {
-            ApplicationInfo applicationInfo = assertApplication(applicationId, request);
+            ApplicationInfo applicationInfo = FlowOptAuthUtil.assertApplication(
+                applicationManager, applicationId, request, false);
             searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }
