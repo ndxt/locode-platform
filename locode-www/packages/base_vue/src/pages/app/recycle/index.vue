@@ -1,23 +1,24 @@
 <template>
     <div class="panel_div">
         <a-tabs v-model:activeKey="active" @change="reload">
-            <a-tab-pane key="page" tab="页面" />
-            <a-tab-pane key="dde" tab="接口" />
-            <a-tab-pane key="flow" tab="流程" />
+            <a-tab-pane v-for="(v, k) in renderMode" :key="k" :tab="v.title" />
         </a-tabs>
         <Form layout="inline" :items="recycleReloadItems" :data="params" @finish="reload" style="margin-bottom: 10px">
             <template #operation>
-                <a-button class="red" :disabled="!selected.length" @click="batch">批量删除</a-button>
-                <a-button class="red" @click="clear" style="margin-left: 10px;">清空回收站</a-button>
+                <a-popconfirm :title="`确定${selected.length ? '删除选中项' : '清空回收站'}吗？`" @confirm="clear">
+                    <a-button class="red" style="margin-left: 10px;">{{ selected.length ? '批量删除' : '清空回收站' }}</a-button>
+                </a-popconfirm>
             </template>
         </Form>
-        <Table ref="TableRef" :column="tableType[active].column" :query="tableType[active].query"
+        <Table ref="TableRef" :column="renderMode[active].column" :query="renderMode[active].query"
             :selection="{ type: 'checkbox' }" @select="rows => selected = rows">
             <template #taskType="row">{{ taskType[row.taskType] }}</template>
             <template #operation="row">
-                <!-- <TransferReductionOperation :type="active" :row="row" @ok="reload" /> -->
-                <a-popconfirm :title="`删除（${row?.modelName || row?.packetName || row?.flowName}）？`"
-                    @confirm="remove(row)" placement="topRight">
+                <a-tooltip title="还原" placement="left">
+                    <UndoOutlined class="orange" @click="recover(row)" />
+                </a-tooltip>
+                <a-popconfirm :title="`删除（${row?.pageName || row?.optName || row?.flowName}）？`" @confirm="del(row)"
+                    placement="topRight">
                     <DeleteOutlined class="red" />
                 </a-popconfirm>
             </template>
@@ -26,110 +27,93 @@
 </template>
 
 <script setup>
-import { h, ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { message, Modal } from 'ant-design-vue'
+import { message } from 'ant-design-vue'
 import { pageApi, ddeApi, flowApi } from '@/api'
 import { Form, Table } from '@/components'
 import { recycleReloadItems } from '../form_items'
-// import TransferReductionOperation from './TransferReductionOperation.vue'
 
 const TableRef = ref(null)
 const route = useRoute()
 const active = ref('page')
 const params = reactive({})
 const selected = ref([])
-const tableType = computed(() => ({
-    page: { column: 'recyclePageColumn', query: pageApi.list, params: { modelName: params.name, isValid: 'T' } },
-    dde: { column: 'recycleDdeColumn', query: ddeApi.list, params: { packetName: params.name, isDisable: 'T' } },
-    flow: { column: 'recycleFlowColumn', query: flowApi.list, params: { flowName: params.name, flowState: 'D' } },
-}))
 const taskType = { 1: 'GET请求', 3: 'POST方法触发', 5: 'PUT请求', 6: 'DELETE请求', 2: '定时任务', 4: '消息触发任务' }
+const renderMode = computed(() => ({
+    page: {
+        title: '页面',
+        column: 'recyclePageColumn',
+        query: pageApi.list,
+        params: { pageName: params.name, isValid: 'T' },
+        sort: { sort: 'lastModifyDate', order: 'desc' },
+        recover: ({ pageId }) => pageApi.recover(pageId),
+        delete: ({ pageId }) => pageApi.delete({ pageId }),
+        clear: (p, pageIds) => pageApi.clear({
+            ...p,
+            ...(pageIds ? { pageIds } : null),
+        }),
+    },
+    dde: {
+        title: '接口',
+        column: 'recycleDdeColumn',
+        query: ddeApi.list,
+        params: { optName: params.name, isDisable: 'T' },
+        sort: { sort: 'recordDate', order: 'desc' },
+        recover: ({ optApiId }) => ddeApi.recover(optApiId),
+        delete: ({ optApiId }) => ddeApi.delete(optApiId),
+        clear: (p, optApiIds) => ddeApi.clear({
+            ...p,
+            ...(optApiIds ? { optApiIds } : null),
+        }),
+    },
+    flow: {
+        title: '流程',
+        column: 'recycleFlowColumn',
+        query: flowApi.list,
+        params: { flowName: params.name, flowState: 'D' },
+        recover: ({ flowCode }) => flowApi.recover(flowCode),
+        delete: ({ flowCode }) => flowApi.delete(flowCode),
+        clear: (p, flowCodes) => flowApi.clear({
+            ...p,
+            ...(flowCodes ? { flowCodes } : null),
+        }),
+    },
+}))
 const reload = async () => {
     await nextTick()
+    const { params, sort } = renderMode.value[active.value]
     await TableRef.value.reload({
         osId: 'BuTdfWzcSuWtab6dPNZaUQ', // route.params.applicationId
-        ...tableType.value[active.value].params,
-    }, null, {
-        sort: 'lastModifyDate',
-        order: 'desc',
-    })
+        ...params,
+    }, null, sort)
 }
-const remove = async ({ modelId, packetId, flowCode }) => {
-    let res = { code: 0 }
-    switch (active.value) {
-        case 'page':
-            res = await pageApi.remove(modelId)
-            break
-        case 'dde':
-            res = await ddeApi.remove(packetId)
-            break
-        case 'flow':
-            res = await flowApi.remove(flowCode)
-            break
+const recover = async row => {
+    const { code } = await renderMode.value[active.value].recover(row)
+    if (code === 0) {
+        message.success('还原成功')
+        await reload()
     }
-    if (res.code === 0) {
+}
+const del = async row => {
+    const { code } = await renderMode.value[active.value].delete(row)
+    if (code === 0) {
         message.success('删除成功')
         await reload()
     }
 }
-const batch = async () => {
-    if (!selected.value.length) return
-    Modal.confirm({
-        title: () => '确定删除以下数据吗？',
-        content: () => h('div', selected.value.map(m => h('div', m.modelName || m.packetName || m.flowName))),
-        async onOk() {
-            const ids = {}
-            switch (active.value) {
-                case 'page':
-                    ids.modelIds = selected.value.map(m => m.modelId)
-                    break
-                case 'dde':
-                    ids.packetIds = selected.value.map(m => m.packetId)
-                    break
-                case 'flow':
-                    ids.flowCodes = selected.value.map(m => m.flowCode)
-                    break
-            }
-            del(ids)
-        },
-        onCancel() { },
-    })
-}
 const clear = async () => {
-    Modal.confirm({
-        title: () => '确定清空回收站吗？',
-        async onOk() {
-            del()
-        },
-        onCancel() { },
-    })
-}
-const del = async ids => {
-    const params = {
+    const { code } = await renderMode.value[active.value].clear({
         applicationId: route.params.applicationId,
-        ...ids,
-    }
-    let res = { code: 0 }
-    switch (active.value) {
-        case 'page':
-            res = await pageApi.batchRemove(params)
-            break
-        case 'dde':
-            res = await ddeApi.batchRemove(params)
-            break
-        case 'flow':
-            res = await flowApi.batchRemove(params)
-            break
-    }
-    if (res.code === 0) {
+    }, selected.value.length ? selected.value.map(m => m.pageId || m.optApiId || m.flowCode) : null)
+    if (code === 0) {
         message.success('删除成功')
         await reload()
     }
 }
 
-// watch(() => route.params.menuId, async () => await reload())
 onMounted(reload)
+// watch(() => route.params.menuId, async () => await reload())
 </script>
 
 <style scoped lang="less">

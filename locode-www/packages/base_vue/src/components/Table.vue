@@ -57,7 +57,8 @@ const pagination = reactive({
     pageSize: 20,
     total: 0,
     showTotal: total => `总共 ${total} 条`,
-    hideOnSinglePage: true,
+    size: 'normal',
+    // hideOnSinglePage: true,
 })
 const sequence = ref({
     sort: '',
@@ -235,6 +236,7 @@ defineExpose({
 
     .ant-pagination {
         flex: none;
+        overflow: initial;
     }
 }
 </style>
