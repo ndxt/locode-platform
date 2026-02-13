@@ -264,22 +264,28 @@ export const versionApi = {
 const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
 export const pageApi = {
     list: (params = {}) => axios.get(page, { params }),
-    remove: (modelId = '') => axios.delete(`${page}/${modelId}`),
-    batchRemove: (data = {}) => axios.post(`${page}/batchDeleteByModelIds`, data),
+    recycle: (pageId = '') => axios.post(`${page}/recycle/${pageId}`),
+    recover: (pageId = '') => axios.post(`${page}/recover/${pageId}`),
+    delete: (params = {}) => axios.delete(`${page}/recycle`, { params }),
+    clear: (data = {}) => axios.post(`${page}/clear`, data),
 }
 
-// const dde = '/apis/app/info'
+// const dde = '/apis/dde/info'
 const dde = '/locode/api/centit-dde/dde/packetDraft'
 export const ddeApi = {
     list: (params = {}) => axios.get(dde, { params }),
-    remove: (packetId = '') => axios.delete(`${dde}/${packetId}`),
-    batchRemove: (data = {}) => axios.post(`${dde}/batchDeleteByPacketIds`, data),
+    recycle: (optApiId = '') => axios.post(`${dde}/recycle/${optApiId}`),
+    recover: (optApiId = '') => axios.post(`${dde}/recover/${optApiId}`),
+    delete: (optApiId = '') => axios.delete(`${dde}/recycle/${optApiId}`),
+    clear: (data = {}) => axios.post(`${dde}/clear`, data),
 }
 
-// const flow = '/apis/app/info'
+// const flow = '/apis/flow/define'
 const flow = '/locode/api/workflow/workflow/flow/define/listFlow'
 export const flowApi = {
     list: (params = {}) => axios.get(flow, { params }),
-    remove: (flowCode = '') => axios.delete(`${flow}/${flowCode}`),
-    batchRemove: (data = {}) => axios.post(`${flow}/batchDeleteByFlowCodes`, data),
+    recycle: (flowCode = '') => axios.post(`${flow}/recycle/${flowCode}`),
+    recover: (flowCode = '') => axios.post(`${flow}/recover/${flowCode}`),
+    delete: (flowCode = '') => axios.delete(`${flow}/recycle/${flowCode}`),
+    clear: () => axios.post(`${flow}/recycle`),
 }
