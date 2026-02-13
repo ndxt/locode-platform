@@ -269,7 +269,7 @@ public class FlowEngineImpl implements FlowEngine {
      */
     @Override
     public void updateNodeInstanceParam(String nodeInstId, String nodeParam) {
-        nodeInstanceDao.updtNodeInstParam(nodeInstId, nodeParam);
+        nodeInstanceDao.updateNodeInstParam(nodeInstId, nodeParam);
     }
 
     /**

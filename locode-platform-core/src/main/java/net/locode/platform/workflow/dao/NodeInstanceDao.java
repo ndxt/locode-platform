@@ -39,13 +39,13 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     }
 
     @Transactional
-    public void updtNodeTimerStatus(String nodeInstId, String state) {
+    public void updateNodeTimerStatus(String nodeInstId, String state) {
         String sql = "update f_node_instance set TIMER_STATUS = ? where node_Inst_Id = ?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{ state, nodeInstId});
     }
 
     @Transactional
-    public void updtNodeInstParam(String nodeInstId, String nodeParam) {
+    public void updateNodeInstParam(String nodeInstId, String nodeParam) {
         String sql = "update f_node_instance set NODE_PARAM = ? where node_Inst_Id = ?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{ nodeParam, nodeInstId});
     }
@@ -57,7 +57,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
      * @param state      状态代码
      */
     @Transactional
-    public void updtNodeInstState(String nodeInstId, String state) {
+    public void updateNodeInstState(String nodeInstId, String state) {
         String sql = "update f_node_instance set node_State = ? where node_Inst_Id = ?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{ state, nodeInstId});
     }
@@ -66,6 +66,12 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     public List<NodeInstance> listNodeInstByState(String flowInstId, String nodeState) {
         return this.listObjectsByFilter("where node_State= ? and flow_Inst_Id= ?",
                 new Object[]{nodeState, flowInstId});
+    }
+
+    @Transactional
+    public List<NodeInstance> listNodeInstByFlowInst(String flowInstId) {
+        return this.listObjectsByFilter("where node_State= ?",
+                new Object[]{flowInstId});
     }
 
     //expireOptSign == 0未处理  1 已通知  ,2..6 已通知2..5次（暂时不启动重复通知） 6:不处理    7：已挂起  8 已终止 9 已完成
@@ -89,20 +95,6 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
         return this.listObjectsByFilter(" join f_flow_instance b on (a.FLOW_INST_ID=b.FLOW_INST_ID)" +
                         " where b.inst_State='N' and a.warning_time < ? and a.node_State='N' and a.TIMER_STATUS='T'",
                 new Object[]{DatetimeOpt.currentUtilDate()}, "a");
-    }
-
-    /**
-     * 查询最后更改的节点
-     *
-     * @param userCode 用户代码
-     * @param state 节点状态
-     * @return List<NodeInstance>
-     */
-    @Transactional
-    public List<NodeInstance> listLastUpdateNodeInst(String userCode, String state) {
-        return this.listObjectsByFilter(" where last_updator = ? and node_State = ? " +
-                        "order by last_Update_Time ",
-                new Object[]{userCode, state});
     }
 
     /**
