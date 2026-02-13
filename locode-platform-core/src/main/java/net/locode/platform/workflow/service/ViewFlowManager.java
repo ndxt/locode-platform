@@ -1,6 +1,7 @@
 package net.locode.platform.workflow.service;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.ResponseData;
 
@@ -15,6 +16,14 @@ public interface ViewFlowManager {
      * @return
      */
     JSONArray viewFlowNodes(String flowInstId);
+
+    /**
+     * 查看工作流程节点示例图
+     *
+     * @param flowInstId 流程 实例id
+     * @return 工作流程节点示例图
+     */
+    JSONObject viewFlowNodeInstance(String flowInstId);
 
     /**
      * 获取节点实例统计信息

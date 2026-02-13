@@ -78,14 +78,6 @@ public class FlowManagerController extends BaseController {
         return result;
     }
 
-    @Operation(summary = "查看流程实例节点图")
-    @GetMapping("/instance/{flowInstId}/nodes")
-    @WrapUpResponseBody
-    public String viewFlowNodeInstance(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
-        return flowInstManager.viewFlowNodeInstance(flowInstId);
-    }
-
     @Operation(summary = "获取流程实例节点列表")
     @GetMapping("/instance/{flowInstId}/nodeList")
     @WrapUpResponseBody

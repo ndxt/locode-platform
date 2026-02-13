@@ -1,6 +1,7 @@
 package net.locode.platform.workflow.controller;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +49,14 @@ public class ViewFlowController extends BaseController {
     public JSONArray viewFlowNodes(@PathVariable String flowInstId, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
         return viewFlowManager.viewFlowNodes(flowInstId);
+    }
+
+    @Operation(summary = "查看流程实例节点图")
+    @GetMapping("/flowGraph/{flowInstId}")
+    @WrapUpResponseBody
+    public JSONObject viewFlowNodeInstance(@PathVariable String flowInstId, HttpServletRequest request) {
+        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
+        return viewFlowManager.viewFlowNodeInstance(flowInstId);
     }
 
     @Operation(summary = "节点实例统计")

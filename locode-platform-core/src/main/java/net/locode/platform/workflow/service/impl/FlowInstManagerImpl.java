@@ -1,7 +1,7 @@
 package net.locode.platform.workflow.service.impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -21,9 +21,6 @@ import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowInstManager;
 import net.locode.platform.workflow.service.utils.FlowOptUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.dom4j.Document;
-import org.dom4j.DocumentHelper;
-import org.dom4j.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -269,37 +266,6 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         return CollectionsOpt.createHashMap("nodes", nodes, "steps", steps);
     }
 
-
-    @Override
-    public String viewFlowNodeInstance(String flowInstId) {
-        FlowInstance wfInst = flowInstanceDao.getObjectById(flowInstId);
-        Document viewDoc = DocumentHelper.createDocument();
-        Element baseEle = viewDoc.addElement("flow");
-        Element procsEle = baseEle.addElement("nodes");
-
-        List<NodeInstance> nodeInstSet = wfInst.getFlowNodeInstances();
-        Iterator<NodeInstance> nodeInstIter = nodeInstSet.iterator();
-        // 根据节点实例状态刷新流程的节点状态
-        while (nodeInstIter.hasNext()) {
-            NodeInstance wfInstNodes = nodeInstIter.next();
-            Element procEle = procsEle.addElement("node");
-            procEle.addAttribute("id", String.valueOf(wfInstNodes.getNodeInstId()));
-            procEle.addAttribute("pid", String.valueOf(wfInstNodes.getPrevNodeInstId()));
-            procEle.addAttribute("nodeid", String.valueOf(wfInstNodes.getNodeId()));
-            procEle.addAttribute("nodeCode", wfInstNodes.getNodeCode());
-            procEle.addAttribute("token", wfInstNodes.getRunToken());
-            procEle.addAttribute("nodeName", wfInstNodes.getNodeName());
-            procEle.addAttribute("nodeState", wfInstNodes.getNodeState());
-
-            procEle.addAttribute("createTime",
-                DatetimeOpt.convertDatetimeToString(wfInstNodes.getCreateTime()));
-            procEle.addAttribute("lastUpdateTime",
-                DatetimeOpt.convertDatetimeToString(wfInstNodes.getLastUpdateTime()));
-            procEle.addAttribute("lastUpdateUser", wfInstNodes.getLastUpdator());
-        }
-
-        return viewDoc.asXML();
-    }
 
     /**
      * 更新流程实例状态，同时需更新所有节点实例状态
@@ -691,30 +657,25 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
     }
 
     @Override
-    public List<NodeInstance> listFlowInstNodes(String wfinstid) {
-        FlowInstance flowInst = flowInstanceDao.getObjectWithReferences(wfinstid);
-        if (flowInst == null) {
+    public List<NodeInstance> listFlowInstNodes(String wfInstId) {
+        List<NodeInstance> nodeInstList = nodeInstanceDao.listNodeInstByFlowInst(wfInstId);
+        if (nodeInstList == null) {
             return null;
             //"流程实例不存在,flow_inst_id:" + wfinstid);
         }
-        List<NodeInstance> nodeInstsSet = flowInst.getFlowNodeInstances();
-        List<NodeInstance> nodeInstList = new ArrayList<>();
-        for (NodeInstance nodeInst : nodeInstsSet) {
+        for (NodeInstance nodeInst : nodeInstList) {
             NodeInfo node = flowNodeDao.getObjectById(nodeInst.getNodeId());
             if (node == null)
                 continue;
             nodeInst.setNodeName(node.getNodeName());
-            nodeInst.setOptUrl(JSON.toJSONString(
-                CollectionsOpt.createHashMap("applicationId", node.getApplicationId(),
+            nodeInst.setOptParamsJson(JSONObject.of("applicationId", node.getApplicationId(),
                     "moduleId", node.getModuleId(),
                     "optApiId", node.getOptCode(),
                     "optParam", node.getOptParam(),
                     "flowCode", node.getFlowCode()
-                )
             ));
-            nodeInstList.add(nodeInst);
         }
-        return new ArrayList<>(nodeInstList);
+        return nodeInstList;
     }
 
     /**

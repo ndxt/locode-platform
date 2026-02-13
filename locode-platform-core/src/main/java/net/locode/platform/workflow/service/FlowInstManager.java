@@ -37,13 +37,6 @@ public interface FlowInstManager {
      */
     Map<String, Object> viewFlowInstance(String flowInstId);
 
-    /**
-     * 查看工作流程节点示例图
-     *
-     * @param flowInstId 流程 实例id
-     * @return 工作流程节点示例图
-     */
-    String viewFlowNodeInstance(String flowInstId);
     //流程实例管理-------------------------------
     //-----------流程状态变更-----N 正常  C 完成   P 暂停 挂起     F 强行结束---------------------------
 
