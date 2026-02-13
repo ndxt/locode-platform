@@ -288,8 +288,7 @@ public class EsQueryOperation implements BizOperation {
 
     private void makeFilterCondition(String field, Object filterValue, BoolQuery.Builder boolQueryBuilder){
         String fieldSuffix = "_UN";
-        if (field.endsWith("_gt") || field.endsWith("_ge") || field.endsWith("_lt") || field.endsWith("_le")
-            || field.endsWith("_in") || field.endsWith("_ni")) {
+        if(StringUtils.endsWithAny(field, "_gt", "_ge", "_lt", "_le", "_in", "_ni")) {
             fieldSuffix = field.substring(field.length() - 3).toLowerCase();
             field = field.substring(0,field.length() - 3);
         }
