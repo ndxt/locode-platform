@@ -4,7 +4,8 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="settingSetVersionItem" :data="formData" :disabled="loading" :labelCol="{ span: 4 }" />
+    <Form ref="FormRef" :items="settingItems.setVersionItem" :data="formData" :disabled="loading"
+      :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
@@ -15,7 +16,7 @@ import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { versionApi } from '@/api'
 import { Modal, Form } from '@/components'
-import { settingSetVersionItem } from '../../form_items'
+import { settingItems } from '../../form_items'
 
 const props = defineProps({
   row: Object,

@@ -25,7 +25,7 @@
                                 <SetTableAttr :database="database" :tables="tables" @ok="reload" />
                             </a-menu-item>
                             <a-menu-item>
-                                <EidtTableField useBatch :database="database" :tables="tables" @ok="reload" />
+                                <EditTableField useBatch :database="database" :tables="tables" @ok="reload" />
                             </a-menu-item>
                             <a-menu-item>
                                 <SetTableField useBatch :database="database" :tables="tables" @ok="reload" />
@@ -100,7 +100,7 @@ import SetTable from './setTable.vue'
 import EditTable from './editTable.vue'
 import SetTableAttr from './setTableAttr.vue'
 import SetTableField from './setTableField.vue'
-import EidtTableField from './editTableField.vue'
+import EditTableField from './editTableField.vue'
 import DelTableField from './delTableField.vue'
 import PublishTable from './publishTable.vue'
 import SetRollback from './setRollback.vue'
@@ -128,13 +128,12 @@ const after = async read => {
 }
 const reload = async () => {
     await nextTick()
-    // tables.value = []
     await TableRef.value.reload(params)
 }
 const publish = async () => {
-    const { code } = await tableApi.publishDatabase({ databaseId: props.database.resourceId })
+    const { code, message: msg } = await tableApi.publishDatabase({ databaseId: props.database.resourceId })
     if (code === 0) {
-        message.success('发布成功')
+        message.success(msg || '发布成功')
         await reload()
     }
 }

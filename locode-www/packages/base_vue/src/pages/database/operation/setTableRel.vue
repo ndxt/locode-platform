@@ -11,12 +11,13 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
+import { message } from 'ant-design-vue'
 import { metaApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { setTableRelItem } from '../form_items'
 
 const props = defineProps({
-  database: Object,
+  parant: Object,
   row: Object,
 })
 const emits = defineEmits(['ok'])
@@ -25,9 +26,9 @@ const loading = ref(false)
 const formData = reactive({})
 const tableOptions = ref([])
 const after = async read => {
-  const { database, row } = props
-  const { resourceId, resourceName } = database
-  Object.assign(formData, { resourceId, resourceName })
+  const { parant, row } = props
+  const { resourceId, resourceName, tableId } = parant
+  Object.assign(formData, { resourceId, resourceName, tableId })
   const { code, data } = await metaApi.listTable(resourceId)
   read()
   if (code === 0 && data && data.length) {

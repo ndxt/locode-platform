@@ -1,11 +1,11 @@
 <template>
-    <Form layout="inline" :items="settingReloadRuleItem({ reload })" :data="params" @finish="reload"
+    <Form layout="inline" :items="settingItems.reloadRuleItem({ reload })" :data="params" @finish="reload"
         style="margin-bottom: 10px">
         <template #operation>
             <SetRule @ok="({ ruleId }) => dispense({ resourceId: ruleId })" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingAppRuleColumn" :query="ruleApi.list">
+    <Table ref="TableRef" column="settingRuleColumn" :query="ruleApi.list">
         <template #ruleType="row">
             <DictSelect v-model:value="row.ruleType" readonly catalogCode="RULE_TYPE" />
         </template>
@@ -20,7 +20,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ruleApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form, Table, DictSelect } from '@/components'
-import { settingReloadRuleItem } from '../form_items'
+import { settingItems } from '../form_items'
 import SetRule from '../../rule/operation/setRule.vue'
 
 const emits = defineEmits(['ok'])

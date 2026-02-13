@@ -1,11 +1,11 @@
 <template>
-    <Form layout="inline" :items="settingReloadVersionItem({ reload })" :data="params" @finish="reload"
+    <Form layout="inline" :items="settingItems.reloadVersionItem({ reload })" :data="params" @finish="reload"
         style="margin-bottom: 10px">
         <template #operation>
             <SetVersion @ok="reload" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingAppVersionColumn" :query="versionApi.list">
+    <Table ref="TableRef" column="settingVersionColumn" :query="versionApi.list">
         <template #mergeStatus="row">
             <span v-if="row.mergeStatus === 'B'" class="orange">合并中</span>
         </template>
@@ -27,7 +27,7 @@ import { message } from 'ant-design-vue'
 import { versionApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
-import { settingReloadVersionItem } from '../form_items'
+import { settingItems } from '../form_items'
 import SetVersion from './operation/setVersion.vue'
 
 const emits = defineEmits(['ok'])

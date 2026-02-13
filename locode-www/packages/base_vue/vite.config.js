@@ -23,6 +23,10 @@ export default defineConfig({
         target: 'http://192.168.133.15:8080', // 杨
         changeOrigin: true,
       },
+      '/locode/api': {
+        target: 'https://cloud.centit.com',
+        changeOrigin: true,
+      },
     },
   },
 })

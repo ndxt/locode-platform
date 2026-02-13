@@ -44,10 +44,8 @@ const ok = async () => {
         if (errorFields && errorFields.length) {
             const errorMsg = errorFields.map(m => m.errors?.join('、'))
             if (errorMsg.length) {
-                const msg = []
-                errorMsg.forEach(v => msg.push(h('div', v)))
                 message.error({
-                    content: () => h('div', msg),
+                    content: () => h('div', errorMsg.map(m => h('div', m))),
                 })
                 return
             }
