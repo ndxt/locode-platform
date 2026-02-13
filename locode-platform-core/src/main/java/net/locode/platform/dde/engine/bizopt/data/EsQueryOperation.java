@@ -20,6 +20,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.search.service.Searcher;
 import com.centit.support.algorithm.BooleanBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -286,8 +287,9 @@ public class EsQueryOperation implements BizOperation {
     }
 
     private void makeFilterCondition(String field, Object filterValue, BoolQuery.Builder boolQueryBuilder){
-        String fieldSuffix = "";
-        if(field.endsWith("_gt") || field.endsWith("_ge") || field.endsWith("_lt") || field.endsWith("_le") ){
+        String fieldSuffix = "_UN";
+        if (field.endsWith("_gt") || field.endsWith("_ge") || field.endsWith("_lt") || field.endsWith("_le")
+            || field.endsWith("_in") || field.endsWith("_ni")) {
             fieldSuffix = field.substring(field.length() - 3).toLowerCase();
             field = field.substring(0,field.length() - 3);
         }
@@ -306,18 +308,32 @@ public class EsQueryOperation implements BizOperation {
             case "_le":
                 boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).lte(JsonData.of(filterValue))));
                 break;
+            case "_ni":
+                if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {
+                    boolQueryBuilder.must(q -> q.exists(e -> e.field(finalField)));
+                } else {
+                    String[] values = StringBaseOpt.objectToStringArray(filterValue);
+                    List<FieldValue> valueList = new ArrayList<>();
+                    for (String value : values) {
+                        valueList.add(FieldValue.of(value));
+                    }
+                    boolQueryBuilder.mustNot(q -> q.terms(t -> t.field(finalField).terms(f -> f.value(valueList))));
+                }
+                break;
+            case "_in":
             default:
-                String filterValueStr = String.valueOf(filterValue);
-                if (StringUtils.isNotBlank(filterValueStr)){
-                    if (filterValueStr.contains(",")){
-                        String[] values = filterValueStr.split(",");
+                if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {
+                    boolQueryBuilder.mustNot(q -> q.exists(e -> e.field(finalField)));
+                } else {
+                    String[] values = StringBaseOpt.objectToStringArray(filterValue);
+                    if (values.length > 1) {
                         List<FieldValue> valueList = new ArrayList<>();
-                        for(String value : values) {
+                        for (String value : values) {
                             valueList.add(FieldValue.of(value));
                         }
                         boolQueryBuilder.must(q -> q.terms(t -> t.field(finalField).terms(f -> f.value(valueList))));
-                    }else {
-                        boolQueryBuilder.must(q -> q.term(t -> t.field(finalField).value(filterValueStr)));
+                    } else if (values.length == 1) {
+                        boolQueryBuilder.must(q -> q.term(t -> t.field(finalField).value(values[0])));
                     }
                 }
         }
