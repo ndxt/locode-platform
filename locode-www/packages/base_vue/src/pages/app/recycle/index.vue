@@ -3,10 +3,11 @@
         <a-tabs v-model:activeKey="active" @change="reload">
             <a-tab-pane v-for="(v, k) in renderMode" :key="k" :tab="v.title" />
         </a-tabs>
-        <Form layout="inline" :items="recycleReloadItems" :data="params" @finish="reload" style="margin-bottom: 10px">
+        <Form layout="inline" :items="renderMode[active].formItem" :data="renderMode[active].params" @finish="reload"
+            style="margin-bottom: 10px">
             <template #operation>
                 <a-popconfirm :title="`确定${selected.length ? '删除选中项' : '清空回收站'}吗？`" @confirm="clear">
-                    <a-button class="red" style="margin-left: 10px;">{{ selected.length ? '批量删除' : '清空回收站' }}</a-button>
+                    <a-button class="red">{{ selected.length ? '批量删除' : '清空回收站' }}</a-button>
                 </a-popconfirm>
             </template>
         </Form>
@@ -27,26 +28,26 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, reactive, nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { pageApi, ddeApi, flowApi } from '@/api'
 import { Form, Table } from '@/components'
-import { recycleReloadItems } from '../form_items'
+import { recycleItems } from '../form_items'
 
 const TableRef = ref(null)
 const route = useRoute()
 const active = ref('page')
-const params = reactive({})
 const selected = ref([])
-const taskType = { 1: 'GET请求', 3: 'POST方法触发', 5: 'PUT请求', 6: 'DELETE请求', 2: '定时任务', 4: '消息触发任务' }
-const renderMode = computed(() => ({
+const taskType = { 1: 'GET请求', 3: 'POST方法触发', 5: 'PUT请求', 6: 'DELETE请求', 2: '定时任务', 4: '消息触发任务', 7: '子模块' }
+const renderMode = reactive({
     page: {
         title: '页面',
+        formItem: recycleItems.reloadPageItem,
+        params: { isValid: 'T' },
+        sort: { sort: 'lastModifyDate', order: 'desc' },
         column: 'recyclePageColumn',
         query: pageApi.list,
-        params: { pageName: params.name, isValid: 'T' },
-        sort: { sort: 'lastModifyDate', order: 'desc' },
         recover: ({ pageId }) => pageApi.recover(pageId),
         delete: ({ pageId }) => pageApi.delete({ pageId }),
         clear: (p, pageIds) => pageApi.clear({
@@ -56,10 +57,11 @@ const renderMode = computed(() => ({
     },
     dde: {
         title: '接口',
+        formItem: recycleItems.reloadDdeItem,
+        params: { isDisable: 'T' },
+        sort: { sort: 'recordDate', order: 'desc' },
         column: 'recycleDdeColumn',
         query: ddeApi.list,
-        params: { optName: params.name, isDisable: 'T' },
-        sort: { sort: 'recordDate', order: 'desc' },
         recover: ({ optApiId }) => ddeApi.recover(optApiId),
         delete: ({ optApiId }) => ddeApi.delete(optApiId),
         clear: (p, optApiIds) => ddeApi.clear({
@@ -69,9 +71,10 @@ const renderMode = computed(() => ({
     },
     flow: {
         title: '流程',
+        formItem: recycleItems.reloadFlowItem,
+        params: { flowState: 'D' },
         column: 'recycleFlowColumn',
         query: flowApi.list,
-        params: { flowName: params.name, flowState: 'D' },
         recover: ({ flowCode }) => flowApi.recover(flowCode),
         delete: ({ flowCode }) => flowApi.delete(flowCode),
         clear: (p, flowCodes) => flowApi.clear({
@@ -79,31 +82,31 @@ const renderMode = computed(() => ({
             ...(flowCodes ? { flowCodes } : null),
         }),
     },
-}))
+})
 const reload = async () => {
     await nextTick()
-    const { params, sort } = renderMode.value[active.value]
+    const { params, sort } = renderMode[active.value]
     await TableRef.value.reload({
-        osId: 'BuTdfWzcSuWtab6dPNZaUQ', // route.params.applicationId
+        applicationId: route.params.applicationId, // osId: 'BuTdfWzcSuWtab6dPNZaUQ'
         ...params,
     }, null, sort)
 }
 const recover = async row => {
-    const { code } = await renderMode.value[active.value].recover(row)
+    const { code } = await renderMode[active.value].recover(row)
     if (code === 0) {
         message.success('还原成功')
         await reload()
     }
 }
 const del = async row => {
-    const { code } = await renderMode.value[active.value].delete(row)
+    const { code } = await renderMode[active.value].delete(row)
     if (code === 0) {
         message.success('删除成功')
         await reload()
     }
 }
 const clear = async () => {
-    const { code } = await renderMode.value[active.value].clear({
+    const { code } = await renderMode[active.value].clear({
         applicationId: route.params.applicationId,
     }, selected.value.length ? selected.value.map(m => m.pageId || m.optApiId || m.flowCode) : null)
     if (code === 0) {

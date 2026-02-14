@@ -84,8 +84,35 @@ export const settingItems = {
         { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
 }
-export const recycleReloadItems = [
-    { key: 'name', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+const buttonItem = [
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
     { key: 'operation' },
 ]
+export const developItems = {
+    reloadPageItem: [
+        { key: 'pageName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        ...buttonItem,
+    ],
+    reloadDdeItem: [
+        { key: 'optName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        ...buttonItem,
+    ],
+    reloadFlowItem: [
+        { key: 'flowName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        ...buttonItem,
+    ],
+}
+export const recycleItems = {
+    reloadPageItem: [
+        { key: 'pageName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        ...buttonItem,
+    ],
+    reloadDdeItem: [
+        { key: 'optName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        ...buttonItem,
+    ],
+    reloadFlowItem: [
+        { key: 'flowName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        ...buttonItem,
+    ],
+}

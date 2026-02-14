@@ -260,8 +260,8 @@ export const versionApi = {
     remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
 }
 
-// const page = '/apis/app/info'
-const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
+const page = '/apis/app/info'
+// const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
 export const pageApi = {
     list: (params = {}) => axios.get(page, { params }),
     recycle: (pageId = '') => axios.post(`${page}/recycle/${pageId}`),
@@ -270,8 +270,8 @@ export const pageApi = {
     clear: (data = {}) => axios.post(`${page}/clear`, data),
 }
 
-// const dde = '/apis/dde/info'
-const dde = '/locode/api/centit-dde/dde/packetDraft'
+const dde = '/apis/dde/info'
+// const dde = '/locode/api/centit-dde/dde/packetDraft'
 export const ddeApi = {
     list: (params = {}) => axios.get(dde, { params }),
     recycle: (optApiId = '') => axios.post(`${dde}/recycle/${optApiId}`),
@@ -280,8 +280,8 @@ export const ddeApi = {
     clear: (data = {}) => axios.post(`${dde}/clear`, data),
 }
 
-// const flow = '/apis/flow/define'
-const flow = '/locode/api/workflow/workflow/flow/define/listFlow'
+const flow = '/apis/flow/define'
+// const flow = '/locode/api/workflow/workflow/flow/define/listFlow'
 export const flowApi = {
     list: (params = {}) => axios.get(flow, { params }),
     recycle: (flowCode = '') => axios.post(`${flow}/recycle/${flowCode}`),
