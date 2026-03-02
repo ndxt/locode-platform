@@ -9,21 +9,25 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
+import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowDefine;
 import net.locode.platform.workflow.service.FlowEngine;
 import net.locode.platform.workflow.service.ViewFlowManager;
 import org.apache.commons.lang3.StringUtils;
+import org.checkerframework.dataflow.qual.AssertMethod;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import java.util.List;
 import java.util.Map;
 
 @Tag(name = "统计、查询流程实例信息")
@@ -57,6 +61,19 @@ public class ViewFlowController extends BaseController {
     public JSONObject viewFlowNodeInstance(@PathVariable String flowInstId, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
         return viewFlowManager.viewFlowNodeInstance(flowInstId);
+    }
+
+    @Operation(summary = "查看空流程图")
+    @GetMapping("/blankFlowGraph/{flowCode}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public JSONObject viewBlankFlowGraph(@PathVariable String flowCode) {
+        FlowInfo flowInfo = flowDefine.getLastVersionFlowInfo(flowCode);
+        JSONObject viewDoc = new JSONObject();
+        if(flowInfo!=null) {
+            viewDoc.put("flow", flowInfo.getFlowJsonDesc());
+        }
+        return viewDoc;
     }
 
     @Operation(summary = "节点实例统计")
