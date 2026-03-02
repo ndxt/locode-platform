@@ -60,6 +60,11 @@ public class ApplicationInfo implements Serializable {
     @Schema(title = "应用设置", description = "对应page_flow")
     private JSONObject appSetUp;
 
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "REQUIREMENT_DESC")
+    @Schema(title = "总体需求描述")
+    private String requirementDesc;
+
     @Column(name = "CREATOR")
     @Schema(title = "创建人")
     private String creator;
