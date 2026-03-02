@@ -56,20 +56,54 @@ export const settingVersionColumn = [
 //   { title: '描述', dataIndex: 'msgValue' },
 //   { title: '操作', dataIndex: 'operation', width: 110, align: 'center' },
 // ]
+export const developPageColumn = [
+  { title: '名称', dataIndex: 'pageName' },
+  { title: '代码', dataIndex: 'pageId' },
+  { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
+  { title: '更新人', dataIndex: 'lastUpdator', width: 100, align: 'center' },
+  { title: '更新时间', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 170 },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 170 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
+]
+export const developDdeColumn = [
+  { title: '名称', dataIndex: 'optName' },
+  { title: '代码', dataIndex: 'optApiId' },
+  { title: '类型', dataIndex: 'taskType', align: 'center', width: 120 },
+  { title: '级别', dataIndex: 'logLevel', align: 'center', width: 85 },
+  { title: '启用', dataIndex: 'deleted', width: 50, align: 'center' },
+  { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
+  { title: '上次执行时间', dataIndex: 'lastRunTime', align: 'center', sorter: true },
+  { title: '下次执行时间', dataIndex: 'nextRunTime', align: 'center', sorter: true },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true },
+  { title: '操作', dataIndex: 'operation', width: 80 },
+]
+export const developFlowColumn = [
+  { title: '名称', dataIndex: 'flowName' },
+  { title: '代码', dataIndex: 'flowCode' },
+  { title: '标签', dataIndex: 'flowTag', width: 100 },
+  { title: '版本', dataIndex: 'version', width: 80 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
+]
+export const developDataColumn = [
+  { title: '名称', dataIndex: 'flowName' },
+  { title: '代码', dataIndex: 'flowCode' },
+  { title: '标签', dataIndex: 'flowTag', width: 100 },
+  { title: '版本', dataIndex: 'version', width: 80 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
+]
 export const recyclePageColumn = [
-  { title: '名称', dataIndex: 'modelName' },
-  { title: '发布时间', dataIndex: 'lastModifyDate', align: 'center', sorter: true, width: 170 },
-  { title: '创建人', dataIndex: 'recorderName', width: 100, align: 'center' },
+  { title: '名称', dataIndex: 'pageName' },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 170 },
+  { title: '创建人', dataIndex: 'lastUpdator', width: 100, align: 'center' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const recycleDdeColumn = [
-  { title: '名称', dataIndex: 'packetName' },
+  { title: '名称', dataIndex: 'optName' },
   { title: '类型', dataIndex: 'taskType', align: 'center', width: 120 },
-  // { title: '所属菜单', dataIndex: 'optName' },
-  { title: '创建时间', dataIndex: 'recordDate', align: 'center', sorter: true },
+  { title: '创建时间', dataIndex: 'createTime', align: 'center', sorter: true },
   { title: '上次执行时间', dataIndex: 'lastRunTime', align: 'center', sorter: true },
   { title: '下次执行时间', dataIndex: 'nextRunTime', align: 'center', sorter: true },
-  { title: '发布时间', dataIndex: 'publishDate', align: 'center', sorter: true },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const recycleFlowColumn = [
