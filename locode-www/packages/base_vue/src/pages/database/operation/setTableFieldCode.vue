@@ -15,7 +15,7 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const store = useStore()
-const options = computed(() => store.state.dict.DATABASE_TYPE.map(m => ({ value: m.dataCode, label: m.dataValue })))
+const options = computed(() => store.getters.getDict('DATABASE_TYPE').map(m => ({ value: m.dataCode, label: m.dataValue })))
 const type = ref('MySQL')
 const value = ref('')
 const reload = async () => {

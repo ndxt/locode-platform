@@ -1,3 +1,8 @@
+const inputItem = (label = '名称') => ({ label, type: 'Input', property: { allowClear: true, style: { width: '180px' } } })
+const buttonItem = [
+    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
+    { key: 'operation' },
+]
 export const settingItems = {
     infoItem: ({ uploadOk }) => [
         { key: 'logoFileId', label: 'Logo', type: 'Upload', property: { listType: 'picture-card', applicationId: 'locode', path: 'static', ok: uploadOk } },
@@ -42,14 +47,13 @@ export const settingItems = {
         },
     ],
     reloadDatabaseItem: ({ reload }) => [
-        { key: 'resourceName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'resourceName', ...inputItem() },
         { key: 'resourceType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DATABASE_CATEGORY', onChange: reload, style: { width: '180px' } } },
-        { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
-        { key: 'operation' },
+        ...buttonItem,
     ],
     reloadDictItem: ({ reload }) => [
-        { key: 'catalogCode', label: '编码', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
-        { key: 'catalogName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'catalogCode', ...inputItem('编码') },
+        { key: 'catalogName', ...inputItem() },
         {
             key: 'catalogType', label: '类别', type: 'Select',
             property: {
@@ -57,26 +61,22 @@ export const settingItems = {
                 onChange: reload, style: { width: '180px' },
             },
         },
-        { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
-        { key: 'operation' },
+        ...buttonItem,
     ],
     reloadRuleItem: ({ reload }) => [
-        { key: 'ruleName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'ruleName', ...inputItem() },
         { key: 'ruleType', label: '类别', type: 'DictSelect', property: { catalogCode: 'RULE_TYPE', onChange: reload, style: { width: '180px' } } },
-        { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
-        { key: 'operation' },
+        ...buttonItem,
     ],
     reloadRoleItem: [
-        { key: 'roleName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
-        { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
-        { key: 'operation' },
+        { key: 'roleName', ...inputItem() },
+        ...buttonItem,
     ],
     reloadVersionItem: ({ reload }) => [
-        { key: 'versionLabel', label: '标签', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'versionLabel', ...inputItem('标签') },
         { key: 'creator', label: '创建人', type: 'UserSelect', property: { onChange: reload, style: { width: '180px' } } },
         { key: 'createTime', label: '创建日期', type: 'RangePicker', property: { format: 'YYYY-MM-DD', onChange: reload, style: { width: '230px' } } },
-        { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
-        { key: 'operation' },
+        ...buttonItem,
     ],
     setVersionItem: [
         { key: 'appName', label: '名称', readonly: true },
@@ -84,35 +84,31 @@ export const settingItems = {
         { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
 }
-const buttonItem = [
-    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
-    { key: 'operation' },
-]
 export const developItems = {
     reloadPageItem: [
-        { key: 'pageName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'pageName', ...inputItem() },
         ...buttonItem,
     ],
     reloadDdeItem: [
-        { key: 'optName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'optName', ...inputItem() },
         ...buttonItem,
     ],
     reloadFlowItem: [
-        { key: 'flowName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'flowName', ...inputItem() },
         ...buttonItem,
     ],
 }
 export const recycleItems = {
     reloadPageItem: [
-        { key: 'pageName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'pageName', ...inputItem() },
         ...buttonItem,
     ],
     reloadDdeItem: [
-        { key: 'optName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'optName', ...inputItem() },
         ...buttonItem,
     ],
     reloadFlowItem: [
-        { key: 'flowName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
+        { key: 'flowName', ...inputItem() },
         ...buttonItem,
     ],
 }

@@ -4,6 +4,7 @@ import store from '@/store'
 import { getCache, setCache } from '@/utils'
 import { NotFound } from '@/components'
 import {
+    Test,
     Login, Retrieve, Register, Personal,
     System, Unit, User, Log, Calendar, DeptUnit, DeptUser, Role, Mobile, Lessee, Tenant,
     Resource, Database, Dict, Rule, Formula,
@@ -59,6 +60,7 @@ const router = createRouter({
                 { path: 'recycle', name: 'recycle', component: Recycle, meta: { title: '回收站' } },
             ],
         },
+        { path: '/test', name: 'test', component: Test, meta: { title: '测试' } },
     ],
 })
 const beforeAuth = to => {
