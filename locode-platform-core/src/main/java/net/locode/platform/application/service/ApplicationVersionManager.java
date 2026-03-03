@@ -67,10 +67,10 @@ public interface ApplicationVersionManager {
 
     /**
      * 下载版本 - 创建版本的备份文件并返回下载路径
-     * @param versionId 版本ID
+     * @param version 版本ID
      * @return ZIP文件路径
      */
-    String downloadVersion(String versionId);
+    String downloadVersion(ApplicationVersion version);
 
     /**
      * 上传版本 - 上传ZIP包并导入到本地Git仓库
@@ -83,10 +83,11 @@ public interface ApplicationVersionManager {
      */
     JSONObject uploadVersion(String applicationId, String zipFilePath, String versionLabel, String noteInfo, String optUser);
 
+    ApplicationVersion getApplicationVersion(String versionId);
     /**
      * 删除版本 - 删除版本记录和备份文件
-     * @param versionId 版本ID
+     * @param version 版本ID
      * @param optUser 操作用户
      */
-    void deleteVersion(String versionId, String optUser);
+    void deleteVersion(ApplicationVersion version, String optUser);
 }

@@ -15,6 +15,7 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.im.dao.ImGroupDao;
@@ -61,6 +62,14 @@ public class ApplicationManagerImpl implements ApplicationManager {
     @Override
     public ApplicationInfo getApplicationInfoById(String applicationId) {
         return applicationInfoDao.getObjectById(applicationId);
+    }
+
+    @Override
+    public ApplicationInfo getAppRunningInfoById(String applicationId) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        applicationInfoDao.fetchObjectLazyColumn(applicationInfo, "appSetUp");
+        //applicationInfo.setAppSetUp();
+        return applicationInfo;
     }
 
     @Override
@@ -261,6 +270,14 @@ public class ApplicationManagerImpl implements ApplicationManager {
         }
     }
 
-
+    @Override
+    public void checkApplicationDeveloper(String applicationId, String userCode) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (null == applicationInfo) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+        }
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, userCode);
+        //return applicationInfo;
+    }
 
 }

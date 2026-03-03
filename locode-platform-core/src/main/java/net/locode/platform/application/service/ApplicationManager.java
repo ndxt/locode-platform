@@ -19,6 +19,10 @@ public interface ApplicationManager {
     ApplicationInfo getApplicationInfoById(String applicationId);
 
     /**
+     * 根据应用ID获取应用运行时信息
+     */
+    ApplicationInfo getAppRunningInfoById(String applicationId);
+    /**
      * 1. 创建应用，同时要创建 用户组、文件库、文件库的根目录、静态资源目录、开发文件目录、应用附件目录
      * 创建应用时可以指定一个应用ID，作为应用的路由
      */
@@ -49,5 +53,13 @@ public interface ApplicationManager {
      */
     void changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser);
 
+    /**
+     * 检查应用是否存在并验证用户权限
+     * @param applicationId 应用ID
+     * @param userCode 用户代码
+     * //return 应用信息
+     * @throws com.centit.support.common.ObjectException 如果应用不存在或用户无权限
+     */
+    void checkApplicationDeveloper(String applicationId, String userCode);
 
 }

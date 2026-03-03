@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -57,6 +58,19 @@ public class ViewFlowController extends BaseController {
     public JSONObject viewFlowNodeInstance(@PathVariable String flowInstId, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, false);
         return viewFlowManager.viewFlowNodeInstance(flowInstId);
+    }
+
+    @Operation(summary = "查看空流程图")
+    @GetMapping("/blankFlowGraph/{flowCode}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public JSONObject viewBlankFlowGraph(@PathVariable String flowCode) {
+        FlowInfo flowInfo = flowDefine.getLastVersionFlowInfo(flowCode);
+        JSONObject viewDoc = new JSONObject();
+        if(flowInfo!=null) {
+            viewDoc.put("flow", flowInfo.getFlowJsonDesc());
+        }
+        return viewDoc;
     }
 
     @Operation(summary = "节点实例统计")

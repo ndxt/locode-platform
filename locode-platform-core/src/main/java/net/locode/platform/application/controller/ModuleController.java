@@ -66,12 +66,7 @@ public class ModuleController extends BaseController {
             @Parameter(description = "模块信息") @RequestBody ModuleInfo moduleInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
-        if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
-                moduleInfo.getApplicationId(), currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(moduleInfo.getApplicationId(), currentUser.getUserCode());
         return moduleManager.createModule(moduleInfo, currentUser);
     }
 
@@ -100,7 +95,7 @@ public class ModuleController extends BaseController {
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        return checkModuleAndPower(moduleId, currentUser, false);
+        return checkModuleAndPower(moduleId, currentUser, true);
     }
 
     /**

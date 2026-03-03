@@ -932,11 +932,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 7. 下载版本 - 创建版本的备份文件并返回下载路径
      */
     @Override
-    public String downloadVersion(String versionId) {
-        ApplicationVersion version = applicationVersionDao.getObjectById(versionId);
-        if (version == null) {
-            throw new ObjectException("版本不存在: " + versionId);
-        }
+    public String downloadVersion(ApplicationVersion version) {
 
         try {
             ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(version.getApplicationId());
@@ -999,12 +995,12 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             version.setBackupFilePath(zipFilePath);
             applicationVersionDao.updateObject(version);
 
-            log.info("下载版本成功 - versionId: {}, filePath: {}", versionId, zipFilePath);
+            log.info("下载版本成功 - versionId: {}, filePath: {}", version.getAppVersionId(), zipFilePath);
 
             return zipFilePath;
 
         } catch (Exception e) {
-            log.error("下载版本失败 - versionId: {}", versionId, e);
+            log.error("下载版本失败 - versionId: {}", version.getAppVersionId(), e);
             throw new ObjectException("下载版本失败: " + e.getMessage(), e);
         }
     }
@@ -1133,15 +1129,15 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
 //9. 删除版本，只删除 数据库中的版本记录，和备份文件，不删除git中的实际内容，
 
+    @Override
+    public ApplicationVersion getApplicationVersion(String versionId) {
+        return applicationVersionDao.getObjectById(versionId);
+    }
     /**
      * 9. 删除版本 - 删除版本记录和备份文件
      */
     @Override
-    public void deleteVersion(String versionId, String optUser) {
-        ApplicationVersion version = applicationVersionDao.getObjectById(versionId);
-        if (version == null) {
-            throw new ObjectException("版本不存在: " + versionId);
-        }
+    public void deleteVersion(ApplicationVersion version, String optUser) {
 
         try {
             // 删除备份文件（如果存在）
@@ -1155,12 +1151,12 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             }
 
             // 删除数据库记录
-            applicationVersionDao.deleteObjectById(versionId);
+            applicationVersionDao.deleteObjectById(version.getAppVersionId());
 
-            log.info("删除版本成功 - versionId: {}, user: {}", versionId, optUser);
+            log.info("删除版本成功 - versionId: {}, user: {}", version.getAppVersionId(), optUser);
 
         } catch (Exception e) {
-            log.error("删除版本失败 - versionId: {}, user: {}", versionId, optUser, e);
+            log.error("删除版本失败 - versionId: {}, user: {}", version.getAppVersionId(), optUser, e);
             throw new ObjectException("删除版本失败: " + e.getMessage(), e);
         }
     }
