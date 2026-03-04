@@ -12,7 +12,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { metaApi } from '@/api'
+import { serviceApi, metaApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { syncDictItem } from '../form_items'
 
@@ -31,7 +31,7 @@ const formData = reactive({
   order: 'asc',
 })
 const after = async read => {
-  const { code, data: { objList } = {} } = await metaApi.list({
+  const { code, data: { objList } = {} } = await serviceApi.list({
     resourceType: 'D',
     pageSize: -1,
   })

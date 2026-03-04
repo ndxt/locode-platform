@@ -25,7 +25,7 @@ const props = defineProps({
 })
 const emits = defineEmits(['select', 'expand'])
 const colData = reactive({})
-const colJs = import.meta.glob('@/pages/**/columns.js')
+const colJs = { ...import.meta.glob('@/pages/**/columns.js'), ...import.meta.glob('@/components/**/columns.js') }
 for (const [key, module] of Object.entries(colJs)) {
     module().then(col => {
         Object.keys(col).forEach(name => {

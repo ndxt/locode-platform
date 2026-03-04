@@ -23,22 +23,35 @@
             </a-space>
         </div>
         <div :id="id" class="logic_flow"></div>
+        <div v-show="false">
+            <SetTable ref="EditTableRef" fromLF :row="editingNode" @ok="updateTableNode" />
+            <SetRelation ref="EditRelationRef" :edge="editingEdge" @ok="updateEdgeRelation" @cancel="cancelEdgeRelation" />
+        </div>
     </div>
 </template>
 
 <script setup>
 import './style.less'
-import { onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useStore } from 'vuex'
 import LogicFlow from '@logicflow/core'
 import { InsertNodeInPolyline, Snapshot, SelectionSelect } from '@logicflow/extension'
-import { NodeModel, NodeView } from './node.js'
-import { EdgeModel, EdgeView } from './edge.js'
-import { logicFlowConfig } from './config.js'
-import { registerEvents } from './event.js'
-import { useToolbar } from './tool.js'
+import { NodeModel, NodeView } from './element/node.js'
+import { EdgeModel, EdgeView } from './element/edge.js'
+import { logicFlowConfig, themeConfig } from './config.js'
+import { registerEvents, initEvents } from './event.js'
+import {
+    canUndo, canRedo, hasSelected, hasEdgeSelected, isFitView, initToolbar, setPending,
+    addTableNode, zoomIn, zoomOut, resetZoom, restoreZoom, undo, redo,
+    saveGraph, exportJson, exportImage, reverseEdge, deleteSelected
+} from './operation/tool.js'
 import SetTable from '@/pages/database/operation/setTable.vue'
+import SetRelation from './operation/setRelation.vue'
 import '@logicflow/core/dist/index.css'
 import '@logicflow/extension/lib/index.css'
+
+const store = useStore()
+const useDark = computed(() => store.getters.useDark)
 
 const props = defineProps({
     id: { type: String, default: 'logic_flow_id' },
@@ -48,13 +61,89 @@ const emits = defineEmits(['save', 'change'])
 
 let lf = null
 const getLf = () => lf
+initToolbar(getLf, emits)
 
-const {
-    canUndo, canRedo, hasSelected, hasEdgeSelected, isFitView,
-    addTableNode, zoomIn, zoomOut, resetZoom, restoreZoom, undo, redo,
-    saveGraph, exportJson, exportImage, reverseEdge, deleteSelected,
-    onHistoryChange, onSelectionChange
-} = useToolbar(getLf, emits)
+const EditTableRef = ref(null)
+const editingNode = ref(null)
+let editingNodeId = null
+
+const EditRelationRef = ref(null)
+const editingEdge = ref(null)
+let editingEdgeId = null
+let pendingEdge = null
+
+const onNodeDblClick = (data) => {
+    editingNodeId = data.id
+    editingNode.value = data.properties
+    EditTableRef.value?.open()
+}
+
+const onEdgeDblClick = (data) => {
+    editingEdgeId = data.id
+    const edgeModel = lf.getEdgeModelById(data.id)
+    const sourceNode = lf.getNodeModelById(data.sourceNodeId)
+    const targetNode = lf.getNodeModelById(data.targetNodeId)
+    editingEdge.value = {
+        ...data,
+        properties: edgeModel?.properties || data.properties,
+        sourceNode: sourceNode?.getData(),
+        targetNode: targetNode?.getData(),
+    }
+    EditRelationRef.value?.open()
+}
+
+const onEdgeAdd = (data) => {
+    if (isConfirming) return
+    const sourceNode = lf.getNodeModelById(data.sourceNodeId)
+    const targetNode = lf.getNodeModelById(data.targetNodeId)
+    pendingEdge = {
+        type: data.type,
+        sourceNodeId: data.sourceNodeId,
+        targetNodeId: data.targetNodeId,
+    }
+    setPending(true)
+    lf.deleteEdge(data.id)
+    setPending(false)
+    editingEdgeId = null
+    editingEdge.value = {
+        properties: {},
+        sourceNode: sourceNode?.getData(),
+        targetNode: targetNode?.getData(),
+    }
+    EditRelationRef.value?.open()
+}
+
+initEvents(emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd)
+
+const updateTableNode = (tableData) => {
+    if (!editingNodeId) return
+    const node = lf.getNodeModelById(editingNodeId)
+    if (node) {
+        const { tableName, tableLabelName, tableTag, metadataJson } = tableData
+        node.setProperties({ tableName, tableLabelName, tableTag, metadataJson })
+    }
+}
+
+let isConfirming = false
+
+const updateEdgeRelation = (data) => {
+    if (pendingEdge) {
+        isConfirming = true
+        const newEdge = lf.addEdge({ ...pendingEdge, properties: data })
+        isConfirming = false
+        lf.selectElementById(newEdge.id)
+        pendingEdge = null
+    } else if (editingEdgeId) {
+        const edge = lf.getEdgeModelById(editingEdgeId)
+        if (edge) {
+            edge.setProperties({ ...edge.properties, ...data })
+        }
+    }
+}
+
+const cancelEdgeRelation = () => {
+    pendingEdge = null
+}
 
 const init = async () => {
     lf = new LogicFlow({
@@ -66,11 +155,26 @@ const init = async () => {
     lf.register({ type: 'T-node', view: NodeView, model: NodeModel })
     lf.register({ type: 'edge', view: EdgeView, model: EdgeModel })
     lf.setDefaultEdgeType('edge')
-    lf.graphModel.transformModel.setZoomMaxSize(1)
     lf.render(props.data)
+    if (props.data) lf.fitView(50)
 
-    registerEvents(lf, { onHistoryChange, onSelectionChange })
+    registerEvents(lf)
+    applyTheme(useDark.value)
 }
+
+const applyTheme = (isDark) => {
+    if (!lf) return
+    const t = isDark ? themeConfig.dark : themeConfig.light
+    const container = document.getElementById(props.id)
+    const bg = container?.querySelector('.lf-background-area')
+    if (bg) bg.style.background = t.background.backgroundColor
+    lf.setTheme({
+        baseEdge: { ...logicFlowConfig.style.baseEdge, ...t.style.baseEdge },
+        edgeText: { ...logicFlowConfig.style.edgeText, ...t.style.edgeText },
+    })
+}
+
+watch(useDark, applyTheme)
 
 const getGraphData = () => lf.getGraphData()
 const setGraphData = (data) => lf.render(data)

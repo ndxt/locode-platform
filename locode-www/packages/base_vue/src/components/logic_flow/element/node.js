@@ -38,7 +38,7 @@ class NodeView extends HtmlNode {
     el.className = 'html-node'
     const getImgUrl = name => {
       if (!name) return
-      return new URL(`../../image/flag/${name}.png`, import.meta.url).href
+      return new URL(`../../../image/flag/${name}.png`, import.meta.url).href
     }
     let items = ''
     const imgs = { circle: 7, flag: 7, star: 7 }
@@ -82,6 +82,9 @@ class NodeView extends HtmlNode {
     el.appendChild(fields)
     rootEl.innerHTML = ''
     rootEl.appendChild(el)
+    el.addEventListener('dblclick', () => {
+      this.props.graphModel.eventCenter.emit('node:dblclick', { data: this.props.model.getData() })
+    })
     document.getElementById(`${this.props.model.id}_tag`)
       .addEventListener('click', e => {
         e.stopPropagation()

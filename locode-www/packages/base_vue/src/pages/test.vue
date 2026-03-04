@@ -10,7 +10,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { LogicFlow } from '@/components'
 import { message } from 'ant-design-vue'
 import { getCache, setCache } from '@/utils'
@@ -27,17 +27,8 @@ const handleSave = (data) => {
 
 // 处理变化
 const handleChange = (data) => {
-    setCache('logicFlowData', data)
+    console.log('图形数据变化:', data)
 }
-
-// 加载数据
-onMounted(() => {
-    const savedData = getCache('logicFlowData')
-    if (savedData) {
-        graphData.value = savedData
-        message.info('已加载上次保存的数据')
-    }
-})
 </script>
 
 <style scoped lang="less">

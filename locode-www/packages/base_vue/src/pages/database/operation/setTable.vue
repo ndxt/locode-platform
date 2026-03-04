@@ -1,5 +1,5 @@
 <template>
-  <Modal :title="`${row ? '重构' : '新建'}表`" wrapClassName="full-modal" :after="after" :submit="submit" :close="close">
+  <Modal ref="ModalRef" :title="`${row ? '重构' : '新建'}表`" wrapClassName="full-modal" :after="after" :submit="submit" :close="close">
     <template #icon>
       <a-tooltip v-if="fromLF" title="添加表节点">
         <PlusOutlined />
@@ -66,7 +66,12 @@ const after = async read => {
     const { resourceId, resourceName } = database
     Object.assign(formData, { resourceId, resourceName })
   }
-  if (row) {
+  if (fromLF && row) {
+    Object.assign(formData, row)
+    const { metadataJson } = formData
+    !metadataJson?.columns && (metadataJson.columns = [])
+    !metadataJson?.indexes && (metadataJson.indexes = [])
+  } else if (row) {
     const { code, data } = await tableApi.get(row.tableId)
     read()
     if (code === 0) {
@@ -119,6 +124,9 @@ const close = () => {
   FormRef.value?.Form.resetFields()
   loading.value = false
 }
+const open = () => ModalRef.value?.open()
+const ModalRef = ref(null)
+defineExpose({ open })
 </script>
 
 <style scoped lang="less">

@@ -1,4 +1,19 @@
 // LogicFlow 配置
+const light = {
+    background: { backgroundColor: '#EDEFF3' },
+    style: {
+        baseEdge: { stroke: '#999' },
+        edgeText: { background: { fill: '#EDEFF3' } },
+    },
+}
+const dark = {
+    background: { backgroundColor: '#1a1a1a' },
+    style: {
+        baseEdge: { stroke: '#666' },
+        edgeText: { background: { fill: '#1a1a1a' } },
+    },
+}
+
 export const logicFlowConfig = {
     stopScrollGraph: true,
     nodeTextEdit: false,
@@ -11,15 +26,7 @@ export const logicFlowConfig = {
     keyboard: {
         enabled: true
     },
-    grid: {
-        size: 20,
-        visible: true,
-        type: 'dot',
-        config: {
-            color: '#ababab',
-            thickness: 1,
-        }
-    },
+    grid: false,
     style: {
         baseEdge: {
             stroke: '#999',
@@ -44,3 +51,5 @@ export const logicFlowConfig = {
         },
     },
 }
+
+export const themeConfig = { light, dark }
