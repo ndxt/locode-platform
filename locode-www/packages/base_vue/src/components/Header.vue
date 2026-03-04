@@ -1,6 +1,6 @@
 <template>
-    <a-layout-header style="background-image: linear-gradient(to right, #00bc6a, #f5f5f5)">
-        <div style="flex: auto">{{ route?.meta?.title ?? '开发平台' }}</div>
+    <a-layout-header>
+        <div style="flex: auto">{{ route?.meta?.title ?? '' }}</div>
         <div className="other">
             <a-tooltip title="应用">
                 <HomeOutlined @click="to('application')" />
@@ -56,15 +56,16 @@ header {
     display: flex;
     align-items: center;
     padding: 0 10px !important;
+    background: #fff !important;
 
     &:before {
-        content: '';
-        height: 60%;
-        width: 70px;
-        background: url('@/image/header_logo.png') no-repeat left center / contain;
+        content: '乐扣';
+        font-weight: bold;
+        font-size: 18px;
         border-right: 1px solid;
         padding-right: 10px;
         margin-right: 10px;
+        font-family: '幼圆';
     }
 
     .other {
@@ -72,7 +73,7 @@ header {
         align-items: center;
 
         &>* {
-            margin: 0 10px;
+            margin: 0 5px;
         }
 
         &>.anticon {
@@ -86,5 +87,9 @@ header {
         }
     }
 
+}
+
+.useDark header {
+    background: #141414 !important;
 }
 </style>

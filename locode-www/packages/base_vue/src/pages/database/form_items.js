@@ -38,8 +38,10 @@ export const reloadTableItem = ({ reload }) => [
   { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
   { key: 'operation' },
 ]
-export const setTableItem = [
-  { key: 'resourceName', label: '资源库', readonly: true },
+export const setTableItem = ({ fromLF } = {}) => [
+  fromLF
+    ? { key: 'resourceId', label: '资源库', type: 'ResourceSelect', validate: true }
+    : { key: 'resourceName', label: '资源库', readonly: true },
   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
   { key: 'tableName', label: '代码', type: 'Input', validate: true },
   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },

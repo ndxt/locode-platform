@@ -46,7 +46,7 @@ const router = createRouter({
                 { path: 'formula', name: 'formula', component: Formula, meta: { title: '权限表达式' } },
             ],
         },
-        { path: '/application', name: 'application', component: Application },
+        { path: '/application', name: 'application', component: Application, meta: { title: '我的应用' } },
         {
             path: '/:applicationId', name: 'app', component: App,
             beforeEnter: async (to, from, next) => {

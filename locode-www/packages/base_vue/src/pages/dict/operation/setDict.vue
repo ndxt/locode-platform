@@ -101,7 +101,6 @@ const download = async () => {
   }))
 }
 const uploadOk = async file => {
-  debugger
   await message.loading('导入成功，即将替换当前字典明细...', 2)
   // formData.dataDictionaries = res.data.data.dataDictionaries
 }

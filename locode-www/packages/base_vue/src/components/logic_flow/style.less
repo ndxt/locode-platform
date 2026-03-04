@@ -1,3 +1,11 @@
+.logic_flow_wrapper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
 .logic_flow {
   flex: auto;
   overflow: hidden;
@@ -21,9 +29,6 @@
       position: relative;
       &.T-node {
         background: #f7d1b5;
-      }
-      &.V-node {
-        background: #b7e3da;
       }
       .table_name {
         overflow: hidden;
@@ -110,25 +115,46 @@
     }
   }
 }
+
 .logic_flow_tool {
   display: flex;
   align-items: center;
-  position: absolute;
-  top: 10px;
-  z-index: 3;
-  :deep {
-    > * {
-      margin: 0 8px;
-      filter: drop-shadow(3px 3px 3px #969696);
-    }
-    .ban {
-      filter: opacity(0.3);
-      cursor: not-allowed !important;
+  padding: 10px;
+  background: #fff;
+  border-bottom: 1px solid #e8e8e8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  z-index: 10;
+
+  :deep(.ant-space) {
+    flex-wrap: wrap;
+  }
+
+  :deep(.ant-btn) {
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
   }
+
+  .anticon {
+    font-size: 18px;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    &:hover {
+      color: #1677ff;
+      background: #e6f4ff;
+    }
+    &.disabled {
+      opacity: 0.3;
+      pointer-events: none;
+    }
+  }
+
   .partition {
     height: 20px;
     border: 1px solid #bebebe;
     margin: 0 20px;
   }
 }
+

@@ -96,7 +96,6 @@ const submit = async () => {
     })
   }
   delete formData.paramsTemp
-  debugger
   const { code, data } = await (props.row ? ruleApi.set(formData) : ruleApi.add(formData))
   if (code === 0) {
     message.success('保存成功')

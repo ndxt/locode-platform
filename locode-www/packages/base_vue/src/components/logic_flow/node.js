@@ -1,6 +1,5 @@
 import { HtmlNode, HtmlNodeModel } from '@logicflow/core'
 import store from '@/store'
-import { getImgUrl } from '@/utils'
 
 class NodeModel extends HtmlNodeModel {
   initNodeData(data) {
@@ -8,7 +7,14 @@ class NodeModel extends HtmlNodeModel {
     this.width = 300
     this.height = 170
   }
+
+  getNodeStyle() {
+    const style = super.getNodeStyle()
+    return style
+  }
+
   setAttributes() {
+    super.setAttributes()
     this.sourceRules = [
       {
         message: '禁止自身回连',
@@ -30,11 +36,15 @@ class NodeView extends HtmlNode {
     const { tableName, tableLabelName, tableTag, metadataJson } = this.props.model.properties || {}
     const el = document.createElement('div')
     el.className = 'html-node'
+    const getImgUrl = name => {
+      if (!name) return
+      return new URL(`../../image/flag/${name}.png`, import.meta.url).href
+    }
     let items = ''
     const imgs = { circle: 7, flag: 7, star: 7 }
     for (const key in imgs) {
       for (let i = 1; i <= imgs[key]; i++) {
-        items += `<img id="${`${key}_${i}`}" src="${getImgUrl(`flag/${key}_${i}.png`)}"/>`
+        items += `<img id="${`${key}_${i}`}" src="${getImgUrl(`${key}_${i}`)}"/>`
       }
     }
     const head = document.createElement('div')
@@ -43,13 +53,12 @@ class NodeView extends HtmlNode {
         <div class="table_name">${tableName || ''}</div>
         <div class="table_name">（${tableLabelName || ''}）</div>
         <div class="table_tag">
-          <img src="${getImgUrl(`flag/${tableTag || 'circle_7'}.png`)}" />
+          <img src="${getImgUrl(`${tableTag || 'circle_7'}`)}" />
           <div id="${this.props.model.id}_tag" class="tag_items">${items}</div>
         </div>
     `
     el.appendChild(head)
     const FIELD_TYPE = store.getters.getDict('FIELD_TYPE')
-    debugger
     const { columns } = metadataJson || {}
     const fields = document.createElement('div')
     if (columns && columns.length) {
