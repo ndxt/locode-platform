@@ -1,0 +1,37 @@
+{
+  "taskManager": "流程待办管理",
+  "callParams": {
+    "taskType": "moveTask | createRelegate | listGrantee | listGrantor | deleteRelegate",
+    "fromUserCode": "原任务处理人代码（moveTask）",
+    "toUserCode": "新任务处理人代码（moveTask）",
+    "isAllApp": "是否包含所有应用（moveTask）",
+    "unitCode": "机构代码过滤（moveTask/createRelegate）",
+    "flowCode": "流程代码过滤（moveTask）",
+    "flowOptId": "流程业务主键过滤（moveTask）",
+    "flowOptTag": "流程业务标签过滤（moveTask）",
+    "applicationId": "应用ID过滤（moveTask）（可选，isAllApp=false时默认当前应用）",
+    "grantor": "委托人代码（createRelegate/listGrantor/deleteRelegate）",
+    "grantee": "受委托人代码（createRelegate/listGrantee/deleteRelegate）",
+    "expireTime": "委托过期时间（createRelegate）",
+    "roleType": "角色类型（createRelegate）",
+    "roleCode": "角色代码（createRelegate）",
+    "moduleId": "业务模块ID（createRelegate）",
+    "relegateStatus": "委托状态（createRelegate）",
+    "grantDesc": "委托描述（createRelegate）",
+    "relegateId": "委托ID（deleteRelegate）",
+    "queryParams": {
+      "__description": "查询过滤条件",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "pageNo",
+          "value": 1
+        },
+        {
+          "key": "pageSize",
+          "value": 20
+        }
+      ]
+    }
+  }
+}

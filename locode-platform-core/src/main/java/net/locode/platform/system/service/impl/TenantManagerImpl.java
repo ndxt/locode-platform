@@ -6,12 +6,14 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
+import net.locode.platform.resource.dao.ResourceInfoDao;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.dao.TenantInfoDao;
@@ -56,6 +58,11 @@ public class TenantManagerImpl implements TenantManager {
     @Autowired
     private DataDictionaryDao dataDictionaryDao;
 
+    @Autowired
+    private ApplicationInfoDao applicationInfoDao;
+
+    @Autowired
+    private ResourceInfoDao resourceInfoDao;
 
     @Override
     public List<TenantInfo> listTenants(Map<String, Object> filterMap, PageDesc pageDesc) {
@@ -297,6 +304,46 @@ public class TenantManagerImpl implements TenantManager {
                 "userNumberLimit","unitNumberLimit","databaseNumberLimit","appNumberLimit",
                         "fileSpaceLimit","dataSpaceLimit", "useLimitTime"},
                 tenantInfo );
+    }
+
+    //资源类型 A 应用  S :数据服务源  U: 用户  D :机构
+    @Override
+    public void assertCanCreateResource(String topUnit, String resourceType) {
+        TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
+        if(tenantInfo==null){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "租户不存在："+topUnit);
+        }
+        switch (resourceType){
+            case "A":{
+                if(tenantInfo.getAppNumberLimit() <= applicationInfoDao.countApplicationByTopUnit(topUnit)){
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            "租户应用数量已达上限："+tenantInfo.getAppNumberLimit());
+                }
+            }
+            break;
+            case "S":{
+                if(tenantInfo.getDatabaseNumberLimit() <= resourceInfoDao.countResourcesByUnit(topUnit, "")){
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            "租户资源数量已达上限："+tenantInfo.getDatabaseNumberLimit());
+                }
+            }
+            break;
+            case "U":{
+                if(tenantInfo.getUserNumberLimit() <= userUnitDao.countUserByTopUnit(topUnit)){
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            "租户用户数量已达上限："+tenantInfo.getUserNumberLimit());
+                }
+            }
+            break;
+            case "D":{
+                if(tenantInfo.getUnitNumberLimit() <= unitInfoDao.countUnitByTopUnit(topUnit)){
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                            "租户机构数量已达上限："+tenantInfo.getUnitNumberLimit());
+                }
+            }
+            break;
+        }
     }
 
 }

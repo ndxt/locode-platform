@@ -1,0 +1,38 @@
+{
+  "flowRuntime": "流程运行时管理",
+  "callParams": {
+    "setType": "byFlow | byNode",
+    "flowInstId": "流程实例ID（setType=byFlow必填）",
+    "nodeInstId": "节点实例ID（setType=byNode必填）",
+    "flowVariable": {
+      "__description": "流程变量，value为空则删除对应变量",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "变量名",
+          "value": "变量值或数组"
+        }
+      ]
+    },
+    "flowTeam": {
+      "__description": "流程角色人员，value为空则删除对应角色",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "角色代码",
+          "value": "人员代码或数组"
+        }
+      ]
+    },
+    "flowOrganize": {
+      "__description": "流程机构角色，value为空则删除对应机构角色",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "机构角色",
+          "value": "机构代码或数组"
+        }
+      ]
+    }
+  }
+}

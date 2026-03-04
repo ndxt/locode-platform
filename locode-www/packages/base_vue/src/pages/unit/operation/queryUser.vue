@@ -8,7 +8,7 @@
     <Table ref="TableRef" column="systemQueryUserColumn" :query="userApi.exactQueryUser">
       <template #operation="row">
         <a-tooltip title="已邀请" placement="right">
-          <CheckOutlined v-if="row.invited" class="green" style="cursor: default;" />
+          <CheckOutlined v-if="row.invited" class="mark_check green" />
         </a-tooltip>
         <InviteUser v-if="!row.invited" :unit="unit" :row="row" @ok="row.invited = true" />
       </template>

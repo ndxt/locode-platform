@@ -61,6 +61,15 @@ export const tenantApi = {
     listTopUnit: (params = {}) => axios.get(`${tenant}/listTopUnit`, { params }),
 }
 
+const group = '/apis/sys/group'
+export const groupApi = {
+    list: (params = {}) => axios.get(`${group}/${params.groupId}`, { params }),
+    add: (data = {}) => axios.post(group, data),
+    set: (data = {}) => axios.put(group, data),
+    handover: (data = {}) => axios.post(`${group}/handover`, data),
+    remove: (params = {}) => axios.delete(`${group}/${params.groupId}/${params.userCode}`, { params }),
+}
+
 const personal = '/apis/sys/person'
 export const personalApi = {
     checkId: (userId = '') => axios.get(`${personal}/checkId/${userId}`),
@@ -81,25 +90,6 @@ export const personalApi = {
     quitTenant: (params = {}) => axios.delete(`${personal}/exitTenant`, { params }),
     blankOut: () => axios.post(`${personal}/blankOut`),
     bindInfos: () => axios.get(`${personal}/bindInfos`),
-}
-
-const formula = '/apis/sys/formula'
-export const formulaApi = {
-    list: (params = {}) => axios.get(formula, { params }),
-    get: (formulaCode = '') => axios.get(`${formula}/formula/${formulaCode}`),
-    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
-    add: (data = {}) => axios.post(`${formula}`, data),
-    set: (data = {}) => axios.put(`${formula}/${data.formulaCode}`, data),
-    remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
-}
-
-const group = '/apis/sys/group'
-export const groupApi = {
-    list: (params = {}) => axios.get(group, { params }),
-    add: (data = {}) => axios.post(group, data),
-    set: (data = {}) => axios.put(group, data),
-    handover: (data = {}) => axios.post(`${group}/handover`, data),
-    remove: (params = {}) => axios.delete(`${group}/${params.groupId}/${params.userCode}`, { params }),
 }
 
 const power = '/apis/sys/power'
@@ -169,6 +159,51 @@ export const fileApi = {
     },
 }
 
+const service = '/apis/res/service'
+export const serviceApi = {
+    list: (params = {}) => axios.get(service, { params }),
+    get: (resourceId = '') => axios.get(`${service}/${resourceId}`),
+    add: (data = {}) => axios.post(service, data),
+    set: (data = {}) => axios.put(service, data),
+    piece: (params = {}) => axios.get(`${service}/dictionaryPiece/${params.type}`, { params }),
+    soap: (params = {}) => axios.get(`${service}/soapnamespace`, { params }),
+    test: (data = {}) => axios.post(`${service}/testConnect`, data),
+    create: (data = {}) => axios.post(`${service}/createH2/${data.applicationId}`, data),
+    remove: (resourceId = '') => axios.delete(`${service}/${resourceId}`),
+}
+
+const table = '/apis/res/table'
+export const tableApi = {
+    list: (params = {}) => axios.get(`${table}/list/${params.databaseId}`, { params }),
+    get: (tableId = '') => axios.get(`${table}/${tableId}`),
+    add: (data = {}) => axios.post(table, data),
+    set: (data = {}) => axios.put(table, data),
+    updateFromSql: (data = {}) => axios.post(`${table}/updateFromSql`, data),
+    updateViewSql: (data = {}) => axios.post(`${table}/updateViewSql`, data),
+    publish: (data = {}) => axios.post(`${table}/publish/${data.tableId}`, data),
+    publishDatabase: (data = {}) => axios.post(`${table}/publishDatabase/${data.databaseId}`, data),
+    publishModule: (data = {}) => axios.post(`${table}/publishModule/${data.moduleIdId}`, data),
+    sql: (params = {}) => axios.get(`${table}/sql/${params.tableId}`, { params }),
+    translate: (params = {}) => axios.get(`${table}/translate`, { params }),
+    remove: (tableId = '') => axios.delete(`${table}/${tableId}`),
+}
+
+const meta = '/apis/res/meta'
+export const metaApi = {
+    listTable: (resourceId = '') => axios.get(`${meta}/database/${resourceId}`),
+    getTable: (tableId = '') => axios.get(`${meta}/table/${tableId}`),
+    setTable: (data = {}) => axios.put(`${meta}/table/${data.tableId}`, data),
+    listField: (params = {}) => axios.get(`${meta}/columns/${params.tableId}`, { params }),
+    setField: (data = {}) => axios.put(`${meta}/column/${data.tableId}/${data.columnName}`, data),
+    listRel: (params = {}) => axios.get(`${meta}/relations/${params.tableId}`, { params }),
+    getRel: (params = {}) => axios.get(`${meta}/reference/${params.tableId}/${params.columnName}`),
+    addRel: (data = {}) => axios.post(`${meta}/relation/${data.tableId}`, data),
+    batchTableAttr: (data = {}) => axios.put(`${meta}/batchUpdateTable`, data),
+    batchTableColumn: (data = {}) => axios.post(`${meta}/batchCreateColumn`, data),
+    batchTableField: (data = {}) => axios.put(`${meta}/batchUpdateColumn`, data),
+    batchRemoveField: (data = {}) => axios.put(`${meta}/batchRemoveColumn`, data),
+}
+
 const dict = '/apis/res/dict'
 export const dictApi = {
     list: (params = {}) => axios.get(dict, { params }),
@@ -178,7 +213,7 @@ export const dictApi = {
     set: (data = {}) => axios.put(`${dict}/${data.catalogCode}`, data),
     import: (data = {}) => axios.post(`${dict}/excelData/${params.catalogCode}`, data),
     export: (params = {}) => axios.get(`${dict}/export/${params.catalogCode}`, { params }),
-    remove: (params = {}) => axios.delete(`${dict}/${params.catalogCode}`, { params }),
+    remove: (catalogCode = '') => axios.delete(`${dict}/${catalogCode}`),
 }
 
 const rule = '/apis/res/check'
@@ -192,21 +227,65 @@ export const ruleApi = {
     remove: (ruleId = '') => axios.delete(`${rule}/${ruleId}`),
 }
 
-const metadata = '/apis/res/metadata'
-export const metadataApi = {
-    list: (params = {}) => axios.get(metadata, { params }),
-    listTables: (params = {}) => axios.get(`${metadata}/tables/${params.tableType}`, { params }),
-    listColumns: (params = {}) => axios.get(`${metadata}/columns/${params.tableId}`, { params }),
-    listData: (params = {}) => axios.get(`${metadata}/data/${params.tableId}`, { params }),
+const formula = '/apis/res/roleFormula'
+export const formulaApi = {
+    list: (params = {}) => axios.get(formula, { params }),
+    get: (formulaCode = '') => axios.get(`${formula}/${formulaCode}`),
+    add: (data = {}) => axios.post(formula, data),
+    set: (data = {}) => axios.put(formula, data),
+    remove: (formulaCode = '') => axios.delete(`${formula}/${formulaCode}`),
+    listUser: (params = {}) => axios.get(`${formula}/calcUsers`, { params }),
+    listUnit: (params = {}) => axios.get(`${formula}/calcUnits`, { params }),
 }
-
 
 const app = '/apis/app/info'
 export const appApi = {
     list: (params = {}) => axios.get(app, { params }),
+    get: (applicationId = '') => axios.get(`${app}/${applicationId}`),
+    add: (data = {}) => axios.post(app, data),
+    set: (data = {}) => axios.put(app, data),
+    chgPM: (data = {}) => axios.put(`${app}/chgPM/${data.applicationId}`, data),
+    config: (data = {}) => axios.put(`${app}/config/${data.applicationId}`, data),
+    remove: (applicationId = '') => axios.delete(`${app}/${applicationId}`),
+    listDispense: (params = {}) => axios.get(`${app}/resources/${params.applicationId}`, { params }),
+    addDispense: (data = {}) => axios.post(`${app}/resources`, data),
+    removeDispense: (applicationId = '', resourceId = '') => axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
+}
+
+const version = '/apis/app/version'
+export const versionApi = {
+    list: (params = {}) => axios.get(`${version}/list/${params.applicationId}`, { params }),
+    download: (versionId = '') => `${version}/download/${versionId}`,
+    add: (data = {}) => axios.post(version, data),
+    remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
+}
+
+const page = '/apis/app/info'
+// const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
+export const pageApi = {
+    list: (params = {}) => axios.get(page, { params }),
+    recycle: (pageId = '') => axios.post(`${page}/recycle/${pageId}`),
+    recover: (pageId = '') => axios.post(`${page}/recover/${pageId}`),
+    delete: (params = {}) => axios.delete(`${page}/recycle`, { params }),
+    clear: (data = {}) => axios.post(`${page}/clear`, data),
 }
 
 const dde = '/apis/dde/info'
+// const dde = '/locode/api/centit-dde/dde/packetDraft'
 export const ddeApi = {
-    listPower: (topUnit = '') => axios.get(`${dde}/apiTree/${topUnit}`),
+    list: (params = {}) => axios.get(dde, { params }),
+    recycle: (optApiId = '') => axios.post(`${dde}/recycle/${optApiId}`),
+    recover: (optApiId = '') => axios.post(`${dde}/recover/${optApiId}`),
+    delete: (optApiId = '') => axios.delete(`${dde}/recycle/${optApiId}`),
+    clear: (data = {}) => axios.post(`${dde}/clear`, data),
+}
+
+const flow = '/apis/flow/define'
+// const flow = '/locode/api/workflow/workflow/flow/define/listFlow'
+export const flowApi = {
+    list: (params = {}) => axios.get(flow, { params }),
+    recycle: (flowCode = '') => axios.post(`${flow}/recycle/${flowCode}`),
+    recover: (flowCode = '') => axios.post(`${flow}/recover/${flowCode}`),
+    delete: (flowCode = '') => axios.delete(`${flow}/recycle/${flowCode}`),
+    clear: () => axios.post(`${flow}/recycle`),
 }

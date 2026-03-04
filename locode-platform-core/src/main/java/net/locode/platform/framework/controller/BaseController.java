@@ -83,7 +83,7 @@ public abstract class BaseController {
             return;
         }
         if (ex instanceof ObjectException objex){
-            logger.error("请求：{}发生错误：\r\n {}", request.getRequestURL().toString(), ex.getMessage());
+            logger.error("{} 请求：{} 发生错误：\r\n {}", request.getMethod(), request.getRequestURL().toString(), ex.getMessage());
             if(WebOptUtils.exceptionNotAsHttpError &&
                     (objex.getExceptionCode() == ResponseData.ERROR_USER_NOT_LOGIN ||
                             objex.getExceptionCode() == ResponseData.ERROR_UNAUTHORIZED ) ){
@@ -106,7 +106,7 @@ public abstract class BaseController {
             }
             return;
         }
-        logger.error("请求：{} 发生错误：{} ", request.getRequestURL().toString(),
+        logger.error("{} 请求：{} 发生错误：{} ", request.getMethod(), request.getRequestURL().toString(),
                 ObjectException.extortExceptionMessage(ex, trace_info_size));
         BindingResult bindingResult = null;
         if(ex instanceof BindException binder){

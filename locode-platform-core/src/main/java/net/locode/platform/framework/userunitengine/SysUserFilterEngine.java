@@ -155,7 +155,9 @@ public abstract class SysUserFilterEngine {
     }
 
     private static Set<String> getUsersByFilter(UserUnitFilterCalcContext ecc, UserUnitFilterGene rf) {
-
+        if(rf.isHasUnitFilter() && (rf.getUnits() == null || rf.getUnits().isEmpty())){
+            return new HashSet<>();
+        }
         boolean hasUnitFilter = rf.isHasGWFilter() || rf.isHasRankFilter()
             || rf.isHasXZFilter() || rf.isHasUnitFilter() || rf.isHasRelationFilter() ;
 
@@ -355,9 +357,7 @@ public abstract class SysUserFilterEngine {
         if (!"(".equals(w)) // 语法错误
             return null;
         Set<String> users = calcRolesExp(ecc);
-        if (users == null)// 语法错误
-            return null;
-        while (users.size() == 0) {
+        while (users==null || users.isEmpty()) {
             w = ecc.getAWord();
             if (")".equals(w))
                 return users;
@@ -380,7 +380,7 @@ public abstract class SysUserFilterEngine {
      */
     private static Set<String> calcItemExp(UserUnitFilterCalcContext ecc) {
         String w = ecc.getAWord();
-        if (w == null || "".equals(w)) { // 语法错误
+        if (w == null || w.isEmpty()) { // 语法错误
             ecc.setLastErrMsg("End of file is unexpected; calcItemRole begin ");
             return null;
         }
@@ -413,7 +413,7 @@ public abstract class SysUserFilterEngine {
             return null;
         while (true) {
             String w = ecc.getAWord();
-            if (w == null || "".equals(w))
+            if (w == null || w.isEmpty())
                 return users;
 
             if (",".equals(w) || ")".equals(w)) {

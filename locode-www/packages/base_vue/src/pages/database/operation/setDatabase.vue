@@ -6,11 +6,11 @@
     </template>
     <Form ref="FormRef" class="inline_form" :items="setDatabaseItem({ changeType })" :data="formData"
       :disabled="loading" :labelCol="{ span: 5 }">
-      <template #databaseUrl>
-        <a-input v-model:value="formData.databaseUrl">
+      <template #resourceUrl>
+        <a-input v-model:value="formData.resourceUrl">
           <template #suffix>
-            <SetUrl v-if="formData.sourceType === 'database'" @ok="url => formData.databaseUrl = url" />
-            <span v-else-if="formData.sourceType === 'restFul'" class="blue" @click="setSoap"
+            <SetUrl v-if="formData.resourceType === 'D'" @ok="url => formData.resourceUrl = url" />
+            <span v-else-if="formData.resourceType === 'H'" class="blue" @click="setSoap"
               style="cursor: pointer;">设置为soap服务</span>
           </template>
         </a-input>
@@ -32,54 +32,62 @@
       </div>
     </template>
     <Empty v-else class="center" />
-    <a-button v-if="formData.sourceType === 'database'" class="purple" @click="test">链接测试</a-button>
+    <a-button v-if="formData.resourceType === 'D'" class="purple" @click="test">链接测试</a-button>
   </Modal>
 </template>
 
 <script setup>
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
-import { dictApi } from '@/api'
+import { serviceApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form, Empty } from '@/components'
-import SetUrl from './setUrl.vue'
 import { setDatabaseItem } from '../form_items'
+import SetUrl from './setUrl.vue'
 
 const props = defineProps({
   row: Object,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const options = ref([])
 const formData = reactive({
+  topUnit: userInfo.topUnit,
+  extProps: {},
   paramsTemp: [],
 })
 const after = async read => {
-  read()
   const { row } = props
   if (row) {
-    Object.assign(formData, row)
-    const { extProps } = formData
-    if (Object.keys(extProps)?.length) {
-      for (const key in formData.extProps) {
-        formData.paramsTemp.push({
-          key,
-          value: formData.extProps[key],
-        })
+    const { code, data } = await serviceApi.get(row.resourceId)
+    read()
+    if (code === 0) {
+      Object.assign(formData, data)
+      const { extProps } = formData
+      if (Object.keys(extProps || {})?.length) {
+        for (const key in extProps) {
+          formData.paramsTemp.push({
+            key,
+            value: extProps[key],
+          })
+        }
       }
     }
   }
+  read()
 }
 const changeType = async value => {
   formData.paramsTemp = []
-  const { code, data } = await dictApi.getDatabaseType(value)
-  if (code === 0) {
-    options.value = data
-  }
+  // const { code, data } = await serviceApi.piece({ type: value })
+  // if (code === 0) {
+  //   options.value = data
+  // }
 }
 const setSoap = async () => {
-  await FormRef.value.Form.validateFields(['databaseUrl'])
-  const { code, data } = await dictApi.soapNameSpace(formData.databaseUrl)
+  await FormRef.value.Form.validateFields(['resourceUrl'])
+  const { code, data } = await serviceApi.soap({ url: formData.resourceUrl })
   if (code === 0) {
     const item = formData.paramsTemp.find(f => f.key === 'soapNameSpace')
     if (item) {
@@ -96,10 +104,10 @@ const addParam = ({ key = '', value = '' }) => formData.paramsTemp.push({ key, v
 const removeParam = i => formData.paramsTemp.splice(i, 1)
 const getParams = () => {
   const data = { ...formData }
-  const { paramsTemp, extProps = {} } = data
+  const { paramsTemp } = data
   if (paramsTemp.length) {
-    paramsTemp.forEach(v => {
-      extProps[v.key] = v
+    paramsTemp.forEach(({ key, value }) => {
+      data.extProps[key] = value
     })
   }
   delete data.paramsTemp
@@ -109,24 +117,27 @@ const test = async () => {
   await FormRef.value.Form.validate()
   loading.value = true
   const params = getParams()
-  const { data } = await dictApi.testConnect(params)
-  message.success(data)
+  const { code, message: msg } = await serviceApi.test(params)
+  if (code === 0) {
+    message.success(msg || '测试成功')
+  }
   loading.value = false
 }
 const submit = async () => {
   await FormRef.value.Form.validate()
   loading.value = true
   const params = getParams()
-  const { code } = await (props.row ? dictApi.set(params) : dictApi.add(params))
+  const { code, data } = await (props.row ? serviceApi.set(params) : serviceApi.add(params))
   if (code === 0) {
     message.success('保存成功')
-    emits('ok')
+    emits('ok', data)
     return true
   }
   loading.value = false
 }
 const close = () => {
   FormRef.value?.Form.resetFields()
+  formData.extProps = {}
   formData.paramsTemp = []
   loading.value = false
 }
@@ -141,6 +152,7 @@ const close = () => {
   width: 100%;
   display: flex;
   margin-bottom: 10px;
+  align-items: center;
   justify-content: space-between;
 
   .anticon {

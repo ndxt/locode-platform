@@ -39,7 +39,7 @@ public class ApplicationInfo implements Serializable {
     private String appStatus;
 
     @Column(name = "APP_TYPE")
-    @Schema(title = "应用类型")
+    @Schema(title = "应用类型，S(系统内置业务） L(基于Locde研发的业务) O（外部业务）")
     private String appType;
 
     @Basic(fetch = FetchType.LAZY)
@@ -60,6 +60,11 @@ public class ApplicationInfo implements Serializable {
     @Schema(title = "应用设置", description = "对应page_flow")
     private JSONObject appSetUp;
 
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "REQUIREMENT_DESC")
+    @Schema(title = "总体需求描述")
+    private String requirementDesc;
+
     @Column(name = "CREATOR")
     @Schema(title = "创建人")
     private String creator;
@@ -79,4 +84,8 @@ public class ApplicationInfo implements Serializable {
     @Schema(title = "项目经理", description = "项目经理")
     @Transient
     private String projectManager;
+
+    public ApplicationInfo() {
+        appType = "L";
+    }
 }

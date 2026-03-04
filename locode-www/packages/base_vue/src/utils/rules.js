@@ -9,6 +9,10 @@ const rules = {
         rule: /^[a-zA-Z_-]+$/,
         message: '只能为英文字母',
     },
+    chinese: {
+        rule: /^[\u4E00-\u9FA5]+$/,
+        message: '请输入中文',
+    },
     loginName: {
         rule: /^[a-zA-Z][^\s@\u4e00-\u9fa5]*$/,
         message: '必须以字母开头且不能有@、空格、中文',
@@ -36,10 +40,6 @@ const rules = {
     card: {
         rule: /^[1-9]\d{5}(18|19|([23]\d))\d{2}((0[1-9])|(10|11|12))(([0-2][1-9])|10|20|30|31)\d{3}[0-9Xx]$/,
         message: '请输入正确的身份证号',
-    },
-    chinese: {
-        rule: /^[\u4E00-\u9FA5]+$/,
-        message: '请输入中文',
     },
 }
 

@@ -15,6 +15,7 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.im.dao.ImGroupDao;
@@ -22,6 +23,7 @@ import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
+import net.locode.platform.system.service.TenantManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -52,11 +54,22 @@ public class ApplicationManagerImpl implements ApplicationManager {
     private ImGroupDao imGroupDao;
 
     @Autowired
+    private TenantManager tenantManager;
+
+    @Autowired
     private FileManager fileManager;
 
     @Override
     public ApplicationInfo getApplicationInfoById(String applicationId) {
         return applicationInfoDao.getObjectById(applicationId);
+    }
+
+    @Override
+    public ApplicationInfo getAppRunningInfoById(String applicationId) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        applicationInfoDao.fetchObjectLazyColumn(applicationInfo, "appSetUp");
+        //applicationInfo.setAppSetUp();
+        return applicationInfo;
     }
 
     @Override
@@ -66,6 +79,16 @@ public class ApplicationManagerImpl implements ApplicationManager {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         "应用ID已存在：" + applicationInfo.getApplicationId());
             }
+        }
+        if(StringUtils.isBlank(applicationInfo.getProjectManager())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "创建项目时必须同时指定项目经理。");
+        }
+
+        tenantManager.assertCanCreateResource(applicationInfo.getTopUnit(), "A");
+
+        if(StringUtils.isNotBlank(applicationInfo.getAppType())){
+            applicationInfo.setAppType("L");
         }
         // 生成应用ID
         Date currentTime = DatetimeOpt.currentUtilDate();
@@ -204,7 +227,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (StringUtils.isNotBlank(topUnit)) {
             filterMap.put("topUnit", topUnit);
         }
-        filterMap.put("appStatus", ConstValueRepo.DATA_VALID_STATUS_FALSE); // 排除已删除的应用 F : "!X"
+        filterMap.put("appStatus", ConstValueRepo.DATA_VALID_STATUS_TRUE); // 排除已删除的应用 F : "!X"
         return applicationInfoDao.listObjectsByProperties(filterMap, pageDesc);
     }
 
@@ -247,6 +270,14 @@ public class ApplicationManagerImpl implements ApplicationManager {
         }
     }
 
-
+    @Override
+    public void checkApplicationDeveloper(String applicationId, String userCode) {
+        ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (null == applicationInfo) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+        }
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, userCode);
+        //return applicationInfo;
+    }
 
 }

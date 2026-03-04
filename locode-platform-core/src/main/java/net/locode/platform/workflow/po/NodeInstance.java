@@ -1,5 +1,6 @@
 package net.locode.platform.workflow.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -169,7 +170,7 @@ public class NodeInstance implements Serializable {
     private List<String> trainsUsers;
     @Transient
     // 暂时用于返回数据，后面有好的解决方案再修改
-    private String optUrl;
+    private JSONObject optParamsJson;
 
     public NodeInstance() {
         this.timerStatus = "F";

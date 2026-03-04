@@ -4,6 +4,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.resource.dao.ResourceInfoDao;
 import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.resource.service.ResourceInfoManager;
+import net.locode.platform.system.service.TenantManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -16,8 +17,12 @@ public class ResourceInfoManagerImpl implements ResourceInfoManager {
     @Autowired
     private ResourceInfoDao resourceInfoDao;
 
+    @Autowired
+    private TenantManager tenantManager;
+
     @Override
     public void saveNewResource(ResourceInfo resourceInfo) {
+        tenantManager.assertCanCreateResource(resourceInfo.getTopUnit(), "S");
         resourceInfoDao.saveNewObject(resourceInfo);
     }
 

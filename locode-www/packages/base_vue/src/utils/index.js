@@ -1,24 +1,26 @@
 import crypto from 'crypto-js'
 import qs from 'qs'
 import { encode, decode } from 'js-base64'
-import { authApi } from '@/api'
+import { message } from 'ant-design-vue'
+import { tableApi } from '@/api'
 
 export { default as checkRule } from './rules'
 
 export function getCache(name) {
-    const cache = localStorage.getItem(name)
-    return cache ? JSON.parse(cache) : {}
+    const cache = localStorage.getItem('locode2_store') || '{}'
+    return name ? JSON.parse(cache)[name] : JSON.parse(cache)
 }
 export function setCache(name, value = {}) {
-    localStorage.setItem(name, JSON.stringify({
-        ...getCache(name),
-        ...value,
-    }))
+    if (!name) return
+    const cache = getCache() || {}
+    cache[name] = ['string', 'number', 'boolean'].includes(typeof value) ? value : { ...cache[name], ...value }
+    localStorage.setItem('locode2_store', JSON.stringify(cache))
 }
 export function delCache(name, key = '') {
-    const cache = getCache(name)
-    delete cache?.[key]
-    localStorage.setItem(name, JSON.stringify(cache))
+    if (!name) return
+    const cache = getCache() || {}
+    delete (key ? cache[name]?.[key] : cache[name])
+    localStorage.setItem('locode2_store', JSON.stringify(cache))
 }
 export function requestFormData(data) {
     if (!data || typeof data === 'string') return data
@@ -176,4 +178,26 @@ export function buildTree(data, options = {}) {
         cb(node, index)
         return result
     }, [])
+}
+export function bottoming(id) {
+    const table = document.getElementById(id).getElementsByClassName('ant-table-body')
+    setTimeout(() => {
+        table[0].scrollTo({
+            top: table[0].scrollHeight,
+            behavior: 'smooth',
+        })
+    }, 0)
+}
+export async function translate(labelName, topUnit) {
+    if (!labelName) {
+        message.error('名称不能为空')
+        return ''
+    }
+    const { code, data } = await tableApi.translate({
+        topUnit,
+        labelName,
+    })
+    if (code === 0) {
+        return data.left
+    }
 }

@@ -1,5 +1,6 @@
 package net.locode.platform.application.controller;
 
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -82,7 +83,7 @@ public class ApplicationController  extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (null == applicationInfo) {
-            return ResponseData.makeErrorMessage("应用信息不存在");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
         }
         SecurityMetadata.assertTenantAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
         applicationManager.deleteApplication(applicationId, currentUser);
@@ -108,14 +109,36 @@ public class ApplicationController  extends BaseController {
     /**
      * 5. 获取应用详情
      */
-    @Operation(summary = "获取应用详情", description = "根据应用ID获取详细信息")
-    @GetMapping("/{applicationId}")
+    @Operation(summary = "获取应用详情, 包括所有信息，用于开发", description = "根据应用ID获取详细信息")
+    @GetMapping("/detail/{applicationId}")
     @WrapUpResponseBody
     public ApplicationInfo getApplicationDetail(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
+        if (null == applicationInfo) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+        }
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
+                applicationInfo.getApplicationId(), currentUser.getUserCode());
+        return applicationInfo;
+    }
+
+    /**
+     * 5. 获取应用详情
+     */
+    @Operation(summary = "获取应用详情, 包括所有信息，用于开发", description = "根据应用ID获取详细信息")
+    @GetMapping("/{applicationId}")
+    @WrapUpResponseBody
+    public ApplicationInfo getApplicationRunningInfo(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo applicationInfo = applicationManager.getAppRunningInfoById(applicationId);
+        if (null == applicationInfo) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+        }
         SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         return applicationInfo;
     }
@@ -131,9 +154,8 @@ public class ApplicationController  extends BaseController {
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "前端配置信息") @RequestBody String frontendConfig,
             HttpServletRequest request) {
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         applicationManager.updateApplicationFrontendConfig(applicationId, frontendConfig, currentUser);
         return ResponseData.makeSuccessResponse();
     }
@@ -178,8 +200,7 @@ public class ApplicationController  extends BaseController {
             @Parameter(description = "资源ID", required = true) @PathVariable String resourceId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         applicationResourcesManager.deleteApplicationResource(applicationId, resourceId);
         return ResponseData.makeSuccessResponse();
     }
@@ -196,8 +217,7 @@ public class ApplicationController  extends BaseController {
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         List<ApplicationResources> resources = applicationResourcesManager.listApplicationResources(applicationId, resourceType, pageDesc);
         return PageQueryResult.createResult(resources, pageDesc);
     }

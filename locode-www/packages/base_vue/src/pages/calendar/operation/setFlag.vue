@@ -8,10 +8,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { calendarApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { setFlagItem } from '../form_items'
 
@@ -21,15 +21,14 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
   const { current } = props
   Object.assign(formData, {
-    topUnit: userInfo.value.topUnit,
+    topUnit: userInfo.topUnit,
     dayType: [6, 0].includes(current.day()) ? 'D' : 'C',
     workDate: current.format('YYYY-MM-DD'),
   })

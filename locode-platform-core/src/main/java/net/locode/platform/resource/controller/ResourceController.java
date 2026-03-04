@@ -82,11 +82,10 @@ public class ResourceController extends BaseController {
     public ResourceInfo createResourceInfo(
             @Parameter(description = "资源信息", required = true) @RequestBody ResourceInfo resourceInfo,
             HttpServletRequest request) {
-        if (StringUtils.isBlank(resourceInfo.getResourceId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
-        }
-        if (resourceInfoManager.getResourceInfo(resourceInfo.getResourceId()) != null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码已存在");
+        if (StringUtils.isNotBlank(resourceInfo.getResourceId())) {
+            if (resourceInfoManager.getResourceInfo(resourceInfo.getResourceId()) != null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码已存在");
+            }
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         resourceInfo.setCreator(currentUser.getUserCode());

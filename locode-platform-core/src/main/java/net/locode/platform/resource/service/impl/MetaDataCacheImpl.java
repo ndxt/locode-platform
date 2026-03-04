@@ -37,7 +37,7 @@ public class MetaDataCacheImpl implements MetaDataCache {
 
     private MetaTable getTableInfoWithColumns(String tableId){
         MetaTable metaTable = this.metaTableDao.getObjectById(tableId);
-        metaTableDao.fetchObjectReference(metaTable, "mdColumns");//mdRelations
+        metaTableDao.fetchObjectReference(metaTable, "columns");//relations
         return metaTable;
     }
 

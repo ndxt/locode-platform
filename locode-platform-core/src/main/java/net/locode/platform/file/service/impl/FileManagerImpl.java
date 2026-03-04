@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -165,8 +166,9 @@ public class FileManagerImpl implements FileManager {
 
     @Override
     public void createFileLibraryInfo(FileLibraryInfo fileLibraryInfo) {
-        fileLibraryInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        fileLibraryInfo.setCreateTime(DatetimeOpt.currentUtilDate());
+        Date currentTime = DatetimeOpt.currentUtilDate();
+        fileLibraryInfo.setLastUpdateTime(currentTime);
+        fileLibraryInfo.setCreateTime(currentTime);
         fileLibraryInfoDao.saveNewObject(fileLibraryInfo);
         FileFolderInfo rootFolder = new FileFolderInfo();
         rootFolder.setFolderId(fileLibraryInfo.getLibraryId());
@@ -177,7 +179,9 @@ public class FileManagerImpl implements FileManager {
         rootFolder.setWritePower("W"); // 默认只有项目组成员可以写
         rootFolder.setCreator(fileLibraryInfo.getCreator());
         rootFolder.setLastUpdator(fileLibraryInfo.getCreator());
-        saveFileFolderInfo(rootFolder);
+        rootFolder.setLastUpdateTime(currentTime);
+        rootFolder.setCreateTime(currentTime);
+        fileFolderInfoDao.saveNewObject(rootFolder);
     }
 
     @Override

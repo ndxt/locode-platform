@@ -4,43 +4,42 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="appInfo ? addRoleItem : setRoleItem({ options })" :data="formData" :disabled="loading"
+    <Form ref="FormRef" :items="app ? addRoleItem : setRoleItem({ options })" :data="formData" :disabled="loading"
       :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { appApi, powerApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { addRoleItem, setRoleItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
-  appInfo: Object,
+  app: Object,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({
-  topUnit: userInfo.value.topUnit,
+  topUnit: userInfo.topUnit,
   isValid: 'T',
 })
 const options = ref([])
 const after = async read => {
-  const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.value.topUnit })
+  const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.topUnit })
   options.value = [{ applicationId: 'GD', appName: '租户角色' }]
   if (code === 0 && objList && objList.length) {
     options.value.push(...objList)
   }
-  const { row, appInfo } = props
+  const { row, app } = props
   if (row) {
     const { code: code2, data } = await powerApi.getRole({
-      topUnit: userInfo.value.topUnit,
+      topUnit: userInfo.topUnit,
       roleCode: row.roleCode,
     })
     if (code2 === 0) {
@@ -50,8 +49,8 @@ const after = async read => {
     formData.applicationId = 'GD'
   }
   read()
-  if (appInfo) {
-    const { applicationId, appName } = appInfo
+  if (app) {
+    const { applicationId, appName } = app
     formData.applicationId = applicationId
     formData.appName = appName
   }
@@ -59,14 +58,14 @@ const after = async read => {
 const submit = async () => {
   await FormRef.value.Form.validate()
   loading.value = true
-  const data = {
+  const form_data = {
     ...formData,
     roleType: formData.applicationId === 'GD' ? 'D' : 'S'
   }
-  const { code } = await (props.row ? powerApi.setRole(data) : powerApi.addRole(data))
+  const { code, data } = await (props.row ? powerApi.setRole(form_data) : powerApi.addRole(form_data))
   if (code === 0) {
     message.success('保存成功')
-    emits('ok')
+    emits('ok', data)
     return true
   }
   loading.value = false

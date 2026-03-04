@@ -3,6 +3,9 @@ package net.locode.platform.resource.po;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.database.metadata.IDatabaseInfo;
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
@@ -33,6 +36,7 @@ public class ResourceInfo implements IDatabaseInfo, Serializable {
     @Id
     @Column(name = "resource_id")
     @Schema(title = "资源代码")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String resourceId;
 
     @Column(name = "resource_name")

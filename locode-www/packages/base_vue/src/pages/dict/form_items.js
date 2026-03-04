@@ -2,30 +2,37 @@
     { key: 'catalogCode', label: '编码', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
     { key: 'catalogName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
     { key: 'applicationId', label: '所属应用', type: 'PageSelect', property: { onChange: reload, style: { width: '180px' } } },
-    { key: 'catalogType', label: '类别', type: 'Select', property: { options: [{ label: '列表', value: 'L' }, { label: '树型', value: 'T' }], onChange: reload, style: { width: '180px' } } },
+    {
+        key: 'catalogType', label: '类别', type: 'Select',
+        property: {
+            options: [{ label: '列表', value: 'L' }, { label: '树型', value: 'T' }],
+            onChange: reload, style: { width: '180px' },
+        },
+    },
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
     { key: 'operation' },
-]
-const updateDictItem = [
-    // { key: 'optId', label: '模块', type: 'MenuSelect', property: { topOptId } },
-    { key: 'catalogDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
-    { key: 'fieldDesc', key2: 'dataCode', label: '数据代码', type: 'Input', property: { placeholder: 'dataCode' } },
-    { key: 'fieldDesc', key2: 'dataValue', label: '数据值', type: 'Input', property: { placeholder: 'dataValue' } },
-    { key: 'fieldDesc', key2: 'dataOrder', label: '数据排序', type: 'InputNumber', property: { min: 1, placeholder: 'dataOrder' } },
-    { key: 'fieldDesc', key2: 'parentCode', label: '父级代码', type: 'Input', property: { placeholder: 'parentCode' } },
-    { key: 'fieldDesc', key2: 'extraCode2', label: '附加代码', type: 'Input', property: { placeholder: 'extraCode2' } },
-    { key: 'fieldDesc', key2: 'dataDesc', label: '备注', type: 'Input', property: { placeholder: 'dataDesc' } }
 ]
 export const addDictItem = ({ isSystem }) => [
     isSystem ? { key: 'catalogCode', label: '编码', type: 'Input', validate: true } : '',
     { key: 'catalogName', label: '名称', type: 'Input', validate: true },
-    { key: 'catalogType', label: '类别', type: 'RadioGroup', property: { options: [{ label: '列表', value: 'L' }, { label: '树型', value: 'T' }] } },
-    ...updateDictItem,
+    {
+        key: 'catalogType', label: '类别', type: 'RadioGroup',
+        property: { options: [{ label: '列表', value: 'L' }, { label: '树型', value: 'T' }] },
+    },
+    { key: 'catalogDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ]
 export const setDictItem = [
     { key: 'catalogCode', label: '编码', readonly: true },
     { key: 'catalogName', label: '名称', type: 'Input', validate: true },
-    ...updateDictItem,
+    { key: 'catalogDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
+]
+export const setDictFieldDescItem = [
+    { key: 'dataCode', label: '数据代码', type: 'Input', property: { placeholder: 'dataCode' } },
+    { key: 'dataValue', label: '数据值', type: 'Input', property: { placeholder: 'dataValue' } },
+    { key: 'dataOrder', label: '数据排序', type: 'InputNumber', property: { min: 1, placeholder: 'dataOrder' } },
+    { key: 'parentCode', label: '父级代码', type: 'Input', property: { placeholder: 'parentCode' } },
+    { key: 'extraCode2', label: '附加代码', type: 'Input', property: { placeholder: 'extraCode2' } },
+    { key: 'dataDesc', label: '备注', type: 'Input', property: { placeholder: 'dataDesc' } },
 ]
 export const setDictDetailItem = [
     { key: 'dataCode', label: '编码', type: 'Input', validate: true },
@@ -34,7 +41,7 @@ export const setDictDetailItem = [
     { key: 'parentCode', label: '父级代码', type: 'Input' },
     { key: 'extraCode2', label: '附加代码', type: 'Input' },
     { key: 'dataDesc', label: '备注', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 3 } },
-    { key: 'dataStatus', label: '启用', type: 'Switch', property: { checkedValue: 'T', unCheckedValue: 'F' } }
+    { key: 'dataStatus', label: '启用', type: 'Switch', property: { checkedValue: 'T', unCheckedValue: 'F' } },
 ]
 const fields = (options, onChange) => ({ type: 'Select', validate: true, property: { options, showSearch: true, optionFilterProp: 'label', onChange } })
 export const syncDictItem = ({ resOptions, tableOptions, keyOptions, changeRes, changeTable }) => [
@@ -43,6 +50,9 @@ export const syncDictItem = ({ resOptions, tableOptions, keyOptions, changeRes, 
     { key: 'valueKey', label: '值字段', ...fields(keyOptions) },
     { key: 'titleKey', label: '标题字段', ...fields(keyOptions) },
     { key: 'sort', label: '排序字段', ...fields(keyOptions) },
-    { key: 'order', label: '顺序', type: 'RadioGroup', property: { options: [{ label: '正序', value: 'asc' }, { label: '倒序', value: 'desc' }] } },
-    { key: 'params', label: '过滤参数', type: 'Textarea', property: { rows: 3, placeholder: '输入形如：name=admin&type=tree' } }
+    {
+        key: 'order', label: '顺序', type: 'RadioGroup',
+        property: { options: [{ label: '正序', value: 'asc' }, { label: '倒序', value: 'desc' }] },
+    },
+    { key: 'params', label: '过滤参数', type: 'Textarea', property: { rows: 3, placeholder: '输入形如：name=admin&type=tree' } },
 ]

@@ -13,6 +13,7 @@ import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dao.NodeInstanceDao;
 import net.locode.platform.workflow.dto.UserTask;
+import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInstance;
 import net.locode.platform.workflow.service.FlowTaskManager;
@@ -54,6 +55,23 @@ public class ViewFlowManagerImpl implements ViewFlowManager {
             }
         }
         return flowNodes;
+    }
+
+    @Override
+    public JSONObject viewFlowNodeInstance(String flowInstId) {
+        FlowInstance wfInst = flowInstanceDao.getObjectById(flowInstId);
+        JSONObject viewDoc = new JSONObject();
+        if (wfInst == null) {
+            return viewDoc;
+        }
+        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(wfInst.getFlowCode(), wfInst.getFlowVersion());
+        if (flowInfo == null) {
+            return viewDoc;
+        }
+        List<NodeInstance> nodeInstSet = wfInst.getFlowNodeInstances();
+        viewDoc.put("flow", flowInfo.getFlowJsonDesc());
+        viewDoc.put("nodes", nodeInstSet);
+        return viewDoc;
     }
 
     @Override

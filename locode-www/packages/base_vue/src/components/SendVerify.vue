@@ -6,7 +6,7 @@
         <a-form ref="FormRef" :model="formData" :rules="formRule" :disabled="loading" @finish="send">
             <a-form-item name="captchaCode">
                 <a-input-group compact>
-                    <a-input v-model:value="formData.captchaCode" placeholder="请输入校验码" style="width: calc(100% - 85px)">
+                    <a-input v-model:value="formData.captchaCode" placeholder="请输入校验码">
                         <template #suffix>
                             <Captcha ref="CaptchaRef" />
                         </template>
@@ -20,9 +20,9 @@
 
 <script setup>
 import { ref, reactive, computed, onUnmounted } from 'vue'
-import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { authApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Captcha } from '@/components'
 
 const props = defineProps({
@@ -33,8 +33,7 @@ const props = defineProps({
 const ModalRef = ref(null)
 const FormRef = ref(null)
 const CaptchaRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const title = computed(() => {
     const { sendValue } = props
     switch (sendValue) {
@@ -70,7 +69,7 @@ const send = async () => {
         const { verifyType, sendValue } = props
         const { captchaCode } = formData
         const params = {
-            userCode: userInfo.value.userCode,
+            userCode: userInfo.userCode,
             captchaCode,
             verifyType,
             verifyChannel: sendValue,
@@ -135,5 +134,9 @@ onUnmounted(() => clearInterval(interval))
     .anticon-loading {
         margin-right: 5px;
     }
+}
+
+.ant-input-group {
+    display: flex;
 }
 </style>

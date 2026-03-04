@@ -1,0 +1,134 @@
+.logic_flow {
+  flex: auto;
+  overflow: hidden;
+  foreignObject {
+    overflow: initial;
+  }
+  .html-node {
+    width: 100%;
+    height: 100%;
+    box-shadow: 0 0 10px #999;
+    background: #fff;
+    border-radius: 10px;
+    cursor: grab;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    .title {
+      background: #ddd;
+      text-align: center;
+      padding: 3px 5px;
+      position: relative;
+      &.T-node {
+        background: #f7d1b5;
+      }
+      &.V-node {
+        background: #b7e3da;
+      }
+      .table_name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        width: 100%;
+        &:first-of-type {
+          font-weight: bold;
+        }
+        &:last-of-type {
+          font-size: 12px;
+        }
+      }
+      .table_tag {
+        position: absolute;
+        top: 5px;
+        left: 5px;
+        text-align: left;
+        &:hover {
+          width: 100px;
+          .tag_items {
+            display: flex;
+          }
+        }
+        img {
+          width: 30px;
+          height: 30px;
+          cursor: pointer;
+          border-radius: 10px;
+          border: 1px solid transparent;
+          &:hover {
+            border-color: #1677ff;
+          }
+        }
+        .tag_items {
+          display: none;
+          flex-wrap: wrap;
+          justify-content: center;
+          position: absolute;
+          width: 215px;
+          background: #fff;
+          box-shadow: 0 0 10px #999;
+          border-radius: 10px;
+        }
+      }
+    }
+    .fields {
+      overflow: hidden auto;
+      flex: auto;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      padding: 5px;
+      &.no {
+        justify-content: center;
+        align-items: center;
+        color: #999;
+      }
+      .field {
+        display: flex;
+        &.pk {
+          color: #1677ff;
+        }
+        &:not(:first-of-type) {
+          margin-top: 5px;
+        }
+        span {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        span:nth-of-type(1) {
+          width: 37.5%;
+          padding-right: 5px;
+        }
+        span:nth-of-type(2) {
+          width: 37.5%;
+        }
+        span:nth-of-type(3) {
+          width: 25%;
+          text-align: center;
+        }
+      }
+    }
+  }
+}
+.logic_flow_tool {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  top: 10px;
+  z-index: 3;
+  :deep {
+    > * {
+      margin: 0 8px;
+      filter: drop-shadow(3px 3px 3px #969696);
+    }
+    .ban {
+      filter: opacity(0.3);
+      cursor: not-allowed !important;
+    }
+  }
+  .partition {
+    height: 20px;
+    border: 1px solid #bebebe;
+    margin: 0 20px;
+  }
+}

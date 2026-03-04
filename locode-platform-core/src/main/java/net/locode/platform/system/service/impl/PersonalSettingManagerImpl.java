@@ -130,6 +130,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         if (tenantMemberApply == null) {
             throw new ObjectException("申请信息不能为空");
         }
+        tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
         tenantMemberApply.setApplyTime(DatetimeOpt.currentUtilDate());
         tenantMemberApply.setApplyType("U");
         tenantMemberApply.setApplyState("A");

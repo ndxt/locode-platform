@@ -23,6 +23,8 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
+import { useStore } from 'vuex'
+import { message } from 'ant-design-vue'
 import { authApi } from '@/api'
 import { getCache, setCache, delCache, getSecret, setSecret } from '@/utils'
 import { Form, Captcha } from '@/components'
@@ -39,10 +41,11 @@ const CaptchaRef = ref(null)
 const TenantRef = ref(null)
 const SetPwdRef = ref(null)
 const router = useRouter()
+const store = useStore()
 const loading = ref(false)
 const formData = reactive({})
 const onChangeName = async () => {
-    const user = getCache('saveMe_lc')
+    const user = getCache('saveMe')
     if (user && user[formData.username]) {
         formData.password = getSecret(user[formData.username]?.pwd)
         formData.autoLogin = true
@@ -64,35 +67,39 @@ const ok = async () => {
         autoLogin,
     })
     if (code === 0) {
-        await saveMe()
-        go()
+        const userInfo = await store.dispatch('reloadUser')
+        if (userInfo) {
+            saveMe({ formData, userInfo })
+            go()
+        } else {
+            message.error('用户信息加载失败，请重试')
+        }
     } else {
         formData.checkCode = ''
         CaptchaRef.value.getCaptcha()
     }
     loading.value = false
 }
-const saveMe = async () => {
-    const { code, data } = await authApi.loginInfo()
-    if (code === 0) {
-        const { autoLogin, username, password } = formData
-        if (autoLogin) {
-            localStorage.setItem('loginName_lc', username)
-            setCache('saveMe_lc', {
-                [username]: {
-                    ...data,
-                    pwd: setSecret(password),
-                },
-            })
-        } else {
-            delCache('saveMe_lc', username)
-        }
+const saveMe = ({ formData, userInfo }) => {
+    const { autoLogin, username, password } = formData
+    const { userCode, accessToken, loginSource } = userInfo
+    if (autoLogin) {
+        setCache('saveMe', {
+            [username]: {
+                userCode,
+                accessToken,
+                loginSource,
+                pwd: setSecret(password),
+            },
+        })
+    } else {
+        delCache('saveMe', username)
     }
 }
 const go = () => {
-    const route = localStorage.getItem('lastRoute_lc')
+    const route = getCache('lastRoute')
     if (route) {
-        router.push(JSON.parse(route))
+        router.push(route)
     } else {
         router.push({ name: 'application' })
     }

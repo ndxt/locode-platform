@@ -53,7 +53,7 @@ public class MetaDataController extends BaseController {
     private ApplicationResourcesManager applicationResourcesManager;
 
     @Operation(summary = "数据库中表分页查询")
-    @GetMapping("/dbTables/{databaseId}")
+    @GetMapping("/tables/{databaseId}")
     @WrapUpResponseBody
     public PageQueryResult<Object> metaTables(
             @Parameter(description = "数据库资源ID", required = true) @PathVariable String databaseId,

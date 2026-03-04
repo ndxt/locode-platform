@@ -100,7 +100,7 @@ public class FlowTimedTaskImpl {
             } else {
                 nodeInst.setTimerStatus("W");
             }
-            nodeInstanceDao.updtNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
+            nodeInstanceDao.updateNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
         }
     }
 
@@ -242,7 +242,7 @@ public class FlowTimedTaskImpl {
                 flowWarningDao.saveNewObject(flowWarning);
             }
             nodeInst.setTimerStatus("E");
-            nodeInstanceDao.updtNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
+            nodeInstanceDao.updateNodeTimerStatus(nodeInst.getNodeInstId(), nodeInst.getTimerStatus());
         }
     }
 
@@ -384,7 +384,7 @@ public class FlowTimedTaskImpl {
                         .user(nodeInst.getUserCode()).unit(nodeInst.getUnitCode()).tenant(flowInst.getTopUnit());
                 flowEngine.submitOpt(submitOptOptions);
             } catch (Exception e){
-                nodeInstanceDao.updtNodeTimerStatus(nodeInst.getNodeInstId(), FlowWarning.TIMER_STATUS_EXCEED);
+                nodeInstanceDao.updateNodeTimerStatus(nodeInst.getNodeInstId(), FlowWarning.TIMER_STATUS_EXCEED);
                 logger.error(e.getMessage(), e);
             }
         }

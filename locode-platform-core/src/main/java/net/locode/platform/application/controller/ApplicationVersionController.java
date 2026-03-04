@@ -1,16 +1,15 @@
 package net.locode.platform.application.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersion;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationVersionManager;
-import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -47,11 +46,7 @@ public class ApplicationVersionController extends BaseController {
             @Parameter(description = "版本信息") @RequestBody ApplicationVersion appVersion,
             HttpServletRequest request) throws Exception {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            return ResponseData.makeErrorMessage("应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         // 设置应用ID和创建人
         appVersion.setApplicationId(applicationId);
         appVersion.setCreator(currentUser.getUserCode());
@@ -71,11 +66,7 @@ public class ApplicationVersionController extends BaseController {
             @Parameter(description = "版本信息") @RequestBody ApplicationVersion appVersion,
             HttpServletRequest request) throws Exception {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            return ResponseData.makeErrorMessage("应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         // 设置应用ID和创建人
         appVersion.setApplicationId(applicationId);
         appVersion.setCreator(currentUser.getUserCode());
@@ -95,11 +86,7 @@ public class ApplicationVersionController extends BaseController {
             PageDesc pageDesc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            throw new IllegalArgumentException("应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         Map<String, Object> filterParams = BaseController.collectRequestParameters(request);
         List<ApplicationVersion> versions = applicationVersionManager.listVersions(applicationId, pageDesc, filterParams);
         return PageQueryResult.createResult(versions, pageDesc);
@@ -115,11 +102,7 @@ public class ApplicationVersionController extends BaseController {
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            return ResponseData.makeErrorMessage("应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         JSONObject result = applicationVersionManager.gitSync(applicationId, currentUser.getUserCode());
         return ResponseData.makeResponseData(result);
     }
@@ -135,11 +118,7 @@ public class ApplicationVersionController extends BaseController {
             @Parameter(description = "版本信息") @RequestBody ApplicationVersion appVersion,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            return ResponseData.makeErrorMessage("应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         // 设置应用ID和创建人
         appVersion.setApplicationId(applicationId);
         appVersion.setCreator(currentUser.getUserCode());
@@ -158,11 +137,7 @@ public class ApplicationVersionController extends BaseController {
             @Parameter(description = "版本ID", required = true) @PathVariable String versionId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            return ResponseData.makeErrorMessage("应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         applicationVersionManager.importVersionToDraft(applicationId, versionId, currentUser.getUserCode());
         return ResponseData.makeSuccessResponse();
     }
@@ -178,11 +153,7 @@ public class ApplicationVersionController extends BaseController {
             @Parameter(description = "版本ID", required = true) @PathVariable String versionId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            return ResponseData.makeErrorMessage("应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         applicationVersionManager.importVersionToPublished(applicationId, versionId, currentUser.getUserCode());
         return ResponseData.makeSuccessResponse();
     }
@@ -198,7 +169,12 @@ public class ApplicationVersionController extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         // 权限检查在service层进行
-        String filePath = applicationVersionManager.downloadVersion(versionId);
+        ApplicationVersion version = applicationVersionManager.getApplicationVersion(versionId);
+        if (version == null) {
+            throw new ObjectException("版本不存在: " + versionId);
+        }
+        applicationManager.checkApplicationDeveloper(version.getApplicationId(), currentUser.getUserCode());
+        String filePath = applicationVersionManager.downloadVersion(version);
         return ResponseData.makeResponseData(filePath);
     }
 
@@ -215,11 +191,7 @@ public class ApplicationVersionController extends BaseController {
             @Parameter(description = "备注信息") @RequestParam(required = false) String noteInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (null == applicationInfo) {
-            return ResponseData.makeErrorMessage("应用信息不存在");
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         JSONObject result = applicationVersionManager.uploadVersion(applicationId, zipFilePath, versionLabel, noteInfo, currentUser.getUserCode());
         return ResponseData.makeResponseData(result);
     }
@@ -234,8 +206,12 @@ public class ApplicationVersionController extends BaseController {
             @Parameter(description = "版本ID", required = true) @PathVariable String versionId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        // 权限检查在service层进行
-        applicationVersionManager.deleteVersion(versionId, currentUser.getUserCode());
+        ApplicationVersion version = applicationVersionManager.getApplicationVersion(versionId);
+        if (version == null) {
+            throw new ObjectException("版本不存在: " + versionId);
+        }
+        applicationManager.checkApplicationDeveloper(version.getApplicationId(), currentUser.getUserCode());
+        applicationVersionManager.deleteVersion(version, currentUser.getUserCode());
         return ResponseData.makeSuccessResponse();
     }
 

@@ -24,16 +24,15 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue'
-import { useStore } from 'vuex'
+import { ref, nextTick } from 'vue'
 import { message } from 'ant-design-vue'
 import { ldapApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Table } from '@/components'
 import SetSyncLDAP from './setSyncLDAP.vue'
 
 const TableRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const after = read => {
   read()
@@ -41,7 +40,7 @@ const after = read => {
 }
 const reload = async () => {
   await nextTick()
-  await TableRef.value.reload({ topUnit: userInfo.value.topUnit })
+  await TableRef.value.reload({ topUnit: userInfo.topUnit })
 }
 const sync = async data => {
   loading.value = true

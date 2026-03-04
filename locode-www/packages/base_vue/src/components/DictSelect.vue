@@ -3,8 +3,8 @@
     {{options.find(f => f.dataCode === internalValue)?.dataValue || internalValue}}
   </template>
   <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear showSearch :options="options"
-    optionFilterProp="label" :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'dataCode', label: 'dataValue' }"
-    @change="change" />
+    optionFilterProp="dataValue" :dropdownMatchSelectWidth="false"
+    :fieldNames="{ value: 'dataCode', label: 'dataValue' }" @change="change" />
 </template>
 
 <script setup>
@@ -12,6 +12,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useStore } from 'vuex'
 import { dictApi } from '@/api'
 import { cloneDeep } from 'lodash'
+import { getCache } from '@/utils'
 
 const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
@@ -21,8 +22,8 @@ const props = defineProps({
 })
 const emits = defineEmits(['update:value', 'change'])
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
-const catalog_code = computed(() => ['UT', 'DT', 'RT', 'ST', 'PR', 'relType'].includes(props.catalogCode) ? `${userInfo.value.topUnit}-${props.catalogCode}` : props.catalogCode)
+const userInfo = getCache('userInfo')
+const catalog_code = computed(() => ['UT', 'DT', 'RT', 'ST', 'PR', 'relType'].includes(props.catalogCode) ? `${userInfo.topUnit}-${props.catalogCode}` : props.catalogCode)
 const storeOptions = computed(() => store.getters.getDict(catalog_code.value))
 const internalValue = ref(props.value)
 const selectValue = computed({
@@ -39,7 +40,7 @@ const reload = async () => {
     options.value = cloneDeep(storeOptions.value)
   } else {
     const { code, data } = await dictApi.getDetail({
-      topUnit: userInfo.value.topUnit,
+      topUnit: userInfo.topUnit,
       catalogCode: catalog_code.value,
     })
     if (code === 0 && data && data.length) {

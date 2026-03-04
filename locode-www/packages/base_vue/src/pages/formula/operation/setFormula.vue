@@ -51,6 +51,7 @@
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { formulaApi } from '@/api'
+import { getCache } from '@/utils'
 import { Modal, Form, Table } from '@/components'
 import { setFormulaItem } from '../form_items'
 import SetAppoint from './setAppoint.vue'
@@ -61,11 +62,25 @@ const props = defineProps({
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const TableRef = ref(null)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const loadingView = ref(false)
-const formData = reactive({})
+const formData = reactive({
+  topUnit: userInfo.topUnit,
+})
 const appointType = { U: [], D: [], RO: [], XZ: [] }
-const appoint = async ({ value, type }) => {
+const after = async read => {
+  const { row } = props
+  if (row) {
+    const { code, data } = await formulaApi.get(row.formulaCode)
+    read()
+    if (code === 0) {
+      Object.assign(formData, data)
+    }
+  }
+  read()
+}
+const appoint = async ({ type, value }) => {
   appointType[type] = value
   formData.roleFormula = ''
   for (const key in appointType) {
@@ -78,15 +93,12 @@ const appoint = async ({ value, type }) => {
 }
 const viewExpress = async () => {
   loadingView.value = true
-  await TableRef.value.reload({ formula: formData.roleFormula })
+  const { topUnit, roleFormula } = formData
+  await TableRef.value.reload({
+    topUnit,
+    formula: roleFormula,
+  })
   loadingView.value = false
-}
-const after = read => {
-  read()
-  const { row } = props
-  if (row) {
-    Object.assign(formData, row)
-  }
 }
 const submit = async () => {
   await FormRef.value.Form.validateFields()
@@ -133,7 +145,6 @@ const close = () => {
 }
 
 .title {
-  text-align: right;
-  margin-bottom: 10px;
+  margin: 10px 0;
 }
 </style>

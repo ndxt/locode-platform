@@ -19,6 +19,7 @@ import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.OrganizeManager;
+import net.locode.platform.system.service.TenantManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,9 +42,13 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Autowired
     private TenantMemberApplyDao tenantMemberApplyDao;
 
+    @Autowired
+    private TenantManager tenantManager;
+
     // 机构管理接口实现
     @Override
     public void saveUnit(UnitInfo unitInfo) {
+        tenantManager.assertCanCreateResource(unitInfo.getTopUnit(), "D");
         if (unitInfo.getCreateTime() == null) {
             unitInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         }
@@ -268,6 +273,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
         if (tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
             throw new ObjectException("用户代码和租户代码不能为空");
         }
+        tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
 
         tenantMemberApply.setApplyTime(DatetimeOpt.currentUtilDate());
         tenantMemberApply.setApplyType("T");
@@ -296,6 +302,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
         if (existApply == null) {
             throw new ObjectException("申请记录不存在");
         }
+        tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
         assert "U".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
         tenantMemberApply.setApplyState("C");
         tenantMemberApplyDao.updateObject(tenantMemberApply);

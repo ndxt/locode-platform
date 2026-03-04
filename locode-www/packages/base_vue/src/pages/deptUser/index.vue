@@ -79,10 +79,9 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
-import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, orgApi, powerApi } from '@/api'
-import { searchTree, flatTree, buildTree } from '@/utils'
+import { getCache, searchTree, flatTree, buildTree } from '@/utils'
 import { Table, Empty } from '@/components'
 import SetUser from '../user/operation/setUser.vue'
 import SetPassword from '../user/operation/setPassword.vue'
@@ -91,8 +90,7 @@ import SetUserRole from '../user/operation/setUserRole.vue'
 
 const UnitTableRef = ref(null)
 const RoleTableRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const reloadRight = async () => {
     await nextTick()
     userUnitRole.reloadUnit()
@@ -126,7 +124,7 @@ const userList = reactive({
         userList.loading = true
         userList.data = []
         userList.selected = {}
-        const { topUnit } = userInfo.value
+        const { topUnit } = userInfo
         const { code, data } = await orgApi.listSubUnitUser({
             topUnit,
             parentUnitCodes: topUnit,
@@ -159,7 +157,7 @@ const userList = reactive({
     select: async ({ userCode }) => {
         if (!userCode) return
         const { code, data } = await userApi.get({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode,
         })
         if (code === 0 && data) {
@@ -170,7 +168,7 @@ const userList = reactive({
     remove: async ({ userCode }) => {
         if (!userCode) return
         const { code } = await userApi.remove({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode,
         })
         if (code === 0) {
@@ -182,7 +180,7 @@ const userList = reactive({
 const userUnitRole = reactive({
     reloadUnit: async () => {
         await UnitTableRef.value.reload({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode: userList.selected.userCode,
         })
     },
@@ -195,7 +193,7 @@ const userUnitRole = reactive({
     },
     reloadRole: async () => {
         await RoleTableRef.value.reload({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode: userList.selected.userCode,
         })
     },
@@ -218,7 +216,10 @@ onMounted(userList.reload)
     }
 
     .title {
-        margin-bottom: 10px;
+        margin: 10px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
     }
 
     .left {

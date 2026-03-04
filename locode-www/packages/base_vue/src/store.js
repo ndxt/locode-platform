@@ -2,7 +2,8 @@ import { createStore } from 'vuex'
 import router from '@/router'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { theme } from 'ant-design-vue'
-import { authApi, tenantApi } from '@/api'
+import { authApi, tenantApi, appApi } from '@/api'
+import { setCache, delCache } from '@/utils'
 
 export default createStore({
     state: {
@@ -41,38 +42,99 @@ export default createStore({
             algorithm: [],
             token: {},
         },
-        userInfo: {},
         isSystem: true,
         isAdmin: true,
-        dict: {
+        appInfo: {},
+        dict: {     // 以下暂时写死，其它字典会发请求后暂存
             DATABASE_CATEGORY: [
-                { dataCode: 'database', dataValue: '关系型数据库' },
-                { dataCode: 'restFul', dataValue: 'Restful服务' },
-                { dataCode: 'FTP', dataValue: 'FTP服务' },
-                { dataCode: 'MongoDb', dataValue: 'MongoDb' },
-                { dataCode: 'Redis', dataValue: 'Redis' },
-                { dataCode: 'ES', dataValue: 'ES' },
-                { dataCode: 'Kafka', dataValue: 'Kafka' },
-                { dataCode: 'Rabbitmq', dataValue: 'Rabbitmq' },
-                { dataCode: 'mail', dataValue: '邮件服务' },
-                { dataCode: 'tioIm', dataValue: 'IM服务' },
+                { dataCode: 'D', dataValue: '关系型数据库' },
+                { dataCode: 'H', dataValue: 'Restful服务' },
+                { dataCode: 'F', dataValue: 'FTP服务' },
+                { dataCode: 'M', dataValue: 'MongoDb' },
+                { dataCode: 'R', dataValue: 'Redis' },
+                { dataCode: 'E', dataValue: 'ES' },
+                { dataCode: 'K', dataValue: 'Kafka' },
+                { dataCode: 'L', dataValue: '邮件服务' },
+                { dataCode: 'I', dataValue: 'IM服务' },
             ],
             DATABASE_TYPE: [
-                { dataCode: "MySQL", dataValue: "MySQL" },
-                { dataCode: "PostgreSQL", dataValue: "PostgreSQL" },
-                { dataCode: "ORACLE", dataValue: "Oracle" },
-                { dataCode: "DM", dataValue: "达梦" },
-                { dataCode: "SQLServer", dataValue: "SQLServer" },
-                { dataCode: "DB2", dataValue: "DB2" },
-                { dataCode: "ClickHouse", dataValue: "ClickHouse（焦点）" },
-                { dataCode: "kingbase", dataValue: "人大金仓" }
+                { dataCode: 'MySQL', dataValue: 'MySQL' },
+                { dataCode: 'PostgreSQL', dataValue: 'PostgreSQL' },
+                { dataCode: 'ORACLE', dataValue: 'Oracle' },
+                { dataCode: 'DM', dataValue: '达梦' },
+                { dataCode: 'SQLServer', dataValue: 'SQLServer' },
+                { dataCode: 'DB2', dataValue: 'DB2' },
+                { dataCode: 'ClickHouse', dataValue: 'ClickHouse（焦点）' },
+                { dataCode: 'kingbase', dataValue: '人大金仓' }
+            ],
+            FIELD_TYPE: [
+                { dataCode: 'identity', dataValue: '自增主键' },
+                { dataCode: 'object', dataValue: 'JSON对象' },
+                { dataCode: 'string', dataValue: '字符串' },
+                { dataCode: 'boolean', dataValue: '布尔型' },
+                { dataCode: 'bytes', dataValue: '大字段' },
+                { dataCode: 'text', dataValue: '大文本' },
+                { dataCode: 'integer', dataValue: '整型' },
+                { dataCode: 'long', dataValue: '长整型' },
+                { dataCode: 'timestamp', dataValue: '时间戳' },
+                { dataCode: 'date', dataValue: '日期型' },
+                { dataCode: 'datetime', dataValue: '日期时间型' },
+                { dataCode: 'float', dataValue: '浮点型' },
+                { dataCode: 'double', dataValue: '双精度浮点型' },
+                { dataCode: 'file', dataValue: '文件' },
+                { dataCode: 'fileId', dataValue: '文件ID' },
+                { dataCode: 'money', dataValue: '金额' },
+            ],
+            INDEX_TYPE: [
+                { dataCode: 'NORMAL', dataValue: 'NORMAL' },
+                { dataCode: 'UNIQUE', dataValue: 'UNIQUE' },
+                { dataCode: 'BITMAP', dataValue: 'BITMAP' },
+                { dataCode: 'HASH', dataValue: 'HASH' },
+                { dataCode: 'FULLTEXT', dataValue: 'FULLTEXT' },
+            ],
+            RULE_TYPE: [
+                { dataCode: 'yw', dataValue: '业务类型' },
+                { dataCode: 'sz', dataValue: '数值校验' },
+                { dataCode: 'sc', dataValue: '字符串校验' },
+                { dataCode: 'rl', dataValue: '字段属性关系' },
+                { dataCode: 'qt', dataValue: '其他类别' },
+            ],
+            AUTO_RULE_TYPE: [
+                { dataCode: 'N', dataValue: '无' },
+                { dataCode: 'C', dataValue: '常量' },
+                { dataCode: 'F', dataValue: '表达式' },
+                { dataCode: 'S', dataValue: 'sequence' },
+                { dataCode: 'A', dataValue: '自增ID' },
+                { dataCode: 'O', dataValue: '子表顺序号' },
+                { dataCode: 'W', dataValue: '雪花算法' },
+            ],
+            SENSITIVE_TYPE: [
+                { dataCode: 'none', dataValue: '无' },
+                { dataCode: 'chineseName', dataValue: '姓名' },
+                { dataCode: 'idCard', dataValue: '身份证号' },
+                { dataCode: 'phone', dataValue: '电话' },
+                { dataCode: 'address', dataValue: '地址' },
+                { dataCode: 'email', dataValue: '邮箱' },
+                { dataCode: 'bankCard', dataValue: '银行卡号' },
+                { dataCode: 'account', dataValue: '虚拟账号（id）' },
+                { dataCode: 'password', dataValue: '密码' },
+            ],
+            QUOTE_TYPE: [
+                { dataCode: '0', dataValue: '无' },
+                { dataCode: '1', dataValue: '数据字典' },
+                { dataCode: '2', dataValue: 'JSON表达式' },
+                { dataCode: '3', dataValue: 'SQL语句' },
+                { dataCode: '4', dataValue: '多选数据字典' },
             ],
         },
     },
     getters: {
         getDict: ({ dict }) => catalogCode => dict[catalogCode] || [],
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
-        useHeader: ({ config: { NO_AUTH } }) => !NO_AUTH.includes(router.currentRoute.value.name),
+        useHeader: ({ config: { NO_AUTH } }) => {
+            const { name } = router.currentRoute.value
+            return name && !NO_AUTH.includes(name)
+        },
     },
     mutations: {
         setState(state, obj) {
@@ -83,19 +145,28 @@ export default createStore({
         },
     },
     actions: {
-        async reloadUser({ commit }) {
+        async reloadUser() {
             const [
-                { code: code1, data: data1 },
-                { code: code2, data: data2 },
+                { code: userCode, data: userData },
+                { code: loginCode, data: loginData },
             ] = await Promise.all([authApi.currentUser(), authApi.loginInfo()])
-            if (code1 === 0 && code2 === 0) {
-                if (data2.topUnit) {
-                    const { code, data: { tenantName = '未知租户' } = {} } = await tenantApi.get(data2.topUnit)
-                    code === 0 && (data2.tenantName = tenantName)
+            if (userCode === 0 && loginCode === 0) {
+                const userInfo = { ...userData, ...loginData }
+                if (loginData.topUnit) {
+                    const { code, data } = await tenantApi.get(loginData.topUnit)
+                    if (code === 0) {
+                        Object.assign(userInfo, data, { tenantRole: 'orgadmin' })
+                    }
                 }
-                const userInfo = Object.assign(data1, data2, { tenantRole: 'orgadmin' })
-                commit('setState', { userInfo })
+                setCache('userInfo', userInfo)
                 return userInfo
+            }
+        },
+        async reloadApp({ commit }, { params }) {
+            const { applicationId, menuId } = params
+            const { code, data } = await appApi.get(applicationId)
+            if (code === 0) {
+                commit('setState', { appInfo: data })
             }
         },
         setDict({ commit, state }, { catalogCode, options }) {
@@ -113,14 +184,13 @@ export default createStore({
                     algorithm: dark ? [theme.darkAlgorithm] : [],
                 },
             })
-            localStorage.setItem('dark_lc', dark)
+            setCache('dark', dark)
         },
-        async logout({ commit }) {
+        async logout() {
             const { code } = await authApi.logout()
             if (code === 0) {
-                commit('setState', { userInfo: {} })
-                localStorage.removeItem('accessToken_lc')
-                localStorage.removeItem('loginName_lc')
+                delCache('accessToken')
+                delCache('userInfo')
                 window.location.href = '/'
             }
         },

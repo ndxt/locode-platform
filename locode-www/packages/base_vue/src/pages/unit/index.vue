@@ -103,7 +103,7 @@ import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { orgApi } from '@/api'
-import { searchTree, buildTree } from '@/utils'
+import { getCache, searchTree, buildTree } from '@/utils'
 import { Form, Table, Empty, DictSelect } from '@/components'
 import { reloadUnitUserItem, reloadUserWaitItem } from './form_items'
 import SyncLDAP from './operation/syncLDAP.vue'
@@ -114,7 +114,7 @@ import QueryUser from './operation/queryUser.vue'
 const UserTableRef = ref(null)
 const WaitTableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const active = ref('1')
 const reloadRight = async () => {
@@ -149,8 +149,8 @@ const unitMenu = reactive({
         unitMenu.selected = {}
         unitMenu.expandKeys = []
         const { code, data: { objList } = {} } = await orgApi.listUnit({
-            topUnit: userInfo.value.topUnit,
-            pageSize: 999,
+            topUnit: userInfo.topUnit,
+            pageSize: -1,
         })
         if (code === 0 && objList && objList?.length) {
             unitMenu.data = buildTree(objList, {
@@ -164,7 +164,7 @@ const unitMenu = reactive({
     },
     select: async ({ unitCode }) => {
         const { code, data } = await orgApi.getUnit({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             unitCode,
         })
         if (code === 0 && data) {
@@ -182,7 +182,7 @@ const unitMenu = reactive({
 })
 const unitUser = reactive({
     params: {
-        topUnit: userInfo.value.topUnit,
+        topUnit: userInfo.topUnit,
     },
     listUser: [],
     reload: async () => {
@@ -199,7 +199,7 @@ const unitUser = reactive({
 })
 const userWait = reactive({
     params: {
-        topUnit: userInfo.value.topUnit,
+        topUnit: userInfo.topUnit,
         applyType: 'T',
         applyStates: ['A', 'R'], // A-申请中，C-已接受，R-已拒绝，D-已撤销
     },
@@ -208,7 +208,7 @@ const userWait = reactive({
     },
     revoke: async ({ userCode }) => {
         const { code, data } = await orgApi.cancelInvite({
-            topUnit: userInfo.value.topUnit,
+            topUnit: userInfo.topUnit,
             userCode,
         })
         if (code === 0) {

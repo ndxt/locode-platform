@@ -8,19 +8,20 @@
       <div class="left">
         <Form ref="FormRef" :items="row ? setDictItem : addDictItem({ isSystem })" :data="formData" :disabled="loading"
           :labelCol="{ span: 6 }" />
+        <Form :items="setDictFieldDescItem" :data="fieldDesc" :disabled="loading" :labelCol="{ span: 6 }" />
       </div>
       <div class="right">
         <div class="title">
           <a-button @click="download" style="margin-right: 10px;">导出</a-button>
-          <!-- TODO 暂时不管了 -->
+          <!-- TODO 暂时不管-->
           <Upload applicationId="locode" path="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
           <SyncDict :parent="formData" />
           <SetDictDetail @ok="setDetail" />
         </div>
         <Table ref="TableRef" defaultExpandAllRows v-model:expandedRowKeys="expandKeys"
-          column="resourceDictDetailColumn" :data="formData.dataDictionaries">
+          column="resourceDictDetailColumn" :data="formData.dataDictionaries" :useOrder="false">
           <template #dataStatus="row">
-            <CheckOutlined v-if="row.dataStatus === 'T'" style="font-size: 16px !important; cursor: default;" />
+            <CheckOutlined v-if="row.dataStatus === 'T'" class="mark_check" />
           </template>
           <template #operation="row">
             <SetDictDetail icon :row="row" @ok="setDetail" />
@@ -40,11 +41,11 @@ import { ref, reactive, computed, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
-import { flatTree, buildTree } from '@/utils'
+import { flatTree, buildTree, getCache } from '@/utils'
 import { Modal, Table, Upload, Form } from '@/components'
+import { addDictItem, setDictItem, setDictFieldDescItem } from '../form_items'
 import SyncDict from './syncDict.vue'
 import SetDictDetail from './setDictDetail.vue'
-import { addDictItem, setDictItem } from '../form_items'
 
 const props = defineProps({
   row: Object,
@@ -55,48 +56,47 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const isSystem = computed(() => store.state.isSystem)
 const loading = ref(false)
 const formData = reactive({
-  topUnit: userInfo.value.topUnit,
-  // optId: '',
+  topUnit: userInfo.topUnit,
   catalogStyle: 'F',
   catalogType: 'L',
-  fieldDesc: {
-    dataCode: '',
-    dataValue: '',
-    dataOrder: '',
-    parentCode: '',
-    extraCode2: '',
-    dataDesc: '',
-    dataStatus: 'F',
-  },
   dataDictionaries: [],
+})
+const fieldDesc = reactive({
+  dataCode: '',
+  dataValue: '',
+  dataOrder: '',
+  parentCode: '',
+  extraCode2: '',
+  dataDesc: '',
+  dataStatus: 'F',
 })
 const after = async read => {
   const { row, appInfo } = props
   if (row) {
     const { code, data } = await dictApi.get({
-      topUnit: userInfo.value.topUnit,
+      topUnit: userInfo.topUnit,
       catalogCode: row.catalogCode,
     })
     read()
     if (code === 0) {
       Object.assign(formData, data)
+      Object.assign(fieldDesc, data?.fieldDesc)
       const { dataDictionaries } = data
       if (dataDictionaries && dataDictionaries.length) {
         reloadDetail(dataDictionaries)
       }
     }
-  } else {
-    read()
   }
+  read()
   appInfo && (formData.applicationId = appInfo.applicationId)
 }
 const download = async () => {
   window.open(dictApi.export({
-    topUnit: userInfo.value.topUnit,
+    topUnit: userInfo.topUnit,
     catalogCode: props.row.catalogCode,
   }))
 }
@@ -138,31 +138,22 @@ const removeDetail = async ({ id }) => {
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
-  const { dataDictionaries, fieldDesc } = formData
-  const data = {
+  const { dataDictionaries } = formData
+  const form_data = {
     ...formData,
+    fieldDesc,
     dataDictionaries: flatTree(dataDictionaries),
-    fieldDesc: JSON.stringify(fieldDesc)
   }
-  const { code } = await (props.row ? dictApi.set(data) : dictApi.add(data))
+  const { code, data } = await (props.row ? dictApi.set(form_data) : dictApi.add(form_data))
   if (code === 0) {
     message.success('保存成功')
-    emits('ok')
+    emits('ok', data)
     return true
   }
   loading.value = false
 }
 const close = () => {
   FormRef.value?.Form.resetFields()
-  formData.fieldDesc = {
-    dataCode: '',
-    dataValue: '',
-    dataOrder: '',
-    parentCode: '',
-    extraCode2: '',
-    dataDesc: '',
-    dataStatus: 'F',
-  }
   formData.dataDictionaries = []
   loading.value = false
 }

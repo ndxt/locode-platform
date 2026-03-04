@@ -18,11 +18,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { userApi } from '@/api'
-import { getRandomString } from '@/utils'
+import { getCache, getRandomString } from '@/utils'
 import { Modal, Form } from '@/components'
 import { addUserItem, setUserItem } from '../form_items'
 
@@ -31,20 +30,20 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.state.userInfo)
+const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({
-  topUnit: userInfo.value.topUnit,
+  topUnit: userInfo.topUnit,
   userStatus: 'T',
 })
 const after = async read => {
   const { row } = props
   if (row) {
     const { code, data } = await userApi.get({
-      topUnit: userInfo.value.topUnit,
+      topUnit: userInfo.topUnit,
       userCode: row.userCode,
     })
+    read()
     if (code === 0) {
       Object.assign(formData, data)
     }

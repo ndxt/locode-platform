@@ -21,6 +21,7 @@ const props = defineProps({
     query: { type: Function, default: async () => [] },
     data: { type: Array, default: null },
     selection: { type: Object, default: null },
+    useOrder: { type: Boolean, default: true },
 })
 const emits = defineEmits(['select', 'expand'])
 const colData = reactive({})
@@ -29,7 +30,7 @@ for (const [key, module] of Object.entries(colJs)) {
     module().then(col => {
         Object.keys(col).forEach(name => {
             colData[name] = col[name].map(m => ({ ...m, ellipsis: true }))
-            if (!props.data) {
+            if (props.useOrder) {
                 colData[name].unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' })
             }
         })
@@ -56,7 +57,8 @@ const pagination = reactive({
     pageSize: 20,
     total: 0,
     showTotal: total => `总共 ${total} 条`,
-    hideOnSinglePage: true,
+    size: 'normal',
+    // hideOnSinglePage: true,
 })
 const sequence = ref({
     sort: '',
@@ -64,10 +66,12 @@ const sequence = ref({
 })
 const setKey = list => {
     if (!list || !list.length) return []
-    return list.map((m, i) => {
+    list.forEach((v, i) => {
         i++
-        return { ...m, key: i, index: i }
+        v.key = i
+        v.index = i
     })
+    return list
 }
 const reload = async (params, page, sort) => {
     loading.value = true
@@ -103,7 +107,11 @@ const reload = async (params, page, sort) => {
     // dataSource.value = [{
     //     key: 1,
     //     index: 1,
+    //     applicationId: 1,
     //     appName: 'testApp',
+    //     appType: 'T',
+    //     appStatus: 'N',
+    //     creator: "U0000000"
     // }]
     return dataSource.value
 }
@@ -183,9 +191,19 @@ defineExpose({
 }
 
 :deep(.ant-table-tbody) {
-    .anticon {
+
+    .anticon:not(.mark_check) {
         font-size: 20px !important;
         margin: 0 5px;
+    }
+
+    .ant-select {
+        min-width: 0;
+
+        .anticon {
+            font-size: 12px !important;
+            margin: 0;
+        }
     }
 
     .open_span {
@@ -207,8 +225,18 @@ defineExpose({
         display: flex;
     }
 
-    .ant-table-container {
+    .ant-table-container,
+    .ant-spin-container {
         flex-direction: column;
+    }
+
+    .ant-table {
+        overflow: hidden;
+    }
+
+    .ant-pagination {
+        flex: none;
+        overflow: initial;
     }
 }
 </style>

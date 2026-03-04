@@ -1,13 +1,14 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { message } from 'ant-design-vue'
 import store from '@/store'
-import { setCache } from '@/utils'
+import { getCache, setCache } from '@/utils'
 import { NotFound } from '@/components'
 import {
+    Test,
     Login, Retrieve, Register, Personal,
     System, Unit, User, Log, Calendar, DeptUnit, DeptUser, Role, Mobile, Lessee, Tenant,
     Resource, Database, Dict, Rule, Formula,
-    Application,
+    Application, App, Design, Develop, Setting, Recycle
 } from '@/pages'
 
 const { AUTH, NO_AUTH } = store.state.config
@@ -39,13 +40,27 @@ const router = createRouter({
         {
             path: '/resource', name: 'resource', component: Resource,
             children: [
-                { path: 'database', name: 'database', component: Database },
-                { path: 'dict', name: 'dict', component: Dict },
-                { path: 'rule', name: 'rule', component: Rule },
-                { path: 'formula', name: 'formula', component: Formula },
+                { path: 'database', name: 'database', component: Database, meta: { title: '数据与服务' } },
+                { path: 'dict', name: 'dict', component: Dict, meta: { title: '数据字典' } },
+                { path: 'rule', name: 'rule', component: Rule, meta: { title: '校验规则' } },
+                { path: 'formula', name: 'formula', component: Formula, meta: { title: '权限表达式' } },
             ],
         },
-        { path: '/application', name: 'application', component: Application, meta: { title: '平台与应用' } },
+        { path: '/application', name: 'application', component: Application },
+        {
+            path: '/:applicationId', name: 'app', component: App,
+            beforeEnter: async (to, from, next) => {
+                await store.dispatch('reloadApp', to)
+                return next()
+            },
+            children: [
+                { path: 'design', name: 'design', component: Design, meta: { title: '应用设计' } },
+                { path: 'develop', name: 'develop', component: Develop, meta: { title: '应用开发' } },
+                { path: 'setting', name: 'setting', component: Setting, meta: { title: '应用设置' } },
+                { path: 'recycle', name: 'recycle', component: Recycle, meta: { title: '回收站' } },
+            ],
+        },
+        { path: '/test', name: 'test', component: Test, meta: { title: '测试' } },
     ],
 })
 const beforeAuth = to => {
@@ -79,12 +94,8 @@ router.beforeEach(async (to, from, next) => {
     if (AUTH.includes(name) && !beforeAuth(to)) {
         return next(false)
     }
-    if (await store.dispatch('reloadUser')) {
-        setCache('lastRoute_lc', to)
-        return next()
-    } else {
-        return next(false)
-    }
+    setCache('lastRoute', to)
+    return next()
 })
 
 export default router
