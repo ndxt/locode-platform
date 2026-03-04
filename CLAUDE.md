@@ -6,9 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a low-code platform (LoCode) under development by Centit, designed to provide AI-integrated capabilities for business application development. The project aims to refactor existing low-code platform architecture with modern technologies and AI integration.
 
+The project consists of:
+- **Backend (Java)**: Multi-module Maven project with Spring Boot applications
+- **Frontend (TypeScript)**: pnpm workspace monorepo in `locode-www/`
+
 ## Technology Stack
 
-- **Java 17** - Spring Boot 3.4.9 application
+### Backend
+- **Java 17** - Spring Boot 3.5.9 application
 - **Spring Framework**: Web, JDBC, AOP, Data Redis
 - **Database**: MySQL 8.0.33 with Druid connection pool
 - **Session Management**: Redis-based session storage
@@ -18,8 +23,13 @@ This is a low-code platform (LoCode) under development by Centit, designed to pr
 
 ## Common Development Commands
 
-### Build and Run
+### Backend (Maven)
+
+#### Main Application (locode-background-apis)
 ```bash
+# Navigate to module
+cd locode-background-apis
+
 # Build the project
 mvn clean compile
 
@@ -28,9 +38,19 @@ mvn spring-boot:run
 
 # Build JAR package
 mvn clean package
+```
 
-# Run specific module
-cd locode-background-apis && mvn spring-boot:run
+#### Timed Task Agent (locode-timed-task-agent)
+```bash
+cd locode-timed-task-agent
+mvn clean compile
+mvn spring-boot:run
+```
+
+#### Build All
+```bash
+# From root directory
+mvn clean compile
 ```
 
 ### Testing
@@ -40,84 +60,132 @@ mvn test
 
 # Run tests for specific module
 cd locode-background-apis && mvn test
+
+# Skip tests for build
+mvn clean package -DskipTests
 ```
+
+### Frontend (pnpm)
+
+The frontend is located in `locode-www/` and uses pnpm workspaces.
+
+```bash
+cd locode-www
+
+# Install dependencies
+pnpm install
+
+# Build all packages
+pnpm -r build
+
+# Lint code
+pnpm lint
+
+# Auto-fix linting issues
+pnpm lint:fix
+
+# Format code with Prettier
+pnpm format
+
+# Check formatting
+pnpm format:check
+
+# Generate new package (uses Plop.js)
+pnpm gen
+```
+
+### API Documentation
+- Application runs on port 8080 with context path `/apis`
+- Swagger UI: `http://localhost:8080/apis/swagger-ui.html`
+- API docs are grouped by module (系统服务、平台与应用、基础服务、文件服务、资源与元数据、页面管理、数据处理引擎DDE、工作流引擎、项目管理、AI服务)
 
 ## Project Structure
 
 ```
 locode-platform/
-├── locode-background-apis/     # 主Spring Boot应用
+├── locode-background-apis/     # 主Spring Boot应用 (REST API服务)
 │   ├── src/main/java/net/locode/platform/
-│   │   ├── application/        # 应用管理模块
-│   │   │   ├── controller/     # ApplicationController, VersionController等
-│   │   │   ├── dao/           # ApplicationInfoDao, ApplicationVersionDao等
-│   │   │   ├── po/            # ApplicationInfo, ApplicationVersion等
-│   │   │   └── service/       # ApplicationManager, VersionManager等
-│   │   │       └── impl/      # 具体实现类
-│   │   ├── config/            # Spring Boot配置
-│   │   │   ├── IdePlatformApplication.java # 主启动类
-│   │   │   ├── ApplicationProperties.java  # 配置属性
-│   │   │   └── SpringMvcApplicationConfig.java # MVC配置
-│   │   ├── dde/               # 动态数据引擎模块
-│   │   │   ├── controller/    # API路由控制器
-│   │   │   ├── dao/           # API信息、日志DAO
-│   │   │   ├── engine/        # 业务操作引擎
-│   │   │   ├── po/            # OptApiInfo, CallApiLog等
-│   │   │   └── service/       # API管理服务
-│   │   ├── file/              # 文件管理模块
-│   │   │   ├── controller/    # 文件上传下载控制器
-│   │   │   ├── dao/           # 文件信息DAO
-│   │   │   ├── po/            # FileInfo, FileLibraryInfo等
-│   │   │   └── service/       # 文件管理服务
-│   │   ├── foundation/        # 基础服务模块
-│   │   │   ├── controller/    # 系统日志、通知控制器
-│   │   │   ├── dao/           # 工作日历DAO
-│   │   │   ├── po/            # 系统通知、工作日历等
-│   │   │   └── service/       # 基础服务
-│   │   ├── framework/         # 核心框架组件
-│   │   │   ├── certification/ # 认证授权
-│   │   │   ├── common/        # 通用工具类
-│   │   │   ├── controller/    # 基础控制器
-│   │   │   ├── dictionary/    # 数据字典
-│   │   │   ├── logbook/       # 日志记录
-│   │   │   ├── notification/  # 消息通知
-│   │   │   ├── session/       # 会话管理
-│   │   │   └── userunitengine/ # 用户组织引擎
-│   │   ├── page/              # 页面管理模块
-│   │   │   ├── controller/    # 页面控制器
-│   │   │   ├── po/            # PageDefine, PageDraft等
-│   │   │   └── service/       # 页面管理服务
-│   │   ├── pm/                # 项目管理模块
-│   │   │   ├── controller/    # 开发任务、帮助文档控制器
-│   │   │   ├── po/            # DevelopTaskInfo, HelpDoc等
-│   │   │   └── service/       # 项目管理服务
-│   │   ├── resource/          # 资源管理模块
-│   │   │   ├── controller/    # 元数据、字典控制器
-│   │   │   ├── dao/           # 元数据、字典DAO
-│   │   │   ├── po/            # MetaTable, DataDictionary等
-│   │   │   ├── service/       # 资源管理服务
-│   │   │   └── transaction/   # 事务抽象层
-│   │   ├── system/            # 系统管理模块
-│   │   │   ├── controller/    # 用户、租户、组织控制器
-│   │   │   ├── dao/           # 用户、租户、组织DAO
-│   │   │   ├── dto/           # 数据传输对象
-│   │   │   ├── po/            # UserInfo, TenantInfo, UnitInfo等
-│   │   │   └── service/       # 系统管理服务
-│   │   └── workflow/          # 工作流模块
-│   │       ├── controller/    # 流程定义、任务控制器
-│   │       ├── dao/           # 流程、节点DAO
-│   │       ├── dto/           # 流程传输对象
-│   │       ├── po/            # FlowInfo, NodeInfo, FlowInstance等
-│   │       └── service/       # 工作流服务
+│   │   ├── ai/                # AI服务模块 (聊天、设计、Agent、Text2SQL)
+│   │   ├── application/       # 应用管理模块
+│   │   ├── config/             # Spring Boot配置和主启动类
+│   │   ├── dde/                # 动态数据引擎 (DDE) - 业务逻辑编排
+│   │   ├── file/               # 文件管理
+│   │   ├── foundation/         # 基础服务 (日志、通知、日历)
+│   │   ├── framework/          # 核心框架组件
+│   │   ├── page/               # 页面管理
+│   │   ├── pm/                 # 项目管理
+│   │   ├── resource/           # 资源管理 (元数据、字典)
+│   │   ├── system/             # 系统管理 (用户、租户、组织)
+│   │   └── workflow/           # 工作流引擎
 │   └── src/main/resources/
-│       ├── application.yaml   # 主配置文件
-│       ├── i18n/             # 国际化资源
-│       └── log4j2.xml        # 日志配置
-├── document/                  # 文档目录
-│   ├── platform/             # 平台API文档
-│   ├── system/               # 系统文档
-│   └── dde/                  # DDE组件规范
-└── pom.xml                   # Maven父配置
+│       ├── application.yaml    # 主配置文件
+│       └── i18n/               # 国际化资源
+│
+├── locode-platform-core/       # 核心业务库 (被其他模块依赖)
+│   ├── src/main/java/net/locode/platform/
+│   │   ├── application/        # 应用相关实体和服务
+│   │   ├── dde/                # DDE核心实现
+│   │   ├── file/               # 文件服务核心
+│   │   ├── foundation/         # 基础服务核心
+│   │   ├── framework/          # 框架层核心
+│   │   ├── page/               # 页面管理核心
+│   │   ├── pm/                 # 项目管理核心
+│   │   ├── resource/           # 资源管理核心
+│   │   ├── system/             # 系统管理核心
+│   │   └── workflow/           # 工作流核心
+│
+├── locode-platform-adaptor/    # 适配器层 (底层集成)
+│   ├── src/main/java/net/locode/platform/adaptor/
+│   │   ├── common/             # 通用适配器
+│   │   ├── framework/          # 框架适配器
+│   │   └── ...                 # 其他适配器
+│
+├── locode-ai-support/          # AI支持模块 (Spring AI Alibaba集成)
+│   ├── src/main/java/net/locode/platform/ai/
+│   │   ├── config/             # AI模块配置
+│   │   ├── controller/         # AI接口控制器
+│   │   ├── dto/                # AI数据传输对象
+│   │   ├── service/            # AI服务 (聊天、设计、Agent、Text2SQL)
+│   │   └── utils/              # AI工具类
+│
+├── locode-timed-task-agent/    # 定时任务代理 (独立Spring Boot应用)
+│   ├── src/main/java/net/locode/platform/timedtask/
+│   └── pom.xml
+│
+├── locode-file-backup/         # 文件备份模块
+│   └── ...
+│
+├── locode-www/                 # 前端 (pnpm workspace monorepo)
+│   ├── packages/               # 子包
+│   │   ├── base/               # 基础包
+│   │   ├── base_vue/           # Vue基础包
+│   │   └── materials/          # 组件材料包
+│   ├── package.json            # pnpm workspace配置
+│   └── .husky/                 # Git hooks
+│
+├── document/                   # 文档目录
+│   ├── platform/               # 平台API文档
+│   ├── system/                 # 系统文档
+│   └── dde/                    # DDE组件规范
+│
+├── pom.xml                     # Maven父配置
+├── readme.md                   # 项目README
+└── todoList.MD                 # TODO列表
+```
+
+### Module Dependency Hierarchy
+
+```
+locode-background-apis
+├── locode-platform-core
+│   └── locode-platform-adaptor
+└── locode-ai-support
+    └── locode-platform-core
+        └── locode-platform-adaptor
+
+locode-timed-task-agent
+└── locode-platform-core
+    └── locode-platform-adaptor
 ```
 
 ## Architecture Overview
@@ -138,7 +206,13 @@ locode-platform/
    - Resource definition and management
    - Metadata handling
 
-4. **Runtime Layer** (`net.locode.platform.runtime`)
+4. **AI Support Layer** (`net.locode.platform.ai`)
+   - AI chat interface with DashScope integration
+   - AI-assisted design and development
+   - DDE Agent framework for business automation
+   - Text2SQL for natural language database queries
+
+5. **Runtime Layer** (DDE Engine)
    - Dynamic execution engine
    - Business logic runtime
 
@@ -201,6 +275,13 @@ locode-platform/
 #### 9. **PM Module** (`net.locode.platform.pm`)
 - **开发任务**: DevelopTaskInfo - 项目管理功能
 - **帮助文档**: HelpDoc, HelpDocManager - 文档管理
+
+#### 10. **AI Module** (`net.locode.platform.ai`)
+- **AI聊天**: AiChatManager - 与阿里云通义千问的对话接口
+- **AI设计**: AiDesignManager - AI辅助设计和开发
+- **DDE Agent**: DdeAgentManager - 业务操作自动化Agent
+- **Text2SQL**: Text2SqlManager - 自然语言转SQL查询
+- **提示词管理**: AIPromptController - AI提示词管理
 
 ### Code Architecture Layers
 
@@ -271,40 +352,112 @@ locode-platform/
 ## Configuration
 
 ### Database Configuration
-- Uses MySQL with Druid connection pool
-- Connection details in `application.yaml`
-- Support for encrypted passwords using `cipher:` prefix
+- Uses MySQL 8.0.33 with Druid connection pool
+- Connection details in `locode-background-apis/src/main/resources/application.yaml`
+- Support for encrypted passwords using `aescbc:` prefix
 
 ### Redis Configuration
 - Used for session storage and caching
-- Configuration in `application.yaml` under `framework.redis`
+- Configuration in `application.yaml` under `framework.cache-redis` and `framework.session-redis`
 
 ### AI Service Integration
-- AI service endpoint configured in `application.yaml`
-- Used for automated business operations and agent capabilities
+- **Spring AI Alibaba** with DashScope (通义千问)
+- Uses model `qwen-max` for chat operations
+- Configuration in `application.yaml` under `spring.ai.dashscope`
+- Environment variable: `ALIYUN_AI_SECRET_KEY` for API key
+- Features: Chat, Design Assistant, DDE Agent, Text2SQL
+
+### External Service Integrations
+- **Aliyun SMS**: SMS verification service
+- **Aliyun Push**: Mobile push notifications
+- **Aliyun MT**: Machine translation service
+- **Email Service**: SMTP email sending
+- **Elasticsearch**: Full-text search for system logs (version 7.17.29)
+- **Python Integration**: Jython 2.7.3 for script execution
+- **Git Integration**: Eclipse JGit 7.4.0 for version control operations
 
 ## Development Guidelines
 
-### Adding New Features
+### Adding New Backend Features
 1. Follow the existing package structure under `net.locode.platform`
 2. Use the framework layer for core functionality
-3. Implement business logic in appropriate domain packages
+3. Implement business logic in appropriate domain packages (system, resource, dde, etc.)
 4. Add configuration to `application.yaml` if needed
+5. For AI-related features, use the `locode-ai-support` module
+
+### Adding New Frontend Features
+1. The frontend uses pnpm workspaces with multiple packages
+2. Use `pnpm gen` to create new packages (interactive Plop.js generator)
+3. Each package follows the standard structure: `src/index.ts`, `package.json`, `tsconfig.json`, `README.md`
+4. Pre-commit hooks automatically run ESLint and Prettier on staged files
+5. Configure git hooks if needed: `git config core.hooksPath ./locode-www/.husky`
+
+### Module Dependency Notes
+- When adding dependencies to `locode-platform-core`, they will be available to all dependent modules
+- `locode-ai-support` should only contain AI-specific logic and Spring AI Alibaba integration
+- Shared utilities should go in `locode-platform-core`
+- Framework-level integrations (like database connections, Redis) belong in `locode-platform-adaptor`
 
 ### Session Management
 - Session data structure is documented in `document/platform/sessionData.md`
 - Contains user info, login info, tenant context, and application context
-- Use Redis for distributed session storage
+- Use Redis for distributed session storage (database 4 by default)
+- Access session data via `SessionDataUtils` class
 
 ### API Development
 - Follow REST conventions
-- Use SpringDoc for API documentation
+- Use SpringDoc for API documentation with `@Operation`, `@Tag`, `@Parameter` annotations
 - Implement proper error handling and validation
 - Refer to `document/platform/PlatformApis.md` for API structure
+- API documentation is grouped by module in Swagger UI
+
+### AI Integration
+- The `locode-ai-support` module provides AI services using Spring AI Alibaba
+- Main AI services:
+  - `AiChatManager`: Chat with Qwen (通义千问) model
+  - `AiDesignManager`: AI-assisted design and development
+  - `DdeAgentManager`: DDE (Data Engine) Agent for business automation
+  - `Text2SqlManager`: Natural language to SQL conversion
+- Controllers are in `locode-background-apis/src/main/java/net/locode/platform/ai/controller/`
+- AI API key should be set as environment variable `ALIYUN_AI_SECRET_KEY`
 
 ## Important Files
 
-- `locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java` - Main application entry point
-- `locode-background-apis/src/main/resources/application.yaml` - Core configuration
+### Backend
+- `locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java` - Main API application entry point
+- `locode-background-apis/src/main/resources/application.yaml` - Core API configuration
+- `locode-timed-task-agent/src/main/java/net/locode/platform/timedtask/` - Timed task agent application
+- `locode-platform-core/` - Core business logic library
+- `locode-ai-support/src/main/java/net/locode/platform/ai/` - AI services implementation
 - `document/platform/` - Platform API and session documentation
+- `document/system/` - System documentation
+- `document/dde/` - DDE component specifications
 - `pom.xml` - Maven parent configuration with dependency versions
+
+### Frontend
+- `locode-www/package.json` - pnpm workspace configuration
+- `locode-www/pnpm-workspace.yaml` - Workspace packages configuration
+- `locode-www/.husky/` - Git hooks for pre-commit checks
+- `locode-www/packages/` - Frontend packages (base, base_vue, materials)
+
+## Module Startup
+
+### locode-background-apis (Main API Server)
+```bash
+cd locode-background-apis
+mvn spring-boot:run
+# Access: http://localhost:8080/apis/swagger-ui.html
+```
+
+### locode-timed-task-agent (Scheduled Tasks)
+```bash
+cd locode-timed-task-agent
+mvn spring-boot:run
+```
+
+### locode-www (Frontend)
+```bash
+cd locode-www
+pnpm install
+pnpm -r build
+```
