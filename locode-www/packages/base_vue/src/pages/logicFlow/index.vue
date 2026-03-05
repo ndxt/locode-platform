@@ -20,6 +20,11 @@
                 <a-tooltip title="导出图片"><PictureOutlined @click="exportImage" /></a-tooltip>
                 <a-divider type="vertical" />
                 <a-tooltip title="删除选中"><DeleteOutlined @click="deleteSelected" :class="{ disabled: !hasSelected }" style="color: #ff4d4f" /></a-tooltip>
+                <a-divider type="vertical" />
+                <a-tooltip :title="useDark ? '浅色模式' : '深色模式'">
+                    <img :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)" width="22" height="22"
+                        :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="toggleTheme" />
+                </a-tooltip>
             </a-space>
         </div>
         <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
@@ -31,9 +36,10 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
+import { useStore } from 'vuex'
 import { LogicFlow as LogicFlowCanvas } from '@/components'
-import { getCache, setCache } from '@/utils'
+import { getCache, setCache, getImgUrl } from '@/utils'
 import { defaultGraphData } from './demoData.js'
 import {
     canUndo, canRedo, hasSelected, hasEdgeSelected, isFitView, initToolbar, setPending,
@@ -46,6 +52,10 @@ import SetRelation from './operation/setRelation.vue'
 
 const graphData = ref(getCache('logicFlowData') || defaultGraphData)
 
+const store = useStore()
+const useDark = computed(() => store.getters.useDark)
+const toggleTheme = () => store.dispatch('setTheme', !useDark.value)
+
 const CanvasRef = ref(null)
 const getLf = () => CanvasRef.value?.getInstance()
 
@@ -53,7 +63,7 @@ const handleSave = (data) => {
     setCache('logicFlowData', data)
 }
 const handleChange = (data) => {
-    console.log('图形数据变化:', data)
+    setCache('logicFlowData', data)
 }
 const emit = (event, data) => {
     if (event === 'save') handleSave(data)

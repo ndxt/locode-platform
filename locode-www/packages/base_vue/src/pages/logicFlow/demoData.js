@@ -12,14 +12,14 @@ export const defaultGraphData = {
                 tableTag: 'circle_1',
                 metadataJson: {
                     columns: [
-                        { columnName: 'user_id', fieldLabelName: '用户ID', fieldType: 'varchar', primaryKey: true },
-                        { columnName: 'user_name', fieldLabelName: '用户名', fieldType: 'varchar' },
-                        { columnName: 'real_name', fieldLabelName: '真实姓名', fieldType: 'varchar' },
-                        { columnName: 'email', fieldLabelName: '邮箱', fieldType: 'varchar' },
-                        { columnName: 'phone', fieldLabelName: '手机号', fieldType: 'varchar' },
-                        { columnName: 'dept_id', fieldLabelName: '部门ID', fieldType: 'varchar' },
-                        { columnName: 'role_id', fieldLabelName: '角色ID', fieldType: 'varchar' },
-                        { columnName: 'status', fieldLabelName: '状态', fieldType: 'char' },
+                        { columnName: 'user_id', fieldLabelName: '用户ID', fieldType: 'string', maxLength: 32, primaryKey: true },
+                        { columnName: 'user_name', fieldLabelName: '用户名', fieldType: 'string', maxLength: 64 },
+                        { columnName: 'real_name', fieldLabelName: '真实姓名', fieldType: 'string', maxLength: 50 },
+                        { columnName: 'email', fieldLabelName: '邮箱', fieldType: 'string', maxLength: 128 },
+                        { columnName: 'phone', fieldLabelName: '手机号', fieldType: 'string', maxLength: 20 },
+                        { columnName: 'dept_id', fieldLabelName: '部门ID', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'role_id', fieldLabelName: '角色ID', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'status', fieldLabelName: '状态', fieldType: 'string', maxLength: 2 },
                         { columnName: 'create_time', fieldLabelName: '创建时间', fieldType: 'datetime' },
                     ]
                 }
@@ -36,12 +36,12 @@ export const defaultGraphData = {
                 tableTag: 'flag_2',
                 metadataJson: {
                     columns: [
-                        { columnName: 'dept_id', fieldLabelName: '部门ID', fieldType: 'varchar', primaryKey: true },
-                        { columnName: 'dept_name', fieldLabelName: '部门名称', fieldType: 'varchar' },
-                        { columnName: 'parent_id', fieldLabelName: '上级部门', fieldType: 'varchar' },
-                        { columnName: 'dept_level', fieldLabelName: '部门层级', fieldType: 'int' },
-                        { columnName: 'sort_order', fieldLabelName: '排序号', fieldType: 'int' },
-                        { columnName: 'leader', fieldLabelName: '负责人', fieldType: 'varchar' },
+                        { columnName: 'dept_id', fieldLabelName: '部门ID', fieldType: 'string', maxLength: 32, primaryKey: true },
+                        { columnName: 'dept_name', fieldLabelName: '部门名称', fieldType: 'string', maxLength: 100 },
+                        { columnName: 'parent_id', fieldLabelName: '上级部门', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'dept_level', fieldLabelName: '部门层级', fieldType: 'integer', maxLength: 10 },
+                        { columnName: 'sort_order', fieldLabelName: '排序号', fieldType: 'integer', maxLength: 10 },
+                        { columnName: 'leader', fieldLabelName: '负责人', fieldType: 'string', maxLength: 50 },
                     ]
                 }
             }
@@ -57,11 +57,11 @@ export const defaultGraphData = {
                 tableTag: 'star_3',
                 metadataJson: {
                     columns: [
-                        { columnName: 'role_id', fieldLabelName: '角色ID', fieldType: 'varchar', primaryKey: true },
-                        { columnName: 'role_name', fieldLabelName: '角色名称', fieldType: 'varchar' },
-                        { columnName: 'role_code', fieldLabelName: '角色编码', fieldType: 'varchar' },
-                        { columnName: 'role_type', fieldLabelName: '角色类型', fieldType: 'char' },
-                        { columnName: 'description', fieldLabelName: '描述', fieldType: 'varchar' },
+                        { columnName: 'role_id', fieldLabelName: '角色ID', fieldType: 'string', maxLength: 32, primaryKey: true },
+                        { columnName: 'role_name', fieldLabelName: '角色名称', fieldType: 'string', maxLength: 64 },
+                        { columnName: 'role_code', fieldLabelName: '角色编码', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'role_type', fieldLabelName: '角色类型', fieldType: 'string', maxLength: 2 },
+                        { columnName: 'description', fieldLabelName: '描述', fieldType: 'string', maxLength: 256 },
                     ]
                 }
             }
@@ -77,11 +77,11 @@ export const defaultGraphData = {
                 tableTag: 'circle_4',
                 metadataJson: {
                     columns: [
-                        { columnName: 'order_id', fieldLabelName: '订单ID', fieldType: 'varchar', primaryKey: true },
-                        { columnName: 'order_no', fieldLabelName: '订单编号', fieldType: 'varchar' },
-                        { columnName: 'user_id', fieldLabelName: '用户ID', fieldType: 'varchar' },
-                        { columnName: 'total_amount', fieldLabelName: '总金额', fieldType: 'decimal' },
-                        { columnName: 'status', fieldLabelName: '订单状态', fieldType: 'char' },
+                        { columnName: 'order_id', fieldLabelName: '订单ID', fieldType: 'string', maxLength: 32, primaryKey: true },
+                        { columnName: 'order_no', fieldLabelName: '订单编号', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'user_id', fieldLabelName: '用户ID', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'total_amount', fieldLabelName: '总金额', fieldType: 'double', maxLength: 16, scale: 2 },
+                        { columnName: 'status', fieldLabelName: '订单状态', fieldType: 'string', maxLength: 2 },
                         { columnName: 'create_time', fieldLabelName: '下单时间', fieldType: 'datetime' },
                         { columnName: 'pay_time', fieldLabelName: '支付时间', fieldType: 'datetime' },
                     ]
@@ -99,12 +99,12 @@ export const defaultGraphData = {
                 tableTag: 'flag_5',
                 metadataJson: {
                     columns: [
-                        { columnName: 'detail_id', fieldLabelName: '明细ID', fieldType: 'varchar', primaryKey: true },
-                        { columnName: 'order_id', fieldLabelName: '订单ID', fieldType: 'varchar' },
-                        { columnName: 'product_id', fieldLabelName: '商品ID', fieldType: 'varchar' },
-                        { columnName: 'quantity', fieldLabelName: '数量', fieldType: 'int' },
-                        { columnName: 'unit_price', fieldLabelName: '单价', fieldType: 'decimal' },
-                        { columnName: 'subtotal', fieldLabelName: '小计', fieldType: 'decimal' },
+                        { columnName: 'detail_id', fieldLabelName: '明细ID', fieldType: 'string', maxLength: 32, primaryKey: true },
+                        { columnName: 'order_id', fieldLabelName: '订单ID', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'product_id', fieldLabelName: '商品ID', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'quantity', fieldLabelName: '数量', fieldType: 'integer', maxLength: 10 },
+                        { columnName: 'unit_price', fieldLabelName: '单价', fieldType: 'double', maxLength: 12, scale: 2 },
+                        { columnName: 'subtotal', fieldLabelName: '小计', fieldType: 'double', maxLength: 14, scale: 2 },
                     ]
                 }
             }
@@ -120,13 +120,13 @@ export const defaultGraphData = {
                 tableTag: 'star_1',
                 metadataJson: {
                     columns: [
-                        { columnName: 'product_id', fieldLabelName: '商品ID', fieldType: 'varchar', primaryKey: true },
-                        { columnName: 'product_name', fieldLabelName: '商品名称', fieldType: 'varchar' },
-                        { columnName: 'category_id', fieldLabelName: '分类ID', fieldType: 'varchar' },
-                        { columnName: 'price', fieldLabelName: '价格', fieldType: 'decimal' },
-                        { columnName: 'stock', fieldLabelName: '库存', fieldType: 'int' },
-                        { columnName: 'status', fieldLabelName: '状态', fieldType: 'char' },
-                        { columnName: 'description', fieldLabelName: '商品描述', fieldType: 'text' },
+                        { columnName: 'product_id', fieldLabelName: '商品ID', fieldType: 'string', maxLength: 32, primaryKey: true },
+                        { columnName: 'product_name', fieldLabelName: '商品名称', fieldType: 'string', maxLength: 200 },
+                        { columnName: 'category_id', fieldLabelName: '分类ID', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'price', fieldLabelName: '价格', fieldType: 'double', maxLength: 12, scale: 2 },
+                        { columnName: 'stock', fieldLabelName: '库存', fieldType: 'integer', maxLength: 10 },
+                        { columnName: 'status', fieldLabelName: '状态', fieldType: 'string', maxLength: 2 },
+                        { columnName: 'description', fieldLabelName: '商品描述', fieldType: 'text', maxLength: 2000 },
                     ]
                 }
             }
@@ -142,11 +142,11 @@ export const defaultGraphData = {
                 tableTag: 'flag_1',
                 metadataJson: {
                     columns: [
-                        { columnName: 'category_id', fieldLabelName: '分类ID', fieldType: 'varchar', primaryKey: true },
-                        { columnName: 'category_name', fieldLabelName: '分类名称', fieldType: 'varchar' },
-                        { columnName: 'parent_id', fieldLabelName: '上级分类', fieldType: 'varchar' },
-                        { columnName: 'sort_order', fieldLabelName: '排序号', fieldType: 'int' },
-                        { columnName: 'icon', fieldLabelName: '图标', fieldType: 'varchar' },
+                        { columnName: 'category_id', fieldLabelName: '分类ID', fieldType: 'string', maxLength: 32, primaryKey: true },
+                        { columnName: 'category_name', fieldLabelName: '分类名称', fieldType: 'string', maxLength: 64 },
+                        { columnName: 'parent_id', fieldLabelName: '上级分类', fieldType: 'string', maxLength: 32 },
+                        { columnName: 'sort_order', fieldLabelName: '排序号', fieldType: 'integer', maxLength: 10 },
+                        { columnName: 'icon', fieldLabelName: '图标', fieldType: 'string', maxLength: 128 },
                     ]
                 }
             }
