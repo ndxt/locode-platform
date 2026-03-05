@@ -201,12 +201,15 @@ public class BizOptFlowImpl implements BizOptFlow {
         //stepNo ++
         //如果API不能允许报错，报错就中断
         if (ConstantValue.TRUE.equals(dataOptContext.getNeedRollback()) && bizModel.getOptResult().hasErrors()) {
-            // bizModel.getOptResult().getLastError().getCode() == ResponseData.ERROR_OPERATION) {
             //报错 不能返回数据 returnResult(bizModel, dataOptStep);
             bizModel.getOptResult().setResultType(DataOptResult.RETURN_CODE_AND_MESSAGE);
-            //bizModel.getOptResult().setResultObject(bizModel.getOptResult().getLastError());
             dataOptStep.setEndStep();
-            AbstractSourceConnectThreadHolder.rollbackAndRelease();
+            // 抛出异常让 run() 的 catch 块统一执行 rollbackAndRelease，
+            // 避免此处 rollback 后 run() 又 commit 导致连接已释放的冲突
+            throw new ObjectException(ResponseData.ERROR_OPERATION,
+                bizModel.getOptResult().getLastError() != null
+                    ? bizModel.getOptResult().getLastError().getMessage()
+                    : "业务执行出错，需要回滚");
         }
     }
 
@@ -300,8 +303,8 @@ public class BizOptFlowImpl implements BizOptFlow {
                 if (!found || StringUtils.compare(stepTag, edge.getStepOrder(), false) > 0) {
                     Object calculate = varTrains.attainExpressionValue( expression);
                     if (BooleanBaseOpt.castObjectToBoolean(calculate, false)) {
-                        // 如果不允许分支节点有多个条件为true 则打开下面的注释
-                        // if(found) dataOptStep.popCurrentStep();
+                        // 替换时先 pop 之前 push 的节点，避免栈中残留错误分支
+                        if(found) dataOptStep.popCurrentStep();
                         dataOptStep.addNextStep(edge.getTargetNodeId());
                         stepTag = edge.getStepOrder();
                         found = true;
@@ -352,6 +355,8 @@ public class BizOptFlowImpl implements BizOptFlow {
             rangeBegin = cycleNode.getIntParam(varTrains, "rangeBegin", 0);
             rangeEnd = cycleNode.getIntParam(varTrains, "rangeEnd", 0);
             rangeStep = cycleNode.getIntParam(varTrains, "rangeStep", 1);
+            // rangeStep=0 会导致无限循环，强制修正
+            if(rangeStep == 0) rangeStep = (rangeEnd >= rangeBegin) ? 1 : -1;
             if(rangeEnd < rangeBegin && rangeStep>0) rangeStep = -1;
             if(rangeEnd > rangeBegin && rangeStep<0) rangeStep = 1;
             iter = rangeBegin;
@@ -382,6 +387,12 @@ public class BizOptFlowImpl implements BizOptFlow {
         int maxLoopTimes = cycleNode.getIntParam(varTrains, "maxLoopTimes", 10000);
         int loopTimes = 0;
         while (iter != null) {
+            // 循环计数在迭代开始时递增，确保 maxLoopTimes=N 时最多执行 N 次
+            loopTimes++;
+            if (loopTimes > maxLoopTimes) {
+                throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
+                        "循环执行超过最大循环次数值:"+maxLoopTimes+",请检查是否进入死循环！");
+            }
             //rang循环
             if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
                 boolean isRangeEnd = ( rangeStep > 0 && (Integer) iter >= rangeEnd) || (rangeStep < 0 && (Integer) iter <= rangeEnd);
@@ -425,17 +436,14 @@ public class BizOptFlowImpl implements BizOptFlow {
                 //执行节点操作，并设置该节点的下个节点信息
                 runStep(bizModel, dataOptStep, dataOptContext);
             } // while (true) 内层循环
-            if (endCycle || dataOptStep.isEndStep()) { // break; dataOptStep.isEndStep() debug模式会有这样的情况
+            // endCycle: 遇到 break 跳出循环
+            // debug模式下 runStep 可能调用 setEndStep() 清空栈，此时也需要退出外层循环
+            if (endCycle || (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) && dataOptStep.isEndStep())) {
                 break;
             }
             //获取下一个迭代数据，继续循环
             if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
                 iter = (Integer) iter + rangeStep;
-            }
-            loopTimes++;
-            if (loopTimes > maxLoopTimes) {
-                throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
-                        "循环执行超过最大循环次数值:"+maxLoopTimes+",请检查是否进入死循环！");
             }
         } // while (iter != null) 外层循环
         if (cycleEndNode == null) {
@@ -526,11 +534,19 @@ public class BizOptFlowImpl implements BizOptFlow {
         IOptApiInfo subApiInfo;
         if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType())) {
             OptApiDraft optApiInfoDraft = optApiDraftDao.getObjectById(apiId);
+            if (optApiInfoDraft == null) {
+                throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    messageSource.getMessage("dde.604.data_source_not_found", new Object[]{apiId}, dataOptContext.getLocale()));
+            }
             //设置子api流程的日志级别和父api流程一样，方便查看日志信息
             optApiInfoDraft.setLogLevel(logLevel);
             subApiInfo = optApiInfoDraft;
         } else {
             OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
+            if (optApiInfo == null) {
+                throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    messageSource.getMessage("dde.604.data_source_not_found", new Object[]{apiId}, dataOptContext.getLocale()));
+            }
             optApiInfo.setLogLevel(logLevel);
             subApiInfo = optApiInfo;
         }

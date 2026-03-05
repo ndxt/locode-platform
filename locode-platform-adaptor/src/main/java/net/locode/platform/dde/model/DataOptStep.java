@@ -166,6 +166,9 @@ public class DataOptStep {
                         }else{
                             preparingNode.put(nextNode.getId(), degree-1);
                         }
+                    }else{
+                        // 首次到达多依赖节点，记录剩余依赖数（总入度 - 当前完成的 1 个）
+                        preparingNode.put(nextNode.getId(), nextNode.getIndegree() - 1);
                     }
                 }
             }
