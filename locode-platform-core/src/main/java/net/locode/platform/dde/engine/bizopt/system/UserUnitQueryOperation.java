@@ -68,7 +68,7 @@ public class UserUnitQueryOperation implements BizOperation {
                 yield BizOptUtil.createResponseSuccessData(userUnits.size());
             }
             case "unitUser" -> {
-                String unitCode = bizOptNode.getStringParam(varTrans, "userCode", null);
+                String unitCode = bizOptNode.getStringParam(varTrans, "unitCode", null);
                 if(StringUtils.isBlank(unitCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitCode"}, dataOptContext.getLocale()));

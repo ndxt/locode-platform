@@ -1,11 +1,11 @@
 {
   "http": "**功能描述** 调用第三方服务,目前只支持http(s)协议的rest服务",
   "callParams": {
-    "serverId": "HTTP(S)服务资源ID,必填,在资源管理中配置",
-    "method": "HTTP请求方法:get|post|put|delete,默认get",
-    "url": "相对URL路径,不是完整http://开头的URL,而是相对于serverId配置的baseUrl的路径",
+    "httpServiceId": "HTTP(S)服务资源ID,必填,在资源管理中配置",
+    "method": "HTTP请求方法:get|post|put|delete,默认post",
+    "url": "相对URL路径,不是完整http://开头的URL,而是相对于httpServiceId配置的baseUrl的路径",
     "timeOut": "超时时间,整数,单位毫秒,默认300000(5分钟)",
-    "autoUnpack": "true|false,是否自动解包返回数据,当返回JSON格式为{code,message,data}结构时自动提取data部分,默认true",
+    "autoUnpack": "true|false,是否自动解包返回数据,当返回JSON格式为{code,message,data}结构时自动提取data部分,默认false",
     "returnAsFile": "true|false,是否将响应作为文件返回,默认false",
     "inheritParameter": "true|false,是否继承上游请求参数,默认false",
     "parameters": {

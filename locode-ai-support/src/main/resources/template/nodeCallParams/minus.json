@@ -8,6 +8,16 @@
     "data2": {
       "__type__": "variable",
       "value": "数据集名.变量名"
+    },
+    "primaryKeyMap": {
+      "__description": "主键映射，必填，用于比较两个数据集的主键",
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "data的主键属性名",
+          "value": "data2的主键属性名"
+        }
+      ]
     }
   }
 }

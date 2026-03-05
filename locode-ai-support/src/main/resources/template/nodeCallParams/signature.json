@@ -1,15 +1,15 @@
 {
   "signature": "数据签名与验证",
   "callParams": {
-    "dataType": "file | data",
+    "dataType": "file | data，默认data",
     "data": {
       "__type__": "variable",
-      "value": "数据集名.变量名：待签名或者验证的数据"
+      "value": "数据集名.变量名：待签名或者验证的数据，dataType=data时有效"
     },
-    "optType": "sign | verify",
-    "algorithm": "SM2_WITH_SM3 目前只有这一个算法",
+    "file": "文件数据，dataType=file时有效",
+    "optType": "sign | verify，默认sign",
     "password": "签名时是私钥，验证时是公钥",
-    "encodeType": "签名值编码方式 raw | base64 | hex",
+    "encodeType": "签名值编码方式 raw | base64 | hex，默认HEX",
     "signatureValue": "签名值，只有验证时有这个值 optType = verify"
   }
 }

@@ -11,7 +11,7 @@
     "templateFile": "模版文件 optType = template | jxls",
     "excelFile": "已有excel文件 optType = append",
     "mergeCellColumnRange": "合并单元格列范围 2,3, AA-AC 支持枚举和范围设置， 0 和 空表示没有合并的列，optType = blank | append | template  ",
-    "sheet": "sheetName （文字）或者 sheetIndex（数字） optType = template | append",
+    "sheetName": "sheetName （文字）或者 sheetIndex（数字） optType = template | append，默认Sheet1",
     "asTemplate": "true | false 被最加的文件 excelFile 是否作为模版 optType = append",
     "beginRow": "开始行 optType = template 或者 optType = append && asTemplate = true",
     "columnFieldMap": {
@@ -24,6 +24,6 @@
         }
       ]
     },
-    "mergedCellUserUpper": "true | false true 合并单元格使用上一行的值， false 为null, 老版本中有一个编码属性在代码中没有使用到 charset : utf-8 | gbk | ..."
+    "__note": "mergedCellUserUpper 已废弃，引擎不再读取此参数"
   }
 }

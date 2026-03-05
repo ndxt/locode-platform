@@ -32,7 +32,7 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
     /**
      * type: ftpDownload
      * 从 FTP 服务器下载文件
-     * serverId : "FTP 服务器资源ID String",
+     * ftpServerId : "FTP 服务器资源ID String",
      * filePath : "FTP 服务器上的文件路径 String 模板，默认为根目录 /",
      * fileName : "要下载的文件名 String 模板"
      *
@@ -46,15 +46,15 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String ftpServiceId = bizOptNode.getStringParam(varTrans, "serverId", null);
+        String ftpServiceId = bizOptNode.getStringParam(varTrans, "ftpServerId", null);
         if (StringUtils.isBlank(ftpServiceId)) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"serverId"}, dataOptContext.getLocale()));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
         }
         ResourceInfo ftpService = metaDataCache.getResourceInfo(ftpServiceId);
         if (ftpService == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"serverId"}, dataOptContext.getLocale()));
+                    messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
         }
         String filePath = bizOptNode.getStringParam(varTrans, "filePath", null);
         String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);

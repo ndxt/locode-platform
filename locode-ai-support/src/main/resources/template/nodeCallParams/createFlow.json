@@ -47,7 +47,7 @@
         }
       ]
     },
-    "optOptions": {
+    "optParams": {
       "__type__": "list-as-map",
       "value": [
         {

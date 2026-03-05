@@ -1,7 +1,7 @@
 {
   "ftpUpload": "上传文件到 FTP 服务器",
   "callParams": {
-    "serverId": "FTP 服务器资源ID String",
+    "ftpServerId": "FTP 服务器资源ID String",
     "file": "文件数据源",
     "filePath": "FTP 服务器上的目标路径 String 模板，默认为根目录 /"
   }

@@ -9,6 +9,7 @@
     "flowCode": "流程代码过滤（moveTask）",
     "flowOptId": "流程业务主键过滤（moveTask）",
     "flowOptTag": "流程业务标签过滤（moveTask）",
+    "flowInstId": "流程实例ID过滤（moveTask）",
     "applicationId": "应用ID过滤（moveTask）（可选，isAllApp=false时默认当前应用）",
     "grantor": "委托人代码（createRelegate/listGrantor/deleteRelegate）",
     "grantee": "受委托人代码（createRelegate/listGrantee/deleteRelegate）",

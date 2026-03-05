@@ -1,9 +1,9 @@
 {
   "check": "**功能描述** 可以对数据集中的数据按照规则进行校验,并生成校验结果的字段（在原有数据集上添加字段，可配置）, 返回校验不通过的数据和错误信息",
   "callParams": {
-    "data": {
-      "__type__": "variable",
-      "value": "数据集名.变量名"
+    "targetData": {
+      "__type__": "rightValue",
+      "value": "数据集名.变量名，待校验的数据"
     },
     "appendResult": "true | false，是否在源数据中追加校验结果",
     "resultFieldName": "__check_rule_result 校验结果属性标签 boolean值",

@@ -2,12 +2,11 @@
   "esWrite": "修改elastic search数据库",
   "callParams": {
     "databaseId": "ES 数据库资源ID",
-    "index": "查询的索引名",
+    "index": "索引名",
     "optType": "insert | update | delete | merge",
-    "keyField": "主键关键字名 optType = insert | update | merge 时有效",
-    "documentId": "主键关键字名 optType = delete 时有效",
+    "documentId": "主键字段名，所有操作类型都需要：insert/update/merge时为数据中的主键字段名，delete时为要删除的文档ID",
     "data": {
-      "__description": "主键关键字名 optType = insert | update | merge 时有效",
+      "__description": "写入的数据，optType = insert | update | merge 时有效",
       "__type__": "template",
       "value": "any"
     }

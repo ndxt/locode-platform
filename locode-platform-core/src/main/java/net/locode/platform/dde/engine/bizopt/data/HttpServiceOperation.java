@@ -61,11 +61,11 @@ public class HttpServiceOperation implements BizOperation {
     /**
      * type: http
      * HTTP(S) 服务调用
-     * serverId : "HTTP(S) 服务资源ID",
-     * method : "get | post | put | delete",
+     * httpServiceId : "HTTP(S) 服务资源ID",
+     * method : "get | post | put | delete，默认post",
      * url : "不是完整的 http(s):// url，是相对于服务 url 后面的 相对url",
      * timeOut :"超时设置：数字，单位 毫秒",
-     * autoUnpack: "true|false, 是否自动解包返回数据，只有返回值为 code、message、data结构时才有效",
+     * autoUnpack: "true|false, 是否自动解包返回数据，只有返回值为 code、message、data结构时才有效，默认false",
      * returnAsFile : "true|false, 是否返回文件",
      * --- 下面是 通用参数"：
      * inheritParameter : "true|false, 是否继承参数",
@@ -113,7 +113,7 @@ public class HttpServiceOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         //请求服务ip地址
-        String serverIpAddressId = bizOptNode.getStringParam(varTrans, "databaseId", "");
+        String serverIpAddressId = bizOptNode.getStringParam(varTrans, "httpServiceId", "");
         if (StringUtils.isBlank(serverIpAddressId))
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

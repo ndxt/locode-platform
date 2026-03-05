@@ -1,5 +1,5 @@
 {
-  "join": "左右连接：两件两个数据集",
+  "join": "左右连接：连接两个数据集",
   "callParams": {
     "data": {
       "__type__": "variable",
@@ -9,6 +9,7 @@
       "__type__": "variable",
       "value": "数据集名.变量名"
     },
+    "joinType": "连接类型：inner|left|right|outer|append，默认inner",
     "primaryKeyMap": {
       "__type__": "list-as-map",
       "value": [

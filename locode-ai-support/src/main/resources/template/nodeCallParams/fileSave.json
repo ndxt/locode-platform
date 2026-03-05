@@ -1,15 +1,21 @@
 {
-  "fileSave": "将文件保存到文件服务其中",
+  "fileSave": "将文件保存到文件服务器中",
   "callParams": {
-    "fileInfo": "{",
-    "fileName": "文件名",
-    "fileId": "文件ID",
-    "fileMd5": "文件MD5",
-    "fileDesc": "文件描述",
-    "fileUnit": "文件所属机构",
-    "fileOwner": "文件属主",
-    "fileType": "文件后缀名",
-    "fileSize": "文件大小",
-    "fileContent": "文件内容 }"
+    "fileInfo": {
+      "__description": "文件数据对象，包含文件内容和元信息，以下字段为fileInfo对象的子属性",
+      "__type__": "file",
+      "fields": {
+        "fileName": "文件名",
+        "fileId": "文件ID",
+        "fileMd5": "文件MD5",
+        "fileDesc": "文件描述",
+        "fileUnit": "文件所属机构",
+        "fileOwner": "文件属主",
+        "fileType": "文件后缀名",
+        "fileSize": "文件大小",
+        "optTag": "业务标签",
+        "folderPath": "文件夹路径"
+      }
+    }
   }
 }

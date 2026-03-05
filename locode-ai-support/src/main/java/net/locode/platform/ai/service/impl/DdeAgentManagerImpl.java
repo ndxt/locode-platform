@@ -37,10 +37,15 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
     private static final String NODE_LIST_RESOURCE = "template/optNodeList.json";
     private static final String NODE_CALL_PARAMS_DIR = "template/nodeCallParams/";
     private static final int MAX_REPAIR_ATTEMPTS = 2;
+    private static final double DDE_TEMPERATURE = 0.4;
 
     private static final String CONTROL_NODE_GUIDE = "控制节点类型：start、results、branch、cycle、jumpCycle、finishCycle。"
             + "start/results 必须存在；branch 后的边必须包含 expression；"
             + "cycle/jumpCycle/finishCycle 参考示例的 callParams。";
+
+    private static final List<String> CONTROL_NODE_TYPES = List.of(
+            "start", "results", "branch", "cycle", "jumpCycle", "finishCycle", "callModule");
+
 
     private final ChatClient chatClient;
     private final String optNodeSpecification;
@@ -90,7 +95,11 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                 + "只能从下列操作节点类型中选择，不要输出控制节点：\n"
                 + nodeTypeSummary + "\n"
                 + "业务描述:\n" + description + "\n";
+        // 使用独立的conversationId，避免Step 1的对话历史污染Step 2
+        String originalConvId = request.getConversationId();
+        request.setConversationId(originalConvId + "-plan");
         String response = callAgent(request, AGENT_SYSTEM_PROMPT, prompt);
+        request.setConversationId(originalConvId);
         String cleaned = AiRequestUtils.cleanJsonOutput(response);
         List<String> types = new ArrayList<>();
         try {
@@ -158,10 +167,15 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
             errors.add("edges不能为空");
         }
 
+        // --- 节点校验 ---
         Map<String, JSONObject> nodeIndex = new LinkedHashMap<>();
         Set<String> nodeIds = new HashSet<>();
+        Set<String> cycleNodeIds = new HashSet<>();
+        Set<String> finishCycleNodeIds = new HashSet<>();
+        Set<String> branchNodeIds = new HashSet<>();
         boolean hasStart = false;
         boolean hasResults = false;
+        String startNodeId = null;
         if (nodes != null) {
             for (int i = 0; i < nodes.size(); i++) {
                 JSONObject node = nodes.getJSONObject(i);
@@ -180,6 +194,9 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                 }
                 if (StringUtils.isBlank(type)) {
                     errors.add("nodes[" + i + "].type不能为空");
+                } else if (!isValidNodeType(type)) {
+                    errors.add("nodes[" + i + "].type不合法: " + type
+                            + "，必须是控制节点或已注册的操作节点类型");
                 }
                 if (node.getString("name") == null) {
                     errors.add("nodes[" + i + "].name不能为空");
@@ -201,9 +218,19 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                 }
                 if ("start".equals(type)) {
                     hasStart = true;
+                    startNodeId = id;
                 }
                 if ("results".equals(type)) {
                     hasResults = true;
+                }
+                if ("cycle".equals(type) && id != null) {
+                    cycleNodeIds.add(id);
+                }
+                if ("finishCycle".equals(type) && id != null) {
+                    finishCycleNodeIds.add(id);
+                }
+                if ("branch".equals(type) && id != null) {
+                    branchNodeIds.add(id);
                 }
             }
         }
@@ -212,6 +239,19 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
         }
         if (!hasResults) {
             errors.add("缺少results节点");
+        }
+        // cycle/finishCycle配对检查
+        if (!cycleNodeIds.isEmpty() && finishCycleNodeIds.isEmpty()) {
+            errors.add("存在cycle节点但缺少finishCycle节点，循环体必须有结束节点");
+        }
+
+        // --- 边校验 ---
+        // 构建邻接表用于连通性检查
+        Map<String, Set<String>> adjacency = new HashMap<>();
+        // 记录branch节点的出边
+        Map<String, List<JSONObject>> branchOutEdges = new HashMap<>();
+        for (String bid : branchNodeIds) {
+            branchOutEdges.put(bid, new ArrayList<>());
         }
 
         if (edges != null) {
@@ -264,12 +304,58 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                         errors.add("edges[" + i + "].layout.pointsList不能为空");
                     }
                 }
+                // branch节点后的边必须有expression
                 if (StringUtils.isNotBlank(sourceNodeId)) {
                     JSONObject sourceNode = nodeIndex.get(sourceNodeId);
                     if (sourceNode != null && "branch".equals(sourceNode.getString("type"))
                             && StringUtils.isBlank(edge.getString("expression"))) {
                         errors.add("branch节点后的边必须填写expression");
                     }
+                    // 收集branch出边
+                    if (branchOutEdges.containsKey(sourceNodeId)) {
+                        branchOutEdges.get(sourceNodeId).add(edge);
+                    }
+                }
+                // 构建邻接表
+                if (StringUtils.isNotBlank(sourceNodeId) && StringUtils.isNotBlank(targetNodeId)) {
+                    adjacency.computeIfAbsent(sourceNodeId, k -> new HashSet<>()).add(targetNodeId);
+                }
+            }
+        }
+
+        // branch节点应至少有2条出边（含一条else）
+        for (Map.Entry<String, List<JSONObject>> entry : branchOutEdges.entrySet()) {
+            List<JSONObject> outEdges = entry.getValue();
+            if (outEdges.size() < 2) {
+                errors.add("branch节点 " + entry.getKey() + " 应至少有2条出边（含else分支）");
+            } else {
+                boolean hasElse = outEdges.stream()
+                        .anyMatch(e -> "else".equalsIgnoreCase(
+                                StringUtils.trimToEmpty(e.getString("expression"))));
+                if (!hasElse) {
+                    errors.add("branch节点 " + entry.getKey() + " 建议包含一条expression为\"else\"的兜底分支");
+                }
+            }
+        }
+
+        // 图连通性检查：从start出发BFS，所有节点应可达
+        if (startNodeId != null && !nodeIndex.isEmpty()) {
+            Set<String> reachable = new HashSet<>();
+            Queue<String> queue = new LinkedList<>();
+            queue.add(startNodeId);
+            reachable.add(startNodeId);
+            while (!queue.isEmpty()) {
+                String current = queue.poll();
+                Set<String> neighbors = adjacency.getOrDefault(current, Collections.emptySet());
+                for (String neighbor : neighbors) {
+                    if (reachable.add(neighbor)) {
+                        queue.add(neighbor);
+                    }
+                }
+            }
+            for (String nodeId : nodeIndex.keySet()) {
+                if (!reachable.contains(nodeId)) {
+                    errors.add("节点 " + nodeId + " 从start不可达，可能是孤立节点");
                 }
             }
         }
@@ -277,31 +363,41 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
         return new ValidationResult(errors);
     }
 
+    private boolean isValidNodeType(String type) {
+        return CONTROL_NODE_TYPES.contains(type) || nodeTypeDescriptions.containsKey(type);
+    }
+
     private String buildFlowPrompt(String description, List<String> selectedTypes) {
+        String controlContext = buildCallParamsContext(CONTROL_NODE_TYPES);
         String callParamsContext = buildCallParamsContext(selectedTypes);
+        String filteredSummary = buildFilteredNodeTypeSummary(selectedTypes);
         return "请根据业务描述生成业务操作流JSON，只输出JSON，不要任何解释或代码块。\n"
                 + "业务描述:\n" + description + "\n\n"
                 + CONTROL_NODE_GUIDE + "\n\n"
-                + "操作节点类型说明(必须从中选择):\n" + nodeTypeSummary + "\n\n"
+                + "控制节点callParams模板:\n" + controlContext + "\n\n"
+                + "操作节点类型说明(必须从中选择):\n" + filteredSummary + "\n\n"
                 + "操作节点callParams模板(若无模板则callParams用空对象{}):\n" + callParamsContext + "\n\n"
                 + "业务操作流格式说明(必须遵循):\n" + optNodeSpecification + "\n\n"
                 + "参考示例(字段命名和结构必须对齐):\n" + optFlowExample + "\n";
     }
 
     private String buildRepairPrompt(String description,
-                                     String originalJson,
-                                     List<String> errors,
-                                     List<String> selectedTypes) {
+                                      String originalJson,
+                                      List<String> errors,
+                                      List<String> selectedTypes) {
         StringBuilder errBuilder = new StringBuilder();
         for (int i = 0; i < errors.size(); i++) {
             errBuilder.append(i + 1).append(". ").append(errors.get(i)).append('\n');
         }
+        String controlContext = buildCallParamsContext(CONTROL_NODE_TYPES);
+        String filteredSummary = buildFilteredNodeTypeSummary(selectedTypes);
         return "请修复下面的业务操作流JSON，使其完全符合规范，仅输出修复后的JSON，不要任何解释。\n"
                 + "业务描述:\n" + description + "\n\n"
                 + "问题列表:\n" + errBuilder + "\n"
                 + "原始JSON:\n" + originalJson + "\n\n"
                 + CONTROL_NODE_GUIDE + "\n\n"
-                + "操作节点类型说明(必须从中选择):\n" + nodeTypeSummary + "\n\n"
+                + "控制节点callParams模板:\n" + controlContext + "\n\n"
+                + "操作节点类型说明(必须从中选择):\n" + filteredSummary + "\n\n"
                 + "操作节点callParams模板(若无模板则callParams用空对象{}):\n"
                 + buildCallParamsContext(selectedTypes) + "\n\n"
                 + "业务操作流格式说明(必须遵循):\n" + optNodeSpecification + "\n\n"
@@ -344,6 +440,10 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
     private String callAgent(SimpleRequest request, String systemPrompt, String userPrompt) {
         //关闭检索
         request.setUseWebSearch(false);
+        // 若调用方未指定温度，使用DDE Agent默认温度0.4（低随机性，提高JSON生成稳定性）
+        if (request.getTemperature() == null) {
+            request.setTemperature(DDE_TEMPERATURE);
+        }
         return chatClient.prompt()
                 .advisors(advisorSpec ->
                         advisorSpec.param("conversationId", request.getConversationId()))
@@ -371,6 +471,20 @@ public class DdeAgentManagerImpl implements DdeAgentManager {
                     .append(entry.getValue()).append('\n');
         }
         return builder.toString();
+    }
+
+    private String buildFilteredNodeTypeSummary(List<String> selectedTypes) {
+        if (selectedTypes == null || selectedTypes.isEmpty()) {
+            return nodeTypeSummary;
+        }
+        StringBuilder builder = new StringBuilder();
+        for (String type : selectedTypes) {
+            String desc = nodeTypeDescriptions.get(type);
+            if (desc != null) {
+                builder.append("- ").append(type).append(": ").append(desc).append('\n');
+            }
+        }
+        return builder.isEmpty() ? nodeTypeSummary : builder.toString();
     }
 
     private record ValidationResult(List<String> errors) {

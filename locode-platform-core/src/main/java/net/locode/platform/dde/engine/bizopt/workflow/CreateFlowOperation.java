@@ -75,7 +75,7 @@ public class CreateFlowOperation implements BizOperation {
      *      }
      *    ]
      * },
-     * optOptions:{
+     * optParams:{
      *    "__type__": "list-as-map",
      *    "value": [
      *     {  key: "其他操作参数名称"，

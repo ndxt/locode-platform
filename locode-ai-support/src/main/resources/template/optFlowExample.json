@@ -22,9 +22,7 @@
       "exceptionAsError": true,
       "logLevel": "info",
       "callParams": {
-        "resultOptions": "2",
-        "fileName": "",
-        "fileContent": ""
+        "resultType": "model"
       },
       "position": {
         "x": 200,
@@ -32,8 +30,8 @@
       }
     },
     {
-      "id": "metadataQuerysKXEryP7",
-      "type": "metadataQuery",
+      "id": "querysKXEryP7",
+      "type": "query",
       "name": "获取在运行的所有项目",
       "description": "查询数据库中所有运行中的项目记录",
       "exceptionAsError": true,
@@ -60,8 +58,8 @@
       "exceptionAsError": true,
       "logLevel": "debug",
       "callParams": {
-        "cycleType": "foreach",
-        "source": "metadataQuerysKXEryP7"
+        "cycleType": "forEach",
+        "source": "querysKXEryP7"
       },
       "position": {
         "x": 200,
@@ -77,13 +75,12 @@
       "logLevel": "debug",
       "callParams": {
         "autoUnpack": true,
-        "timeout": 300000,
-        "requestType": "soap",
-        "fileContent": "",
-        "databaseId": "TOvL42kDSZmwGX8kEnXwZg",
-        "requestMode": "POST",
-        "httpUrl2": "HelloWorld",
-        "requestBody": "cyclek6ydfExk"
+        "timeOut": 300000,
+        "bodyType": "soap",
+        "httpServiceId": "TOvL42kDSZmwGX8kEnXwZg",
+        "method": "post",
+        "url": "HelloWorld",
+        "body": "cyclek6ydfExk"
       },
       "position": {
         "x": 200,
@@ -122,8 +119,8 @@
       }
     },
     {
-      "id": "metadataUpdatetVKHYUwI",
-      "type": "metadataUpdate",
+      "id": "updatetVKHYUwI",
+      "type": "update",
       "name": "更新项目状态",
       "description": "将更新后的项目状态保存到数据库",
       "exceptionAsError": true,
@@ -178,7 +175,7 @@
       "id": "edge94yNGVHy",
       "label": "",
       "sourceNodeId": "start",
-      "targetNodeId": "metadataQuerysKXEryP7",
+      "targetNodeId": "querysKXEryP7",
       "stepOrder": "1",
       "edgeType": "T",
       "expression": "",
@@ -203,7 +200,7 @@
     {
       "id": "edgeZETh9N0Z",
       "label": "",
-      "sourceNodeId": "metadataQuerysKXEryP7",
+      "sourceNodeId": "querysKXEryP7",
       "targetNodeId": "cyclek6ydfExk",
       "stepOrder": "1",
       "edgeType": "P",
@@ -311,7 +308,7 @@
       "targetNodeId": "jumpCycletqU6d2ad",
       "stepOrder": "2",
       "edgeType": "T",
-      "expression": "else__last_return.code != 0 && __last_return.code != 200",
+      "expression": "else",
       "description": "验证失败分支,跳过当前循环项",
       "layout": {
         "labelPoint": {
@@ -338,7 +335,7 @@
       "id": "edgehhIiHnQW",
       "label": "",
       "sourceNodeId": "assignmentomse4v2O",
-      "targetNodeId": "metadataUpdatetVKHYUwI",
+      "targetNodeId": "updatetVKHYUwI",
       "stepOrder": "1",
       "edgeType": "T",
       "expression": "",
@@ -363,7 +360,7 @@
     {
       "id": "edgeZZvsOR0X",
       "label": "",
-      "sourceNodeId": "metadataUpdatetVKHYUwI",
+      "sourceNodeId": "updatetVKHYUwI",
       "targetNodeId": "finishCycleIsZffmce",
       "stepOrder": "1",
       "edgeType": "T",

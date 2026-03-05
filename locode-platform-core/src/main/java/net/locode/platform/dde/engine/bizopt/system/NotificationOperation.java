@@ -50,7 +50,7 @@ public class NotificationOperation implements BizOperation { //notify
      * content: "消息内容",
      * msgType: "消息类别: message 消息、 notify 通知、 warning 警告，默认msg"
      * optTag: "关联业务主键，String",
-     * extraPrams: "其他参数，任意类型，转换为字符串长度不超过500"
+     * extraParams: "其他参数，任意类型，转换为字符串长度不超过500"
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
