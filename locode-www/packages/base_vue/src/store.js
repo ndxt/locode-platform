@@ -10,7 +10,7 @@ export default createStore({
         config: {
             CATCH_CODES: [404, 500, 622, 627, 611, 601],
             AUTH: ['deptUnit', 'deptUser', 'role', 'mobile', 'lessee', 'tenant'],
-            NO_AUTH: ['/', 'login', 'retrieve', 'register'],
+            NO_AUTH: ['/', 'login', 'retrieve', 'register', 'logicFlow'],
             UPLOAD_SIZE: 120, // mb
             UPLOAD_IMAGE_SUFFIX: '.jpg,.jpeg,.png',
             UPLOAD_IMAGE_TYPE: ['image/jpg', 'image/jpeg', 'image/png'],
@@ -131,9 +131,9 @@ export default createStore({
     getters: {
         getDict: ({ dict }) => catalogCode => dict[catalogCode] || [],
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
-        useHeader: ({ config: { NO_AUTH } }) => {
-            const { name } = router.currentRoute.value
-            return name && !NO_AUTH.includes(name)
+        useHeader: () => {
+            const { name, meta } = router.currentRoute.value
+            return !!name && !meta?.hideHeader
         },
     },
     mutations: {

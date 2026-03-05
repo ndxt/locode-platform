@@ -1,7 +1,7 @@
 import { message } from 'ant-design-vue'
 import {
     isReversing, isPending, canUndo, canRedo, hasSelected, hasEdgeSelected
-} from './operation/tool.js'
+} from './tool.js'
 
 let emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd
 

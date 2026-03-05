@@ -4,10 +4,9 @@ import store from '@/store'
 import { getCache, setCache } from '@/utils'
 import { NotFound } from '@/components'
 import {
-    Test,
     Login, Retrieve, Register, Personal,
     System, Unit, User, Log, Calendar, DeptUnit, DeptUser, Role, Mobile, Lessee, Tenant,
-    Resource, Database, Dict, Rule, Formula,
+    Resource, Database, Dict, Rule, Formula, LogicFlow,
     Application, App, Design, Develop, Setting, Recycle
 } from '@/pages'
 
@@ -17,10 +16,10 @@ const router = createRouter({
     history: createWebHashHistory(),
     routes: [
         { path: '/:pathMatch(.*)*', component: NotFound },
-        { path: '/', name: '/', component: Login },
-        { path: '/login', name: 'login', component: Login },
-        { path: '/retrieve', name: 'retrieve', component: Retrieve },
-        { path: '/register', name: 'register', component: Register },
+        { path: '/', name: '/', component: Login, meta: { hideHeader: true } },
+        { path: '/login', name: 'login', component: Login, meta: { hideHeader: true } },
+        { path: '/retrieve', name: 'retrieve', component: Retrieve, meta: { hideHeader: true } },
+        { path: '/register', name: 'register', component: Register, meta: { hideHeader: true } },
         { path: '/personal', name: 'personal', component: Personal, meta: { title: '个人设置' } },
         {
             path: '/system', name: 'system', component: System,
@@ -46,6 +45,7 @@ const router = createRouter({
                 { path: 'formula', name: 'formula', component: Formula, meta: { title: '权限表达式' } },
             ],
         },
+        { path: '/logicFlow', name: 'logicFlow', component: LogicFlow, meta: { title: '数据编排', hideHeader: true } },
         { path: '/application', name: 'application', component: Application, meta: { title: '我的应用' } },
         {
             path: '/:applicationId', name: 'app', component: App,
@@ -60,7 +60,6 @@ const router = createRouter({
                 { path: 'recycle', name: 'recycle', component: Recycle, meta: { title: '回收站' } },
             ],
         },
-        { path: '/test', name: 'test', component: Test, meta: { title: '测试' } },
     ],
 })
 const beforeAuth = to => {

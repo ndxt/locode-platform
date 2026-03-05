@@ -33,7 +33,7 @@
 import { ref, reactive, nextTick } from 'vue'
 import { message } from 'ant-design-vue'
 import { Modal, Form, Table } from '@/components'
-import { setRelationItem } from './form_items'
+import { setRelationItem } from '../form_items'
 
 const props = defineProps({
   edge: Object,
