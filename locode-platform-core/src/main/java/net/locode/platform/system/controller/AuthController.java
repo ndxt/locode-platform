@@ -220,6 +220,7 @@ public class AuthController extends BaseController {
     @Operation(summary = "获取当前用户权限", description = "包括角色、应用、工作组")
     @RequestMapping(value = "/userPower/{topUnit}", method = RequestMethod.GET)
     @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit")
     public UserPowerInfo currentUserPowerInfo(@PathVariable String topUnit, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         return SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode());

@@ -281,6 +281,7 @@ public class FlowEngineImpl implements FlowEngine {
     @Override
     public void lockNodeTask(String nodeInstId, String userCode) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
+        if(nodeInst == null) return;
         if (!NodeInstance.TASK_ASSIGN_TYPE_STATIC.equals(nodeInst.getTaskAssigned())) {
             NodeInfo node = nodeInfoDao.getObjectById(nodeInst.getNodeId());
             //B: 动态分配
@@ -683,6 +684,10 @@ public class FlowEngineImpl implements FlowEngine {
                 nextNodeId = nodeTran.getEndNodeId();
             }
             NodeInfo nextNode = nodeInfoDao.getObjectById(nextNodeId);
+            if(nextNode == null){
+                throw new ObjectException(WorkflowException.NextNodeNotFound,
+                    "找不到后续节点：" + nextNodeId);
+            }
 
             LeftRightPair<Set<String>, Set<String>> unitAndUsers = calcNodeUnitAndOperator(
                     flowInst, preNodeInst, nodeToken, nextRouterNode, options, flowVarTrans);
@@ -986,7 +991,9 @@ public class FlowEngineImpl implements FlowEngine {
                 FlowInstance tempFlow = createInstanceInside(createFlowOptions, varTrans);
                 //子流程的时间限制和父流程节点的一致
                 NodeInstance tempFirstNode = tempFlow.fetchFirstNodeInstance();
-                createNodes.add(tempFirstNode.getNodeInstId());
+                if(tempFirstNode != null) {
+                    createNodes.add(tempFirstNode.getNodeInstId());
+                }
             } else {
                 nodeInstanceDao.saveNewObject(nodeInst);
             }
@@ -1209,6 +1216,10 @@ public class FlowEngineImpl implements FlowEngine {
 
         String runAsUser = null;
         NodeInfo currNode = nodeInfoDao.getObjectById(nodeInst.getNodeId());
+        if(currNode == null){
+            throw new ObjectException(WorkflowException.FlowDefineError,
+                "节点定义不存在：" + nodeInst.getNodeId());
+        }
         if (isSkipNode) {
             runAsUser = options.getUserCode();
         } else {
@@ -1301,7 +1312,7 @@ public class FlowEngineImpl implements FlowEngine {
         synchronized (this) {
             //再次验证一下节点的状态
             NodeInstance dbNodeInst = nodeInstanceDao.getObjectById(nodeInst.getNodeInstId());
-            if (!dbNodeInst.checkIsInRunning()) {
+            if(dbNodeInst == null || !dbNodeInst.checkIsInRunning()) {
                 String errorMsg = getI18nMessage("flow.654.node_incorrect_state", options.getClientLocale(),
                         nodeInst.getFlowInstId(), flowInst.getInstState(),
                         options.getNodeInstId(), nodeInst.getNodeState());
@@ -1428,6 +1439,10 @@ public class FlowEngineImpl implements FlowEngine {
             }
         }
         NodeInfo nodedef = nodeInfoDao.getObjectById(prevNodeInst.getNodeId());
+        if(nodedef == null){
+            throw new ObjectException(WorkflowException.FlowDefineError,
+                "节点定义不存在：" + prevNodeInst.getNodeId());
+        }
         Set<NodeInstance> pns = new HashSet<>();
         // 不能回退到 自动执行，哑元，和子流程节点
         while (true) {
@@ -1669,13 +1684,15 @@ public class FlowEngineImpl implements FlowEngine {
     @Override
     public NodeInstance reStartFlow(String flowInstId, UserInfo managerUser, Boolean force) {
         FlowInstance flowInstance = flowInstanceDao.getObjectWithReferences(flowInstId);
+        if(flowInstance == null) return null;
         //如果不是强行拉回，需要判断是否流程最后提交人是自己
         if (!force) {
             if (!managerUser.getUserCode().equals(flowInstance.getLastUpdator())) {
                 return null;
             }
         }
-        NodeInstance startNodeInst = this.resetFlowToThisNode(flowInstance.fetchFirstNodeInstance().getNodeInstId(),
+        NodeInstance startNodeInst = this.resetFlowToThisNode(
+                flowInstance.fetchFirstNodeInstance() != null ? flowInstance.fetchFirstNodeInstance().getNodeInstId() : null,
                 "O",
                 managerUser);
         //退回首节点之后，删除流程变量
@@ -1719,6 +1736,7 @@ public class FlowEngineImpl implements FlowEngine {
         }
 
         NodeInfo nodedef = nodeInfoDao.getObjectById(thisNode.getNodeId());
+        if(nodedef == null) return null;
         if (NodeInfo.NODE_TYPE_START.equals(nodedef.getNodeType())
                 || NodeInfo.NODE_TYPE_END.equals(nodedef.getNodeType())) {
             // 不能设定到开始或者结束节点
@@ -1816,6 +1834,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         for (FlowTransition tran : trans) {
             NodeInfo tempNode = nodeInfoDao.getObjectById(tran.getEndNodeId());
+            if(tempNode == null) continue;
             if (NodeInfo.NODE_TYPE_OPT.equals(tempNode.getNodeType())) {
                 nextNodes.add(tempNode);
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(tempNode.getNodeType())) {

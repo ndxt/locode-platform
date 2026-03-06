@@ -69,6 +69,11 @@ public class CallApiLogDao {
         details.setLogId(callApiLog.getLogId());
         details.setTaskId(callApiLog.getTaskId());
         details.setRunBeginTime(callApiLog.getRunBeginTime());
+        if(callApiLog.getDetailLogs() == null || callApiLog.getDetailLogs().isEmpty()){
+            details.setDetailLogs(new ArrayList<>());
+            callApiLogDetailIndexer.saveNewDocument(details);
+            return;
+        }
         int logDetailCount = callApiLog.getDetailLogs().size();
         //保留100条日志明细, 前90条，后10条
         if(logDetailCount > 100){
@@ -151,10 +156,8 @@ public class CallApiLogDao {
         ZonedDateTime zonedLocalTime = localDateTime.atZone(ZoneId.systemDefault());
         // 转换为UTC时区
         ZonedDateTime utcTime = zonedLocalTime.withZoneSameInstant(ZoneId.of("UTC"));
-        // 添加毫秒部分（示例中为331）
-        ZonedDateTime utcTimeWithMillis = utcTime.withNano(331 * 1_000_000);
         // 格式化为ISO 8601格式
-        return utcTimeWithMillis.format(DateTimeFormatter.ISO_INSTANT);
+        return utcTime.format(DateTimeFormatter.ISO_INSTANT);
     }
 
     public JSONArray statApiCallSum(String statType, String typeId, Date startDate, Date endDate){
@@ -177,12 +180,12 @@ public class CallApiLogDao {
                 .lte(JsonData.of(endDate)))._toQuery());
 
         //大于5天按照天聚合， 否则按照小时聚合
-        String interval; String dateFormat;
+        CalendarInterval interval; String dateFormat;
         if(DatetimeOpt.calcSpanDays(startDate, endDate) >= 5 ){
-            interval = "1d";
+            interval = CalendarInterval.Day;
             dateFormat = DatetimeOpt.defaultDatePattern; // "yyyy-MM-dd";
         } else {
-            interval = "1h";
+            interval = CalendarInterval.Hour;
             dateFormat = DatetimeOpt.datetimePattern;// "yyyy-MM-dd HH:mm:ss";
         }
 
@@ -190,7 +193,7 @@ public class CallApiLogDao {
         Aggregation dateHistogramAggregation = Aggregation.of(a -> a
                 .dateHistogram(DateHistogramAggregation.of(d -> d
                         .field("runBeginTime")
-                        .calendarInterval(CalendarInterval.valueOf(interval))
+                        .calendarInterval(interval)
                         .format(dateFormat)
                         .timeZone(ZoneId.systemDefault().toString())))
                 .aggregations("errorPiecesSum", SumAggregation.of(s -> s.field("errorPieces"))._toAggregation())

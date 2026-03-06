@@ -180,7 +180,8 @@ public class SqliteImportOperation implements BizOperation {
             for (String tn : tabNames) {
                 String tableName = QueryUtils.trimSqlIdentifier(tn);
                 if (StringUtils.isNotBlank(tableName)) {
-                    JSONArray dataList = DatabaseAccess.findObjectsAsJSON(connection, "SELECT * FROM " + tableName);
+                    JSONArray dataList = DatabaseAccess.findObjectsAsJSON(connection,
+                        "SELECT * FROM \"" + tableName + "\"");
                     object.put(FieldType.mapPropName(tableName), dataList);
                     logger.debug("Read {} rows from table: {}", dataList.size(), tableName);
                 }
@@ -197,7 +198,8 @@ public class SqliteImportOperation implements BizOperation {
             List<SimpleTableInfo> tableInfos = metadata.listTables(false, null);
             if (tableInfos != null && !tableInfos.isEmpty()) {
                 for (SimpleTableInfo ti : tableInfos) {
-                    JSONArray dataList = DatabaseAccess.findObjectsAsJSON(connection, "SELECT * FROM " + ti.getTableName());
+                    JSONArray dataList = DatabaseAccess.findObjectsAsJSON(connection,
+                        "SELECT * FROM \"" + ti.getTableName() + "\"");
                     object.put(FieldType.mapPropName(ti.getTableName()), dataList);
                     logger.debug("Read {} rows from table: {}", dataList.size(), ti.getTableName());
                 }

@@ -237,7 +237,7 @@ public abstract class DoApiController extends BaseController {
         }
 
         Map<String, String> headers = WebOptUtils.fetchRequestHeaders(request);
-        if(cookies!=null){
+        if(headers!=null){
             dataOptContext.setStackData(ConstantValue.REQUEST_HEADERS_TAG, headers);
         }
         //request.getCookies().

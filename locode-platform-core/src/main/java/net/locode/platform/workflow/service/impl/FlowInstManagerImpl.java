@@ -376,6 +376,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         nodeInstanceDao.updateObject(nodeInst);
 
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if(flowInst == null) return 1;
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "唤醒流程节点；" + actionDesc, null)
@@ -424,6 +425,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             return 0;
         }
         NodeInfo node = flowNodeDao.getObjectById(nodeInst.getNodeId());
+        if(node == null) return 0;
         Date today = DatetimeOpt.currentUtilDate();
         nodeInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
             topUnit, today, timeLimit, workDayManager, false));
@@ -436,6 +438,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         nodeInstanceDao.updateObject(nodeInst);
 
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if(flowInst == null) return 1;
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "重置节点期限：" + new DateTimeSpan(timeLimit).getTimeSpanDesc(), null)
@@ -569,6 +572,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         nodeInst.setRoleCode(roleCode);
         nodeInstanceDao.updateObject(nodeInst);
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if(flowInst == null) return;
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst,
             "修改节点：" + nodeInstId + "角色代码为：" + roleType + ":" + roleCode + "。", null)
@@ -693,6 +697,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         nodeInst.setLastUpdator(managerUser.getUserCode());
         nodeInstanceDao.updateObject(nodeInst);
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if(flowInst == null) return 1;
         OperationLog managerAct = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "暂停节点计时:"
                 + nodeInstId, null)
@@ -712,6 +717,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         if (nodeInst == null)
             return 0;
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if(flowInst == null) return 0;
 
         Date today = DatetimeOpt.currentUtilDate();
         nodeInst.setTimerStatus(FlowWarning.TIMER_STATUS_RUN);
@@ -741,6 +747,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
     public int suspendFlowInstTimer(String flowInstId, UserInfo managerUser) {
 
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+        if(flowInst == null) return 0;
         Date today = DatetimeOpt.currentUtilDate();
         flowInst.setTimerStatus(FlowWarning.TIMER_STATUS_SUSPEND);
         flowInst.setPauseTime(today);
@@ -812,7 +819,9 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             return 0;
 
         FlowStage stageInst = flowStageDao.getFlowStageById(flowInstId, stageId);
+        if(stageInst == null) return 0;
         FlowStageDefine flowStage = flowStageDefineDao.getObjectById(stageInst.getModuleId());
+        if(flowStage == null) return 0;
 
         Date today = DatetimeOpt.currentUtilDate();
         stageInst.setDeadlineTime(FlowOptUtils.calcTimeLimit(
@@ -904,6 +913,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
     public void assignFlowWorkTeamByNode(String nodeInstId, String roleCode,
                                          List<String> userCodeSet) {
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
+        if(nodeInst == null) return;
         assignFlowWorkTeam(nodeInst.getFlowInstId(), roleCode,
                 nodeInst.getRunToken(), userCodeSet);
     }
@@ -1165,6 +1175,7 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
         nodeInst.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         nodeInstanceDao.updateObject(nodeInst);
         FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+        if(flowInst == null) return -1;
         OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
             managerUser.getUserCode(), nodeInst, "指定操作用户" + userCode + ":" + authDesc, null)
             .application(flowInst.getApplicationId())

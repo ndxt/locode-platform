@@ -132,7 +132,7 @@ public class WorkCalendarManagerImpl implements WorkCalendarManager {
                 int c = DatetimeOpt.compareTwoDate(s, list.get(i).getWorkDate());
                 if(c==0){
                     if(WorkCalendar.WORK_DAY_TYPE_HOLIDAY.equals(list.get(i).getDayType())){
-                        workDays.add(workDays.get(i));
+                        workDays.add(list.get(i));
                     }
                     specil = true;
                     i++;
@@ -145,6 +145,7 @@ public class WorkCalendarManagerImpl implements WorkCalendarManager {
                     WorkCalendar workDay = new WorkCalendar();
                     workDay.setWorkDay(WorkCalendar.toWorkDayId(s));
                     workDay.setDayType(WorkCalendar.WORK_DAY_TYPE_WEEKEND);
+                    workDays.add(workDay);
                 }
             }
         }
@@ -163,7 +164,7 @@ public class WorkCalendarManagerImpl implements WorkCalendarManager {
                 int c = DatetimeOpt.compareTwoDate(s, list.get(i).getWorkDate());
                 if(c==0){
                     if(WorkCalendar.WORK_DAY_TYPE_SHIFT.equals(list.get(i).getDayType())){
-                        workDays.add(workDays.get(i));
+                        workDays.add(list.get(i));
                     }
                     specil = true;
                     i++;
@@ -176,6 +177,7 @@ public class WorkCalendarManagerImpl implements WorkCalendarManager {
                     WorkCalendar workDay = new WorkCalendar();
                     workDay.setWorkDay(WorkCalendar.toWorkDayId(s));
                     workDay.setDayType(WorkCalendar.WORK_DAY_TYPE_WORKDAY);
+                    workDays.add(workDay);
                 }
             }
         }

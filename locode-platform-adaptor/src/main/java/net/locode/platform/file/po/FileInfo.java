@@ -165,7 +165,7 @@ public class FileInfo implements Serializable {
         }
         //this.indexState = other.getIndexState();
         //this.downloadTimes = other.getDownloadTimes();
-        if (StringUtils.isNotBlank(other.getModuleId())) {
+        if (StringUtils.isNotBlank(other.getApplicationId())) {
             this.applicationId = other.getApplicationId();
         }
         if (StringUtils.isNotBlank(other.getModuleId())) {

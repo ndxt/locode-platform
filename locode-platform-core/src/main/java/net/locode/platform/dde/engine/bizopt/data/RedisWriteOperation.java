@@ -70,6 +70,7 @@ public class RedisWriteOperation implements BizOperation {
 
         try(StatefulRedisConnection<String, String> rc = AbstractSourceConnectThreadHolder.fetchRedisConnect(redisInfo)) {
             RedisCommands<String, String> commands = rc.sync();
+            commands.set(redisKey, JSON.toJSONString(writeData));
             //按分
             switch (expireTimeUnit){
                 case "S":
@@ -87,7 +88,6 @@ public class RedisWriteOperation implements BizOperation {
                     commands.expire(redisKey, expireTime * 24 * 3600);
                     break;
             }
-            commands.set(redisKey, JSON.toJSONString(writeData));
             return BizOptUtil.createResponseSuccessData(1);
         }
     }

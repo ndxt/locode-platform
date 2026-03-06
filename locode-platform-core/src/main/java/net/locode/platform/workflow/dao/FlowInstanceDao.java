@@ -24,7 +24,7 @@ public class FlowInstanceDao extends BaseDaoImpl<FlowInstance, String> {
         filterField.put("(date)createTimeBeg",
                 " createTime>= :createTimeBeg");
         filterField.put("(date)createTimeEnd",
-                " createTime<= createTimeEnd  ");
+                " createTime<= :createTimeEnd  ");
         filterField.put("(date)lastUpdateTime" , "lastUpdateTime = :lastUpdateTime");
         filterField.put("flowOptName" , CodeBook.LIKE_HQL_ID);
         filterField.put("flowOptTag" , CodeBook.LIKE_HQL_ID);

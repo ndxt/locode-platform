@@ -40,6 +40,7 @@ public class ViewFlowManagerImpl implements ViewFlowManager {
     @Override
     public JSONArray viewFlowNodes(String flowInstId) {
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
+        if(flowInst == null) return new JSONArray();
         JSONArray flowNodes = nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion());
         for (Object flowNode : flowNodes) {
             JSONObject jsonObject = (JSONObject) flowNode;

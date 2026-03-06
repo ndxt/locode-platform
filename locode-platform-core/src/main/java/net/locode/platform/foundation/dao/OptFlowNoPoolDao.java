@@ -44,7 +44,7 @@ public class OptFlowNoPoolDao extends BaseDaoImpl<OptFlowNoPool, JSONObject> {
         Long lsh = NumberBaseOpt.castObjectToLong(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select min(CUR_NO) as MinNo from F_OPTFLOWNOPOOL" +
                 " where OWNER_CODE = ? and CODE_CODE = ? and CODE_DATE = ?",
-                new Object[]{ownerCode,ownerCode,codeBaseDate }));
+                new Object[]{ownerCode,codeCode,codeBaseDate }));
         return lsh == null ? 0L: lsh;
     }
 

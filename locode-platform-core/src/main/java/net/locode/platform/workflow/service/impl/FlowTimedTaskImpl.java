@@ -73,8 +73,10 @@ public class FlowTimedTaskImpl {
         }
         for (NodeInstance nodeInst : activeNodes){
             NodeInfo nodeInfo = nodeInfoDao.getObjectById(nodeInst.getNodeId());
+            if(nodeInfo == null) continue;
             if(!NodeInfo.TIME_EXPIRE_OPT_NONE.equals(nodeInfo.getExpireOpt())){
                 FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+                if(flowInst == null) continue;
 
                 String message = "业务" + flowInst.getFlowOptName() + "(" + flowInst.getFlowInstId() + ")的" +
                         nodeInfo.getNodeName() + "(" + nodeInst.getNodeInstId() + ") 节点超时预警，请尽快处理。";
@@ -111,12 +113,13 @@ public class FlowTimedTaskImpl {
         }
         for (FlowStage stageInst : activeStages) {
             FlowStageDefine stageInfo = flowStageDefineDao.getStageDefineById(stageInst.getModuleId() ,stageInst.getStageCode());
-
+            if(stageInfo == null) continue;
             if (!NodeInfo.TIME_EXPIRE_OPT_NONE.equals(stageInfo.getExpireOpt())) {
                 List<NodeInstance> activeNodes = nodeInstanceDao.listActiveTimerNodeByFlowStage(
                         stageInst.getFlowInstId(), stageInst.getStageCode());
                 if (activeNodes != null && !activeNodes.isEmpty()) {
                     FlowInstance flowInst = flowInstanceDao.getObjectById(stageInst.getFlowInstId());
+                    if(flowInst == null) continue;
                     List<String> users = new ArrayList<>();
                     String message = "业务" + flowInst.getFlowOptName() + "(" + flowInst.getFlowInstId() + ") 的阶段" +
                             stageInfo.getStageName() + "(" + stageInfo.getStageCode() + ") 超时预警。";
@@ -205,6 +208,7 @@ public class FlowTimedTaskImpl {
         for (NodeInstance nodeInst : activeNodes){
             NodeInfo nodeInfo = nodeInfoDao.getObjectById(nodeInst.getNodeId());
             FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+            if(nodeInfo == null || flowInst == null) continue;
 
             if(NodeInfo.TIME_EXPIRE_OPT_END_FLOW.equals(nodeInfo.getExpireOpt()) ||
                     NodeInfo.TIME_EXPIRE_OPT_SUBMIT.equals(nodeInfo.getExpireOpt()) ||
@@ -377,6 +381,7 @@ public class FlowTimedTaskImpl {
         }
         for (NodeInstance nodeInst : activeNodes){
             FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInst.getFlowInstId());
+            if(flowInst == null) continue;
             //自动提交
             try {
                 SubmitOptOptions submitOptOptions = SubmitOptOptions.create();

@@ -55,7 +55,7 @@ public class HelpDocDao extends BaseDaoImpl<HelpDoc, String> {
             return NumberBaseOpt.castObjectToInteger(
                     DatabaseOptUtils.getScalarObjectQuery(this,
                             "select count(*) as docSum from f_help_doc " +
-                                    "where APPLICATION_ID = ? and PARENT_DOC_ID is nll",
+                                    "where APPLICATION_ID = ? and PARENT_DOC_ID is null",
                             new Object[]{applicationId}), 0);
         }else{
             return NumberBaseOpt.castObjectToInteger(
@@ -77,24 +77,24 @@ public class HelpDocDao extends BaseDaoImpl<HelpDoc, String> {
            if(StringUtils.isBlank(parentDocId)) {
                DatabaseOptUtils.doExecuteSql(this,
                        "update f_help_doc set doc_order = doc_order -1 " +
-                               " where applicationId = ? and parentDocId is null and doc_order > ? and doc_order <= ?",
+                                " where APPLICATION_ID = ? and PARENT_DOC_ID is null and doc_order > ? and doc_order <= ?",
                        new Object[]{applicationId, startOrder, endOrder});
            }else{
                DatabaseOptUtils.doExecuteSql(this,
                        "update f_help_doc set doc_order = doc_order -1 " +
-                               " where parentDocId = ? and doc_order > ? and doc_order <= ?",
+                                " where PARENT_DOC_ID = ? and doc_order > ? and doc_order <= ?",
                        new Object[]{parentDocId, startOrder, endOrder});
            }
        } else if(startOrder > endOrder){
            if(StringUtils.isBlank(parentDocId)) {
                DatabaseOptUtils.doExecuteSql(this,
                        "update f_help_doc set doc_order = doc_order +1 " +
-                               " where applicationId = ? and parentDocId is null and doc_order >= ? and doc_order < ?",
+                                " where APPLICATION_ID = ? and PARENT_DOC_ID is null and doc_order >= ? and doc_order < ?",
                        new Object[]{applicationId, endOrder, startOrder});
            }else{
                DatabaseOptUtils.doExecuteSql(this,
                        "update f_help_doc set doc_order = doc_order +1 "+
-                               " where parentDocId = ? and doc_order >= ? and doc_order < ?",
+                                " where PARENT_DOC_ID = ? and doc_order >= ? and doc_order < ?",
                        new Object[]{parentDocId, endOrder, startOrder});
            }
        }

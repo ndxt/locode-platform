@@ -116,7 +116,8 @@ public class OptLogController extends BaseController {
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
         searchColumn.remove("startPos");
         searchColumn.remove("maxSize");
-        return optLogManager.listOptLog(moduleId, searchColumn, startPos, maxSize);
+        searchColumn.put("moduleId", moduleId);
+        return optLogManager.listOptLog(topUnit, searchColumn, startPos, maxSize);
     }
 
     @Operation(summary = "按应用查询日志条数", description = "按应用查询日志条数。")
@@ -128,7 +129,8 @@ public class OptLogController extends BaseController {
             @Parameter(description = "业务系统名", required = true) @PathVariable String moduleId,
             HttpServletRequest request) {
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
-        return optLogManager.countOptLog(moduleId, searchColumn);
+        searchColumn.put("moduleId", moduleId);
+        return optLogManager.countOptLog(topUnit, searchColumn);
     }
 
 }

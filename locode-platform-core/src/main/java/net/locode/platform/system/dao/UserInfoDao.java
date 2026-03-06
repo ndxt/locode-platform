@@ -116,7 +116,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             String sql = "select count(*) as usersCount from F_USER_INFO t " +
                     "where t.PHONE_NUMBER = ?";
             return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, sql,
-                    new Object[]{userCode, cellPhone}))>0;
+                    new Object[]{cellPhone}))>0;
         }
         String sql = "select count(*) as usersCount from F_USER_INFO t " +
             "where t.USER_CODE <> ? and t.PHONE_NUMBER = ?";
@@ -129,7 +129,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             String sql = "select count(*) as usersCount from F_USER_INFO t " +
                     "where t.EMAIL_NO = ?";
             return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, sql,
-                    new Object[]{userCode, email}))>0;
+                    new Object[]{email}))>0;
         }
         String sql = "select count(*) as usersCount from F_USER_INFO t " +
             "where t.USER_CODE <> ? and t.EMAIL_NO = ?";

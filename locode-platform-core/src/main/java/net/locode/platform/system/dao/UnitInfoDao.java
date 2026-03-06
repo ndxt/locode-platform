@@ -124,7 +124,7 @@ public class UnitInfoDao extends BaseDaoImpl<UnitInfo, String> {
      * @return 机构个数
      */
     public int countUnitByTopUnit(String topUnit) {
-        String sql = " SELECT COUNT(1) COUNT FROM F_UNIT_INFO WHERE 1=1 AND IS_VALID = 'T'  [  :topUnit | AND TOP_UNIT = :topUnit ] ";
+        String sql = " SELECT COUNT(1) COUNT FROM F_UNIT_INFO WHERE 1=1 AND UNIT_STATUS = 'T'  [  :topUnit | AND TOP_UNIT = :topUnit ] ";
         Map<String, Object> params  = StringUtils.isBlank(topUnit)? new HashMap<>():CollectionsOpt.createHashMap("topUnit",topUnit);
         QueryAndParams queryAndParams = QueryAndParams.createFromQueryAndNamedParams(QueryUtils.translateQuery(sql, params));
         logger.info("sql: {},参数：{}",queryAndParams.getQuery(),topUnit);

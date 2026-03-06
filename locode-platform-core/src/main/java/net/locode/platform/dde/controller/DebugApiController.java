@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.certification.CertificateFilter;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
@@ -61,6 +62,7 @@ public class DebugApiController extends DoApiController {
     @PostMapping(value = "/testFormula")
     @Operation(summary = "测试表达式")
     @WrapUpResponseBody
+    @CertificateFilter
     public Object testFormula(@RequestBody JSONObject jsonObject) {
         VariableFormula variableFormula = new VariableFormula();
         variableFormula.setExtendFuncMap(DataSetOptUtil.extendFuncs);

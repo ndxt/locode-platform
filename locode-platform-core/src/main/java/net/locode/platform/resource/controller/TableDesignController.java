@@ -203,7 +203,7 @@ public class TableDesignController extends BaseController {
             return ResponseData.makeErrorMessage(604,
                     getI18nMessage("error.604.object_not_found", request, "ModuleInfo", moduleId));
         }
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getModuleId());
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
         if (applicationInfo == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
         }

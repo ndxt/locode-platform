@@ -87,7 +87,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
         tenantManager.assertCanCreateResource(applicationInfo.getTopUnit(), "A");
 
-        if(StringUtils.isNotBlank(applicationInfo.getAppType())){
+        if(StringUtils.isBlank(applicationInfo.getAppType())){
             applicationInfo.setAppType("L");
         }
         // 生成应用ID

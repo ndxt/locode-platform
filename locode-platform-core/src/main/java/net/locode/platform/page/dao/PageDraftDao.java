@@ -21,14 +21,14 @@ public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
 
     public List<PageDraft> listPageWithDefByApplicationId(String applicationId) {
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
-                JpaMetadata.fetchTableMapInfo(OptApiDraft.class),
+                JpaMetadata.fetchTableMapInfo(PageDraft.class),
                 null, false, "APPLICATION_ID = ? and is_deleted = 'F' ", false, null);
         return this.listObjectsBySql(querySql.getLeft(), new Object[] {applicationId});
     }
 
     public List<PageDraft> listPageWithDefByModuleId(String moduleId) {
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
-                JpaMetadata.fetchTableMapInfo(OptApiDraft.class),
+                JpaMetadata.fetchTableMapInfo(PageDraft.class),
                 null, false, "MODULE_ID = ? and is_deleted = 'F' ", false, null);
         return this.listObjectsBySql(querySql.getLeft(), new Object[] {moduleId});
     }

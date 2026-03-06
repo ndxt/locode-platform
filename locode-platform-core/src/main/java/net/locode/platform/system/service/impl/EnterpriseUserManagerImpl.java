@@ -108,7 +108,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             if ("userStatus".equals(fieldKey)) {
                 boolean isDisable = StringUtils.equalsAny(ent.getValue(),
                         "F", "false", "514", "546", "66050", "66080", "66082");
-                userInfo.setUserSex(isDisable ? "F" : "T");
+                userInfo.setUserStatus(isDisable ? "F" : "T");
                 continue;
             }
             ReflectionOpt.setFieldValue(userInfo, fieldKey, ent.getValue(), String.class);

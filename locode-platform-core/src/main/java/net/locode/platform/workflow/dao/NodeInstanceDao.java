@@ -40,13 +40,13 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
 
     @Transactional
     public void updateNodeTimerStatus(String nodeInstId, String state) {
-        String sql = "update f_node_instance set TIMER_STATUS = ? where node_Inst_Id = ?";
+        String sql = "update f_flow_node_instance set TIMER_STATUS = ? where node_Inst_Id = ?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{ state, nodeInstId});
     }
 
     @Transactional
     public void updateNodeInstParam(String nodeInstId, String nodeParam) {
-        String sql = "update f_node_instance set NODE_PARAM = ? where node_Inst_Id = ?";
+        String sql = "update f_flow_node_instance set NODE_PARAM = ? where node_Inst_Id = ?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{ nodeParam, nodeInstId});
     }
 
@@ -58,7 +58,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
      */
     @Transactional
     public void updateNodeInstState(String nodeInstId, String state) {
-        String sql = "update f_node_instance set node_State = ? where node_Inst_Id = ?";
+        String sql = "update f_flow_node_instance set node_State = ? where node_Inst_Id = ?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{ state, nodeInstId});
     }
 
@@ -70,7 +70,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
 
     @Transactional
     public List<NodeInstance> listNodeInstByFlowInst(String flowInstId) {
-        return this.listObjectsByFilter("where node_State= ?",
+        return this.listObjectsByFilter("where flow_Inst_Id= ?",
                 new Object[]{flowInstId});
     }
 
@@ -127,7 +127,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     @Transactional
     public int countActiveTimerNodeByFlowStage(String flowInstId, String flowStageCode) {
         Object obj = DatabaseOptUtils.getScalarObjectQuery(this,
-                "select count(*) as activeNodes from f_node_instance where flow_Inst_Id = ? and STAGE_CODE = ? " +
+                "select count(*) as activeNodes from f_flow_node_instance where flow_Inst_Id = ? and STAGE_CODE = ? " +
                         "and node_state in ('N','W','S')",
                 new Object[]{flowInstId, flowStageCode});
         return NumberBaseOpt.castObjectToInteger(obj,0);
@@ -141,8 +141,8 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     public JSONArray viewFlowNodes(String flowInstId, String  flowCode, long version) {
         String sql = "select n.NODE_ID, n.NODE_CODE, n.NODE_NAME, n.NODE_DESC, " +
                 " t.NODE_INST_ID, t.NODE_STATE, t.CREATE_TIME, t.LAST_UPDATE_TIME, t.last_updator " +
-                " from wf_node n " +
-                " left join (select * from f_node_instance where FLOW_INST_ID = ? ) t " +
+                " from F_FLOW_NODE_INFO n " +
+                " left join (select * from f_flow_node_instance where FLOW_INST_ID = ? ) t " +
                 " on n.NODE_ID = t.NODE_ID  " +
                 " where n.NODE_TYPE = 'C' and n.FLOW_CODE = ? and n.FLOW_VERSION = ?" +
                 " order by  t.last_update_time asc ,NODE_STATE desc";
@@ -156,10 +156,10 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     public JSONArray viewFlowNodeState(String flowInstId, String  flowCode, long version, Map<String, Object> searchColumn) {
         String sql = "select n.NODE_ID, n.NODE_CODE, n.NODE_NAME, n.NODE_DESC, " +
                 " t.NODE_SUMS, t.NODE_STATE, t.CREATE_TIME, t.LAST_UPDATE_TIME, t.last_updator " +
-                " from wf_node n " +
+                " from F_FLOW_NODE_INFO n " +
                 " left join (select NODE_ID, count(*) as NODE_SUMS, min(CREATE_TIME) as CREATE_TIME," +
                 " max(last_updator) as last_updator, max(LAST_UPDATE_TIME) as LAST_UPDATE_TIME, max(NODE_STATE) as NODE_STATE " +
-                " from f_node_instance where FLOW_INST_ID = :flowInstId " +
+                " from f_flow_node_instance where FLOW_INST_ID = :flowInstId " +
                 " group by NODE_ID) t " +
                 " on n.NODE_ID = t.NODE_ID  " +
                 " where n.NODE_TYPE = 'C' and n.FLOW_CODE = :flowCode and n.FLOW_VERSION = :version " +
@@ -181,7 +181,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     public JSONArray viewFlowNodes(String  flowCode, long version, Map<String, Object> searchColumn) {
 
         String sql = "select n.NODE_ID, n.NODE_CODE, n.NODE_NAME, n.NODE_DESC "+
-                " from wf_node n "+
+                " from F_FLOW_NODE_INFO n "+
                 " where n.NODE_TYPE = 'C' and n.FLOW_CODE = :flowCode and n.FLOW_VERSION = :version" +
                 "[ :(startWith)nodeCodeStart | and c.NODE_CODE like :nodeCodeStart]" +
                 "[ :stageArr | and n.STAGE_CODE in (:stageArr) ]" +
@@ -196,7 +196,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
     }
 
     public void updateNodeStateById(FlowInstance wfFlowInst) {
-        String sql = "update f_node_instance set NODE_STATE=?, LAST_UPDATE_TIME=?,last_updator=? " +
+        String sql = "update f_flow_node_instance set NODE_STATE=?, LAST_UPDATE_TIME=?,last_updator=? " +
                 "where NODE_STATE = 'N' and FLOW_INST_ID=?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{wfFlowInst.getInstState(),
                 wfFlowInst.getLastUpdateTime(), wfFlowInst.getLastUpdator(), wfFlowInst.getFlowInstId()});
@@ -215,7 +215,7 @@ public class NodeInstanceDao extends BaseDaoImpl<NodeInstance, String> {
                     "c.OPT_API_ID, c.EXPIRE_OPT, b.STAGE_CODE, b.GRANTOR, b.last_updator," +
                     "b.LAST_UPDATE_TIME, b.TIMER_STATUS, c.MODULE_ID, b.PREV_NODE_INST_ID, b.pause_time, " +
                     "b.warning_time, c.Time_Limit as promise_Time, b.RUN_TOKEN, b.NODE_PARAM " +
-                    "from f_node_instance b join WF_NODE c on (b.NODE_ID = c.NODE_ID) " +
+                    "from f_flow_node_instance b join F_FLOW_NODE_INFO c on (b.NODE_ID = c.NODE_ID) " +
                     "where 1=1 [ :flowInstId| and b.FLOW_INST_ID = :flowInstId]"  +
                     "[ :nodeState| and b.NODE_STATE = :nodeState]" +
                     "[ :stageArr | and c.STAGE_CODE in (:stageArr) ]" +

@@ -98,7 +98,7 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
 
     public void updateApiDocument(String optApiId, JSONObject requestParams, String fakeData) {
         String extProps = StringBaseOpt.objectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select EXT_PROPS from F_OPT_API_INFO where OPT_API_ID = ?",
+                "select EXT_PROPS from F_OPT_API_DRAFT where OPT_API_ID = ?",
                 new Object[]{optApiId}));
         JSONObject extPropsObj = JSONObject.parseObject(extProps);
         if(extPropsObj == null){

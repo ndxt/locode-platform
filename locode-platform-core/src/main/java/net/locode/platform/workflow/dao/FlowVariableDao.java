@@ -49,8 +49,8 @@ public class FlowVariableDao extends BaseDaoImpl<FlowVariable, JSONObject> {
             if(StringUtils.isNotBlank(varValue)) {
                 variables.add(new FlowVariable(flowInstId, NodeInstance.RUN_TOKEN_GLOBAL,
                         StringBaseOpt.castObjectToString(json[0]),
-                        StringBaseOpt.castObjectToString(json[1]),
-                        varValue));
+                        varValue,
+                        StringBaseOpt.castObjectToString(json[1])));
             }
         }
         return variables;

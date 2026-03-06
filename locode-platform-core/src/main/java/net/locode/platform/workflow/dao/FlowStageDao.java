@@ -22,7 +22,7 @@ public class FlowStageDao extends BaseDaoImpl<FlowStage, JSONObject> {
     @Transactional
     public FlowStage getFlowStageById(String flowInstId, String stageId) {
         return this.getObjectById(CollectionsOpt.createHashMap("flowInstId",flowInstId,
-                "stageId", stageId));
+                "stageCode", stageId));
     }
 
     @Transactional
@@ -51,7 +51,7 @@ public class FlowStageDao extends BaseDaoImpl<FlowStage, JSONObject> {
 
     @Transactional
     public void updtStageTimerStatus(String flowInstId, String stageId, String state) {
-        String sql = "update WF_STAGE_INSTANCE set TIMER_STATUS = ? where FLOW_INST_ID = ? and STAGE_ID = ?";
+        String sql = "update f_flow_stage set TIMER_STATUS = ? where FLOW_INST_ID = ? and STAGE_CODE = ?";
         DatabaseOptUtils.doExecuteSql(this, sql, new Object[]{ state, flowInstId, stageId});
     }
 }

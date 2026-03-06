@@ -24,7 +24,7 @@ public class NodeInfoDao extends BaseDaoImpl<NodeInfo, String>
         paramMap.put("flowCode", flowCode);
         paramMap.put("version", version);
 
-        List<NodeInfo> nodeList = this.listObjectsByFilter("where unit_Exp is not null",paramMap);
+        List<NodeInfo> nodeList = this.listObjectsByFilter("where unit_Exp is not null and FLOW_CODE = :flowCode and FLOW_VERSION = :version",paramMap);
 
         Set<String> unitExpSet = new HashSet<String>();
 
@@ -48,6 +48,6 @@ public class NodeInfoDao extends BaseDaoImpl<NodeInfo, String>
         List<NodeInfo> nodes = this.listObjectsBySql(
             "select a.* from F_FLOW_NODE_INSTANCE b join F_FLOW_NODE_INFO a on b.NODE_ID = a.NODE_ID " +
             "where b.NODE_INST_ID = ?", new Object[]{nodeInstId});
-        return nodes==null ? null : nodes.get(0);
+        return (nodes == null || nodes.isEmpty()) ? null : nodes.get(0);
     }
 }

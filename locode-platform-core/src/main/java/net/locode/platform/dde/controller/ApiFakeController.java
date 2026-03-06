@@ -95,7 +95,7 @@ public class ApiFakeController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
                 "GET");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, GET:"+request.getRequestURI());
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, GET:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
         }
         returnFakeData(apiInfo.getLeft(), ConstantValue.TASK_TYPE_GET,
                 null, request, response);
@@ -108,7 +108,7 @@ public class ApiFakeController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
                 "POST");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, POST:"+request.getRequestURI());
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, POST:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
         }
         returnFakeData(apiInfo.getLeft(), ConstantValue.TASK_TYPE_POST,
                 null, request, response);
@@ -121,7 +121,7 @@ public class ApiFakeController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
                 "PUT");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, PUT:"+request.getRequestURI());
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, PUT:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
         }
         returnFakeData(apiInfo.getLeft(), ConstantValue.TASK_TYPE_PUT,
                 null, request, response);
@@ -134,7 +134,7 @@ public class ApiFakeController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
                 "DELETE");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, DELETE:"+request.getRequestURI());
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, DELETE:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
         }
         returnFakeData(apiInfo.getLeft(), ConstantValue.TASK_TYPE_DELETE,
                 null, request, response);

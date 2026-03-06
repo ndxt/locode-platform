@@ -1,5 +1,6 @@
 package net.locode.platform.system.po;
 
+import com.alibaba.fastjson2.annotation.JSONField;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -40,6 +41,7 @@ public class LoginInfo implements Serializable {
 
     @Column(name = "ACCESS_TOKEN")
     @Schema(title = "有效令牌，autoLogin时使用")
+    @JSONField(serialize = false)
     private String accessToken;
 
     @Column(name = "AUTH_LEVEL")

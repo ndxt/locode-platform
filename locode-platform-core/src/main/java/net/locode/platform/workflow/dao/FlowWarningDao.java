@@ -43,7 +43,7 @@ public class FlowWarningDao extends BaseDaoImpl<FlowWarning, String> {
 
     @Transactional
     public List<FlowWarning> listFlowWarning(String flowInstId, String warningType,String objType, PageDesc pageDesc) {
-        return this.listObjectsByFilterAsJson("where flow_Inst_Id = ? and (node_Inst_Id = '0' or node_Inst_Id = null)" +
+        return this.listObjectsByFilterAsJson("where flow_Inst_Id = ? and (node_Inst_Id = '0' or node_Inst_Id IS NULL)" +
                 " and OBJ_TYPE = ? and warning_type = ?",
             new Object[]{flowInstId, objType, warningType}, pageDesc).toJavaList(FlowWarning.class);
     }
@@ -56,12 +56,12 @@ public class FlowWarningDao extends BaseDaoImpl<FlowWarning, String> {
 
 
     public List<FlowWarning> listFlowWarningByWarningCode(String warningCode, PageDesc pageDesc) {
-        return this.listObjectsByFilterAsJson("where warning_Code = ?",
+        return this.listObjectsByFilterAsJson("where WARNING_ID = ?",
             new Object[]{warningCode}, pageDesc).toJavaList(FlowWarning.class);
     }
 
     public List<FlowWarning> listNeedNotifyWarning() {
-        return this.listObjectsByFilter("where notice_State = '0'", new Object[]{});
+        return this.listObjectsByFilter("where SEND_STATE = '0'", new Object[]{});
     }
 
 }

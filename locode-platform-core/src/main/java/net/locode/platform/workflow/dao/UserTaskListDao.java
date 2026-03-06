@@ -40,23 +40,23 @@ import java.util.Map;
 public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
 
     private final static String flowInstStateSqlMySql = "select aa.FLOW_INST_ID, group_concat(DISTINCT bb.Node_Name) as node_name " +
-        "from f_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
+        "from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
     private final static String flowInstStateSqlPG = "select aa.FLOW_INST_ID, string_agg(DISTINCT bb.Node_Name) as node_name " +
-        "from f_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
+        "from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
     private final static String flowInstStateSqlOracle12c = "select aa.FLOW_INST_ID, " +
         "listagg(to_char(bb.Node_Name),',') within group (order by cc.last_update_time) as node_name " +
-        "from f_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
+        "from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID";
 
     private final static String flowInstStateSqlChinese = "select aa.FLOW_INST_ID, wm_concat(DISTINCT bb.Node_Name) as node_name " +
-        "from f_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
+        "from f_flow_node_instance cc join f_flow_instance aa on (aa.FLOW_INST_ID = cc.FLOW_INST_ID) " +
         " join f_flow_node_info bb on (cc.NODE_ID = bb.NODE_ID)" +
         " group by aa.FLOW_INST_ID ";
 
@@ -69,7 +69,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         " left join ";//  ("+flowInstStateSql+") n " +
 
     private final static String userCompleteTaskBaseSqlPart2 = "n on n.FLOW_INST_ID=t.FLOW_INST_ID " +
-        " where t.flow_inst_id in  (select w.flow_inst_id from f_node_instance w join f_flow_node_info n " +
+        " where t.flow_inst_id in  (select w.flow_inst_id from f_flow_node_instance w join f_flow_node_info n " +
         " on n.node_id=w.node_id where w.NODE_STATE in ('C', 'F', 'P') [ :userCode| and w.last_updator=:userCode] " +
         " [ :nodeCode| and n.node_code = :nodeCode] [ :nodeCodes | and n.node_code in (:nodeCodes)]  )" +
         " [ :(like)flowOptName| and t.flow_Opt_Name like :flowOptName] " +
@@ -90,7 +90,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token " +
-        "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+        "from f_flow_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
         "join f_flow_node_info c on (b.NODE_ID = c.NODE_ID) " +
         "where b.NODE_INST_ID = ?";
 
@@ -102,7 +102,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
-        "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+        "from f_flow_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
             "join f_flow_node_info c on (b.NODE_ID = c.NODE_ID) " +
         // (b.task_assigned = 'S' or b.task_assigned = 'P' or b.task_assigned = 'T')
         "where b.node_state = 'N' and a.inst_state = 'N' and b.task_assigned = 'S' [ :flowInstId| and b.FLOW_INST_ID = :flowInstId]" +
@@ -140,7 +140,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
-        "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+        "from f_flow_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
         "join f_flow_node_info c on (b.NODE_ID = c.NODE_ID) " +
         "join f_role_relegate g on ( g.GRANTOR = b.user_code and " +
             " ( (g.MODULE_ID is not null and g.MODULE_ID = a.MODULE_ID) or " + // 按业务委托 或者 按角色委托
@@ -183,7 +183,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, " +
             "a.USER_CODE as CREATOR_CODE, b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
             "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
-            "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+            "from f_flow_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
             "join f_flow_node_info c on (b.NODE_ID = c.NODE_ID) " +
             "where b.node_state = 'N' and a.inst_state = 'N' and b.task_assigned = 'D' " ;
             // " and c.role_type='GW' 目前只有这个
@@ -222,7 +222,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "b.LAST_UPDATE_TIME,b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token,a.pre_inst_id " +
-        "from f_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
+        "from f_flow_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
         "join f_flow_node_info c on (b.NODE_ID = c.NODE_ID) " +
         "where b.node_state = 'N' and a.inst_state = 'N' "+
          "[ :(splitforin)unitCode| and b.unit_code in ( :unitCode )]" +

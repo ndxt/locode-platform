@@ -147,7 +147,7 @@ public class DictionaryController extends BaseController {
         }
         BeanUtils.copyProperties(dataCatalog, dbDataCatalog, "topUnit", "catalogStyle", "catalogCode");
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        dataCatalog.setLastUpdator(currentUser.getUserCode());
+        dbDataCatalog.setLastUpdator(currentUser.getUserCode());
         dictionaryManager.updateDataCatalog(dbDataCatalog);
         return ResponseData.successResponse;
     }

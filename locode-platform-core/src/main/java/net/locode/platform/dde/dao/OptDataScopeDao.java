@@ -15,7 +15,7 @@ import java.util.List;
 public class OptDataScopeDao extends BaseDaoImpl<OptDataScope, String> {
 
     public List<String> listDataScopeFilters(Collection<String> scopeCodes){
-        String sqlSen = "select FILTER_CONDITION from F_OPT_DATA_SCOPE where OPT_SCOPE_CODE in (:roleCodes)";
+        String sqlSen = "select FILTER_CONDITION from F_OPT_DATA_SCOPE where OPT_SCOPE_CODE in (:scopeCodes)";
         List<Object[]> objs = DatabaseOptUtils.listObjectsByNamedSql(this, sqlSen,
                 CollectionsOpt.createHashMap("scopeCodes", scopeCodes));
         if(objs==null) return null;

@@ -107,7 +107,7 @@ public class FlowTransition implements Serializable {
         if( other.getLimitType() != null)
             this.limitType= other.getLimitType();
         if( other.getTimeLimit() != null)
-            this.limitType= other.getTimeLimit();
+            this.timeLimit= other.getTimeLimit();
         if( other.getCanIgnore() != null)
             this.canIgnore= other.getCanIgnore();
     }

@@ -42,7 +42,7 @@ public class UserUnitDao extends BaseDaoImpl<UserUnit, String> {
                 "us.IS_VALID = :isValid)");
         filterField.put("userType", "user_code in (select us.USER_CODE from F_USER_INFO us where " +
             "us.user_type = :userType)");
-        filterField.put("(STARTWITH)unitPath","UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)]");
+        filterField.put("(STARTWITH)unitPath","UNIT_CODE IN (select UNIT_CODE from F_UNIT_INFO where UNIT_PATH like :unitPath)");
         filterField.put(CodeBook.SELF_ORDER_BY, "userOrder asc");
         return filterField;
     }

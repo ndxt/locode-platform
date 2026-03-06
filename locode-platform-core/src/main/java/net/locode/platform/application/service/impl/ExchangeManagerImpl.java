@@ -337,6 +337,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         for (DataCatalog dataCatalog : dataCatalogs) {
             JSONObject json = JSONObject.from(dataCatalog);
             json.put("details", dataDictionaryDao.listDataDictionary(dataCatalog.getCatalogCode()));
+            jsonArray.add(json);
         }
         return jsonArray;
     }

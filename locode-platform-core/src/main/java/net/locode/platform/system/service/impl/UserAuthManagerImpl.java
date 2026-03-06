@@ -147,10 +147,10 @@ public class UserAuthManagerImpl implements UserAuthManager {
         }
         loginInfo.setAccessToken(request.getSession().getId());
         loginInfo.setAuthLevel(1);
-        if(StringUtils.isBlank(loginUser.getTopUnit())) {
+        if(StringUtils.isNotBlank(loginUser.getTopUnit())) {
             loginInfo.setTopUnit(loginUser.getTopUnit());
         }
-        if(StringUtils.isBlank(loginUser.getApplicationId())) {
+        if(StringUtils.isNotBlank(loginUser.getApplicationId())) {
             loginInfo.setApplicationId(loginUser.getApplicationId());
         }
         loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));

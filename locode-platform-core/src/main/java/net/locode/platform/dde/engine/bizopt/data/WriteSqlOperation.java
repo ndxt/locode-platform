@@ -370,7 +370,7 @@ public class WriteSqlOperation implements BizOperation {
                         DatabaseAccess.setQueryStmtParameters(insertStmt, insertSqlPair.getRight(), objectForSave);
                         insertStmt.executeUpdate();
                         ResultSet idRs = insertStmt.getGeneratedKeys();
-                        if(idRs !=null && rs.next()) {
+                        if(idRs !=null && idRs.next()) {
                             object.put(column.getPropertyName(), idRs.getObject(1));
                             idRs.close();
                         }

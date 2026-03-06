@@ -69,6 +69,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
         }
         //动态分配的任务
         FlowInstance flowInst = flowInstanceDao.getObjectById(userTask.getFlowInstId());
+        if(flowInst == null) return CollectionsOpt.createList(userTask);
         UnitInfo ui;
         if(StringUtils.isBlank(userTask.getUnitCode())){
             ui = CodeRepositoryUtil.getUnitInfoByCode(flowInst.getTopUnit(), flowInst.getUnitCode());
@@ -76,6 +77,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
             //获取租户
             ui = CodeRepositoryUtil.getUnitInfoByCode(flowInst.getTopUnit(), userTask.getUnitCode());
         }
+        if(ui == null) return CollectionsOpt.createList(userTask);
         UserUnitFilterCalcContext context = new SystemUserUnitFilterCalcContext(ui.getTopUnit());
         Set<String> optUsers = SysUserFilterEngine.getUsersByRoleAndUnit(context,
                 SysUserFilterEngine.ROLE_TYPE_GW, userTask.getRoleCode(), userTask.getUnitCode());
@@ -260,6 +262,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
     public void changeRelegateValid(RoleRelegate roleRelegate) {
         String valid = roleRelegate.getRelegateStatus();
         RoleRelegate relegate = roleRelegateDao.getObjectById(roleRelegate.getRelegateId());
+        if(relegate == null) return;
         String isValid = relegate.getRelegateStatus();
         if (!isValid.equalsIgnoreCase(valid)) {
             relegate.setRelegateStatus(valid);
@@ -353,6 +356,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                     nodeInstanceDao.updateObject(fields, nodeInstance);
                     //日志
                     FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
+                    if(flowInst == null) continue;
                     OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                                     managerUser.getUserCode(), nodeInstance,
                                     "任务从 " + fromUserCode + " 转移到" + toUserCode + ":" + moveDesc, null)
@@ -422,6 +426,7 @@ public class FlowTaskManagerImpl implements FlowTaskManager {
                 nodeInstanceDao.updateObject(fields, nodeInstance);
                 //日志
                 FlowInstance flowInst = flowInstanceDao.getObjectById(nodeInstance.getFlowInstId());
+                if(flowInst == null) continue;
                 OperationLog wfactlog = FlowOptUtils.createActionLog(flowInst.getTopUnit(),
                                 managerUser.getUserCode(), nodeInstance,
                                 "任务重新分配:" + JSON.toJSONString(taskMove), null)

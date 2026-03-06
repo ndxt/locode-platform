@@ -100,8 +100,9 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日等等")
     @PutMapping("/updateSelf")
     @WrapUpResponseBody
+    @CertificateFilter
     public void updateUserSelfInfo(@RequestBody UserInfo userInfo, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.getSessionUser(request);
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         userInfo.setUserCode(currentUser.getUserCode());
         UserInfo dbUser = userInfoManager.getUserByCode(userInfo.getUserCode());
         dbUser.copyNormalInfo(userInfo);
@@ -113,6 +114,7 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "修改用户手机号码")
     @PutMapping("/changePhone")
     @WrapUpResponseBody
+    @CertificateFilter
     public void changePhoneNumber(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
         SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
         codeVerifyManager.checkVerifyCode(userInfo, false);
@@ -125,6 +127,7 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "修改用户登录名")
     @PutMapping("/changeLoginName")
     @WrapUpResponseBody
+    @CertificateFilter
     public void changeLoginName(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
         SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
         codeVerifyManager.checkVerifyCode(userInfo, true);
@@ -137,6 +140,7 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "修改用户Email")
     @PutMapping("/changeEmail")
     @WrapUpResponseBody
+    @CertificateFilter
     public void changeEmailId(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
         SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
         codeVerifyManager.checkVerifyCode(userInfo, false);
