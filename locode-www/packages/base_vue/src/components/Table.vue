@@ -14,7 +14,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, useSlots } from 'vue'
+import { ref, reactive, computed, watch, useSlots } from 'vue'
 
 const props = defineProps({
     column: { type: String, default: '', required: true },
@@ -115,6 +115,11 @@ const reload = async (params, page, sort) => {
     // }]
     return dataSource.value
 }
+watch(() => props.data, (val) => {
+    if (val) {
+        dataSource.value = setKey(val)
+    }
+}, { immediate: true })
 const change = ({ current, pageSize }, filters, { field, order }) => {
     pagination.current = current
     pagination.pageSize = pageSize

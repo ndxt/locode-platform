@@ -144,6 +144,7 @@ import { message } from 'ant-design-vue'
 import { appApipi, tempAsk } from '@/api'
 import { checkLogin } from '../commons/utils'
 import { Modal, Table } from '@/components'
+import { getCache } from '@/utils'
 
 const emit = defineEmits(['ok'])
 const store = useStore()
@@ -151,7 +152,7 @@ const userInfo = computed(() => store.state.user.userInfo)
 const osInfo = computed(() => store.state.appInfo.osInfo)
 const typeDesc = type => store.state.databaseType.find(d => d.value === type)?.label || ''
 const headers = computed(() => {
-  return { 'x-auth-token': localStorage.getItem('accessToken') || '' }
+  return { 'x-auth-token': getCache('accessToken') || '' }
 })
 const ModalRef = ref(null)
 const FormRef = ref(null)

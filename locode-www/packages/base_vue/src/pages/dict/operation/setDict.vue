@@ -37,7 +37,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
@@ -114,8 +114,6 @@ const reloadDetail = async data => {
     },
   }).sort((a, b) => a.dataOrder - b.dataOrder)
   expandKeys.value = formData.dataDictionaries.map((m, i) => i + 1)
-  await nextTick()
-  TableRef.value.reload()
 }
 const setDetail = async (data, { id } = {}) => {
   const list = flatTree(formData.dataDictionaries)

@@ -16,6 +16,7 @@
                 <a-tooltip title="重做"><RedoOutlined @click="redo" :class="{ disabled: !canRedo }" /></a-tooltip>
                 <a-divider type="vertical" />
                 <a-tooltip title="保存"><SaveOutlined @click="saveGraph" /></a-tooltip>
+                <a-tooltip title="历史版本"><HistoryOutlined @click="openHistory" /></a-tooltip>
                 <a-tooltip title="导出JSON"><ExportOutlined @click="exportJson" /></a-tooltip>
                 <a-tooltip title="导出图片"><PictureOutlined @click="exportImage" /></a-tooltip>
                 <a-divider type="vertical" />
@@ -32,6 +33,7 @@
             <SetTable ref="EditTableRef" fromLF :row="editingNode" @ok="updateTableNode" />
             <SetRelation ref="EditRelationRef" :edge="editingEdge" @ok="updateEdgeRelation" @cancel="cancelEdgeRelation" />
         </div>
+        <HistoryVersion ref="HistoryVersionRef" :projectName="'当前项目'" :getGraphData="getSnapshot" @rollback="rollbackVersion" />
     </div>
 </template>
 
@@ -49,8 +51,9 @@ import {
 import { initEvents, registerEvents } from './event.js'
 import SetTable from '@/pages/database/operation/setTable.vue'
 import SetRelation from './operation/setRelation.vue'
+import HistoryVersion from './operation/historyVersion.vue'
 
-const graphData = ref(getCache('logicFlowData') || defaultGraphData)
+const graphData = ref(getCache('logicFlowData')?.current || defaultGraphData)
 
 const store = useStore()
 const useDark = computed(() => store.getters.useDark)
@@ -60,10 +63,10 @@ const CanvasRef = ref(null)
 const getLf = () => CanvasRef.value?.getInstance()
 
 const handleSave = (data) => {
-    setCache('logicFlowData', data)
+    setCache('logicFlowData', { current: data })
 }
 const handleChange = (data) => {
-    setCache('logicFlowData', data)
+    setCache('logicFlowData', { current: data })
 }
 const emit = (event, data) => {
     if (event === 'save') handleSave(data)
@@ -159,6 +162,16 @@ const updateEdgeRelation = (data) => {
 
 const cancelEdgeRelation = () => {
     pendingEdge = null
+}
+
+const HistoryVersionRef = ref(null)
+const openHistory = () => HistoryVersionRef.value?.open()
+const getSnapshot = () => getLf()?.getGraphData()
+const rollbackVersion = (graphData) => {
+    const lf = getLf()
+    if (!lf || !graphData) return
+    lf.render(graphData)
+    setCache('logicFlowData', { current: graphData })
 }
 </script>
 

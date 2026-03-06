@@ -166,7 +166,6 @@ const reloadRole = async () => {
   })
   if (code === 0 && data && data.length) {
     roleList.value = data
-    RoleRef.value.reload()
   }
 }
 const dispense = async ({ resourceId, resourceType, reload = () => null }) => {
