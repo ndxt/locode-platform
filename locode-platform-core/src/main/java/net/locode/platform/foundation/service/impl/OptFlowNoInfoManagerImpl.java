@@ -79,7 +79,7 @@ public class OptFlowNoInfoManagerImpl implements OptFlowNoInfoManager {
 
     @Override
     @Transactional
-    public boolean reserveLsh(String ownerCode, String codeCode, Date codeBaseDate, Long lsh) {
+    public synchronized boolean reserveLsh(String ownerCode, String codeCode, Date codeBaseDate, Long lsh) {
         if (StringUtils.isBlank(ownerCode)) {
             ownerCode = OptFlowNoInfoManager.DefaultOwnerCode;
         }

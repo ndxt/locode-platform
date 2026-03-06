@@ -39,7 +39,7 @@ public abstract class AbstractHttpContextCreator {
         if(BooleanBaseOpt.castObjectToBoolean(extProps.get("storeCookie"),false)) {
             context.enableCookie(true);
         }
-        context.timeout(NumberBaseOpt.castObjectToInteger(extProps.get("connectTimeout"), -1));
+        context.timeout(NumberBaseOpt.castObjectToInteger(extProps.get("connectTimeout"), 30000));
         CloseableHttpClient httpClient = HttpExecutor.createHttpClient(context);
         context.client(httpClient);
         loginOpt(dsDesc, context);

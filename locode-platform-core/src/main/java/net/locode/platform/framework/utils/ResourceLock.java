@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class ResourceLock {
-    public static final int MAX_ACTIVE_TIME_SECONDS = 120 * 1000;
+    public static final int MAX_ACTIVE_TIME_MILLIS = 120 * 1000;
     @Data
     @AllArgsConstructor
     static class LockUser{
@@ -27,10 +27,11 @@ public abstract class ResourceLock {
             return;
         }
 
-        LockUser lockInfo = resourceLockMap.get(resourceId);
         Date currentTime = DatetimeOpt.currentUtilDate();
+        LockUser newLock = new LockUser(lockUser, currentTime);
+        LockUser lockInfo = resourceLockMap.putIfAbsent(resourceId, newLock);
         if(lockInfo==null){
-            resourceLockMap.put(resourceId, new LockUser(lockUser, currentTime));
+            // 成功获取锁
             return;
         }
         if(StringUtils.equals(lockUser, lockInfo.getUserCode())){
@@ -38,10 +39,8 @@ public abstract class ResourceLock {
             return;
         }
         //已超时 失效
-        if( currentTime.getTime() - lockInfo.getLockedTime().getTime() > MAX_ACTIVE_TIME_SECONDS){
-            lockInfo.setUserCode(lockUser);
-            lockInfo.setLockedTime(currentTime);
-            resourceLockMap.put(resourceId, lockInfo);
+        if( currentTime.getTime() - lockInfo.getLockedTime().getTime() > MAX_ACTIVE_TIME_MILLIS){
+            resourceLockMap.put(resourceId, newLock);
             return;
         }
         String userName = CodeRepositoryUtil.getUserName(topUnit, lockInfo.getUserCode());
@@ -78,11 +77,8 @@ public abstract class ResourceLock {
         if(StringUtils.isBlank(lockUser)){
             return;
         }
-        for(Map.Entry<String, LockUser> ent: resourceLockMap.entrySet()) {
-            if(lockUser.equals(ent.getValue().getUserCode())) {
-                resourceLockMap.remove(ent.getKey());
-            }
-        }
+        resourceLockMap.entrySet().removeIf(ent ->
+            lockUser.equals(ent.getValue().getUserCode()));
     }
 
 }

@@ -38,11 +38,9 @@ public class SecurityMetadata {
             = new ConcurrentHashMap<>();
 
     public static CachedMap<String, UserPowerInfo> fetchUserPowerInfo(String userCode) {
-        if(!userRolesRepo.containsKey(userCode)) {
-            userRolesRepo.put(userCode, new CachedMap<>((topUnit) -> SecurityMetadata.fetchUserRoles(topUnit, userCode),
+        return userRolesRepo.computeIfAbsent(userCode,
+            uc -> new CachedMap<>((topUnit) -> SecurityMetadata.fetchUserRoles(topUnit, uc),
                     ICachedObject.DEFAULT_REFRESH_PERIOD));
-        }
-        return userRolesRepo.get(userCode);
     }
 
     public static void evictCache(String cacheName, String mapKey){

@@ -7,11 +7,13 @@ import net.locode.platform.resource.service.ResourceInfoManager;
 import net.locode.platform.system.service.TenantManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
 
 @Service("resourceInfoManager")
+@Transactional
 public class ResourceInfoManagerImpl implements ResourceInfoManager {
 
     @Autowired

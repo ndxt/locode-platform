@@ -93,12 +93,8 @@ public abstract class DictionaryMapUtils {
     public static List<DictionaryMapColumn> getDictionaryMapColumns
             (Class<?> objType){
         String className = objType.getName();
-        List<DictionaryMapColumn> fieldDictionaryMaps = DICTIONARY_MAP_METADATA_CLASSPATH.get(className);
-        if(fieldDictionaryMaps == null){
-            fieldDictionaryMaps = innerFetchDictionaryMapColumns(objType);
-            DICTIONARY_MAP_METADATA_CLASSPATH.put(className, fieldDictionaryMaps);
-        }//end of for
-        return fieldDictionaryMaps;
+        return DICTIONARY_MAP_METADATA_CLASSPATH.computeIfAbsent(className,
+            k -> innerFetchDictionaryMapColumns(objType));
     }
 
     /**

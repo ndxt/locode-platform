@@ -24,22 +24,19 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.text.SimpleDateFormat;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.TimeZone;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 
 @Service
 public class OfflineMessagePusher implements MessageSender {
 
-    private static final SimpleDateFormat UTC_FORMAT = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'");
-
-    static {
-        UTC_FORMAT.setTimeZone(TimeZone.getTimeZone("UTC"));
-    }
+    private static final DateTimeFormatter UTC_FORMAT =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
 
     // 限制并发数，确保系统稳定运行
     private static final Semaphore semaphore = new Semaphore(50);
@@ -146,7 +143,7 @@ public class OfflineMessagePusher implements MessageSender {
                         .type("DEVICE")
                         .value(device.getDeviceId())
                         .build())
-                .options(PushTask.Options.builder().expireTime(UTC_FORMAT.format(expireTime))
+                .options(PushTask.Options.builder().expireTime(UTC_FORMAT.format(expireTime.toInstant()))
                         .useChannels("HUAWEI,XIAOMI,VIVO,OPPO,HONOR,MEIZU")
                         .build())
                 .notification(PushTask.Notification.builder()

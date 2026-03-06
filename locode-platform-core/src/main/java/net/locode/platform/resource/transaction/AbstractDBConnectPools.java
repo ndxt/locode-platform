@@ -43,9 +43,9 @@ public abstract class AbstractDBConnectPools {
         ds.setMaximumPoolSize(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("maxActive"), 50));
         ds.setMaxLifetime(NumberBaseOpt.castObjectToInteger(
-            dsDesc.getExtProp("maxLifetime"), 180000));
+            dsDesc.getExtProp("maxLifetime"), 1800000));
         ds.setIdleTimeout(NumberBaseOpt.castObjectToInteger(
-            dsDesc.getExtProp("idleTimeout"), 6000));
+            dsDesc.getExtProp("idleTimeout"), 600000));
 
         ds.setConnectionTimeout(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("connectionTimeout"), 5000));
@@ -69,7 +69,7 @@ public abstract class AbstractDBConnectPools {
         return ds;
     }
 
-    public static void refreshDataSource(ResourceInfo dsDesc) {
+    public static synchronized void refreshDataSource(ResourceInfo dsDesc) {
         if(DATABASE_SOURCE_POOLS.containsKey(dsDesc)){
             HikariDataSource ds = createDataSource(dsDesc);
             HikariDataSource oldDs = DATABASE_SOURCE_POOLS.put(dsDesc, ds);
@@ -78,13 +78,10 @@ public abstract class AbstractDBConnectPools {
             }
         }
     }
-    public static void delDataSource(ResourceInfo dsDesc) {
-        if(DATABASE_SOURCE_POOLS.containsKey(dsDesc)){
-            HikariDataSource oldDs = DATABASE_SOURCE_POOLS.get(dsDesc);
-            if(oldDs!=null) {
-                oldDs.close();
-            }
-            DATABASE_SOURCE_POOLS.remove(dsDesc);
+    public static synchronized void delDataSource(ResourceInfo dsDesc) {
+        HikariDataSource oldDs = DATABASE_SOURCE_POOLS.remove(dsDesc);
+        if(oldDs!=null) {
+            oldDs.close();
         }
     }
 

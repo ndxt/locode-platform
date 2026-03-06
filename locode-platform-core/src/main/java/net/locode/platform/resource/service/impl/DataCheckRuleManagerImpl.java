@@ -7,6 +7,7 @@ import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Map;
  * @author codefan@sina.com
  */
 @Service("dataCheckRuleManager")
+@Transactional
 public class DataCheckRuleManagerImpl implements DataCheckRuleManager {
 
     @Autowired

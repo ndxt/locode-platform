@@ -6,12 +6,14 @@ import net.locode.platform.resource.po.I18nMessage;
 import net.locode.platform.resource.service.I18nMessageManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 @Service("i18nMessageManager")
+@Transactional
 public class I18nMessageManagerImpl implements I18nMessageManager {
 
     @Autowired

@@ -118,7 +118,7 @@ public class ApplicationProperties {
         private String smtpPassword;
 
         public Integer getSmtpPort(){
-            if(smtpPort == null) return 25;
+            if(smtpPort == null) return 587;
             return smtpPort;
         }
     }

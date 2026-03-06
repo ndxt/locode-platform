@@ -4,8 +4,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -18,14 +18,14 @@ public abstract class OperationLogCenter {
     private static final ConcurrentLinkedQueue<OperationLog> waitingForWriteLogs = new ConcurrentLinkedQueue<>();
     private static final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(7);
 
-    private static Set<String> includeOpts = null;
-    private static Set<String> excludeOpts = null;
+    private static final Set<String> includeOpts = ConcurrentHashMap.newKeySet();
+    private static final Set<String> excludeOpts = ConcurrentHashMap.newKeySet();
     /**
      * 异步写入日志
      */
     static {
         executor.setMaximumPoolSize(50);
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         // 5秒写入一次
         executor.scheduleWithFixedDelay(() ->
         {
@@ -50,7 +50,7 @@ public abstract class OperationLogCenter {
                     }
                 }
             } catch (Exception e) {
-                logger.error("日志写入定时器错误：" + e.getMessage());
+                logger.error("日志写入定时器错误：{}", e.getMessage());
             }
         }, 29, 11, TimeUnit.SECONDS);
         //默认执行时间间隔为5秒
@@ -60,16 +60,10 @@ public abstract class OperationLogCenter {
     }
 
     public static void addOptLogWhiteList(String moduleId){
-        if(includeOpts==null){
-            includeOpts = new HashSet<>(16);
-        }
         includeOpts.add(moduleId);
     }
 
     public static void addOptLogBlackList(String moduleId){
-        if(excludeOpts==null){
-            excludeOpts = new HashSet<>(16);
-        }
         excludeOpts.add(moduleId);
     }
     /**
@@ -83,8 +77,8 @@ public abstract class OperationLogCenter {
 
     public static void log(OperationLog optLog) {
         if((optLog != null) &&
-            (includeOpts==null || includeOpts.isEmpty() || includeOpts.contains(optLog.getModuleId())) &&
-            (excludeOpts==null || excludeOpts.isEmpty() || !excludeOpts.contains(optLog.getModuleId())) ){
+            (includeOpts.isEmpty() || includeOpts.contains(optLog.getModuleId())) &&
+            (excludeOpts.isEmpty() || !excludeOpts.contains(optLog.getModuleId())) ){
             try {
                 waitingForWriteLogs.add(optLog);
             } catch (Exception e) {
