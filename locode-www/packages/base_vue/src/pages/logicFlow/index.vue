@@ -22,7 +22,7 @@
                 <a-tooltip title="删除选中"><DeleteOutlined @click="deleteSelected" :class="{ disabled: !hasSelected }" style="color: #ff4d4f" /></a-tooltip>
                 <a-divider type="vertical" />
                 <a-tooltip :title="useDark ? '浅色模式' : '深色模式'">
-                    <img :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)" width="22" height="22"
+                    <img :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)" width="20" height="20"
                         :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="toggleTheme" />
                 </a-tooltip>
             </a-space>

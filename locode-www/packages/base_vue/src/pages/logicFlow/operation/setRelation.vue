@@ -1,11 +1,15 @@
 <template>
-  <Modal ref="ModalRef" :title="`${edge?.id ? '修改' : '新增'}引用关系`" :width="1000" :after="after" :submit="submit" :close="close">
+  <Modal ref="ModalRef" :title="`${edge?.id ? '修改' : '新增'}引用关系`" :width="1000" :after="after" :submit="submit"
+    :close="close">
     <template #icon><span /></template>
     <div class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="setRelationItem" :data="formData" :labelCol="{ span: 6 }" />
       </div>
       <div class="right">
+        <div style="margin-bottom: 10px;">
+          <a-button size="small" @click="addRow">新增</a-button>
+        </div>
         <Table ref="TableRef" column="relationColumn" :data="formData.columns">
           <template #sourceColumn="row">
             <a-form-item-rest>
@@ -21,9 +25,6 @@
             <DeleteOutlined class="red" @click="removeRow(row)" />
           </template>
         </Table>
-        <div style="margin-top: 10px;">
-          <a-button size="small" @click="addRow">新增</a-button>
-        </div>
       </div>
     </div>
   </Modal>

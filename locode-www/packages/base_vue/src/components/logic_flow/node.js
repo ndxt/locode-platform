@@ -36,6 +36,7 @@ class NodeView extends HtmlNode {
     const { tableName, tableLabelName, tableTag, metadataJson } = this.props.model.properties || {}
     const el = document.createElement('div')
     el.className = 'html-node'
+    el.dataset.nodeId = this.props.model.id
     const getImgUrl = name => {
       if (!name) return
       return new URL(`../../image/flag/${name}.png`, import.meta.url).href
@@ -82,6 +83,11 @@ class NodeView extends HtmlNode {
     el.appendChild(fields)
     rootEl.innerHTML = ''
     rootEl.appendChild(el)
+    // 根据实际内容高度自适应节点大小
+    const contentHeight = el.scrollHeight
+    if (contentHeight > this.props.model.height) {
+      this.props.model.height = contentHeight
+    }
     el.addEventListener('dblclick', () => {
       this.props.graphModel.eventCenter.emit('node:dblclick', { data: this.props.model.getData() })
     })

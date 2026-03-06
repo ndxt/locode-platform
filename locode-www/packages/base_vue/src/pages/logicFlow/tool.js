@@ -1,5 +1,7 @@
 import { ref } from 'vue'
 import { message } from 'ant-design-vue'
+import store from '@/store'
+import { getSnapshotCssRules } from '@/components/logic_flow/config.js'
 
 let getLf, emits, nodeCounter = 0
 export let isReversing = false
@@ -71,7 +73,10 @@ export const exportJson = () => {
 }
 
 export const exportImage = () => {
-    getLf().getSnapshot()
+    const lf = getLf()
+    // 根据当前主题注入对应的 CSS
+    lf.extension.snapshot.customCssRules = getSnapshotCssRules(store.getters.useDark)
+    lf.getSnapshot()
     message.success('图片已下载')
 }
 

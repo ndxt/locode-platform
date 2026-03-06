@@ -1,4 +1,22 @@
 <template>
+  <div style="margin-bottom: 10px;">
+    <a-dropdown-button class="orange" size="small" @click="add({ key: 1 })">新建
+      <template #overlay>
+        <a-menu @click="add">
+          <a-menu-item key="5">新建5条字段</a-menu-item>
+          <a-menu-item key="10">新建10条字段</a-menu-item>
+          <a-menu-item key="15">新建15条字段</a-menu-item>
+          <a-menu-item key="20">新建20条字段</a-menu-item>
+        </a-menu>
+      </template>
+    </a-dropdown-button>
+    <Modal title="从SQL导入字段" :width="800" :submit="addFromSql" :close="() => sqlValue = ''">
+      <template #icon>
+        <a-button class="orange" size="small" style="margin-left: 10px;">从SQL导入字段</a-button>
+      </template>
+      <MonacoEditor v-model:value="sqlValue" language="sql" />
+    </Modal>
+  </div>
   <Table id="design_field_table" ref="TableRef" :useOrder="false" column="resourceTableFieldColumn"
     :data="metaJson.columns">
     <template #index="row">
@@ -36,7 +54,8 @@
     </template>
     <template #fieldType="row">
       <a-form-item-rest>
-        <DictSelect v-model:value="row.fieldType" :allowClear="false" catalogCode="FIELD_TYPE" size="small" style="width: 100%;" />
+        <DictSelect v-model:value="row.fieldType" :allowClear="false" catalogCode="FIELD_TYPE" size="small"
+          style="width: 100%;" />
       </a-form-item-rest>
     </template>
     <template #maxLength="row">
@@ -63,24 +82,6 @@
       <DeleteOutlined class="red" @click="remove(row)" />
     </template>
   </Table>
-  <div style="margin-top: 10px;">
-    <a-dropdown-button class="orange" size="small" @click="add({ key: 1 })">新建
-      <template #overlay>
-        <a-menu @click="add">
-          <a-menu-item key="5">新建5条字段</a-menu-item>
-          <a-menu-item key="10">新建10条字段</a-menu-item>
-          <a-menu-item key="15">新建15条字段</a-menu-item>
-          <a-menu-item key="20">新建20条字段</a-menu-item>
-        </a-menu>
-      </template>
-    </a-dropdown-button>
-    <Modal title="从SQL导入字段" :width="800" :submit="addFromSql" :close="() => sqlValue = ''">
-      <template #icon>
-        <a-button class="orange" size="small" style="margin-left: 10px;">从SQL导入字段</a-button>
-      </template>
-      <MonacoEditor v-model:value="sqlValue" language="sql" />
-    </Modal>
-  </div>
 </template>
 
 <script setup>
