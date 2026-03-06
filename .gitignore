@@ -4,7 +4,6 @@ target/
 !**/src/test/**/target/
 
 ### IntelliJ IDEA ###
-.idea
 *.iws
 *.iml
 *.ipr
@@ -38,3 +37,9 @@ build/
 .claude
 .mvn
 __pycache__
+
+### Windows ###
+nul
+### idea ###
+
+.idea/
