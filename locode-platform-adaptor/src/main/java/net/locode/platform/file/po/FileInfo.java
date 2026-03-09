@@ -27,7 +27,7 @@ public class FileInfo implements Serializable {
     @Id
     @Column(name = "file_id")
     @Schema(title = "文件ID")
-    @ValueGenerator(strategy = GeneratorType.UUID)
+    @ValueGenerator(strategy = GeneratorType.UUID22)
     private String fileId;
 
     @Column(name = "file_md5")

@@ -24,15 +24,19 @@ import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.file.dao.FileFolderInfoDao;
 import net.locode.platform.file.dao.FileInfoDao;
 import net.locode.platform.file.dao.FileStoreInfoDao;
+import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
+import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.po.FlowInfo;
@@ -51,6 +55,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
@@ -80,6 +85,12 @@ import java.util.zip.ZipFile;
 @Service
 @Transactional
 public class ApplicationVersionManagerImpl implements ApplicationVersionManager {
+
+    /**
+     * UUID / UUID22 格式：22位 Base64 URL-safe 字符（A-Za-z0-9、-、_）
+     */
+    private static final Pattern UUID_PATTERN =
+            Pattern.compile("^[A-Za-z0-9_-]{22}$");
 
     @Autowired
     private ApplicationVersionDao applicationVersionDao;
@@ -113,6 +124,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
     @Autowired
     private FileInfoDao fileInfoDao;
+    @Autowired
+    private FileFolderInfoDao fileFolderInfoDao;
     @Autowired
     private FileInfoOpt fileInfoOpt;
     @Autowired
@@ -430,158 +443,97 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 5. 导入版本到开发环境 - 从指定版本导入数据到开发环境（草稿）
      */
     @Override
-    public void importVersionToDraft(String applicationId, String versionId, String optUser) {
+    public void importVersionToDraft(String applicationId, String versionId, JSONArray resourceMapping, String optUser) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
             throw new ObjectException("应用不存在: " + applicationId);
         }
 
         try {
-            // 如果versionId不为空，需要先检出对应的Git提交
-            if (StringUtils.isNotBlank(versionId)) {
-                ApplicationVersion version = applicationVersionDao.getObjectById(versionId);
-                if (version == null) {
-                    throw new ObjectException("版本不存在: " + versionId);
-                }
-                if (!version.getApplicationId().equals(applicationId)) {
-                    throw new ObjectException("版本与应用不匹配");
-                }
-                // 如果是Git版本，需要先检出对应的提交
-                if (StringUtils.isNotBlank(version.getGitCommitId())) {
-                    // 调用GitRepoManager检出指定提交
-                    gitRepoManager.checkoutCommit(applicationInfo, version.getGitCommitId());
-                }
-            }
-            // versionId为空时，直接使用本地仓库的当前状态，不进行任何checkout操作
+            checkoutVersionIfNeeded(applicationInfo, applicationId, versionId);
 
             String localRepoPath = gitRepoManager.buildLocalRepoPath(applicationInfo);
             String topUnit = applicationInfo.getTopUnit();
+
+            // 构建资源ID映射关系，并验证映射完整性
+            Map<String, String> resourceIdMap = buildResourceIdMap(localRepoPath, resourceMapping);
 
             // 收集所有主键映射关系
             Map<String, String> moduleIdMap = new HashMap<>();
             Map<String, String> pageIdMap = new HashMap<>();
             Map<String, String> apiIdMap = new HashMap<>();
             Map<String, String> flowCodeMap = new HashMap<>();
+            Map<String, String> catalogCodeMap = new HashMap<>();
+            Map<String, String> tableIdMap = new HashMap<>();
+            Map<String, String> ruleIdMap = new HashMap<>();
+            Map<String, String> formulaCodeMap = new HashMap<>();
 
-            // 导入应用信息
-            File appJsonFile = new File(localRepoPath, "application.json");
-            if (appJsonFile.exists()) {
-                String appJsonContent = Files.readString(appJsonFile.toPath());
-                JSONObject appJson = new JSONObject();
-                appJson.put("applicationInfo", JSON.parseObject(appJsonContent));
-                // 读取模块信息并加入到 JSON 中
-                File modulesJsonFile = new File(localRepoPath, "modules.json");
-                if (modulesJsonFile.exists()) {
-                    String modulesJsonContent = Files.readString(modulesJsonFile.toPath());
-                    JSONArray modulesArray = JSON.parseArray(modulesJsonContent);
-                    appJson.put("modules", modulesArray);
-                }
-                // 使用ExchangeManager导入应用信息，获取模块ID映射
-                Map<String, String> returnedModuleIdMap = exchangeManager.importApplicationInfo(topUnit, applicationId, appJson, optUser);
-                if (returnedModuleIdMap != null) {
-                    moduleIdMap.putAll(returnedModuleIdMap);
-                }
+            // 导入应用信息与模块
+            Map<String, String> returnedModuleIdMap = importApplicationAndModules(localRepoPath, topUnit, applicationId, optUser);
+            if (returnedModuleIdMap != null) {
+                moduleIdMap.putAll(returnedModuleIdMap);
             }
 
             // 导入数据字典
-            File dictionariesDir = new File(localRepoPath, "dictionaries");
-            if (dictionariesDir.exists() && dictionariesDir.isDirectory()) {
-                File[] dictFiles = dictionariesDir.listFiles((dir, name) -> name.endsWith(".json"));
-                if (dictFiles != null) {
-                    for (File dictFile : dictFiles) {
-                        String dictJsonContent = Files.readString(dictFile.toPath());
-                        JSONObject dictJson = JSON.parseObject(dictJsonContent);
-                        exchangeManager.importDataDictionary(topUnit, applicationId, dictJson, optUser);
-                    }
-                }
+            Map<String, String> returnedCatalogCodeMap = importDictionaries(localRepoPath, topUnit, applicationId, optUser);
+            if (returnedCatalogCodeMap != null) {
+                catalogCodeMap.putAll(returnedCatalogCodeMap);
             }
 
-            // 导入模块数据（页面、接口、流程）
-            File modulesDir = new File(localRepoPath, "modules");
-            if (modulesDir.exists() && modulesDir.isDirectory()) {
-                File[] moduleDirs = modulesDir.listFiles(File::isDirectory);
-                if (moduleDirs != null) {
-                    for (File moduleDir : moduleDirs) {
-                        // 收集页面文件并批量导入
-                        File pagesDir = new File(moduleDir, "pages");
-                        if (pagesDir.exists() && pagesDir.isDirectory()) {
-                            File[] pageFiles = pagesDir.listFiles((dir, name) -> name.endsWith(".json"));
-                            if (pageFiles != null) {
-                                JSONArray pageArray = new JSONArray();
-                                for (File pageFile : pageFiles) {
-                                    String pageJsonContent = Files.readString(pageFile.toPath());
-                                    JSONObject pageJson = JSON.parseObject(pageJsonContent);
-                                    // 先替换模块ID
-                                    String oldModuleId = pageJson.getString("moduleId");
-                                    if (moduleIdMap.containsKey(oldModuleId)) {
-                                        pageJson.put("moduleId", moduleIdMap.get(oldModuleId));
-                                    }
-                                    pageArray.add(pageJson);
-                                }
-                                if (!pageArray.isEmpty()) {
-                                    Map<String, String> returnedPageIdMap = exchangeManager.importPageDrafts(topUnit, applicationId, pageArray, optUser);
-                                    if (returnedPageIdMap != null) {
-                                        pageIdMap.putAll(returnedPageIdMap);
-                                    }
-                                }
-                            }
-                        }
+            // 导入表结构并发布
+            importAndPublishTableStructs(localRepoPath, topUnit, applicationId, resourceIdMap, catalogCodeMap, tableIdMap, optUser);
 
-                        // 收集接口文件并批量导入
-                        File apisDir = new File(moduleDir, "apis");
-                        if (apisDir.exists() && apisDir.isDirectory()) {
-                            File[] apiFiles = apisDir.listFiles((dir, name) -> name.endsWith(".json"));
-                            if (apiFiles != null) {
-                                JSONArray apiArray = new JSONArray();
-                                for (File apiFile : apiFiles) {
-                                    String apiJsonContent = Files.readString(apiFile.toPath());
-                                    JSONObject apiJson = JSON.parseObject(apiJsonContent);
-                                    // 先替换模块ID
-                                    String oldModuleId = apiJson.getString("moduleId");
-                                    if (moduleIdMap.containsKey(oldModuleId)) {
-                                        apiJson.put("moduleId", moduleIdMap.get(oldModuleId));
-                                    }
-                                    apiArray.add(apiJson);
-                                }
-                                if (!apiArray.isEmpty()) {
-                                    Map<String, String> returnedApiIdMap = exchangeManager.importOptApiDrafts(topUnit, applicationId, apiArray, optUser);
-                                    if (returnedApiIdMap != null) {
-                                        apiIdMap.putAll(returnedApiIdMap);
-                                    }
-                                }
-                            }
-                        }
-
-                        // 收集流程文件并批量导入
-                        File flowsDir = new File(moduleDir, "flows");
-                        if (flowsDir.exists() && flowsDir.isDirectory()) {
-                            File[] flowFiles = flowsDir.listFiles((dir, name) -> name.endsWith(".json"));
-                            if (flowFiles != null) {
-                                JSONArray flowArray = new JSONArray();
-                                for (File flowFile : flowFiles) {
-                                    String flowJsonContent = Files.readString(flowFile.toPath());
-                                    JSONObject flowJson = JSON.parseObject(flowJsonContent);
-                                    // 先替换模块ID
-                                    String oldModuleId = flowJson.getString("moduleId");
-                                    if (moduleIdMap.containsKey(oldModuleId)) {
-                                        flowJson.put("moduleId", moduleIdMap.get(oldModuleId));
-                                    }
-                                    flowArray.add(flowJson);
-                                }
-                                if (!flowArray.isEmpty()) {
-                                    Map<String, String> returnedFlowCodeMap = exchangeManager.importFlowDefines(topUnit, applicationId, flowArray, optUser);
-                                    if (returnedFlowCodeMap != null) {
-                                        flowCodeMap.putAll(returnedFlowCodeMap);
-                                    }
-                                }
-                            }
+            // 导入校验规则并收集主键映射
+            File checkRulesFile = new File(localRepoPath, "checkRules.json");
+            if (checkRulesFile.exists()) {
+                String checkRulesContent = Files.readString(checkRulesFile.toPath());
+                JSONArray checkRulesArray = JSON.parseArray(checkRulesContent);
+                // 替换 ruleFormula 中的字典代码（子串替换）
+                for (int i = 0; i < checkRulesArray.size(); i++) {
+                    JSONObject ruleJson = checkRulesArray.getJSONObject(i);
+                    String ruleFormula = ruleJson.getString("ruleFormula");
+                    if (StringUtils.isNotBlank(ruleFormula) && !catalogCodeMap.isEmpty()) {
+                        String updatedFormula = replaceIds(ruleFormula, catalogCodeMap);
+                        if (!ruleFormula.equals(updatedFormula)) {
+                            ruleJson.put("ruleFormula", updatedFormula);
+                            log.debug("替换校验规则 {} 的 ruleFormula 中的字典代码", ruleJson.getString("ruleId"));
                         }
                     }
                 }
+                Map<String, String> returnedRuleIdMap = exchangeManager.importDataCheckRules(topUnit, checkRulesArray, optUser);
+                if (returnedRuleIdMap != null) {
+                    ruleIdMap.putAll(returnedRuleIdMap);
+                    log.debug("校验规则映射数量: {}", returnedRuleIdMap.size());
+                }
             }
 
-            // 根据收集的主键映射关系，更新页面、接口、流程中的JSON对象
-            updateJsonFieldsWithIdMapping(applicationId, pageIdMap, apiIdMap, flowCodeMap, optUser);
+            // 导入权限表达式并收集主键映射
+            File roleFormulasFile = new File(localRepoPath, "roleFormulas.json");
+            if (roleFormulasFile.exists()) {
+                String roleFormulasContent = Files.readString(roleFormulasFile.toPath());
+                JSONArray roleFormulasArray = JSON.parseArray(roleFormulasContent);
+                // 调用导入方法，直接获取映射关系
+                Map<String, String> returnedFormulaCodeMap = exchangeManager.importRoleFormulas(
+                        topUnit, roleFormulasArray, optUser);
+                // 收集映射关系
+                if (returnedFormulaCodeMap != null && !returnedFormulaCodeMap.isEmpty()) {
+                    formulaCodeMap.putAll(returnedFormulaCodeMap);
+                    log.debug("权限表达式映射数量: {}", returnedFormulaCodeMap.size());
+                }
+            }
+            // 导入模块数据（页面、接口、流程）- 第一轮收集映射，第二轮更新引用
+            importModuleData(localRepoPath, topUnit, applicationId, moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, optUser);
+
+            // 导入文件夹和文件
+            Map<String, String> folderIdMap = importFileFolders(localRepoPath, topUnit, applicationId, optUser);
+            Map<String, String> fileIdMap = importFiles(localRepoPath, topUnit, applicationId, folderIdMap, optUser);
+
+            // 第二轮：根据收集的主键映射关系，更新页面、接口、流程中的相互引用
+            // 此时所有映射关系都已收集完毕：pageIdMap, apiIdMap, flowCodeMap, fileIdMap
+            log.info("开始更新页面/接口/流程之间的相互引用 - page:{}, api:{}, flow:{}, file:{}",
+                    pageIdMap.size(), apiIdMap.size(), flowCodeMap.size(), fileIdMap.size());
+            updateJsonFieldsWithIdMapping(applicationId, moduleIdMap, pageIdMap, apiIdMap, flowCodeMap,
+                    catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap, optUser);
 
             log.info("导入版本到开发环境成功 - applicationId: {}, versionId: {}, user: {}",
                     applicationId, StringUtils.isNotBlank(versionId) ? versionId : "(本地仓库)", optUser);
@@ -596,49 +548,84 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     /**
      * 根据主键映射关系，更新页面、接口、流程中的JSON对象
      *
-     * @param applicationId 应用ID
-     * @param pageIdMap     页面ID映射关系（旧ID -> 新ID）
-     * @param apiIdMap      接口ID映射关系（旧ID -> 新ID）
-     * @param flowCodeMap   流程代码映射关系（旧代码 -> 新代码）
-     * @param optUser       操作人
+     * @param applicationId  应用ID
+     * @param moduleIdMap    模块ID映射关系（旧ID -> 新ID）
+     * @param pageIdMap      页面ID映射关系（旧ID -> 新ID）
+     * @param apiIdMap       接口ID映射关系（旧ID -> 新ID）
+     * @param flowCodeMap    流程代码映射关系（旧代码 -> 新代码）
+     * @param catalogCodeMap 数据字典代码映射关系（旧代码 -> 新代码）
+     * @param tableIdMap     表ID映射关系（旧ID -> 新ID）
+     * @param ruleIdMap      规则ID映射关系（旧ID -> 新ID）
+     * @param formulaCodeMap 公式代码映射关系（旧代码 -> 新代码）
+     * @param resourceIdMap  资源ID映射关系（旧ID -> 新ID）
+     * @param fileIdMap      文件ID映射关系（旧ID -> 新ID）
+     * @param optUser        操作人
      */
     private void updateJsonFieldsWithIdMapping(String applicationId,
+                                               Map<String, String> moduleIdMap,
                                                Map<String, String> pageIdMap,
                                                Map<String, String> apiIdMap,
                                                Map<String, String> flowCodeMap,
+                                               Map<String, String> catalogCodeMap,
+                                               Map<String, String> tableIdMap,
+                                               Map<String, String> ruleIdMap,
+                                               Map<String, String> formulaCodeMap,
+                                               Map<String, String> resourceIdMap,
+                                               Map<String, String> fileIdMap,
                                                String optUser) {
-        if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty()) {
+        if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty() &&
+                catalogCodeMap.isEmpty() && tableIdMap.isEmpty() && ruleIdMap.isEmpty() &&
+                formulaCodeMap.isEmpty() && resourceIdMap.isEmpty() && fileIdMap.isEmpty()) {
             return;
         }
 
         try {
             // 更新页面中的JSON字段（pageDefinition, dataStructure）
-            updatePageJsonFields(applicationId, pageIdMap, apiIdMap, flowCodeMap, optUser);
-
-            // 更新接口中的JSON字段（dataOptDescJson, extProps, schemaProps）
-            updateApiJsonFields(applicationId, pageIdMap, apiIdMap, flowCodeMap, optUser);
-
-            // 更新流程中的JSON字段（flowJsonDesc）
-            updateFlowJsonFields(applicationId, pageIdMap, apiIdMap, flowCodeMap, optUser);
-
-            log.info("更新JSON字段成功 - applicationId: {}, pageIdMapSize: {}, apiIdMapSize: {}, flowCodeMapSize: {}",
-                    applicationId, pageIdMap.size(), apiIdMap.size(), flowCodeMap.size());
-
+            updatePageJsonFields(applicationId, moduleIdMap, pageIdMap, apiIdMap, flowCodeMap,
+                    catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap, optUser);
         } catch (Exception e) {
-            log.error("更新JSON字段失败 - applicationId: {}", applicationId, e);
-            throw new ObjectException("更新JSON字段失败: " + e.getMessage(), e);
+            log.error("更新页面JSON字段失败 - applicationId: {}", applicationId, e);
         }
+
+        try {
+            // 更新接口中的JSON字段（dataOptDescJson）
+            updateApiJsonFields(applicationId, moduleIdMap, pageIdMap, apiIdMap, flowCodeMap,
+                    catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap, optUser);
+        } catch (Exception e) {
+            log.error("更新接口JSON字段失败 - applicationId: {}", applicationId, e);
+        }
+
+        try {
+            // 更新流程中的JSON字段（flowJsonDesc）
+            updateFlowJsonFields(applicationId, moduleIdMap, pageIdMap, apiIdMap, flowCodeMap,
+                    catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap, optUser);
+        } catch (Exception e) {
+            log.error("更新流程JSON字段失败 - applicationId: {}", applicationId, e);
+        }
+
+        log.info("更新JSON字段完成 - applicationId: {}, 映射数量 - page:{}, api:{}, flow:{}, catalog:{}, table:{}, rule:{}, formula:{}, resource:{}, file:{}",
+                applicationId, pageIdMap.size(), apiIdMap.size(), flowCodeMap.size(),
+                catalogCodeMap.size(), tableIdMap.size(), ruleIdMap.size(), formulaCodeMap.size(), resourceIdMap.size(), fileIdMap.size());
     }
 
     /**
      * 更新页面中的JSON字段
      */
     private void updatePageJsonFields(String applicationId,
+                                      Map<String, String> moduleIdMap,
                                       Map<String, String> pageIdMap,
                                       Map<String, String> apiIdMap,
                                       Map<String, String> flowCodeMap,
+                                      Map<String, String> catalogCodeMap,
+                                      Map<String, String> tableIdMap,
+                                      Map<String, String> ruleIdMap,
+                                      Map<String, String> formulaCodeMap,
+                                      Map<String, String> resourceIdMap,
+                                      Map<String, String> fileIdMap,
                                       String optUser) {
-        if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty()) {
+        if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty() &&
+                catalogCodeMap.isEmpty() && tableIdMap.isEmpty() && ruleIdMap.isEmpty() &&
+                formulaCodeMap.isEmpty() && resourceIdMap.isEmpty() && fileIdMap.isEmpty()) {
             return;
         }
 
@@ -654,7 +641,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
             // 更新 pageDefinition 字段
             if (StringUtils.isNotBlank(page.getPageDefinition())) {
-                String updatedPageDef = replaceIdsInJsonString(page.getPageDefinition(), pageIdMap, apiIdMap, flowCodeMap);
+                String updatedPageDef = replaceIdsInJsonString(page.getPageDefinition(),
+                        moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
                 if (!page.getPageDefinition().equals(updatedPageDef)) {
                     page.setPageDefinition(updatedPageDef);
                     needUpdate = true;
@@ -663,7 +651,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
             // 更新 dataStructure 字段
             if (StringUtils.isNotBlank(page.getDataStructure())) {
-                String updatedDataStruct = replaceIdsInJsonString(page.getDataStructure(), pageIdMap, apiIdMap, flowCodeMap);
+                String updatedDataStruct = replaceIdsInJsonString(page.getDataStructure(),
+                        moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
                 if (!page.getDataStructure().equals(updatedDataStruct)) {
                     page.setDataStructure(updatedDataStruct);
                     needUpdate = true;
@@ -672,7 +661,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
             // 更新 appPageDefinition 字段
             if (StringUtils.isNotBlank(page.getAppPageDefinition())) {
-                String updatedAppPageDef = replaceIdsInJsonString(page.getAppPageDefinition(), pageIdMap, apiIdMap, flowCodeMap);
+                String updatedAppPageDef = replaceIdsInJsonString(page.getAppPageDefinition(),
+                        moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
                 if (!page.getAppPageDefinition().equals(updatedAppPageDef)) {
                     page.setAppPageDefinition(updatedAppPageDef);
                     needUpdate = true;
@@ -691,11 +681,20 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 更新接口中的JSON字段
      */
     private void updateApiJsonFields(String applicationId,
+                                     Map<String, String> moduleIdMap,
                                      Map<String, String> pageIdMap,
                                      Map<String, String> apiIdMap,
                                      Map<String, String> flowCodeMap,
+                                     Map<String, String> catalogCodeMap,
+                                     Map<String, String> tableIdMap,
+                                     Map<String, String> ruleIdMap,
+                                     Map<String, String> formulaCodeMap,
+                                     Map<String, String> resourceIdMap,
+                                     Map<String, String> fileIdMap,
                                      String optUser) {
-        if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty()) {
+        if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty() &&
+                catalogCodeMap.isEmpty() && tableIdMap.isEmpty() && ruleIdMap.isEmpty() &&
+                formulaCodeMap.isEmpty() && resourceIdMap.isEmpty() && fileIdMap.isEmpty()) {
             return;
         }
 
@@ -711,27 +710,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
             // 更新 dataOptDescJson 字段
             if (api.getDataOptDescJson() != null) {
-                JSONObject updatedDataOptDesc = replaceIdsInJsonObject(api.getDataOptDescJson(), pageIdMap, apiIdMap, flowCodeMap);
+                JSONObject updatedDataOptDesc = replaceIdsInJsonObject(api.getDataOptDescJson(),
+                        moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
                 if (!api.getDataOptDescJson().equals(updatedDataOptDesc)) {
                     api.setDataOptDescJson(updatedDataOptDesc);
-                    needUpdate = true;
-                }
-            }
-
-            // 更新 extProps 字段
-            if (api.getExtProps() != null) {
-                JSONObject updatedExtProps = replaceIdsInJsonObject(api.getExtProps(), pageIdMap, apiIdMap, flowCodeMap);
-                if (!api.getExtProps().equals(updatedExtProps)) {
-                    api.setExtProps(updatedExtProps);
-                    needUpdate = true;
-                }
-            }
-
-            // 更新 schemaProps 字段
-            if (api.getSchemaProps() != null) {
-                JSONObject updatedSchemaProps = replaceIdsInJsonObject(api.getSchemaProps(), pageIdMap, apiIdMap, flowCodeMap);
-                if (!api.getSchemaProps().equals(updatedSchemaProps)) {
-                    api.setSchemaProps(updatedSchemaProps);
                     needUpdate = true;
                 }
             }
@@ -748,11 +730,20 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 更新流程中的JSON字段
      */
     private void updateFlowJsonFields(String applicationId,
+                                      Map<String, String> moduleIdMap,
                                       Map<String, String> pageIdMap,
                                       Map<String, String> apiIdMap,
                                       Map<String, String> flowCodeMap,
+                                      Map<String, String> catalogCodeMap,
+                                      Map<String, String> tableIdMap,
+                                      Map<String, String> ruleIdMap,
+                                      Map<String, String> formulaCodeMap,
+                                      Map<String, String> resourceIdMap,
+                                      Map<String, String> fileIdMap,
                                       String optUser) {
-        if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty()) {
+        if (pageIdMap.isEmpty() && apiIdMap.isEmpty() && flowCodeMap.isEmpty() &&
+                catalogCodeMap.isEmpty() && tableIdMap.isEmpty() && ruleIdMap.isEmpty() &&
+                formulaCodeMap.isEmpty() && resourceIdMap.isEmpty() && fileIdMap.isEmpty()) {
             return;
         }
 
@@ -771,19 +762,17 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
             // 更新 flowJsonDesc 字段
             if (flow.getFlowJsonDesc() != null) {
-                JSONObject updatedFlowJsonDesc = replaceIdsInJsonObject(flow.getFlowJsonDesc(), pageIdMap, apiIdMap, flowCodeMap);
+                JSONObject updatedFlowJsonDesc = replaceIdsInJsonObject(flow.getFlowJsonDesc(),
+                        moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
                 if (!flow.getFlowJsonDesc().equals(updatedFlowJsonDesc)) {
                     flow.setFlowJsonDesc(updatedFlowJsonDesc);
                     needUpdate = true;
                 }
             }
 
-            // 更新 expireCallApi 字段（可能包含旧的API ID）
+            // 更新 expireCallApi 字段（替换API ID，支持单个或嵌入文本中的ID）
             if (StringUtils.isNotBlank(flow.getExpireCallApi())) {
-                String updatedExpireCallApi = flow.getExpireCallApi();
-                for (Map.Entry<String, String> entry : apiIdMap.entrySet()) {
-                    updatedExpireCallApi = updatedExpireCallApi.replace(entry.getKey(), entry.getValue());
-                }
+                String updatedExpireCallApi = replaceIds(flow.getExpireCallApi(), apiIdMap);
                 if (!flow.getExpireCallApi().equals(updatedExpireCallApi)) {
                     flow.setExpireCallApi(updatedExpireCallApi);
                     needUpdate = true;
@@ -802,15 +791,23 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 在JSON字符串中替换ID引用
      */
     private String replaceIdsInJsonString(String jsonStr,
+                                          Map<String, String> moduleIdMap,
                                           Map<String, String> pageIdMap,
                                           Map<String, String> apiIdMap,
-                                          Map<String, String> flowCodeMap) {
+                                          Map<String, String> flowCodeMap,
+                                          Map<String, String> catalogCodeMap,
+                                          Map<String, String> tableIdMap,
+                                          Map<String, String> ruleIdMap,
+                                          Map<String, String> formulaCodeMap,
+                                          Map<String, String> resourceIdMap,
+                                          Map<String, String> fileIdMap) {
         if (StringUtils.isBlank(jsonStr)) {
             return jsonStr;
         }
         try {
             JSONObject jsonObject = JSON.parseObject(jsonStr);
-            JSONObject replacedJsonObject = replaceIdsInJsonObject(jsonObject, pageIdMap, apiIdMap, flowCodeMap);
+            JSONObject replacedJsonObject = replaceIdsInJsonObject(jsonObject,
+                    moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
             return replacedJsonObject.toJSONString();
         } catch (Exception e) {
             log.warn("解析JSON字符串失败: {}", jsonStr, e);
@@ -822,9 +819,16 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 递归在JSONObject中替换ID引用
      */
     private JSONObject replaceIdsInJsonObject(JSONObject jsonObject,
+                                              Map<String, String> moduleIdMap,
                                               Map<String, String> pageIdMap,
                                               Map<String, String> apiIdMap,
-                                              Map<String, String> flowCodeMap) {
+                                              Map<String, String> flowCodeMap,
+                                              Map<String, String> catalogCodeMap,
+                                              Map<String, String> tableIdMap,
+                                              Map<String, String> ruleIdMap,
+                                              Map<String, String> formulaCodeMap,
+                                              Map<String, String> resourceIdMap,
+                                              Map<String, String> fileIdMap) {
         if (jsonObject == null) {
             return null;
         }
@@ -832,7 +836,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         JSONObject result = new JSONObject();
         for (String key : jsonObject.keySet()) {
             Object value = jsonObject.get(key);
-            Object replacedValue = replaceIdsInJsonValue(value, pageIdMap, apiIdMap, flowCodeMap);
+            Object replacedValue = replaceIdsInJsonValue(value,
+                    moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
             result.put(key, replacedValue);
         }
         return result;
@@ -842,50 +847,83 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      * 递归在JSON值中替换ID引用
      */
     private Object replaceIdsInJsonValue(Object value,
+                                         Map<String, String> moduleIdMap,
                                          Map<String, String> pageIdMap,
                                          Map<String, String> apiIdMap,
-                                         Map<String, String> flowCodeMap) {
+                                         Map<String, String> flowCodeMap,
+                                         Map<String, String> catalogCodeMap,
+                                         Map<String, String> tableIdMap,
+                                         Map<String, String> ruleIdMap,
+                                         Map<String, String> formulaCodeMap,
+                                         Map<String, String> resourceIdMap,
+                                         Map<String, String> fileIdMap) {
         if (value == null) {
             return null;
         }
 
         if (value instanceof String) {
             String strValue = StringBaseOpt.castObjectToString(value);
-            // 替换页面ID
-            for (Map.Entry<String, String> entry : pageIdMap.entrySet()) {
-                if (strValue.contains(entry.getKey())) {
-                    strValue = strValue.replace(entry.getKey(), entry.getValue());
-                }
-            }
-            // 替换接口ID
-            for (Map.Entry<String, String> entry : apiIdMap.entrySet()) {
-                if (strValue.contains(entry.getKey())) {
-                    strValue = strValue.replace(entry.getKey(), entry.getValue());
-                }
-            }
-            // 替换流程代码
-            for (Map.Entry<String, String> entry : flowCodeMap.entrySet()) {
-                if (strValue.contains(entry.getKey())) {
-                    strValue = strValue.replace(entry.getKey(), entry.getValue());
-                }
-            }
+            strValue = replaceIds(strValue, moduleIdMap);
+            strValue = replaceIds(strValue, pageIdMap);
+            strValue = replaceIds(strValue, apiIdMap);
+            strValue = replaceIds(strValue, flowCodeMap);
+            strValue = replaceIds(strValue, catalogCodeMap);
+            strValue = replaceIds(strValue, tableIdMap);
+            strValue = replaceIds(strValue, ruleIdMap);
+            strValue = replaceIds(strValue, formulaCodeMap);
+            strValue = replaceIds(strValue, resourceIdMap);
+            strValue = replaceIds(strValue, fileIdMap);
             return strValue;
         }
 
         if (value instanceof JSONObject) {
-            return replaceIdsInJsonObject((JSONObject) value, pageIdMap, apiIdMap, flowCodeMap);
+            return replaceIdsInJsonObject((JSONObject) value,
+                    moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap);
         }
 
         if (value instanceof JSONArray) {
             JSONArray resultArray = new JSONArray();
             for (Object item : (JSONArray) value) {
-                resultArray.add(replaceIdsInJsonValue(item, pageIdMap, apiIdMap, flowCodeMap));
+                resultArray.add(replaceIdsInJsonValue(item,
+                        moduleIdMap, pageIdMap, apiIdMap, flowCodeMap, catalogCodeMap, tableIdMap, ruleIdMap, formulaCodeMap, resourceIdMap, fileIdMap));
             }
             return resultArray;
         }
 
         return value;
     }
+
+
+    /**
+     * 替换字符串中的ID引用：先尝试精确匹配（整个字符串就是旧ID），
+     * 若不匹配则做子串替换（旧ID嵌在更大的文本中）。
+     * 子串替换仅对符合 UUID 或 UUID22 格式的 key 执行，防止短码误替换。
+     */
+    private String replaceIds(String value, Map<String, String> mapping) {
+        if (StringUtils.isBlank(value) || mapping.isEmpty()) {
+            return value;
+        }
+        // 快速路径：整个字符串就是旧ID
+        String exact = mapping.get(value);
+        if (exact != null) {
+            return exact;
+        }
+        // 子串替换：只对 UUID / UUID22 格式的 key 执行，防止短码误替换
+        String result = value;
+        for (Map.Entry<String, String> entry : mapping.entrySet()) {
+            String oldId = entry.getKey();
+            if (isUuidOrUuid22(oldId)) {
+                result = result.replace(oldId, entry.getValue());
+            }
+        }
+        return result;
+    }
+
+    private static boolean isUuidOrUuid22(String id) {
+        if (StringUtils.isBlank(id)) return false;
+        return UUID_PATTERN.matcher(id).matches();
+    }
+
 
 //6. 从文件版本导入运行环境 : 调用导入到开发环境，然后调用 页面、接口 和 流程的发布操作
 
@@ -894,8 +932,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
      */
     @Override
     public void importVersionToPublished(String applicationId, String versionId, String optUser) {
-        // 先导入到开发环境
-        importVersionToDraft(applicationId, versionId, optUser);
+        // 先导入到开发环境（不传递 resourceMapping，由调用方在 importVersionToDraft 时提供）
+        importVersionToDraft(applicationId, versionId, null, optUser);
 
         // 然后发布页面、接口、流程到运行环境
         try {
@@ -1133,6 +1171,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     public ApplicationVersion getApplicationVersion(String versionId) {
         return applicationVersionDao.getObjectById(versionId);
     }
+
     /**
      * 9. 删除版本 - 删除版本记录和备份文件
      */
@@ -1171,6 +1210,398 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
         filterParams.put("applicationId", applicationId);
         return applicationVersionDao.listObjectsByProperties(filterParams, pageDesc);
+    }
+
+    /**
+     * 检出指定版本对应的 Git 提交（versionId 为空时不操作）
+     */
+    private void checkoutVersionIfNeeded(ApplicationInfo applicationInfo, String applicationId, String versionId) throws Exception {
+        if (StringUtils.isBlank(versionId)) {
+            return;
+        }
+        ApplicationVersion version = applicationVersionDao.getObjectById(versionId);
+        if (version == null) {
+            throw new ObjectException("版本不存在: " + versionId);
+        }
+        if (!version.getApplicationId().equals(applicationId)) {
+            throw new ObjectException("版本与应用不匹配");
+        }
+        if (StringUtils.isNotBlank(version.getGitCommitId())) {
+            gitRepoManager.checkoutCommit(applicationInfo, version.getGitCommitId());
+        }
+    }
+
+    /**
+     * 构建资源ID映射，并验证 resourceMapping 覆盖了 resources.json 中所有有效资源ID
+     */
+    private Map<String, String> buildResourceIdMap(String localRepoPath, JSONArray resourceMapping) throws IOException {
+        Map<String, String> resourceIdMap = new HashMap<>();
+        if (resourceMapping == null || resourceMapping.isEmpty()) {
+            log.warn("未提供 resourceMapping 参数，跳过资源映射验证");
+            return resourceIdMap;
+        }
+
+        // 构建映射表
+        for (int i = 0; i < resourceMapping.size(); i++) {
+            JSONObject mapping = resourceMapping.getJSONObject(i);
+            String oldId = mapping.getString("oldResourceId");
+            String newId = mapping.getString("newResourceId");
+            if (StringUtils.isNotBlank(oldId) && StringUtils.isNotBlank(newId)) {
+                resourceIdMap.put(oldId, newId);
+            }
+        }
+        log.info("资源ID映射数量: {}", resourceIdMap.size());
+
+        // 验证覆盖完整性（只检查有 resourceId 的资源）
+        File resourcesJsonFile = new File(localRepoPath, "resources.json");
+        if (!resourcesJsonFile.exists()) {
+            log.warn("resources.json 文件不存在，跳过资源验证");
+            return resourceIdMap;
+        }
+        JSONObject resourcesJson = JSON.parseObject(Files.readString(resourcesJsonFile.toPath()));
+        JSONArray resourcesArray = resourcesJson.getJSONArray("resources");
+        if (resourcesArray == null) {
+            log.warn("resources.json 中没有 resources 数组");
+            return resourceIdMap;
+        }
+        Set<String> unmapped = new HashSet<>();
+        for (int i = 0; i < resourcesArray.size(); i++) {
+            String resourceId = resourcesArray.getJSONObject(i).getString("resourceId");
+            if (StringUtils.isNotBlank(resourceId) && !resourceIdMap.containsKey(resourceId)) {
+                unmapped.add(resourceId);
+            }
+        }
+        if (!unmapped.isEmpty()) {
+            log.warn("以下资源没有提供映射关系: {}", unmapped);
+        }
+        return resourceIdMap;
+    }
+
+    /**
+     * 导入应用信息与模块，返回模块ID映射
+     */
+    private Map<String, String> importApplicationAndModules(String localRepoPath, String topUnit,
+                                                            String applicationId, String optUser) throws IOException {
+        File appJsonFile = new File(localRepoPath, "application.json");
+        if (!appJsonFile.exists()) {
+            log.warn("application.json 不存在，跳过应用信息导入");
+            return Collections.emptyMap();
+        }
+        JSONObject appJson = new JSONObject();
+        appJson.put("applicationInfo", JSON.parseObject(Files.readString(appJsonFile.toPath())));
+        File modulesJsonFile = new File(localRepoPath, "modules.json");
+        if (modulesJsonFile.exists()) {
+            appJson.put("modules", JSON.parseArray(Files.readString(modulesJsonFile.toPath())));
+        }
+        Map<String, String> moduleIdMap = exchangeManager.importApplicationInfo(topUnit, applicationId, appJson, optUser);
+        return moduleIdMap != null ? moduleIdMap : Collections.emptyMap();
+    }
+
+    /**
+     * 导入数据字典，返回字典代码映射
+     */
+    private Map<String, String> importDictionaries(String localRepoPath, String topUnit,
+                                                   String applicationId, String optUser) throws IOException {
+        File dictionariesDir = new File(localRepoPath, "dictionaries");
+        if (!dictionariesDir.exists() || !dictionariesDir.isDirectory()) {
+            return Collections.emptyMap();
+        }
+        File[] dictFiles = dictionariesDir.listFiles((dir, name) -> name.endsWith(".json"));
+        if (dictFiles == null || dictFiles.length == 0) {
+            return Collections.emptyMap();
+        }
+        JSONArray dictionariesArray = new JSONArray();
+        for (File dictFile : dictFiles) {
+            dictionariesArray.add(JSON.parseObject(Files.readString(dictFile.toPath())));
+        }
+        Map<String, String> result = exchangeManager.importDataDictionaries(topUnit, applicationId, dictionariesArray, optUser);
+        log.debug("数据字典映射数量: {}", result != null ? result.size() : 0);
+        return result != null ? result : Collections.emptyMap();
+    }
+
+    /**
+     * 导入表结构并发布：一次读取文件，同时完成导入、ID映射收集、关联关系更新、发布和元数据更新
+     */
+    private void importAndPublishTableStructs(String localRepoPath, String topUnit, String applicationId,
+                                              Map<String, String> resourceIdMap, Map<String, String> catalogCodeMap,
+                                              Map<String, String> tableIdMap, String optUser) throws IOException {
+        File tableStructsDir = new File(localRepoPath, "tableStructs");
+        if (!tableStructsDir.exists() || !tableStructsDir.isDirectory()) {
+            return;
+        }
+        File[] tableFiles = tableStructsDir.listFiles((dir, name) -> name.endsWith(".json"));
+        if (tableFiles == null || tableFiles.length == 0) {
+            return;
+        }
+
+        // 一次读取，完成预处理并导入，同时缓存已处理的 JSON 供后续发布使用
+        // key: newTableId, value: 已替换ID的 tableJson
+        Map<String, JSONObject> processedTableJsonMap = new HashMap<>();
+
+        for (File tableFile : tableFiles) {
+            try {
+                JSONObject tableJson = JSON.parseObject(Files.readString(tableFile.toPath()));
+
+                // 替换 resourceId
+                String oldResourceId = tableJson.getString("resourceId");
+                if (StringUtils.isNotBlank(oldResourceId) && resourceIdMap.containsKey(oldResourceId)) {
+                    tableJson.put("resourceId", resourceIdMap.get(oldResourceId));
+                    log.debug("替换表结构 {} 的 resourceId: {} -> {}", tableJson.getString("tableId"), oldResourceId, resourceIdMap.get(oldResourceId));
+                }
+
+                // 替换列的 referenceData（字典代码）
+                JSONArray columns = tableJson.getJSONArray("columns");
+                if (columns != null) {
+                    for (int i = 0; i < columns.size(); i++) {
+                        JSONObject column = columns.getJSONObject(i);
+                        String referenceData = column.getString("referenceData");
+                        if (StringUtils.isNotBlank(referenceData) && catalogCodeMap.containsKey(referenceData)) {
+                            column.put("referenceData", catalogCodeMap.get(referenceData));
+                        }
+                    }
+                }
+
+                // 导入表结构，收集 ID 映射
+                LeftRightPair<String, String> pair = exchangeManager.importTableStruct(topUnit, applicationId, tableJson, optUser);
+                if (pair != null && StringUtils.isNotBlank(pair.getLeft())) {
+                    tableIdMap.put(pair.getLeft(), pair.getRight());
+                    log.debug("表结构ID映射: {} -> {}", pair.getLeft(), pair.getRight());
+                    // 更新 tableId 为新 ID，缓存供发布使用
+                    tableJson.put("tableId", pair.getRight());
+                    processedTableJsonMap.put(pair.getRight(), tableJson);
+                }
+            } catch (Exception e) {
+                log.error("导入表结构失败: {}", tableFile.getName(), e);
+            }
+        }
+
+        if (tableIdMap.isEmpty()) {
+            return;
+        }
+
+        // 所有表导入完成后，更新关联关系中的 parentTableId/childTableId（此时 tableIdMap 已完整）
+        for (JSONObject tableJson : processedTableJsonMap.values()) {
+            JSONArray relations = tableJson.getJSONArray("relations");
+            if (relations == null || relations.isEmpty()) continue;
+            for (int i = 0; i < relations.size(); i++) {
+                JSONObject relation = relations.getJSONObject(i);
+                String oldParent = relation.getString("parentTableId");
+                if (StringUtils.isNotBlank(oldParent) && tableIdMap.containsKey(oldParent)) {
+                    relation.put("parentTableId", tableIdMap.get(oldParent));
+                    relation.put("relationId", null);
+                }
+                String oldChild = relation.getString("childTableId");
+                if (StringUtils.isNotBlank(oldChild) && tableIdMap.containsKey(oldChild)) {
+                    relation.put("childTableId", tableIdMap.get(oldChild));
+                    relation.put("relationId", null);
+                }
+            }
+        }
+
+        // 发布表结构并更新元数据 ORM 配置
+        for (Map.Entry<String, String> entry : tableIdMap.entrySet()) {
+            String newTableId = entry.getValue();
+            try {
+                TableStruct tableStruct = tableStructManager.getTableStruct(newTableId);
+                if (tableStruct == null) {
+                    log.warn("表结构不存在，跳过发布: {}", newTableId);
+                    continue;
+                }
+                ResponseData publishResult = tableStructManager.publishTable(tableStruct, null);
+                if (publishResult != null && publishResult.getCode() == 0) {
+                    log.info("发布表结构成功: {}", newTableId);
+                } else {
+                    log.warn("发布表结构失败: {}, result: {}", newTableId, publishResult);
+                }
+                JSONObject tableJson = processedTableJsonMap.get(newTableId);
+                if (tableJson != null) {
+                    exchangeManager.importMetaData(topUnit, applicationId, tableJson, optUser);
+                    log.info("更新元数据 ORM 配置成功: {}", newTableId);
+                }
+            } catch (Exception e) {
+                log.error("发布表结构或更新元数据失败: {}", newTableId, e);
+            }
+        }
+    }
+
+    /**
+     * 导入模块下的页面、接口、流程（第一轮），收集 ID 映射
+     */
+    private void importModuleData(String localRepoPath, String topUnit, String applicationId,
+                                  Map<String, String> moduleIdMap, Map<String, String> pageIdMap,
+                                  Map<String, String> apiIdMap, Map<String, String> flowCodeMap,
+                                  String optUser) throws IOException {
+        File modulesDir = new File(localRepoPath, "modules");
+        if (!modulesDir.exists() || !modulesDir.isDirectory()) {
+            return;
+        }
+        File[] moduleDirs = modulesDir.listFiles(File::isDirectory);
+        if (moduleDirs == null) {
+            return;
+        }
+        for (File moduleDir : moduleDirs) {
+            importModulePages(moduleDir, topUnit, applicationId, moduleIdMap, pageIdMap, optUser);
+            importModuleApis(moduleDir, topUnit, applicationId, moduleIdMap, apiIdMap, optUser);
+            importModuleFlows(moduleDir, topUnit, applicationId, moduleIdMap, flowCodeMap, optUser);
+        }
+    }
+
+    private void importModulePages(File moduleDir, String topUnit, String applicationId,
+                                   Map<String, String> moduleIdMap, Map<String, String> pageIdMap,
+                                   String optUser) throws IOException {
+        File pagesDir = new File(moduleDir, "pages");
+        if (!pagesDir.exists()) return;
+        File[] pageFiles = pagesDir.listFiles((dir, name) -> name.endsWith(".json"));
+        if (pageFiles == null || pageFiles.length == 0) return;
+        JSONArray pageArray = new JSONArray();
+        for (File pageFile : pageFiles) {
+            JSONObject pageJson = JSON.parseObject(Files.readString(pageFile.toPath()));
+            String oldModuleId = pageJson.getString("moduleId");
+            if (moduleIdMap.containsKey(oldModuleId)) {
+                pageJson.put("moduleId", moduleIdMap.get(oldModuleId));
+            }
+            pageArray.add(pageJson);
+        }
+        Map<String, String> result = exchangeManager.importPageDrafts(topUnit, applicationId, pageArray, optUser);
+        if (result != null) {
+            pageIdMap.putAll(result);
+            log.debug("页面映射数量: {}", result.size());
+        }
+    }
+
+    private void importModuleApis(File moduleDir, String topUnit, String applicationId,
+                                  Map<String, String> moduleIdMap, Map<String, String> apiIdMap,
+                                  String optUser) throws IOException {
+        File apisDir = new File(moduleDir, "apis");
+        if (!apisDir.exists()) return;
+        File[] apiFiles = apisDir.listFiles((dir, name) -> name.endsWith(".json"));
+        if (apiFiles == null || apiFiles.length == 0) return;
+        JSONArray apiArray = new JSONArray();
+        for (File apiFile : apiFiles) {
+            JSONObject apiJson = JSON.parseObject(Files.readString(apiFile.toPath()));
+            String oldModuleId = apiJson.getString("moduleId");
+            if (moduleIdMap.containsKey(oldModuleId)) {
+                apiJson.put("moduleId", moduleIdMap.get(oldModuleId));
+            }
+            apiArray.add(apiJson);
+        }
+        Map<String, String> result = exchangeManager.importOptApiDrafts(topUnit, applicationId, apiArray, optUser);
+        if (result != null) {
+            apiIdMap.putAll(result);
+            log.debug("接口映射数量: {}", result.size());
+        }
+    }
+
+    private void importModuleFlows(File moduleDir, String topUnit, String applicationId,
+                                   Map<String, String> moduleIdMap, Map<String, String> flowCodeMap,
+                                   String optUser) throws IOException {
+        File flowsDir = new File(moduleDir, "flows");
+        if (!flowsDir.exists()) return;
+        File[] flowFiles = flowsDir.listFiles((dir, name) -> name.endsWith(".json"));
+        if (flowFiles == null || flowFiles.length == 0) return;
+        JSONArray flowArray = new JSONArray();
+        for (File flowFile : flowFiles) {
+            JSONObject flowJson = JSON.parseObject(Files.readString(flowFile.toPath()));
+            String oldModuleId = flowJson.getString("moduleId");
+            if (moduleIdMap.containsKey(oldModuleId)) {
+                flowJson.put("moduleId", moduleIdMap.get(oldModuleId));
+            }
+            flowArray.add(flowJson);
+        }
+        Map<String, String> result = exchangeManager.importFlowDefines(topUnit, applicationId, flowArray, optUser);
+        if (result != null) {
+            flowCodeMap.putAll(result);
+            log.debug("流程映射数量: {}", result.size());
+        }
+    }
+
+    /**
+     * 导入文件夹（拓扑排序保证父文件夹先于子文件夹），返回文件夹ID映射
+     */
+    private Map<String, String> importFileFolders(String localRepoPath, String topUnit,
+                                                  String applicationId, String optUser) throws IOException {
+        Map<String, String> folderIdMap = new HashMap<>();
+        File fileFoldersFile = new File(localRepoPath, "files" + File.separator + "fileFolders.json");
+        if (!fileFoldersFile.exists()) return folderIdMap;
+
+        JSONArray fileFoldersArray = JSON.parseArray(Files.readString(fileFoldersFile.toPath()));
+        if (fileFoldersArray == null || fileFoldersArray.isEmpty()) return folderIdMap;
+
+        // 拓扑排序：构建 folderId -> JSONObject 映射，按依赖顺序排列
+        Map<String, JSONObject> folderMap = new LinkedHashMap<>();
+        for (int i = 0; i < fileFoldersArray.size(); i++) {
+            JSONObject f = fileFoldersArray.getJSONObject(i);
+            folderMap.put(f.getString("folderId"), f);
+        }
+        List<JSONObject> sorted = topologicalSortFolders(folderMap);
+
+        for (JSONObject folderJson : sorted) {
+            String oldFolderId = folderJson.getString("folderId");
+            String newFolderId = importFileFolder(topUnit, applicationId, folderJson, folderIdMap, optUser);
+            if (StringUtils.isNotBlank(oldFolderId) && StringUtils.isNotBlank(newFolderId)) {
+                folderIdMap.put(oldFolderId, newFolderId);
+                log.debug("文件夹ID映射: {} -> {}", oldFolderId, newFolderId);
+            }
+        }
+        log.info("文件夹映射数量: {}", folderIdMap.size());
+        return folderIdMap;
+    }
+
+    /**
+     * 对文件夹列表做拓扑排序，保证父文件夹排在子文件夹前面
+     */
+    private List<JSONObject> topologicalSortFolders(Map<String, JSONObject> folderMap) {
+        List<JSONObject> result = new ArrayList<>();
+        Set<String> visited = new HashSet<>();
+        for (String folderId : folderMap.keySet()) {
+            visitFolder(folderId, folderMap, visited, result);
+        }
+        return result;
+    }
+
+    private void visitFolder(String folderId, Map<String, JSONObject> folderMap,
+                             Set<String> visited, List<JSONObject> result) {
+        if (visited.contains(folderId) || !folderMap.containsKey(folderId)) return;
+        visited.add(folderId);
+        JSONObject folder = folderMap.get(folderId);
+        String parentFolder = folder.getString("parentFolder");
+        if (StringUtils.isNotBlank(parentFolder)) {
+            visitFolder(parentFolder, folderMap, visited, result);
+        }
+        result.add(folder);
+    }
+
+    /**
+     * 导入文件列表，返回文件ID映射
+     */
+    private Map<String, String> importFiles(String localRepoPath, String topUnit,
+                                            String applicationId, Map<String, String> folderIdMap,
+                                            String optUser) throws IOException {
+        Map<String, String> fileIdMap = new HashMap<>();
+        File fileListFile = new File(localRepoPath, "files" + File.separator + "fileList.json");
+        if (!fileListFile.exists()) return fileIdMap;
+
+        JSONArray fileListArray = JSON.parseArray(Files.readString(fileListFile.toPath()));
+        if (fileListArray == null || fileListArray.isEmpty()) return fileIdMap;
+
+        String filesDir = localRepoPath + File.separator + "files" + File.separator + "folder";
+        for (int i = 0; i < fileListArray.size(); i++) {
+            JSONObject fileJson = fileListArray.getJSONObject(i);
+            String oldFileId = fileJson.getString("fileId");
+            String oldFolderId = fileJson.getString("folderId");
+            if (StringUtils.isNotBlank(oldFolderId) && folderIdMap.containsKey(oldFolderId)) {
+                fileJson.put("folderId", folderIdMap.get(oldFolderId));
+            }
+            String fileMd5 = fileJson.getString("fileMd5");
+            File fileContent = new File(filesDir + File.separator + fileMd5 + ".dat");
+            String newFileId = importFile(topUnit, applicationId, fileJson, fileContent, optUser);
+            if (StringUtils.isNotBlank(oldFileId) && StringUtils.isNotBlank(newFileId)) {
+                fileIdMap.put(oldFileId, newFileId);
+                log.debug("文件ID映射: {} -> {}", oldFileId, newFileId);
+            }
+        }
+        log.info("文件映射数量: {}", fileIdMap.size());
+        return fileIdMap;
     }
 
     /**
@@ -1270,5 +1701,106 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
     }
 
+    /**
+     * 导入文件夹
+     *
+     * @param topUnit       租户单位
+     * @param applicationId 应用ID
+     * @param folderJson    文件夹JSON数据
+     * @param folderIdMap   已有的文件夹ID映射（用于处理父文件夹引用）
+     * @param optUser       操作用户
+     * @return 新的文件夹ID
+     */
+    private String importFileFolder(String topUnit, String applicationId, JSONObject folderJson,
+                                    Map<String, String> folderIdMap, String optUser) {
+        try {
+            String oldFolderId = folderJson.getString("folderId");
+            // FileFolderInfo 父文件夹字段为 parentFolder
+            String oldParentFolder = folderJson.getString("parentFolder");
 
+            FileFolderInfo newFolder = JSON.toJavaObject(folderJson, FileFolderInfo.class);
+            newFolder.setFolderId(null); // 清空ID，让系统生成新ID
+            newFolder.setLibraryId(applicationId);
+            newFolder.setCreator(optUser);
+            newFolder.setCreateTime(DatetimeOpt.currentUtilDate());
+
+            // 替换父文件夹ID（父文件夹需已在 folderIdMap 中，调用方需保证导入顺序）
+            if (StringUtils.isNotBlank(oldParentFolder) && folderIdMap.containsKey(oldParentFolder)) {
+                newFolder.setParentFolder(folderIdMap.get(oldParentFolder));
+                log.debug("替换文件夹的 parentFolder: {} -> {}", oldParentFolder, folderIdMap.get(oldParentFolder));
+            }
+
+            fileFolderInfoDao.saveNewObject(newFolder);
+            log.info("导入文件夹成功: {} -> {}", oldFolderId, newFolder.getFolderId());
+            return newFolder.getFolderId();
+
+        } catch (Exception e) {
+            log.error("导入文件夹失败: {}", folderJson.getString("folderId"), e);
+            return null;
+        }
+    }
+
+    /**
+     * 导入文件
+     *
+     * @param topUnit       租户单位
+     * @param applicationId 应用ID
+     * @param fileJson      文件JSON数据
+     * @param fileContent   文件内容
+     * @param optUser       操作用户
+     * @return 新的文件ID
+     */
+    private String importFile(String topUnit, String applicationId, JSONObject fileJson,
+                              File fileContent, String optUser) {
+        try {
+            String oldFileId = fileJson.getString("fileId");
+            String fileMd5 = fileJson.getString("fileMd5");
+            String fileFolderId = fileJson.getString("folderId");
+            // 设置 libraryId 为应用ID
+            fileJson.put("libraryId", applicationId);
+            fileJson.put("topUnit", topUnit);
+
+            // 转换为 FileInfo 对象
+            FileInfo newFile = JSON.toJavaObject(fileJson, FileInfo.class);
+
+            // 先检查是否已存在相同的文件（仅根据 libraryId 和 fileMd5和fileFolderId 去重，不用旧fileId）
+            if (StringUtils.isNotBlank(fileMd5)) {
+                Map<String, Object> queryParams = new HashMap<>();
+                queryParams.put("libraryId", applicationId);
+                queryParams.put("fileMd5", fileMd5);
+                queryParams.put("folderId", fileFolderId);
+                List<FileInfo> existingFiles = fileInfoDao.listObjectsByProperties(queryParams);
+
+                if (existingFiles != null && !existingFiles.isEmpty()) {
+                    // 找到相同的文件，使用已存在的文件ID
+                    FileInfo existingFile = existingFiles.get(0);
+                    String existingFileId = existingFile.getFileId();
+                    log.info("文件已存在，使用已有文件ID: {} -> {} (MD5: {})", oldFileId, existingFileId, fileMd5);
+                    return existingFileId;
+                }
+            }
+
+            // 文件不存在，需要导入新文件
+            newFile.setFileId(null); // 清空ID，让系统生成新ID
+            newFile.setFileOwner(optUser);
+            newFile.setCreateTime(DatetimeOpt.currentUtilDate());
+
+            // 如果文件内容存在，上传文件
+            if (fileContent != null && fileContent.exists()) {
+                try (InputStream inputStream = Files.newInputStream(fileContent.toPath())) {
+                    // 调用 fileInfoOpt 保存文件
+                    String newFileId = fileInfoOpt.saveFile(newFile, inputStream);
+                    log.info("导入新文件成功: {} -> {} (MD5: {})", oldFileId, newFileId, fileMd5);
+                    return newFileId;
+                }
+            } else {
+                log.warn("文件内容不存在: {} (MD5: {})", oldFileId, fileMd5);
+                return null;
+            }
+
+        } catch (Exception e) {
+            log.error("导入文件失败", e);
+            return null;
+        }
+    }
 }
