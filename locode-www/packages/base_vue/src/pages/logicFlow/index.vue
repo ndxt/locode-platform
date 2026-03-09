@@ -38,10 +38,10 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { LogicFlow as LogicFlowCanvas } from '@/components'
-import { getCache, setCache, getImgUrl } from '@/utils'
+import { getImgUrl, getDB, setDB } from '@/utils'
 import { defaultGraphData } from './demoData.js'
 import {
     canUndo, canRedo, hasSelected, hasEdgeSelected, isFitView, initToolbar, setPending,
@@ -53,20 +53,35 @@ import SetTable from '@/pages/database/operation/setTable.vue'
 import SetRelation from './operation/setRelation.vue'
 import HistoryVersion from './operation/historyVersion.vue'
 
-const graphData = ref(getCache('logicFlowData')?.current || defaultGraphData)
-
 const store = useStore()
+const { logicFlow: _dbKey } = store.state.config.DB.keys
 const useDark = computed(() => store.getters.useDark)
 const toggleTheme = () => store.dispatch('setTheme', !useDark.value)
+
+const graphData = ref(defaultGraphData)
+
+onMounted(async () => {
+    const cache = await getDB(_dbKey)
+    if (cache?.current) {
+        graphData.value = cache.current
+        const lf = getLf()
+        if (lf) lf.render(cache.current)
+    }
+})
 
 const CanvasRef = ref(null)
 const getLf = () => CanvasRef.value?.getInstance()
 
+const saveToDB = async (data) => {
+    const cache = await getDB(_dbKey) || {}
+    cache.current = data
+    await setDB(_dbKey, cache)
+}
 const handleSave = (data) => {
-    setCache('logicFlowData', { current: data })
+    saveToDB(data)
 }
 const handleChange = (data) => {
-    setCache('logicFlowData', { current: data })
+    saveToDB(data)
 }
 const emit = (event, data) => {
     if (event === 'save') handleSave(data)
@@ -171,7 +186,7 @@ const rollbackVersion = (graphData) => {
     const lf = getLf()
     if (!lf || !graphData) return
     lf.render(graphData)
-    setCache('logicFlowData', { current: graphData })
+    saveToDB(graphData)
 }
 </script>
 

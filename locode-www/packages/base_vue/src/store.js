@@ -14,6 +14,14 @@ export default createStore({
             UPLOAD_SIZE: 120, // mb
             UPLOAD_IMAGE_SUFFIX: '.jpg,.jpeg,.png',
             UPLOAD_IMAGE_TYPE: ['image/jpg', 'image/jpeg', 'image/png'],
+            DB: {
+                name: 'locode2_db',
+                version: 1,
+                store: 'cache',
+                keys: {
+                    logicFlow: 'logicFlowData',
+                },
+            },
             DEFAULT_ROLE: [
                 {
                     topUnit: 'system',

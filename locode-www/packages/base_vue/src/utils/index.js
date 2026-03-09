@@ -5,6 +5,7 @@ import { message } from 'ant-design-vue'
 import { tableApi } from '@/api'
 
 export { default as checkRule } from './rules'
+export { getDB, setDB, delDB, keysDB, clearDB } from './db'
 
 export function getCache(name) {
     const cache = localStorage.getItem('locode2_store') || '{}'

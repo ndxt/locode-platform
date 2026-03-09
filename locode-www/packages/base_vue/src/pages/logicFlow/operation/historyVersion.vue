@@ -23,16 +23,21 @@
 </template>
 
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, toRaw } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { Table } from '@/components'
 import SetHistoryVersion from './setHistoryVersion.vue'
-import { getCache, setCache } from '@/utils'
+import { getDB, setDB } from '@/utils'
 
-const CACHE_KEY = 'logicFlowData'
-const loadHistory = () => getCache(CACHE_KEY)?.history || []
-const saveHistory = (list) => setCache(CACHE_KEY, { history: list })
+const { logicFlow: _dbKey } = useStore().state.config.DB.keys
+const loadHistory = async () => (await getDB(_dbKey))?.history || []
+const saveHistory = async (list) => {
+  const cache = await getDB(_dbKey) || {}
+  cache.history = JSON.parse(JSON.stringify(toRaw(list)))
+  await setDB(_dbKey, cache)
+}
 
 const props = defineProps({
   projectName: { type: String, default: '未命名项目' },
@@ -42,10 +47,10 @@ const emits = defineEmits(['rollback'])
 
 const visible = ref(false)
 const TableRef = ref(null)
-const versionList = ref(loadHistory())
+const versionList = ref([])
 
-const open = () => {
-  versionList.value = loadHistory()
+const open = async () => {
+  versionList.value = await loadHistory()
   visible.value = true
 }
 
@@ -56,14 +61,14 @@ const addVersion = async ({ versionLabel, noteInfo }) => {
     createTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
     graphData: props.getGraphData(),
   })
-  saveHistory(versionList.value)
+  await saveHistory(versionList.value)
   await nextTick()
   TableRef.value?.reload()
 }
 
 const editVersion = async (row, { versionLabel, noteInfo }) => {
   Object.assign(row, { versionLabel, noteInfo })
-  saveHistory(versionList.value)
+  await saveHistory(versionList.value)
   await nextTick()
   TableRef.value?.reload()
 }
@@ -95,10 +100,10 @@ const rollback = (row) => {
   message.success('已回退到该版本')
 }
 
-const remove = (row) => {
+const remove = async (row) => {
   const idx = versionList.value.indexOf(row)
   if (idx > -1) versionList.value.splice(idx, 1)
-  saveHistory(versionList.value)
+  await saveHistory(versionList.value)
   TableRef.value?.reload()
   message.success('删除成功')
 }
