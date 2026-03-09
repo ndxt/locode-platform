@@ -38,7 +38,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, toRaw, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { LogicFlow as LogicFlowCanvas } from '@/components'
 import { getImgUrl, getDB, setDB } from '@/utils'
@@ -74,7 +74,7 @@ const getLf = () => CanvasRef.value?.getInstance()
 
 const saveToDB = async (data) => {
     const cache = await getDB(_dbKey) || {}
-    cache.current = data
+    cache.current = JSON.parse(JSON.stringify(toRaw(data)))
     await setDB(_dbKey, cache)
 }
 const handleSave = (data) => {
@@ -201,14 +201,14 @@ const rollbackVersion = (graphData) => {
 
 .logic_flow_tool {
   position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 0;
+  left: 0%;
   display: flex;
   align-items: center;
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 15px;
   z-index: 10;
+  width: 100%;
+  justify-content: center;
 
   :deep(.ant-space) {
     flex-wrap: wrap;
@@ -228,7 +228,6 @@ const rollbackVersion = (graphData) => {
     border-radius: 4px;
     &:hover {
       color: #1677ff;
-      background: #e6f4ff;
     }
     &.disabled {
       opacity: 0.3;

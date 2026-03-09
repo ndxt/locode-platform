@@ -3,14 +3,14 @@ const light = {
     background: { backgroundColor: '#EDEFF3' },
     style: {
         baseEdge: { stroke: '#999' },
-        edgeText: { background: { fill: '#EDEFF3' } },
+        edgeText: { color: '#333', background: { fill: '#EDEFF3' } },
     },
 }
 const dark = {
     background: { backgroundColor: '#1a1a1a' },
     style: {
         baseEdge: { stroke: '#666' },
-        edgeText: { background: { fill: '#1a1a1a' } },
+        edgeText: { color: '#ddd', background: { fill: '#1a1a1a' } },
     },
 }
 

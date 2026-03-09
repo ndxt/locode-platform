@@ -106,5 +106,4 @@ export const deleteSelected = () => {
     }
     edges.forEach(edge => lf.deleteEdge(edge.id))
     nodes.forEach(node => lf.deleteNode(node.id))
-    message.success(`已删除 ${nodes.length} 个节点、${edges.length} 条连线`)
 }

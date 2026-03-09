@@ -2,8 +2,17 @@ import { PolylineEdge, PolylineEdgeModel, h } from '@logicflow/core'
 
 class EdgeModel extends PolylineEdgeModel {
   initEdgeData(data) {
+    const label = data.text?.value || data.properties?.relationName
+    data.text = label || ''
     super.initEdgeData(data)
     this.offset = 30
+  }
+
+  setProperties(properties) {
+    super.setProperties(properties)
+    if (properties.relationName !== undefined) {
+      this.updateText(properties.relationName)
+    }
   }
 
   getEdgeStyle() {
@@ -15,12 +24,11 @@ class EdgeModel extends PolylineEdgeModel {
   getTextStyle() {
     const style = super.getTextStyle()
     style.fontSize = 14
-    style.background = { fill: '#EDEFF3' }
     return style
   }
 }
 
-const radius = 10
+const radius = 20
 
 const buildRoundedPath = (points) => {
   const pts = points.split(' ').map(p => {
