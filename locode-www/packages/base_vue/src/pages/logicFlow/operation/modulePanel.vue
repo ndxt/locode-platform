@@ -25,13 +25,18 @@
       <!-- 项目表 Tab -->
       <div v-show="activeTab === 'tables'" class="tab_body">
         <div class="table_toolbar">
-          <a-checkbox :checked="isAllChecked" :indeterminate="isIndeterminate" @change="toggleAll">全选</a-checkbox>
-          <a-button size="small" type="primary" ghost :disabled="!checkedTables.length" @click="batchAdd">
-            批量添加 {{ checkedTables.length ? `(${checkedTables.length})` : '' }}
-          </a-button>
+          <div class="search_row">
+            <a-input v-model:value="searchText" placeholder="搜索表名或标签" allow-clear />
+          </div>
+          <div class="action_row">
+            <a-checkbox :checked="isAllChecked" :indeterminate="isIndeterminate" @change="toggleAll">全选</a-checkbox>
+            <a-button size="small" type="primary" ghost :disabled="!checkedTables.length" @click="batchAdd">
+              批量添加 {{ checkedTables.length ? `(${checkedTables.length})` : '' }}
+            </a-button>
+          </div>
         </div>
         <div class="table_list">
-          <div v-for="t in tableList" :key="t.tableName" class="table_row"
+          <div v-for="t in filteredTableList" :key="t.tableName" class="table_row"
             :class="{ selected: selectedTableName === t.tableName }" @mousedown="onMouseDown($event, t)"
             @click="onTableClick(t)" @dblclick="onTableDblClick(t)">
             <a-checkbox :checked="checkedTables.includes(t.tableName)"
@@ -104,16 +109,35 @@ const setActiveModule = (moduleId) => {
 const tableList = ref([...mockTables])
 const checkedTables = ref([])
 const selectedTableName = ref('')
+const searchText = ref('')
+
+const filteredTableList = computed(() => {
+  if (!searchText.value) return tableList.value
+  const lowerSearch = searchText.value.toLowerCase()
+  return tableList.value.filter(t =>
+    t.tableName.toLowerCase().includes(lowerSearch) ||
+    t.tableLabelName.toLowerCase().includes(lowerSearch)
+  )
+})
 
 const isAllChecked = computed(() =>
-  tableList.value.length > 0 && checkedTables.value.length === tableList.value.length
+  filteredTableList.value.length > 0 && checkedTables.value.length === filteredTableList.value.length &&
+  filteredTableList.value.every(t => checkedTables.value.includes(t.tableName))
 )
 const isIndeterminate = computed(() =>
-  checkedTables.value.length > 0 && checkedTables.value.length < tableList.value.length
+  checkedTables.value.length > 0 && checkedTables.value.length < filteredTableList.value.length
 )
 
 const toggleAll = (e) => {
-  checkedTables.value = e.target.checked ? tableList.value.map(t => t.tableName) : []
+  const filteredNames = filteredTableList.value.map(t => t.tableName)
+  if (e.target.checked) {
+    // 添加当前过滤列表中未选中的项
+    const toAdd = filteredNames.filter(name => !checkedTables.value.includes(name))
+    checkedTables.value.push(...toAdd)
+  } else {
+    // 移除当前过滤列表中的所有项
+    checkedTables.value = checkedTables.value.filter(name => !filteredNames.includes(name))
+  }
 }
 const toggleTable = (name, checked) => {
   if (checked) {
@@ -225,6 +249,7 @@ defineExpose({ setActiveModule, currentModuleId, selectTable })
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding: 0 5px;
 }
 
 // 模块列表
@@ -261,9 +286,19 @@ defineExpose({ setActiveModule, currentModuleId, selectTable })
 .table_toolbar {
   flex: none;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 4px 8px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 4px;
+
+  .search_row {
+    width: 100%;
+  }
+
+  .action_row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
 }
 
 .table_list {
