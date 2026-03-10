@@ -2,8 +2,11 @@
   <div class="module_panel" :class="{ collapsed }">
     <div v-if="!collapsed" class="panel_content">
       <a-tabs v-model:activeKey="activeTab" size="small">
-        <a-tab-pane key="modules" tab="项目模块" />
-        <a-tab-pane key="tables" tab="项目表" />
+        <a-tab-pane key="modules" :tab="`项目模块（${moduleList.length}）`" />
+        <a-tab-pane key="tables" :tab="`项目表（${tableList.length}）`" />
+        <template #rightExtra>
+          <SetModule v-if="activeTab === 'modules'" @ok="addModule" />
+        </template>
       </a-tabs>
       <!-- 项目模块 Tab -->
       <div v-show="activeTab === 'modules'" class="tab_body">
@@ -11,16 +14,13 @@
           <a-menu-item v-for="m in moduleList" :key="m.moduleId">
             <div class="module_item">
               <span class="module_name">{{ m.moduleName }}</span>
-              <EditOutlined class="module_edit" @click.stop="editModule(m)" />
+              <SetModule :row="m" @ok="addModule" />
+              <a-popconfirm :title="`删除（${m.moduleName}）？`" @confirm="removeModule(m)">
+                <DeleteOutlined class="red" @click.stop />
+              </a-popconfirm>
             </div>
           </a-menu-item>
         </a-menu>
-        <div class="module_add">
-          <SetModule @ok="addModule" />
-        </div>
-        <div v-show="false">
-          <SetModule ref="EditModuleRef" :row="editingModule" @ok="addModule" />
-        </div>
       </div>
       <!-- 项目表 Tab -->
       <div v-show="activeTab === 'tables'" class="tab_body">
@@ -32,7 +32,8 @@
         </div>
         <div class="table_list">
           <div v-for="t in tableList" :key="t.tableName" class="table_row"
-            draggable="true" @dragstart="onDragStart($event, t)" @dblclick="onTableDblClick(t)">
+            :class="{ selected: selectedTableName === t.tableName }" @mousedown="onMouseDown($event, t)"
+            @click="onTableClick(t)" @dblclick="onTableDblClick(t)">
             <a-checkbox :checked="checkedTables.includes(t.tableName)"
               @change="e => toggleTable(t.tableName, e.target.checked)" />
             <div class="table_info">
@@ -44,18 +45,24 @@
       </div>
     </div>
     <div class="collapse_btn" @click="collapsed = !collapsed">
-      <MenuUnfoldOutlined v-if="collapsed" />
-      <MenuFoldOutlined v-else />
+      <RightOutlined v-if="collapsed" />
+      <LeftOutlined v-else />
     </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue'
+import { message } from 'ant-design-vue'
+import { moduleApi } from '@/api'
 import SetModule from './setModule.vue'
 import { mockModules, mockTables } from '../mockData.js'
 
-const emits = defineEmits(['moduleChange', 'tableDblClick', 'addTables', 'dragTable'])
+const props = defineProps({
+  getLf: Function,
+})
+
+const emits = defineEmits(['moduleChange', 'tableDblClick', 'tableClick', 'addTables', 'dragTable'])
 
 const collapsed = ref(false)
 const activeTab = ref('modules')
@@ -70,14 +77,7 @@ const onModuleClick = ({ key }) => {
   emits('moduleChange', key)
 }
 
-const EditModuleRef = ref(null)
 const editingModule = ref(null)
-
-const editModule = (m) => {
-  editingModule.value = m
-  EditModuleRef.value?.open()
-}
-
 const addModule = (data) => {
   if (editingModule.value) {
     Object.assign(editingModule.value, data)
@@ -90,7 +90,12 @@ const addModule = (data) => {
     emits('moduleChange', moduleId)
   }
 }
-
+const removeModule = async ({ moduleId }) => {
+  const { code } = await moduleApi.remove(moduleId)
+  if (code === 0) {
+    message.success('删除成功')
+  }
+}
 const setActiveModule = (moduleId) => {
   selectedModuleKeys.value = [moduleId]
 }
@@ -98,6 +103,7 @@ const setActiveModule = (moduleId) => {
 // ---- 项目表 ----
 const tableList = ref([...mockTables])
 const checkedTables = ref([])
+const selectedTableName = ref('')
 
 const isAllChecked = computed(() =>
   tableList.value.length > 0 && checkedTables.value.length === tableList.value.length
@@ -127,35 +133,67 @@ const onTableDblClick = (t) => {
   emits('tableDblClick', t)
 }
 
-const onDragStart = (e, t) => {
-  e.dataTransfer.setData('application/json', JSON.stringify(t))
-  e.dataTransfer.effectAllowed = 'copy'
+const onTableClick = (t) => {
+  selectedTableName.value = t.tableName
+  emits('tableClick', t)
 }
 
-defineExpose({ setActiveModule, currentModuleId })
+const onMouseDown = (e, t) => {
+  const lf = props.getLf()
+  if (!lf || !lf.dnd) return
+
+  e.preventDefault()
+
+  // 开始拖拽
+  lf.dnd.startDrag({
+    type: 'T-node',
+    properties: t
+  })
+
+  // 获取面板边界
+  const panel = e.target.closest('.module_panel')
+  const panelRect = panel.getBoundingClientRect()
+
+  const onMouseUp = (upEvent) => {
+    if (upEvent.clientX < panelRect.right) {
+      // 鼠标在菜单内，取消拖拽
+      if (lf.dnd.stopDrag) {
+        lf.dnd.stopDrag()
+      }
+    }
+    // 如果在外面，dnd 会自动处理添加节点
+
+    // 移除监听器
+    document.removeEventListener('mouseup', onMouseUp)
+  }
+
+  document.addEventListener('mouseup', onMouseUp)
+}
+
+const selectTable = (tableName) => {
+  selectedTableName.value = tableName
+}
+
+defineExpose({ setActiveModule, currentModuleId, selectTable })
 </script>
 
 <style scoped lang="less">
 .module_panel {
-  width: 280px;
-  flex: none;
+  width: 350px;
   display: flex;
-  border-right: 1px solid #e8e8e8;
   position: relative;
   transition: width 0.2s;
-  overflow: hidden;
+  flex: auto;
 
   &.collapsed {
     width: 0;
-    border-right: none;
   }
 
   .panel_content {
-    width: 280px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    padding: 8px 8px 0;
+    flex: auto;
 
     :deep(.ant-tabs-nav) {
       margin-bottom: 8px;
@@ -164,21 +202,17 @@ defineExpose({ setActiveModule, currentModuleId })
 
   .collapse_btn {
     position: absolute;
-    right: -28px;
+    right: -20px;
     top: 50%;
     transform: translateY(-50%);
-    width: 28px;
-    height: 48px;
+    width: 20px;
+    height: 50px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #fff;
-    border: 1px solid #e8e8e8;
-    border-left: none;
-    border-radius: 0 6px 6px 0;
     cursor: pointer;
     z-index: 5;
-    font-size: 14px;
+    font-size: 16px;
 
     &:hover {
       color: #1677ff;
@@ -213,26 +247,14 @@ defineExpose({ setActiveModule, currentModuleId })
     white-space: nowrap;
   }
 
-  .module_edit {
-    flex: none;
-    opacity: 0;
-    transition: opacity 0.2s;
-    margin-left: 8px;
-
-    &:hover {
-      color: #1677ff;
-    }
+  :deep(span.anticon) {
+    display: none;
+    font-size: 20px;
   }
 }
 
-:deep(.ant-menu-item:hover) .module_edit {
-  opacity: 1;
-}
-
-.module_add {
-  flex: none;
-  padding: 8px 0;
-  border-top: 1px solid #f0f0f0;
+:deep(.ant-menu-item:hover) span.anticon {
+  display: block;
 }
 
 // 项目表
@@ -257,9 +279,11 @@ defineExpose({ setActiveModule, currentModuleId })
   border-radius: 4px;
   cursor: grab;
   user-select: none;
+  border: 1px solid transparent;
 
-  &:hover {
-    background: #f5f5f5;
+  &:hover,
+  &.selected {
+    border: 1px solid #1677ff;
   }
 
   .table_info {

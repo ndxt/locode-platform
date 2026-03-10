@@ -1,7 +1,6 @@
 <template>
   <Modal ref="ModalRef" :title="`${edge?.id ? '修改' : '新增'}引用关系`" :width="1000" :after="after" :submit="submit"
     :close="close">
-    <template #icon><span /></template>
     <div class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="setRelationItem" :data="formData" :labelCol="{ span: 6 }" />

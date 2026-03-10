@@ -26,6 +26,7 @@ export const addTableNode = (tableData) => {
     nodeCounter++
     const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
     lf.addNode({
+        id: tableName,
         type: 'T-node',
         x: 300 + (nodeCounter * 50),
         y: 200 + (nodeCounter * 50),
@@ -38,6 +39,7 @@ export const addTableNodeAt = (tableData, x, y) => {
     if (!lf) return
     const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
     lf.addNode({
+        id: tableName,
         type: 'T-node', x, y,
         properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
     })
@@ -54,6 +56,7 @@ export const addTableNodes = (tableList) => {
         const col = i % cols, row = Math.floor(i / cols)
         const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
         lf.addNode({
+            id: tableName,
             type: 'T-node',
             x: startX + col * gapX,
             y: startY + row * gapY,

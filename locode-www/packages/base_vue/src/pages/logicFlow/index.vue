@@ -1,8 +1,8 @@
 <template>
     <div class="panel">
         <div class="left">
-            <ModulePanel ref="ModulePanelRef" @moduleChange="onModuleChange" @tableDblClick="onPanelTableDblClick"
-                @addTables="onBatchAddTables" />
+            <ModulePanel ref="ModulePanelRef" :getLf="getLf" @moduleChange="onModuleChange" @tableDblClick="onPanelTableDblClick"
+                @tableClick="onPanelTableClick" @addTables="onBatchAddTables" />
         </div>
         <div class="right">
             <ToolPanel :openHistory="openHistory" />
@@ -10,11 +10,11 @@
                 <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
             </div>
         </div>
-        <div v-show="false">
+        <template v-show="false">
             <SetTable ref="EditTableRef" :row="editingNode" @ok="updateTableNode" />
             <SetRelation ref="EditRelationRef" :edge="editingEdge" @ok="updateEdgeRelation"
                 @cancel="cancelEdgeRelation" />
-        </div>
+        </template>
         <VersionPanel ref="VersionPanelRef" :projectName="'当前项目'" :getGraphData="getSnapshot"
             @rollback="rollbackVersion" />
     </div>
@@ -108,6 +108,17 @@ const onPanelTableDblClick = (tableData) => {
     editingNode.value = tableData
     EditTableRef.value?.open()
 }
+const onPanelTableClick = (tableData) => {
+    const lf = getLf()
+    if (!lf) return
+    const node = lf.getNodeModelById(tableData.tableName)
+    if (node) {
+        lf.selectElementById(node.id)
+        lf.focusOn({ id: node.id })
+        // const bounds = node.getBounds()
+        // lf.translateCenter(bounds.centerX, bounds.centerY)
+    }
+}
 const onBatchAddTables = (tables) => { addTableNodes(tables) }
 
 // ---- 节点/边编辑 ----
@@ -164,7 +175,11 @@ const onEdgeAdd = (data) => {
     EditRelationRef.value?.open()
 }
 
-initEvents(emit, onNodeDblClick, onEdgeDblClick, onEdgeAdd)
+const onNodeClick = (data) => {
+    ModulePanelRef.value?.selectTable(data.properties.tableName)
+}
+
+initEvents(emit, onNodeDblClick, onEdgeDblClick, onEdgeAdd, onNodeClick)
 
 const onCanvasMounted = () => {
     const lf = getLf()
@@ -221,8 +236,7 @@ const rollbackVersion = (backendData) => {
     overflow: hidden;
 
     .left {
-        width: 300px;
-        flex: none;
+        display: flex;
     }
 
     .right {

@@ -2,7 +2,9 @@
   <Modal ref="ModalRef" :title="`${row ? '编辑' : '新增'}模块`" :width="450" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined v-if="row" class="blue" />
-      <a-button v-else size="small" type="primary" ghost>新增模块</a-button>
+      <a-tooltip v-else title="新建项目模块">
+        <PlusOutlined class="green" />
+      </a-tooltip>
     </template>
     <Form ref="FormRef" :items="setModuleItem" :data="formData" :labelCol="{ span: 5 }" />
   </Modal>

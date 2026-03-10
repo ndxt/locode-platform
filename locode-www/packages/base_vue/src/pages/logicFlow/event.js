@@ -3,13 +3,14 @@ import {
     isReversing, isPending, isDeletingNode, canUndo, canRedo, hasSelected, hasEdgeSelected
 } from './tool.js'
 
-let emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd
+let emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd, onNodeClick
 
-export const initEvents = (_emits, _onNodeDblClick, _onEdgeDblClick, _onEdgeAdd) => {
+export const initEvents = (_emits, _onNodeDblClick, _onEdgeDblClick, _onEdgeAdd, _onNodeClick) => {
     emits = _emits
     onNodeDblClick = _onNodeDblClick
     onEdgeDblClick = _onEdgeDblClick
     onEdgeAdd = _onEdgeAdd
+    onNodeClick = _onNodeClick
 }
 
 export const registerEvents = (lf) => {
@@ -50,7 +51,10 @@ export const registerEvents = (lf) => {
             hasEdgeSelected.value = edges.length > 0
         })
     }
-    lf.on('node:click', checkSelected)
+    lf.on('node:click', ({ data }) => {
+        if (onNodeClick) onNodeClick(data)
+        checkSelected()
+    })
     lf.on('edge:click', checkSelected)
     lf.on('blank:click', () => {
         hasSelected.value = false
