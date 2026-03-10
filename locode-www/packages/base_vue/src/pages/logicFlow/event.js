@@ -1,6 +1,6 @@
 import { message } from 'ant-design-vue'
 import {
-    isReversing, isPending, canUndo, canRedo, hasSelected, hasEdgeSelected
+    isReversing, isPending, isDeletingNode, canUndo, canRedo, hasSelected, hasEdgeSelected
 } from './tool.js'
 
 let emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd
@@ -40,7 +40,7 @@ export const registerEvents = (lf) => {
     })
 
     lf.on('edge:delete', () => {
-        if (!isReversing && !isPending) message.success('连线已删除')
+        if (!isReversing && !isPending && !isDeletingNode) message.success('连线已删除')
     })
 
     const checkSelected = () => {

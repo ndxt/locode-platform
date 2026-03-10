@@ -10,15 +10,15 @@
         <div style="margin-bottom: 10px;">
           <a-button size="small" @click="addRow">新增</a-button>
         </div>
-        <Table ref="TableRef" column="relationColumn" :data="formData.columns">
-          <template #sourceColumn="row">
+        <Table ref="TableRef" column="relationColumn" :data="formData.referenceColumns">
+          <template #parentColumn="row">
             <a-form-item-rest>
-              <a-select v-model:value="row.sourceColumn" :options="sourceFields" size="small" style="width: 100%" />
+              <a-select v-model:value="row.parentColumn" :options="sourceFields" size="small" style="width: 100%" />
             </a-form-item-rest>
           </template>
-          <template #targetColumn="row">
+          <template #childColumn="row">
             <a-form-item-rest>
-              <a-select v-model:value="row.targetColumn" :options="targetFields" size="small" style="width: 100%" />
+              <a-select v-model:value="row.childColumn" :options="targetFields" size="small" style="width: 100%" />
             </a-form-item-rest>
           </template>
           <template #action="row">
@@ -45,24 +45,24 @@ const ModalRef = ref(null)
 const FormRef = ref(null)
 const TableRef = ref(null)
 const formData = reactive({
-  sourceTableName: '',
-  targetTableName: '',
-  relationName: '',
-  relationComment: '',
-  columns: [],
+  parentTable: '',
+  childTable: '',
+  relationsName: '',
+  relationsDesc: '',
+  referenceColumns: [],
 })
 
 const sourceFields = ref([])
 const targetFields = ref([])
 
 const addRow = () => {
-  formData.columns.push({ sourceColumn: undefined, targetColumn: undefined })
+  formData.referenceColumns.push({ parentColumn: undefined, childColumn: undefined })
   TableRef.value?.reload()
 }
 
 const removeRow = (row) => {
-  const idx = formData.columns.indexOf(row)
-  if (idx > -1) formData.columns.splice(idx, 1)
+  const idx = formData.referenceColumns.indexOf(row)
+  if (idx > -1) formData.referenceColumns.splice(idx, 1)
   TableRef.value?.reload()
 }
 
@@ -72,7 +72,7 @@ const getFieldOptions = (properties) => {
   if (!columns) return []
   return columns
     .filter(c => c.columnName)
-    .map(c => ({ value: c.columnName, label: c.columnName }))
+    .map(c => ({ value: c.columnName, label: c.columnName, data: c }))
 }
 
 const after = async (read) => {
@@ -84,11 +84,11 @@ const after = async (read) => {
     sourceFields.value = getFieldOptions(srcProps)
     targetFields.value = getFieldOptions(tgtProps)
     Object.assign(formData, {
-      sourceTableName: srcProps.tableName || '',
-      targetTableName: tgtProps.tableName || '',
-      relationName: properties?.relationName || `${srcProps.tableName || ''} - ${tgtProps.tableName || ''}`,
-      relationComment: properties?.relationComment || '',
-      columns: properties?.columns ? [...properties.columns] : [],
+      parentTable: srcProps.tableName || '',
+      childTable: tgtProps.tableName || '',
+      relationsName: properties?.relationsName || `${srcProps.tableName || ''} - ${tgtProps.tableName || ''}`,
+      relationsDesc: properties?.relationsDesc || '',
+      referenceColumns: properties?.referenceColumns ? [...properties.referenceColumns] : [],
     })
   }
   read()
@@ -98,8 +98,8 @@ const after = async (read) => {
 
 const submit = async () => {
   await FormRef.value.Form.validateFields()
-  const { relationName, relationComment, columns } = formData
-  emits('ok', { relationName, relationComment, columns: [...columns] })
+  const { relationsName, relationsDesc, referenceColumns } = formData
+  emits('ok', { relationsName, relationsDesc, referenceColumns: [...referenceColumns] })
   message.success('保存成功')
   return true
 }
@@ -107,8 +107,8 @@ const submit = async () => {
 const close = () => {
   FormRef.value?.Form.resetFields()
   Object.assign(formData, {
-    sourceTableName: '', targetTableName: '',
-    relationName: '', relationComment: '', columns: [],
+    parentTable: '', childTable: '',
+    relationsName: '', relationsDesc: '', referenceColumns: [],
   })
   emits('cancel')
 }

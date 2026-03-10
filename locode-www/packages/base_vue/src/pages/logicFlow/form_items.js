@@ -1,8 +1,8 @@
 export const setRelationItem = [
-  { key: 'sourceTableName', label: '引用表', readonly: true },
-  { key: 'targetTableName', label: '被引用表', readonly: true },
-  { key: 'relationName', label: '引用名称', type: 'Input', validate: true },
-  { key: 'relationComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+  { key: 'parentTable', label: '引用表', readonly: true },
+  { key: 'childTable', label: '被引用表', readonly: true },
+  { key: 'relationsName', label: '引用名称', type: 'Input', validate: true },
+  { key: 'relationsDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ]
 
 export const setHistoryVersionItem = [

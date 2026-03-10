@@ -202,3 +202,64 @@ export async function translate(labelName, topUnit) {
         return data.left
     }
 }
+/**
+ * 后台 tableDesign 格式 → LF graphData 格式
+ */
+export function toLFGraphData(data) {
+    if (!data) return { nodes: [], edges: [] }
+    return {
+        nodes: (data.tables || []).map(({ info = {}, extends: ext = {} }) => ({
+            ...ext,
+            properties: {
+                tableId: info.tableId || '',
+                tableName: info.tableName || '',
+                tableLabelName: info.tableLabelName || '',
+                tableTag: ext.tableTag || '',
+                tableComment: info.tableComment || '',
+                metadataJson: info.metadataJson || { columns: [], indexes: [] },
+            },
+        })),
+        edges: (data.relations || []).map(({ info = {}, extends: ext = {} }) => ({
+            ...ext,
+            properties: {
+                relationsName: info.relationsName || '',
+                relationsDesc: info.relationsDesc || '',
+                referenceColumns: info.referenceColumns || [],
+            },
+        })),
+    }
+}
+/**
+ * LF graphData 格式 → 后台 tableDesign 格式
+ */
+export function fromLFGraphData(data) {
+    if (!data) return { tables: [], relations: [] }
+    const nodeMap = {}
+    const tables = (data.nodes || []).map(({ id, type, x, y, properties = {} }) => {
+        nodeMap[id] = properties.tableName || ''
+        return {
+            info: {
+                tableId: properties.tableId || '',
+                tableName: properties.tableName || '',
+                tableLabelName: properties.tableLabelName || '',
+                tableComment: properties.tableComment || '',
+                metadataJson: properties.metadataJson || { columns: [], indexes: [] },
+            },
+            extends: {
+                id, type, x, y,
+                tableTag: properties.tableTag || '',
+            },
+        }
+    })
+    const relations = (data.edges || []).map(({ id, type, sourceNodeId, targetNodeId, properties = {}, ...rest }) => ({
+        info: {
+            parentTable: nodeMap[sourceNodeId] || '',
+            childTable: nodeMap[targetNodeId] || '',
+            relationsName: properties.relationsName || '',
+            relationsDesc: properties.relationsDesc || '',
+            referenceColumns: properties.referenceColumns || [],
+        },
+        extends: { id, type, sourceNodeId, targetNodeId, ...rest },
+    }))
+    return { tables, relations }
+}

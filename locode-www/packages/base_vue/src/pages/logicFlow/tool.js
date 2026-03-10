@@ -6,6 +6,7 @@ import { getSnapshotCssRules } from '@/components/logic_flow/config.js'
 let getLf, emits, nodeCounter = 0
 export let isReversing = false
 export let isPending = false
+export let isDeletingNode = false
 export const setPending = (v) => { isPending = v }
 
 export const canUndo = ref(false)
@@ -38,7 +39,7 @@ export const zoomOut = () => getLf().zoom(false)
 export const resetZoom = () => {
     const lf = getLf()
     lf.resetZoom()
-    lf.fitView(20)
+    lf.fitView(100)
     isFitView.value = true
 }
 
@@ -105,5 +106,7 @@ export const deleteSelected = () => {
         return
     }
     edges.forEach(edge => lf.deleteEdge(edge.id))
+    isDeletingNode = true
     nodes.forEach(node => lf.deleteNode(node.id))
+    isDeletingNode = false
 }

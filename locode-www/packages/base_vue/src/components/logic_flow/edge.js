@@ -2,7 +2,7 @@ import { PolylineEdge, PolylineEdgeModel, h } from '@logicflow/core'
 
 class EdgeModel extends PolylineEdgeModel {
   initEdgeData(data) {
-    const label = data.text?.value || data.properties?.relationName
+    const label = data.text?.value || data.properties?.relationsName
     data.text = label || ''
     super.initEdgeData(data)
     this.offset = 30
@@ -10,8 +10,8 @@ class EdgeModel extends PolylineEdgeModel {
 
   setProperties(properties) {
     super.setProperties(properties)
-    if (properties.relationName !== undefined) {
-      this.updateText(properties.relationName)
+    if (properties.relationsName !== undefined) {
+      this.updateText(properties.relationsName)
     }
   }
 
