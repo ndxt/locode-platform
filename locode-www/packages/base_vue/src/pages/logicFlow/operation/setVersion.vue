@@ -4,7 +4,7 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else size="small" class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="setHistoryVersionItem" :data="formData" :labelCol="{ span: 5 }" />
+    <Form ref="FormRef" :items="setVersionItem" :data="formData" :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 
@@ -13,7 +13,7 @@ import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { Modal, Form } from '@/components'
-import { setHistoryVersionItem } from '../form_items'
+import { setVersionItem } from '../form_items'
 
 const props = defineProps({
   row: Object,

@@ -33,6 +33,35 @@ export const addTableNode = (tableData) => {
     })
 }
 
+export const addTableNodeAt = (tableData, x, y) => {
+    const lf = getLf()
+    if (!lf) return
+    const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
+    lf.addNode({
+        type: 'T-node', x, y,
+        properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
+    })
+}
+
+export const addTableNodes = (tableList) => {
+    const lf = getLf()
+    if (!lf) return
+    const cols = 3
+    const gapX = 400, gapY = 300
+    const startX = 300, startY = 200
+    tableList.forEach((tableData, i) => {
+        nodeCounter++
+        const col = i % cols, row = Math.floor(i / cols)
+        const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
+        lf.addNode({
+            type: 'T-node',
+            x: startX + col * gapX,
+            y: startY + row * gapY,
+            properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
+        })
+    })
+}
+
 export const zoomIn = () => getLf().zoom(true)
 export const zoomOut = () => getLf().zoom(false)
 

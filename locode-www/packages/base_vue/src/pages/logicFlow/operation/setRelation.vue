@@ -10,7 +10,7 @@
         <div style="margin-bottom: 10px;">
           <a-button size="small" @click="addRow">新增</a-button>
         </div>
-        <Table ref="TableRef" column="relationColumn" :data="formData.referenceColumns">
+        <Table ref="TableRef" column="lfRelationColumn" :data="formData.referenceColumns">
           <template #parentColumn="row">
             <a-form-item-rest>
               <a-select v-model:value="row.parentColumn" :options="sourceFields" size="small" style="width: 100%" />

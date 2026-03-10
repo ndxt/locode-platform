@@ -1,14 +1,14 @@
 <template>
   <a-drawer :title="`项目历史版本（${projectName}）`" :width="700" :open="visible" @close="visible = false">
     <div style="margin-bottom: 10px;">
-      <SetHistoryVersion :projectName="projectName" @ok="addVersion" />
+      <SetVersion :projectName="projectName" @ok="addVersion" />
     </div>
-    <Table ref="TableRef" column="historyVersionColumn" :data="versionList">
+    <Table ref="TableRef" column="lfVersionColumn" :data="versionList">
       <template #operation="row">
         <a-tooltip title="导出">
           <ExportOutlined class="blue" @click="exportVersion(row)" />
         </a-tooltip>
-        <SetHistoryVersion :row="row" :projectName="projectName" @ok="(data) => editVersion(row, data)" />
+        <SetVersion :row="row" :projectName="projectName" @ok="(data) => editVersion(row, data)" />
         <a-popconfirm title="一旦回退成功，将会覆盖当前项目所有信息，请谨慎操作！" @confirm="rollback(row)" placement="topRight">
           <a-tooltip title="回退">
             <RollbackOutlined class="orange" />
@@ -28,7 +28,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { Table } from '@/components'
-import SetHistoryVersion from './setHistoryVersion.vue'
+import SetVersion from './setVersion.vue'
 import { getDB, setDB } from '@/utils'
 
 const { logicFlow: _dbKey } = useStore().state.config.DB.keys

@@ -1,17 +1,14 @@
 <template>
-  <Modal ref="ModalRef" :title="`${row ? '重构' : '新建'}表`" wrapClassName="full-modal" :after="after" :submit="submit" :close="close">
+  <Modal :title="`${row ? '重构' : '新建'}表`" wrapClassName="full-modal" :after="after" :submit="submit" :close="close">
     <template #icon>
-      <a-tooltip v-if="fromLF" title="添加表节点">
-        <PlusOutlined />
-      </a-tooltip>
-      <a-tooltip v-else-if="row" title="重构" placement="left">
+      <a-tooltip v-if="row" title="重构" placement="left">
         <FileSyncOutlined class="pink" />
       </a-tooltip>
       <a-button v-else class="green">新建</a-button>
     </template>
     <div class="panel_div">
       <div class="left">
-        <Form ref="FormRef" :items="setTableItem({ fromLF })" :data="formData" :disabled="loading" :labelCol="{ span: 4 }">
+        <Form ref="FormRef" :items="setTableItem" :data="formData" :disabled="loading" :labelCol="{ span: 4 }">
           <template #tableName>
             <a-input v-model:value="formData.tableName">
               <template #suffix>
@@ -51,7 +48,6 @@ import SetTableFieldCode from './setTableFieldCode.vue'
 const props = defineProps({
   database: Object,
   row: Object,
-  fromLF: { type: Boolean, default: false },
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -61,17 +57,10 @@ const translateLoading = ref(false)
 const active = ref('1')
 const formData = reactive({})
 const after = async read => {
-  const { database, row, fromLF } = props
-  if (!fromLF && database) {
-    const { resourceId, resourceName } = database
-    Object.assign(formData, { resourceId, resourceName })
-  }
-  if (fromLF && row) {
-    Object.assign(formData, row)
-    const { metadataJson } = formData
-    !metadataJson?.columns && (metadataJson.columns = [])
-    !metadataJson?.indexes && (metadataJson.indexes = [])
-  } else if (row) {
+  const { database, row } = props
+  const { resourceId, resourceName } = database
+  Object.assign(formData, { resourceId, resourceName })
+  if (row) {
     const { code, data } = await tableApi.get(row.tableId)
     read()
     if (code === 0) {
@@ -115,7 +104,7 @@ const submit = async () => {
   const { code } = await (props.row ? tableApi.set(formData) : tableApi.add(formData))
   if (code === 0) {
     message.success('保存成功')
-    emits('ok', { ...formData })
+    emits('ok')
     return true
   }
   loading.value = false
@@ -124,9 +113,6 @@ const close = () => {
   FormRef.value?.Form.resetFields()
   loading.value = false
 }
-const open = () => ModalRef.value?.open()
-const ModalRef = ref(null)
-defineExpose({ open })
 </script>
 
 <style scoped lang="less">
