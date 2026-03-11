@@ -13,13 +13,16 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
+import { moduleApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { setModuleItem } from '../form_items'
 
 const props = defineProps({
+  applicationId: { type: String, default: '' },
   row: Object,
+  onSaved: { type: Function, default: null },
 })
-const emits = defineEmits(['ok'])
+
 const FormRef = ref(null)
 const ModalRef = ref(null)
 const formData = reactive({})
@@ -37,8 +40,34 @@ const after = (read) => {
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   const { moduleName, moduleDesc } = formData
-  emits('ok', { moduleName, moduleDesc })
-  message.success(props.row ? '修改成功' : '新增成功')
+
+  if (props.row?.moduleId) {
+    const payload = {
+      ...props.row,
+      moduleName,
+      moduleDesc,
+    }
+    const { code } = await moduleApi.set(payload)
+    if (code !== 0) return false
+    props.onSaved?.({ ...payload })
+    message.success('修改成功')
+    return true
+  }
+
+  if (!props.applicationId) {
+    message.warning('缺少应用ID，无法新增模块')
+    return false
+  }
+
+  const payload = {
+    applicationId: props.applicationId,
+    moduleName,
+    moduleDesc,
+  }
+  const { code, data } = await moduleApi.add(payload)
+  if (code !== 0) return false
+  props.onSaved?.(data || payload)
+  message.success('新增成功')
   return true
 }
 

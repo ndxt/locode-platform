@@ -1,7 +1,8 @@
 <template>
   <div class="panel">
     <div class="left">
-      <ModulePanel ref="ModulePanelRef" :getLf="getLf" @moduleChange="onModuleChange" @tableDblClick="onPanelTableDblClick"
+      <ModulePanel ref="ModulePanelRef" :getLf="getLf" :applicationId="applicationId" @moduleChange="onModuleChange"
+        @tableDblClick="onPanelTableDblClick"
         @tableClick="onPanelTableClick" @addTables="onBatchAddTables" />
     </div>
     <div class="right">
@@ -20,10 +21,12 @@
 </template>
 
 <script setup>
-import { ref, toRaw, onMounted, onBeforeUnmount } from 'vue'
+import { ref, toRaw, onMounted, onBeforeUnmount, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
+import { moduleApi } from '@/api'
 import { LogicFlow as LogicFlowCanvas } from '@/components'
-import { getDB, setDB, toLFGraphData, fromLFGraphData } from '@/utils'
+import { toLFGraphData, fromLFGraphData } from '@/utils'
 import { initToolbar, resetToolbar, setPending, addTableNodes } from './tool.js'
 import { initEvents, registerEvents, resetEvents } from './event.js'
 import SetTable from './operation/setTable.vue'
@@ -32,67 +35,86 @@ import ModulePanel from './operation/modulePanel.vue'
 import ToolPanel from './operation/toolPanel.vue'
 import VersionPanel from './operation/versionPanel.vue'
 
+const route = useRoute()
 const store = useStore()
 const { logicFlow: _dbKeyBase } = store.state.config.DB.keys
+const applicationId = computed(() => route.params.applicationId || store.state.appInfo?.applicationId || '')
 
 const ModulePanelRef = ref(null)
-let currentModuleId = 'mod_hr'
-const getDbKey = (moduleId) => `${_dbKeyBase}_${moduleId || currentModuleId}`
+const currentModuleId = ref('')
+const getDbKey = (moduleId) => `${_dbKeyBase}_${moduleId || currentModuleId.value}`
 
 const graphData = ref({ nodes: [], edges: [] })
-let dbReady = false
+let pageReady = false
 let loadToken = 0
 let saveTimer = null
 let pendingSaveData = null
-let pendingSaveDbKey = ''
+let pendingSaveModuleId = ''
 let unregisterEvents = null
-
-onMounted(async () => {
-  await loadModuleData(currentModuleId)
-  dbReady = true
-})
-
-const loadModuleData = async (moduleId) => {
-  const currentToken = ++loadToken
-  const cache = await getDB(getDbKey(moduleId))
-  if (currentToken !== loadToken) return
-  const lf = getLf()
-  if (cache?.current) {
-    const lfData = toLFGraphData(cache.current)
-    graphData.value = lfData
-    if (lf) lf.render(lfData)
-  } else {
-    graphData.value = { nodes: [], edges: [] }
-    if (lf) lf.render({ nodes: [], edges: [] })
-  }
-  if (lf) lf.fitView(100)
-}
 
 const CanvasRef = ref(null)
 const getLf = () => CanvasRef.value?.getInstance()
 
-const saveToDB = async (data, dbKey = getDbKey()) => {
-  const cache = await getDB(dbKey) || {}
-  cache.current = JSON.parse(JSON.stringify(fromLFGraphData(toRaw(data))))
-  await setDB(dbKey, cache)
+onMounted(async () => {
+  pageReady = true
+})
+
+const normalizeDesign = (data) => {
+  if (!data) return null
+  if (typeof data === 'string') {
+    try {
+      return JSON.parse(data)
+    } catch (e) {
+      return null
+    }
+  }
+  return data
+}
+
+const loadModuleData = async (moduleId) => {
+  const currentLoadToken = ++loadToken
+  if (!moduleId) {
+    graphData.value = { nodes: [], edges: [] }
+    const lf = getLf()
+    if (lf) {
+      lf.render({ nodes: [], edges: [] })
+      lf.fitView(100)
+    }
+    return
+  }
+  const { code, data } = await moduleApi.getDesign(moduleId)
+  if (currentLoadToken !== loadToken) return
+  const lf = getLf()
+  const lfData = (code === 0 && normalizeDesign(data)) ? toLFGraphData(normalizeDesign(data)) : { nodes: [], edges: [] }
+  graphData.value = lfData
+  if (lf) {
+    lf.render(lfData)
+    lf.fitView(100)
+  }
+}
+
+const saveToServer = async (data, moduleId = currentModuleId.value) => {
+  if (!moduleId) return
+  const payload = JSON.parse(JSON.stringify(fromLFGraphData(toRaw(data))))
+  await moduleApi.setDesign({ moduleId, ...payload })
 }
 
 const flushPendingSave = async () => {
-  if (!pendingSaveData || !pendingSaveDbKey) return
+  if (!pendingSaveData || !pendingSaveModuleId) return
   const data = pendingSaveData
-  const dbKey = pendingSaveDbKey
+  const moduleId = pendingSaveModuleId
   pendingSaveData = null
-  pendingSaveDbKey = ''
+  pendingSaveModuleId = ''
   if (saveTimer) {
     clearTimeout(saveTimer)
     saveTimer = null
   }
-  await saveToDB(data, dbKey)
+  await saveToServer(data, moduleId)
 }
 
-const scheduleSave = (data, dbKey) => {
+const scheduleSave = (data, moduleId) => {
   pendingSaveData = data
-  pendingSaveDbKey = dbKey
+  pendingSaveModuleId = moduleId
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     flushPendingSave()
@@ -101,36 +123,37 @@ const scheduleSave = (data, dbKey) => {
 
 const handleSave = async (data) => {
   await flushPendingSave()
-  await saveToDB(data)
+  await saveToServer(data)
 }
+
 const handleChange = (data) => {
-  if (!dbReady) return
-  scheduleSave(data, getDbKey())
+  if (!pageReady || !currentModuleId.value) return
+  scheduleSave(data, currentModuleId.value)
 }
+
 const emit = (event, data) => {
   if (event === 'save') handleSave(data)
   if (event === 'change') handleChange(data)
 }
 initToolbar(getLf, emit)
 
-// ---- 模块切换 ----
 const onModuleChange = async (moduleId) => {
   const lf = getLf()
-  if (lf && dbReady) {
+  const previousModuleId = currentModuleId.value
+  if (lf && pageReady && previousModuleId) {
     await flushPendingSave()
-    await saveToDB(lf.getGraphData())
+    await saveToServer(lf.getGraphData(), previousModuleId)
   }
-  currentModuleId = moduleId
-  ModulePanelRef.value?.setActiveModule(moduleId)
+  currentModuleId.value = moduleId
   await loadModuleData(moduleId)
 }
 
-// ---- 面板事件 ----
 const onPanelTableDblClick = (tableData) => {
   editingNodeId = null
   editingNode.value = tableData
   EditTableRef.value?.open()
 }
+
 const onPanelTableClick = (tableData) => {
   const lf = getLf()
   if (!lf) return
@@ -141,9 +164,9 @@ const onPanelTableClick = (tableData) => {
     lf.focusOn({ id: target.id })
   }
 }
+
 const onBatchAddTables = (tables) => { addTableNodes(tables) }
 
-// ---- 节点/边编辑 ----
 const EditTableRef = ref(null)
 const editingNode = ref(null)
 let editingNodeId = null
@@ -248,12 +271,13 @@ const getSnapshot = () => {
   const lfData = getLf()?.getGraphData()
   return lfData ? fromLFGraphData(lfData) : null
 }
+
 const rollbackVersion = (backendData) => {
   const lf = getLf()
   if (!lf || !backendData) return
   const lfData = toLFGraphData(backendData)
   lf.render(lfData)
-  saveToDB(lfData)
+  saveToServer(lfData)
 }
 
 onBeforeUnmount(() => {

@@ -5,21 +5,23 @@
         <a-tab-pane key="modules" :tab="`项目模块（${moduleList.length}）`" />
         <a-tab-pane key="tables" :tab="`项目表（${tableList.length}）`" />
         <template #rightExtra>
-          <SetModule v-if="activeTab === 'modules'" @ok="addModule" />
+          <SetModule v-if="activeTab === 'modules'" :applicationId="applicationId" :onSaved="onAddModuleSaved" />
         </template>
       </a-tabs>
       <div v-show="activeTab === 'modules'" class="tab_body">
-        <a-menu v-model:selectedKeys="selectedModuleKeys" mode="inline" @click="onModuleClick">
-          <a-menu-item v-for="m in moduleList" :key="m.moduleId">
-            <div class="module_item">
-              <span class="module_name">{{ m.moduleName }}</span>
-              <SetModule :row="m" @ok="(data) => editModule(m, data)" />
-              <a-popconfirm :title="`删除（${m.moduleName}）？`" @confirm="removeModule(m)">
-                <DeleteOutlined class="red" @click.stop />
-              </a-popconfirm>
-            </div>
-          </a-menu-item>
-        </a-menu>
+        <a-spin :spinning="loadingModules">
+          <a-menu :selectedKeys="selectedModuleKeys" mode="inline" @click="onModuleClick">
+            <a-menu-item v-for="m in moduleList" :key="m.moduleId">
+              <div class="module_item">
+                <span class="module_name">{{ m.moduleName }}</span>
+                <SetModule :row="m" :applicationId="applicationId" :onSaved="(data) => onEditModuleSaved(m, data)" />
+                <a-popconfirm :title="`删除（${m.moduleName}）？`" @confirm="() => removeModule(m)">
+                  <DeleteOutlined class="red" @click.stop />
+                </a-popconfirm>
+              </div>
+            </a-menu-item>
+          </a-menu>
+        </a-spin>
       </div>
       <div v-show="activeTab === 'tables'" class="tab_body">
         <div class="table_toolbar">
@@ -54,65 +56,80 @@
 </template>
 
 <script setup>
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, computed, onBeforeUnmount, watch, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
 import { moduleApi } from '@/api'
 import SetModule from './setModule.vue'
-import { mockModules, mockTables } from '../mockData.js'
+import { mockTables } from '../mockData.js'
 
 const props = defineProps({
   getLf: Function,
+  applicationId: { type: String, default: '' },
 })
 
-const emits = defineEmits(['moduleChange', 'tableDblClick', 'tableClick', 'addTables'])
+const emits = defineEmits([
+  'moduleChange',
+  'tableDblClick',
+  'tableClick',
+  'addTables',
+])
 
 const collapsed = ref(false)
 const activeTab = ref('modules')
-
-const moduleList = ref([...mockModules])
-const selectedModuleKeys = ref([mockModules[0]?.moduleId])
+const moduleList = ref([])
+const loadingModules = ref(false)
+const selectedModuleKeys = ref([])
 const currentModuleId = computed(() => selectedModuleKeys.value[0] || '')
 
 const onModuleClick = ({ key }) => {
   if (key === currentModuleId.value) return
+  selectedModuleKeys.value = [key]
   emits('moduleChange', key)
 }
 
-const addModule = (data) => {
-  const moduleId = `mod_${Date.now()}`
-  const newModule = { moduleId, ...data }
-  moduleList.value.push(newModule)
-  selectedModuleKeys.value = [moduleId]
-  emits('moduleChange', moduleId)
+const syncActiveModule = (preferredId = '') => {
+  const moduleIds = moduleList.value.map(m => m.moduleId)
+  const nextId = [preferredId, currentModuleId.value, moduleIds[0]].find(id => id && moduleIds.includes(id)) || ''
+  if (nextId === currentModuleId.value) return
+  selectedModuleKeys.value = nextId ? [nextId] : []
+  emits('moduleChange', nextId)
 }
 
-const editModule = (row, data) => {
-  if (!row) return
-  Object.assign(row, data)
+const loadModules = async (preferredId = '') => {
+  if (!props.applicationId) {
+    moduleList.value = []
+    syncActiveModule('')
+    return
+  }
+  loadingModules.value = true
+  const { code, data } = await moduleApi.list({ applicationId: props.applicationId })
+  loadingModules.value = false
+  if (code !== 0) return
+  moduleList.value = Array.isArray(data) ? data : []
+  syncActiveModule(preferredId)
 }
 
-const removeModule = async ({ moduleId }) => {
+const onAddModuleSaved = async (saved) => {
+  await loadModules(saved?.moduleId)
+}
+
+const onEditModuleSaved = (row, saved) => {
+  Object.assign(row, {
+    moduleName: saved?.moduleName || row.moduleName,
+    moduleDesc: saved?.moduleDesc || row.moduleDesc,
+  })
+}
+
+const removeModule = async (row) => {
   if (moduleList.value.length <= 1) {
     message.warning('至少保留一个模块')
     return
   }
-  const { code } = await moduleApi.remove(moduleId)
+  const { code } = await moduleApi.remove(row.moduleId)
   if (code !== 0) return
-  const idx = moduleList.value.findIndex(m => m.moduleId === moduleId)
-  if (idx === -1) return
-  moduleList.value.splice(idx, 1)
-  if (selectedModuleKeys.value[0] === moduleId) {
-    const fallback = moduleList.value[idx] || moduleList.value[idx - 1] || moduleList.value[0]
-    if (fallback?.moduleId) {
-      selectedModuleKeys.value = [fallback.moduleId]
-      emits('moduleChange', fallback.moduleId)
-    }
-  }
   message.success('删除成功')
-}
-
-const setActiveModule = (moduleId) => {
-  selectedModuleKeys.value = [moduleId]
+  const preferred = currentModuleId.value === row.moduleId ? '' : currentModuleId.value
+  await loadModules(preferred)
 }
 
 const tableList = ref([...mockTables])
@@ -214,7 +231,15 @@ const selectTable = (tableName) => {
   selectedTableName.value = tableName
 }
 
-defineExpose({ setActiveModule, currentModuleId, selectTable })
+onMounted(() => {
+  loadModules()
+})
+
+watch(() => props.applicationId, () => {
+  loadModules()
+})
+
+defineExpose({ selectTable })
 </script>
 
 <style scoped lang="less">
