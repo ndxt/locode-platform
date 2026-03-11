@@ -57,5 +57,6 @@ public class ApplicationResources implements Serializable {
 
     public ApplicationResources() {
         asDefault = BooleanBaseOpt.ONE_CHAR_FALSE;
+        associationType = "R";
     }
 }
