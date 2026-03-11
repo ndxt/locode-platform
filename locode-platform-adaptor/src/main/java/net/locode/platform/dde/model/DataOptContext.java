@@ -22,7 +22,7 @@ import java.util.Map;
 @Data
 public class DataOptContext {
     private String runType;
-    private String needRollback;
+    private Boolean exitWhenError;
     private CallApiLog callApiLog;
     private String debugId;
     private IOptApiInfo optApiInfo;
@@ -51,6 +51,10 @@ public class DataOptContext {
             return null;
         }
         return this.callApiLog.getLogId();
+    }
+
+    public Boolean getExitWhenError(){
+        return exitWhenError == null || exitWhenError;
     }
 
     public String fetchTopUnit(){

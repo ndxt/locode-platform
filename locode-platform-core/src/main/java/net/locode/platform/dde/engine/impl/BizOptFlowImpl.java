@@ -93,7 +93,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         BizModel bizModel = new BizModel();
         bizModel.setCallStackData(dataOptContext.getCallStackData());
         DataOptStep dataOptStep = optApiInfo.attainDataOptStep();
-        dataOptContext.setNeedRollback(optApiInfo.getNeedRollback());
+        dataOptContext.setExitWhenError(optApiInfo.getExitWhenError());
         dataOptContext.setOptApiInfo(optApiInfo);
         dataOptContext.setLogLevel(optApiInfo.getLogLevel());
         runModule(bizModel, dataOptStep, dataOptContext);
@@ -200,7 +200,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         dataOptContext.plusStepNo();
         //stepNo ++
         //如果API不能允许报错，报错就中断
-        if (ConstantValue.TRUE.equals(dataOptContext.getNeedRollback()) && bizModel.getOptResult().hasErrors()) {
+        if (dataOptContext.getExitWhenError() && bizModel.getOptResult().hasErrors()) {
             //报错 不能返回数据 returnResult(bizModel, dataOptStep);
             bizModel.getOptResult().setResultType(DataOptResult.RETURN_CODE_AND_MESSAGE);
             dataOptStep.setEndStep();
@@ -566,7 +566,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         DataOptContext moduleOptContext = new DataOptContext(dataOptContext.getLocale());
         moduleOptContext.setCallApiLog(dataOptContext.getCallApiLog());
         moduleOptContext.setOptApiInfo(subApiInfo);
-        moduleOptContext.setNeedRollback(dataOptContext.getNeedRollback());
+        moduleOptContext.setExitWhenError(dataOptContext.getExitWhenError());
         moduleOptContext.setRunType(dataOptContext.getRunType());
         //添加原始调用参数
         moduleOptContext.setStackData(ConstantValue.MODULE_CALL_TAG, callParams);

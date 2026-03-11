@@ -51,7 +51,7 @@ public interface IOptApiInfo {
 
     Map<String, Object> getApiDefaultParams();
 
-    String getNeedRollback();
+    Boolean getExitWhenError();
 
     int getLogLevel();
 

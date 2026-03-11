@@ -129,7 +129,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         apiInfo.setTaskType(apiDraft.getTaskType());
         apiInfo.setTaskCron(apiDraft.getTaskCron());
         apiInfo.setOptStatus(apiDraft.getOptStatus());
-        apiInfo.setNeedRollback(apiDraft.getNeedRollback());
+        apiInfo.setExitWhenError(apiDraft.getExitWhenError());
         apiInfo.setBufferFreshPeriod(apiDraft.getBufferFreshPeriod());
         apiInfo.setBufferFreshPeriodType(apiDraft.getBufferFreshPeriodType());
         apiInfo.setLogLevel(apiDraft.getLogLevel());

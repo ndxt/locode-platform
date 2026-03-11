@@ -101,9 +101,9 @@ public class OptApiDraft implements IOptApiInfo, Serializable {
     @Schema(title = "发布时间", description = "发布时间")
     private Date publishTime;
 
-    @Column(name = "need_rollback")
-    @Schema(title = "需要回滚", description = "需要回滚")
-    private String needRollback;
+    @Column(name = "EXIT_WHEN_ERROR")
+    @Schema(title = "报错时退出", description = "需要回滚")
+    private Boolean exitWhenError;
 
     @Column(name = "BUFFER_FRESH_PERIOD")
     @Schema(title = "缓存时间", description = "缓存时间")
