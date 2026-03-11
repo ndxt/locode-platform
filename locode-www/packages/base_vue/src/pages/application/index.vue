@@ -18,6 +18,9 @@
                 <a-tooltip title="开发" >
                     <CodeOutlined class="orange" @click="dev(row)" />
                 </a-tooltip>
+                <a-tooltip title="LF">
+                    <ApartmentOutlined class="blue" @click="toLf(row)" />
+                </a-tooltip>
                 <template v-if="isSA">
                     <SetDispense :app="row" @ok="reload" />
                     <!-- <SetApp :row="row" @ok="reload" /> -->
@@ -58,6 +61,13 @@ const dev = async row => {
     const { applicationId } = row
     const resolve = router.resolve({
         name: 'design',
+        params: { applicationId },
+    })
+    window.open(resolve.href, '_blank')
+}
+const toLf = ({ applicationId }) => {
+    const resolve = router.resolve({
+        name: 'logicFlow',
         params: { applicationId },
     })
     window.open(resolve.href, '_blank')

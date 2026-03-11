@@ -44,7 +44,7 @@ const router = createRouter({
                 { path: 'formula', name: 'formula', component: Formula, meta: { title: '权限表达式' } },
             ],
         },
-        { path: '/logicFlow', name: 'logicFlow', component: LogicFlow, meta: { title: '数据编排', hideHeader: true } },
+        { path: '/logicFlow/:applicationId', name: 'logicFlow', component: LogicFlow, meta: { title: '数据编排', hideHeader: true } },
         { path: '/application', name: 'application', component: Application, meta: { title: '我的应用' } },
         {
             path: '/app/:applicationId', name: 'app', component: App,
