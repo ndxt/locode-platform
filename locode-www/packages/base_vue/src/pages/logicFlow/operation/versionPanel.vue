@@ -24,51 +24,66 @@
 
 <script setup>
 import { ref, nextTick, toRaw } from 'vue'
-import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { Table } from '@/components'
 import SetVersion from './setVersion.vue'
 import { getDB, setDB } from '@/utils'
 
-const { logicFlow: _dbKey } = useStore().state.config.DB.keys
-const loadHistory = async () => (await getDB(_dbKey))?.history || []
-const saveHistory = async (list) => {
-  const cache = await getDB(_dbKey) || {}
+const loadHistory = async (dbKey) => (await getDB(dbKey))?.history || []
+const saveHistory = async (dbKey, list) => {
+  const cache = await getDB(dbKey) || {}
   cache.history = JSON.parse(JSON.stringify(toRaw(list)))
-  await setDB(_dbKey, cache)
+  await setDB(dbKey, cache)
 }
 
 const props = defineProps({
   projectName: { type: String, default: '未命名项目' },
   getGraphData: { type: Function, default: () => null },
+  getDbKey: { type: Function, default: () => '' },
 })
 const emits = defineEmits(['rollback'])
 
 const visible = ref(false)
 const TableRef = ref(null)
 const versionList = ref([])
+const currentDbKey = () => props.getDbKey?.() || ''
 
 const open = async () => {
-  versionList.value = await loadHistory()
+  const dbKey = currentDbKey()
+  if (!dbKey) {
+    versionList.value = []
+    visible.value = true
+    return
+  }
+  versionList.value = await loadHistory(dbKey)
   visible.value = true
 }
 
 const addVersion = async ({ versionLabel, noteInfo }) => {
+  const data = props.getGraphData()
+  if (!data) {
+    message.warning('当前图谱无数据')
+    return
+  }
   versionList.value.unshift({
     versionLabel,
     noteInfo,
     createTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
-    graphData: props.getGraphData(),
+    graphData: JSON.parse(JSON.stringify(data)),
   })
-  await saveHistory(versionList.value)
+  const dbKey = currentDbKey()
+  if (!dbKey) return
+  await saveHistory(dbKey, versionList.value)
   await nextTick()
   TableRef.value?.reload()
 }
 
 const editVersion = async (row, { versionLabel, noteInfo }) => {
   Object.assign(row, { versionLabel, noteInfo })
-  await saveHistory(versionList.value)
+  const dbKey = currentDbKey()
+  if (!dbKey) return
+  await saveHistory(dbKey, versionList.value)
   await nextTick()
   TableRef.value?.reload()
 }
@@ -103,7 +118,9 @@ const rollback = (row) => {
 const remove = async (row) => {
   const idx = versionList.value.indexOf(row)
   if (idx > -1) versionList.value.splice(idx, 1)
-  await saveHistory(versionList.value)
+  const dbKey = currentDbKey()
+  if (!dbKey) return
+  await saveHistory(dbKey, versionList.value)
   TableRef.value?.reload()
   message.success('删除成功')
 }

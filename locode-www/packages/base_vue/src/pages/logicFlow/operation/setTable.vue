@@ -56,16 +56,14 @@ const translateLoading = ref(false)
 const active = ref('1')
 const formData = reactive({})
 const after = async read => {
+  active.value = '1'
+  Object.keys(formData).forEach((key) => delete formData[key])
   const { row } = props
   if (row) {
-    // const { code, data } = await tableApi.get(row.tableId)
-    read()
-    // if (code === 0) {
-    Object.assign(formData, row) // data
+    Object.assign(formData, row)
     const { metadataJson } = formData
     !metadataJson?.columns && (metadataJson.columns = [])
     !metadataJson?.indexes && (metadataJson.indexes = [])
-    // }
   } else {
     formData.metadataJson = {
       columns: [
@@ -108,6 +106,8 @@ const submit = async () => {
 }
 const close = () => {
   FormRef.value?.Form.resetFields()
+  active.value = '1'
+  Object.keys(formData).forEach((key) => delete formData[key])
   loading.value = false
 }
 const open = () => ModalRef.value?.open()

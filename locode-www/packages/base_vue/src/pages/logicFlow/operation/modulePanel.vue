@@ -8,13 +8,12 @@
           <SetModule v-if="activeTab === 'modules'" @ok="addModule" />
         </template>
       </a-tabs>
-      <!-- 项目模块 Tab -->
       <div v-show="activeTab === 'modules'" class="tab_body">
         <a-menu v-model:selectedKeys="selectedModuleKeys" mode="inline" @click="onModuleClick">
           <a-menu-item v-for="m in moduleList" :key="m.moduleId">
             <div class="module_item">
               <span class="module_name">{{ m.moduleName }}</span>
-              <SetModule :row="m" @ok="addModule" />
+              <SetModule :row="m" @ok="(data) => editModule(m, data)" />
               <a-popconfirm :title="`删除（${m.moduleName}）？`" @confirm="removeModule(m)">
                 <DeleteOutlined class="red" @click.stop />
               </a-popconfirm>
@@ -22,7 +21,6 @@
           </a-menu-item>
         </a-menu>
       </div>
-      <!-- 项目表 Tab -->
       <div v-show="activeTab === 'tables'" class="tab_body">
         <div class="table_toolbar">
           <div class="search_row">
@@ -30,8 +28,8 @@
           </div>
           <div class="action_row">
             <a-checkbox :checked="isAllChecked" :indeterminate="isIndeterminate" @change="toggleAll">全选</a-checkbox>
-            <a-button size="small" type="primary" ghost :disabled="!checkedTables.length" @click="batchAdd">
-              批量添加 {{ checkedTables.length ? `(${checkedTables.length})` : '' }}
+            <a-button size="small" type="primary" ghost :disabled="!checkedTables.size" @click="batchAdd">
+              批量添加 {{ checkedTables.size ? `(${checkedTables.size})` : '' }}
             </a-button>
           </div>
         </div>
@@ -39,8 +37,7 @@
           <div v-for="t in filteredTableList" :key="t.tableName" class="table_row"
             :class="{ selected: selectedTableName === t.tableName }" @mousedown="onMouseDown($event, t)"
             @click="onTableClick(t)" @dblclick="onTableDblClick(t)">
-            <a-checkbox :checked="checkedTables.includes(t.tableName)"
-              @change="e => toggleTable(t.tableName, e.target.checked)" />
+            <a-checkbox :checked="checkedTables.has(t.tableName)" @change="e => toggleTable(t.tableName, e.target.checked)" />
             <div class="table_info">
               <div class="table_label">{{ t.tableLabelName }}</div>
               <div class="table_code">{{ t.tableName }}</div>
@@ -57,7 +54,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import { message } from 'ant-design-vue'
 import { moduleApi } from '@/api'
 import SetModule from './setModule.vue'
@@ -67,12 +64,11 @@ const props = defineProps({
   getLf: Function,
 })
 
-const emits = defineEmits(['moduleChange', 'tableDblClick', 'tableClick', 'addTables', 'dragTable'])
+const emits = defineEmits(['moduleChange', 'tableDblClick', 'tableClick', 'addTables'])
 
 const collapsed = ref(false)
 const activeTab = ref('modules')
 
-// ---- 项目模块 ----
 const moduleList = ref([...mockModules])
 const selectedModuleKeys = ref([mockModules[0]?.moduleId])
 const currentModuleId = computed(() => selectedModuleKeys.value[0] || '')
@@ -82,32 +78,45 @@ const onModuleClick = ({ key }) => {
   emits('moduleChange', key)
 }
 
-const editingModule = ref(null)
 const addModule = (data) => {
-  if (editingModule.value) {
-    Object.assign(editingModule.value, data)
-    editingModule.value = null
-  } else {
-    const moduleId = `mod_${Date.now()}`
-    const newModule = { moduleId, ...data }
-    moduleList.value.push(newModule)
-    selectedModuleKeys.value = [moduleId]
-    emits('moduleChange', moduleId)
-  }
+  const moduleId = `mod_${Date.now()}`
+  const newModule = { moduleId, ...data }
+  moduleList.value.push(newModule)
+  selectedModuleKeys.value = [moduleId]
+  emits('moduleChange', moduleId)
 }
+
+const editModule = (row, data) => {
+  if (!row) return
+  Object.assign(row, data)
+}
+
 const removeModule = async ({ moduleId }) => {
-  const { code } = await moduleApi.remove(moduleId)
-  if (code === 0) {
-    message.success('删除成功')
+  if (moduleList.value.length <= 1) {
+    message.warning('至少保留一个模块')
+    return
   }
+  const { code } = await moduleApi.remove(moduleId)
+  if (code !== 0) return
+  const idx = moduleList.value.findIndex(m => m.moduleId === moduleId)
+  if (idx === -1) return
+  moduleList.value.splice(idx, 1)
+  if (selectedModuleKeys.value[0] === moduleId) {
+    const fallback = moduleList.value[idx] || moduleList.value[idx - 1] || moduleList.value[0]
+    if (fallback?.moduleId) {
+      selectedModuleKeys.value = [fallback.moduleId]
+      emits('moduleChange', fallback.moduleId)
+    }
+  }
+  message.success('删除成功')
 }
+
 const setActiveModule = (moduleId) => {
   selectedModuleKeys.value = [moduleId]
 }
 
-// ---- 项目表 ----
 const tableList = ref([...mockTables])
-const checkedTables = ref([])
+const checkedTables = ref(new Set())
 const selectedTableName = ref('')
 const searchText = ref('')
 
@@ -121,36 +130,41 @@ const filteredTableList = computed(() => {
 })
 
 const isAllChecked = computed(() =>
-  filteredTableList.value.length > 0 && checkedTables.value.length === filteredTableList.value.length &&
-  filteredTableList.value.every(t => checkedTables.value.includes(t.tableName))
+  filteredTableList.value.length > 0 &&
+  filteredTableList.value.every(t => checkedTables.value.has(t.tableName))
 )
-const isIndeterminate = computed(() =>
-  checkedTables.value.length > 0 && checkedTables.value.length < filteredTableList.value.length
+
+const checkedInFilterCount = computed(() =>
+  filteredTableList.value.reduce((count, t) => count + (checkedTables.value.has(t.tableName) ? 1 : 0), 0)
 )
+
+const isIndeterminate = computed(() => {
+  const count = checkedInFilterCount.value
+  return count > 0 && count < filteredTableList.value.length
+})
 
 const toggleAll = (e) => {
   const filteredNames = filteredTableList.value.map(t => t.tableName)
   if (e.target.checked) {
-    // 添加当前过滤列表中未选中的项
-    const toAdd = filteredNames.filter(name => !checkedTables.value.includes(name))
-    checkedTables.value.push(...toAdd)
+    filteredNames.forEach(name => checkedTables.value.add(name))
   } else {
-    // 移除当前过滤列表中的所有项
-    checkedTables.value = checkedTables.value.filter(name => !filteredNames.includes(name))
+    filteredNames.forEach(name => checkedTables.value.delete(name))
   }
 }
+
 const toggleTable = (name, checked) => {
   if (checked) {
-    checkedTables.value.push(name)
+    checkedTables.value.add(name)
   } else {
-    checkedTables.value = checkedTables.value.filter(n => n !== name)
+    checkedTables.value.delete(name)
   }
 }
 
 const batchAdd = () => {
-  const tables = tableList.value.filter(t => checkedTables.value.includes(t.tableName))
+  const checkedNames = Array.from(checkedTables.value)
+  const tables = tableList.value.filter(t => checkedNames.includes(t.tableName))
   emits('addTables', tables)
-  checkedTables.value = []
+  checkedTables.value = new Set()
 }
 
 const onTableDblClick = (t) => {
@@ -162,32 +176,39 @@ const onTableClick = (t) => {
   emits('tableClick', t)
 }
 
+let mouseupHandler = null
 const onMouseDown = (e, t) => {
-  const lf = props.getLf()
+  const lf = props.getLf?.()
   if (!lf || !lf.dnd) return
 
   e.preventDefault()
 
   lf.dnd.startDrag({
     type: 'T-node',
-    properties: t
+    properties: t,
   })
 
-  // 获取面板边界
   const panel = e.target.closest('.module_panel')
   const panelRect = panel.getBoundingClientRect()
 
   const onMouseUp = (upEvent) => {
-    if (upEvent.clientX < panelRect.right) {
-      if (lf.dnd.stopDrag) {
-        lf.dnd.stopDrag()
-      }
+    if (upEvent.clientX < panelRect.right && lf.dnd.stopDrag) {
+      lf.dnd.stopDrag()
     }
     document.removeEventListener('mouseup', onMouseUp)
+    mouseupHandler = null
   }
 
+  mouseupHandler = onMouseUp
   document.addEventListener('mouseup', onMouseUp)
 }
+
+onBeforeUnmount(() => {
+  if (mouseupHandler) {
+    document.removeEventListener('mouseup', mouseupHandler)
+    mouseupHandler = null
+  }
+})
 
 const selectTable = (tableName) => {
   selectedTableName.value = tableName
@@ -247,7 +268,6 @@ defineExpose({ setActiveModule, currentModuleId, selectTable })
   padding: 0 5px;
 }
 
-// 模块列表
 :deep(.ant-menu) {
   border-inline-end: none !important;
   flex: auto;
@@ -278,7 +298,6 @@ defineExpose({ setActiveModule, currentModuleId, selectTable })
   display: block;
 }
 
-// 项目表
 .table_toolbar {
   flex: none;
   display: flex;

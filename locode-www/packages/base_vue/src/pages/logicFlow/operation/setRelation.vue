@@ -98,6 +98,26 @@ const after = async (read) => {
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   const { relationsName, relationsDesc, referenceColumns } = formData
+  if (!referenceColumns.length) {
+    message.error('请至少配置一条字段映射')
+    return
+  }
+  const hasInvalidRow = referenceColumns.some(({ parentColumn, childColumn }) => !parentColumn || !childColumn)
+  if (hasInvalidRow) {
+    message.error('字段映射存在未填写项')
+    return
+  }
+  const duplicateKeys = new Set()
+  const hasDuplicate = referenceColumns.some(({ parentColumn, childColumn }) => {
+    const key = `${parentColumn}__${childColumn}`
+    if (duplicateKeys.has(key)) return true
+    duplicateKeys.add(key)
+    return false
+  })
+  if (hasDuplicate) {
+    message.error('字段映射存在重复项')
+    return
+  }
   emits('ok', { relationsName, relationsDesc, referenceColumns: [...referenceColumns] })
   message.success('保存成功')
   return true

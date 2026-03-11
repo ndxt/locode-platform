@@ -3,34 +3,54 @@ import {
     isReversing, isPending, isDeletingNode, setPending, canUndo, canRedo, hasSelected, hasEdgeSelected
 } from './tool.js'
 
-let emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd, onNodeClick
+const runtime = {
+    emits: null,
+    onNodeDblClick: null,
+    onEdgeDblClick: null,
+    onEdgeAdd: null,
+    onNodeClick: null,
+}
 
 export const initEvents = (_emits, _onNodeDblClick, _onEdgeDblClick, _onEdgeAdd, _onNodeClick) => {
-    emits = _emits
-    onNodeDblClick = _onNodeDblClick
-    onEdgeDblClick = _onEdgeDblClick
-    onEdgeAdd = _onEdgeAdd
-    onNodeClick = _onNodeClick
+    runtime.emits = _emits
+    runtime.onNodeDblClick = _onNodeDblClick
+    runtime.onEdgeDblClick = _onEdgeDblClick
+    runtime.onEdgeAdd = _onEdgeAdd
+    runtime.onNodeClick = _onNodeClick
+}
+
+export const resetEvents = () => {
+    runtime.emits = null
+    runtime.onNodeDblClick = null
+    runtime.onEdgeDblClick = null
+    runtime.onEdgeAdd = null
+    runtime.onNodeClick = null
 }
 
 export const registerEvents = (lf) => {
-    lf.on('history:change', () => {
+    const disposers = []
+    const bind = (eventName, handler) => {
+        lf.on(eventName, handler)
+        disposers.push(() => lf.off(eventName, handler))
+    }
+
+    bind('history:change', () => {
         const undo = lf.history.undoAble()
         const redo = lf.history.redoAble()
         canUndo.value = undo
         canRedo.value = redo
-        emits('change', lf.getGraphData())
+        runtime.emits?.('change', lf.getGraphData())
     })
 
-    lf.on('node:dbclick', ({ data }) => {
-        if (onNodeDblClick) onNodeDblClick(data)
+    bind('node:dbclick', ({ data }) => {
+        runtime.onNodeDblClick?.(data)
     })
 
-    lf.on('edge:dbclick', ({ data }) => {
-        if (onEdgeDblClick) onEdgeDblClick(data)
+    bind('edge:dbclick', ({ data }) => {
+        runtime.onEdgeDblClick?.(data)
     })
 
-    lf.on('node:dnd-add', ({ data }) => {
+    bind('node:dnd-add', ({ data }) => {
         const tableName = data.properties?.tableName
         if (!tableName) return
         const { nodes } = lf.getGraphData()
@@ -45,17 +65,17 @@ export const registerEvents = (lf) => {
         }
     })
 
-    lf.on('node:delete', () => {
+    bind('node:delete', () => {
         if (!isPending) message.success('节点已删除')
     })
 
-    lf.on('edge:add', ({ data }) => {
+    bind('edge:add', ({ data }) => {
         if (!isReversing) {
-            if (onEdgeAdd) onEdgeAdd(data)
+            runtime.onEdgeAdd?.(data)
         }
     })
 
-    lf.on('edge:delete', () => {
+    bind('edge:delete', () => {
         if (!isReversing && !isPending && !isDeletingNode) message.success('连线已删除')
     })
 
@@ -66,16 +86,18 @@ export const registerEvents = (lf) => {
             hasEdgeSelected.value = edges.length > 0
         })
     }
-    lf.on('node:click', ({ data }) => {
-        if (onNodeClick) onNodeClick(data)
+    bind('node:click', ({ data }) => {
+        runtime.onNodeClick?.(data)
         checkSelected()
     })
-    lf.on('edge:click', checkSelected)
-    lf.on('blank:click', () => {
+    bind('edge:click', checkSelected)
+    bind('blank:click', () => {
         hasSelected.value = false
         hasEdgeSelected.value = false
     })
-    lf.on('selection:selected', checkSelected)
-    lf.on('node:delete', checkSelected)
-    lf.on('edge:delete', checkSelected)
+    bind('selection:selected', checkSelected)
+    bind('node:delete', checkSelected)
+    bind('edge:delete', checkSelected)
+
+    return () => disposers.forEach((dispose) => dispose())
 }
