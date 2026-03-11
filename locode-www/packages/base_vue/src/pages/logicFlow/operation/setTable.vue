@@ -62,7 +62,13 @@ const after = async read => {
   Object.keys(formData).forEach((key) => delete formData[key])
   const { row } = props
   if (row) {
-    Object.assign(formData, row)
+    const { code, data } = await tableApi.get(row.tableId)
+    read()
+    if (code === 0 && data) {
+      Object.assign(formData, data)
+    } else {
+      Object.assign(formData, row)
+    }
     const { metadataJson } = formData
     !metadataJson?.columns && (metadataJson.columns = [])
     !metadataJson?.indexes && (metadataJson.indexes = [])
