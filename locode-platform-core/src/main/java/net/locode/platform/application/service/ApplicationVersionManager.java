@@ -1,5 +1,6 @@
 package net.locode.platform.application.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationVersion;
@@ -53,9 +54,10 @@ public interface ApplicationVersionManager {
      * 导入版本到开发环境 - 从指定版本导入数据到开发环境（草稿）
      * @param applicationId 应用ID
      * @param versionId 版本ID
+     * @param resourceMapping 资源新老对应的JSONArray，格式：[{"oldResourceId":"xxx","newResourceId":"yyy"}]
      * @param optUser 操作用户
      */
-    void importVersionToDraft(String applicationId, String versionId, String optUser);
+    void importVersionToDraft(String applicationId, String versionId, JSONArray resourceMapping, String optUser);
 
     /**
      * 导入版本到运行环境 - 从指定版本导入数据到运行环境（发布）

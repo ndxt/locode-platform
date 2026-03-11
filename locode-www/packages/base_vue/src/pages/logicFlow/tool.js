@@ -1,9 +1,12 @@
 import { ref } from 'vue'
 import { message } from 'ant-design-vue'
+import store from '@/store'
+import { getSnapshotCssRules } from '@/components/logic_flow/config.js'
 
 let getLf, emits, nodeCounter = 0
 export let isReversing = false
 export let isPending = false
+export let isDeletingNode = false
 export const setPending = (v) => { isPending = v }
 
 export const canUndo = ref(false)
@@ -23,10 +26,42 @@ export const addTableNode = (tableData) => {
     nodeCounter++
     const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
     lf.addNode({
+        id: tableName,
         type: 'T-node',
         x: 300 + (nodeCounter * 50),
         y: 200 + (nodeCounter * 50),
         properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
+    })
+}
+
+export const addTableNodeAt = (tableData, x, y) => {
+    const lf = getLf()
+    if (!lf) return
+    const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
+    lf.addNode({
+        id: tableName,
+        type: 'T-node', x, y,
+        properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
+    })
+}
+
+export const addTableNodes = (tableList) => {
+    const lf = getLf()
+    if (!lf) return
+    const cols = 3
+    const gapX = 400, gapY = 300
+    const startX = 300, startY = 200
+    tableList.forEach((tableData, i) => {
+        nodeCounter++
+        const col = i % cols, row = Math.floor(i / cols)
+        const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
+        lf.addNode({
+            id: tableName,
+            type: 'T-node',
+            x: startX + col * gapX,
+            y: startY + row * gapY,
+            properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
+        })
     })
 }
 
@@ -36,7 +71,7 @@ export const zoomOut = () => getLf().zoom(false)
 export const resetZoom = () => {
     const lf = getLf()
     lf.resetZoom()
-    lf.fitView(20)
+    lf.fitView(100)
     isFitView.value = true
 }
 
@@ -71,7 +106,10 @@ export const exportJson = () => {
 }
 
 export const exportImage = () => {
-    getLf().getSnapshot()
+    const lf = getLf()
+    // 根据当前主题注入对应的 CSS
+    lf.extension.snapshot.customCssRules = getSnapshotCssRules(store.getters.useDark)
+    lf.getSnapshot()
     message.success('图片已下载')
 }
 
@@ -100,6 +138,7 @@ export const deleteSelected = () => {
         return
     }
     edges.forEach(edge => lf.deleteEdge(edge.id))
+    isDeletingNode = true
     nodes.forEach(node => lf.deleteNode(node.id))
-    message.success(`已删除 ${nodes.length} 个节点、${edges.length} 条连线`)
+    isDeletingNode = false
 }

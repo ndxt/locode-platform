@@ -1,76 +1,113 @@
 <template>
-    <div class="logic_flow_wrapper">
-        <div class="logic_flow_tool">
-            <a-space>
-                <SetTable fromLF @ok="addTableNode" />
-                <a-tooltip title="反转引用"><SwapOutlined @click="reverseEdge" :class="{ disabled: !hasEdgeSelected }" /></a-tooltip>
-                <a-divider type="vertical" />
-                <a-tooltip title="放大"><ZoomInOutlined @click="zoomIn" /></a-tooltip>
-                <a-tooltip title="缩小"><ZoomOutOutlined @click="zoomOut" /></a-tooltip>
-                <a-tooltip :title="isFitView ? '恢复缩放' : '适应画布'">
-                    <CompressOutlined v-if="isFitView" @click="restoreZoom" />
-                    <ExpandOutlined v-else @click="resetZoom" />
-                </a-tooltip>
-                <a-divider type="vertical" />
-                <a-tooltip title="撤销"><UndoOutlined @click="undo" :class="{ disabled: !canUndo }" /></a-tooltip>
-                <a-tooltip title="重做"><RedoOutlined @click="redo" :class="{ disabled: !canRedo }" /></a-tooltip>
-                <a-divider type="vertical" />
-                <a-tooltip title="保存"><SaveOutlined @click="saveGraph" /></a-tooltip>
-                <a-tooltip title="导出JSON"><ExportOutlined @click="exportJson" /></a-tooltip>
-                <a-tooltip title="导出图片"><PictureOutlined @click="exportImage" /></a-tooltip>
-                <a-divider type="vertical" />
-                <a-tooltip title="删除选中"><DeleteOutlined @click="deleteSelected" :class="{ disabled: !hasSelected }" style="color: #ff4d4f" /></a-tooltip>
-                <a-divider type="vertical" />
-                <a-tooltip :title="useDark ? '浅色模式' : '深色模式'">
-                    <img :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)" width="22" height="22"
-                        :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="toggleTheme" />
-                </a-tooltip>
-            </a-space>
+    <div class="panel">
+        <div class="left">
+            <ModulePanel ref="ModulePanelRef" :getLf="getLf" @moduleChange="onModuleChange" @tableDblClick="onPanelTableDblClick"
+                @tableClick="onPanelTableClick" @addTables="onBatchAddTables" />
         </div>
-        <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
-        <div v-show="false">
-            <SetTable ref="EditTableRef" fromLF :row="editingNode" @ok="updateTableNode" />
-            <SetRelation ref="EditRelationRef" :edge="editingEdge" @ok="updateEdgeRelation" @cancel="cancelEdgeRelation" />
+        <div class="right">
+            <ToolPanel :openHistory="openHistory" />
+            <div class="logic_flow_canvas" @dragover.prevent>
+                <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
+            </div>
         </div>
+        <template v-show="false">
+            <SetTable ref="EditTableRef" :row="editingNode" @ok="updateTableNode" />
+            <SetRelation ref="EditRelationRef" :edge="editingEdge" @ok="updateEdgeRelation"
+                @cancel="cancelEdgeRelation" />
+        </template>
+        <VersionPanel ref="VersionPanelRef" :projectName="'当前项目'" :getGraphData="getSnapshot"
+            @rollback="rollbackVersion" />
     </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, toRaw, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { LogicFlow as LogicFlowCanvas } from '@/components'
-import { getCache, setCache, getImgUrl } from '@/utils'
-import { defaultGraphData } from './demoData.js'
-import {
-    canUndo, canRedo, hasSelected, hasEdgeSelected, isFitView, initToolbar, setPending,
-    addTableNode, zoomIn, zoomOut, resetZoom, restoreZoom, undo, redo,
-    saveGraph, exportJson, exportImage, reverseEdge, deleteSelected
-} from './tool.js'
+import { getDB, setDB, toLFGraphData, fromLFGraphData } from '@/utils'
+import { initToolbar, setPending, addTableNodeAt, addTableNodes } from './tool.js'
 import { initEvents, registerEvents } from './event.js'
-import SetTable from '@/pages/database/operation/setTable.vue'
+import SetTable from './operation/setTable.vue'
 import SetRelation from './operation/setRelation.vue'
-
-const graphData = ref(getCache('logicFlowData') || defaultGraphData)
+import ModulePanel from './operation/modulePanel.vue'
+import ToolPanel from './operation/toolPanel.vue'
+import VersionPanel from './operation/versionPanel.vue'
 
 const store = useStore()
-const useDark = computed(() => store.getters.useDark)
-const toggleTheme = () => store.dispatch('setTheme', !useDark.value)
+const { logicFlow: _dbKeyBase } = store.state.config.DB.keys
+
+const ModulePanelRef = ref(null)
+let currentModuleId = 'mod_hr'
+const getDbKey = (moduleId) => `${_dbKeyBase}_${moduleId || currentModuleId}`
+
+const graphData = ref({ nodes: [], edges: [] })
+let dbReady = false
+
+onMounted(async () => {
+    await loadModuleData(currentModuleId)
+    dbReady = true
+})
+
+const loadModuleData = async (moduleId) => {
+    const cache = await getDB(getDbKey(moduleId))
+    const lf = getLf()
+    if (cache?.current) {
+        const lfData = toLFGraphData(cache.current)
+        graphData.value = lfData
+        if (lf) lf.render(lfData)
+    } else {
+        graphData.value = { nodes: [], edges: [] }
+        if (lf) lf.render({ nodes: [], edges: [] })
+    }
+    if (lf) lf.fitView(100)
+}
 
 const CanvasRef = ref(null)
 const getLf = () => CanvasRef.value?.getInstance()
 
-const handleSave = (data) => {
-    setCache('logicFlowData', data)
+const saveToDB = async (data) => {
+    const cache = await getDB(getDbKey()) || {}
+    cache.current = JSON.parse(JSON.stringify(fromLFGraphData(toRaw(data))))
+    await setDB(getDbKey(), cache)
 }
-const handleChange = (data) => {
-    setCache('logicFlowData', data)
-}
+const handleSave = (data) => { saveToDB(data) }
+const handleChange = (data) => { if (dbReady) saveToDB(data) }
 const emit = (event, data) => {
     if (event === 'save') handleSave(data)
     if (event === 'change') handleChange(data)
 }
 initToolbar(getLf, emit)
 
+// ---- 模块切换 ----
+const onModuleChange = async (moduleId) => {
+    const lf = getLf()
+    if (lf && dbReady) {
+        await saveToDB(lf.getGraphData())
+    }
+    currentModuleId = moduleId
+    ModulePanelRef.value?.setActiveModule(moduleId)
+    await loadModuleData(moduleId)
+}
+
+// ---- 面板事件 ----
+const onPanelTableDblClick = (tableData) => {
+    editingNodeId = null
+    editingNode.value = tableData
+    EditTableRef.value?.open()
+}
+const onPanelTableClick = (tableData) => {
+    const lf = getLf()
+    if (!lf) return
+    const { nodes } = lf.getGraphData()
+    const target = nodes.find(n => n.properties?.tableName === tableData.tableName)
+    if (target) {
+        lf.selectElementById(target.id)
+        lf.focusOn({ id: target.id })
+    }
+}
+const onBatchAddTables = (tables) => { addTableNodes(tables) }
+
+// ---- 节点/边编辑 ----
 const EditTableRef = ref(null)
 const editingNode = ref(null)
 let editingNodeId = null
@@ -124,7 +161,11 @@ const onEdgeAdd = (data) => {
     EditRelationRef.value?.open()
 }
 
-initEvents(emit, onNodeDblClick, onEdgeDblClick, onEdgeAdd)
+const onNodeClick = (data) => {
+    ModulePanelRef.value?.selectTable(data.properties.tableName)
+}
+
+initEvents(emit, onNodeDblClick, onEdgeDblClick, onEdgeAdd, onNodeClick)
 
 const onCanvasMounted = () => {
     const lf = getLf()
@@ -157,61 +198,44 @@ const updateEdgeRelation = (data) => {
     }
 }
 
-const cancelEdgeRelation = () => {
-    pendingEdge = null
+const cancelEdgeRelation = () => { pendingEdge = null }
+
+const VersionPanelRef = ref(null)
+const openHistory = () => VersionPanelRef.value?.open()
+const getSnapshot = () => {
+    const lfData = getLf()?.getGraphData()
+    return lfData ? fromLFGraphData(lfData) : null
+}
+const rollbackVersion = (backendData) => {
+    const lf = getLf()
+    if (!lf || !backendData) return
+    const lfData = toLFGraphData(backendData)
+    lf.render(lfData)
+    saveToDB(lfData)
 }
 </script>
 
 <style scoped lang="less">
-.logic_flow_wrapper {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-}
+.panel {
+    display: flex;
+    flex: auto;
+    overflow: hidden;
 
-.logic_flow_tool {
-  position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  padding: 6px 12px;
-  border-radius: 8px;
-  z-index: 10;
-
-  :deep(.ant-space) {
-    flex-wrap: wrap;
-  }
-
-  :deep(.ant-btn) {
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
+    .left {
+        display: flex;
     }
-  }
 
-  .anticon {
-    font-size: 18px;
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 4px;
-    &:hover {
-      color: #1677ff;
-      background: #e6f4ff;
-    }
-    &.disabled {
-      opacity: 0.3;
-      pointer-events: none;
-    }
-  }
+    .right {
+        flex: auto;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
 
-  .partition {
-    height: 20px;
-    border: 1px solid #bebebe;
-    margin: 0 20px;
-  }
+        .logic_flow_canvas {
+            flex: auto;
+            overflow: hidden;
+        }
+    }
 }
 </style>

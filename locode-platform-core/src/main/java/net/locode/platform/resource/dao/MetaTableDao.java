@@ -56,6 +56,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
     public void updateOrmConfigField(MetaTable metaTable){
         this.updateObject(new String[]{"tableLabelName", "tableComment"},
                 metaTable);
+        this.saveObjectReferences(metaTable);
         if(metaTable.getColumns()!=null) {
             for (MetaColumn col : metaTable.getColumns()){
                 DatabaseOptUtils.doExecuteSql(this,

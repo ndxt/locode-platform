@@ -48,7 +48,7 @@ const init = async () => {
     lf.register({ type: 'edge', view: EdgeView, model: EdgeModel })
     lf.setDefaultEdgeType('edge')
     lf.render(props.data)
-    if (props.data) lf.fitView(50)
+    if (props.data) lf.fitView(100)
 
     applyTheme(useDark.value)
 }

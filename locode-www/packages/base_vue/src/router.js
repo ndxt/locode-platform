@@ -15,7 +15,6 @@ const { AUTH, NO_AUTH } = store.state.config
 const router = createRouter({
     history: createWebHashHistory(),
     routes: [
-        { path: '/:pathMatch(.*)*', component: NotFound },
         { path: '/', name: '/', component: Login, meta: { hideHeader: true } },
         { path: '/login', name: 'login', component: Login, meta: { hideHeader: true } },
         { path: '/retrieve', name: 'retrieve', component: Retrieve, meta: { hideHeader: true } },
@@ -48,7 +47,7 @@ const router = createRouter({
         { path: '/logicFlow', name: 'logicFlow', component: LogicFlow, meta: { title: '数据编排', hideHeader: true } },
         { path: '/application', name: 'application', component: Application, meta: { title: '我的应用' } },
         {
-            path: '/:applicationId', name: 'app', component: App,
+            path: '/app/:applicationId', name: 'app', component: App,
             beforeEnter: async (to, from, next) => {
                 await store.dispatch('reloadApp', to)
                 return next()
@@ -60,6 +59,7 @@ const router = createRouter({
                 { path: 'recycle', name: 'recycle', component: Recycle, meta: { title: '回收站' } },
             ],
         },
+        { path: '/:pathMatch(.*)*', component: NotFound },
     ],
 })
 const beforeAuth = to => {

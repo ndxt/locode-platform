@@ -40,7 +40,6 @@ const reload = async () => {
     })
     if (code === 0 && data && data.length) {
         list.value = data
-        TableRef.value.reload()
     }
 }
 const remove = async ({ roleCode }) => {

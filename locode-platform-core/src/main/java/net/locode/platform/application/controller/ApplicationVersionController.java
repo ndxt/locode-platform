@@ -1,5 +1,6 @@
 package net.locode.platform.application.controller;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
@@ -135,10 +136,11 @@ public class ApplicationVersionController extends BaseController {
     public ResponseData importVersionToDraft(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "版本ID", required = true) @PathVariable String versionId,
+            @Parameter(description = "资源映射关系", required = false) @RequestBody(required = false) JSONArray resourceMapping,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        applicationVersionManager.importVersionToDraft(applicationId, versionId, currentUser.getUserCode());
+        applicationVersionManager.importVersionToDraft(applicationId, versionId, resourceMapping, currentUser.getUserCode());
         return ResponseData.makeSuccessResponse();
     }
 

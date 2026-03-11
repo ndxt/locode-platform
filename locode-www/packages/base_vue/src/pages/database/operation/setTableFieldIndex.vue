@@ -1,4 +1,7 @@
 <template>
+  <div style="margin-bottom: 10px;">
+    <a-button size="small" @click="add">新建</a-button>
+  </div>
   <Table id="design_index_table" ref="TableRef" column="resourceTableIndexColumn" :data="metaJson.indexes">
     <template #indexName="row">
       <a-form-item-rest>
@@ -7,12 +10,14 @@
     </template>
     <template #indexFields="row">
       <a-form-item-rest>
-        <a-select v-model:value="row.indexFields" showSearch :options="fieldsOption" size="small" style="width: 100%;" />
+        <a-select v-model:value="row.indexFields" showSearch :options="fieldsOption" size="small"
+          style="width: 100%;" />
       </a-form-item-rest>
     </template>
     <template #indexType="row">
       <a-form-item-rest>
-        <DictSelect v-model:value="row.indexType" :allowClear="false" catalogCode="INDEX_TYPE" size="small" style="width: 100%;" />
+        <DictSelect v-model:value="row.indexType" :allowClear="false" catalogCode="INDEX_TYPE" size="small"
+          style="width: 100%;" />
       </a-form-item-rest>
     </template>
     <template #indexComment="row">
@@ -29,9 +34,6 @@
       <DeleteOutlined class="red" @click="remove(row)" />
     </template>
   </Table>
-  <div style="margin-top: 10px;">
-    <a-button size="small" @click="add">新建</a-button>
-  </div>
 </template>
 
 <script setup>

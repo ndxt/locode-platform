@@ -1,15 +1,16 @@
 import { message } from 'ant-design-vue'
 import {
-    isReversing, isPending, canUndo, canRedo, hasSelected, hasEdgeSelected
+    isReversing, isPending, isDeletingNode, setPending, canUndo, canRedo, hasSelected, hasEdgeSelected
 } from './tool.js'
 
-let emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd
+let emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd, onNodeClick
 
-export const initEvents = (_emits, _onNodeDblClick, _onEdgeDblClick, _onEdgeAdd) => {
+export const initEvents = (_emits, _onNodeDblClick, _onEdgeDblClick, _onEdgeAdd, _onNodeClick) => {
     emits = _emits
     onNodeDblClick = _onNodeDblClick
     onEdgeDblClick = _onEdgeDblClick
     onEdgeAdd = _onEdgeAdd
+    onNodeClick = _onNodeClick
 }
 
 export const registerEvents = (lf) => {
@@ -29,8 +30,23 @@ export const registerEvents = (lf) => {
         if (onEdgeDblClick) onEdgeDblClick(data)
     })
 
+    lf.on('node:dnd-add', ({ data }) => {
+        const tableName = data.properties?.tableName
+        if (!tableName) return
+        const { nodes } = lf.getGraphData()
+        const existing = nodes.find(n => n.id !== data.id && n.properties?.tableName === tableName)
+        if (existing) {
+            setPending(true)
+            lf.deleteNode(data.id)
+            setPending(false)
+            message.info('表已存在，已定位节点')
+            lf.selectElementById(existing.id)
+            lf.focusOn({ id: existing.id })
+        }
+    })
+
     lf.on('node:delete', () => {
-        message.success('节点已删除')
+        if (!isPending) message.success('节点已删除')
     })
 
     lf.on('edge:add', ({ data }) => {
@@ -40,7 +56,7 @@ export const registerEvents = (lf) => {
     })
 
     lf.on('edge:delete', () => {
-        if (!isReversing && !isPending) message.success('连线已删除')
+        if (!isReversing && !isPending && !isDeletingNode) message.success('连线已删除')
     })
 
     const checkSelected = () => {
@@ -50,7 +66,10 @@ export const registerEvents = (lf) => {
             hasEdgeSelected.value = edges.length > 0
         })
     }
-    lf.on('node:click', checkSelected)
+    lf.on('node:click', ({ data }) => {
+        if (onNodeClick) onNodeClick(data)
+        checkSelected()
+    })
     lf.on('edge:click', checkSelected)
     lf.on('blank:click', () => {
         hasSelected.value = false

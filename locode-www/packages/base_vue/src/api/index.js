@@ -252,6 +252,19 @@ export const appApi = {
     removeDispense: (applicationId = '', resourceId = '') => axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
 }
 
+const module = '/apis/app/module'
+export const moduleApi = {
+    list: (params = {}) => axios.get(`${module}/list/${params.applicationId}`, { params }),
+    get: (moduleId = '') => axios.get(`${module}/${moduleId}`),
+    add: (data = {}) => axios.post(module, data),
+    set: (data = {}) => axios.put(module, data),
+    remove: (moduleId = '') => axios.delete(`${module}/${moduleId}`),
+    getDesign: (moduleId = '') => axios.get(`${module}/tableDesign/${moduleId}`),
+    setDesign: (data = {}) => axios.put(`${module}/tableDesign/${data.moduleId}`, data),
+    getRequirement: (moduleId = '') => axios.get(`${module}/requirement/${moduleId}`),
+    setRequirement: (data = {}) => axios.put(`${module}/requirement/${data.moduleId}`, { data }),
+}
+
 const version = '/apis/app/version'
 export const versionApi = {
     list: (params = {}) => axios.get(`${version}/list/${params.applicationId}`, { params }),
@@ -260,7 +273,7 @@ export const versionApi = {
     remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
 }
 
-const page = '/apis/app/info'
+const page = '/apis/page/info'
 // const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
 export const pageApi = {
     list: (params = {}) => axios.get(page, { params }),
