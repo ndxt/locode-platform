@@ -7,7 +7,6 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
-import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.page.po.PageDefine;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;

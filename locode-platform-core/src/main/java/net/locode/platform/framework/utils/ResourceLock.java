@@ -9,7 +9,6 @@ import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class ResourceLock {
