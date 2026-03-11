@@ -1,6 +1,6 @@
 import { message } from 'ant-design-vue'
 import {
-    isReversing, isPending, isDeletingNode, canUndo, canRedo, hasSelected, hasEdgeSelected
+    isReversing, isPending, isDeletingNode, setPending, canUndo, canRedo, hasSelected, hasEdgeSelected
 } from './tool.js'
 
 let emits, onNodeDblClick, onEdgeDblClick, onEdgeAdd, onNodeClick
@@ -30,8 +30,23 @@ export const registerEvents = (lf) => {
         if (onEdgeDblClick) onEdgeDblClick(data)
     })
 
+    lf.on('node:dnd-add', ({ data }) => {
+        const tableName = data.properties?.tableName
+        if (!tableName) return
+        const { nodes } = lf.getGraphData()
+        const existing = nodes.find(n => n.id !== data.id && n.properties?.tableName === tableName)
+        if (existing) {
+            setPending(true)
+            lf.deleteNode(data.id)
+            setPending(false)
+            message.info('表已存在，已定位节点')
+            lf.selectElementById(existing.id)
+            lf.focusOn({ id: existing.id })
+        }
+    })
+
     lf.on('node:delete', () => {
-        message.success('节点已删除')
+        if (!isPending) message.success('节点已删除')
     })
 
     lf.on('edge:add', ({ data }) => {

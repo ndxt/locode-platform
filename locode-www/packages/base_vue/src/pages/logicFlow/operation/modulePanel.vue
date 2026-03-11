@@ -168,7 +168,6 @@ const onMouseDown = (e, t) => {
 
   e.preventDefault()
 
-  // 开始拖拽
   lf.dnd.startDrag({
     type: 'T-node',
     properties: t
@@ -180,14 +179,10 @@ const onMouseDown = (e, t) => {
 
   const onMouseUp = (upEvent) => {
     if (upEvent.clientX < panelRect.right) {
-      // 鼠标在菜单内，取消拖拽
       if (lf.dnd.stopDrag) {
         lf.dnd.stopDrag()
       }
     }
-    // 如果在外面，dnd 会自动处理添加节点
-
-    // 移除监听器
     document.removeEventListener('mouseup', onMouseUp)
   }
 
@@ -257,6 +252,7 @@ defineExpose({ setActiveModule, currentModuleId, selectTable })
   border-inline-end: none !important;
   flex: auto;
   overflow: auto;
+  background: none;
 }
 
 .module_item {

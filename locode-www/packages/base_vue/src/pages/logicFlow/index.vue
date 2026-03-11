@@ -6,7 +6,7 @@
         </div>
         <div class="right">
             <ToolPanel :openHistory="openHistory" />
-            <div class="logic_flow_canvas" @dragover.prevent @drop="onCanvasDrop">
+            <div class="logic_flow_canvas" @dragover.prevent>
                 <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
             </div>
         </div>
@@ -89,19 +89,6 @@ const onModuleChange = async (moduleId) => {
     await loadModuleData(moduleId)
 }
 
-// ---- 拖拽添加 ----
-const onCanvasDrop = (e) => {
-    const raw = e.dataTransfer.getData('application/json')
-    if (!raw) return
-    try {
-        const tableData = JSON.parse(raw)
-        const lf = getLf()
-        if (!lf) return
-        const { x, y } = lf.getPointByClient(e.clientX, e.clientY)
-        addTableNodeAt(tableData, x, y)
-    } catch { /* ignore */ }
-}
-
 // ---- 面板事件 ----
 const onPanelTableDblClick = (tableData) => {
     editingNodeId = null
@@ -111,12 +98,11 @@ const onPanelTableDblClick = (tableData) => {
 const onPanelTableClick = (tableData) => {
     const lf = getLf()
     if (!lf) return
-    const node = lf.getNodeModelById(tableData.tableName)
-    if (node) {
-        lf.selectElementById(node.id)
-        lf.focusOn({ id: node.id })
-        // const bounds = node.getBounds()
-        // lf.translateCenter(bounds.centerX, bounds.centerY)
+    const { nodes } = lf.getGraphData()
+    const target = nodes.find(n => n.properties?.tableName === tableData.tableName)
+    if (target) {
+        lf.selectElementById(target.id)
+        lf.focusOn({ id: target.id })
     }
 }
 const onBatchAddTables = (tables) => { addTableNodes(tables) }
