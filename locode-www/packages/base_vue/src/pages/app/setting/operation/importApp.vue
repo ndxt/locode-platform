@@ -254,7 +254,7 @@ const getTemplateOptions = async () => {
   templateOptions.value = []
   const res = await tempAsk.query({
     params: { topUnit: userInfo.value.topUnit },
-    page: { pageSize: 999 },
+    page: { pageSize: -1 },
     sort: { sort: 'lastUpdateTime', order: 'desc' },
   })
   if (res.data.code === 0) {

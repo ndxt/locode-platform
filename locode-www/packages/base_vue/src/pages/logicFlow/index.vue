@@ -6,13 +6,13 @@
         @tableClick="onPanelTableClick" @addTables="onBatchAddTables" />
     </div>
     <div class="right">
-      <ToolPanel :openHistory="openHistory" />
+      <ToolPanel :openHistory="openHistory" :applicationId="applicationId" />
       <div class="logic_flow_canvas" @dragover.prevent>
         <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
       </div>
     </div>
     <template v-show="false">
-      <SetTable ref="EditTableRef" :row="editingNode" @ok="updateTableNode" />
+      <SetTable ref="EditTableRef" :row="editingNode" :applicationId="applicationId" @ok="updateTableNode" />
       <SetRelation ref="EditRelationRef" :edge="editingEdge" @ok="updateEdgeRelation" @cancel="cancelEdgeRelation" />
     </template>
     <VersionPanel ref="VersionPanelRef" :projectName="'当前项目'" :getGraphData="getSnapshot" :getDbKey="getDbKey"

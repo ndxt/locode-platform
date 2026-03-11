@@ -14,7 +14,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useStore } from 'vuex'
 import { appApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
@@ -23,12 +24,16 @@ import SetDict from '../../dict/operation/setDict.vue'
 
 const emits = defineEmits(['ok'])
 const TableRef = ref(null)
+const store = useStore()
 const userInfo = getCache('userInfo')
+const appInfo = computed(() => store.state.appInfo)
 const params = reactive({})
 const reload = async () => {
     const { catalogCode, catalogName, catalogType } = params
     await TableRef.value.reload({
         topUnit: userInfo.topUnit,
+        applicationId: appInfo.value.applicationId,
+        resourceType: '2',
         '(like)catalogCode_lk': catalogCode,
         '(like)catalogName_lk': catalogName,
         catalogType,

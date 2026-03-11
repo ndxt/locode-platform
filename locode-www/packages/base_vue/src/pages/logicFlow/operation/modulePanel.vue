@@ -25,9 +25,9 @@
       </div>
       <div v-show="activeTab === 'tables'" class="tab_body">
         <div class="table_toolbar">
-          <div class="search_row">
-            <a-input v-model:value="searchText" placeholder="搜索表名或标签" allow-clear />
-          </div>
+          <ResourceSelect v-model:value="selectedResourceId" :applicationId="applicationId" resourceType="1" :allowClear="false"
+            placeholder="请选择资源库" style="width: 100%;" @change="onResourceChange" />
+          <a-input v-model:value="searchText" placeholder="搜索表名或标签" allow-clear />
           <div class="action_row">
             <a-checkbox :checked="isAllChecked" :indeterminate="isIndeterminate" @change="toggleAll">全选</a-checkbox>
             <a-button size="small" type="primary" ghost :disabled="!checkedTables.size" @click="batchAdd">
@@ -39,7 +39,8 @@
           <div v-for="t in filteredTableList" :key="t.tableName" class="table_row"
             :class="{ selected: selectedTableName === t.tableName }" @mousedown="onMouseDown($event, t)"
             @click="onTableClick(t)" @dblclick="onTableDblClick(t)">
-            <a-checkbox :checked="checkedTables.has(t.tableName)" @change="e => toggleTable(t.tableName, e.target.checked)" />
+            <a-checkbox :checked="checkedTables.has(t.tableName)"
+              @change="e => toggleTable(t.tableName, e.target.checked)" />
             <div class="table_info">
               <div class="table_label">{{ t.tableLabelName }}</div>
               <div class="table_code">{{ t.tableName }}</div>
@@ -58,7 +59,8 @@
 <script setup>
 import { ref, computed, onBeforeUnmount, watch, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
-import { moduleApi } from '@/api'
+import { moduleApi, tableApi } from '@/api'
+import { ResourceSelect } from '@/components'
 import SetModule from './setModule.vue'
 
 const props = defineProps({
@@ -132,16 +134,61 @@ const removeModule = async (row) => {
 }
 
 const tableList = ref([])
+const selectedResourceId = ref('')
 const checkedTables = ref(new Set())
 const selectedTableName = ref('')
 const searchText = ref('')
+const tableDetailCache = new Map()
+
+const loadTables = async () => {
+  if (!selectedResourceId.value) {
+    tableList.value = []
+    checkedTables.value = new Set()
+    selectedTableName.value = ''
+    tableDetailCache.clear()
+    return
+  }
+  const { code, data } = await tableApi.list({
+    databaseId: selectedResourceId.value,
+    pageSize: -1,
+  })
+  if (code !== 0) return
+  const list = Array.isArray(data) ? data : (data?.objList || [])
+  tableList.value = list
+  tableDetailCache.clear()
+  const validNames = new Set(list.map(t => t.tableName))
+  checkedTables.value = new Set(Array.from(checkedTables.value).filter(name => validNames.has(name)))
+  if (selectedTableName.value && !validNames.has(selectedTableName.value)) {
+    selectedTableName.value = ''
+  }
+}
+
+const fillTableMetadata = async (table) => {
+  if (!table?.tableId) return table
+  if (tableDetailCache.has(table.tableId)) {
+    return { ...table, ...tableDetailCache.get(table.tableId) }
+  }
+  const { code, data } = await tableApi.get(table.tableId)
+  if (code !== 0 || !data) return table
+  const detail = {
+    ...data,
+    metadataJson: data.metadataJson || { columns: [], indexes: [] },
+  }
+  tableDetailCache.set(table.tableId, detail)
+  return { ...table, ...detail }
+}
+
+const onResourceChange = (value) => {
+  selectedResourceId.value = value || ''
+  loadTables()
+}
 
 const filteredTableList = computed(() => {
   if (!searchText.value) return tableList.value
   const lowerSearch = searchText.value.toLowerCase()
   return tableList.value.filter(t =>
-    t.tableName.toLowerCase().includes(lowerSearch) ||
-    t.tableLabelName.toLowerCase().includes(lowerSearch)
+    String(t.tableName || '').toLowerCase().includes(lowerSearch) ||
+    String(t.tableLabelName || '').toLowerCase().includes(lowerSearch)
   )
 })
 
@@ -176,10 +223,22 @@ const toggleTable = (name, checked) => {
   }
 }
 
-const batchAdd = () => {
+const batchAdd = async () => {
   const checkedNames = Array.from(checkedTables.value)
   const tables = tableList.value.filter(t => checkedNames.includes(t.tableName))
-  emits('addTables', tables)
+  const tablesWithMetadata = await Promise.all(tables.map(fillTableMetadata))
+  const lf = props.getLf?.()
+  const exists = new Set((lf?.getGraphData()?.nodes || []).map(n => n.properties?.tableName || n.id))
+  const pendingTables = tablesWithMetadata.filter(t => !exists.has(t.tableName))
+  const skipped = tablesWithMetadata.length - pendingTables.length
+  if (!pendingTables.length) {
+    message.info('所选项目表已存在')
+    return
+  }
+  if (skipped > 0) {
+    message.info(`已跳过 ${skipped} 个已存在项目表`)
+  }
+  emits('addTables', pendingTables)
   checkedTables.value = new Set()
 }
 
@@ -193,15 +252,16 @@ const onTableClick = (t) => {
 }
 
 let mouseupHandler = null
-const onMouseDown = (e, t) => {
+const onMouseDown = async (e, t) => {
   const lf = props.getLf?.()
   if (!lf || !lf.dnd) return
 
   e.preventDefault()
+  const tableData = await fillTableMetadata(t)
 
   lf.dnd.startDrag({
     type: 'T-node',
-    properties: t,
+    properties: tableData,
   })
 
   const panel = e.target.closest('.module_panel')
@@ -235,6 +295,10 @@ onMounted(() => {
 })
 
 watch(() => props.applicationId, () => {
+  selectedResourceId.value = ''
+  tableList.value = []
+  checkedTables.value = new Set()
+  selectedTableName.value = ''
   loadModules()
 })
 
@@ -328,10 +392,6 @@ defineExpose({ selectTable })
   flex-direction: column;
   gap: 8px;
   padding: 8px 4px;
-
-  .search_row {
-    width: 100%;
-  }
 
   .action_row {
     display: flex;

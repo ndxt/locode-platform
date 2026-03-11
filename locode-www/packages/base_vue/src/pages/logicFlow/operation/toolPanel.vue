@@ -1,7 +1,7 @@
 <template>
     <div class="tool_panel">
         <a-space>
-            <SetTable @ok="addTableNode" />
+            <SetTable :applicationId="applicationId" @ok="addTableNode" />
             <a-tooltip title="反转引用">
                 <SwapOutlined @click="reverseEdge" :class="{ disabled: !hasEdgeSelected }" />
             </a-tooltip>
@@ -62,6 +62,7 @@ import SetTable from '../operation/setTable.vue'
 
 const props = defineProps({
     openHistory: Function,
+    applicationId: { type: String, default: '' },
 })
 
 const store = useStore()
