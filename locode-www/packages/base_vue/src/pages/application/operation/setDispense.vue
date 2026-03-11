@@ -169,11 +169,12 @@ const reloadRole = async () => {
   }
 }
 const dispense = async ({ resourceId, resourceType, reload = () => null }) => {
-  const { code } = appApi.addDispense({
-    // topUnit: userInfo.topUnit,
+  const { code } = await appApi.addDispense({
+    topUnit: userInfo.topUnit,
     applicationId: props.app.applicationId,
     resourceId,
     resourceType,
+    associationType: 'R',
   })
   if (code === 0) {
     message.success('引入成功')
@@ -181,10 +182,7 @@ const dispense = async ({ resourceId, resourceType, reload = () => null }) => {
   }
 }
 const unlock = async ({ applicationId, resourceId }, reload = () => null) => {
-  const { code } = await appApi.removeDispense({
-    applicationId,
-    resourceId,
-  })
+  const { code } = await appApi.removeDispense(applicationId, resourceId)
   if (code === 0) {
     message.success('解除成功')
     reload()

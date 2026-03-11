@@ -6,13 +6,13 @@
             <SetDatabase @ok="({ resourceId }) => dispense({ resourceId })" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingDatabaseColumn" :query="serviceApi.list">
+    <Table ref="TableRef" column="settingDatabaseColumn" :query="appApi.listDispense">
         <template #resourceType="row">
-            <DictSelect v-model:value="row.resourceType" readonly catalogCode="DATABASE_CATEGORY" />
+            <DictSelect v-model:value="row.sourceType" readonly catalogCode="DATABASE_CATEGORY" />
         </template>
         <template #operation="row">
             <SetDatabase :row="row" @ok="reload" />
-            <GetTable v-if="row.resourceType === 'D'" :database="row" />
+            <GetTable v-if="row.sourceType === 'D'" :database="row" />
         </template>
     </Table>
 </template>
@@ -20,7 +20,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
-import { serviceApi } from '@/api'
+import { serviceApi, appApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form, Table, DictSelect } from '@/components'
 import { settingItems } from '../form_items'
@@ -34,11 +34,13 @@ const userInfo = getCache('userInfo')
 const appInfo = computed(() => store.state.appInfo)
 const params = reactive({})
 const reload = async () => {
-    const { resourceName, resourceType } = params
+    const { resourceName, sourceType } = params
     await TableRef.value.reload({
         topUnit: userInfo.topUnit,
-        resourceType,
+        applicationId: appInfo.value.applicationId,
+        resourceType: '1',
         '(like)resourceName_lk': resourceName,
+        sourceType,
     })
 }
 const create = async () => {

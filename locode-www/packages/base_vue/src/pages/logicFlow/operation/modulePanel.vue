@@ -60,7 +60,6 @@ import { ref, computed, onBeforeUnmount, watch, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
 import { moduleApi } from '@/api'
 import SetModule from './setModule.vue'
-import { mockTables } from '../mockData.js'
 
 const props = defineProps({
   getLf: Function,
@@ -132,7 +131,7 @@ const removeModule = async (row) => {
   await loadModules(preferred)
 }
 
-const tableList = ref([...mockTables])
+const tableList = ref([])
 const checkedTables = ref(new Set())
 const selectedTableName = ref('')
 const searchText = ref('')

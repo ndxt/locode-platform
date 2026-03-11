@@ -18,7 +18,7 @@
                 <a-tooltip title="开发" >
                     <CodeOutlined class="orange" @click="dev(row)" />
                 </a-tooltip>
-                <a-tooltip title="LF">
+                <a-tooltip title="数据编排">
                     <ApartmentOutlined class="blue" @click="toLf(row)" />
                 </a-tooltip>
                 <template v-if="isSA">

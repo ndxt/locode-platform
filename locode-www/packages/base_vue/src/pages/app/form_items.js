@@ -48,7 +48,7 @@ export const settingItems = {
     ],
     reloadDatabaseItem: ({ reload }) => [
         { key: 'resourceName', ...inputItem() },
-        { key: 'resourceType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DATABASE_CATEGORY', onChange: reload, style: { width: '180px' } } },
+        { key: 'sourceType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DATABASE_CATEGORY', onChange: reload, style: { width: '180px' } } },
         ...buttonItem,
     ],
     reloadDictItem: ({ reload }) => [

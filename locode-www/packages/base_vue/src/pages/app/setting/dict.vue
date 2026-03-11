@@ -5,7 +5,7 @@
             <SetDict @ok="({ catalogCode }) => dispense({ resourceId: catalogCode })" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingDictColumn" :query="dictApi.list">
+    <Table ref="TableRef" column="settingDictColumn" :query="appApi.listDispense">
         <template #catalogType="row">{{ row.catalogType === 'L' ? '列表' : '树型' }}</template>
         <template #operation="row">
             <SetDict :row="row" @ok="reload" />
@@ -15,7 +15,7 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import { dictApi } from '@/api'
+import { appApi } from '@/api'
 import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
 import { settingItems } from '../form_items'
