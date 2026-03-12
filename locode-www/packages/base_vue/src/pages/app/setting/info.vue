@@ -83,7 +83,7 @@ const reload = async () => {
     appSetUp.applicationId = appInfo.value?.applicationId
     // const res = await groupAsk.query({
     //     params: { groupId: route.params.appId },
-    //     page: { pageSize: 999 },
+    //     page: { pageSize: -1 },
     // })
     // if (res.data.code === 0) {
     //     const list = res.data.data.objList

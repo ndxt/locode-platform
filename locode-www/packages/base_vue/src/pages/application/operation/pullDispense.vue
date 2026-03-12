@@ -36,11 +36,12 @@ const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
   const { applicationId, resourceId, resourceType } = formData
-  const { code } = appApi.addDispense({
-    // topUnit: userInfo.topUnit,
+  const { code } = await appApi.addDispense({
+    topUnit: userInfo.topUnit,
     applicationId,
     resourceId,
     resourceType,
+    associationType: 'R',
   })
   if (code === 0) {
     message.success('引入成功')

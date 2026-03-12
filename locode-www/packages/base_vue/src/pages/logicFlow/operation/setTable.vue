@@ -8,7 +8,8 @@
     </template>
     <div class="panel_div">
       <div class="left">
-        <Form ref="FormRef" :items="setTableItem" :data="formData" :disabled="loading" :labelCol="{ span: 4 }">
+        <Form ref="FormRef" :items="setTableItem({ applicationId })" :data="formData" :disabled="loading"
+          :labelCol="{ span: 4 }">
           <template #tableName>
             <a-input v-model:value="formData.tableName">
               <template #suffix>
@@ -47,6 +48,7 @@ import SetTableFieldCode from '@/pages/database/operation/setTableFieldCode.vue'
 
 const props = defineProps({
   row: Object,
+  applicationId: { type: String, default: '' },
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -60,7 +62,13 @@ const after = async read => {
   Object.keys(formData).forEach((key) => delete formData[key])
   const { row } = props
   if (row) {
-    Object.assign(formData, row)
+    const { code, data } = await tableApi.get(row.tableId)
+    read()
+    if (code === 0 && data) {
+      Object.assign(formData, data)
+    } else {
+      Object.assign(formData, row)
+    }
     const { metadataJson } = formData
     !metadataJson?.columns && (metadataJson.columns = [])
     !metadataJson?.indexes && (metadataJson.indexes = [])
