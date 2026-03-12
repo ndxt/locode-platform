@@ -142,8 +142,29 @@ export const mobileApi = {
     remove: (id = '') => axios.delete(`${mobile}/${id}`),
 }
 
+const library = '/apis/file/info/library'
+export const libraryApi = {
+    list: (params = {}) => axios.get(library, { params }),
+    get: (libraryId = '') => axios.get(`${library}/${libraryId}`),
+    add: (data = {}) => axios.post(library, data),
+    set: (data = {}) => axios.put(library, data),
+    remove: (libraryId = '') => axios.delete(`${library}/${libraryId}`),
+}
+
+const folder = '/apis/file/info/folder'
+export const folderApi = {
+    list: (folderId = '') => axios.get(`${folder}/${folderId}/files`),
+    get: (folderId = '') => axios.get(`${folder}/${folderId}/sub`),
+    add: (data = {}) => axios.post(folder, data),
+    set: (data = {}) => axios.put(folder, data),
+    remove: (folderId = '') => axios.delete(`${folder}/${folderId}`),
+}
+
 const file = '/apis/file'
 export const fileApi = {
+    get: (fileId = '') => axios.get(`${file}/info/file/${fileId}`),
+    set: (data = {}) => axios.put(`${file}/info/file`, data),
+    remove: (fileId = '') => axios.delete(`${file}/info/file/${fileId}`),
     preview: (fileId = '') => (fileId ? `${file}/download/preview/${fileId}` : ''),
     download: (fileId = '') => (fileId ? `${file}/download/file/${fileId}` : ''),
     whole: ({ libraryId, folderPath, fileName, formData }, onProgress = () => null) => {

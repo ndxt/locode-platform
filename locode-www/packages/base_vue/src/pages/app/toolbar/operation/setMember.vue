@@ -1,12 +1,12 @@
 ﻿<template>
-  <Modal title="添加组员" :after="after" :submit="submit" :close="close">
+  <Modal title="添加组员" :width="400" :after="after" :submit="submit" :close="close">
     <template #icon>
       <a-tooltip title="邀请成员" class="invite_action">
         <UserAddOutlined class="blue" />
       </a-tooltip>
     </template>
     <Form ref="FormRef" :items="toolbarItems.inviteMemberItem({ disabledOption })" :data="formData" :disabled="loading"
-      :labelCol="{ span: 4 }" />
+      :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 

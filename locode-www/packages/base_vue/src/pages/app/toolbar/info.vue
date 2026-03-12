@@ -28,18 +28,28 @@
         </a-tooltip>
       </div>
     </div>
-    <div v-if="members.length" class="member_grid">
-      <div v-for="v in members" :key="v.userCode" class="member_item">
-        <a-avatar class="avatar" :style="{ backgroundColor: v.userCode === appInfo.creator ? '#884898' : '#7e96c6' }">
-          {{ (v.userName || '?').slice(0, 1) }}
-        </a-avatar>
-        <div class="meta">
-          <div class="name">{{ v.userName || v.loginName || v.userCode }}</div>
-          <div class="role">{{ v.userCode === appInfo.creator ? '组长' : '组员' }}</div>
-        </div>
-      </div>
-    </div>
-    <Empty v-else class="center" />
+    <a-spin v-if="loading" class="center" />
+    <template v-else>
+      <ul v-if="members.length > 0" class="items">
+        <li v-for="(v, i) in members" :key="i">
+          <a-avatar class="avatar" :style="{ backgroundColor: v.userCode === appInfo.creator ? '#884898' : '#7e96c6' }">
+            {{ (v.userName || '?').slice(0, 1) }}
+          </a-avatar>
+          <div>
+            <span>{{ v.userName || v.creator }}</span>
+            <span class="gray">{{ v.workGroupParameter.roleCode }}</span>
+          </div>
+          <!-- <template v-if="leader"> -->
+          <!-- <TransferAppAdminOperation v-if="v.workGroupParameter.roleCode === '组长'" :osInfo="appInfo.osInfo"
+              :nowUserCode="v.workGroupParameter.userCode" @ok="reload" /> -->
+          <!-- <a-popconfirm v-else :title="`删除（${v.userName || v.creator}）？`" @confirm="remove(row)">
+              <DeleteOutlined class="red" />
+            </a-popconfirm> -->
+          <!-- </template> -->
+        </li>
+      </ul>
+      <Empty v-else class="center" />
+    </template>
   </a-drawer>
 </template>
 
@@ -59,17 +69,26 @@ const userInfo = getCache('userInfo')
 const appInfo = computed(() => store.state.appInfo || {})
 const visible = ref(false)
 const members = ref([])
+const loading = ref(false)
 const memberCodes = computed(() => members.value.map(v => v.userCode))
 const reloadMembers = async () => {
+  loading.value = true
   members.value = []
-  if (!appInfo.value.applicationId) return
-  const { code, data: { objList } = {} } = await groupApi.list({
-    topUnit: userInfo.topUnit,
-    groupId: appInfo.value.applicationId,
-    pageSize: -1,
-  })
-  if (code === 0) {
-    members.value = objList || []
+  if (!appInfo.value.applicationId) {
+    loading.value = false
+    return
+  }
+  try {
+    const { code, data: { objList } = {} } = await groupApi.list({
+      topUnit: userInfo.topUnit,
+      groupId: appInfo.value.applicationId,
+      pageSize: -1,
+    })
+    if (code === 0) {
+      members.value = objList || []
+    }
+  } finally {
+    loading.value = false
   }
 }
 const openDrawer = () => {
@@ -127,29 +146,35 @@ const doc = () => {
   cursor: pointer;
 }
 
-.member_grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 8px;
-}
-
-.member_item {
+.items {
   display: flex;
-  align-items: center;
-  gap: 10px;
-}
+  flex-wrap: wrap;
+  align-content: flex-start;
 
-.avatar {
-  flex: 0 0 auto;
-}
+  li {
+    width: 130px;
+    display: flex;
+    align-items: center;
+    margin: 10px;
+    position: relative;
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-radius: 5px;
 
-.name {
-  font-size: 24px;
-  color: #111827;
-}
+    &:hover {
+      border-color: #1890ff;
 
-.role {
-  font-size: 20px;
-  color: #8992a3;
+      .red {
+        display: block;
+      }
+    }
+
+    div {
+      margin-left: 10px;
+      display: flex;
+      flex-direction: column;
+      flex: auto;
+    }
+  }
 }
 </style>
