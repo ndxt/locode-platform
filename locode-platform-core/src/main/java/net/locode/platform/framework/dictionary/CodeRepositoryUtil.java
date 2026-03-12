@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-public abstract class CodeRepositoryUtil {
+public final class CodeRepositoryUtil {
 
     private CodeRepositoryUtil(){
         throw new IllegalAccessError("Utility class");

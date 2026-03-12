@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,16 +27,15 @@ import java.util.Map;
  * @author codefan@sina.com
  * 2025-9-23
  */
-public abstract class CodeRepositoryCache {
+public final class CodeRepositoryCache {
 
-    private CodeRepositoryCache()
-    {
+    private CodeRepositoryCache() {
         throw new IllegalAccessError("Utility class");
     }
 
     private static final Logger logger = LoggerFactory.getLogger(CodeRepositoryCache.class);
 
-    public static CachedDataSupplier cachedDataSupplier;
+    public static volatile CachedDataSupplier cachedDataSupplier;
 
     public static void setCachedDataSupplier(CachedDataSupplier cachedDataSupplier) {
         CodeRepositoryCache.cachedDataSupplier = cachedDataSupplier;
@@ -69,24 +69,26 @@ public abstract class CodeRepositoryCache {
                 if(userUnits.containsKey(userUnit.getUserCode())){
                     userUnits.get(userUnit.getUserCode()).add(userUnit);
                 }else{
-                    List<UserUnit> userUnits = new ArrayList<>();
-                    userUnits.add(userUnit);
-                    this.userUnits.put(userUnit.getUserCode(), userUnits);
+                    List<UserUnit> newUserUnits = new ArrayList<>();
+                    newUserUnits.add(userUnit);
+                    this.userUnits.put(userUnit.getUserCode(), newUserUnits);
                 }
                 if(unitUsers.containsKey(userUnit.getUnitCode())){
                     unitUsers.get(userUnit.getUnitCode()).add(userUnit);
                 }else{
-                    List<UserUnit> unitUsers = new ArrayList<>();
-                    unitUsers.add(userUnit);
-                    this.unitUsers.put(userUnit.getUnitCode(), unitUsers);
+                    List<UserUnit> newUnitUsers = new ArrayList<>();
+                    newUnitUsers.add(userUnit);
+                    this.unitUsers.put(userUnit.getUnitCode(), newUnitUsers);
                 }
             }
         }
         public List<UserUnit> getUserUnits(String userCode){
-            return userUnits.get(userCode);
+            List<UserUnit> result = userUnits.get(userCode);
+            return result != null ? result : Collections.emptyList();
         }
         public List<UserUnit> getUnitUsers(String unitCode){
-            return unitUsers.get(unitCode);
+            List<UserUnit> result = unitUsers.get(unitCode);
+            return result != null ? result : Collections.emptyList();
         }
 
         public List<UserUnit> getAllUserUnits(){

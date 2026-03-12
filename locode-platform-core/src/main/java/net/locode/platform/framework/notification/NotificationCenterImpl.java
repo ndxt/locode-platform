@@ -100,9 +100,9 @@ public class NotificationCenterImpl implements NotificationCenter {
 
         try {
             return messageSender.sendMessage(sender, receiver, message);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             String errorText = messageSender.getClass().getName() + "发送通知失败，异常信息 " + e.getMessage();
-            logger.error(errorText,e);
+            logger.error(errorText, e);
             return ResponseData.makeErrorMessage(ResponseData.HTTP_INTERNAL_SERVER_ERROR, errorText);
         }
     }

@@ -10,11 +10,12 @@ import org.slf4j.LoggerFactory;
 import java.util.*;
 
 /**
- * 结构引擎，相关说明文档参见 http://192.168.128.8/wiki/pages/viewpage.action?pageId=12746758
+ * 机构过滤引擎，支持复杂的机构表达式计算
+ * 表达式示例：D(+5)下5层、D(--)所有上层、D(type)指定类型等
  *
  * @author codefan
  */
-public abstract class SysUnitFilterEngine {
+public final class SysUnitFilterEngine {
     private SysUnitFilterEngine(){
         throw new IllegalAccessError("Utility class");
     }

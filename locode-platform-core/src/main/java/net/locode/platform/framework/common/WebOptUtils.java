@@ -22,7 +22,11 @@ import java.util.Map;
  * @author codefan
  * date 2014年10月24日
  */
-public abstract class WebOptUtils {
+public final class WebOptUtils {
+
+    private WebOptUtils() {
+        throw new IllegalAccessError("Utility class");
+    }
 
     //不使用http的状态码来标识错误状态
     public static boolean exceptionNotAsHttpError = true;

@@ -2,10 +2,18 @@ package net.locode.platform.framework.utils;
 
 import org.apache.commons.lang3.StringUtils;
 
-public abstract class DataValidateUtils {
+public final class DataValidateUtils {
+
+    private static final int PHONE_NUMBER_LENGTH = 11;
+    private static final int ID_CARD_LENGTH_15 = 15;
+    private static final int ID_CARD_LENGTH_18 = 18;
+
+    private DataValidateUtils() {
+        throw new IllegalAccessError("Utility class");
+    }
 
     public static boolean isCellPhoneNumber(String phoneNumber) {
-        if(phoneNumber == null || phoneNumber.length() != 11) {
+        if(phoneNumber == null || phoneNumber.length() != PHONE_NUMBER_LENGTH) {
             return false;
         }
         if(phoneNumber.charAt(0) != '1') {
@@ -34,17 +42,17 @@ public abstract class DataValidateUtils {
         }
         String idCardNo = idCard.trim();
         //32012378 1030153
-        if (idCardNo.length() == 15) {
-            for(int i=0;i<15;i++){
-                if(idCard.charAt(i)<'0' || idCard.charAt(i)>'9'){
+        if (idCardNo.length() == ID_CARD_LENGTH_15) {
+            for(int i = 0; i < ID_CARD_LENGTH_15; i++){
+                if(idCard.charAt(i) < '0' || idCard.charAt(i) > '9'){
                     return false;
                 }
             }
-            int month = Integer.parseInt(idCard.substring(8,10));
-            int day = Integer.parseInt(idCard.substring(10,12));
-            return month>0 && month<13 && day>0 && day<32;
+            int month = Integer.parseInt(idCard.substring(8, 10));
+            int day = Integer.parseInt(idCard.substring(10, 12));
+            return month > 0 && month < 13 && day > 0 && day < 32;
         }
-        if (idCardNo.length() != 18) {
+        if (idCardNo.length() != ID_CARD_LENGTH_18) {
             return false;
         }
         // wi*Ai和
@@ -59,13 +67,13 @@ public abstract class DataValidateUtils {
             }
             sum += (idCardNo.charAt(i) - '0') * WEIGHT[i];
         }
-        int year = Integer.parseInt(idCard.substring(6,10));
-        int month = Integer.parseInt(idCard.substring(10,12));
-        int day = Integer.parseInt(idCard.substring(12,14));
+        int year = Integer.parseInt(idCard.substring(6, 10));
+        int month = Integer.parseInt(idCard.substring(10, 12));
+        int day = Integer.parseInt(idCard.substring(12, 14));
         // 进行模11运算 codefan@sina.com
         mod = sum % 11;
         return VALIDATE[mod] == idCardNo.charAt(17) &&
-                year > 1900 && year< 2100 && month>0 && month<13 && day>0 && day<32;
+                year > 1900 && year < 2100 && month > 0 && month < 13 && day > 0 && day < 32;
     }
 
 }

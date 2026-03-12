@@ -144,7 +144,9 @@ public class RecordOperationLogAspect {
 
         if(operationLog.timing()){
             Long beforeRun = (Long)request.getAttribute("__before_method_run");
-            optContent += " 耗时：" + (System.currentTimeMillis() - beforeRun);
+            if(beforeRun != null) {
+                optContent += " 耗时：" + (System.currentTimeMillis() - beforeRun) + "ms";
+            }
         }
 
         String oldValue = null;
