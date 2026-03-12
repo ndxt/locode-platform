@@ -13,11 +13,14 @@ import org.slf4j.LoggerFactory;
 import java.util.*;
 
 /**
+ * 用户过滤引擎，支持基于角色、岗位、职务等的用户过滤
+ * 表达式示例：GW(岗位代码)、XZ(职务代码)、RO(角色代码)等
+ *
  * @author codefan
  * @version 2.0
  * 2012-2-3
  */
-public abstract class SysUserFilterEngine {
+public final class SysUserFilterEngine {
     /**
      * 岗位角色类别代码
      */
@@ -487,7 +490,7 @@ public abstract class SysUserFilterEngine {
         UserUnitFilterCalcContext ecc = new SystemUserUnitFilterCalcContext(topUnit);
         UserInfo userInfo = ecc.getUserInfoByCode(userCode);
         if(userInfo==null){
-            logger.error("系统中无此用户！");
+            logger.warn("系统中无此用户：{}", userCode);
             return null;
         }
         ecc.addUserParam("self",userCode);
@@ -497,7 +500,7 @@ public abstract class SysUserFilterEngine {
         ecc.setFormula("D(unit--)R(userRank--)");
         Set<String> sUsers = calcRolesExp(ecc);
         if (sUsers == null || ecc.hasError())
-            logger.error(ecc.getLastErrMsg());
+            logger.warn("calcAllLeaderByUser 执行失败：{}", ecc.getLastErrMsg());
         return sUsers;
     }
 
@@ -510,7 +513,7 @@ public abstract class SysUserFilterEngine {
         ecc.setFormula("D(unit)R(userRank--)");
         Set<String> sUsers = calcRolesExp(ecc);
         if (sUsers == null || ecc.hasError())
-            logger.error(ecc.getLastErrMsg());
+            logger.warn("calcUnitLeaderByUser 执行失败：{}", ecc.getLastErrMsg());
         return sUsers;
     }
 }

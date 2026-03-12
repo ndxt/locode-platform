@@ -2,6 +2,7 @@ package net.locode.platform.framework.session;
 
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -42,11 +43,12 @@ public abstract class SessionDataUtils {
     }
 
     public static void clearSessionData(HttpServletRequest request){
-        if(request==null)
+        if(request == null)
             return;
-        request.getSession().removeAttribute("userInfo");
-        request.getSession().removeAttribute("loginInfo");
-        request.getSession().invalidate();
+        HttpSession session = request.getSession(false);
+        if(session != null) {
+            session.invalidate();
+        }
     }
 
     public static UserInfo assertGetSessionUser(HttpServletRequest request){

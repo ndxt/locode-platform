@@ -7,52 +7,51 @@ import java.util.ArrayList;
 import java.util.Set;
 import java.util.concurrent.*;
 
-public abstract class OperationLogCenter {
+public final class OperationLogCenter {
+
+    private OperationLogCenter() {
+        throw new IllegalAccessError("Utility class");
+    }
 
     private static final Logger logger = LoggerFactory.getLogger(OperationLogCenter.class);
-    private static OperationLogWriter logWriter = null;
+    private static volatile OperationLogWriter logWriter = null;
     private static final ConcurrentLinkedQueue<OperationLog> waitingForWriteLogs = new ConcurrentLinkedQueue<>();
     private static final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(7);
 
     private static final Set<String> includeOpts = ConcurrentHashMap.newKeySet();
     private static final Set<String> excludeOpts = ConcurrentHashMap.newKeySet();
+
+    private static final int BATCH_SIZE = 100;
     /**
      * 异步写入日志
      */
     static {
         executor.setMaximumPoolSize(50);
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
-        // 5秒写入一次
+        // 定时写入日志
         executor.scheduleWithFixedDelay(() ->
         {
             if (logWriter == null)
                 return;
-            int nCount = 100;
-            // 每一百条日志批量写入一次
+            // 每一百条日志批量写入一次，循环直到队列为空
             try {
-                while (nCount > 99) {
+                int nCount;
+                do {
                     nCount = 0;
-                    ArrayList<OperationLog> optLogs = new ArrayList<>(100);
-                    do { //true){//
-                        OperationLog optLog = waitingForWriteLogs.poll();
-                        if (optLog == null) {
-                            break;
-                        }
+                    ArrayList<OperationLog> optLogs = new ArrayList<>(BATCH_SIZE);
+                    OperationLog optLog;
+                    while (nCount < BATCH_SIZE && (optLog = waitingForWriteLogs.poll()) != null) {
                         optLogs.add(optLog);
                         nCount++;
-                    } while (nCount < 100);
+                    }
                     if (nCount > 0) {
                         logWriter.save(optLogs);
                     }
-                }
+                } while (nCount >= BATCH_SIZE); // 如果本批次满了，继续处理下一批
             } catch (Exception e) {
                 logger.error("日志写入定时器错误：{}", e.getMessage());
             }
         }, 29, 11, TimeUnit.SECONDS);
-        //默认执行时间间隔为5秒
-    }
-
-    private OperationLogCenter() {
     }
 
     public static void addOptLogWhiteList(String moduleId){

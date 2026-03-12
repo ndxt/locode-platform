@@ -21,13 +21,13 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  */
 @SuppressWarnings({"unused","unchecked"})
-public abstract class DictionaryMapUtils {
+public final class DictionaryMapUtils {
 
     private static final ConcurrentHashMap<String , List<DictionaryMapColumn>> DICTIONARY_MAP_METADATA_CLASSPATH =
         new ConcurrentHashMap<>(100);
 
     private DictionaryMapUtils(){
-
+        throw new IllegalAccessError("Utility class");
     }
 
     private static void mergeDictionaryMapColumn(List<DictionaryMapColumn> des, Class<?> objType){
