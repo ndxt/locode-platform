@@ -41,7 +41,6 @@ const submit = async () => {
     applicationId,
     resourceId,
     resourceType,
-    associationType: 'R',
   })
   if (code === 0) {
     message.success('引入成功')

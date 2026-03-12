@@ -47,6 +47,7 @@ const init = async () => {
     lf.register({ type: 'T-node', view: NodeView, model: NodeModel })
     lf.register({ type: 'edge', view: EdgeView, model: EdgeModel })
     lf.setDefaultEdgeType('edge')
+    lf.setZoomMaxSize(1.5)
     lf.render(props.data)
     if (props.data) lf.fitView(100)
 
