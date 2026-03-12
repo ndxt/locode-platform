@@ -23,6 +23,7 @@ import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.certification.UserPowerInfo;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpContentType;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -200,7 +201,6 @@ public class AuthController extends BaseController {
         return ResponseData.makeErrorMessage(0,"Heartbeat is OK!");
     }
 
-    //-----------------------------以下为登录用户session中信息----------------------------------------------------------
     @Operation(summary = "获取当前用户信息", description = "session中的用户信息")
     @RequestMapping(value = "/currentUser", method = RequestMethod.GET)
     @WrapUpResponseBody
@@ -265,6 +265,125 @@ public class AuthController extends BaseController {
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         return userAuthManager.getUserOptPowers(userInfo.getUserCode(), applicationId);
+    }
+
+    //-----------------------------以下为登录用户session中信息----------------------------------------------------------
+    @Operation(summary = "获取客户端详细信息", description = "获取当前请求客户端的详细信息，包括IP地址、代理信息、Session、Cookie、Header和用户信息等")
+    @RequestMapping(value = "/clientInfo", method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public JSONObject getClientInfo(HttpServletRequest request) {
+        JSONObject clientInfo = new JSONObject();
+
+        // 1. IP地址信息
+        JSONObject ipInfo = new JSONObject();
+        ipInfo.put("remoteAddr", request.getRemoteAddr());
+        ipInfo.put("remoteHost", request.getRemoteHost());
+        ipInfo.put("remotePort", request.getRemotePort());
+        // 获取真实IP（考虑代理情况）
+        String realIp = WebOptUtils.getRequestAddr(request);
+        ipInfo.put("realIp", realIp);
+        clientInfo.put("ip", ipInfo);
+
+        // 2. 代理信息
+        JSONObject proxyInfo = new JSONObject();
+        proxyInfo.put("X-Forwarded-For", request.getHeader("X-Forwarded-For"));
+        proxyInfo.put("X-Real-IP", request.getHeader("X-Real-IP"));
+        proxyInfo.put("Proxy-Client-IP", request.getHeader("Proxy-Client-IP"));
+        proxyInfo.put("WL-Proxy-Client-IP", request.getHeader("WL-Proxy-Client-IP"));
+        proxyInfo.put("HTTP_CLIENT_IP", request.getHeader("HTTP_CLIENT_IP"));
+        proxyInfo.put("HTTP_X_FORWARDED_FOR", request.getHeader("HTTP_X_FORWARDED_FOR"));
+        clientInfo.put("proxy", proxyInfo);
+
+        // 3. Session信息
+        JSONObject sessionInfo = new JSONObject();
+        sessionInfo.put("sessionId", request.getSession().getId());
+        sessionInfo.put("creationTime", new Date(request.getSession().getCreationTime()));
+        sessionInfo.put("lastAccessedTime", new Date(request.getSession().getLastAccessedTime()));
+        sessionInfo.put("maxInactiveInterval", request.getSession().getMaxInactiveInterval());
+        sessionInfo.put("isNew", request.getSession().isNew());
+        clientInfo.put("session", sessionInfo);
+
+        // 4. Cookie信息
+        JSONObject cookieInfo = new JSONObject();
+        jakarta.servlet.http.Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (jakarta.servlet.http.Cookie cookie : cookies) {
+                JSONObject cookieDetail = new JSONObject();
+                cookieDetail.put("value", cookie.getValue());
+                cookieDetail.put("domain", cookie.getDomain());
+                cookieDetail.put("path", cookie.getPath());
+                cookieDetail.put("maxAge", cookie.getMaxAge());
+                cookieDetail.put("secure", cookie.getSecure());
+                cookieDetail.put("httpOnly", cookie.isHttpOnly());
+                cookieInfo.put(cookie.getName(), cookieDetail);
+            }
+        }
+        clientInfo.put("cookies", cookieInfo);
+
+        // 5. Header信息
+        JSONObject headerInfo = new JSONObject();
+        java.util.Enumeration<String> headerNames = request.getHeaderNames();
+        while (headerNames.hasMoreElements()) {
+            String headerName = headerNames.nextElement();
+            headerInfo.put(headerName, request.getHeader(headerName));
+        }
+        clientInfo.put("headers", headerInfo);
+
+        // 6. 请求信息
+        JSONObject requestInfo = new JSONObject();
+        requestInfo.put("method", request.getMethod());
+        requestInfo.put("protocol", request.getProtocol());
+        requestInfo.put("scheme", request.getScheme());
+        requestInfo.put("serverName", request.getServerName());
+        requestInfo.put("serverPort", request.getServerPort());
+        requestInfo.put("contextPath", request.getContextPath());
+        requestInfo.put("servletPath", request.getServletPath());
+        requestInfo.put("requestURI", request.getRequestURI());
+        requestInfo.put("requestURL", request.getRequestURL().toString());
+        requestInfo.put("queryString", request.getQueryString());
+        requestInfo.put("contentType", request.getContentType());
+        requestInfo.put("contentLength", request.getContentLength());
+        requestInfo.put("characterEncoding", request.getCharacterEncoding());
+        requestInfo.put("locale", request.getLocale().toString());
+        clientInfo.put("request", requestInfo);
+
+        // 7. 用户信息（如果已登录）
+        JSONObject userInfoJson = new JSONObject();
+        UserInfo userInfo = SessionDataUtils.getSessionUser(request);
+        if (userInfo != null) {
+            userInfoJson.put("isLoggedIn", true);
+            userInfoJson.put("userCode", userInfo.getUserCode());
+            userInfoJson.put("userName", userInfo.getUserName());
+            userInfoJson.put("loginName", userInfo.getLoginName());
+            userInfoJson.put("userType", userInfo.getUserType());
+            userInfoJson.put("userStatus", userInfo.getUserStatus());
+            userInfoJson.put("emailId", userInfo.getEmailId());
+            userInfoJson.put("phoneNumber", userInfo.getPhoneNumber());
+        } else {
+            userInfoJson.put("isLoggedIn", false);
+        }
+        LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
+        if (loginInfo != null) {
+            userInfoJson.put("loginTime", loginInfo.getLoginTime());
+            userInfoJson.put("loginIp", loginInfo.getLoginIp());
+            userInfoJson.put("loginSource", loginInfo.getLoginSource());
+            userInfoJson.put("loginType", loginInfo.getLoginType());
+            userInfoJson.put("topUnit", loginInfo.getTopUnit());
+            userInfoJson.put("authLevel", loginInfo.getAuthLevel());
+        }
+        clientInfo.put("user", userInfoJson);
+
+        // 8. 客户端环境信息（从User-Agent解析）
+        JSONObject clientEnv = new JSONObject();
+        String userAgent = request.getHeader("User-Agent");
+        clientEnv.put("userAgent", userAgent);
+        if (userAgent != null) {
+            clientEnv.put("isMobile", userAgent.matches(".*(?i)(mobile|android|iphone|ipad|ipod|blackberry|windows phone).*"));
+            clientEnv.put("isBot", userAgent.matches(".*(?i)(bot|crawler|spider|slurp|googlebot|bingbot).*"));
+        }
+        clientInfo.put("clientEnv", clientEnv);
+
+        return clientInfo;
     }
 
 }

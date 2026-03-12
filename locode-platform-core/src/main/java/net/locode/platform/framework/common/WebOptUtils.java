@@ -39,23 +39,37 @@ public abstract class WebOptUtils {
                 request.getParameter("ajax"), false);
     }
 
+    /**
+     * 获取客户端真实IP地址（考虑代理情况）
+     */
     public static String getRequestAddr(HttpServletRequest request) {
-        String sHostIp = request.getHeader("X-Forwarded-For");
-        if (StringUtils.isNotBlank(sHostIp) && !"unKnown".equalsIgnoreCase(sHostIp)) {
-            //多次反向代理后会有多个ip值，第一个ip才是真实ip
-            int index = sHostIp.indexOf(",");
-            if (index != -1) {
-                return sHostIp.substring(0, index);
-            } else {
-                return sHostIp;
-            }
+        String ip = request.getHeader("X-Forwarded-For");
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("X-Real-IP");
         }
-        sHostIp = request.getHeader("X-Real-Ip");
-        if (StringUtils.isNotBlank(sHostIp) && !"unKnown".equalsIgnoreCase(sHostIp)) {
-            return sHostIp;
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("Proxy-Client-IP");
         }
-        return request.getRemoteAddr();
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("WL-Proxy-Client-IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("HTTP_CLIENT_IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("HTTP_X_FORWARDED_FOR");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getRemoteAddr();
+        }
+        // 多个代理时，第一个IP为真实IP
+        if (ip != null && ip.contains(",")) {
+            ip = ip.split(",")[0].trim();
+        }
+        return ip;
     }
+
+
     public static boolean isFromMobile(HttpServletRequest request) {
         String agent = request.getHeader("User-Agent");
         if(agent ==null)
