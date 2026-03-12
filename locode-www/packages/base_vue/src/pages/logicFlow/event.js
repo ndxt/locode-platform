@@ -1,7 +1,7 @@
 import { message } from 'ant-design-vue'
 import {
     isReversing, isPending, isDeletingNode, setPending, canUndo, canRedo, hasSelected, hasEdgeSelected
-} from './tool.js'
+} from './toolbar.js'
 
 const runtime = {
     emits: null,

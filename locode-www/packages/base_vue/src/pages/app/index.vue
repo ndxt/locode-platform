@@ -2,6 +2,7 @@
     <div class="panel">
         <a-menu :items="items" v-model:selectedKeys="selected" mode="inline" @select="select" />
         <router-view></router-view>
+        <Toolbar />
     </div>
 </template>
 
@@ -11,9 +12,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { getCache } from '@/utils'
-import {
-    ExperimentOutlined, CodeOutlined, SettingOutlined, RestOutlined
-} from '@ant-design/icons-vue'
+import { ExperimentOutlined, CodeOutlined, SettingOutlined, RestOutlined } from '@ant-design/icons-vue'
+import Toolbar from './toolbar/index.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -32,8 +32,14 @@ const items = computed(() => [
 const select = ({ key }) => {
     router.push({
         name: key,
+        params: { applicationId: route.params.applicationId },
     })
 }
+watch(() => route.name, name => {
+    if (name) {
+        selected.value = [name]
+    }
+}, { immediate: true })
 
 // watch(() => userInfo.topUnit,
 //     () => {

@@ -250,6 +250,7 @@ export const appApi = {
     listDispense: (params = {}) => axios.get(`${app}/resources/${params.applicationId}`, { params }),
     addDispense: (data = {}) => axios.post(`${app}/resources`, data),
     removeDispense: (applicationId = '', resourceId = '') => axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
+    preview: (applicationId = '') => (applicationId ? `/page/#/apps/${applicationId}` : ''),
 }
 
 const module = '/apis/app/module'
@@ -268,8 +269,14 @@ export const moduleApi = {
 const version = '/apis/app/version'
 export const versionApi = {
     list: (params = {}) => axios.get(`${version}/list/${params.applicationId}`, { params }),
+    upload: (data = {}) => axios.post(`${version}/upload/${data.applicationId}`, requestFormData(data)),
+    sync: (data = {}) => axios.post(`${version}/sync/${data.applicationId}`, data),
+    pull: (data = {}) => axios.post(`${version}/pull/${data.applicationId}`, data),
+    published: (data = {}) => axios.post(`${version}/published/${data.applicationId}`, data),
+    importPublished: (data = {}) => axios.post(`${version}/import/published/${data.applicationId}/${data.versionId}`, data),
+    importDraft: (data = {}) => axios.post(`${version}/import/draft/${data.applicationId}/${data.versionId}`, data),
+    draft: (data = {}) => axios.post(`${version}/draft/${data.applicationId}`, data),
     download: (versionId = '') => `${version}/download/${versionId}`,
-    add: (data = {}) => axios.post(version, data),
     remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
 }
 
@@ -286,6 +293,7 @@ export const pageApi = {
 const dde = '/apis/dde/info'
 // const dde = '/locode/api/centit-dde/dde/packetDraft'
 export const ddeApi = {
+    apiTree: (topUnit = '') => axios.get(`${dde}/apiTree/${topUnit}`),
     list: (params = {}) => axios.get(dde, { params }),
     recycle: (optApiId = '') => axios.post(`${dde}/recycle/${optApiId}`),
     recover: (optApiId = '') => axios.post(`${dde}/recover/${optApiId}`),

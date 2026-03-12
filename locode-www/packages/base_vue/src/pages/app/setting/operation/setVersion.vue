@@ -41,7 +41,7 @@ const after = read => {
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
-  const { code } = await versionApi.add(formData)
+  const { code } = await versionApi.draft(formData)
   if (code === 0) {
     message.success('保存成功')
     emits('ok')

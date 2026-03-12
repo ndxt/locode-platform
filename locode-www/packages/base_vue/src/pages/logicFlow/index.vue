@@ -6,7 +6,7 @@
         @tableClick="onPanelTableClick" @addTables="onBatchAddTables" />
     </div>
     <div class="right">
-      <ToolPanel :openHistory="openHistory" :applicationId="applicationId" />
+      <ToolbarPanel :openHistory="openHistory" :applicationId="applicationId" />
       <div class="logic_flow_canvas" @dragover.prevent>
         <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
       </div>
@@ -27,12 +27,12 @@ import { useStore } from 'vuex'
 import { moduleApi } from '@/api'
 import { LogicFlow as LogicFlowCanvas } from '@/components'
 import { toLFGraphData, fromLFGraphData } from '@/utils'
-import { initToolbar, resetToolbar, setPending, addTableNodes } from './tool.js'
+import { initToolbar, resetToolbar, setPending, addTableNodes } from './toolbar.js'
 import { initEvents, registerEvents, resetEvents } from './event.js'
 import SetTable from './operation/setTable.vue'
 import SetRelation from './operation/setRelation.vue'
 import ModulePanel from './operation/modulePanel.vue'
-import ToolPanel from './operation/toolPanel.vue'
+import ToolbarPanel from './operation/toolbarPanel.vue'
 import VersionPanel from './operation/versionPanel.vue'
 
 const route = useRoute()

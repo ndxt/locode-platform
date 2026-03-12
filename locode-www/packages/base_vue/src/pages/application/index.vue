@@ -56,7 +56,7 @@ const params = reactive({
 const reload = async () => {
     await TableRef.value.reload(params)
 }
-const preview = ({ applicationId }) => window.open(`/locode/page/#/apps/${applicationId}`)
+const preview = ({ applicationId }) => window.open(appApi.preview(applicationId))
 const dev = async row => {
     const { applicationId } = row
     const resolve = router.resolve({
