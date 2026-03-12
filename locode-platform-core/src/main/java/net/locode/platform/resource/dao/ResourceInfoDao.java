@@ -23,7 +23,7 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("databaseName", CodeBook.LIKE_HQL_ID);
-        filterField.put("applicationId", "resource_id in (select resource_id from m_application_resources " +
+        filterField.put("applicationId", "resource_id in (select resource_id from f_application_resources " +
             "where application_id=:applicationId)");
         filterField.put("databaseUrl", CodeBook.LIKE_HQL_ID);
         filterField.put("dataDesc", CodeBook.LIKE_HQL_ID);
@@ -67,7 +67,7 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
 
     public JSONArray listRelativeAppInfo(String databaseId) {
         String sqlSen = "select a.APPLICATION_ID, a.APP_NAME "+
-            "from m_application_resources b join F_APPLICATION_INFO a on (b.application_id = a.application_id) "+
+            "from f_application_resources b join F_APPLICATION_INFO a on (b.application_id = a.application_id) "+
             "where b.resource_id = ?";
         return DatabaseOptUtils.listObjectsBySqlAsJson(this, sqlSen, new Object[]{databaseId});
     }
