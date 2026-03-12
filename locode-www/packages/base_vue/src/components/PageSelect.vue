@@ -1,9 +1,9 @@
 <template>
   <template v-if="readonly">
-    {{options.find(f => f.modelId === internalValue)?.modelName || internalValue}}
+    {{options.find(f => f.applicationId === internalValue)?.appName || internalValue}}
   </template>
   <a-select v-else v-bind="$attrs" v-model:value="selectValue" allowClear showSearch :options="options"
-    optionFilterProp="modelName" :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'modelId', label: 'modelName' }"
+    optionFilterProp="appName" :dropdownMatchSelectWidth="false" :fieldNames="{ value: 'applicationId', label: 'appName' }"
     @change="change" />
 </template>
 
@@ -29,7 +29,7 @@ const reload = async () => {
   options.value = []
   const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.topUnit })
   if (code === 0) {
-    objList.forEach(v => v.disabled = props.disabledOption.includes(v.modelId))
+    objList.forEach(v => v.disabled = props.disabledOption.includes(v.applicationId))
     options.value = objList
   }
 }
