@@ -112,7 +112,7 @@ const submit = async () => {
     const key = `${parentColumn}__${childColumn}`
     if (duplicateKeys.has(key)) return true
     duplicateKeys.add(key)
-    return false
+    return
   })
   if (hasDuplicate) {
     message.error('字段映射存在重复项')

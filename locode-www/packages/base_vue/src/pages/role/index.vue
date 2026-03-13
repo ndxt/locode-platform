@@ -173,7 +173,7 @@ const roleUser = reactive({
 })
 const rolePower = reactive({
   reload: async () => {
-    const p = await ddeApi.listPower(userInfo.topUnit)
+    const p = await ddeApi.apiTree(userInfo.topUnit)
     // roleInfo.expandedKeys = []
     // roleInfo.expandedKeys1 = []
     // handleMenu(p.data.data)

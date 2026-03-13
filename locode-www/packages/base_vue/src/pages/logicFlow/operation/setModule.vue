@@ -48,7 +48,7 @@ const submit = async () => {
       moduleDesc,
     }
     const { code } = await moduleApi.set(payload)
-    if (code !== 0) return false
+    if (code !== 0) return
     props.onSaved?.({ ...payload })
     message.success('修改成功')
     return true
@@ -56,7 +56,7 @@ const submit = async () => {
 
   if (!props.applicationId) {
     message.warning('缺少应用ID，无法新增模块')
-    return false
+    return
   }
 
   const payload = {
@@ -65,7 +65,7 @@ const submit = async () => {
     moduleDesc,
   }
   const { code, data } = await moduleApi.add(payload)
-  if (code !== 0) return false
+  if (code !== 0) return
   props.onSaved?.(data || payload)
   message.success('新增成功')
   return true

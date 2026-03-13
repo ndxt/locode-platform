@@ -112,3 +112,10 @@ export const recycleItems = {
         ...buttonItem,
     ],
 }
+
+export const toolbarItems = {
+    inviteMemberItem: ({ disabledOption }) => [
+        { key: 'appName', label: '应用名称', readonly: true },
+        { key: 'userCode', label: '用户', type: 'UserSelect', validate: true, property: { disabledOption } },
+    ],
+}

@@ -1,5 +1,5 @@
 <template>
-    <div class="tool_panel">
+    <div class="toolbar_panel">
         <a-space>
             <SetTable :applicationId="applicationId" @ok="addTableNode" />
             <a-tooltip title="反转引用">
@@ -57,7 +57,7 @@ import {
     canUndo, canRedo, hasSelected, hasEdgeSelected, isFitView,
     addTableNode, zoomIn, zoomOut, resetZoom, restoreZoom,
     undo, redo, saveGraph, exportJson, exportImage, reverseEdge, deleteSelected
-} from '../tool.js'
+} from '../toolbar.js'
 import SetTable from '../operation/setTable.vue'
 
 const props = defineProps({
@@ -71,7 +71,7 @@ const toggleTheme = () => store.dispatch('setTheme', !useDark.value)
 </script>
 
 <style scoped lang="less">
-.tool_panel {
+.toolbar_panel {
     position: absolute;
     top: 0;
     left: 0;

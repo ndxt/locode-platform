@@ -11,6 +11,10 @@
             <a-tooltip title="系统">
                 <SettingOutlined @click="to('unit')" />
             </a-tooltip>
+            <a-tooltip :title="useDark ? '浅色' : '深色'">
+                <img :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)" width="22" height="22"
+                    :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="clickDark" />
+            </a-tooltip>
             <a-tooltip title="个人设置">
                 <span class="self" @click="to('personal')">
                     <span style="margin-right: 5px">{{ userInfo.tenantName }} / {{ userInfo?.userName }}</span>
@@ -20,10 +24,6 @@
                         </template>
                     </a-avatar>
                 </span>
-            </a-tooltip>
-            <a-tooltip :title="useDark ? '浅色' : '深色'">
-                <img :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)" width="22" height="22"
-                    :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="clickDark" />
             </a-tooltip>
             <a-tooltip title="退出">
                 <LogoutOutlined @click="logout" />
