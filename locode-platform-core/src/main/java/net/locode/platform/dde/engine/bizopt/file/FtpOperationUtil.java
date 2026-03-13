@@ -28,11 +28,13 @@ public abstract class FtpOperationUtil {
     protected MetaDataCache metaDataCache;
 
     public FTPClient getFtp(ResourceInfo ftpService) throws IOException {
-        FTPClient ftpClient = ftpClientPools.get(ftpService);
-        if (ftpClient == null) {
-            ftpClient = connectFtp(ftpService);
-            ftpClientPools.put(ftpService, ftpClient);
-        }
+        FTPClient ftpClient = ftpClientPools.computeIfAbsent(ftpService, key -> {
+            try {
+                return connectFtp(key);
+            } catch (RuntimeException e) {
+                throw e;
+            }
+        });
         if (!ftpClient.isConnected()) {
             reconnect(ftpClient, ftpService);
         }
@@ -63,7 +65,7 @@ public abstract class FtpOperationUtil {
                     new InetSocketAddress(InetAddress.getByName(proxyHost), proxyPort));
             }
         } catch (UnknownHostException e) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp代理设置不正确，：" + e.getMessage(), e);
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp代理设置不正确：" + e.getMessage(), e);
         }
         String controlEncoding = StringBaseOpt.castObjectToString(ftpService.getExtProp("controlEncoding"));
         if (StringUtils.isNotBlank(controlEncoding)) {
@@ -91,14 +93,14 @@ public abstract class FtpOperationUtil {
 
     private FTPClient connectFtp(ResourceInfo ftpService) {
         if (ftpService == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp服务资源找不到，资源ID" + ftpService.getResourceId());
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp服务资源找不到");
         }
         try {
             FTPClient ftp = new FTPClient();
             reconnect(ftp, ftpService);
             return ftp;
         } catch (IOException e) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "登录ftp服务失败，：" + e.getMessage(), e);
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "登录ftp服务失败：" + e.getMessage(), e);
         }
     }
 
@@ -112,7 +114,7 @@ public abstract class FtpOperationUtil {
                 }
                 enFileName = new String(fileName.getBytes(pathEncoding), StandardCharsets.ISO_8859_1);
             } catch (Exception e) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp文件名编码设置不正确，：" + e.getMessage(), e);
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp文件名编码设置不正确：" + e.getMessage(), e);
             }
         } else {
             enFilePath = filePath;

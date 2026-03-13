@@ -16,16 +16,31 @@ import org.slf4j.LoggerFactory;
 import java.io.InputStream;
 import java.lang.reflect.Array;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * @author codefan@sina.com
  */
-public abstract class DataSetOptUtil {
+public final class DataSetOptUtil {
+
+    private DataSetOptUtil() {
+        throw new IllegalAccessError("Utility class");
+    }
+
     protected static final Logger logger = LoggerFactory.getLogger(DataSetOptUtil.class);
     public static final String DATA_SET_TYPE_TABLE = "T";
     public static final boolean SORT_NULL_AS_LAST = false;
     public static final boolean SORT_NULL_AS_FIRST = true;
-    public static final Map<String, ExtendFunc> extendFuncs = new HashMap<>();
+    /**
+     * 调试字符串最大长度（10KB）
+     */
+    private static final int DEBUG_STRING_MAX_SIZE = 10 * 1024;
+    /**
+     * 调试字符串采样大小（6KB）
+     */
+    private static final int DEBUG_STRING_SAMPLE_SIZE = 6 * 1024;
+
+    public static final Map<String, ExtendFunc> extendFuncs = new ConcurrentHashMap<>();
 
     static {
         //deprecated,用random('str','uuid')实现
@@ -151,7 +166,9 @@ public abstract class DataSetOptUtil {
                 if(fileInputStream==null){
                     return null;
                 }
-                return TikaTextExtractor.extractInputStreamText(fileInputStream);
+                try (fileInputStream) {
+                    return TikaTextExtractor.extractInputStreamText(fileInputStream);
+                }
             } catch (Exception e) {
                 logger.error("扩展函数fileToText中文件转换失败："+e.getMessage(), e);
                 return null;
@@ -256,27 +273,32 @@ public abstract class DataSetOptUtil {
         Class<?> clazz = data.getClass();
         if (clazz.isArray() && !(data instanceof byte[])
                 && !(data instanceof char[])) {
-            return CollectionsOpt.objectToMap(Array.get(data, 0));
+            int len = Array.getLength(data);
+            if (len > 0) {
+                return CollectionsOpt.objectToMap(Array.get(data, 0));
+            }
+            return null;
         }
         return CollectionsOpt.objectToMap(data);
     }
 
     public static String toDebugString(Object data){
         String jsonStr = JSON.toJSONString(data);
-        if(jsonStr.length()<=10*1024){
+        if(jsonStr.length() <= DEBUG_STRING_MAX_SIZE){
             return jsonStr;
         }
         if(data instanceof List<?> list){
             int s = list.size();
             if(s<=1) return "DataSet content is to large";
-            s = 6*1024 * s / jsonStr.length();
+            s = DEBUG_STRING_SAMPLE_SIZE * s / jsonStr.length();
             if(s<1) s = 1;
+            s = Math.min(s, list.size());
             JSONArray jsonArray = new JSONArray(s);
             for(int i=0;i<s;i++){
                 jsonArray.add(list.get(i));
             }
             jsonStr = jsonArray.toJSONString();
-            if(jsonStr.length()<=10*1024){
+            if(jsonStr.length() <= DEBUG_STRING_MAX_SIZE){
                 return jsonStr;
             }
         }

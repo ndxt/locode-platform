@@ -106,17 +106,15 @@ public class BizModel implements  Serializable {
     }
 
     /**
-     * 获取当前用户详情 UserInfo
-     * TODO 需要修复这个函数，返回值类型为UserInfo
-     * @return Map 用户信息映射
+     * 获取当前用户详情
+     * @return UserInfo 用户信息对象，如果不存在或类型不匹配则返回null
      */
-    public Object fetchCurrentUserDetail(){
+    public UserInfo fetchCurrentUserInfo() {
         Object userObj = this.stackData.get(ConstantValue.SESSION_DATA_TAG);
-        if(userObj instanceof UserInfo || userObj instanceof Map) {
-            return userObj;
-        }else{
-            return null;
+        if (userObj instanceof UserInfo userInfo) {
+            return userInfo;
         }
+        return null;
     }
 
     /**
