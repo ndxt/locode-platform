@@ -48,7 +48,8 @@
       "Bash(for file in locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/*Operation.java)",
       "Bash(for file in locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/*Operation.java)",
       "Bash(python3 compare_params.py)",
-      "mcp__ide__getDiagnostics"
+      "mcp__ide__getDiagnostics",
+      "Bash(xargs:*)"
     ],
     "deny": [],
     "ask": []

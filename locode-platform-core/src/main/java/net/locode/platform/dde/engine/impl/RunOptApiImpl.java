@@ -140,7 +140,10 @@ public class RunOptApiImpl implements RunOptApi {
     @Override
     public void callApiFromAgent(String apiId) {
         OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
-//        CodeRepositoryCache.setPlatformEnvironment(platformEnvironment);
+        if (optApiInfo == null) {
+            logger.error("定时任务ID：{}，找不到对应的任务配置", apiId);
+            return;
+        }
         if(!optApiInfo.canRunAsNormal()) {
             logger.error("定时任务：{}，已被禁用不能执行，请联系开发人员。", optApiInfo.getOptName());
             return;

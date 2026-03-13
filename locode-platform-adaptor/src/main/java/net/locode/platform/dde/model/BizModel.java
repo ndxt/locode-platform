@@ -9,7 +9,6 @@ import lombok.Getter;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;
@@ -102,20 +101,6 @@ public class BizModel implements  Serializable {
             return new HashMap<>(0);
         }else{
             return object;
-        }
-    }
-
-    /**
-     * 获取当前用户详情 UserInfo
-     * TODO 需要修复这个函数，返回值类型为UserInfo
-     * @return Map 用户信息映射
-     */
-    public Object fetchCurrentUserDetail(){
-        Object userObj = this.stackData.get(ConstantValue.SESSION_DATA_TAG);
-        if(userObj instanceof UserInfo || userObj instanceof Map) {
-            return userObj;
-        }else{
-            return null;
         }
     }
 
