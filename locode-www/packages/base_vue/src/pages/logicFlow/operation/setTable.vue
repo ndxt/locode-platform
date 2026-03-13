@@ -3,7 +3,7 @@
     :close="close">
     <template #icon>
       <a-tooltip v-if="!row" title="添加表节点">
-        <PlusOutlined />
+        <TableOutlined />
       </a-tooltip>
     </template>
     <div class="panel_div">

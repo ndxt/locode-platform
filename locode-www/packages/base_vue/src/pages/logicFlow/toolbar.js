@@ -48,24 +48,13 @@ const withLf = (action) => {
 export const addTableNode = (tableData) => {
     withLf((lf) => {
         nodeCounter++
-        const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
+        const { tableId, tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
         lf.addNode({
             id: tableName,
             type: 'T-node',
             x: 300 + (nodeCounter * 50),
             y: 200 + (nodeCounter * 50),
-            properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
-        })
-    })
-}
-
-export const addTableNodeAt = (tableData, x, y) => {
-    withLf((lf) => {
-        const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
-        lf.addNode({
-            id: tableName,
-            type: 'T-node', x, y,
-            properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
+            properties: { tableId, tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
         })
     })
 }
@@ -78,13 +67,13 @@ export const addTableNodes = (tableList) => {
         tableList.forEach((tableData, i) => {
             nodeCounter++
             const col = i % cols, row = Math.floor(i / cols)
-            const { tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
+            const { tableId, tableName, tableLabelName, tableTag, metadataJson } = tableData || {}
             lf.addNode({
                 id: tableName,
                 type: 'T-node',
                 x: startX + col * gapX,
                 y: startY + row * gapY,
-                properties: { tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
+                properties: { tableId, tableName, tableLabelName, tableTag: tableTag || 'circle_1', metadataJson }
             })
         })
     })
