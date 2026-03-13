@@ -7,7 +7,7 @@ export const setAppItem = ({ uploadOk }) => [
     { key: 'appName', label: '名称', type: 'Input', validate: true },
     { key: 'projectManager', label: '负责人', type: 'UserSelect', validate: true },
     { key: 'applicationId', label: '指定应用ID', type: 'Input' },
-    { key: 'logoFileId', label: 'Logo', type: 'Upload', property: { listType: 'picture-card', applicationId: 'locode', path: 'static', ok: uploadOk } }
+    { key: 'logoFileId', label: 'Logo', type: 'Upload', property: { listType: 'picture-card', libraryId: 'locode', folderPath: 'static', ok: uploadOk } }
 ]
 export const setDispenseItem = [
     { key: 'appName', label: '名称', readonly: true },

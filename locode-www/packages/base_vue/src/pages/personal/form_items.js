@@ -9,7 +9,7 @@ export const setInfoItem = ({ disabledDate, uploadOk }) => [
   },
   { key: 'userBirthday', label: '生日', type: 'DatePicker', property: { format: 'YYYY-MM-DD', disabledDate } },
   { key: 'userDesc', label: '描述', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 3 } }, property: { rows: 3 } },
-  { key: 'avatarImage', label: '头像', type: 'Upload', attrs: { class: 'full-width', labelCol: { span: 3 } }, property: { listType: 'picture-card', applicationId: 'locode', path: 'avatar', ok: uploadOk } },
+  { key: 'avatarImage', label: '头像', type: 'Upload', attrs: { class: 'full-width', labelCol: { span: 3 } }, property: { listType: 'picture-card', libraryId: 'locode', folderPath: 'avatar', ok: uploadOk } },
 ]
 export const setPasswordItem = [
   { key: 'userName', label: '姓名', readonly: true },

@@ -5,7 +5,7 @@ const buttonItem = [
 ]
 export const settingItems = {
     infoItem: ({ uploadOk }) => [
-        { key: 'logoFileId', label: 'Logo', type: 'Upload', property: { listType: 'picture-card', applicationId: 'locode', path: 'static', ok: uploadOk } },
+        { key: 'logoFileId', label: 'Logo', type: 'Upload', property: { listType: 'picture-card', libraryId: 'locode', folderPath: 'static', ok: uploadOk } },
         { key: 'applicationId', label: '应用ID', readonly: true },
         { key: 'appName', label: '名称', type: 'Input', validate: true },
         { key: 'topUnit', label: '机构', type: 'UnitSelect', validate: true },

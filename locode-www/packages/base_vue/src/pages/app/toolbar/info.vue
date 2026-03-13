@@ -4,8 +4,7 @@
     <template #title>
       <div class="title">
         <div>{{ appInfo.appName || '应用信息' }}</div>
-        <a-image :preview="false" :src="appInfo.logoFileId ? fileApi.preview(appInfo.logoFileId) : ''"
-          :fallback="getImgUrl('centit_icon.png')" />
+        <a-image :preview="false" :src="fileApi.preview(appInfo.logoFileId)" :fallback="getImgUrl('centit_icon.png')" />
       </div>
     </template>
     <div class="operate">
@@ -24,8 +23,8 @@
     </div>
     <a-spin v-if="loading" class="center" />
     <template v-else>
-      <ul v-if="members.length > 0" >
-        <li v-for="(v, i) in members" :key="i">
+      <ul v-if="members.length > 0">
+        <li v-for="v in members" :key="v.userCode">
           <a-avatar class="avatar" :style="{ backgroundColor: v.userCode === appInfo.creator ? '#884898' : '#7e96c6' }">
             {{ (v.userName || '?').slice(0, 1) }}
           </a-avatar>
@@ -130,8 +129,8 @@ defineExpose({
 ul {
   display: flex;
   flex-wrap: wrap;
-  align-content: flex-start;
   margin-top: 10px;
+  overflow: hidden auto;
 
   li {
     width: 130px;
