@@ -166,7 +166,6 @@ export const fileApi = {
     set: (data = {}) => axios.put(`${file}/info/file`, data),
     remove: (fileId = '') => axios.delete(`${file}/info/file/${fileId}`),
     preview: (fileId = '') => (fileId ? `${file}/download/preview/${fileId}` : ''),
-    download: (fileId = '') => (fileId ? `${file}/download/file/${fileId}` : ''),
     downloadFile: (fileId = '') => (fileId ? `${file}/download/file/${fileId}` : ''),
     downloadFileBatch: (fileIds = '') => (fileIds ? `${file}/download/batch` : ''),
     downloadFolder: ({ folderId = '', folderName = '乐扣2的文件' }) => (folderId ? `${file}/download/folder/${folderId}?fileName=${encodeURIComponent(folderName)}.zip` : ''),

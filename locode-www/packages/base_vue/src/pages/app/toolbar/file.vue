@@ -14,9 +14,9 @@
                 <SetFolder :path="paths" @ok="reload" />
                 <a-popconfirm :title="`删除选中的 ${selected.length} 个文件？`" :disabled="!selected.length"
                     @confirm="removeSelected">
-                    <a-button type="primary" danger size="small" :disabled="!selected.length">
-                        删除{{ selected.length ? `(${selected.length})` : '' }}
-                    </a-button>
+                    <a-tooltip title="批量删除">
+                        <DeleteOutlined class="red" :class="{ ban: !selected.length }" />
+                    </a-tooltip>
                 </a-popconfirm>
             </div>
         </div>
@@ -33,8 +33,8 @@
                                 <FolderOutlined v-if="!v.fileId" class="orange" />
                                 <img v-else-if="['jpg', 'jpeg', 'png', 'bmp', 'gif'].includes(v.fileType)"
                                     :src="fileApi.preview(v.fileId)" />
-                                <component v-else :is="getIcon(v.fileType).icon"
-                                    :style="{ color: getIcon(v.fileType).color }" />
+                                <component v-else :is="getFileIcon(v.fileType).icon"
+                                    :style="{ color: getFileIcon(v.fileType).color }" />
                             </a-badge>
                             <div>
                                 <span class="name">{{ v.folderName || v.fileName }}</span>
@@ -86,6 +86,7 @@ import { computed, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useStore } from 'vuex'
 import { fileApi, folderApi, libraryApi } from '@/api'
+import { getFileIcon } from '@/utils'
 import { Empty } from '@/components'
 import UploadFile from './operation/uploadFile.vue'
 import GetDetail from './operation/getDetail.vue'
@@ -207,43 +208,6 @@ const removeFiles = async (fileIds = []) => {
     const successCount = results.filter(item => item.status === 'fulfilled' && item.value?.code === 0).length
     return { successCount, failCount: fileIds.length - successCount }
 }
-
-const getIcon = type => {
-    if (!type) type = ''
-    switch (type.toLowerCase()) {
-        case 'jpg':
-        case 'jpeg':
-        case 'png':
-        case 'bmp':
-            return { icon: 'FileImageOutlined', color: '#08979c' }
-        case 'doc':
-        case 'docx':
-            return { icon: 'FileWordOutlined', color: '#096dd9' }
-        case 'xls':
-        case 'xlss':
-        case 'xlsx':
-        case 'xlsm':
-        case 'csv':
-            return { icon: 'FileExcelOutlined', color: '#389e0d' }
-        case 'ppt':
-        case 'pptx':
-        case 'pps':
-        case 'pot':
-        case 'ppa':
-            return { icon: 'FilePptOutlined', color: '#eb703b' }
-        case 'pdf':
-            return { icon: 'FilePdfOutlined', color: '#cf1322' }
-        case 'txt':
-            return { icon: 'FileTextOutlined', color: '#000000cc' }
-        case 'zip':
-        case 'rar':
-        case 'iso':
-            return { icon: 'FileZipOutlined', color: '#531dab' }
-        default:
-            return { icon: 'FileOutlined', color: '#7e96c6' }
-    }
-}
-
 defineExpose({
     open,
 })
@@ -342,6 +306,10 @@ a[download] {
     margin-right: 5px;
 }
 
+:deep(.ant-dropdown-menu-item) {
+    padding: 0 !important;
+}
+
 :deep(.open_span) {
     margin: 0;
     display: flex;
@@ -355,11 +323,7 @@ a[download] {
     padding: 5px 12px;
 }
 
-:deep(.ant-dropdown-menu-item) {
-    padding: 0 !important;
-}
-
-:deep(.red) {
+:deep(.ant-dropdown-menu-item.red) {
     color: #dc4446 !important;
     padding: 5px 12px !important;
 }
