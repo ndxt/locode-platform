@@ -20,7 +20,7 @@ export default defineConfig({
     proxy: {
       '/apis': {
         // target: 'http://192.168.134.250:31175',
-        target: 'http://192.168.133.26:8080', // 杨
+        target: 'http://192.168.133.23:8080', // 杨
         changeOrigin: true,
       },
       '/locode/api': {

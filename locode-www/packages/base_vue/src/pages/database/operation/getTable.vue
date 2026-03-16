@@ -1,5 +1,5 @@
 <template>
-    <Modal :title="`数据库（${database.resourceName}）元数据`" wrapClassName="full-modal" :after="after"
+    <Modal :title="`数据库（${database.resourceName}）元数据`" wrapClassName="full-modal" :footer="false" :after="after"
         :bodyStyle="{ flexDirection: 'column' }">
         <template #icon>
             <a-tooltip title="元数据" placement="left">
@@ -84,9 +84,6 @@
                 </a-popconfirm>
             </template>
         </Table>
-        <template #footer>
-            <a-button>关闭</a-button>
-        </template>
     </Modal>
 </template>
 

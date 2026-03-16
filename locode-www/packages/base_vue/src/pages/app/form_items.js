@@ -118,4 +118,14 @@ export const toolbarItems = {
         { key: 'appName', label: '应用名称', readonly: true },
         { key: 'userCode', label: '用户', type: 'UserSelect', validate: true, property: { disabledOption } },
     ],
+    addFileItem: ({ formData: { libraryId, parentFolder }, uploadOk }) => [
+        { key: 'appName', label: '应用名称', readonly: true },
+        { key: 'path', label: '当前路径', readonly: true },
+        { key: 'fileId', label: ' ', type: 'Upload', attrs: { colon: false }, property: { libraryId, folderPath: parentFolder, ok: uploadOk } },
+    ],
+    setFolderItem: [
+        { key: 'appName', label: '应用名称', readonly: true },
+        { key: 'path', label: '当前路径', readonly: true },
+        { key: 'folderName', label: '文件夹名称', type: 'Input', validate: true },
+    ],
 }

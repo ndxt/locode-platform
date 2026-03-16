@@ -20,7 +20,7 @@ import { useStore } from 'vuex'
 import { appApi } from '@/api'
 import { PlayCircleOutlined, AlignLeftOutlined, FolderOutlined, RobotOutlined } from '@ant-design/icons-vue'
 import Info from './info.vue'
-import File from './file2.vue'
+import File from './file.vue'
 import AI from './ai.vue'
 
 const InfoRef = ref(null)

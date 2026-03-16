@@ -1,5 +1,5 @@
 <template>
-  <Modal title="资源分配" :width="1000" :after="after" :close="close">
+  <Modal title="资源分配" :width="1000" :footer="false" :after="after" :close="close">
     <template #icon>
       <a-tooltip title="资源分配" placement="right">
         <DatabaseOutlined class="pink" />
@@ -76,9 +76,6 @@
         </a-popconfirm>
       </template>
     </Table>
-    <template #footer>
-      <a-button @click="close">关闭</a-button>
-    </template>
   </Modal>
 </template>
 

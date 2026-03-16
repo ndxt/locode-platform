@@ -1,4 +1,4 @@
-import axios from 'axios'
+﻿import axios from 'axios'
 import { requestFormData } from '@/utils'
 
 const auth = '/apis/sys/auth'
@@ -167,6 +167,9 @@ export const fileApi = {
     remove: (fileId = '') => axios.delete(`${file}/info/file/${fileId}`),
     preview: (fileId = '') => (fileId ? `${file}/download/preview/${fileId}` : ''),
     download: (fileId = '') => (fileId ? `${file}/download/file/${fileId}` : ''),
+    downloadFile: (fileId = '') => (fileId ? `${file}/download/file/${fileId}` : ''),
+    downloadFileBatch: (fileIds = '') => (fileIds ? `${file}/download/batch` : ''),
+    downloadFolder: ({ folderId = '', folderName = '乐扣2的文件' }) => (folderId ? `${file}/download/folder/${folderId}?fileName=${encodeURIComponent(folderName)}.zip` : ''),
     whole: ({ libraryId, folderPath, fileName, formData }, onProgress = () => null) => {
         return axios.post(`${file}/upload/whole?libraryId=${libraryId}&folderPath=${folderPath}&fileName=${fileName}`, formData, {
             onUploadProgress: ({ loaded, total }) => {
@@ -331,3 +334,4 @@ export const flowApi = {
     delete: (flowCode = '') => axios.delete(`${flow}/recycle/${flowCode}`),
     clear: () => axios.post(`${flow}/recycle`),
 }
+
