@@ -1,4 +1,4 @@
-import axios from 'axios'
+﻿import axios from 'axios'
 import { requestFormData } from '@/utils'
 
 const auth = '/apis/sys/auth'
@@ -166,7 +166,21 @@ export const fileApi = {
     set: (data = {}) => axios.put(`${file}/info/file`, data),
     remove: (fileId = '') => axios.delete(`${file}/info/file/${fileId}`),
     preview: (fileId = '') => (fileId ? `${file}/download/preview/${fileId}` : ''),
-    download: (fileId = '') => (fileId ? `${file}/download/file/${fileId}` : ''),
+    downloadFile: (fileId = '') => `${file}/download/file/${fileId}`,
+    downloadFileBatch: ({ fileIds = [], fileName = '乐扣2批量文件' } = {}) => {
+        if (!Array.isArray(fileIds) || fileIds.length === 0) return
+        const search = new URLSearchParams()
+        fileIds.forEach(v => search.append('fileIds', v))
+        search.append('fileName', `${fileName}.zip`)
+        return `${file}/download/batch?${search.toString()}`
+    },
+    downloadFolder: ({ folderId = '', fileName = '乐扣2文件' } = {}) => {
+        if (!folderId) return
+        const search = new URLSearchParams()
+        search.append('fileName', `${fileName}.zip`)
+        return `${file}/download/folder/${folderId}?${search.toString()}`
+    },
+    // downloadFolder: ({ folderId = '', folderName = '乐扣2的文件' }) => (folderId ? `${file}/download/folder/${folderId}?fileName=${encodeURIComponent(folderName)}.zip` : ''),
     whole: ({ libraryId, folderPath, fileName, formData }, onProgress = () => null) => {
         return axios.post(`${file}/upload/whole?libraryId=${libraryId}&folderPath=${folderPath}&fileName=${fileName}`, formData, {
             onUploadProgress: ({ loaded, total }) => {
@@ -331,3 +345,4 @@ export const flowApi = {
     delete: (flowCode = '') => axios.delete(`${flow}/recycle/${flowCode}`),
     clear: () => axios.post(`${flow}/recycle`),
 }
+

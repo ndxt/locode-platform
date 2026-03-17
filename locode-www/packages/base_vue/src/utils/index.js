@@ -51,6 +51,40 @@ export function getImgUrl(name) {
     if (!name) return
     return new URL(`../image/${name}`, import.meta.url).href
 }
+export function getFileIcon(type = '') {
+    switch (type.toLowerCase()) {
+        case 'jpg':
+        case 'jpeg':
+        case 'png':
+        case 'bmp':
+            return { icon: 'FileImageOutlined', color: '#08979c' }
+        case 'doc':
+        case 'docx':
+            return { icon: 'FileWordOutlined', color: '#096dd9' }
+        case 'xls':
+        case 'xlss':
+        case 'xlsx':
+        case 'xlsm':
+        case 'csv':
+            return { icon: 'FileExcelOutlined', color: '#389e0d' }
+        case 'ppt':
+        case 'pptx':
+        case 'pps':
+        case 'pot':
+        case 'ppa':
+            return { icon: 'FilePptOutlined', color: '#eb703b' }
+        case 'pdf':
+            return { icon: 'FilePdfOutlined', color: '#cf1322' }
+        case 'txt':
+            return { icon: 'FileTextOutlined', color: '#000000cc' }
+        case 'zip':
+        case 'rar':
+        case 'iso':
+            return { icon: 'FileZipOutlined', color: '#531dab' }
+        default:
+            return { icon: 'FileOutlined', color: '#7e96c6' }
+    }
+}
 export function formatDate(value, type = 'D') {
     if (!value) return ''
     const date = new Date(value)

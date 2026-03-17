@@ -5,7 +5,7 @@ const buttonItem = [
 ]
 export const settingItems = {
     infoItem: ({ uploadOk }) => [
-        { key: 'logoFileId', label: 'Logo', type: 'Upload', property: { listType: 'picture-card', applicationId: 'locode', path: 'static', ok: uploadOk } },
+        { key: 'logoFileId', label: 'Logo', type: 'Upload', property: { listType: 'picture-card', libraryId: 'locode', folderPath: 'static', ok: uploadOk } },
         { key: 'applicationId', label: '应用ID', readonly: true },
         { key: 'appName', label: '名称', type: 'Input', validate: true },
         { key: 'topUnit', label: '机构', type: 'UnitSelect', validate: true },
@@ -117,5 +117,15 @@ export const toolbarItems = {
     inviteMemberItem: ({ disabledOption }) => [
         { key: 'appName', label: '应用名称', readonly: true },
         { key: 'userCode', label: '用户', type: 'UserSelect', validate: true, property: { disabledOption } },
+    ],
+    addFileItem: ({ formData: { libraryId, parentFolder }, uploadOk }) => [
+        { key: 'appName', label: '应用名称', readonly: true },
+        { key: 'path', label: '当前路径', readonly: true },
+        { key: 'fileId', label: ' ', type: 'Upload', attrs: { colon: false }, property: { libraryId, folderPath: parentFolder, ok: uploadOk } },
+    ],
+    setFolderItem: [
+        { key: 'appName', label: '应用名称', readonly: true },
+        { key: 'path', label: '当前路径', readonly: true },
+        { key: 'folderName', label: '文件夹名称', type: 'Input', validate: true },
     ],
 }

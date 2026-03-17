@@ -17,12 +17,12 @@ import { fileApi } from '@/api'
 import { Modal } from '@/components'
 
 const props = defineProps({
-    value: { type: [String, Array], default: []},
+    value: { type: [String, Array], default: [] },
     text: { type: String, default: '上传' },
     listType: { type: String, default: 'text' },
     maxCount: { type: Number, default: 1 },
-    applicationId: { type: String, default: '', required: true },
-    path: { type: String, default: '', required: true },
+    libraryId: { type: String, default: '', required: true },
+    folderPath: { type: String, default: '', required: true },
     ok: { type: Function, default: () => null },
 })
 const ImageRef = ref(null)
@@ -31,10 +31,10 @@ const { UPLOAD_SIZE, UPLOAD_IMAGE_SUFFIX, UPLOAD_IMAGE_TYPE } = store.state.conf
 const accept = props.listType !== 'text' ? UPLOAD_IMAGE_SUFFIX : ''
 const view = ref('')
 const before = file => {
-    const { applicationId, path, listType } = props
+    const { libraryId, folderPath, listType } = props
     const { size, type } = file
-    if (!applicationId || !path) {
-        message.error('组件参数applicationId或path为空，暂无上传权限')
+    if (!libraryId || !folderPath) {
+        message.error('组件参数libraryId或folderPath为空，暂无上传权限')
         return false
     }
     if (size / 1024 / 1024 > UPLOAD_SIZE) {
@@ -49,12 +49,12 @@ const before = file => {
 }
 const submit = async ({ file, onProgress, onSuccess, onError }) => {
     try {
-        const { applicationId, path, ok } = props
+        const { libraryId, folderPath, ok } = props
         const formData = new FormData()
         formData.append('file', file)
         const { code, data } = await fileApi.whole({
-            libraryId: applicationId,
-            folderPath: path,
+            libraryId,
+            folderPath,
             fileName: file.name,
             formData,
         }, onProgress)
