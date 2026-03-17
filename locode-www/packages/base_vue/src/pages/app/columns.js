@@ -27,10 +27,11 @@ export const settingRoleColumn = [
 ]
 export const settingVersionColumn = [
   { title: '标签', dataIndex: 'versionLabel' },
+  { title: '合并状态', dataIndex: 'mergeStatus', align: 'center', width: 90 },
   { title: '创建日期', dataIndex: 'createTime', align: 'center', sorter: true, width: 170 },
   { title: '创建人', dataIndex: 'creator', align: 'center', width: 90 },
   { title: '描述', dataIndex: 'noteInfo' },
-  { title: '操作', dataIndex: 'operation', width: 170 },
+  { title: '操作', dataIndex: 'operation', width: 200 },
 ]
 // export const appVersionFileColumn = [
 //   { title: '名称', dataIndex: 'name' },

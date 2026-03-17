@@ -14,10 +14,12 @@
             <a-menu-item v-for="m in moduleList" :key="m.moduleId">
               <div class="module_item">
                 <span class="module_name">{{ m.moduleName }}</span>
-                <SetModule :row="m" :applicationId="applicationId" :onSaved="(data) => onEditModuleSaved(m, data)" />
-                <a-popconfirm :title="`删除（${m.moduleName}）？`" @confirm="() => removeModule(m)">
-                  <DeleteOutlined class="red" @click.stop />
-                </a-popconfirm>
+                <template v-if="!['A', 'C'].includes(m.moduleType)">
+                  <SetModule :row="m" :applicationId="applicationId" :onSaved="(data) => onEditModuleSaved(m, data)" />
+                  <a-popconfirm :title="`删除（${m.moduleName}）？`" @confirm="() => removeModule(m)">
+                    <DeleteOutlined class="red" @click.stop />
+                  </a-popconfirm>
+                </template>
               </div>
             </a-menu-item>
           </a-menu>
@@ -25,8 +27,8 @@
       </div>
       <div v-show="activeTab === 'tables'" class="tab_body">
         <div class="table_toolbar">
-          <ResourceSelect v-model:value="selectedResourceId" :applicationId="applicationId" resourceType="1" :allowClear="false"
-            placeholder="请选择资源库" style="width: 100%;" @change="onResourceChange" />
+          <ResourceSelect v-model:value="selectedResourceId" :applicationId="applicationId" resourceType="1"
+            :allowClear="false" placeholder="请选择资源库" style="width: 100%;" @change="onResourceChange" />
           <a-input v-model:value="searchText" placeholder="搜索表名或标签" allow-clear />
           <div class="action_row">
             <a-checkbox :checked="isAllChecked" :indeterminate="isIndeterminate" @change="toggleAll">全选</a-checkbox>
@@ -122,6 +124,7 @@ const onEditModuleSaved = (row, saved) => {
 }
 
 const removeModule = async (row) => {
+  if (['A', 'C'].includes(row?.moduleType)) return
   if (moduleList.value.length <= 1) {
     message.warning('至少保留一个模块')
     return

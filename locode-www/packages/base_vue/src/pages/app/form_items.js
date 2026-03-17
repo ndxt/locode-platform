@@ -80,7 +80,17 @@ export const settingItems = {
     ],
     setVersionItem: [
         { key: 'appName', label: '名称', readonly: true },
+        {
+            key: 'versionType', label: '类型', type: 'Select', validate: true,
+            property: { options: [{ value: 'D', label: '从草稿创建' }, { value: 'P', label: '从运行环境创建' }, { value: 'G', label: '从Git拉取' }] },
+        },
         { key: 'versionLabel', label: '标签', type: 'Input', validate: true },
+        { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
+    ],
+    uploadVersionItem: ({ formData: { applicationId }, uploadOk }) => [
+        { key: 'appName', label: '名称', readonly: true },
+        { key: 'versionLabel', label: '标签', type: 'Input', validate: true },
+        { key: 'zipFilePath', label: 'ZIP路径', type: 'Upload', property: { libraryId: applicationId, folderPath: 'static', ok: uploadOk } },
         { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
 }

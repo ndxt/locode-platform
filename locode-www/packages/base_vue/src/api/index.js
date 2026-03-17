@@ -312,6 +312,7 @@ export const versionApi = {
     importDraft: (data = {}) => axios.post(`${version}/import/draft/${data.applicationId}/${data.versionId}`, data),
     draft: (data = {}) => axios.post(`${version}/draft/${data.applicationId}`, data),
     download: (versionId = '') => `${version}/download/${versionId}`,
+    downloadPath: (versionId = '') => axios.get(`${version}/download/${versionId}`),
     remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
 }
 
