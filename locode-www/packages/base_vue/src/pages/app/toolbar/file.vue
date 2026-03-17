@@ -1,4 +1,4 @@
-<template>
+﻿<template>
     <a-drawer v-model:open="visible" :title="library.libraryName || '文件库'" placement="right" :width="500"
         :closable="false" :maskStyle="{ background: 'transparent' }">
         <a-breadcrumb>
@@ -12,6 +12,9 @@
             <div>
                 <UploadFile :path="paths" @ok="reload" />
                 <SetFolder :path="paths" @ok="reload" />
+                <a-tooltip title="批量下载">
+                    <DownloadOutlined class="blue" :class="{ ban: !selected.length }" @click="downloadSelected" />
+                </a-tooltip>
                 <a-popconfirm :title="`删除选中的 ${selected.length} 个文件？`" :disabled="!selected.length"
                     @confirm="removeSelected">
                     <a-tooltip title="批量删除">
@@ -52,7 +55,7 @@
                                         <SetFolder :row="v" :path="paths" @ok="reload" />
                                     </a-menu-item>
                                     <a-menu-item>
-                                        <a download :href="fileApi.downloadFolder(v)">打包下载</a>
+                                        <div download @click="downloadZip(v)">打包下载</div>
                                     </a-menu-item>
                                     <a-menu-divider />
                                     <a-popconfirm :title="`删除（${v.folderName}）？`" @confirm="removeFolder(v)">
@@ -173,6 +176,23 @@ const back = async row => {
     if (loading.value) return
     paths.value = paths.value.slice(0, paths.value.indexOf(row) + 1)
     await reload()
+}
+
+const downloadZip = ({ folderId, folderName }) => {
+    const href = fileApi.downloadFolder({
+        folderId,
+        fileName: `${library.value.libraryName}_${folderName}_${Date.now()}`,
+    })
+    if (href) window.open(href)
+}
+
+const downloadSelected = () => {
+    if (!selected.value.length) return
+    const href = fileApi.downloadFileBatch({
+        fileIds: selected.value,
+        fileName: `${library.value.libraryName}_批量文件_${Date.now()}`,
+    })
+    if (href) window.open(href)
 }
 
 const remove = async ({ fileId }) => {
@@ -297,7 +317,7 @@ ul {
     }
 }
 
-a[download] {
+[download] {
     padding: 5px 12px;
     display: block;
 }
