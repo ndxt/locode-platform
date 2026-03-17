@@ -288,7 +288,7 @@ public class EsQueryOperation implements BizOperation {
 
     private void makeFilterCondition(String field, Object filterValue, BoolQuery.Builder boolQueryBuilder){
         String fieldSuffix = "_UN";
-        if(StringUtils.endsWithAny(field, "_gt", "_ge", "_lt", "_le", "_in", "_ni")) {
+        if(StringUtils.endsWithAny(field, "_gt", "_ge", "_lt", "_le", "_in", "_ni", "_eq", "_ne")) {
             fieldSuffix = field.substring(field.length() - 3).toLowerCase();
             field = field.substring(0,field.length() - 3);
         }
@@ -307,6 +307,13 @@ public class EsQueryOperation implements BizOperation {
             case "_le":
                 boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).lte(JsonData.of(filterValue))));
                 break;
+            case "_ne":
+                if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {
+                    boolQueryBuilder.must(q -> q.exists(e -> e.field(finalField)));
+                } else {
+                    boolQueryBuilder.mustNot(q -> q.term(t -> t.field(finalField).value(String.valueOf(filterValue))));
+                }
+                break;
             case "_ni":
                 if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {
                     boolQueryBuilder.must(q -> q.exists(e -> e.field(finalField)));
@@ -320,7 +327,7 @@ public class EsQueryOperation implements BizOperation {
                 }
                 break;
             case "_in":
-            default:
+            default: // _eq
                 if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {
                     boolQueryBuilder.mustNot(q -> q.exists(e -> e.field(finalField)));
                 } else {
