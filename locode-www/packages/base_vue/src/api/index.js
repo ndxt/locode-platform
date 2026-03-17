@@ -1,5 +1,8 @@
 ﻿import axios from 'axios'
 import { requestFormData } from '@/utils'
+import { flowDefineApi, flowModuleApi, flowEngineApi } from './flow'
+
+export { flowDefineApi, flowModuleApi, flowEngineApi }
 
 const auth = '/apis/sys/auth'
 export const authApi = {
@@ -316,8 +319,8 @@ export const versionApi = {
     remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
 }
 
-const page = '/apis/page/info'
-// const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
+// const page = '/apis/page/info'
+const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
 export const pageApi = {
     list: (params = {}) => axios.get(page, { params }),
     recycle: (pageId = '') => axios.post(`${page}/recycle/${pageId}`),
@@ -346,4 +349,3 @@ export const flowApi = {
     delete: (flowCode = '') => axios.delete(`${flow}/recycle/${flowCode}`),
     clear: () => axios.post(`${flow}/recycle`),
 }
-
