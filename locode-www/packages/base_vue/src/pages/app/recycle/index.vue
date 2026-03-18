@@ -31,7 +31,7 @@
 import { ref, reactive, nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { pageApi, ddeApi, flowApi } from '@/api'
+import { pageApi, ddeApi, flowDefineApi } from '@/api'
 import { Form, Table } from '@/components'
 import { recycleItems } from '../form_items'
 
@@ -74,10 +74,10 @@ const renderMode = reactive({
         formItem: recycleItems.reloadFlowItem,
         params: { flowState: 'D' },
         column: 'recycleFlowColumn',
-        query: flowApi.list,
-        recover: ({ flowCode }) => flowApi.recover(flowCode),
-        delete: ({ flowCode }) => flowApi.delete(flowCode),
-        clear: (p, flowCodes) => flowApi.clear({
+        query: flowDefineApi.list,
+        recover: ({ flowCode }) => flowDefineApi.recover(flowCode),
+        delete: ({ flowCode }) => flowDefineApi.delete(flowCode),
+        clear: (p, flowCodes) => flowDefineApi.clear({
             ...p,
             ...(flowCodes ? { flowCodes } : null),
         }),

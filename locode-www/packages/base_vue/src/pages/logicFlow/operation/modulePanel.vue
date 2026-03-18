@@ -124,7 +124,6 @@ const onEditModuleSaved = (row, saved) => {
 }
 
 const removeModule = async (row) => {
-  if (['A', 'C'].includes(row?.moduleType)) return
   if (moduleList.value.length <= 1) {
     message.warning('至少保留一个模块')
     return

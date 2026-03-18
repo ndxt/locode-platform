@@ -339,13 +339,3 @@ export const ddeApi = {
     delete: (optApiId = '') => axios.delete(`${dde}/recycle/${optApiId}`),
     clear: (data = {}) => axios.post(`${dde}/clear`, data),
 }
-
-const flow = '/apis/flow/define'
-// const flow = '/locode/api/workflow/workflow/flow/define/listFlow'
-export const flowApi = {
-    list: (params = {}) => axios.get(flow, { params }),
-    recycle: (flowCode = '') => axios.post(`${flow}/recycle/${flowCode}`),
-    recover: (flowCode = '') => axios.post(`${flow}/recover/${flowCode}`),
-    delete: (flowCode = '') => axios.delete(`${flow}/recycle/${flowCode}`),
-    clear: () => axios.post(`${flow}/recycle`),
-}
