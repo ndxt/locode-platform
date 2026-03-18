@@ -1,3 +1,5 @@
+import { readonly } from "vue"
+
 const inputItem = (label = '名称') => ({ label, type: 'Input', property: { allowClear: true, style: { width: '180px' } } })
 const buttonItem = [
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
@@ -116,6 +118,19 @@ export const developItems = {
         { key: 'flowName', ...inputItem() },
         ...buttonItem,
     ],
+    setFlowItem: ({ appInfo }) => [
+        { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
+        { key: 'moduleId', label: '模块名称', type: 'ModuleSelect', property: { appInfo, useAll: true, disabled: true } },
+        {
+            key: 'flowClass', label: '类型', type: 'RadioGroup', validate: true,
+            property: { options: [{ value: 'R', label: '规则流程' }, { value: 'F', label: '自由流程' }] },
+        },
+        { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
+    ],
+    copyFlowItem: [
+        { key: 'flowCode', label: '流程代码', readonly: true },
+        { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
+    ],
 }
 export const recycleItems = {
     reloadPageItem: [
@@ -131,7 +146,6 @@ export const recycleItems = {
         ...buttonItem,
     ],
 }
-
 export const toolbarItems = {
     inviteMemberItem: ({ disabledOption }) => [
         { key: 'appName', label: '应用名称', readonly: true },

@@ -1,7 +1,7 @@
 <template>
     <div class="panel">
         <a-menu :items="items" v-model:selectedKeys="selected" v-model:openKeys="openKey" mode="inline"
-            @select="select" />
+            :inlineIndent="10" @select="select" />
         <router-view></router-view>
         <Toolbar />
     </div>
@@ -81,6 +81,7 @@ const renderNode = (nodes = []) => {
                         h(Popconfirm, {
                             title: `删除（${moduleName}）？`,
                             placement: 'right',
+                            onClick: e => e.stopPropagation(),
                             onConfirm: () => remove(node)
                         }, {
                             default: () => h(Icons.DeleteOutlined, { class: 'red' }),

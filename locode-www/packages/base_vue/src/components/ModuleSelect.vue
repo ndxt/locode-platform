@@ -12,6 +12,7 @@ import { buildTree } from '@/utils'
 const props = defineProps({
   value: { type: String, default: '', required: true },
   appInfo: { type: Object, default: {}, required: true },
+  useAll: { type: Boolean, default: false },
   disabledOption: { type: Array, default: [] },
 })
 const emits = defineEmits(['update:value', 'change'])
@@ -22,15 +23,24 @@ const selectValue = computed({
 })
 const options = ref([])
 const reload = async () => {
-  const { appInfo: { applicationId, appName }, disabledOption } = props
+  const { appInfo: { applicationId, appName }, useAll, disabledOption } = props
   if (!applicationId) return
   options.value = []
   const { code, data } = await moduleApi.list(applicationId)
   if (code === 0 && data && data?.length) {
-    const temp = data.filter(f => !['A', 'C'].includes(f.moduleType)).map(m => ({
-      moduleId: m.moduleId,
-      moduleName: m.moduleName,
-    }))
+    let temp = []
+    if (useAll) {
+      temp = data.reduce((array, item) => {
+        if (['A', 'C'].includes(item.moduleType)) {
+          array.unshift(item)
+        } else {
+          array.push(item)
+        }
+        return array
+      }, [])
+    } else {
+      temp = data.filter(f => !['A', 'C'].includes(f.moduleType))
+    }
     options.value = [{
       moduleId: applicationId,
       moduleName: appName,

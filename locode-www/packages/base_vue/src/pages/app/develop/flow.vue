@@ -1,38 +1,47 @@
 <template>
     <div class="flow_panel">
-        <Form layout="inline" :items="searchItems" :data="params" @finish="reload" style="margin-bottom: 10px">
-            <template #operation>
-                <SetFlow :defaultModuleId="params.moduleId"
-                    :applicationId="appInfo.applicationId" @ok="reload" />
-            </template>
-        </Form>
-        <Table ref="TableRef" column="developFlowColumn" :query="flowDefineApi.list">
-            <template #version="row">{{ row.version || row.flowVersion || '-' }}</template>
-            <template #operation="row">
-                <SetFlow :defaultModuleId="params.moduleId"
-                    :applicationId="appInfo.applicationId" @ok="reload" />
-                <a-tooltip title="复制" placement="top">
-                    <CopyOutlined class="blue" @click="openCopy(row)" />
-                </a-tooltip>
-                <a-tooltip title="版本" placement="top">
-                    <ProfileOutlined class="orange" @click="openVersion(row)" />
-                </a-tooltip>
-                <a-tooltip :title="isDisabled(row) ? '启用' : '禁用'" placement="top">
-                    <component :is="isDisabled(row) ? CheckCircleOutlined : StopOutlined"
-                        :class="isDisabled(row) ? 'green' : 'orange'" @click="toggleFlow(row)" />
-                </a-tooltip>
-                <a-tooltip title="发布" placement="top">
-                    <CloudUploadOutlined class="green" @click="publishFlow(row)" />
-                </a-tooltip>
-                <a-popconfirm :title="`确认删除（${row.flowName || row.flowCode}）？`" placement="topRight"
-                    @confirm="removeFlow(row)">
-                    <DeleteOutlined class="red" />
-                </a-popconfirm>
-            </template>
-        </Table>
+        <div class="left">
+            <Form layout="inline" :items="developItems.reloadFlowItem" :data="params" @finish="reload"
+                style="margin-bottom: 10px">
+                <template #operation>
+                    <SetFlow @ok="reload" />
+                </template>
+            </Form>
+            <Table ref="TableRef" column="developFlowColumn" :query="flowDefineApi.list">
+                <template #flowState="row">
+                    <a-tag :bordered="false" :color="flowState[row.flowState]?.color">
+                        {{ flowState[row.flowState]?.text }}
+                    </a-tag>
+                </template>
+                <template #operation="row">
+                    <SetFlow :row="row" @ok="reload" />
+                    <a-tooltip title="复制" placement="top">
+                        <CopyOutlined class="blue" @click="openCopy(row)" />
+                    </a-tooltip>
+                    <a-tooltip title="版本" placement="top">
+                        <ProfileOutlined class="orange" @click="openVersion(row)" />
+                    </a-tooltip>
+                    <a-tooltip :title="row.flowState === 'D' ? '启用' : '禁用'">
+                        <CheckCircleOutlined v-if="row.flowState === 'D'" class="green" @click="enableFlow(row)" />
+                        <StopOutlined v-else class="red" @click="disableFlow(row)" />
+                    </a-tooltip>
+                    <a-popconfirm :title="`发布（${row.flowName}）？`" @confirm="publishFlow(row)">
+                        <a-tooltip title="发布" placement="right">
+                            <SendOutlined class="orange" />
+                        </a-tooltip>
+                    </a-popconfirm>
+                    <a-popconfirm :title="`删除（${row.flowName}）？`" @confirm="removeFlow(row)">
+                        <DeleteOutlined class="red" />
+                    </a-popconfirm>
+                </template>
+            </Table>
 
-        <CopyFlow ref="CopyRef" @ok="reload" />
-        <GetFlowVersion ref="VersionRef" />
+            <CopyFlow ref="CopyRef" @ok="reload" />
+            <GetFlowVersion ref="VersionRef" />
+        </div>
+        <div class="right">
+            2
+        </div>
     </div>
 </template>
 
@@ -41,17 +50,9 @@ import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import {
-    EditOutlined,
-    CopyOutlined,
-    ProfileOutlined,
-    CheckCircleOutlined,
-    StopOutlined,
-    CloudUploadOutlined,
-    DeleteOutlined,
-} from '@ant-design/icons-vue'
 import { flowDefineApi } from '@/api'
-import { Form, Table, ModuleSelect } from '@/components'
+import { Form, Table } from '@/components'
+import { developItems } from '../form_items'
 import SetFlow from './operation/setFlow.vue'
 import CopyFlow from './operation/copyFlow.vue'
 import GetFlowVersion from './operation/getFlowVersion.vue'
@@ -62,9 +63,14 @@ const CopyRef = ref(null)
 const VersionRef = ref(null)
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
-const params = reactive({
-    moduleId: route.query.moduleId || '',
-})
+const flowState = {
+    A: { text: '草稿', color: '' },
+    B: { text: '正常', color: 'blue' },
+    C: { text: '过期', color: 'orange' },
+    D: { text: '禁用', color: 'red' },
+    E: { text: '已发布', color: 'green' },
+}
+const params = reactive({})
 const reload = async () => {
     await nextTick()
     const { moduleId } = route.query
@@ -75,19 +81,6 @@ const reload = async () => {
         // '(like)versionLabel_lk': versionLabel,
     })
 }
-const searchItems = computed(() => [
-    { key: 'flowName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
-    { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
-    { key: 'operation' },
-])
-
-const queryFlow = async (query = {}) => {
-    // if (!query.moduleId) {
-    //     return { code: 0, data: { objList: [], pageDesc: { totalRows: 0 } } }
-    // }
-    // return flowDefineApi.list(query)
-}
-
 const openCopy = row => {
     CopyRef.value?.open(row)
 }
@@ -95,7 +88,20 @@ const openVersion = row => {
     VersionRef.value?.open(row)
 }
 
-const isDisabled = row => row.flowState === 'D'
+const enableFlow = async ({ flowCode }) => {
+    const { code } = await flowDefineApi.enable(flowCode)
+    if (code === 0) {
+        message.success('启用成功')
+        await reload()
+    }
+}
+const disableFlow = async ({ flowCode }) => {
+    const { code } = await flowDefineApi.disable(flowCode)
+    if (code === 0) {
+        message.success('禁用成功')
+        await reload()
+    }
+}
 const publishFlow = async row => {
     const { code } = await flowDefineApi.publish(row)
     if (code === 0) {
@@ -103,15 +109,8 @@ const publishFlow = async row => {
         await reload()
     }
 }
-const toggleFlow = async row => {
-    const { code } = await (isDisabled(row) ? flowDefineApi.enable(row) : flowDefineApi.disable(row))
-    if (code === 0) {
-        message.success(isDisabled(row) ? '启用成功' : '禁用成功')
-        await reload()
-    }
-}
-const removeFlow = async row => {
-    const { code } = await flowDefineApi.delete(row)
+const removeFlow = async ({ flowCode }) => {
+    const { code } = await flowDefineApi.delete(flowCode)
     if (code === 0) {
         message.success('删除成功')
         await reload()
@@ -127,8 +126,20 @@ watch(() => route.query.moduleId, (newVal) => {
 
 <style scoped lang="less">
 .flow_panel {
-    width: 100%;
     display: flex;
-    flex-direction: column;
+
+    .left {
+        flex: 2;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .right {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        margin-left: 20px;
+        overflow: hidden;
+    }
 }
 </style>

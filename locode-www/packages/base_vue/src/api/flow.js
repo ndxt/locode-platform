@@ -3,17 +3,19 @@ import axios from 'axios'
 const define = '/apis/flow/define'
 export const flowDefineApi = {
     list: (params = {}) => axios.get(`${define}/module/${params.moduleId}`, { params }),
+    get: (flowCode = '') => axios.get(`${define}/draft/${flowCode}`),
     add: (data = {}) => axios.post(`${define}`, data),
     set: (data = {}) => axios.put(`${define}/${data.flowCode}`, data),
     save: (data = {}) => axios.put(`${define}/draftJson/${data.flowCode}`, data),
     copy: (data = {}) => axios.post(`${define}/copy`, data),
-    publish: (data = {}) => axios.post(`${define}/publish/${data.flowCode}`, data),
-    disable: (data = {}) => axios.put(`${define}/disable/${data.flowCode}`, data),
-    enable: (data = {}) => axios.put(`${define}/enable/${data.flowCode}`, data),
+    publish: (flowCode = '') => axios.post(`${define}/publish/${flowCode}`),
+    disable: (flowCode = '') => axios.put(`${define}/disable/${flowCode}`),
+    enable: (flowCode = '') => axios.put(`${define}/enable/${flowCode}`),
     recover: (flowCode = '') => axios.put(`${define}/recover/${flowCode}`),
     delete: (flowCode = '') => axios.put(`${define}/recycle/${flowCode}`),
     clear: () => axios.post(`${define}/recycle`),
     listVersions: (flowCode = '') => axios.get(`${define}/versions/${flowCode}`),
+    getVersion: (flowCode = '', version = '') => axios.get(`${define}/detail/${flowCode}/${version}`),
     getRoles: () => axios.get(`${define}/roles`),
     getRolesByType: (roleType = '') => axios.get(`${define}/roles/${roleType}`),
     getRoleTypes: () => axios.get(`${define}/roleTypes`),
@@ -24,8 +26,6 @@ export const flowDefineApi = {
     getJson: (flowCode = '', version = '') => axios.get(`${define}/json/${flowCode}/${version}`),
     getInsideUnitExp: () => axios.get(`${define}/insideUnitExp`),
     getFlowNodes: (flowCode = '') => axios.get(`${define}/flowNodes/${flowCode}`),
-    getDraft: (flowCode = '') => axios.get(`${define}/draft/${flowCode}`),
-    getDetail: (flowCode = '', version = '') => axios.get(`${define}/detail/${flowCode}/${version}`),
     checkFormula: (params = {}) => axios.get(`${define}/checkFormula`, { params }),
 }
 

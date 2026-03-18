@@ -12,6 +12,7 @@ import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { flowDefineApi } from '@/api'
 import { Modal, Form } from '@/components'
+import { developItems } from '../../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -19,10 +20,7 @@ const loading = ref(false)
 const current = ref(null)
 const formData = reactive({})
 
-const items = [
-  { key: 'flowCode', label: '源流程代码', readonly: true },
-  { key: 'flowName', label: '新流程名称', type: 'Input', validate: true },
-]
+const items = developItems.copyFlowItem
 
 const open = row => {
   current.value = row || null
