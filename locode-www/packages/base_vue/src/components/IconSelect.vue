@@ -1,5 +1,6 @@
 <template>
-  <a-select v-bind="$attrs" v-model:value="selectValue" showSearch @search="search">
+  <a-select v-bind="$attrs" v-model:value="selectValue" :open="open" showSearch @search="search"
+    @update:open="onDropdownVisibleChange" @dropdownVisibleChange="onDropdownVisibleChange">
     <template #suffixIcon>
       <component v-if="selectValue" class="suffix" :is="selectValue" />
     </template>
@@ -24,6 +25,7 @@ const iconSpan = ref([])
 Object.keys(Icons).forEach(key => {
   key.includes('Outlined') && iconSpan.value.push(key)
 })
+const open = ref(false)
 const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -32,8 +34,11 @@ const selectValue = computed({
 const params = ref('')
 const iconData = computed(() => iconSpan.value.filter(f => f.toLowerCase().includes(params.value.toLowerCase())))
 const search = value => params.value = value
+const onDropdownVisibleChange = value => open.value = value
 const select = value => {
   internalValue.value = value
+  open.value = false
+  emits('update:value', value)
   emits('select', value)
 }
 

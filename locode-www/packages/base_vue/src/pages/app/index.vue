@@ -11,10 +11,10 @@
 import { h, ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
-import { message } from 'ant-design-vue'
+import { message, Popconfirm } from 'ant-design-vue'
+import * as Icons from '@ant-design/icons-vue'
 import { moduleApi } from '@/api'
-import { getCache } from '@/utils'
-import { ExperimentOutlined, CodeOutlined, SettingOutlined, RestOutlined } from '@ant-design/icons-vue'
+import { getCache, buildTree } from '@/utils'
 import Toolbar from './toolbar/index.vue'
 import SetModule from './develop/operation/setModule.vue'
 
@@ -29,12 +29,12 @@ const modules = ref([])
 const selected = ref([route.name || 'design'])
 const openKey = ref(['develop'])
 const items = computed(() => [
-    { key: 'design', icon: () => h(ExperimentOutlined), label: '应用设计' },
+    { key: 'design', icon: h(Icons.ExperimentOutlined), label: '应用设计' },
     {
         key: 'develop',
-        icon: () => h(CodeOutlined),
+        icon: h(Icons.CodeOutlined),
         label: h('div', { class: 'develop_module' }, [
-            h('span', '应用开发'),
+            h('label', '应用开发'),
             h(SetModule, {
                 row: { preModuleId: route.params.applicationId },
                 onOk: () => reload(),
@@ -42,8 +42,8 @@ const items = computed(() => [
         ]),
         children: modules.value,
     },
-    { key: 'setting', icon: () => h(SettingOutlined), label: '应用设置' },
-    { key: 'recycle', icon: () => h(RestOutlined), label: '回收站' },
+    { key: 'setting', icon: h(Icons.SettingOutlined), label: '应用设置' },
+    { key: 'recycle', icon: h(Icons.RestOutlined), label: '回收站' },
 ])
 const reload = async () => {
     const { code, data } = await moduleApi.list(route.params.applicationId)
@@ -53,18 +53,41 @@ const reload = async () => {
     }
 }
 const renderNode = (nodes = []) => {
-    return nodes.map(m => {
-        const { iconUri, moduleId, moduleName, children } = m || {}
-        const result = {
-            icon: iconUri ? h(iconUri) : null,
-            key: moduleId,
-            label: h('div', moduleName),
-            properties: m,
+    nodes = nodes.reduce((array, item) => {
+        if (['A', 'C'].includes(item.moduleType)) {
+            array.unshift(item)
+        } else {
+            array.push(item)
         }
-        if (children && children.length) {
-            result.children = renderNode(children)
-        }
-        return result
+        return array
+    }, [])
+    return buildTree(nodes, {
+        key: 'moduleId',
+        parentKey: 'preModuleId',
+        cb: node => {
+            const { iconUri, moduleId, moduleName, moduleType } = node || {}
+            node.key = moduleId
+            switch (moduleType) {
+                case 'A':
+                case 'C':
+                    node.icon = h(Icons[moduleType === 'A' ? 'SendOutlined' : 'InstagramOutlined'], { style: { color: '#e89a3c' } })
+                    node.label = h('div', { class: 'develop_module orange' }, h('label', moduleName))
+                    break
+                default:
+                    node.icon = iconUri ? h(Icons[iconUri]) : null
+                    node.label = h('div', { class: 'develop_module sub_mod' }, [
+                        h('label', moduleName),
+                        h(SetModule, { row: node, onOk: () => reload() }),
+                        h(Popconfirm, {
+                            title: `删除（${moduleName}）？`,
+                            placement: 'right',
+                            onConfirm: () => remove(node)
+                        }, {
+                            default: () => h(Icons.DeleteOutlined, { class: 'red' }),
+                        }),
+                    ])
+            }
+        },
     })
 }
 const select = ({ keyPath }) => {
@@ -79,6 +102,13 @@ const select = ({ keyPath }) => {
             name: 'develop',
             query: { moduleId },
         })
+    }
+}
+const remove = async ({ moduleId }) => {
+    const { code } = await moduleApi.remove(moduleId)
+    if (code === 0) {
+        message.success('删除成功')
+        await reload()
     }
 }
 
@@ -101,15 +131,29 @@ onMounted(reload)
         }
     }
 
-    .develop_module {
+    :deep(.develop_module) {
         display: flex;
 
-        span {
+        label {
             flex: auto;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            cursor: pointer;
         }
 
-        :deep(.anticon) {
+        .anticon {
             font-size: 20px;
+        }
+
+        &.sub_mod {
+            .anticon {
+                display: none;
+            }
+
+            &:hover .anticon {
+                display: inline-flex;
+            }
         }
     }
 

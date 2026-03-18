@@ -6,7 +6,8 @@
         <PlusOutlined class="green" />
       </a-tooltip>
     </template>
-    <Form ref="FormRef" :items="developItems.setModuleItem({ appInfo })" :data="formData" :labelCol="{ span: 5 }" />
+    <Form ref="FormRef" :items="developItems.setModuleItem({ appInfo, formData })" :data="formData"
+      :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 
@@ -44,9 +45,6 @@ const after = async read => {
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
-  if (formData.preModuleId === appInfo.value.applicationId) {
-    delete formData.preModuleId
-  }
   const { code } = await (props.row?.moduleId ? moduleApi.set(formData) : moduleApi.add(formData))
   if (code === 0) {
     message.success('保存成功')

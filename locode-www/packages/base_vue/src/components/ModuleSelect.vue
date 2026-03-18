@@ -1,7 +1,7 @@
 <template>
-  <a-select v-bind="$attrs" v-model:value="selectValue" showSearch :options="options" optionFilterProp="moduleName"
-    :dropdownStyle="{ minWidth: '300px', maxHeight: '300px', overflow: 'auto' }"
-    :fieldNames="{ value: 'moduleId', label: 'moduleName' }" @change="change" />
+  <a-tree-select v-bind="$attrs" v-model:value="selectValue" showSearch treeDefaultExpandAll :treeData="options"
+    treeNodeFilterProp="moduleName" :fieldNames="{ value: 'moduleId', label: 'moduleName' }"
+    :dropdownStyle="{ minWidth: '300px', maxHeight: '300px', overflow: 'auto' }" @change="change" />
 </template>
 
 <script setup>
@@ -34,6 +34,7 @@ const reload = async () => {
     options.value = [{
       moduleId: applicationId,
       moduleName: appName,
+      disabled: disabledOption.includes(applicationId),
       children: buildTree(temp, {
         key: 'moduleId',
         parentKey: 'preModuleId',
