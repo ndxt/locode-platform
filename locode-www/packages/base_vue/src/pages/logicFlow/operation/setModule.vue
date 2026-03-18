@@ -30,22 +30,22 @@ const formData = reactive({})
 const after = (read) => {
   read()
   if (props.row) {
-    Object.assign(formData, { moduleName: props.row.moduleName, moduleDesc: props.row.moduleDesc })
+    Object.assign(formData, { moduleName: props.row.moduleName, requirementDesc: props.row.requirementDesc })
   } else {
     formData.moduleName = ''
-    formData.moduleDesc = ''
+    formData.requirementDesc = ''
   }
 }
 
 const submit = async () => {
   await FormRef.value.Form.validateFields()
-  const { moduleName, moduleDesc } = formData
+  const { moduleName, requirementDesc } = formData
 
   if (props.row?.moduleId) {
     const payload = {
       ...props.row,
       moduleName,
-      moduleDesc,
+      requirementDesc,
     }
     const { code } = await moduleApi.set(payload)
     if (code !== 0) return
@@ -62,7 +62,7 @@ const submit = async () => {
   const payload = {
     applicationId: props.applicationId,
     moduleName,
-    moduleDesc,
+    requirementDesc,
   }
   const { code, data } = await moduleApi.add(payload)
   if (code !== 0) return

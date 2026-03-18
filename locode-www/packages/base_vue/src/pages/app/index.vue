@@ -16,6 +16,7 @@ import { moduleApi } from '@/api'
 import { getCache } from '@/utils'
 import { ExperimentOutlined, CodeOutlined, SettingOutlined, RestOutlined } from '@ant-design/icons-vue'
 import Toolbar from './toolbar/index.vue'
+import SetModule from './develop/operation/setModule.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -29,14 +30,23 @@ const selected = ref([route.name || 'design'])
 const openKey = ref(['develop'])
 const items = computed(() => [
     { key: 'design', icon: () => h(ExperimentOutlined), label: '应用设计' },
-    { key: 'develop', icon: () => h(CodeOutlined), label: '应用开发', children: modules.value },
+    {
+        key: 'develop',
+        icon: () => h(CodeOutlined),
+        label: h('div', { class: 'develop_module' }, [
+            h('span', '应用开发'),
+            h(SetModule, {
+                row: { preModuleId: route.params.applicationId },
+                onOk: () => reload(),
+            }),
+        ]),
+        children: modules.value,
+    },
     { key: 'setting', icon: () => h(SettingOutlined), label: '应用设置' },
     { key: 'recycle', icon: () => h(RestOutlined), label: '回收站' },
 ])
 const reload = async () => {
-    const { code, data } = await moduleApi.list({
-        applicationId: route.params.applicationId,
-    })
+    const { code, data } = await moduleApi.list(route.params.applicationId)
     if (code === 0) {
         modules.value = renderNode(data)
         selected.value = [modules.value[0].key || 'develop']
@@ -48,7 +58,7 @@ const renderNode = (nodes = []) => {
         const result = {
             icon: iconUri ? h(iconUri) : null,
             key: moduleId,
-            label: h('div', h('span', moduleName)),
+            label: h('div', moduleName),
             properties: m,
         }
         if (children && children.length) {
@@ -61,10 +71,14 @@ const select = ({ keyPath }) => {
     if (keyPath.length === 1) {
         router.push({
             name: keyPath[0],
-            params: { applicationId: route.params.applicationId },
         })
     } else {
-        selected.value = [keyPath[keyPath.length - 1]]
+        const moduleId = keyPath[keyPath.length - 1]
+        selected.value = [moduleId]
+        router.push({
+            name: 'develop',
+            query: { moduleId },
+        })
     }
 }
 
@@ -84,6 +98,18 @@ onMounted(reload)
 
         :deep(.anticon) {
             font-size: 18px;
+        }
+    }
+
+    .develop_module {
+        display: flex;
+
+        span {
+            flex: auto;
+        }
+
+        :deep(.anticon) {
+            font-size: 20px;
         }
     }
 

@@ -1,0 +1,56 @@
+<template>
+  <a-select v-bind="$attrs" v-model:value="selectValue" showSearch :options="options" optionFilterProp="moduleName"
+    :dropdownStyle="{ minWidth: '300px', maxHeight: '300px', overflow: 'auto' }"
+    :fieldNames="{ value: 'moduleId', label: 'moduleName' }" @change="change" />
+</template>
+
+<script setup>
+import { ref, computed, onMounted, watch } from 'vue'
+import { moduleApi } from '@/api'
+import { buildTree } from '@/utils'
+
+const props = defineProps({
+  value: { type: String, default: '', required: true },
+  appInfo: { type: Object, default: {}, required: true },
+  disabledOption: { type: Array, default: [] },
+})
+const emits = defineEmits(['update:value', 'change'])
+const internalValue = ref(props.value)
+const selectValue = computed({
+  get: () => internalValue.value,
+  set: value => emits('update:value', value),
+})
+const options = ref([])
+const reload = async () => {
+  const { appInfo: { applicationId, appName }, disabledOption } = props
+  if (!applicationId) return
+  options.value = []
+  const { code, data } = await moduleApi.list(applicationId)
+  if (code === 0 && data && data?.length) {
+    const temp = data.filter(f => !['A', 'C'].includes(f.moduleType)).map(m => ({
+      moduleId: m.moduleId,
+      moduleName: m.moduleName,
+    }))
+    options.value = [{
+      moduleId: applicationId,
+      moduleName: appName,
+      children: buildTree(temp, {
+        key: 'moduleId',
+        parentKey: 'preModuleId',
+        cb: node => node.disabled = disabledOption.includes(node.moduleId),
+      }),
+    }]
+  }
+}
+const change = v => emits('change', v)
+
+watch(() => props.value, v => {
+  internalValue.value = v
+})
+watch(() => props.applicationId, () => {
+  reload()
+})
+onMounted(reload)
+</script>
+
+<style scoped lang="less"></style>

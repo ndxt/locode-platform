@@ -293,7 +293,7 @@ export const appApi = {
 
 const module = '/apis/app/module'
 export const moduleApi = {
-    list: (params = {}) => axios.get(`${module}/list/${params.applicationId}`, { params }),
+    list: (applicationId = '') => axios.get(`${module}/list/${applicationId}`),
     get: (moduleId = '') => axios.get(`${module}/${moduleId}`),
     add: (data = {}) => axios.post(module, data),
     set: (data = {}) => axios.put(module, data),

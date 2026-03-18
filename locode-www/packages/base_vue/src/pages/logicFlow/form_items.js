@@ -1,6 +1,6 @@
 export const setModuleItem = [
   { key: 'moduleName', label: '模块名称', type: 'Input', validate: true },
-  { key: 'moduleDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
+  { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ]
 
 export const setTableItem = ({ applicationId }) => [

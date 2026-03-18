@@ -2,14 +2,14 @@
     <div class="flow_panel">
         <Form layout="inline" :items="searchItems" :data="params" @finish="reload" style="margin-bottom: 10px">
             <template #operation>
-                <SetFlow :moduleOptions="moduleOptions" :defaultModuleId="params.moduleId"
+                <SetFlow :defaultModuleId="params.moduleId"
                     :applicationId="appInfo.applicationId" @ok="reload" />
             </template>
         </Form>
-        <Table ref="TableRef" column="developFlowColumn" :query="queryFlow">
+        <Table ref="TableRef" column="developFlowColumn" :query="flowDefineApi.list">
             <template #version="row">{{ row.version || row.flowVersion || '-' }}</template>
             <template #operation="row">
-                <SetFlow :moduleOptions="moduleOptions" :defaultModuleId="params.moduleId"
+                <SetFlow :defaultModuleId="params.moduleId"
                     :applicationId="appInfo.applicationId" @ok="reload" />
                 <a-tooltip title="复制" placement="top">
                     <CopyOutlined class="blue" @click="openCopy(row)" />
@@ -37,7 +37,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick, onMounted } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
@@ -51,7 +51,7 @@ import {
     DeleteOutlined,
 } from '@ant-design/icons-vue'
 import { flowDefineApi } from '@/api'
-import { Form, Table } from '@/components'
+import { Form, Table, ModuleSelect } from '@/components'
 import SetFlow from './operation/setFlow.vue'
 import CopyFlow from './operation/copyFlow.vue'
 import GetFlowVersion from './operation/getFlowVersion.vue'
@@ -62,50 +62,30 @@ const CopyRef = ref(null)
 const VersionRef = ref(null)
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
-const moduleOptions = ref([])
 const params = reactive({
-    moduleId: '',
-    flowName: '',
+    moduleId: route.query.moduleId || '',
 })
+const reload = async () => {
+    await nextTick()
+    const { moduleId } = route.query
+    if (!moduleId) return
+    await TableRef.value?.reload({
+        ...params,
+        moduleId,
+        // '(like)versionLabel_lk': versionLabel,
+    })
+}
 const searchItems = computed(() => [
-    {
-        key: 'moduleId',
-        label: '业务模块',
-        type: 'Select',
-        validate: true,
-        property: { options: moduleOptions.value, allowClear: true, style: { width: '220px' } },
-    },
     { key: 'flowName', label: '名称', type: 'Input', property: { allowClear: true, style: { width: '180px' } } },
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
     { key: 'operation' },
 ])
 
 const queryFlow = async (query = {}) => {
-    if (!query.moduleId) {
-        return { code: 0, data: { objList: [], pageDesc: { totalRows: 0 } } }
-    }
-    return flowDefineApi.list(query)
-}
-const reload = async () => {
-    await nextTick()
-    await TableRef.value?.reload({ ...params })
-}
-
-const loadModules = async () => {
-    const { code, data } = await flowDefineApi.list({
-        applicationId: appInfo.value.applicationId,
-        pageNo: -1,
-    })
-    if (code !== 0) return
-    const list = data?.objList || data || []
-    moduleOptions.value = list.map(m => ({
-        label: m.moduleName || m.moduleId,
-        value: m.moduleId,
-    }))
-    if (!params.moduleId && moduleOptions.value.length) {
-        params.moduleId = moduleOptions.value[0].value
-    }
-    await reload()
+    // if (!query.moduleId) {
+    //     return { code: 0, data: { objList: [], pageDesc: { totalRows: 0 } } }
+    // }
+    // return flowDefineApi.list(query)
 }
 
 const openCopy = row => {
@@ -138,7 +118,11 @@ const removeFlow = async row => {
     }
 }
 
-// onMounted(loadModules)
+onMounted(reload)
+watch(() => route.query.moduleId, (newVal) => {
+    params.moduleId = newVal || ''
+    reload()
+})
 </script>
 
 <style scoped lang="less">

@@ -33,7 +33,7 @@ const params = ref('')
 const iconData = computed(() => iconSpan.value.filter(f => f.toLowerCase().includes(params.value.toLowerCase())))
 const search = value => params.value = value
 const select = value => {
-  internalValue.value = v
+  internalValue.value = value
   emits('select', value)
 }
 
@@ -45,7 +45,6 @@ watch(() => props.value, v => {
 <style scoped lang="less">
 .suffix {
   font-size: 20px;
-  transform: translate(-30px, 0);
 }
 
 .icons {
