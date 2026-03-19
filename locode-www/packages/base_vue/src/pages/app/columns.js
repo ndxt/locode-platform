@@ -1,3 +1,39 @@
+export const developPageColumn = [
+  { title: '名称', dataIndex: 'pageName' },
+  { title: '代码', dataIndex: 'pageId' },
+  { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
+  { title: '更新人', dataIndex: 'lastUpdator', width: 100, align: 'center' },
+  { title: '更新时间', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 170 },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 170 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
+]
+export const developDdeColumn = [
+  { title: '名称', dataIndex: 'optName' },
+  { title: '代码', dataIndex: 'optApiId' },
+  { title: '类型', dataIndex: 'taskType', align: 'center', width: 120 },
+  { title: '级别', dataIndex: 'logLevel', align: 'center', width: 85 },
+  { title: '启用', dataIndex: 'deleted', width: 50, align: 'center' },
+  { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
+  { title: '上次执行时间', dataIndex: 'lastRunTime', align: 'center', sorter: true },
+  { title: '下次执行时间', dataIndex: 'nextRunTime', align: 'center', sorter: true },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true },
+  { title: '操作', dataIndex: 'operation', width: 80 },
+]
+export const developFlowColumn = [
+  { title: '名称', dataIndex: 'flowName' },
+  { title: '代码', dataIndex: 'flowCode' },
+  { title: '状态', dataIndex: 'flowState', align: 'center', width: 80 },
+  { title: '版本', dataIndex: 'flowVersion', align: 'center', width: 80 },
+  { title: '发布时间', dataIndex: 'flowPublishTime', align: 'center', sorter: true, width: 170 },
+  { title: '操作', dataIndex: 'operation', width: 200 },
+]
+export const developDataColumn = [
+  { title: '名称', dataIndex: 'flowName' },
+  { title: '代码', dataIndex: 'flowCode' },
+  { title: '标签', dataIndex: 'flowTag', width: 100 },
+  { title: '版本', dataIndex: 'version', width: 80 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
+]
 export const settingDatabaseColumn = [
   { title: '名称', dataIndex: 'resourceName' },
   { title: 'URL', dataIndex: 'resourceUrl' },
@@ -27,10 +63,11 @@ export const settingRoleColumn = [
 ]
 export const settingVersionColumn = [
   { title: '标签', dataIndex: 'versionLabel' },
+  { title: '合并状态', dataIndex: 'mergeStatus', align: 'center', width: 90 },
   { title: '创建日期', dataIndex: 'createTime', align: 'center', sorter: true, width: 170 },
   { title: '创建人', dataIndex: 'creator', align: 'center', width: 90 },
   { title: '描述', dataIndex: 'noteInfo' },
-  { title: '操作', dataIndex: 'operation', width: 170 },
+  { title: '操作', dataIndex: 'operation', width: 200 },
 ]
 // export const appVersionFileColumn = [
 //   { title: '名称', dataIndex: 'name' },
@@ -56,41 +93,6 @@ export const settingVersionColumn = [
 //   { title: '描述', dataIndex: 'msgValue' },
 //   { title: '操作', dataIndex: 'operation', width: 110, align: 'center' },
 // ]
-export const developPageColumn = [
-  { title: '名称', dataIndex: 'pageName' },
-  { title: '代码', dataIndex: 'pageId' },
-  { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
-  { title: '更新人', dataIndex: 'lastUpdator', width: 100, align: 'center' },
-  { title: '更新时间', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 170 },
-  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 170 },
-  { title: '操作', dataIndex: 'operation', width: 80 },
-]
-export const developDdeColumn = [
-  { title: '名称', dataIndex: 'optName' },
-  { title: '代码', dataIndex: 'optApiId' },
-  { title: '类型', dataIndex: 'taskType', align: 'center', width: 120 },
-  { title: '级别', dataIndex: 'logLevel', align: 'center', width: 85 },
-  { title: '启用', dataIndex: 'deleted', width: 50, align: 'center' },
-  { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
-  { title: '上次执行时间', dataIndex: 'lastRunTime', align: 'center', sorter: true },
-  { title: '下次执行时间', dataIndex: 'nextRunTime', align: 'center', sorter: true },
-  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true },
-  { title: '操作', dataIndex: 'operation', width: 80 },
-]
-export const developFlowColumn = [
-  { title: '名称', dataIndex: 'flowName' },
-  { title: '代码', dataIndex: 'flowCode' },
-  { title: '标签', dataIndex: 'flowTag', width: 100 },
-  { title: '版本', dataIndex: 'version', width: 80 },
-  { title: '操作', dataIndex: 'operation', width: 80 },
-]
-export const developDataColumn = [
-  { title: '名称', dataIndex: 'flowName' },
-  { title: '代码', dataIndex: 'flowCode' },
-  { title: '标签', dataIndex: 'flowTag', width: 100 },
-  { title: '版本', dataIndex: 'version', width: 80 },
-  { title: '操作', dataIndex: 'operation', width: 80 },
-]
 export const recyclePageColumn = [
   { title: '名称', dataIndex: 'pageName' },
   { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 170 },

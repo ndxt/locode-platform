@@ -30,7 +30,7 @@
           </a-avatar>
           <div>
             <span>{{ v.userName || v.creator }}</span>
-            <span class="gray">{{ v.workGroupParameter.roleCode }}</span>
+            <span class="gray">{{ v.roleCode }}</span>
           </div>
           <!-- <template v-if="leader"> -->
           <!-- <TransferAppAdminOperation v-if="v.workGroupParameter.roleCode === '组长'" :osInfo="appInfo.osInfo"

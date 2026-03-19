@@ -1,19 +1,22 @@
 <template>
     <div class="panel">
-        <a-menu :items="items" v-model:selectedKeys="selected" mode="inline" @select="select" />
+        <a-menu :items="items" v-model:selectedKeys="selected" v-model:openKeys="openKey" mode="inline"
+            :inlineIndent="10" @select="select" />
         <router-view></router-view>
         <Toolbar />
     </div>
 </template>
 
 <script setup>
-import { h, ref, computed, watch } from 'vue'
+import { h, ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
-import { message } from 'ant-design-vue'
-import { getCache } from '@/utils'
-import { ExperimentOutlined, CodeOutlined, SettingOutlined, RestOutlined } from '@ant-design/icons-vue'
+import { message, Popconfirm } from 'ant-design-vue'
+import * as Icons from '@ant-design/icons-vue'
+import { moduleApi } from '@/api'
+import { getCache, buildTree } from '@/utils'
 import Toolbar from './toolbar/index.vue'
+import SetModule from './develop/operation/setModule.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,35 +25,95 @@ const userInfo = getCache('userInfo')
 const isSystem = computed(() => store.state.isSystem)
 const isAdmin = computed(() => store.state.isAdmin)
 const isSA = computed(() => isSystem.value || isAdmin.value)
-const selected = ref([route.name || 'unit'])
+const modules = ref([])
+const selected = ref([route.name || 'design'])
+const openKey = ref(['develop'])
 const items = computed(() => [
-    { key: 'design', icon: () => h(ExperimentOutlined), label: '应用设计' },
-    { key: 'develop', icon: () => h(CodeOutlined), label: '应用开发' },
-    { key: 'setting', icon: () => h(SettingOutlined), label: '应用设置' },
-    { key: 'recycle', icon: () => h(RestOutlined), label: '回收站' },
+    { key: 'design', icon: h(Icons.ExperimentOutlined), label: '应用设计' },
+    {
+        key: 'develop',
+        icon: h(Icons.CodeOutlined),
+        label: h('div', { class: 'develop_module' }, [
+            h('label', '应用开发'),
+            h(SetModule, {
+                row: { preModuleId: route.params.applicationId },
+                onOk: () => reload(),
+            }),
+        ]),
+        children: modules.value,
+    },
+    { key: 'setting', icon: h(Icons.SettingOutlined), label: '应用设置' },
+    { key: 'recycle', icon: h(Icons.RestOutlined), label: '回收站' },
 ])
-const select = ({ key }) => {
-    router.push({
-        name: key,
-        params: { applicationId: route.params.applicationId },
+const reload = async () => {
+    const { code, data } = await moduleApi.list(route.params.applicationId)
+    if (code === 0) {
+        modules.value = renderNode(data)
+        selected.value = [modules.value[0].key || 'develop']
+    }
+}
+const renderNode = (nodes = []) => {
+    nodes = nodes.reduce((array, item) => {
+        if (['A', 'C'].includes(item.moduleType)) {
+            array.unshift(item)
+        } else {
+            array.push(item)
+        }
+        return array
+    }, [])
+    return buildTree(nodes, {
+        key: 'moduleId',
+        parentKey: 'preModuleId',
+        cb: node => {
+            const { iconUri, moduleId, moduleName, moduleType } = node || {}
+            node.key = moduleId
+            switch (moduleType) {
+                case 'A':
+                case 'C':
+                    node.icon = h(Icons[moduleType === 'A' ? 'SendOutlined' : 'InstagramOutlined'], { style: { color: '#e89a3c' } })
+                    node.label = h('div', { class: 'develop_module orange' }, h('label', moduleName))
+                    break
+                default:
+                    node.icon = iconUri ? h(Icons[iconUri]) : null
+                    node.label = h('div', { class: 'develop_module sub_mod' }, [
+                        h('label', moduleName),
+                        h(SetModule, { row: node, onOk: () => reload() }),
+                        h(Popconfirm, {
+                            title: `删除（${moduleName}）？`,
+                            placement: 'right',
+                            onClick: e => e.stopPropagation(),
+                            onConfirm: () => remove(node)
+                        }, {
+                            default: () => h(Icons.DeleteOutlined, { class: 'red' }),
+                        }),
+                    ])
+            }
+        },
     })
 }
-watch(() => route.name, name => {
-    if (name) {
-        selected.value = [name]
+const select = ({ keyPath }) => {
+    if (keyPath.length === 1) {
+        router.push({
+            name: keyPath[0],
+        })
+    } else {
+        const moduleId = keyPath[keyPath.length - 1]
+        selected.value = [moduleId]
+        router.push({
+            name: 'develop',
+            query: { moduleId },
+        })
     }
-}, { immediate: true })
+}
+const remove = async ({ moduleId }) => {
+    const { code } = await moduleApi.remove(moduleId)
+    if (code === 0) {
+        message.success('删除成功')
+        await reload()
+    }
+}
 
-// watch(() => userInfo.topUnit,
-//     () => {
-//         if (!isSystem.value && (route.path.includes('tenant'))) {
-//             message.error('您暂无权限查看此页面')
-//             selected.value = ['unit']
-//             select({ key: 'unit' })
-//         }
-//     },
-//     { immediate: true },
-// )
+onMounted(reload)
 </script>
 
 <style scoped lang="less">
@@ -66,6 +129,32 @@ watch(() => route.name, name => {
 
         :deep(.anticon) {
             font-size: 18px;
+        }
+    }
+
+    :deep(.develop_module) {
+        display: flex;
+
+        label {
+            flex: auto;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .anticon {
+            font-size: 20px;
+        }
+
+        &.sub_mod {
+            .anticon {
+                display: none;
+            }
+
+            &:hover .anticon {
+                display: inline-flex;
+            }
         }
     }
 

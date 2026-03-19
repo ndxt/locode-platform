@@ -9,24 +9,25 @@
         </template>
       </a-tabs>
       <div v-show="activeTab === 'modules'" class="tab_body">
-        <a-spin :spinning="loadingModules">
-          <a-menu :selectedKeys="selectedModuleKeys" mode="inline" @click="onModuleClick">
-            <a-menu-item v-for="m in moduleList" :key="m.moduleId">
-              <div class="module_item">
-                <span class="module_name">{{ m.moduleName }}</span>
+        <a-spin v-if="loadingModules" class="center" />
+        <a-menu v-else :selectedKeys="selectedModuleKeys" mode="inline" @click="onModuleClick">
+          <a-menu-item v-for="m in moduleList" :key="m.moduleId">
+            <div class="module_item">
+              <span class="module_name">{{ m.moduleName }}</span>
+              <template v-if="!['A', 'C'].includes(m.moduleType)">
                 <SetModule :row="m" :applicationId="applicationId" :onSaved="(data) => onEditModuleSaved(m, data)" />
                 <a-popconfirm :title="`删除（${m.moduleName}）？`" @confirm="() => removeModule(m)">
                   <DeleteOutlined class="red" @click.stop />
                 </a-popconfirm>
-              </div>
-            </a-menu-item>
-          </a-menu>
-        </a-spin>
+              </template>
+            </div>
+          </a-menu-item>
+        </a-menu>
       </div>
       <div v-show="activeTab === 'tables'" class="tab_body">
         <div class="table_toolbar">
-          <ResourceSelect v-model:value="selectedResourceId" :applicationId="applicationId" resourceType="1" :allowClear="false"
-            placeholder="请选择资源库" style="width: 100%;" @change="onResourceChange" />
+          <ResourceSelect v-model:value="selectedResourceId" :applicationId="applicationId" resourceType="1"
+            :allowClear="false" placeholder="请选择资源库" style="width: 100%;" @change="onResourceChange" />
           <a-input v-model:value="searchText" placeholder="搜索表名或标签" allow-clear />
           <div class="action_row">
             <a-checkbox :checked="isAllChecked" :indeterminate="isIndeterminate" @change="toggleAll">全选</a-checkbox>
@@ -117,7 +118,7 @@ const onAddModuleSaved = async (saved) => {
 const onEditModuleSaved = (row, saved) => {
   Object.assign(row, {
     moduleName: saved?.moduleName || row.moduleName,
-    moduleDesc: saved?.moduleDesc || row.moduleDesc,
+    requirementDesc: saved?.requirementDesc || row.requirementDesc,
   })
 }
 

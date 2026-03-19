@@ -1,5 +1,8 @@
 ﻿import axios from 'axios'
 import { requestFormData } from '@/utils'
+import { flowDefineApi, flowModuleApi, flowEngineApi } from './flow'
+
+export { flowDefineApi, flowModuleApi, flowEngineApi }
 
 const auth = '/apis/sys/auth'
 export const authApi = {
@@ -290,7 +293,7 @@ export const appApi = {
 
 const module = '/apis/app/module'
 export const moduleApi = {
-    list: (params = {}) => axios.get(`${module}/list/${params.applicationId}`, { params }),
+    list: (applicationId = '') => axios.get(`${module}/list/${applicationId}`),
     get: (moduleId = '') => axios.get(`${module}/${moduleId}`),
     add: (data = {}) => axios.post(module, data),
     set: (data = {}) => axios.put(module, data),
@@ -312,11 +315,12 @@ export const versionApi = {
     importDraft: (data = {}) => axios.post(`${version}/import/draft/${data.applicationId}/${data.versionId}`, data),
     draft: (data = {}) => axios.post(`${version}/draft/${data.applicationId}`, data),
     download: (versionId = '') => `${version}/download/${versionId}`,
+    downloadPath: (versionId = '') => axios.get(`${version}/download/${versionId}`),
     remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
 }
 
-const page = '/apis/page/info'
-// const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
+// const page = '/apis/page/info'
+const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
 export const pageApi = {
     list: (params = {}) => axios.get(page, { params }),
     recycle: (pageId = '') => axios.post(`${page}/recycle/${pageId}`),
@@ -335,14 +339,3 @@ export const ddeApi = {
     delete: (optApiId = '') => axios.delete(`${dde}/recycle/${optApiId}`),
     clear: (data = {}) => axios.post(`${dde}/clear`, data),
 }
-
-const flow = '/apis/flow/define'
-// const flow = '/locode/api/workflow/workflow/flow/define/listFlow'
-export const flowApi = {
-    list: (params = {}) => axios.get(flow, { params }),
-    recycle: (flowCode = '') => axios.post(`${flow}/recycle/${flowCode}`),
-    recover: (flowCode = '') => axios.post(`${flow}/recover/${flowCode}`),
-    delete: (flowCode = '') => axios.delete(`${flow}/recycle/${flowCode}`),
-    clear: () => axios.post(`${flow}/recycle`),
-}
-

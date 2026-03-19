@@ -1,3 +1,5 @@
+import { readonly } from "vue"
+
 const inputItem = (label = '名称') => ({ label, type: 'Input', property: { allowClear: true, style: { width: '180px' } } })
 const buttonItem = [
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
@@ -80,11 +82,30 @@ export const settingItems = {
     ],
     setVersionItem: [
         { key: 'appName', label: '名称', readonly: true },
+        {
+            key: 'versionType', label: '类型', type: 'Select', validate: true,
+            property: { options: [{ value: 'D', label: '从草稿创建' }, { value: 'P', label: '从运行环境创建' }, { value: 'G', label: '从Git拉取' }] },
+        },
         { key: 'versionLabel', label: '标签', type: 'Input', validate: true },
+        { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
+    ],
+    uploadVersionItem: ({ formData: { applicationId }, uploadOk }) => [
+        { key: 'appName', label: '名称', readonly: true },
+        { key: 'versionLabel', label: '标签', type: 'Input', validate: true },
+        { key: 'zipFilePath', label: 'ZIP路径', type: 'Upload', property: { libraryId: applicationId, folderPath: 'static', ok: uploadOk } },
         { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
 }
 export const developItems = {
+    setModuleItem: ({ appInfo, formData: { moduleId } = {} }) => [
+        {
+            key: 'preModuleId', label: '父级模块', type: 'ModuleSelect', validate: true,
+            property: { appInfo, disabledOption: [moduleId] }
+        },
+        { key: 'moduleName', label: '模块名称', type: 'Input', validate: true },
+        { key: 'iconUri', label: '图标', type: 'IconSelect' },
+        { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
+    ],
     reloadPageItem: [
         { key: 'pageName', ...inputItem() },
         ...buttonItem,
@@ -96,6 +117,19 @@ export const developItems = {
     reloadFlowItem: [
         { key: 'flowName', ...inputItem() },
         ...buttonItem,
+    ],
+    setFlowItem: ({ appInfo }) => [
+        { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
+        { key: 'moduleId', label: '模块名称', type: 'ModuleSelect', property: { appInfo, useAll: true, disabled: true } },
+        {
+            key: 'flowClass', label: '类型', type: 'RadioGroup', validate: true,
+            property: { options: [{ value: 'R', label: '规则流程' }, { value: 'F', label: '自由流程' }] },
+        },
+        { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
+    ],
+    copyFlowItem: [
+        { key: 'flowCode', label: '流程代码', readonly: true },
+        { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
     ],
 }
 export const recycleItems = {
@@ -112,7 +146,6 @@ export const recycleItems = {
         ...buttonItem,
     ],
 }
-
 export const toolbarItems = {
     inviteMemberItem: ({ disabledOption }) => [
         { key: 'appName', label: '应用名称', readonly: true },
