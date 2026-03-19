@@ -87,7 +87,7 @@ onMounted(reload)
 .panel {
     width: 1000px;
     margin: 0 auto;
-    padding: 20px;
+    padding: 10px;
     flex: auto;
     display: flex;
     flex-direction: column;

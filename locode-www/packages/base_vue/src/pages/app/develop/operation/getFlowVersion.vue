@@ -1,58 +1,37 @@
 <template>
-  <Modal title="流程版本" :width="860" :footer="false" :after="after">
+  <Modal title="流程版本" :width="900" :footer="false" :after="after">
     <template #icon>
-      <span class="hidden_trigger" />
+      <a-tooltip title="版本" placement="top">
+        <ProfileOutlined class="orange" />
+      </a-tooltip>
     </template>
-    <a-table :columns="columns" :dataSource="dataSource" :loading="loading" :pagination="false" size="small"
-      rowKey="key" />
+    <Table ref="TableRef" column="developFlowVersionColumn" :query="flowDefineApi.listVersions">
+      <template #flowState="row">
+        <a-tag :bordered="false" :color="flowState[row.flowState].color">
+          {{ flowState[row.flowState].text }}
+        </a-tag>
+      </template>
+    </Table>
   </Modal>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, nextTick } from 'vue'
 import { flowDefineApi } from '@/api'
-import { Modal } from '@/components'
+import { Modal, Table } from '@/components'
 
-const current = ref(null)
-const loading = ref(false)
-const dataSource = ref([])
-
-const columns = [
-  { title: '版本', dataIndex: 'flowVersion', width: 80, align: 'center' },
-  { title: '状态', dataIndex: 'flowState', width: 80, align: 'center' },
-  { title: '名称', dataIndex: 'flowName' },
-  { title: '发布人', dataIndex: 'lastUpdator', width: 120, align: 'center' },
-  { title: '更新时间', dataIndex: 'lastUpdateTime', width: 170, align: 'center' },
-]
-
-const open = row => {
-  current.value = row || null
-}
-
+const props = defineProps({
+  row: Object,
+  flowState: Object,
+})
+const TableRef = ref(null)
 const after = async read => {
   read()
-  if (!current.value?.flowCode) return
-  loading.value = true
-  const { code, data } = await flowDefineApi.listVersions(current.value.flowCode)
-  if (code === 0) {
-    const list = data?.objList || data || []
-    dataSource.value = list.map((m, i) => ({
-      ...m,
-      key: `${m.flowCode || ''}_${m.flowVersion || i}`,
-    }))
-  } else {
-    dataSource.value = []
-  }
-  loading.value = false
+  await nextTick()
+  await TableRef.value.reload({
+    flowCode: props.row.flowCode,
+  })
 }
-
-defineExpose({
-  open,
-})
 </script>
 
-<style scoped lang="less">
-.hidden_trigger {
-  display: none;
-}
-</style>
+<style scoped lang="less"></style>

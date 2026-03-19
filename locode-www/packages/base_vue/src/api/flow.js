@@ -14,7 +14,7 @@ export const flowDefineApi = {
     recover: (flowCode = '') => axios.put(`${define}/recover/${flowCode}`),
     delete: (flowCode = '') => axios.put(`${define}/recycle/${flowCode}`),
     clear: () => axios.post(`${define}/recycle`),
-    listVersions: (flowCode = '') => axios.get(`${define}/versions/${flowCode}`),
+    listVersions: (params = {}) => axios.get(`${define}/versions/${params.flowCode}`, { params }),
     getVersion: (flowCode = '', version = '') => axios.get(`${define}/detail/${flowCode}/${version}`),
     getRoles: () => axios.get(`${define}/roles`),
     getRolesByType: (roleType = '') => axios.get(`${define}/roles/${roleType}`),

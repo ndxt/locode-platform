@@ -159,7 +159,7 @@ onMounted(reload)
     }
 
     :deep(.panel_div) {
-        padding: 20px;
+        padding: 10px;
         display: flex;
         flex: auto;
         overflow: hidden;

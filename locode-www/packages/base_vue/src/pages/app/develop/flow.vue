@@ -9,16 +9,14 @@
             </Form>
             <Table ref="TableRef" column="developFlowColumn" :query="flowDefineApi.list">
                 <template #flowState="row">
-                    <a-tag :bordered="false" :color="flowState[row.flowState]?.color">
-                        {{ flowState[row.flowState]?.text }}
+                    <a-tag :bordered="false" :color="flowState[row.flowState].color">
+                        {{ flowState[row.flowState].text }}
                     </a-tag>
                 </template>
                 <template #operation="row">
                     <SetFlow :row="row" @ok="reload" />
                     <CopyFlow :row="row" @ok="reload" />
-                    <a-tooltip title="版本" placement="top">
-                        <ProfileOutlined class="orange" @click="openVersion(row)" />
-                    </a-tooltip>
+                    <GetFlowVersion :row="row" :flowState="flowState" />
                     <template v-if="row.flowState !== 'E'">
                         <a-tooltip :title="row.flowState === 'D' ? '启用' : '禁用'">
                             <CheckCircleOutlined v-if="row.flowState === 'D'" class="green" @click="enableFlow(row)" />
@@ -35,11 +33,10 @@
                     </template>
                 </template>
             </Table>
-            <GetFlowVersion ref="VersionRef" />
         </div>
         <div class="right">
             <a-collapse ghost v-model:activeKey="activeKeys">
-                <a-collapse-panel key="variables" header="流程变量">
+                <a-collapse-panel key="variable" header="流程变量">
                     <div style="margin-bottom: 10px;">
                         <SetFlowParams type="variable" @ok="reloadParams('variable')" />
                         <a-button size="small" @click="reloadParams('variable')">刷新</a-button>
@@ -56,7 +53,7 @@
                         </template>
                     </Table>
                 </a-collapse-panel>
-                <a-collapse-panel key="stages" header="流程阶段">
+                <a-collapse-panel key="stage" header="流程阶段">
                     <div style="margin-bottom: 10px;">
                         <SetFlowParams type="stage" @ok="reloadParams('stage')" />
                         <a-button size="small" @click="reloadParams('stage')">刷新</a-button>
@@ -72,7 +69,7 @@
                         </template>
                     </Table>
                 </a-collapse-panel>
-                <a-collapse-panel key="roles" header="流程角色">
+                <a-collapse-panel key="role" header="流程角色">
                     <div style="margin-bottom: 10px;">
                         <SetFlowParams type="role" @ok="reloadParams('role')" />
                         <a-button size="small" @click="reloadParams('role')">刷新</a-button>
@@ -88,7 +85,7 @@
                         </template>
                     </Table>
                 </a-collapse-panel>
-                <a-collapse-panel key="organizes" header="流程机构">
+                <a-collapse-panel key="organize" header="流程机构">
                     <div style="margin-bottom: 10px;">
                         <SetFlowParams type="organize" @ok="reloadParams('organize')" />
                         <a-button size="small" @click="reloadParams('organize')">刷新</a-button>
@@ -110,7 +107,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { flowDefineApi, flowModuleApi } from '@/api'
@@ -123,7 +120,6 @@ import SetFlowParams from './operation/setFlowParams.vue'
 
 const route = useRoute()
 const TableRef = ref(null)
-const VersionRef = ref(null)
 const VariableTableRef = ref(null)
 const StageTableRef = ref(null)
 const RoleTableRef = ref(null)
@@ -140,7 +136,7 @@ const varType = {
     E: '集合',
     S: '单值',
 }
-const activeKeys = ref(['variables'])
+const activeKeys = ref(['variable', 'stage', 'role', 'organize'])
 const params = reactive({})
 const reload = async () => {
     await nextTick()
@@ -149,9 +145,6 @@ const reload = async () => {
         moduleId: moduleId.value,
         '(like)flowName_lk': params.flowName,
     })
-}
-const openVersion = row => {
-    VersionRef.value?.open(row)
 }
 const enableFlow = async ({ flowCode }) => {
     const { code } = await flowDefineApi.enable(flowCode)
@@ -220,10 +213,16 @@ const removeParams = async (type, row) => {
     await reloadParams(type)
 }
 
-watch(() => moduleId.value, () => {
+onMounted(async () => {
     reload()
-    reloadParams('variable')
-}, { immediate: true })
+    await Promise.allSettled([
+        reloadParams('variable'),
+        reloadParams('stage'),
+        reloadParams('role'),
+        reloadParams('organize'),
+    ])
+    activeKeys.value = ['variable']
+})
 </script>
 
 <style scoped lang="less">
@@ -235,6 +234,7 @@ watch(() => moduleId.value, () => {
         flex: 2;
         display: flex;
         flex-direction: column;
+        overflow: hidden;
     }
 
     .right {
