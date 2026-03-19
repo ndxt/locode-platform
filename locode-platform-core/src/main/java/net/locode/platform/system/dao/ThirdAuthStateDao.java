@@ -1,6 +1,5 @@
 package net.locode.platform.system.dao;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;

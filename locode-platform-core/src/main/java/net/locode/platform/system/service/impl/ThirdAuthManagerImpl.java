@@ -5,8 +5,10 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.config.ThirdAuthProperties;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.ThirdAuthStateDao;
@@ -22,8 +24,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.*;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -37,10 +42,16 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
     private static final Logger logger = LoggerFactory.getLogger(ThirdAuthManagerImpl.class);
 
-    // 状态有效期：5分钟
-    private static final int STATE_EXPIRE_MINUTES = 5;
+    // 状态有效期默认值：5分钟
+    private static final int DEFAULT_STATE_EXPIRE_MINUTES = 5;
     // 支持的平台类型
     private static final Set<String> SUPPORTED_PLATFORMS = Set.of("WX", "DD", "QQ", "FS");
+    // HTTP 连接超时时间（毫秒）
+    private static final int HTTP_CONNECT_TIMEOUT = 5000;
+    // HTTP 读取超时时间（毫秒）
+    private static final int HTTP_READ_TIMEOUT = 10000;
+    // 授权码最大长度
+    private static final int MAX_CODE_LENGTH = 1024;
 
     @Autowired
     private ThirdAuthStateDao thirdAuthStateDao;
@@ -56,6 +67,27 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
     @Autowired
     private ThirdAuthProperties thirdAuthProperties;
+
+    private RestTemplate restTemplate;
+
+    @PostConstruct
+    public void init() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(HTTP_CONNECT_TIMEOUT);
+        factory.setReadTimeout(HTTP_READ_TIMEOUT);
+        this.restTemplate = new RestTemplate(factory);
+    }
+
+    /**
+     * 获取State过期时间（分钟）
+     */
+    private int getStateExpireMinutes() {
+        if (thirdAuthProperties.getSecurity() != null
+            && thirdAuthProperties.getSecurity().getStateExpireMinutes() > 0) {
+            return thirdAuthProperties.getSecurity().getStateExpireMinutes();
+        }
+        return DEFAULT_STATE_EXPIRE_MINUTES;
+    }
 
     @Override
     public String generateAuthUrl(ThirdAuthRequestDto request, String userCode) {
@@ -84,7 +116,9 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         state.setApplicationId(request.getApplicationId());
         state.setAuthStatus("P");
         state.setCreateTime(DatetimeOpt.currentUtilDate());
-        state.setExpireTime(DatetimeOpt.addMinutes(DatetimeOpt.currentUtilDate(), STATE_EXPIRE_MINUTES));
+        // 使用配置的过期时间，如果未配置则使用默认值
+        int expireMinutes = getStateExpireMinutes();
+        state.setExpireTime(DatetimeOpt.addMinutes(DatetimeOpt.currentUtilDate(), expireMinutes));
         thirdAuthStateDao.saveNewObject(state);
 
         // 构建授权URL
@@ -150,10 +184,24 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
                 "授权失败: " + callback.getErrorDescription());
         }
 
+        // 验证授权码
+        if (StringUtils.isBlank(callback.getCode())) {
+            return ThirdAuthResultDto.error("UNKNOWN", "ERROR", "授权码不能为空");
+        }
+        if (callback.getCode().length() > MAX_CODE_LENGTH) {
+            return ThirdAuthResultDto.error("UNKNOWN", "ERROR", "授权码格式错误");
+        }
+
         // 验证state
         ThirdAuthState state = thirdAuthStateDao.getValidState(callback.getState());
         if (state == null) {
             return ThirdAuthResultDto.error("UNKNOWN", "ERROR", "授权已过期或无效");
+        }
+
+        // 检查state是否已被使用（防止重放攻击）
+        if (!"P".equals(state.getAuthStatus())) {
+            logger.warn("State已被使用, stateId={}, status={}", state.getStateId(), state.getAuthStatus());
+            return ThirdAuthResultDto.error("UNKNOWN", "ERROR", "授权状态无效，请重新发起授权");
         }
 
         // 验证平台类型匹配
@@ -162,14 +210,14 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         try {
-            // 获取第三方用户信息（这里需要调用各平台API，暂时用模拟数据）
+            // 获取第三方用户信息
             ThirdUserInfoDto thirdUser = fetchThirdUserInfo(platform, callback.getCode());
             if (thirdUser == null || StringUtils.isBlank(thirdUser.getOpenId())) {
                 thirdAuthStateDao.updateStatus(state.getStateId(), "F");
                 return ThirdAuthResultDto.error(state.getAuthAction(), "ERROR", "获取第三方用户信息失败");
             }
 
-            // 保存第三方用户信息到state
+            // 保存第三方用户信息到state，标记为已使用
             thirdAuthStateDao.updateStateWithThirdUser(state.getStateId(), "C",
                 thirdUser.getOpenId(), JSON.toJSONString(thirdUser));
 
@@ -191,8 +239,12 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         UserBindInfo existBind = userBindInfoDao.getByBindId(state.getAuthType(), thirdUser.getOpenId());
         if (existBind != null) {
             if (existBind.getUserCode().equals(state.getUserCode())) {
+                logger.info("用户重复绑定同一账号, userCode={}, platform={}, openId={}",
+                    state.getUserCode(), state.getAuthType(), thirdUser.getOpenId());
                 return ThirdAuthResultDto.error("BIND", "BINDEXIST", "您已绑定该账号");
             } else {
+                logger.warn("第三方账号已被其他用户绑定, platform={}, openId={}, existUserCode={}",
+                    state.getAuthType(), thirdUser.getOpenId(), existBind.getUserCode());
                 return ThirdAuthResultDto.error("BIND", "BINDEXIST", "该第三方账号已被其他用户绑定");
             }
         }
@@ -204,6 +256,9 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         bindInfo.setBindId(thirdUser.getOpenId());
         bindInfo.setBindTime(DatetimeOpt.currentUtilDate());
         userBindInfoDao.mergeObject(bindInfo);
+
+        logger.info("用户绑定第三方账号成功, userCode={}, platform={}, openId={}",
+            state.getUserCode(), state.getAuthType(), thirdUser.getOpenId());
 
         ThirdAuthResultDto result = ThirdAuthResultDto.success("BIND", "绑定成功");
         result.setRedirectUri(state.getRedirectUri());
@@ -240,20 +295,330 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
     /**
      * 获取第三方用户信息
-     * 注意：实际实现需要调用各平台的API，这里提供框架代码
+     * 根据不同平台调用对应的API获取用户信息
      */
     private ThirdUserInfoDto fetchThirdUserInfo(String platform, String code) {
-        // TODO: 实现各平台的用户信息获取
-        // 这里需要：
-        // 1. 用code换取access_token
-        // 2. 用access_token获取用户信息
-        // 各平台API不同，需要分别实现
-
         logger.info("获取第三方用户信息, platform={}, code={}", platform, code);
+        try {
+            return switch (platform) {
+                case "WX" -> fetchWxUserInfo(code);
+                case "DD" -> fetchDdUserInfo(code);
+                case "QQ" -> fetchQqUserInfo(code);
+                case "FS" -> fetchFsUserInfo(code);
+                default -> {
+                    logger.error("不支持的平台类型: {}", platform);
+                    yield null;
+                }
+            };
+        } catch (Exception e) {
+            logger.error("获取第三方用户信息失败, platform={}", platform, e);
+            return null;
+        }
+    }
 
-        // 暂时返回null，实际使用时需要实现
-        // 可以通过RestTemplate或WebClient调用第三方API
-        return null;
+    // ========== 微信用户信息获取 ==========
+
+    /**
+     * 获取微信用户信息
+     * 1. 用code换取access_token和openid
+     * 2. 用access_token和openid获取用户信息
+     */
+    private ThirdUserInfoDto fetchWxUserInfo(String code) {
+        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getWx();
+        if (config == null || !config.isEnabled()) {
+            logger.error("微信配置未启用");
+            return null;
+        }
+
+        // 1. 用code换取access_token
+        String tokenUrl = String.format(
+            "https://api.weixin.qq.com/sns/oauth2/access_token?appid=%s&secret=%s&code=%s&grant_type=authorization_code",
+            config.getAppId(), config.getAppSecret(), code);
+
+        JSONObject tokenResult = restTemplate.getForObject(tokenUrl, JSONObject.class);
+        if (tokenResult == null || tokenResult.containsKey("errcode")) {
+            logger.error("微信获取access_token失败: {}", tokenResult);
+            return null;
+        }
+
+        String accessToken = tokenResult.getString("access_token");
+        String openId = tokenResult.getString("openid");
+        String unionId = tokenResult.getString("unionid");
+
+        // 2. 获取用户信息
+        String userInfoUrl = String.format(
+            "https://api.weixin.qq.com/sns/userinfo?access_token=%s&openid=%s&lang=zh_CN",
+            accessToken, openId);
+
+        JSONObject userResult = restTemplate.getForObject(userInfoUrl, JSONObject.class);
+        if (userResult == null || userResult.containsKey("errcode")) {
+            logger.error("微信获取用户信息失败: {}", userResult);
+            return null;
+        }
+
+        ThirdUserInfoDto userInfo = new ThirdUserInfoDto();
+        userInfo.setPlatform("WX");
+        userInfo.setOpenId(openId);
+        userInfo.setUnionId(unionId);
+        userInfo.setNickname(userResult.getString("nickname"));
+        userInfo.setAvatarUrl(userResult.getString("headimgurl"));
+        // 微信性别: 1-男, 2-女, 0-未知
+        Integer sex = userResult.getInteger("sex");
+        userInfo.setGender(sex);
+        userInfo.setRawData(userResult.toJSONString());
+
+        logger.info("微信用户信息获取成功, openId={}, nickname={}", openId, userInfo.getNickname());
+        return userInfo;
+    }
+
+    // ========== 钉钉用户信息获取 ==========
+
+    /**
+     * 获取钉钉用户信息
+     * 1. 用code换取user_access_token
+     * 2. 用user_access_token获取用户信息
+     */
+    private ThirdUserInfoDto fetchDdUserInfo(String code) {
+        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getDd();
+        if (config == null || !config.isEnabled()) {
+            logger.error("钉钉配置未启用");
+            return null;
+        }
+
+        // 1. 用code换取user_access_token
+        String tokenUrl = "https://api.dingtalk.com/v1.0/oauth2/userAccessToken";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        JSONObject tokenBody = new JSONObject();
+        tokenBody.put("clientId", config.getAppId());
+        tokenBody.put("clientSecret", config.getAppSecret());
+        tokenBody.put("code", code);
+        tokenBody.put("grantType", "authorization_code");
+
+        HttpEntity<String> tokenRequest = new HttpEntity<>(tokenBody.toJSONString(), headers);
+        ResponseEntity<JSONObject> tokenResponse = restTemplate.exchange(
+            tokenUrl, HttpMethod.POST, tokenRequest, JSONObject.class);
+
+        JSONObject tokenResult = tokenResponse.getBody();
+        if (tokenResult == null || StringUtils.isBlank(tokenResult.getString("accessToken"))) {
+            logger.error("钉钉获取access_token失败: {}", tokenResult);
+            return null;
+        }
+
+        String accessToken = tokenResult.getString("accessToken");
+
+        // 2. 获取用户信息
+        String userInfoUrl = "https://api.dingtalk.com/v1.0/contact/users/me";
+
+        HttpHeaders userHeaders = new HttpHeaders();
+        userHeaders.set("x-acs-dingtalk-access-token", accessToken);
+
+        HttpEntity<Void> userRequest = new HttpEntity<>(userHeaders);
+        ResponseEntity<JSONObject> userResponse = restTemplate.exchange(
+            userInfoUrl, HttpMethod.GET, userRequest, JSONObject.class);
+
+        JSONObject userResult = userResponse.getBody();
+        if (userResult == null) {
+            logger.error("钉钉获取用户信息失败");
+            return null;
+        }
+
+        ThirdUserInfoDto userInfo = new ThirdUserInfoDto();
+        userInfo.setPlatform("DD");
+        userInfo.setOpenId(userResult.getString("openId"));
+        userInfo.setUnionId(userResult.getString("unionId"));
+        userInfo.setNickname(userResult.getString("nick"));
+        userInfo.setAvatarUrl(userResult.getString("avatarUrl"));
+        userInfo.setEmail(userResult.getString("email"));
+        userInfo.setMobile(userResult.getString("mobile"));
+        userInfo.setRawData(userResult.toJSONString());
+
+        logger.info("钉钉用户信息获取成功, openId={}, nickname={}", userInfo.getOpenId(), userInfo.getNickname());
+        return userInfo;
+    }
+
+    // ========== QQ用户信息获取 ==========
+
+    /**
+     * 获取QQ用户信息
+     * 1. 用code换取access_token
+     * 2. 用access_token获取openid
+     * 3. 用access_token和openid获取用户信息
+     */
+    private ThirdUserInfoDto fetchQqUserInfo(String code) {
+        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getQq();
+        if (config == null || !config.isEnabled()) {
+            logger.error("QQ配置未启用");
+            return null;
+        }
+
+        // 1. 用code换取access_token
+        String tokenUrl = String.format(
+            "https://graph.qq.com/oauth2.0/token?grant_type=authorization_code&client_id=%s&client_secret=%s&code=%s&redirect_uri=%s&fmt=json",
+            config.getAppId(), config.getAppSecret(), code,
+            URLEncoder.encode(config.getRedirectUri(), StandardCharsets.UTF_8));
+
+        JSONObject tokenResult = restTemplate.getForObject(tokenUrl, JSONObject.class);
+        if (tokenResult == null || StringUtils.isBlank(tokenResult.getString("access_token"))) {
+            logger.error("QQ获取access_token失败: {}", tokenResult);
+            return null;
+        }
+
+        String accessToken = tokenResult.getString("access_token");
+
+        // 2. 获取openid
+        String openIdUrl = String.format(
+            "https://graph.qq.com/oauth2.0/me?access_token=%s&fmt=json", accessToken);
+
+        JSONObject openIdResult = restTemplate.getForObject(openIdUrl, JSONObject.class);
+        if (openIdResult == null || StringUtils.isBlank(openIdResult.getString("openid"))) {
+            logger.error("QQ获取openid失败: {}", openIdResult);
+            return null;
+        }
+
+        String openId = openIdResult.getString("openid");
+
+        // 3. 获取用户信息
+        String userInfoUrl = String.format(
+            "https://graph.qq.com/user/get_user_info?access_token=%s&oauth_consumer_key=%s&openid=%s",
+            accessToken, config.getAppId(), openId);
+
+        JSONObject userResult = restTemplate.getForObject(userInfoUrl, JSONObject.class);
+        if (userResult == null || userResult.getIntValue("ret") != 0) {
+            logger.error("QQ获取用户信息失败: {}", userResult);
+            return null;
+        }
+
+        ThirdUserInfoDto userInfo = new ThirdUserInfoDto();
+        userInfo.setPlatform("QQ");
+        userInfo.setOpenId(openId);
+        userInfo.setNickname(userResult.getString("nickname"));
+        // 优先使用100x100头像，否则使用40x40头像
+        String avatarUrl = userResult.getString("figureurl_qq_2");
+        if (StringUtils.isBlank(avatarUrl)) {
+            avatarUrl = userResult.getString("figureurl_qq_1");
+        }
+        userInfo.setAvatarUrl(avatarUrl);
+        // QQ性别: 男/女 -> 1/2/0
+        String genderStr = userResult.getString("gender");
+        if ("男".equals(genderStr)) {
+            userInfo.setGender(1);
+        } else if ("女".equals(genderStr)) {
+            userInfo.setGender(2);
+        } else {
+            userInfo.setGender(0);
+        }
+        userInfo.setRawData(userResult.toJSONString());
+
+        logger.info("QQ用户信息获取成功, openId={}, nickname={}", openId, userInfo.getNickname());
+        return userInfo;
+    }
+
+    // ========== 飞书用户信息获取 ==========
+
+    /**
+     * 获取飞书用户信息
+     * 1. 用code换取user_access_token
+     * 2. 用user_access_token获取用户信息
+     */
+    private ThirdUserInfoDto fetchFsUserInfo(String code) {
+        ThirdAuthProperties.PlatformConfig config = thirdAuthProperties.getFs();
+        if (config == null || !config.isEnabled()) {
+            logger.error("飞书配置未启用");
+            return null;
+        }
+
+        // 1. 用code换取user_access_token
+        String tokenUrl = "https://open.feishu.cn/open-apis/authen/v1/oidc/access_token";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        JSONObject tokenBody = new JSONObject();
+        tokenBody.put("grant_type", "authorization_code");
+        tokenBody.put("code", code);
+
+        // 飞书需要先获取app_access_token
+        String appAccessToken = getFsAppAccessToken(config);
+        if (StringUtils.isBlank(appAccessToken)) {
+            logger.error("飞书获取app_access_token失败");
+            return null;
+        }
+        headers.set("Authorization", "Bearer " + appAccessToken);
+
+        HttpEntity<String> tokenRequest = new HttpEntity<>(tokenBody.toJSONString(), headers);
+        ResponseEntity<JSONObject> tokenResponse = restTemplate.exchange(
+            tokenUrl, HttpMethod.POST, tokenRequest, JSONObject.class);
+
+        JSONObject tokenResult = tokenResponse.getBody();
+        if (tokenResult == null || tokenResult.getIntValue("code") != 0) {
+            logger.error("飞书获取user_access_token失败: {}", tokenResult);
+            return null;
+        }
+
+        JSONObject tokenData = tokenResult.getJSONObject("data");
+        String userAccessToken = tokenData.getString("access_token");
+        String openId = tokenData.getString("open_id");
+        String unionId = tokenData.getString("union_id");
+
+        // 2. 获取用户信息
+        String userInfoUrl = "https://open.feishu.cn/open-apis/authen/v1/user_info";
+
+        HttpHeaders userHeaders = new HttpHeaders();
+        userHeaders.set("Authorization", "Bearer " + userAccessToken);
+
+        HttpEntity<Void> userRequest = new HttpEntity<>(userHeaders);
+        ResponseEntity<JSONObject> userResponse = restTemplate.exchange(
+            userInfoUrl, HttpMethod.GET, userRequest, JSONObject.class);
+
+        JSONObject userResult = userResponse.getBody();
+        if (userResult == null || userResult.getIntValue("code") != 0) {
+            logger.error("飞书获取用户信息失败: {}", userResult);
+            return null;
+        }
+
+        JSONObject userData = userResult.getJSONObject("data");
+
+        ThirdUserInfoDto userInfo = new ThirdUserInfoDto();
+        userInfo.setPlatform("FS");
+        userInfo.setOpenId(openId);
+        userInfo.setUnionId(unionId);
+        userInfo.setNickname(userData.getString("name"));
+        userInfo.setAvatarUrl(userData.getString("avatar_url"));
+        userInfo.setEmail(userData.getString("email"));
+        userInfo.setMobile(userData.getString("mobile"));
+        userInfo.setRawData(userResult.toJSONString());
+
+        logger.info("飞书用户信息获取成功, openId={}, nickname={}", openId, userInfo.getNickname());
+        return userInfo;
+    }
+
+    /**
+     * 获取飞书应用的app_access_token
+     */
+    private String getFsAppAccessToken(ThirdAuthProperties.PlatformConfig config) {
+        String url = "https://open.feishu.cn/open-apis/auth/v3/app_access_token/internal";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        JSONObject body = new JSONObject();
+        body.put("app_id", config.getAppId());
+        body.put("app_secret", config.getAppSecret());
+
+        HttpEntity<String> request = new HttpEntity<>(body.toJSONString(), headers);
+        ResponseEntity<JSONObject> response = restTemplate.exchange(
+            url, HttpMethod.POST, request, JSONObject.class);
+
+        JSONObject result = response.getBody();
+        if (result == null || result.getIntValue("code") != 0) {
+            logger.error("飞书获取app_access_token失败: {}", result);
+            return null;
+        }
+
+        return result.getString("app_access_token");
     }
 
     @Override
@@ -271,6 +636,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
         // 检查是否已被绑定
         if (userBindInfoDao.isAlreadyBound(state.getAuthType(), state.getThirdUserId())) {
+            logger.warn("第三方账号已被绑定, platform={}, thirdUserId={}", state.getAuthType(), state.getThirdUserId());
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "该第三方账号已被绑定");
         }
 
@@ -281,6 +647,12 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         bindInfo.setBindId(state.getThirdUserId());
         bindInfo.setBindTime(DatetimeOpt.currentUtilDate());
         userBindInfoDao.mergeObject(bindInfo);
+
+        // 标记state为已使用
+        thirdAuthStateDao.updateStatus(state.getStateId(), "U");
+
+        logger.info("用户通过临时令牌绑定第三方账号成功, userCode={}, platform={}, thirdUserId={}",
+            userCode, state.getAuthType(), state.getThirdUserId());
 
         return true;
     }
@@ -297,6 +669,9 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
                 "infoType", platform
             )
         );
+
+        logger.info("用户解绑第三方账号, userCode={}, platform={}", userCode, platform);
+
         return true;
     }
 
@@ -328,7 +703,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         loginInfo.setLoginType("T"); // 第三方登录
         loginInfo.setAuthLevel(1);
         loginInfo.setAutoLogin(false);
-        loginInfo.setLoginIp(getClientIp(httpRequest));
+        loginInfo.setLoginIp(WebOptUtils.getRequestAddr(httpRequest));
         loginInfo.setTopUnit(topUnit);
         loginInfo.setApplicationId(applicationId);
         loginInfoDao.saveLoginInfo(loginInfo);
@@ -504,7 +879,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         loginInfo.setLoginType("T"); // 扫码登录也算第三方登录
         loginInfo.setAuthLevel(2); // 设备认证级别
         loginInfo.setAutoLogin(false);
-        loginInfo.setLoginIp(getClientIp(httpRequest));
+        loginInfo.setLoginIp(WebOptUtils.getRequestAddr(httpRequest));
         loginInfo.setTopUnit(state.getTopUnit());
         loginInfo.setApplicationId(state.getApplicationId());
         loginInfoDao.saveLoginInfo(loginInfo);
@@ -517,20 +892,5 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         thirdAuthStateDao.deleteObjectById(qrToken);
 
         return userInfo;
-    }
-
-    private String getClientIp(HttpServletRequest request) {
-        String ip = request.getHeader("X-Forwarded-For");
-        if (StringUtils.isBlank(ip) || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getHeader("X-Real-IP");
-        }
-        if (StringUtils.isBlank(ip) || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        }
-        // 多个代理时取第一个
-        if (ip != null && ip.contains(",")) {
-            ip = ip.split(",")[0].trim();
-        }
-        return ip;
     }
 }

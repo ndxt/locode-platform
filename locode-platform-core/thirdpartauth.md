@@ -72,6 +72,7 @@ CREATE TABLE F_THIRD_AUTH_STATE (
 |------|------|------|
 | ThirdAuthManager | system/service/ | 第三方认证服务接口 |
 | ThirdAuthManagerImpl | system/service/impl/ | 第三方认证服务实现 |
+| ThirdAuthCleanupTask | system/service/impl/ | 过期状态清理定时任务 |
 
 ### 3.5 Controller 类
 
@@ -79,7 +80,13 @@ CREATE TABLE F_THIRD_AUTH_STATE (
 |------|------|------|
 | ThirdPartAuthController | system/controller/ | 第三方认证接口 |
 
-### 3.6 修改的文件
+### 3.6 配置类
+
+| 文件 | 路径 | 用途 |
+|------|------|------|
+| ThirdAuthProperties | config/ | 第三方认证配置 |
+
+### 3.7 修改的文件
 
 | 文件 | 修改内容 |
 |------|----------|
@@ -490,15 +497,120 @@ fs:
 | QQ | 免费 | 1-5个工作日 | 面向C端用户的应用 |
 | 飞书 | 免费 | 1-3个工作日 | 企业内部应用、B端应用 |
 
-## 八、待完成事项
+## 八、API 调用实现
 
-1. **实现各平台API调用** - `ThirdAuthManagerImpl.fetchThirdUserInfo()` 方法中需要实现各平台的 token 换取和用户信息获取逻辑
+各平台的用户信息获取已在 `ThirdAuthManagerImpl` 中实现，具体调用流程如下：
 
-2. **定时清理过期状态** - 可以添加定时任务调用 `ThirdAuthStateDao.cleanExpiredStates()` 清理过期的认证状态记录
+### 8.1 微信 (WX)
+
+```
+1. 用 code 换取 access_token
+   POST https://api.weixin.qq.com/sns/oauth2/access_token
+   参数: appid, secret, code, grant_type=authorization_code
+   返回: access_token, openid, unionid
+
+2. 用 access_token 获取用户信息
+   GET https://api.weixin.qq.com/sns/userinfo
+   参数: access_token, openid, lang=zh_CN
+   返回: nickname, headimgurl, sex(1男/2女/0未知)
+```
+
+### 8.2 钉钉 (DD)
+
+```
+1. 用 code 换取 user_access_token
+   POST https://api.dingtalk.com/v1.0/oauth2/userAccessToken
+   Body: { clientId, clientSecret, code, grantType: "authorization_code" }
+   返回: accessToken
+
+2. 用 access_token 获取用户信息
+   GET https://api.dingtalk.com/v1.0/contact/users/me
+   Header: x-acs-dingtalk-access-token
+   返回: openId, unionId, nick, avatarUrl, email, mobile
+```
+
+### 8.3 QQ
+
+```
+1. 用 code 换取 access_token
+   GET https://graph.qq.com/oauth2.0/token
+   参数: grant_type, client_id, client_secret, code, redirect_uri, fmt=json
+   返回: access_token
+
+2. 用 access_token 获取 openid
+   GET https://graph.qq.com/oauth2.0/me
+   参数: access_token, fmt=json
+   返回: openid
+
+3. 用 access_token 和 openid 获取用户信息
+   GET https://graph.qq.com/user/get_user_info
+   参数: access_token, oauth_consumer_key, openid
+   返回: nickname, figureurl_qq_2, gender(男/女)
+```
+
+### 8.4 飞书 (FS)
+
+```
+1. 获取 app_access_token
+   POST https://open.feishu.cn/open-apis/auth/v3/app_access_token/internal
+   Body: { app_id, app_secret }
+   返回: app_access_token
+
+2. 用 code 换取 user_access_token
+   POST https://open.feishu.cn/open-apis/authen/v1/oidc/access_token
+   Header: Authorization: Bearer {app_access_token}
+   Body: { grant_type: "authorization_code", code }
+   返回: access_token, open_id, union_id
+
+3. 获取用户信息
+   GET https://open.feishu.cn/open-apis/authen/v1/user_info
+   Header: Authorization: Bearer {user_access_token}
+   返回: name, avatar_url, email, mobile
+```
+
+## 九、待完成事项
+
+1. ~~**实现各平台API调用**~~ - ✅ 已完成
+
+2. ~~**定时清理过期状态**~~ - ✅ 已完成，创建了 `ThirdAuthCleanupTask` 定时任务类
 
 3. **申请第三方平台应用** - 根据上述指南到各平台申请应用，获取 app-id 和 app-secret
 
-## 九、状态码说明
+## 十、安全增强
+
+### 10.1 已实现的安全措施
+
+1. **State 重放攻击防护**
+   - State 使用后会标记为已使用状态（C/U/F）
+   - 只有状态为 P（待处理）的 State 才能被使用
+   - State 有过期时间限制
+
+2. **授权码验证**
+   - 验证授权码不为空
+   - 验证授权码长度不超过 1024 字符
+
+3. **重定向 URI 白名单**
+   - 支持配置重定向 URI 白名单
+   - 防止开放重定向攻击
+
+4. **HTTP 超时配置**
+   - RestTemplate 配置了连接超时（5秒）和读取超时（10秒）
+   - 防止第三方 API 调用阻塞
+
+### 10.2 安全配置示例
+
+```yaml
+third:
+  auth:
+    security:
+      state-expire-minutes: 5              # State 过期时间（分钟）
+      validate-redirect-uri: true          # 是否验证重定向 URI
+      redirect-uri-whitelist:              # 重定向 URI 白名单
+        - https://your-domain.com/
+        - https://app.your-domain.com/
+```
+
+## 十一、状态码说明
 
 ### ThirdAuthResultDto.status
 
@@ -516,9 +628,10 @@ fs:
 |--------|------|
 | P | 待处理 (Pending) |
 | S | 已扫描 (Scanned) |
-| C | 已确认 (Confirmed) |
+| C | 已确认/已完成 (Confirmed/Completed) |
+| U | 已使用 (Used) - 临时令牌已被使用 |
 | E | 已过期 (Expired) |
-| F | 失败 (Failed) |
+| F | 失败/已取消 (Failed/Cancelled) |
 
 ### QrCodeLoginDto.status
 

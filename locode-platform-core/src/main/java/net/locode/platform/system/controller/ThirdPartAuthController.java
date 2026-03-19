@@ -1,11 +1,11 @@
 package net.locode.platform.system.controller;
 
-import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.config.ThirdAuthProperties;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -15,6 +15,8 @@ import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.ThirdAuthManager;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -29,8 +31,13 @@ import java.util.List;
 @RequestMapping("/sys/third")
 public class ThirdPartAuthController extends BaseController {
 
+    private static final Logger logger = LoggerFactory.getLogger(ThirdPartAuthController.class);
+
     @Autowired
     private ThirdAuthManager thirdAuthManager;
+
+    @Autowired
+    private ThirdAuthProperties thirdAuthProperties;
 
     // ========== OAuth 授权相关 ==========
 
@@ -72,6 +79,12 @@ public class ThirdPartAuthController extends BaseController {
         String redirectUri = result.getRedirectUri();
         if (StringUtils.isBlank(redirectUri)) {
             // 默认重定向到首页
+            redirectUri = "/";
+        }
+
+        // 验证重定向URI是否在白名单中（防止开放重定向攻击）
+        if (!thirdAuthProperties.isValidRedirectUri(redirectUri)) {
+            logger.warn("重定向URI不在白名单中: {}", redirectUri);
             redirectUri = "/";
         }
 
@@ -195,13 +208,13 @@ public class ThirdPartAuthController extends BaseController {
     @Operation(summary = "完成扫码登录", description = "Web端在确认后调用此接口完成登录")
     @PostMapping("/qrcode/complete")
     @WrapUpResponseBody
-    public JSONObject completeQrCodeLogin(
+    public ResponseData completeQrCodeLogin(
             @Parameter(description = "二维码令牌") @RequestParam String qrToken,
             HttpServletRequest httpRequest) {
         UserInfo userInfo = thirdAuthManager.completeQrCodeLogin(qrToken, httpRequest);
         if (userInfo != null) {
-            return userInfo.toJsonWithoutSensitive();
+            return ResponseData.makeResponseData(userInfo.toJsonWithoutSensitive());
         }
-        return null;
+        return ResponseData.makeErrorMessage("扫码登录失败，请重新扫码");
     }
 }

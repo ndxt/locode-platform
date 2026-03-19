@@ -4,6 +4,8 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.List;
+
 /**
  * 第三方认证配置
  */
@@ -18,6 +20,7 @@ public class ThirdAuthProperties {
     private PlatformConfig qq;   // QQ配置
     private PlatformConfig fs;   // 飞书配置
     private QrCodeConfig qrcode; // 扫码登录配置
+    private SecurityConfig security; // 安全配置
 
     /**
      * 第三方平台配置
@@ -41,6 +44,16 @@ public class ThirdAuthProperties {
     }
 
     /**
+     * 安全配置
+     */
+    @Data
+    public static class SecurityConfig {
+        private int stateExpireMinutes = 5;           // State过期时间（分钟）
+        private List<String> redirectUriWhitelist;   // 重定向URI白名单
+        private boolean validateRedirectUri = false;  // 是否验证重定向URI
+    }
+
+    /**
      * 获取指定平台的配置
      */
     public PlatformConfig getPlatformConfig(String platform) {
@@ -59,5 +72,28 @@ public class ThirdAuthProperties {
     public boolean isPlatformEnabled(String platform) {
         PlatformConfig config = getPlatformConfig(platform);
         return config != null && config.isEnabled();
+    }
+
+    /**
+     * 验证重定向URI是否在白名单中
+     */
+    public boolean isValidRedirectUri(String redirectUri) {
+        if (security == null || !security.isValidateRedirectUri()) {
+            return true; // 未启用验证，默认通过
+        }
+        if (redirectUri == null || redirectUri.isBlank()) {
+            return true; // 空URI使用默认地址
+        }
+        List<String> whitelist = security.getRedirectUriWhitelist();
+        if (whitelist == null || whitelist.isEmpty()) {
+            return true; // 白名单为空，默认通过
+        }
+        // 检查是否在白名单中（支持前缀匹配）
+        for (String allowed : whitelist) {
+            if (redirectUri.startsWith(allowed)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
