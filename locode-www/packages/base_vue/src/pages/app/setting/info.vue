@@ -34,7 +34,7 @@
     </div>
     <div class="operate">
         <a-button class="blue" :loading="exporting" @click="exportApp">导出应用</a-button>
-        <a-button class="purple" @click="exportWrap">导出资源包</a-button>
+        <a-button class="orange" @click="exportWrap">导出资源包</a-button>
         <ExportApp />
         <!-- <ImportApp /> -->
         <RemoveApp />

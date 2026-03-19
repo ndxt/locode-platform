@@ -1,7 +1,7 @@
 <template>
   <Modal title="流程版本" :width="900" :footer="false" :after="after">
     <template #icon>
-      <a-tooltip title="版本" placement="top">
+      <a-tooltip title="版本">
         <ProfileOutlined class="orange" />
       </a-tooltip>
     </template>

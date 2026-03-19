@@ -32,7 +32,7 @@ const tools = [
     { title: '运行', icon: PlayCircleOutlined, color: 'green' },
     { ref: InfoRef, title: '信息', icon: AlignLeftOutlined, color: 'blue' },
     { ref: FileRef, title: '文件', icon: FolderOutlined, color: 'orange' },
-    { ref: AIRef, title: 'AI', icon: RobotOutlined, color: 'pink' },
+    { ref: AIRef, title: 'AI', icon: RobotOutlined, color: 'red' },
 ]
 const click = ({ ref }) => {
     if (!ref) {

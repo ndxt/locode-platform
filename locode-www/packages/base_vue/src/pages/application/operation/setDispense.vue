@@ -1,8 +1,8 @@
 <template>
   <Modal title="资源分配" :width="1000" :footer="false" :after="after" :close="close">
     <template #icon>
-      <a-tooltip title="资源分配" placement="right">
-        <DatabaseOutlined class="pink" />
+      <a-tooltip title="资源分配">
+        <DatabaseOutlined class="orange" />
       </a-tooltip>
     </template>
     <Form ref="FormRef" class="inline_form" :items="setDispenseItem" :data="formData" :disabled="loading"

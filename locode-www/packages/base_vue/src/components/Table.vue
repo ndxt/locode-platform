@@ -181,7 +181,8 @@ defineExpose({
 :deep(.ant-table) {
     .to {
         cursor: pointer;
-        border-bottom: 1px solid #ffffff00;
+        color: #2db7f5;
+        border-bottom: 1px solid transparent;
         overflow: hidden;
         text-overflow: ellipsis;
 

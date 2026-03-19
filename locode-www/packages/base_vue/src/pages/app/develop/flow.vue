@@ -8,6 +8,11 @@
                 </template>
             </Form>
             <Table ref="TableRef" column="developFlowColumn" :query="flowDefineApi.list">
+                <template #flowName="row">
+                    <a-tooltip title="查看" placement="left">
+                        <div class="to" @click="to(row)">{{ row.flowName }}</div>
+                    </a-tooltip>
+                </template>
                 <template #flowState="row">
                     <a-tag :bordered="false" :color="flowState[row.flowState].color">
                         {{ flowState[row.flowState].text }}
@@ -107,7 +112,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { ref, reactive, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { flowDefineApi, flowModuleApi } from '@/api'
@@ -146,6 +151,7 @@ const reload = async () => {
         '(like)flowName_lk': params.flowName,
     })
 }
+const to = () => { }
 const enableFlow = async ({ flowCode }) => {
     const { code } = await flowDefineApi.enable(flowCode)
     if (code === 0) {
@@ -213,16 +219,16 @@ const removeParams = async (type, row) => {
     await reloadParams(type)
 }
 
-onMounted(async () => {
+watch(() => moduleId.value, async () => {
     reload()
     await Promise.allSettled([
         reloadParams('variable'),
         reloadParams('stage'),
-        reloadParams('role'),
+        // reloadParams('role'),
         reloadParams('organize'),
     ])
     activeKeys.value = ['variable']
-})
+}, { immediate: true })
 </script>
 
 <style scoped lang="less">

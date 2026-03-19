@@ -15,14 +15,14 @@
                 <a-tooltip title="运行" placement="left">
                     <PlayCircleOutlined class="green" @click="preview(row)" />
                 </a-tooltip>
-                <a-tooltip title="开发" >
+                <a-tooltip title="开发">
                     <CodeOutlined class="orange" @click="dev(row)" />
-                </a-tooltip>
-                <a-tooltip title="数据编排">
-                    <ApartmentOutlined class="blue" @click="toLf(row)" />
                 </a-tooltip>
                 <template v-if="isSA">
                     <SetDispense :app="row" @ok="reload" />
+                    <a-tooltip title="数据编排">
+                        <ApartmentOutlined class="blue" @click="toLf(row)" />
+                    </a-tooltip>
                     <!-- <SetApp :row="row" @ok="reload" /> -->
                     <a-popconfirm :title="`删除应用（${row.appName}）？`" @confirm="remove(row)">
                         <DeleteOutlined class="red" />

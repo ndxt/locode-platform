@@ -26,7 +26,7 @@ const isSystem = computed(() => store.state.isSystem)
 const isAdmin = computed(() => store.state.isAdmin)
 const isSA = computed(() => isSystem.value || isAdmin.value)
 const modules = ref([])
-const selected = ref([route.name || 'design'])
+const selected = ref([route.name])
 const openKey = ref(['develop'])
 const items = computed(() => [
     { key: 'design', icon: h(Icons.ExperimentOutlined), label: '应用设计' },
@@ -49,7 +49,9 @@ const reload = async () => {
     const { code, data } = await moduleApi.list(route.params.applicationId)
     if (code === 0) {
         modules.value = renderNode(data)
-        selected.value = [modules.value[0].key || 'develop']
+        if (route.name === 'develop') {
+            selected.value = [route.query.moduleId || modules.value[0].key || 'develop']
+        }
     }
 }
 const renderNode = (nodes = []) => {

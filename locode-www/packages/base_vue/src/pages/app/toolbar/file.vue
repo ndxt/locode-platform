@@ -1,6 +1,6 @@
 ﻿<template>
     <a-drawer v-model:open="visible" :title="library.libraryName || '文件库'" placement="right" :width="500"
-        :closable="false" :maskStyle="{ background: 'transparent' }">
+        :closable="false" :maskStyle="{ background: 'transparent' }" :class="{ useDark }">
         <a-breadcrumb>
             <a-breadcrumb-item v-for="v in paths" :key="v.folderId">
                 <a href="javascript:void(0);" @click="back(v)">{{ v.folderName }}</a>
@@ -26,7 +26,7 @@
 
         <a-spin v-if="loading" class="center" />
         <template v-else>
-            <ul v-if="list.length > 0" :class="{ useDark }">
+            <ul v-if="list.length > 0">
                 <li v-for="v in list" :key="v.folderId || v.fileId" @click="to(v)">
                     <a-dropdown :trigger="['contextmenu']">
                         <div class="item">
@@ -348,7 +348,7 @@ ul {
     padding: 5px 12px !important;
 }
 
-ul.useDark {
+.useDark {
     .name {
         color: #fff;
     }
