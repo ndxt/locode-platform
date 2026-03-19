@@ -4,7 +4,7 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="developItems.setFlowItem({ appInfo })" :data="formData" :disabled="loading"
+    <Form ref="FormRef" :items="developFlowItems.setFlowItem({ appInfo })" :data="formData" :disabled="loading"
       :labelCol="{ span: 5 }" />
   </Modal>
 </template>
@@ -16,7 +16,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { flowDefineApi } from '@/api'
 import { Modal, Form } from '@/components'
-import { developItems } from '../../form_items'
+import { developFlowItems } from '../../form_items'
 
 const props = defineProps({
   row: Object,

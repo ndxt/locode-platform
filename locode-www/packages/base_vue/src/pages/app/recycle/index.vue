@@ -3,7 +3,7 @@
         <a-tabs v-model:activeKey="active" @change="reload">
             <a-tab-pane v-for="(v, k) in renderMode" :key="k" :tab="v.title" />
         </a-tabs>
-        <Form layout="inline" :items="renderMode[active].formItem" :data="renderMode[active].params" @finish="reload"
+        <Form layout="inline" :items="currentMode.formItem" :data="currentMode.params" @finish="reload"
             style="margin-bottom: 10px">
             <template #operation>
                 <a-popconfirm :title="`确定${selected.length ? '删除选中项' : '清空回收站'}吗？`" @confirm="clear">
@@ -11,8 +11,8 @@
                 </a-popconfirm>
             </template>
         </Form>
-        <Table ref="TableRef" :column="renderMode[active].column" :query="renderMode[active].query"
-            :selection="{ type: 'checkbox' }" @select="rows => selected = rows">
+        <Table ref="TableRef" :column="currentMode.column" :query="currentMode.query" :selection="{ type: 'checkbox' }"
+            @select="rows => selected = rows">
             <template #taskType="row">{{ taskType[row.taskType] }}</template>
             <template #operation="row">
                 <a-tooltip title="还原" placement="left">
@@ -28,7 +28,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick, onMounted, watch } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { pageApi, ddeApi, flowDefineApi } from '@/api'
@@ -40,6 +40,7 @@ const route = useRoute()
 const active = ref('page')
 const selected = ref([])
 const taskType = { 1: 'GET请求', 3: 'POST方法触发', 5: 'PUT请求', 6: 'DELETE请求', 2: '定时任务', 4: '消息触发任务', 7: '子模块' }
+const currentMode = computed(() => renderMode[active.value])
 const renderMode = reactive({
     page: {
         title: '页面',
@@ -85,28 +86,28 @@ const renderMode = reactive({
 })
 const reload = async () => {
     await nextTick()
-    const { params, sort } = renderMode[active.value]
+    const { params, sort } = currentMode.value
     await TableRef.value.reload({
         applicationId: route.params.applicationId, // osId: 'BuTdfWzcSuWtab6dPNZaUQ'
         ...params,
     }, null, sort)
 }
 const recover = async row => {
-    const { code } = await renderMode[active.value].recover(row)
+    const { code } = await currentMode.value.recover(row)
     if (code === 0) {
         message.success('还原成功')
         await reload()
     }
 }
 const del = async row => {
-    const { code } = await renderMode[active.value].delete(row)
+    const { code } = await currentMode.value.delete(row)
     if (code === 0) {
         message.success('删除成功')
         await reload()
     }
 }
 const clear = async () => {
-    const { code } = await renderMode[active.value].clear({
+    const { code } = await currentMode.value.clear({
         applicationId: route.params.applicationId,
     }, selected.value.length ? selected.value.map(m => m.pageId || m.optApiId || m.flowCode) : null)
     if (code === 0) {

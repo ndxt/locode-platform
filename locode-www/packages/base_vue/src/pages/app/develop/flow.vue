@@ -1,7 +1,7 @@
 <template>
     <div class="flow_panel">
         <div class="left">
-            <Form layout="inline" :items="developItems.reloadFlowItem" :data="params" @finish="reload"
+            <Form layout="inline" :items="developFlowItems.reloadFlowItem" :data="params" @finish="reload"
                 style="margin-bottom: 10px">
                 <template #operation>
                     <SetFlow @ok="reload" />
@@ -38,27 +38,97 @@
             <GetFlowVersion ref="VersionRef" />
         </div>
         <div class="right">
+            <a-collapse ghost v-model:activeKey="activeKeys">
+                <a-collapse-panel key="variables" header="流程变量">
+                    <div style="margin-bottom: 10px;">
+                        <SetFlowParams type="variable" @ok="reloadParams('variable')" />
+                        <a-button size="small" @click="reloadParams('variable')">刷新</a-button>
+                    </div>
+                    <Table ref="VariableTableRef" column="developFlowVariableColumn"
+                        :query="flowModuleApi.listVariables" :useOrder="false">
+                        <template #varType="row">{{ varType[row.varType] }}</template>
+                        <template #operation="row">
+                            <SetFlowParams type="variable" :row="row" @ok="reloadParams('variable')" />
+                            <a-popconfirm :title="`删除（${row.varName}）？`" placement="topRight"
+                                @confirm="removeParams('variable', row)">
+                                <DeleteOutlined class="red" />
+                            </a-popconfirm>
+                        </template>
+                    </Table>
+                </a-collapse-panel>
+                <a-collapse-panel key="stages" header="流程阶段">
+                    <div style="margin-bottom: 10px;">
+                        <SetFlowParams type="stage" @ok="reloadParams('stage')" />
+                        <a-button size="small" @click="reloadParams('stage')">刷新</a-button>
+                    </div>
+                    <Table ref="StageTableRef" column="developFlowStageColumn" :query="flowModuleApi.listStages"
+                        :useOrder="false">
+                        <template #operation="row">
+                            <SetFlowParams type="stage" :row="row" @ok="reloadParams('stage')" />
+                            <a-popconfirm :title="`删除（${row.stageName}）？`" placement="topRight"
+                                @confirm="removeParams('stage', row)">
+                                <DeleteOutlined class="red" />
+                            </a-popconfirm>
+                        </template>
+                    </Table>
+                </a-collapse-panel>
+                <a-collapse-panel key="roles" header="流程角色">
+                    <div style="margin-bottom: 10px;">
+                        <SetFlowParams type="role" @ok="reloadParams('role')" />
+                        <a-button size="small" @click="reloadParams('role')">刷新</a-button>
+                    </div>
+                    <Table ref="RoleTableRef" column="developFlowRoleColumn" :query="flowModuleApi.listRoles"
+                        :useOrder="false">
+                        <template #operation="row">
+                            <SetFlowParams type="role" :row="row" @ok="reloadParams('role')" />
+                            <a-popconfirm :title="`删除（${row.roleName}）？`" placement="topRight"
+                                @confirm="removeParams('role', row)">
+                                <DeleteOutlined class="red" />
+                            </a-popconfirm>
+                        </template>
+                    </Table>
+                </a-collapse-panel>
+                <a-collapse-panel key="organizes" header="流程机构">
+                    <div style="margin-bottom: 10px;">
+                        <SetFlowParams type="organize" @ok="reloadParams('organize')" />
+                        <a-button size="small" @click="reloadParams('organize')">刷新</a-button>
+                    </div>
+                    <Table ref="OrganizeTableRef" column="developFlowOrganizeColumn"
+                        :query="flowModuleApi.listOrganizes" :useOrder="false">
+                        <template #operation="row">
+                            <SetFlowParams type="organize" :row="row" @ok="reloadParams('organize')" />
+                            <a-popconfirm :title="`删除（${row.orgName}）？`" placement="topRight"
+                                @confirm="removeParams('organize', row)">
+                                <DeleteOutlined class="red" />
+                            </a-popconfirm>
+                        </template>
+                    </Table>
+                </a-collapse-panel>
+            </a-collapse>
         </div>
     </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { flowDefineApi } from '@/api'
+import { flowDefineApi, flowModuleApi } from '@/api'
 import { Form, Table } from '@/components'
-import { developItems } from '../form_items'
+import { developFlowItems } from '../form_items'
 import SetFlow from './operation/setFlow.vue'
 import CopyFlow from './operation/copyFlow.vue'
 import GetFlowVersion from './operation/getFlowVersion.vue'
+import SetFlowParams from './operation/setFlowParams.vue'
 
 const route = useRoute()
 const TableRef = ref(null)
 const VersionRef = ref(null)
-const store = useStore()
-const appInfo = computed(() => store.state.appInfo)
+const VariableTableRef = ref(null)
+const StageTableRef = ref(null)
+const RoleTableRef = ref(null)
+const OrganizeTableRef = ref(null)
+const moduleId = computed(() => route.query.moduleId || '')
 const flowState = {
     A: { text: '草稿', color: '' },
     B: { text: '正常', color: 'blue' },
@@ -66,20 +136,23 @@ const flowState = {
     D: { text: '禁用', color: 'red' },
     E: { text: '已发布', color: 'green' },
 }
+const varType = {
+    E: '集合',
+    S: '单值',
+}
+const activeKeys = ref(['variables'])
 const params = reactive({})
 const reload = async () => {
     await nextTick()
-    const { moduleId } = route.query
-    if (!moduleId) return
+    if (!moduleId.value) return
     await TableRef.value?.reload({
-        moduleId,
+        moduleId: moduleId.value,
         '(like)flowName_lk': params.flowName,
     })
 }
 const openVersion = row => {
     VersionRef.value?.open(row)
 }
-
 const enableFlow = async ({ flowCode }) => {
     const { code } = await flowDefineApi.enable(flowCode)
     if (code === 0) {
@@ -108,17 +181,55 @@ const removeFlow = async ({ flowCode }) => {
         await reload()
     }
 }
+const reloadParams = async type => {
+    await nextTick()
+    if (!moduleId.value) return
+    const query = { moduleId: moduleId.value }
+    switch (type) {
+        case 'variable':
+            await VariableTableRef.value.reload(query)
+            break
+        case 'stage':
+            await StageTableRef.value.reload(query)
+            break
+        case 'role':
+            await RoleTableRef.value.reload(query)
+            break
+        case 'organize':
+            await OrganizeTableRef.value.reload(query)
+            break
+    }
+}
+const removeParams = async (type, row) => {
+    if (!moduleId.value) return
+    switch (type) {
+        case 'variable':
+            await flowModuleApi.deleteVariable(moduleId.value, row.varName)
+            break
+        case 'stage':
+            await flowModuleApi.deleteStage(moduleId.value, row.stageCode)
+            break
+        case 'role':
+            await flowModuleApi.deleteRole(moduleId.value, row.roleCode)
+            break
+        case 'organize':
+            await flowModuleApi.deleteOrganize(moduleId.value, row.roleCode)
+            break
+    }
+    message.success('删除成功')
+    await reloadParams(type)
+}
 
-onMounted(reload)
-watch(() => route.query.moduleId, (newVal) => {
-    params.moduleId = newVal || ''
+watch(() => moduleId.value, () => {
     reload()
-})
+    reloadParams('variable')
+}, { immediate: true })
 </script>
 
 <style scoped lang="less">
 .flow_panel {
     display: flex;
+    overflow: hidden;
 
     .left {
         flex: 2;
@@ -130,8 +241,7 @@ watch(() => route.query.moduleId, (newVal) => {
         flex: 1;
         display: flex;
         flex-direction: column;
-        margin-left: 20px;
-        overflow: hidden;
+        overflow: hidden auto;
     }
 }
 </style>
