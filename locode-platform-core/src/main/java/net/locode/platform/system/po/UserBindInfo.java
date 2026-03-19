@@ -14,7 +14,7 @@ import java.util.Date;
 @Data
 @Entity
 @Table(name = "F_USER_BIND_INFO")
-@Schema(title = "用户绑定信息", description="用户绑定信息, 绑定设备 第三方账号，等等")
+@Schema(title = "用户绑定信息", description="用户绑定信息, 绑定客户端设备 和 第三方认证账号")
 public class UserBindInfo implements Serializable {
 
     @Serial
@@ -27,7 +27,7 @@ public class UserBindInfo implements Serializable {
 
     @Id
     @Column(name = "INFO_TYPE")
-    @Schema(title = "信息类别", description = " WX 微信 ，DD 丁丁， QQ QQ ，PC 电脑 ， CP 手机（cell phone）等等")
+    @Schema(title = "信息类别", description = " WX 微信 ，DD 丁丁， QQ QQ，FS 飞书，PC 电脑 ， CP 手机（cell phone）")
     private String infoType;
 
     @Column(name = "BIND_ID")

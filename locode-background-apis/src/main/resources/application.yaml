@@ -136,3 +136,39 @@ framework:
       data-space-limit: 5
       app-number-limit: 2
       file-space-limit: 5
+
+# 第三方认证配置
+third:
+  auth:
+    # 微信配置
+    wx:
+      enabled: false
+      app-id: your_wx_app_id
+      app-secret: ${WX_APP_SECRET:}
+      redirect-uri: https://your-domain.com/apis/sys/third/callback/WX
+      scope: snsapi_userinfo
+    # 钉钉配置
+    dd:
+      enabled: false
+      app-id: your_dd_app_id
+      app-secret: ${DD_APP_SECRET:}
+      redirect-uri: https://your-domain.com/apis/sys/third/callback/DD
+      scope: openid
+    # QQ配置
+    qq:
+      enabled: false
+      app-id: your_qq_app_id
+      app-secret: ${QQ_APP_SECRET:}
+      redirect-uri: https://your-domain.com/apis/sys/third/callback/QQ
+      scope: get_user_info
+    # 飞书配置
+    fs:
+      enabled: false
+      app-id: your_fs_app_id
+      app-secret: ${FS_APP_SECRET:}
+      redirect-uri: https://your-domain.com/apis/sys/third/callback/FS
+      scope:
+    # 扫码登录配置
+    qrcode:
+      base-url: https://your-domain.com/apis/sys/third/qrcode/scan
+      expire-minutes: 3

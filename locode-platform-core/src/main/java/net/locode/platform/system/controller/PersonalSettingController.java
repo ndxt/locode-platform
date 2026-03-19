@@ -223,7 +223,7 @@ public class PersonalSettingController extends BaseController {
         personalSettingManager.saveUserAppSetUp(userInfo.getUserCode(), applicationId, userSetUp);
     }
 
-    //-----------------------------绑定相关接口------------------------------------------------------------------
+    //-----------------------------绑定客户端设备相关接口------------------------------------------------------------------
     @Operation(summary = "绑定设备|客户端", description = "将用户与指定设备进行绑定，支持PC、手机等设备类型")
     @PostMapping(value = "/bindClient")
     @WrapUpResponseBody
