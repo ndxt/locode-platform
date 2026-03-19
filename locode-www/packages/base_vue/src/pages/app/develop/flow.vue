@@ -15,32 +15,29 @@
                 </template>
                 <template #operation="row">
                     <SetFlow :row="row" @ok="reload" />
-                    <a-tooltip title="复制" placement="top">
-                        <CopyOutlined class="blue" @click="openCopy(row)" />
-                    </a-tooltip>
+                    <CopyFlow :row="row" @ok="reload" />
                     <a-tooltip title="版本" placement="top">
                         <ProfileOutlined class="orange" @click="openVersion(row)" />
                     </a-tooltip>
-                    <a-tooltip :title="row.flowState === 'D' ? '启用' : '禁用'">
-                        <CheckCircleOutlined v-if="row.flowState === 'D'" class="green" @click="enableFlow(row)" />
-                        <StopOutlined v-else class="red" @click="disableFlow(row)" />
-                    </a-tooltip>
-                    <a-popconfirm :title="`发布（${row.flowName}）？`" @confirm="publishFlow(row)">
-                        <a-tooltip title="发布" placement="right">
-                            <SendOutlined class="orange" />
+                    <template v-if="row.flowState !== 'E'">
+                        <a-tooltip :title="row.flowState === 'D' ? '启用' : '禁用'">
+                            <CheckCircleOutlined v-if="row.flowState === 'D'" class="green" @click="enableFlow(row)" />
+                            <StopOutlined v-else class="red" @click="disableFlow(row)" />
                         </a-tooltip>
-                    </a-popconfirm>
-                    <a-popconfirm :title="`删除（${row.flowName}）？`" @confirm="removeFlow(row)">
-                        <DeleteOutlined class="red" />
-                    </a-popconfirm>
+                        <a-popconfirm :title="`发布（${row.flowName}）？`" placement="left" @confirm="publishFlow(row)">
+                            <a-tooltip title="发布">
+                                <SendOutlined class="orange" />
+                            </a-tooltip>
+                        </a-popconfirm>
+                        <a-popconfirm :title="`删除（${row.flowName}）？`" @confirm="removeFlow(row)">
+                            <DeleteOutlined class="red" />
+                        </a-popconfirm>
+                    </template>
                 </template>
             </Table>
-
-            <CopyFlow ref="CopyRef" @ok="reload" />
             <GetFlowVersion ref="VersionRef" />
         </div>
         <div class="right">
-            2
         </div>
     </div>
 </template>
@@ -59,7 +56,6 @@ import GetFlowVersion from './operation/getFlowVersion.vue'
 
 const route = useRoute()
 const TableRef = ref(null)
-const CopyRef = ref(null)
 const VersionRef = ref(null)
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
@@ -76,13 +72,9 @@ const reload = async () => {
     const { moduleId } = route.query
     if (!moduleId) return
     await TableRef.value?.reload({
-        ...params,
         moduleId,
-        // '(like)versionLabel_lk': versionLabel,
+        '(like)flowName_lk': params.flowName,
     })
-}
-const openCopy = row => {
-    CopyRef.value?.open(row)
 }
 const openVersion = row => {
     VersionRef.value?.open(row)
@@ -102,8 +94,8 @@ const disableFlow = async ({ flowCode }) => {
         await reload()
     }
 }
-const publishFlow = async row => {
-    const { code } = await flowDefineApi.publish(row)
+const publishFlow = async ({ flowCode }) => {
+    const { code } = await flowDefineApi.publish(flowCode)
     if (code === 0) {
         message.success('发布成功')
         await reload()

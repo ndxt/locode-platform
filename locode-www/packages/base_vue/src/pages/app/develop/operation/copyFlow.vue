@@ -1,9 +1,12 @@
 <template>
-  <Modal title="复制流程" :after="after" :submit="submit" :close="close">
+  <Modal title="复制流程" :width="450" :after="after" :submit="submit" :close="close">
     <template #icon>
-      <span class="hidden_trigger" />
+      <a-tooltip title="复制">
+        <CopyOutlined class="orange" />
+      </a-tooltip>
     </template>
-    <Form ref="FormRef" :items="items" :data="formData" :disabled="loading" :labelCol="{ span: 5 }" />
+    <Form ref="FormRef" :items="developItems.copyFlowItem" :data="formData" :disabled="loading"
+      :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 
@@ -14,30 +17,25 @@ import { flowDefineApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { developItems } from '../../form_items'
 
+const props = defineProps({
+  row: Object,
+})
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const loading = ref(false)
-const current = ref(null)
 const formData = reactive({})
-
-const items = developItems.copyFlowItem
-
-const open = row => {
-  current.value = row || null
-}
-
-const after = read => {
-  read()
-  Object.keys(formData).forEach(key => delete formData[key])
-  if (current.value) {
-    Object.assign(formData, {
-      flowCode: current.value.flowCode,
-      version: current.value.version || current.value.flowVersion || 0,
-      flowName: `${current.value.flowName || current.value.flowCode}-副本`,
-    })
+const after = async read => {
+  const { row } = props
+  if (row) {
+    const { code, data } = await flowDefineApi.get(row.flowCode)
+    read()
+    if (code === 0) {
+      Object.assign(formData, data)
+      formData.flowName = `${data.flowName}-副本`
+    }
   }
+  read()
 }
-
 const submit = async () => {
   await FormRef.value?.Form.validateFields()
   loading.value = true
@@ -48,21 +46,11 @@ const submit = async () => {
     return true
   }
   loading.value = false
-  return false
 }
-
 const close = () => {
   FormRef.value?.Form.resetFields()
   loading.value = false
 }
-
-defineExpose({
-  open,
-})
 </script>
 
-<style scoped lang="less">
-.hidden_trigger {
-  display: none;
-}
-</style>
+<style scoped lang="less"></style>

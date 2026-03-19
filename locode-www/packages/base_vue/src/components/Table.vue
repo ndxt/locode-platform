@@ -202,6 +202,10 @@ defineExpose({
         margin: 0 5px;
     }
 
+    .ant-tag {
+        margin: 0 5px;
+    }
+
     .ant-select {
         min-width: 0;
 
