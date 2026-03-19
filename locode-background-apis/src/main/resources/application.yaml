@@ -62,6 +62,9 @@ framework:
     repo-dir: ${framework.app.home}/repo
     psw-encrypt-type: Sha1_SALT
     psw-validity-period: 180
+  # 幂等性检查配置
+  idempotent:
+    use-redis: true  # true=使用Redis（多实例部署），false=使用本地内存（单机部署）
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://192.168.134.250:30308/locodetest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true

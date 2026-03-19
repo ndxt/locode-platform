@@ -3,16 +3,24 @@ package net.locode.platform.config;
 import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.support.config.FastJsonConfig;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
+import jakarta.annotation.Resource;
+import net.locode.platform.framework.idempotent.IdempotentInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Configuration
-public class JsonMessageConverterConfigurer implements WebMvcConfigurer {
+public class PlatfromWebMvcConfigurer implements WebMvcConfigurer {
+
+    @Resource
+    private IdempotentInterceptor idempotentInterceptor;
+
+    // 配置 JSON 转换器
     @Override
     public void configureMessageConverters(List<HttpMessageConverter<?>> converters) {
         FastJsonHttpMessageConverter converter = MvcConfigUtil.fastJsonHttpMessageConverter();
@@ -27,5 +35,19 @@ public class JsonMessageConverterConfigurer implements WebMvcConfigurer {
         converter.setSupportedMediaTypes(fastMediaTypes);
 
         converters.add(0,converter);
+    }
+
+    // 添加幂等拦截器 ， 可以注释下面的代码关闭这个特性
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        // 注册幂等性拦截器，拦截所有请求
+        registry.addInterceptor(idempotentInterceptor)
+                .addPathPatterns("/**")
+                .excludePathPatterns(
+                        "/swagger-ui/**",
+                        "/v3/api-docs/**",
+                        "/swagger-resources/**",
+                        "/webjars/**"
+                );
     }
 }
