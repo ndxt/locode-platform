@@ -1,5 +1,6 @@
 package net.locode.platform.page.controller;
 
+import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -50,6 +51,18 @@ public class PageController extends ResourceBaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         pageDraft.setLastUpdator(currentUser.getUserCode());
         return pageDefineManager.updatePageDraft(pageDraft);
+    }
+
+    @Operation(summary = "获取页面草稿", description = "根据页面ID获取页面草稿信息")
+    @Parameter(name = "pageId", description = "页面ID", required = true)
+    @GetMapping("/draft/{pageId}")
+    @WrapUpResponseBody
+    public PageDraft getPageDraft(@PathVariable String pageId, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
+        SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
+                pageDraft.getApplicationId(), currentUser.getUserCode());
+        return pageDraft;
     }
 
     @Operation(summary = "发布页面草稿", description = "将草稿发布为正式页面")
@@ -103,4 +116,39 @@ public class PageController extends ResourceBaseController {
                 pageDraft.getApplicationId(), currentUser.getUserCode());
         pageDefineManager.deleteFromRecycleBin(pageDraft.getApplicationId(), pageId);
     }
+
+    @Operation(summary = "获取页面定义JSON", description = "根据页面ID获取页面定义的JSON内容，自动根据设备类型返回PC端或移动端页面")
+    @Parameter(name = "pageId", description = "页面ID", required = true)
+    @GetMapping("/definition/{pageId}")
+    @WrapUpResponseBody
+    public JSONObject getPageDefinition(@PathVariable String pageId, HttpServletRequest request) {
+        if (isMobileDevice(request)) {
+            return pageDefineManager.getAppPageDefJson(pageId);
+        }
+        return pageDefineManager.getPcPageDefJson(pageId);
+    }
+
+    @Operation(summary = "获取页面草稿定义JSON", description = "根据页面ID获取页面草稿定义的JSON内容，自动根据设备类型返回PC端或移动端页面")
+    @Parameter(name = "pageId", description = "页面ID", required = true)
+    @GetMapping("/draftDefinition/{pageId}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public JSONObject getPageDraftDefinition(@PathVariable String pageId, HttpServletRequest request) {
+        if (isMobileDevice(request)) {
+            return pageDefineManager.getAppPageDraftDefJson(pageId);
+        }
+        return pageDefineManager.getPcPageDraftDefJson(pageId);
+    }
+
+    private boolean isMobileDevice(HttpServletRequest request) {
+        String userAgent = request.getHeader("User-Agent");
+        if (userAgent == null) {
+            return false;
+        }
+        userAgent = userAgent.toLowerCase();
+        return userAgent.contains("mobile") || userAgent.contains("android")
+            || userAgent.contains("iphone") || userAgent.contains("ipad")
+            || userAgent.contains("ipod") || userAgent.contains("windows phone");
+    }
+
 }

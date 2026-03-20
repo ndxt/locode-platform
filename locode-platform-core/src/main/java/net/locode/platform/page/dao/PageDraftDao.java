@@ -1,5 +1,6 @@
 package net.locode.platform.page.dao;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -78,5 +79,17 @@ public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
         DatabaseOptUtils.doExecuteSql(this,
                 "update f_page_draft set IS_DELETED = 'F', publish_time = ?  where page_id = ?",
                 new Object[]{DatetimeOpt.currentUtilDate(), pageId});
+    }
+
+    public JSONObject getPcPageDefJson(String pageId){
+        return DatabaseOptUtils.getObjectBySqlAsJson(this,
+                "select PAGE_DEFINITION, DATA_STRUCTURE from f_page_draft where page_id = ?",
+                new Object[]{pageId});
+    }
+
+    public JSONObject getAppPageDefJson(String pageId){
+        return DatabaseOptUtils.getObjectBySqlAsJson(this,
+                "select APP_PAGE_DEFINITION, DATA_STRUCTURE from f_page_draft where page_id = ?",
+                new Object[]{pageId});
     }
 }

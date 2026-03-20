@@ -1,13 +1,11 @@
 package net.locode.platform.page.po;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -53,15 +51,18 @@ public class PageDraft implements Serializable {
 
     @Column(name = "APP_PAGE_DEFINITION")
     @Schema(title = "移动页面json", description = "移动页面json")
-    private String appPageDefinition;
+    @Basic(fetch = FetchType.LAZY)
+    private JSONObject appPageDefinition;
 
     @Column(name = "PAGE_DEFINITION")
     @Schema(title = "页面定义json", description = "页面定义json")
-    private String pageDefinition;
+    @Basic(fetch = FetchType.LAZY)
+    private JSONObject pageDefinition;
 
     @Column(name = "DATA_STRUCTURE")
-    @Schema(title = "数据结构", description = "数据结构")
-    private String dataStructure;
+    @Schema(title = "数据结构和通用的函数", description = "数据结构和通用的函数")
+    @Basic(fetch = FetchType.LAZY)
+    private JSONObject dataStructure;
 
     @Column(name = "publish_time")
     @Schema(title = "发布时间", description = "发布时间")

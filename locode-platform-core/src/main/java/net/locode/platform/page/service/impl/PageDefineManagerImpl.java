@@ -1,5 +1,6 @@
 package net.locode.platform.page.service.impl;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
@@ -32,15 +33,6 @@ public class PageDefineManagerImpl implements PageDefineManager {
         pageDraft.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         pageDraftDao.saveNewObject(pageDraft);
         return pageDraft;
-    }
-
-    @Override
-    public PageDraft savePageDraft(PageDraft pageDraft) {
-        if (StringUtils.isBlank(pageDraft.getPageId())) {
-            return createPageDraft(pageDraft);
-        } else {
-            return updatePageDraft(pageDraft);
-        }
     }
 
     @Override
@@ -133,6 +125,26 @@ public class PageDefineManagerImpl implements PageDefineManager {
     @Override
     public PageDefine getPageDefine(String pageId) {
         return pageDefineDao.getObjectById(pageId);
+    }
+
+    @Override
+    public JSONObject getPcPageDefJson(String pageId) {
+        return pageDefineDao.getPcPageDefJson(pageId);
+    }
+
+    @Override
+    public JSONObject getAppPageDefJson(String pageId) {
+        return pageDefineDao.getAppPageDefJson(pageId);
+    }
+
+    @Override
+    public JSONObject getPcPageDraftDefJson(String pageId) {
+        return pageDraftDao.getPcPageDefJson(pageId);
+    }
+
+    @Override
+    public JSONObject getAppPageDraftDefJson(String pageId) {
+        return pageDraftDao.getAppPageDefJson(pageId);
     }
 
 

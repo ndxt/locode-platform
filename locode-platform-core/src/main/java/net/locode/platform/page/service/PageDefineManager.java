@@ -1,5 +1,6 @@
 package net.locode.platform.page.service;
 
+import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
 
@@ -17,13 +18,6 @@ public interface PageDefineManager {
      * @return 保存后的页面草稿
      */
     PageDraft createPageDraft(PageDraft pageDraft);
-
-    /**
-     * 保存草稿（新建或更新）
-     * @param pageDraft 页面草稿信息
-     * @return 保存后的页面草稿
-     */
-    PageDraft savePageDraft(PageDraft pageDraft);
 
     /**
      * 修改草稿
@@ -86,5 +80,33 @@ public interface PageDefineManager {
      * @return 页面定义
      */
     PageDefine getPageDefine(String pageId);
+
+    /**
+     * 获取PC端页面定义JSON
+     * @param pageId 页面ID
+     * @return 包含PAGE_DEFINITION和DATA_STRUCTURE的JSON
+     */
+    JSONObject getPcPageDefJson(String pageId);
+
+    /**
+     * 获取移动端页面定义JSON
+     * @param pageId 页面ID
+     * @return 包含APP_PAGE_DEFINITION和DATA_STRUCTURE的JSON
+     */
+    JSONObject getAppPageDefJson(String pageId);
+
+    /**
+     * 获取PC端页面草稿定义JSON
+     * @param pageId 页面ID
+     * @return 包含PAGE_DEFINITION和DATA_STRUCTURE的JSON
+     */
+    JSONObject getPcPageDraftDefJson(String pageId);
+
+    /**
+     * 获取移动端页面草稿定义JSON
+     * @param pageId 页面ID
+     * @return 包含APP_PAGE_DEFINITION和DATA_STRUCTURE的JSON
+     */
+    JSONObject getAppPageDraftDefJson(String pageId);
 
 }
