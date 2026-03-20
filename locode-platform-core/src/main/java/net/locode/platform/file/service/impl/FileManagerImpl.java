@@ -349,8 +349,7 @@ public class FileManagerImpl implements FileManager {
 
         if("W".equals(power)){
             return StringUtils.isNotBlank(SecurityMetadata.getUserGroupRoleCode(
-                    userInfo.getUserCode(), libraryInfo.getTopUnit(), libraryInfo.getLibraryId()));
-
+                    libraryInfo.getTopUnit(), userInfo.getUserCode(), libraryInfo.getLibraryId()));
         }
         return false;
     }
@@ -477,9 +476,8 @@ public class FileManagerImpl implements FileManager {
 
         if("W".equals(power)){
             if(StringUtils.isNotBlank(SecurityMetadata.getUserGroupRoleCode(
-                    userInfo.getUserCode(), libraryInfo.getTopUnit(), fileInfo.getApplicationId())))
+                    libraryInfo.getTopUnit(), userInfo.getUserCode(), fileInfo.getApplicationId())))
                 return true;
-
         }
         throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
     }

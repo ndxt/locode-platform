@@ -98,7 +98,7 @@ public class GroupController extends BaseController {
     public void leaderHandOver(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         String roleCode = SecurityMetadata.getUserGroupRoleCode(
-                currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
+                workGroup.getTopUnit(), currentUser.getUserCode(), workGroup.getGroupId());
 
         if(!ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(roleCode)){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "权限不足：用户不是对应的工作组组长！");

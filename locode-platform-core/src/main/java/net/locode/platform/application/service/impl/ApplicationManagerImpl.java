@@ -161,6 +161,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         fileLibraryInfo.setLibraryType("I");
         fileLibraryInfo.setTopUnit(applicationInfo.getTopUnit());
         fileLibraryInfo.setCreator(currentUser.getUserCode());
+        fileLibraryInfo.setOwnUser(currentUser.getUserCode());
         fileLibraryInfo.setLastUpdator(currentUser.getUserCode());
         fileLibraryInfo.setOwnUnit(applicationInfo.getTopUnit());
         fileManager.createFileLibraryInfo(fileLibraryInfo);
