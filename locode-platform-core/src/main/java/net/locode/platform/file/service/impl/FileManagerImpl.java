@@ -175,7 +175,7 @@ public class FileManagerImpl implements FileManager {
         rootFolder.setLibraryId(fileLibraryInfo.getLibraryId());
         rootFolder.setFolderName("root");
         rootFolder.setParentFolder("/");
-        rootFolder.setReadPower("P");// 默认只有显式授权才可以访问
+        rootFolder.setReadPower("W");// 默认只有项目组成员可以写
         rootFolder.setWritePower("W"); // 默认只有项目组成员可以写
         rootFolder.setCreator(fileLibraryInfo.getCreator());
         rootFolder.setLastUpdator(fileLibraryInfo.getCreator());
