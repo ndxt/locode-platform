@@ -1,6 +1,5 @@
 package net.locode.platform.framework.common;
 
-import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import jakarta.servlet.http.Cookie;
@@ -35,12 +34,15 @@ public final class WebOptUtils {
         WebOptUtils.exceptionNotAsHttpError = exceptionNotAsHttpError;
     }
 
-    public static boolean isAjax(HttpServletRequest request) {
-        return StringUtils.equals("XMLHttpRequest", request.getHeader("X-Requested-With"))
-            || StringUtils.contains(request.getHeader("content-type"),"application/json")
-            || StringUtils.contains(request.getHeader("accept"),"application/json")
-            || BooleanBaseOpt.castObjectToBoolean(
-                request.getParameter("ajax"), false);
+    public static boolean isMobileDevice(HttpServletRequest request) {
+        String userAgent = request.getHeader("User-Agent");
+        if (userAgent == null) {
+            return false;
+        }
+        userAgent = userAgent.toLowerCase();
+        return userAgent.contains("mobile") || userAgent.contains("android")
+                || userAgent.contains("iphone") || userAgent.contains("ipad")
+                || userAgent.contains("ipod") || userAgent.contains("windows phone");
     }
 
     /**

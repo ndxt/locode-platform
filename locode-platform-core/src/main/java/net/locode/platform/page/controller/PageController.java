@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.ResourceBaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -122,7 +123,7 @@ public class PageController extends ResourceBaseController {
     @GetMapping("/definition/{pageId}")
     @WrapUpResponseBody
     public JSONObject getPageDefinition(@PathVariable String pageId, HttpServletRequest request) {
-        if (isMobileDevice(request)) {
+        if (WebOptUtils.isMobileDevice(request)) {
             return pageDefineManager.getAppPageDefJson(pageId);
         }
         return pageDefineManager.getPcPageDefJson(pageId);
@@ -134,21 +135,10 @@ public class PageController extends ResourceBaseController {
     @WrapUpResponseBody
     @CertificateFilter
     public JSONObject getPageDraftDefinition(@PathVariable String pageId, HttpServletRequest request) {
-        if (isMobileDevice(request)) {
+        if (WebOptUtils.isMobileDevice(request)) {
             return pageDefineManager.getAppPageDraftDefJson(pageId);
         }
         return pageDefineManager.getPcPageDraftDefJson(pageId);
-    }
-
-    private boolean isMobileDevice(HttpServletRequest request) {
-        String userAgent = request.getHeader("User-Agent");
-        if (userAgent == null) {
-            return false;
-        }
-        userAgent = userAgent.toLowerCase();
-        return userAgent.contains("mobile") || userAgent.contains("android")
-            || userAgent.contains("iphone") || userAgent.contains("ipad")
-            || userAgent.contains("ipod") || userAgent.contains("windows phone");
     }
 
 }
