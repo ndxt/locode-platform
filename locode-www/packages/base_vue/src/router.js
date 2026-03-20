@@ -10,7 +10,7 @@ import {
     Application, App, Design, Develop, Setting, Recycle
 } from '@/pages'
 
-const { AUTH, NO_AUTH } = store.state.config
+const getConfig = () => store.state?.config || {}
 
 const router = createRouter({
     history: createWebHashHistory(),
@@ -87,6 +87,7 @@ const beforeAuth = to => {
 
 router.beforeEach(async (to, from, next) => {
     const { name } = to
+    const { AUTH, NO_AUTH } = getConfig()
     if (NO_AUTH.includes(name)) {
         return next()
     }

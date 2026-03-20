@@ -32,7 +32,7 @@ export const developFlowVariableColumn = [
   { title: '类型', dataIndex: 'varType', align: 'center' },
   { title: '默认值', dataIndex: 'defaultValue' },
   { title: '说明', dataIndex: 'varDesc' },
-  { title: '操作', dataIndex: 'operation', width: 90 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developFlowStageColumn = [
   { title: '代码', dataIndex: 'stageCode' },
@@ -42,20 +42,20 @@ export const developFlowStageColumn = [
   { title: '顺序', dataIndex: 'stageOrder', align: 'center' },
   { title: '超时API', dataIndex: 'expireCallApi' },
   { title: '预警参数', dataIndex: 'warningParam' },
-  { title: '操作', dataIndex: 'operation', width: 90 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developFlowRoleColumn = [
   { title: '代码', dataIndex: 'roleCode' },
   { title: '名称', dataIndex: 'roleName' },
   { title: '表达式', dataIndex: 'formulaCode' },
   { title: '排序', dataIndex: 'roleOrder', align: 'center' },
-  { title: '操作', dataIndex: 'operation', width: 90 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developFlowOrganizeColumn = [
   { title: '代码', dataIndex: 'roleCode' },
   { title: '名称', dataIndex: 'roleName' },
   { title: '排序', dataIndex: 'roleOrder', align: 'center' },
-  { title: '操作', dataIndex: 'operation', width: 90 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developFlowVersionColumn = [
   { title: '流程名称', dataIndex: 'flowName' },

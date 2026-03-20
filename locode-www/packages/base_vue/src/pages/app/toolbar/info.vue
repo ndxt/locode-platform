@@ -1,12 +1,6 @@
 ﻿<template>
-  <a-drawer v-model:open="visible" placement="right" :width="500" :closable="false"
+  <a-drawer v-model:open="visible" :title="appInfo.appName || '应用信息'" placement="right" :width="500" :closable="false"
     :maskStyle="{ background: 'transparent' }" :class="{ useDark }">
-    <template #title>
-      <div class="title">
-        <div>{{ appInfo.appName || '应用信息' }}</div>
-        <a-image :preview="false" :src="fileApi.preview(appInfo.logoFileId)" :fallback="getImgUrl('centit_icon.png')" />
-      </div>
-    </template>
     <div class="operate">
       <div>
         <SetMember :appInfo="appInfo" :disabledOption="memberCodes" @ok="reload" />
@@ -50,11 +44,14 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
-import { appApi, fileApi, groupApi } from '@/api'
-import { getCache, getImgUrl } from '@/utils'
+import { appApi, groupApi } from '@/api'
+import { getCache } from '@/utils'
 import { Empty } from '@/components'
 import SetMember from './operation/setMember.vue'
 
+const props = defineProps({
+  logo: { type: Function, default: () => '' },
+})
 const route = useRoute()
 const router = useRouter()
 const store = useStore()
@@ -101,16 +98,6 @@ defineExpose({
 </script>
 
 <style scoped lang="less">
-.title {
-  display: flex;
-  align-items: center;
-
-  :deep(.ant-image) {
-    max-height: 40px;
-    margin-left: 10px;
-  }
-}
-
 .operate {
   display: flex;
   justify-content: space-between;

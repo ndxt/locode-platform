@@ -74,7 +74,7 @@
                         </template>
                     </Table>
                 </a-collapse-panel>
-                <a-collapse-panel key="role" header="流程角色">
+                <a-collapse-panel key="role" header="办件角色">
                     <div style="margin-bottom: 10px;">
                         <SetFlowParams type="role" @ok="reloadParams('role')" />
                         <a-button size="small" @click="reloadParams('role')">刷新</a-button>
@@ -90,7 +90,7 @@
                         </template>
                     </Table>
                 </a-collapse-panel>
-                <a-collapse-panel key="organize" header="流程机构">
+                <a-collapse-panel key="organize" header="组织角色">
                     <div style="margin-bottom: 10px;">
                         <SetFlowParams type="organize" @ok="reloadParams('organize')" />
                         <a-button size="small" @click="reloadParams('organize')">刷新</a-button>
@@ -224,7 +224,7 @@ watch(() => moduleId.value, async () => {
     await Promise.allSettled([
         reloadParams('variable'),
         reloadParams('stage'),
-        // reloadParams('role'),
+        reloadParams('role'),
         reloadParams('organize'),
     ])
     activeKeys.value = ['variable']

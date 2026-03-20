@@ -1,29 +1,29 @@
 ﻿<template>
-    <a-drawer v-model:open="visible" :title="library.libraryName || '文件库'" placement="right" :width="500"
-        :closable="false" :maskStyle="{ background: 'transparent' }" :class="{ useDark }">
+    <a-drawer v-model:open="visible" :title="appInfo.appName || '文件库'" placement="right" :width="500" :closable="false"
+        :maskStyle="{ background: 'transparent' }" :class="{ useDark }">
         <a-breadcrumb>
             <a-breadcrumb-item v-for="v in paths" :key="v.folderId">
                 <a href="javascript:void(0);" @click="back(v)">{{ v.folderName }}</a>
             </a-breadcrumb-item>
         </a-breadcrumb>
-
         <div class="operate">
-            <a-checkbox v-model:checked="checkedAll" @change="toggleAll">全选</a-checkbox>
+            <a-checkbox v-if="paths.length > 1" v-model:checked="checkedAll" @change="toggleAll">全选</a-checkbox>
             <div>
-                <UploadFile :path="paths" @ok="reload" />
+                <UploadFile v-if="paths.length > 1" :path="paths" @ok="reload" />
                 <SetFolder :path="paths" @ok="reload" />
-                <a-tooltip title="批量下载">
-                    <DownloadOutlined class="blue" :class="{ ban: !selected.length }" @click="downloadSelected" />
-                </a-tooltip>
-                <a-popconfirm :title="`删除选中的 ${selected.length} 个文件？`" :disabled="!selected.length"
-                    @confirm="removeSelected">
-                    <a-tooltip title="批量删除">
-                        <DeleteOutlined class="red" :class="{ ban: !selected.length }" />
+                <template v-if="selected.length">
+                    <a-tooltip title="批量下载">
+                        <DownloadOutlined class="blue" @click="downloadSelected" />
                     </a-tooltip>
-                </a-popconfirm>
+                    <a-popconfirm :title="`删除选中的 ${selected.length} 个文件？`" :disabled="!selected.length"
+                        @confirm="removeSelected">
+                        <a-tooltip title="批量删除">
+                            <DeleteOutlined class="red" />
+                        </a-tooltip>
+                    </a-popconfirm>
+                </template>
             </div>
         </div>
-
         <a-spin v-if="loading" class="center" />
         <template v-else>
             <ul v-if="list.length > 0">
@@ -64,7 +64,7 @@
                                 </template>
                                 <template v-else>
                                     <a-menu-item>
-                                        <GetDetail :row="v" :path="paths" />
+                                        <GetFileDetail :row="v" :path="paths" />
                                     </a-menu-item>
                                     <a-menu-item>
                                         <a download :href="fileApi.downloadFile(v.fileId)">下载</a>
@@ -92,13 +92,12 @@ import { fileApi, folderApi, libraryApi } from '@/api'
 import { getFileIcon } from '@/utils'
 import { Empty } from '@/components'
 import UploadFile from './operation/uploadFile.vue'
-import GetDetail from './operation/getDetail.vue'
+import GetFileDetail from './operation/getFileDetail.vue'
 import SetFolder from './operation/setFolder.vue'
 
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
 const useDark = computed(() => store.getters.useDark)
-
 const visible = ref(false)
 const loading = ref(false)
 const library = ref({})
@@ -116,28 +115,31 @@ const init = async () => {
     const { code, data } = await libraryApi.get(appInfo.value.applicationId)
     if (code === 0) {
         library.value = data
-        paths.value = [{ folderId: data.libraryId, folderName: '. .' }]
+        paths.value = [{
+            ...data,
+            folderId: data.libraryId,
+            folderName: data.libraryName,
+        }]
     }
     loading.value = false
 }
-
 const reload = async () => {
+    if (!paths.value.length) return
     const folderId = paths.value[paths.value.length - 1]?.folderId || ''
     loading.value = true
     checkedAll.value = false
     selected.value = []
     list.value = []
-
-    const [
-        { code: folderCode, data: folderData },
-        { code: fileCode, data: fileData }
-    ] = await Promise.all([
-        folderApi.get(folderId),
-        folderApi.list(folderId),
-    ])
-
-    if (folderCode === 0) list.value.push(...folderData)
-    if (fileCode === 0) list.value.push(...fileData)
+    const { code, data } = await folderApi.get(folderId)
+    if (code === 0) {
+        list.value.push(...data)
+    }
+    if (paths.value.length > 1) {
+        const { code, data } = await folderApi.list(folderId)
+        if (code === 0) {
+            list.value.push(...data)
+        }
+    }
     loading.value = false
 }
 const fileList = computed(() => list.value.filter(v => v.fileId))
@@ -163,9 +165,10 @@ const toggleRow = (fileId, checked) => {
     selected.value = selected.value.filter(key => key !== fileId)
 }
 
-const to = async ({ folderId, folderName, fileId }) => {
+const to = async row => {
+    const { fileId } = row
     if (!fileId) {
-        paths.value.push({ folderId, folderName })
+        paths.value.push({ ...row })
         await reload()
     } else {
         window.open(fileApi.preview(fileId))
@@ -242,6 +245,8 @@ defineExpose({
 
     div {
         display: flex;
+        flex: auto;
+        justify-content: flex-end;
 
         &>* {
             margin: 0 5px;

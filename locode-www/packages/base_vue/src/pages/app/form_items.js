@@ -1,5 +1,3 @@
-import { readonly } from "vue"
-
 const inputItem = (label = '名称') => ({ label, type: 'Input', property: { allowClear: true, style: { width: '180px' } } })
 const buttonItem = [
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
@@ -156,14 +154,14 @@ export const developFlowItems = {
         { key: 'warningParam', label: '预警参数', type: 'Input' },
     ],
     setFlowRoleItem: [
-        { key: 'roleCode', label: '角色代码', type: 'Input', validate: true },
-        { key: 'roleName', label: '角色名称', type: 'Input' },
+        { key: 'roleCode', label: '办件代码', type: 'Input', validate: true },
+        { key: 'roleName', label: '办件名称', type: 'Input' },
         { key: 'formulaCode', label: '规则表达式', type: 'Input' },
         { key: 'roleOrder', label: '排序', type: 'InputNumber', property: { style: { width: '100%' }, min: 0 } },
     ],
     setFlowOrganizeItem: [
-        { key: 'roleCode', label: '角色代码', type: 'Input', validate: true },
-        { key: 'roleName', label: '角色名称', type: 'Input' },
+        { key: 'roleCode', label: '组织代码', type: 'Input', validate: true },
+        { key: 'roleName', label: '组织名称', type: 'Input' },
         { key: 'roleOrder', label: '排序', type: 'InputNumber', property: { style: { width: '100%' }, min: 0 } },
     ],
 }
@@ -181,20 +179,29 @@ export const recycleItems = {
         ...buttonItem,
     ],
 }
+const folderPowerOptions = [
+    { value: 'A', label: '匿名，可公开读取静态资源' },
+    { value: 'G', label: '需用户登录' },
+    { value: 'T', label: '同租户' },
+    { value: 'W', label: '同工作组' },
+    { value: 'U', label: '同机构' },
+    { value: 'O', label: '仅所有者' },
+    { value: 'P', label: '仅平台组件' },
+]
 export const toolbarItems = {
     inviteMemberItem: ({ disabledOption }) => [
         { key: 'appName', label: '应用名称', readonly: true },
         { key: 'userCode', label: '用户', type: 'UserSelect', validate: true, property: { disabledOption } },
     ],
-    addFileItem: ({ formData: { libraryId, parentFolder }, uploadOk }) => [
-        { key: 'appName', label: '应用名称', readonly: true },
+    uploadFileItem: ({ formData: { libraryId, parentFolder }, uploadOk }) => [
         { key: 'path', label: '当前路径', readonly: true },
         { key: 'fileId', label: ' ', type: 'Upload', attrs: { colon: false }, property: { libraryId, folderPath: parentFolder, ok: uploadOk } },
     ],
     setFolderItem: [
-        { key: 'appName', label: '应用名称', readonly: true },
         { key: 'path', label: '当前路径', readonly: true },
-        { key: 'folderName', label: '文件夹名称', type: 'Input', validate: true },
+        { key: 'folderName', label: '名称', type: 'Input', validate: true },
+        { key: 'readPower', label: '读取权限', type: 'Select', property: { options: folderPowerOptions } },
+        { key: 'writePower', label: '写入权限', type: 'Select', property: { options: folderPowerOptions } },
     ],
 }
 

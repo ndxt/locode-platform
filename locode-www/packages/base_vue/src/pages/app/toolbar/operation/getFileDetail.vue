@@ -10,7 +10,11 @@
       <a-descriptions-item label="文件名">{{ info.fileName }}</a-descriptions-item>
       <a-descriptions-item label="文件大小">{{ `${(info.fileSize / 1024).toFixed(0)}KB` }}</a-descriptions-item>
       <a-descriptions-item label="文件类型">{{ info.fileType }}</a-descriptions-item>
-      <a-descriptions-item label="文件状态">{{ info.fileState }}</a-descriptions-item>
+      <a-descriptions-item label="文件状态">
+        <a-tag :bordered="false" :color="fileState[info.fileState].color">
+          {{ fileState[info.fileState].text }}
+        </a-tag>
+      </a-descriptions-item>
       <a-descriptions-item label="创建时间">{{ info.createTime }}</a-descriptions-item>
       <a-descriptions-item label="MD5">{{ info.fileMd5 }}</a-descriptions-item>
       <a-descriptions-item label="下载次数">{{ info.downloadTimes }}</a-descriptions-item>
@@ -31,6 +35,12 @@ const props = defineProps({
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
 const info = ref({})
+const fileState = {
+  C: { text: '正在上传', color: 'orange' },
+  N: { text: '正常', color: 'blue' },
+  Z: { text: '空文件', color: '' },
+  F: { text: '上传失败', color: 'red' },
+}
 const after = async read => {
   const { row, path } = props
   const { code, data } = await fileApi.get(row.fileId)

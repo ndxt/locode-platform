@@ -11,10 +11,10 @@
 import { h, ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
-import { message, Popconfirm } from 'ant-design-vue'
+import { message, Image, Popconfirm } from 'ant-design-vue'
 import * as Icons from '@ant-design/icons-vue'
-import { moduleApi } from '@/api'
-import { getCache, buildTree } from '@/utils'
+import { moduleApi, fileApi } from '@/api'
+import { getCache, getImgUrl, buildTree } from '@/utils'
 import Toolbar from './toolbar/index.vue'
 import SetModule from './develop/operation/setModule.vue'
 
@@ -25,6 +25,7 @@ const userInfo = getCache('userInfo')
 const isSystem = computed(() => store.state.isSystem)
 const isAdmin = computed(() => store.state.isAdmin)
 const isSA = computed(() => isSystem.value || isAdmin.value)
+const appInfo = computed(() => store.state.appInfo)
 const modules = ref([])
 const selected = ref([route.name])
 const openKey = ref(['develop'])
@@ -32,7 +33,11 @@ const items = computed(() => [
     { key: 'design', icon: h(Icons.ExperimentOutlined), label: '应用设计' },
     {
         key: 'develop',
-        icon: h(Icons.CodeOutlined),
+        icon: h(Image, {
+            preview: false,
+            src: fileApi.preview(appInfo.value.logoFileId),
+            fallback: getImgUrl('centit_icon.png'),
+        }),
         label: h('div', { class: 'develop_module' }, [
             h('label', '应用开发'),
             h(SetModule, {
@@ -128,6 +133,13 @@ onMounted(reload)
         flex: none;
         width: 300px;
         overflow: hidden auto;
+
+        :deep(.ant-image) {
+            display: flex;
+            max-width: 20px;
+            max-height: 20px;
+            margin-right: 10px;
+        }
 
         :deep(.anticon) {
             font-size: 18px;

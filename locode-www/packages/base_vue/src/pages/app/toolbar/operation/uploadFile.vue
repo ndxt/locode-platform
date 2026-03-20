@@ -1,11 +1,11 @@
 <template>
-  <Modal title="上传文件" :footer="false" :before="before" :after="after">
+  <Modal title="上传文件" :after="after" :footer="false">
     <template #icon>
-      <a-tooltip :title="useUpload ? '上传文件' : '请先进入子文件夹后再上传'">
-        <UploadOutlined class="blue" :class="{ ban: !useUpload }" />
+      <a-tooltip title="上传文件">
+        <UploadOutlined class="blue" />
       </a-tooltip>
     </template>
-    <Form :items="toolbarItems.addFileItem({ formData, uploadOk })" :data="formData" :labelCol="{ span: 5 }" />
+    <Form :items="toolbarItems.uploadFileItem({ formData, uploadOk })" :data="formData" :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
@@ -21,19 +21,13 @@ const props = defineProps({
 const emits = defineEmits(['ok'])
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
-const useUpload = computed(() => props.path.length > 1)
 const formData = reactive({})
-const before = async () => {
-  if (!useUpload.value) return
-  return true
-}
 const after = read => {
   read()
   const { path } = props
-  const { applicationId: libraryId, appName } = appInfo.value
+  const { applicationId: libraryId } = appInfo.value
   Object.assign(formData, {
     libraryId,
-    appName,
     parentFolder: path[path.length - 1]?.folderName,
     path: path.map(m => m.folderName).join(' / '),
   })

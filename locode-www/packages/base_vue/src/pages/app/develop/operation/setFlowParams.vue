@@ -41,13 +41,13 @@ const renderMode = reactive({
     set: flowModuleApi.setStage,
   },
   role: {
-    title: '流程角色',
+    title: '办件角色',
     items: developFlowItems.setFlowRoleItem,
     add: flowModuleApi.addRole,
     set: flowModuleApi.setRole,
   },
   organize: {
-    title: '流程机构',
+    title: '组织角色',
     items: developFlowItems.setFlowOrganizeItem,
     add: flowModuleApi.addOrganize,
     set: flowModuleApi.setOrganize,
