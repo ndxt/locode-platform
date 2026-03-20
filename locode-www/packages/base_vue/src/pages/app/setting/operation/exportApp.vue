@@ -1,7 +1,7 @@
 <template>
   <Modal title="按模块导出应用" :after="after" :submit="submit" :close="close">
     <template #icon>
-      <a-button class="pink">按模块导出</a-button>
+      <a-button class="orange">按模块导出</a-button>
     </template>
     <Form ref="FormRef" :items="settingItems.exportAppItem" :data="formData" :labelCol="{ span: 4 }" />
   </Modal>

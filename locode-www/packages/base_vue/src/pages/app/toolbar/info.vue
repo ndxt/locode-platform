@@ -1,6 +1,6 @@
 ﻿<template>
   <a-drawer v-model:open="visible" placement="right" :width="500" :closable="false"
-    :maskStyle="{ background: 'transparent' }">
+    :maskStyle="{ background: 'transparent' }" :class="{ useDark }">
     <template #title>
       <div class="title">
         <div>{{ appInfo.appName || '应用信息' }}</div>
@@ -17,7 +17,7 @@
           <SettingOutlined class="orange" @click="toSetting" />
         </a-tooltip>
         <a-tooltip title="帮助">
-          <QuestionCircleOutlined class="gray" @click="doc" />
+          <QuestionCircleOutlined style="color: #979797;" @click="doc" />
         </a-tooltip>
       </div>
     </div>
@@ -26,11 +26,11 @@
       <ul v-if="members.length > 0">
         <li v-for="v in members" :key="v.userCode">
           <a-avatar class="avatar" :style="{ backgroundColor: v.userCode === appInfo.creator ? '#884898' : '#7e96c6' }">
-            {{ (v.userName || '?').slice(0, 1) }}
+            {{ (v.userName || v.creator).slice(0, 1) }}
           </a-avatar>
           <div>
             <span>{{ v.userName || v.creator }}</span>
-            <span class="gray">{{ v.roleCode }}</span>
+            <span style="opacity: 0.5;">{{ v.roleCode }}</span>
           </div>
           <!-- <template v-if="leader"> -->
           <!-- <TransferAppAdminOperation v-if="v.workGroupParameter.roleCode === '组长'" :osInfo="appInfo.osInfo"
@@ -60,6 +60,7 @@ const router = useRouter()
 const store = useStore()
 const userInfo = getCache('userInfo')
 const appInfo = computed(() => store.state.appInfo)
+const useDark = computed(() => store.getters.useDark)
 const visible = ref(false)
 const loading = ref(false)
 const members = ref([])
@@ -133,14 +134,15 @@ ul {
   overflow: hidden auto;
 
   li {
-    width: 130px;
+    padding: 5px 10px;
     display: flex;
     align-items: center;
-    margin: 10px;
     position: relative;
     cursor: pointer;
     border: 1px solid transparent;
     border-radius: 5px;
+    width: 127px;
+
 
     &:hover {
       border-color: #1890ff;
@@ -156,6 +158,14 @@ ul {
       flex-direction: column;
       flex: auto;
     }
+  }
+}
+
+.useDark {
+
+  .operate,
+  ul {
+    color: #fff;
   }
 }
 </style>

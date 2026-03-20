@@ -106,14 +106,20 @@ export const developItems = {
         { key: 'iconUri', label: '图标', type: 'IconSelect' },
         { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
+}
+export const developPageItems = {
     reloadPageItem: [
         { key: 'pageName', ...inputItem() },
         ...buttonItem,
     ],
+}
+export const developDdeItems = {
     reloadDdeItem: [
         { key: 'optName', ...inputItem() },
         ...buttonItem,
     ],
+}
+export const developFlowItems = {
     reloadFlowItem: [
         { key: 'flowName', ...inputItem() },
         ...buttonItem,
@@ -130,6 +136,35 @@ export const developItems = {
     copyFlowItem: [
         { key: 'flowCode', label: '流程代码', readonly: true },
         { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
+    ],
+    setFlowVariableItem: [
+        { key: 'varName', label: '变量名', type: 'Input', validate: true },
+        { key: 'varDesc', label: '变量说明', type: 'Input' },
+        {
+            key: 'varType', label: '变量类型', type: 'Select',
+            property: { options: [{ label: '单值', value: 'S' }, { label: '集合', value: 'E' }] },
+        },
+        { key: 'defaultValue', label: '默认值', type: 'Input' },
+    ],
+    setFlowStageItem: [
+        { key: 'stageCode', label: '阶段代码', type: 'Input', validate: true },
+        { key: 'stageName', label: '阶段名称', type: 'Input' },
+        { key: 'timeLimit', label: '时间限制', type: 'Input' },
+        { key: 'expireOpt', label: '超时操作', type: 'Input' },
+        { key: 'stageOrder', label: '阶段顺序', type: 'InputNumber', property: { style: { width: '100%' }, min: 0 } },
+        { key: 'expireCallApi', label: '超时调用API', type: 'Input' },
+        { key: 'warningParam', label: '预警参数', type: 'Input' },
+    ],
+    setFlowRoleItem: [
+        { key: 'roleCode', label: '角色代码', type: 'Input', validate: true },
+        { key: 'roleName', label: '角色名称', type: 'Input' },
+        { key: 'formulaCode', label: '规则表达式', type: 'Input' },
+        { key: 'roleOrder', label: '排序', type: 'InputNumber', property: { style: { width: '100%' }, min: 0 } },
+    ],
+    setFlowOrganizeItem: [
+        { key: 'roleCode', label: '角色代码', type: 'Input', validate: true },
+        { key: 'roleName', label: '角色名称', type: 'Input' },
+        { key: 'roleOrder', label: '排序', type: 'InputNumber', property: { style: { width: '100%' }, min: 0 } },
     ],
 }
 export const recycleItems = {
@@ -162,3 +197,4 @@ export const toolbarItems = {
         { key: 'folderName', label: '文件夹名称', type: 'Input', validate: true },
     ],
 }
+

@@ -3,7 +3,7 @@
         :bodyStyle="{ flexDirection: 'column' }">
         <template #icon>
             <a-tooltip title="元数据" placement="left">
-                <HddOutlined class="purple" />
+                <HddOutlined class="orange" />
             </a-tooltip>
         </template>
         <Form layout="inline" :items="reloadTableItem({ reload })" :data="params" @finish="reload"
@@ -11,7 +11,7 @@
             <template #operation>
                 <SetTable :database="database" @ok="reload" />
                 <a-dropdown>
-                    <a-button class="purple" style="margin-left: 5px;">批量
+                    <a-button style="margin-left: 5px;">批量
                         <DownOutlined />
                     </a-button>
                     <template #overlay>
@@ -64,11 +64,7 @@
         </Form>
         <Table ref="TableRef" column="resourceTableColumn" :query="tableApi.list" :selection="{ type: 'checkbox' }"
             @select="rows => tables = rows">
-            <template #tableType="row">
-                <a-tag :bordered="false" :color="tableType[row.tableType]?.color">
-                    {{ tableType[row.tableType]?.text }}
-                </a-tag>
-            </template>
+            <template #tableType="row">{{ tableType[row.tableType] }}</template>
             <template #publishStatus="row">
                 <a-tag :bordered="false" :color="tableStatus[row.publishStatus]?.color">
                     {{ tableStatus[row.publishStatus]?.text }}
@@ -107,8 +103,8 @@ const props = defineProps({
 })
 const TableRef = ref(null)
 const tableType = {
-    T: { text: '表', color: 'purple' },
-    V: { text: '视图', color: 'blue' },
+    T: '表',
+    V: '视图',
 }
 const tableStatus = {
     N: { text: '新建', color: 'green' },

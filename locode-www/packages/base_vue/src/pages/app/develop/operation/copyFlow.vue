@@ -5,7 +5,7 @@
         <CopyOutlined class="orange" />
       </a-tooltip>
     </template>
-    <Form ref="FormRef" :items="developItems.copyFlowItem" :data="formData" :disabled="loading"
+    <Form ref="FormRef" :items="developFlowItems.copyFlowItem" :data="formData" :disabled="loading"
       :labelCol="{ span: 5 }" />
   </Modal>
 </template>
@@ -15,7 +15,7 @@ import { ref, reactive } from 'vue'
 import { message } from 'ant-design-vue'
 import { flowDefineApi } from '@/api'
 import { Modal, Form } from '@/components'
-import { developItems } from '../../form_items'
+import { developFlowItems } from '../../form_items'
 
 const props = defineProps({
   row: Object,

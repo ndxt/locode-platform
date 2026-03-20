@@ -2,7 +2,7 @@
   <Modal :title="`${row ? '重构' : '新建'}表`" wrapClassName="full-modal" :after="after" :submit="submit" :close="close">
     <template #icon>
       <a-tooltip v-if="row" title="重构" placement="left">
-        <FileSyncOutlined class="pink" />
+        <FileSyncOutlined class="orange" />
       </a-tooltip>
       <a-button v-else class="green">新建</a-button>
     </template>

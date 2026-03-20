@@ -10,7 +10,7 @@ export const appDatabaseColumn = [
   { title: '名称', dataIndex: 'resourceName' },
   { title: 'URL', dataIndex: 'resourceUrl' },
   { title: '类型', dataIndex: 'resourceType' },
-  { title: '关联时间', dataIndex: 'allotTime', align: 'center', width: 170 },
+  { title: '关联时间', dataIndex: 'allotTime', align: 'center', width: 160 },
   { title: '分配人', dataIndex: 'allotUser', width: 90, align: 'center' },
   { title: '操作', dataIndex: 'operation', width: 50 },
 ]

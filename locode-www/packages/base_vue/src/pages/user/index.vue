@@ -146,9 +146,9 @@ const reloadRight = async () => {
 const userType = computed(() => {
     switch (userList.selected.userType) {
         case 'R':
-            return { text: '自行注册', color: 'blue' }
+            return { text: '自行注册', color: 'green' }
         case 'M':
-            return { text: '系统创建', color: 'purple' }
+            return { text: '系统创建', color: 'blue' }
     }
 })
 const userStatus = computed(() => {

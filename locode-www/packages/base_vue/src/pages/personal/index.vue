@@ -73,7 +73,7 @@ import JoinTenant from './operation/joinTenant.vue'
 const store = useStore()
 const userInfo = getCache('userInfo')
 const userTag = computed(() => {
-    let text = '失效', color = 'purple'
+    let text = '失效', color = 'red'
     switch (userInfo.userStatus) {
         case 'T':
             text = '正常'

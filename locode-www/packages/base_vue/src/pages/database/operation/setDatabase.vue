@@ -32,7 +32,7 @@
       </div>
     </template>
     <Empty v-else class="center" />
-    <a-button v-if="formData.resourceType === 'D'" class="purple" @click="test">链接测试</a-button>
+    <a-button v-if="formData.resourceType === 'D'" class="orange" @click="test">链接测试</a-button>
   </Modal>
 </template>
 
@@ -181,7 +181,7 @@ const close = () => {
   }
 }
 
-.purple {
+.orange {
   position: absolute;
   bottom: 20px;
   right: 170px;

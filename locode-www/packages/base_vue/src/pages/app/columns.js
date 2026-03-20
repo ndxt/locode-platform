@@ -3,8 +3,8 @@ export const developPageColumn = [
   { title: '代码', dataIndex: 'pageId' },
   { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
   { title: '更新人', dataIndex: 'lastUpdator', width: 100, align: 'center' },
-  { title: '更新时间', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 170 },
-  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 170 },
+  { title: '更新时间', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 160 },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 160 },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developDdeColumn = [
@@ -24,8 +24,45 @@ export const developFlowColumn = [
   { title: '代码', dataIndex: 'flowCode' },
   { title: '状态', dataIndex: 'flowState', align: 'center', width: 80 },
   { title: '版本', dataIndex: 'flowVersion', align: 'center', width: 80 },
-  { title: '发布时间', dataIndex: 'flowPublishTime', align: 'center', sorter: true, width: 170 },
+  { title: '发布时间', dataIndex: 'flowPublishTime', align: 'center', sorter: true, width: 160 },
   { title: '操作', dataIndex: 'operation', width: 200 },
+]
+export const developFlowVariableColumn = [
+  { title: '名称', dataIndex: 'varName' },
+  { title: '类型', dataIndex: 'varType', align: 'center' },
+  { title: '默认值', dataIndex: 'defaultValue' },
+  { title: '说明', dataIndex: 'varDesc' },
+  { title: '操作', dataIndex: 'operation', width: 90 },
+]
+export const developFlowStageColumn = [
+  { title: '代码', dataIndex: 'stageCode' },
+  { title: '名称', dataIndex: 'stageName' },
+  { title: '时间限制', dataIndex: 'timeLimit' },
+  { title: '超时操作', dataIndex: 'expireOpt' },
+  { title: '顺序', dataIndex: 'stageOrder', align: 'center' },
+  { title: '超时API', dataIndex: 'expireCallApi' },
+  { title: '预警参数', dataIndex: 'warningParam' },
+  { title: '操作', dataIndex: 'operation', width: 90 },
+]
+export const developFlowRoleColumn = [
+  { title: '代码', dataIndex: 'roleCode' },
+  { title: '名称', dataIndex: 'roleName' },
+  { title: '表达式', dataIndex: 'formulaCode' },
+  { title: '排序', dataIndex: 'roleOrder', align: 'center' },
+  { title: '操作', dataIndex: 'operation', width: 90 },
+]
+export const developFlowOrganizeColumn = [
+  { title: '代码', dataIndex: 'roleCode' },
+  { title: '名称', dataIndex: 'roleName' },
+  { title: '排序', dataIndex: 'roleOrder', align: 'center' },
+  { title: '操作', dataIndex: 'operation', width: 90 },
+]
+export const developFlowVersionColumn = [
+  { title: '流程名称', dataIndex: 'flowName' },
+  { title: '版本', dataIndex: 'flowVersion', width: 80, align: 'center' },
+  { title: '状态', dataIndex: 'flowState', width: 80, align: 'center' },
+  { title: '发布人', dataIndex: 'lastUpdator', width: 120, align: 'center' },
+  { title: '更新时间', dataIndex: 'lastUpdateTime', width: 160, align: 'center' },
 ]
 export const developDataColumn = [
   { title: '名称', dataIndex: 'flowName' },
@@ -38,7 +75,7 @@ export const settingDatabaseColumn = [
   { title: '名称', dataIndex: 'resourceName' },
   { title: 'URL', dataIndex: 'resourceUrl' },
   { title: '类型', dataIndex: 'resourceType' },
-  { title: '关联时间', dataIndex: 'allotTime', align: 'center', sorter: true, width: 170 },
+  { title: '关联时间', dataIndex: 'allotTime', align: 'center', sorter: true, width: 160 },
   { title: '分配人', dataIndex: 'allotUser', align: 'center', width: 90 },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
@@ -64,7 +101,7 @@ export const settingRoleColumn = [
 export const settingVersionColumn = [
   { title: '标签', dataIndex: 'versionLabel' },
   { title: '合并状态', dataIndex: 'mergeStatus', align: 'center', width: 90 },
-  { title: '创建日期', dataIndex: 'createTime', align: 'center', sorter: true, width: 170 },
+  { title: '创建日期', dataIndex: 'createTime', align: 'center', sorter: true, width: 160 },
   { title: '创建人', dataIndex: 'creator', align: 'center', width: 90 },
   { title: '描述', dataIndex: 'noteInfo' },
   { title: '操作', dataIndex: 'operation', width: 200 },
@@ -84,7 +121,7 @@ export const settingVersionColumn = [
 //   { title: '对象类型', dataIndex: 'objectType', align: 'center', width: 100 },
 //   { title: '合并类型', dataIndex: 'mergeType', align: 'center', width: 100 },
 //   { title: '说明', dataIndex: 'mergeDesc' },
-//   { title: '时间', dataIndex: 'mergeTime', align: 'center', width: 170 },
+//   { title: '时间', dataIndex: 'mergeTime', align: 'center', width: 160 },
 //   { title: '操作人', dataIndex: 'updateUserName', width: 100, align: 'center' },
 //   { title: '操作', dataIndex: 'operation', width: 110, align: 'center' },
 // ]
@@ -95,7 +132,7 @@ export const settingVersionColumn = [
 // ]
 export const recyclePageColumn = [
   { title: '名称', dataIndex: 'pageName' },
-  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 170 },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 160 },
   { title: '创建人', dataIndex: 'lastUpdator', width: 100, align: 'center' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
