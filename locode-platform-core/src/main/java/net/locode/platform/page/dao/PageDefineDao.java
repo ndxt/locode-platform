@@ -1,5 +1,6 @@
 package net.locode.platform.page.dao;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -9,6 +10,7 @@ import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
 import net.locode.platform.page.po.PageDefine;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.stereotype.Repository;
 
@@ -61,15 +63,33 @@ public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
     }
 
     public JSONObject getPcPageDefJson(String pageId){
-        return DatabaseOptUtils.getObjectBySqlAsJson(this,
+        JSONObject jsonObject = DatabaseOptUtils.getObjectBySqlAsJson(this,
                 "select PAGE_DEFINITION, DATA_STRUCTURE from f_page_define where page_id = ?",
                 new Object[]{pageId});
+        if(jsonObject == null){
+            return null;
+        }
+        JSONObject page = new JSONObject();
+        page.put("page", JSON.parse(jsonObject.getString("pageDefinition")));
+        page.put("structure", JSON.parse(jsonObject.getString("dataStructure")));
+        return page;
     }
 
     public JSONObject getAppPageDefJson(String pageId){
-        return DatabaseOptUtils.getObjectBySqlAsJson(this,
-                "select APP_PAGE_DEFINITION, DATA_STRUCTURE from f_page_define where page_id = ?",
+        JSONObject jsonObject =  DatabaseOptUtils.getObjectBySqlAsJson(this,
+                "select PAGE_DEFINITION, APP_PAGE_DEFINITION, DATA_STRUCTURE from f_page_define where page_id = ?",
                 new Object[]{pageId});
+        if(jsonObject == null){
+            return null;
+        }
+        String pageJson = jsonObject.getString("appPageDefinition");
+        if(StringUtils.isBlank(pageJson)){
+            pageJson = jsonObject.getString("pageDefinition");
+        }
+        JSONObject page = new JSONObject();
+        page.put("page", JSON.parse(pageJson));
+        page.put("structure", JSON.parse(jsonObject.getString("dataStructure")));
+        return page;
     }
 }
 

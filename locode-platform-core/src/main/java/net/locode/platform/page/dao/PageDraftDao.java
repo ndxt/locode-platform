@@ -1,5 +1,6 @@
 package net.locode.platform.page.dao;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -82,14 +83,32 @@ public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
     }
 
     public JSONObject getPcPageDefJson(String pageId){
-        return DatabaseOptUtils.getObjectBySqlAsJson(this,
+        JSONObject jsonObject = DatabaseOptUtils.getObjectBySqlAsJson(this,
                 "select PAGE_DEFINITION, DATA_STRUCTURE from f_page_draft where page_id = ?",
                 new Object[]{pageId});
+        if(jsonObject == null){
+            return null;
+        }
+        JSONObject page = new JSONObject();
+        page.put("page", JSON.parse(jsonObject.getString("pageDefinition")));
+        page.put("structure", JSON.parse(jsonObject.getString("dataStructure")));
+        return page;
     }
 
     public JSONObject getAppPageDefJson(String pageId){
-        return DatabaseOptUtils.getObjectBySqlAsJson(this,
-                "select APP_PAGE_DEFINITION, DATA_STRUCTURE from f_page_draft where page_id = ?",
+        JSONObject jsonObject =  DatabaseOptUtils.getObjectBySqlAsJson(this,
+                "select PAGE_DEFINITION, APP_PAGE_DEFINITION, DATA_STRUCTURE from f_page_draft where page_id = ?",
                 new Object[]{pageId});
+        if(jsonObject == null){
+            return null;
+        }
+        String pageJson = jsonObject.getString("appPageDefinition");
+        if(StringUtils.isBlank(pageJson)){
+            pageJson = jsonObject.getString("pageDefinition");
+        }
+        JSONObject page = new JSONObject();
+        page.put("page", JSON.parse(pageJson));
+        page.put("structure", JSON.parse(jsonObject.getString("dataStructure")));
+        return page;
     }
 }
