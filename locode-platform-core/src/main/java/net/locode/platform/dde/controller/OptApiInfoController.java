@@ -65,8 +65,6 @@ public class OptApiInfoController extends ResourceBaseController {
     @Operation(summary = "条件查询API草稿列表", description = "根据自定义条件查询API草稿")
     @GetMapping("/draft/query")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", projectId = "applicationId",
-            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
     public PageQueryResult<OptApiDraft> listOptApiDrafts(PageDesc pageDesc, HttpServletRequest request) {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
