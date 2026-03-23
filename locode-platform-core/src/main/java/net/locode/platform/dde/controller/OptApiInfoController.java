@@ -1,23 +1,35 @@
 package net.locode.platform.dde.controller;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.ResourceBaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
 
 @Tag(name = "接口管理", description = "接口的新建、维护、发布、模版创建")
 @Controller
@@ -27,6 +39,9 @@ public class OptApiInfoController extends ResourceBaseController {
     @Autowired
     private OptApiInfoManager optApiInfoManager;
 
+    @Autowired
+    private ModuleManager moduleManager;
+
     @Operation(summary = "获取租户api接口树，用于全局角色定义")
     @GetMapping("/apiTree/{topUnit}")
     @WrapUpResponseBody
@@ -34,6 +49,34 @@ public class OptApiInfoController extends ResourceBaseController {
     public JSONArray listTopUntOptApiTrees(
             @Parameter(description = "租户ID", required = true) @PathVariable String topUnit) {
         return optApiInfoManager.listTopUntOptApiTrees(topUnit);
+    }
+
+    @Operation(summary = "根据模块查询API草稿列表", description = "查询指定模块下的所有API草稿")
+    @GetMapping("/draft/module/{moduleId}")
+    @WrapUpResponseBody
+    public List<OptApiDraft> listOptApiDraftsByModule(
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        moduleManager.checkModuleDeveloper(moduleId, currentUser.getUserCode());
+        return optApiInfoManager.listOptApiDraftsByModule(moduleId);
+    }
+
+    @Operation(summary = "条件查询API草稿列表", description = "根据自定义条件查询API草稿")
+    @GetMapping("/draft/query")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit", projectId = "applicationId",
+            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    public PageQueryResult<OptApiDraft> listOptApiDrafts(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
+        if(StringUtils.isBlank(moduleId)){
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有模块代码moduleId");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        moduleManager.checkModuleDeveloper(moduleId, currentUser.getUserCode());
+        List<OptApiDraft> optApiDrafts = optApiInfoManager.listOptApiDrafts(filterMap, pageDesc);
+        return PageQueryResult.createResult(optApiDrafts, pageDesc);
     }
 
     @Operation(summary = "新增API草稿", description = "创建新的API草稿")
@@ -66,14 +109,13 @@ public class OptApiInfoController extends ResourceBaseController {
     @Operation(summary = "发布API草稿", description = "将草稿发布为正式API")
     @PostMapping("/publish/{optApiId}")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", projectId = "applicationId",
-        groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
     public OptApiInfo publishOptApiDraft(
             @Parameter(description = "API草稿ID", required = true) @PathVariable String optApiId,
-            @Parameter(description = "租户ID", required = true) @RequestParam String topUnit,
-            @Parameter(description = "应用ID", required = true) @RequestParam String applicationId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
+        SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
+                optApiDraft.getApplicationId(), currentUser.getUserCode());
         return optApiInfoManager.publishOptApiDraft(optApiId, currentUser.getUserCode());
     }
 
@@ -120,4 +162,5 @@ public class OptApiInfoController extends ResourceBaseController {
 
         optApiInfoManager.deleteFromRecycleBin(optApiDraft.getApplicationId(), optApiId);
     }
+
 }

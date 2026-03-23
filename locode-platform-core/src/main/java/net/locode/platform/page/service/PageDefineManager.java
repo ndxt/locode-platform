@@ -1,6 +1,7 @@
 package net.locode.platform.page.service;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
 
@@ -68,11 +69,12 @@ public interface PageDefineManager {
     List<PageDraft> listPageDraftsByModule(String moduleId);
 
     /**
-     * 条件查询页面草稿
+     * 条件查询页面草稿（分页）
      * @param filterMap 查询条件
+     * @param pageDesc 分页信息
      * @return 页面草稿列表
      */
-    List<PageDraft> listPageDrafts(Map<String, Object> filterMap);
+    List<PageDraft> listPageDrafts(Map<String, Object> filterMap, PageDesc pageDesc);
 
     /**
      * 根据ID获取页面定义

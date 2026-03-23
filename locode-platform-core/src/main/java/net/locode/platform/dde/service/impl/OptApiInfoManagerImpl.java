@@ -7,6 +7,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.TreeNode;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.OptApiDraft;
@@ -161,8 +162,8 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     }
 
     @Override
-    public List<OptApiDraft> listOptApiDrafts(Map<String, Object> filterMap) {
-        return optApiDraftDao.listObjectsByProperties(filterMap);
+    public List<OptApiDraft> listOptApiDrafts(Map<String, Object> filterMap, PageDesc pageDesc) {
+        return optApiDraftDao.listObjectsByProperties(filterMap, pageDesc);
     }
 
     @Override

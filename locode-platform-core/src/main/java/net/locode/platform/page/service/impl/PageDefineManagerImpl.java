@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDefine;
@@ -118,8 +119,8 @@ public class PageDefineManagerImpl implements PageDefineManager {
     }
 
     @Override
-    public List<PageDraft> listPageDrafts(Map<String, Object> filterMap) {
-        return pageDraftDao.listObjectsByProperties(filterMap);
+    public List<PageDraft> listPageDrafts(Map<String, Object> filterMap, PageDesc pageDesc) {
+        return pageDraftDao.listObjectsByProperties(filterMap, pageDesc);
     }
 
     @Override

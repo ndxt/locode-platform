@@ -1,6 +1,7 @@
 package net.locode.platform.dde.service;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 
@@ -77,9 +78,10 @@ public interface OptApiInfoManager {
     /**
      * 条件查询API草稿
      * @param filterMap 查询条件
+     * @param pageDesc 分页信息
      * @return API草稿列表
      */
-    List<OptApiDraft> listOptApiDrafts(Map<String, Object> filterMap);
+    List<OptApiDraft> listOptApiDrafts(Map<String, Object> filterMap, PageDesc pageDesc);
 
     /**
      * 构建租户下面全局的API树

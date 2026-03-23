@@ -25,4 +25,14 @@ public interface ModuleManager {
     void updateModuleTableDesignJson(ModuleInfo moduleInfo, JSONObject tableDesignJson, UserInfo currentUser);
 
     List<ModuleInfo> listModulesByApp(String applicationId);
+
+    /**
+     * 检查应用是否存在并验证用户权限
+     * @param moduleId 应用模块ID
+     * @param userCode 用户代码
+     * //return 应用信息
+     * @throws com.centit.support.common.ObjectException 如果应用不存在或用户无权限
+     */
+    void checkModuleDeveloper(String moduleId, String userCode);
+
 }

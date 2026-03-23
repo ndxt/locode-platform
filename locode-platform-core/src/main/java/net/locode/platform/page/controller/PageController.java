@@ -1,13 +1,20 @@
 package net.locode.platform.page.controller;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.ResourceBaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -16,9 +23,13 @@ import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
 
 @Tag(name = "页面管理", description = "页面的新建、维护、发布、模版创建")
 @Controller
@@ -27,6 +38,37 @@ public class PageController extends ResourceBaseController {
 
     @Autowired
     private PageDefineManager pageDefineManager;
+
+    @Autowired
+    private ModuleManager moduleManager;
+
+    @Operation(summary = "根据模块查询页面草稿列表", description = "查询指定模块下的所有页面草稿")
+    @GetMapping("/draft/module/{moduleId}")
+    @WrapUpResponseBody
+    public List<PageDraft> listPageDraftsByModule(
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        moduleManager.checkModuleDeveloper(moduleId, currentUser.getUserCode());
+        return pageDefineManager.listPageDraftsByModule(moduleId);
+    }
+
+    @Operation(summary = "条件查询页面草稿列表", description = "根据自定义条件查询页面草稿")
+    @GetMapping("/draft/query")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit", projectId = "applicationId",
+            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    public PageQueryResult<PageDraft> listPageDrafts(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
+        if (StringUtils.isBlank(moduleId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有模块代码moduleId");
+        }
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        moduleManager.checkModuleDeveloper(moduleId, currentUser.getUserCode());
+        List<PageDraft> pageDrafts = pageDefineManager.listPageDrafts(filterMap, pageDesc);
+        return PageQueryResult.createResult(pageDrafts, pageDesc);
+    }
 
     @Operation(summary = "新增页面草稿", description = "创建新的页面草稿")
     @PostMapping("/draft")
