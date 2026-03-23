@@ -152,7 +152,9 @@ const reload = async () => {
         // '(like)flowName_lk': params.flowName,
     })
 }
-const to = () => { }
+const to = () => {
+    window.open(`https://cloud.centit.com/locode/shenbi/?mode=shell`)
+}
 const enableFlow = async ({ flowCode }) => {
     const { code } = await flowDefineApi.enable(flowCode)
     if (code === 0) {

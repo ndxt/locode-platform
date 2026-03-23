@@ -49,7 +49,9 @@ const reload = async () => {
     // '(like)pageName_lk': params.pageName,
   })
 }
-const to = () => { }
+const to = () => {
+  window.open(`https://cloud.centit.com/locode/shenbi/?mode=shell`)
+}
 const publish = async ({ pageId }) => {
   const { code } = await pageApi.publish(pageId)
   if (code === 0) {

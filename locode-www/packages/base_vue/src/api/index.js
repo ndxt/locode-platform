@@ -219,7 +219,7 @@ export const tableApi = {
     updateViewSql: (data = {}) => axios.post(`${table}/updateViewSql`, data),
     publish: (data = {}) => axios.post(`${table}/publish/${data.tableId}`, data),
     publishDatabase: (data = {}) => axios.post(`${table}/publishDatabase/${data.databaseId}`, data),
-    publishModule: (data = {}) => axios.post(`${table}/publishModule/${data.moduleIdId}`, data),
+    publishModule: (data = {}) => axios.post(`${table}/publishModule/${data.moduleId}`, data),
     sql: (params = {}) => axios.get(`${table}/sql/${params.tableId}`, { params }),
     translate: (params = {}) => axios.get(`${table}/translate`, { params }),
     remove: (tableId = '') => axios.delete(`${table}/${tableId}`),

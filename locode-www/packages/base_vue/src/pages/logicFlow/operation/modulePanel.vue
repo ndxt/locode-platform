@@ -104,7 +104,7 @@ const loadModules = async (preferredId = '') => {
     return
   }
   loadingModules.value = true
-  const { code, data } = await moduleApi.list({ applicationId: props.applicationId })
+  const { code, data } = await moduleApi.list(props.applicationId)
   loadingModules.value = false
   if (code !== 0) return
   moduleList.value = Array.isArray(data) ? data : []

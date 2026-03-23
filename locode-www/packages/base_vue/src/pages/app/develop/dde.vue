@@ -71,7 +71,9 @@ const reload = async () => {
     // '(like)optName_lk': params.optName,
   })
 }
-const to = () => { }
+const to = () => {
+  window.open(`https://cloud.centit.com/locode/shenbi/?mode=shell`)
+}
 const publish = async ({ optApiId }) => {
   const { code } = await ddeApi.publish(optApiId)
   if (code === 0) {
