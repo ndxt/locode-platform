@@ -148,7 +148,8 @@ const reload = async () => {
     if (!moduleId.value) return
     await TableRef.value?.reload({
         moduleId: moduleId.value,
-        '(like)flowName_lk': params.flowName,
+        ...params,
+        // '(like)flowName_lk': params.flowName,
     })
 }
 const to = () => { }
@@ -174,7 +175,7 @@ const publishFlow = async ({ flowCode }) => {
     }
 }
 const removeFlow = async ({ flowCode }) => {
-    const { code } = await flowDefineApi.delete(flowCode)
+    const { code } = await flowDefineApi.recycle(flowCode)
     if (code === 0) {
         message.success('删除成功')
         await reload()

@@ -15,7 +15,7 @@
                     <a-tooltip title="批量下载">
                         <DownloadOutlined class="blue" @click="downloadSelected" />
                     </a-tooltip>
-                    <a-popconfirm :title="`删除选中的 ${selected.length} 个文件？`" :disabled="!selected.length"
+                    <a-popconfirm :title="`删除选中的 ${selected.length} 个文件？`" :disabled="!selected.length" placement="left"
                         @confirm="removeSelected">
                         <a-tooltip title="批量删除">
                             <DeleteOutlined class="red" />

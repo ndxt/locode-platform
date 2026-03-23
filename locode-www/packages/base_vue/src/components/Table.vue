@@ -1,8 +1,8 @@
 <template>
     <a-table v-bind="$attrs" class="table_container" size="small" :loading="loading" :columns="columns"
         :dataSource="dataSource" :pagination="pagination" :rowSelection="selection ? rowSelection : null"
-        :customRow="selection ? customRow : null" :expandedRowKeys="expandKeys" :scroll="{ y: true }" @change="change"
-        @expand="expand">
+        :customRow="selection ? customRow : null" :expandedRowKeys="expandKeys" :scroll="{ y: true }"
+        @resizeColumn="(w, c) => c.width = w" @change="change" @expand="expand">
         <template v-if="$attrs?.expandRowByClick" #expandIcon="{ record }">
             <CaretDownOutlined v-if="record.expand" />
             <CaretRightOutlined v-else />
@@ -115,11 +115,6 @@ const reload = async (params, page, sort) => {
     // }]
     return dataSource.value
 }
-watch(() => props.data, (val) => {
-    if (val) {
-        dataSource.value = setKey(val)
-    }
-}, { immediate: true })
 const change = ({ current, pageSize }, filters, { field, order }) => {
     pagination.current = current
     pagination.pageSize = pageSize
@@ -172,6 +167,11 @@ const expand = (expand, record) => {
     emits('expand', record)
 }
 
+watch(() => props.data, value => {
+    if (value) {
+        dataSource.value = setKey(value)
+    }
+}, { immediate: true })
 defineExpose({
     reload,
 })

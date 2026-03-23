@@ -110,11 +110,44 @@ export const developPageItems = {
         { key: 'pageName', ...inputItem() },
         ...buttonItem,
     ],
+    setPageItem: ({ appInfo }) => [
+        { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
+        {
+            key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
+            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+        },
+        { key: 'pageName', label: '页面名称', type: 'Input', validate: true },
+        { key: 'modelComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+    ],
 }
 export const developDdeItems = {
-    reloadDdeItem: [
+    reloadDdeItem: ({ reload, typeOptions }) => [
         { key: 'optName', ...inputItem() },
+        { key: 'taskType', label: '类型', type: 'Select', property: { allowClear: true, options: typeOptions, onChange: reload } },
         ...buttonItem,
+    ],
+    setDdeItem: ({ appInfo, typeOptions, levelOptions }) => [
+        { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
+        {
+            key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
+            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+        },
+        { key: 'optName', label: '接口名称', type: 'Input', validate: true },
+        { key: 'taskType', label: '接口类型', type: 'Select', validate: true, property: { options: typeOptions } },
+        { key: 'logLevel', label: '日志级别', type: 'Select', validate: true, property: { options: levelOptions } },
+        {
+            key: 'bufferFreshPeriodType', label: '缓存周期', type: 'Select',
+            property: {
+                options: [
+                    { value: -1, label: '不缓存' },
+                    { value: 1, label: '分' },
+                    { value: 2, label: '时' },
+                    { value: 3, label: '日' },
+                ],
+            },
+        },
+        { key: 'exitWhenError', label: '报错时退出', type: 'Switch' },
+        { key: 'optDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
 }
 export const developFlowItems = {
@@ -124,12 +157,16 @@ export const developFlowItems = {
     ],
     setFlowItem: ({ appInfo }) => [
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
-        { key: 'moduleId', label: '模块名称', type: 'ModuleSelect', property: { appInfo, useAll: true, disabled: true } },
+        {
+            key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
+            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+        },
         {
             key: 'flowClass', label: '类型', type: 'RadioGroup', validate: true,
             property: { options: [{ value: 'R', label: '规则流程' }, { value: 'F', label: '自由流程' }] },
         },
         { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
+        { key: 'flowDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
     copyFlowItem: [
         { key: 'flowCode', label: '流程代码', readonly: true },
@@ -180,7 +217,7 @@ export const recycleItems = {
     ],
 }
 const folderPowerOptions = [
-    { value: 'A', label: '匿名，可公开读取静态资源' },
+    { value: 'A', label: '可公开静态资源' },
     { value: 'G', label: '需用户登录' },
     { value: 'T', label: '同租户' },
     { value: 'W', label: '同工作组' },

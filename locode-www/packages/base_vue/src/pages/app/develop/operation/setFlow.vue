@@ -26,6 +26,7 @@ const FormRef = ref(null)
 const route = useRoute()
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
+const moduleId = computed(() => route.query.moduleId || '')
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
@@ -34,7 +35,7 @@ const after = async read => {
   Object.assign(formData, {
     applicationId,
     appName,
-    moduleId: route.query.moduleId || '',
+    moduleId: moduleId.value,
   })
   if (row) {
     const { code, data } = await flowDefineApi.get(row.flowCode)
