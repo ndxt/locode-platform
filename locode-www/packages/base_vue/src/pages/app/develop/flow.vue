@@ -148,7 +148,8 @@ const reload = async () => {
     if (!moduleId.value) return
     await TableRef.value?.reload({
         moduleId: moduleId.value,
-        '(like)flowName_lk': params.flowName,
+        ...params,
+        // '(like)flowName_lk': params.flowName,
     })
 }
 const to = () => { }

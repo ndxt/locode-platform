@@ -30,29 +30,23 @@
 <script setup>
 import { ref, reactive, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { pageApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
 import { developPageItems } from '../form_items'
 import SetPage from './operation/setPage.vue'
 
 const route = useRoute()
-const store = useStore()
 const TableRef = ref(null)
-const userInfo = getCache('userInfo')
-const applicationId = computed(() => store.state.appInfo?.applicationId || '')
 const moduleId = computed(() => route.query.moduleId || '')
 const params = reactive({})
 const reload = async () => {
   await nextTick()
-  if (!applicationId.value || !moduleId.value) return
+  if (!moduleId.value) return
   await TableRef.value?.reload({
-    topUnit: userInfo.topUnit,
-    applicationId: applicationId.value,
     moduleId: moduleId.value,
-    '(like)pageName_lk': params.pageName,
+    ...params,
+    // '(like)pageName_lk': params.pageName,
   })
 }
 const to = () => { }

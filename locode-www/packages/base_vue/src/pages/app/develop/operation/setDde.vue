@@ -1,5 +1,5 @@
 <template>
-  <Modal :title="`${row?.optApiId ? '修改' : '新建'}接口`" :width="520" :after="after" :submit="submit" :close="close">
+  <Modal :title="`${row?.optApiId ? '修改' : '新建'}接口`" :width="450" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined v-if="row?.optApiId" class="blue" />
       <a-button v-else class="green">新建</a-button>

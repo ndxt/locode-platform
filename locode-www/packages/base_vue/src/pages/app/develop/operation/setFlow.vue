@@ -4,8 +4,8 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="developFlowItems.setFlowItem({ appInfo, disabledOption: [appInfo.applicationId] })"
-      :data="formData" :disabled="loading" :labelCol="{ span: 5 }" />
+    <Form ref="FormRef" :items="developFlowItems.setFlowItem({ appInfo })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 

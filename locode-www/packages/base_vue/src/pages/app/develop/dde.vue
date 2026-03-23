@@ -1,5 +1,5 @@
 <template>
-  <Form layout="inline" :items="developDdeItems.reloadDdeItem" :data="params" @finish="reload"
+  <Form layout="inline" :items="developDdeItems.reloadDdeItem({ reload, typeOptions })" :data="params" @finish="reload"
     style="margin-bottom: 10px">
     <template #operation>
       <SetDde :typeOptions="typeOptions" :levelOptions="levelOptions" @ok="reload" />
@@ -36,22 +36,17 @@
 <script setup>
 import { ref, reactive, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { ddeApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
 import { developDdeItems } from '../form_items'
 import SetDde from './operation/setDde.vue'
 
 const route = useRoute()
-const store = useStore()
 const TableRef = ref(null)
-const userInfo = getCache('userInfo')
-const applicationId = computed(() => store.state.appInfo?.applicationId || '')
 const moduleId = computed(() => route.query.moduleId || '')
-const taskType = computed(value => () => typeOptions.find(f => f.value === value)?.label)
-const logLevel = computed(value => () => levelOptions.find(f => f.value === value))
+const taskType = computed(() => value => typeOptions.find(f => f.value === value)?.label)
+const logLevel = computed(() => value => levelOptions.find(f => f.value === value))
 const params = reactive({})
 const typeOptions = [
   { value: 'G', label: 'GET请求' },
@@ -63,27 +58,22 @@ const typeOptions = [
   { value: 'S', label: '子模块' },
 ]
 const levelOptions = [
-  { value: '1', label: 'ERROR', color: 'blue' },
-  { value: '3', label: 'INFO', color: 'orange' },
-  { value: '7', label: 'DEBUG', color: 'red' },
+  { value: 1, label: 'ERROR', color: 'blue' },
+  { value: 3, label: 'INFO', color: 'orange' },
+  { value: 7, label: 'DEBUG', color: 'red' },
 ]
 const reload = async () => {
   await nextTick()
-  if (!applicationId.value || !moduleId.value) return
+  if (!moduleId.value) return
   await TableRef.value?.reload({
-    topUnit: userInfo.topUnit,
-    applicationId: applicationId.value,
     moduleId: moduleId.value,
-    '(like)optName_lk': params.optName,
+    ...params,
+    // '(like)optName_lk': params.optName,
   })
 }
 const to = () => { }
 const publish = async ({ optApiId }) => {
-  const { code } = await ddeApi.publish({
-    optApiId,
-    applicationId: applicationId.value,
-    topUnit: userInfo.topUnit,
-  })
+  const { code } = await ddeApi.publish(optApiId)
   if (code === 0) {
     message.success('发布成功')
     await reload()

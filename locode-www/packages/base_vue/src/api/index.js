@@ -320,9 +320,9 @@ export const versionApi = {
 
 const page = '/apis/page/info'
 export const pageApi = {
-    list: (params = {}) => axios.get(`${page}/draft/query?topUnit=${params.topUnit}`, { params }),
+    list: (params = {}) => axios.get(`${page}/draft/module/${params.moduleId}`, { params }),
+    query: (params = {}) => axios.get(`${page}/draft/query`, { params }),
     get: (pageId = '') => axios.get(`${page}/draft/${pageId}`),
-    getByModuleId: (moduleId = '') => axios.get(`${page}/draft/module/${moduleId}`),
     add: (data = {}) => axios.post(`${page}/draft`, data),
     set: (data = {}) => axios.put(`${page}/draft`, data),
     publish: (pageId = '') => axios.post(`${page}/publish/${pageId}`),
@@ -340,12 +340,12 @@ export const pageApi = {
 const dde = '/apis/dde/info'
 export const ddeApi = {
     apiTree: (topUnit = '') => axios.get(`${dde}/apiTree/${topUnit}`),
-    list: (params = {}) => axios.get(`${dde}/draft/query`, { params }),
+    list: (params = {}) => axios.get(`${dde}/draft/module/${params.moduleId}`, { params }),
+    query: (params = {}) => axios.get(`${dde}/draft/query`, { params }),
     get: (optApiId = '') => axios.get(`${dde}/draft/${optApiId}`),
-    getByModuleId: (moduleId = '') => axios.get(`${dde}/draft/module/${moduleId}`),
     add: (data = {}) => axios.post(`${dde}/draft`, data),
     set: (data = {}) => axios.put(`${dde}/draft`, data),
-    publish: (data = {}) => axios.post(`${dde}/publish/${data.optApiId}`, data),
+    publish: (optApiId = '') => axios.post(`${dde}/publish/${optApiId}`),
     lock: (data = {}) => axios.post(`${dde}/lock/${data.resourceId}`, data),
     release: (resourceId = '') => axios.post(`${dde}/release/${resourceId}`),
     releaseUser: () => axios.post(`${dde}/releaseUser`),

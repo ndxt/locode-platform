@@ -110,21 +110,28 @@ export const developPageItems = {
         { key: 'pageName', ...inputItem() },
         ...buttonItem,
     ],
-    setPageItem: ({ appInfo, disabledOption }) => [
+    setPageItem: ({ appInfo }) => [
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
-        { key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true, property: { appInfo, useAll: true, disabledOption } },
+        {
+            key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
+            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+        },
         { key: 'pageName', label: '页面名称', type: 'Input', validate: true },
         { key: 'modelComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
 }
 export const developDdeItems = {
-    reloadDdeItem: [
+    reloadDdeItem: ({ reload, typeOptions }) => [
         { key: 'optName', ...inputItem() },
+        { key: 'taskType', label: '类型', type: 'Select', property: { allowClear: true, options: typeOptions, onChange: reload } },
         ...buttonItem,
     ],
     setDdeItem: ({ appInfo, typeOptions, levelOptions }) => [
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
-        { key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true, property: { appInfo, useAll: true } },
+        {
+            key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
+            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+        },
         { key: 'optName', label: '接口名称', type: 'Input', validate: true },
         { key: 'taskType', label: '接口类型', type: 'Select', validate: true, property: { options: typeOptions } },
         { key: 'logLevel', label: '日志级别', type: 'Select', validate: true, property: { options: levelOptions } },
@@ -132,10 +139,10 @@ export const developDdeItems = {
             key: 'bufferFreshPeriodType', label: '缓存周期', type: 'Select',
             property: {
                 options: [
-                    { value: '-1', label: '不缓存' },
-                    { value: '1', label: '分' },
-                    { value: '2', label: '时' },
-                    { value: '3', label: '日' },
+                    { value: -1, label: '不缓存' },
+                    { value: 1, label: '分' },
+                    { value: 2, label: '时' },
+                    { value: 3, label: '日' },
                 ],
             },
         },
@@ -148,9 +155,12 @@ export const developFlowItems = {
         { key: 'flowName', ...inputItem() },
         ...buttonItem,
     ],
-    setFlowItem: ({ appInfo, disabledOption }) => [
+    setFlowItem: ({ appInfo }) => [
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
-        { key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true, property: { appInfo, useAll: true, disabledOption } },
+        {
+            key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
+            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+        },
         {
             key: 'flowClass', label: '类型', type: 'RadioGroup', validate: true,
             property: { options: [{ value: 'R', label: '规则流程' }, { value: 'F', label: '自由流程' }] },

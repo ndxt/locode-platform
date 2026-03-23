@@ -14,7 +14,7 @@ import Dde from './dde.vue'
 import Flow from './flow.vue'
 
 const Widget = computed(() => tabs.find(f => f.key === active.value)?.widget)
-const active = ref('flow')
+const active = ref('page')
 const tabs = [
     { key: 'page', title: '页面', widget: Page },
     { key: 'dde', title: '接口', widget: Dde },
