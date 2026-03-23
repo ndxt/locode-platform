@@ -39,7 +39,7 @@ const items = computed(() => [
             fallback: getImgUrl('centit_icon.png'),
         }),
         label: h('div', { class: 'develop_module' }, [
-            h('label', '应用开发'),
+            h('label', appInfo.value.appName || '应用开发'),
             h(SetModule, {
                 row: { preModuleId: route.params.applicationId },
                 onOk: () => reload(),

@@ -174,7 +174,7 @@ const publishFlow = async ({ flowCode }) => {
     }
 }
 const removeFlow = async ({ flowCode }) => {
-    const { code } = await flowDefineApi.delete(flowCode)
+    const { code } = await flowDefineApi.recycle(flowCode)
     if (code === 0) {
         message.success('删除成功')
         await reload()

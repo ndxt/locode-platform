@@ -318,23 +318,39 @@ export const versionApi = {
     remove: (versionId = '') => axios.delete(`${version}/${versionId}`),
 }
 
-// const page = '/apis/page/info'
-const page = '/locode/api/centit-meta-form/metaform/draft/metaformmodel'
+const page = '/apis/page/info'
 export const pageApi = {
-    list: (params = {}) => axios.get(page, { params }),
+    list: (params = {}) => axios.get(`${page}/draft/query?topUnit=${params.topUnit}`, { params }),
+    get: (pageId = '') => axios.get(`${page}/draft/${pageId}`),
+    getByModuleId: (moduleId = '') => axios.get(`${page}/draft/module/${moduleId}`),
+    add: (data = {}) => axios.post(`${page}/draft`, data),
+    set: (data = {}) => axios.put(`${page}/draft`, data),
+    publish: (pageId = '') => axios.post(`${page}/publish/${pageId}`),
+    lock: (data = {}) => axios.post(`${page}/lock/${data.resourceId}`, data),
+    release: (resourceId = '') => axios.post(`${page}/release/${resourceId}`),
+    releaseUser: () => axios.post(`${page}/releaseUser`),
+    getDraftJson: (pageId = '') => axios.get(`${page}/draftDefinition/${pageId}`),
+    getJson: (pageId = '') => axios.get(`${page}/definition/${pageId}`),
     recycle: (pageId = '') => axios.post(`${page}/recycle/${pageId}`),
     recover: (pageId = '') => axios.post(`${page}/recover/${pageId}`),
     delete: (params = {}) => axios.delete(`${page}/recycle`, { params }),
-    clear: (data = {}) => axios.post(`${page}/clear`, data),
+    clear: () => axios.delete(`${page}/recycle`),
 }
 
 const dde = '/apis/dde/info'
-// const dde = '/locode/api/centit-dde/dde/packetDraft'
 export const ddeApi = {
     apiTree: (topUnit = '') => axios.get(`${dde}/apiTree/${topUnit}`),
-    list: (params = {}) => axios.get(dde, { params }),
+    list: (params = {}) => axios.get(`${dde}/draft/query`, { params }),
+    get: (optApiId = '') => axios.get(`${dde}/draft/${optApiId}`),
+    getByModuleId: (moduleId = '') => axios.get(`${dde}/draft/module/${moduleId}`),
+    add: (data = {}) => axios.post(`${dde}/draft`, data),
+    set: (data = {}) => axios.put(`${dde}/draft`, data),
+    publish: (data = {}) => axios.post(`${dde}/publish/${data.optApiId}`, data),
+    lock: (data = {}) => axios.post(`${dde}/lock/${data.resourceId}`, data),
+    release: (resourceId = '') => axios.post(`${dde}/release/${resourceId}`),
+    releaseUser: () => axios.post(`${dde}/releaseUser`),
     recycle: (optApiId = '') => axios.post(`${dde}/recycle/${optApiId}`),
     recover: (optApiId = '') => axios.post(`${dde}/recover/${optApiId}`),
     delete: (optApiId = '') => axios.delete(`${dde}/recycle/${optApiId}`),
-    clear: (data = {}) => axios.post(`${dde}/clear`, data),
+    clear: () => axios.delete(`${dde}/recycle`),
 }
