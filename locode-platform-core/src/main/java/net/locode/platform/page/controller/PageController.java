@@ -56,8 +56,6 @@ public class PageController extends ResourceBaseController {
     @Operation(summary = "条件查询页面草稿列表", description = "根据自定义条件查询页面草稿")
     @GetMapping("/draft/query")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", projectId = "applicationId",
-            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
     public PageQueryResult<PageDraft> listPageDrafts(PageDesc pageDesc, HttpServletRequest request) {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
