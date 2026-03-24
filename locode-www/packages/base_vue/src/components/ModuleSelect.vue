@@ -28,6 +28,10 @@ const reload = async () => {
   options.value = []
   const { code, data } = await moduleApi.list(applicationId)
   if (code === 0 && data && data?.length) {
+    if (disabledOption.length) {
+      data.forEach(v => v.disabled = disabledOption.includes(v.moduleId))
+      disabledSub(data)
+    }
     let temp = []
     if (useAll) {
       temp = data.reduce((array, item) => {
@@ -48,10 +52,17 @@ const reload = async () => {
       children: buildTree(temp, {
         key: 'moduleId',
         parentKey: 'preModuleId',
-        cb: node => node.disabled = disabledOption.includes(node.moduleId),
       }),
     }]
   }
+}
+const disabledSub = (data, pid = props.disabledOption) => {
+  data.forEach(v => {
+    if (pid.includes(v.preModuleId)) {
+      v.disabled = true
+      disabledSub(data, [v.moduleId])
+    }
+  })
 }
 const change = v => emits('change', v)
 

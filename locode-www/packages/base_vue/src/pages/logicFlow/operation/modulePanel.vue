@@ -10,7 +10,7 @@
       </a-tabs>
       <div v-show="activeTab === 'modules'" class="tab_body">
         <a-spin v-if="loadingModules" class="center" />
-        <a-menu v-else :selectedKeys="selectedModuleKeys" mode="inline" @click="onModuleClick">
+        <a-menu v-else :selectedKeys="selectedModuleKeys" mode="inline" :inlineIndent="10" @click="onModuleClick">
           <a-menu-item v-for="m in moduleList" :key="m.moduleId">
             <div class="module_item">
               <span class="module_name">{{ m.moduleName }}</span>

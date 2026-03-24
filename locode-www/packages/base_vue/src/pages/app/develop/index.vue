@@ -20,7 +20,6 @@ const tabs = [
     { key: 'dde', title: '接口', widget: Dde },
     { key: 'flow', title: '流程', widget: Flow },
     // { key: 'data', title: '数据', widget: Data },
-    // { key: 'doc', title: '文档', widget: Doc },
 ]
 </script>
 

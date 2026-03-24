@@ -68,11 +68,13 @@ const renderNode = (nodes = []) => {
         }
         return array
     }, [])
+    const parentNodeIds = new Set(nodes.map(item => item.preModuleId).filter(Boolean))
     return buildTree(nodes, {
         key: 'moduleId',
         parentKey: 'preModuleId',
         cb: node => {
             const { iconUri, moduleId, moduleName, moduleType } = node || {}
+            const isLeafNode = !parentNodeIds.has(moduleId)
             node.key = moduleId
             switch (moduleType) {
                 case 'A':
@@ -85,14 +87,14 @@ const renderNode = (nodes = []) => {
                     node.label = h('div', { class: 'develop_module sub_mod' }, [
                         h('label', moduleName),
                         h(SetModule, { row: node, onOk: () => reload() }),
-                        h(Popconfirm, {
+                        ...(isLeafNode ? [h(Popconfirm, {
                             title: `删除（${moduleName}）？`,
                             placement: 'right',
                             onClick: e => e.stopPropagation(),
                             onConfirm: () => remove(node)
                         }, {
                             default: () => h(Icons.DeleteOutlined, { class: 'red' }),
-                        }),
+                        })] : []),
                     ])
             }
         },

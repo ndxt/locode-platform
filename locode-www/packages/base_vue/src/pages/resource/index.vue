@@ -1,6 +1,6 @@
 <template>
     <div class="panel">
-        <a-menu :items="items" v-model:selectedKeys="selected" mode="inline" @select="select" />
+        <a-menu :items="items" v-model:selectedKeys="selected" mode="inline" :inlineIndent="10" @select="select" />
         <router-view></router-view>
     </div>
 </template>
@@ -34,7 +34,7 @@ const select = ({ key }) => {
 
     .ant-menu {
         flex: none;
-        width: 200px;
+        width: 150px;
         overflow: hidden auto;
 
         :deep(.anticon) {

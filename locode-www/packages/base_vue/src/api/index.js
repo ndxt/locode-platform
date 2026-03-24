@@ -303,6 +303,17 @@ export const moduleApi = {
     setRequirement: (data = {}) => axios.put(`${module}/requirement/${data.moduleId}`, { data }),
 }
 
+const help = '/apis/pm/help'
+export const helpApi = {
+    tree: (applicationId = '') => axios.get(`${help}/tree/${applicationId}`),
+    get: (docId = '') => axios.get(`${help}/${docId}`),
+    add: (data = {}) => axios.post(help, data),
+    set: (data = {}) => axios.put(help, data),
+    move: (data = {}) => axios.put(`${help}/move`, data),
+    setContent: (data = {}) => axios.put(`${help}/content`, data),
+    remove: (docId = '') => axios.delete(`${help}/${docId}`),
+}
+
 const version = '/apis/app/version'
 export const versionApi = {
     list: (params = {}) => axios.get(`${version}/list/${params.applicationId}`, { params }),
