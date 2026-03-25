@@ -59,7 +59,7 @@ public class NodeInstance implements Serializable {
     public static final String NODE_STATE_SUSPEND = "S";
     public static final String NODE_STATE_SYNC = "T";
     /**
-     * N 正常  B 已回退  C 完成  F 被强制结束
+     * N 正常  B 已回退  C 完成  F 被强制结束 T 同步状态
      * P 暂停  W 等待子流程返回  S 等等前置节点（可能是多个）完成
      * T 同步节点，等待消息触发
      */

@@ -2,7 +2,9 @@
 
 Generated: 2026-02-10 15:52:04
 
-Notes: This list is based on static method-name searches in *.java files in this repo. It does not account for reflection, framework wiring, or external callers. If any overload of a method name is called, other overloads with the same name are treated as used.
+Notes: This list is based on static method-name searches in *.java files in this repo. 
+It does not account for reflection, framework wiring, or external callers.
+If any overload of a method name is called, other overloads with the same name are treated as used.
 
 ## DAO Classes
 
