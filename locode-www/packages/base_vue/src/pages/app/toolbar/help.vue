@@ -3,14 +3,23 @@
         :closable="false" :maskStyle="{ background: 'transparent' }" :bodyStyle="{ flexDirection: 'row' }">
         <div class="left">
             <div class="operate">
-                <a-input v-model:value="searchKeyword" allowClear placeholder="搜索文档标题或ID" />
-                <SetHelp :treeData="treeData" @ok="reloadTree" />
-                <a-button type="primary" :loading="saving" :disabled="!activeDocId" @click="saveContent">保存</a-button>
+                <a-input v-model:value="menu.params" allowClear placeholder="请输入标题或ID" />
+                <SetHelp :parent="menu.selected" :treeData="menu.data" @ok="reload" />
+                <a-button type="primary" :loading="saving" @click="save">保存</a-button>
             </div>
-            <a-spin v-if="loadingTree" class="center" />
+            <a-spin v-if="menu.loading" class="center" />
             <template v-else>
-                <a-menu v-if="menuItems.length" mode="inline" :items="menuItems" :selectedKeys="selectedKeys"
-                    :openKeys="menuOpenKeys" @select="onSelect" @openChange="onOpenChange" />
+                <a-tree v-if="tree.length" blockNode autoExpandParent :treeData="tree"
+                    :selectedKeys="[menu.selected?.docId]" v-model:expandedKeys="menu.expandKeys"
+                    :fieldNames="{ key: 'docId', title: 'docTitle' }" @select="(key, { node }) => select(node)">
+                    <template #title="row">
+                        <span style="flex: auto;">{{ row.docTitle }}</span>
+                        <SetHelp :row="row" :treeData="menu.data" @ok="reload" />
+                        <a-popconfirm :title="`删除（${row.docTitle}）？`" placement="right" @confirm="remove(row)">
+                            <DeleteOutlined v-if="!row.children || !row.children.length" class="red" @click.stop />
+                        </a-popconfirm>
+                    </template>
+                </a-tree>
                 <Empty v-else class="center" />
             </template>
         </div>
@@ -23,96 +32,69 @@
 </template>
 
 <script setup>
-import { computed, h, ref } from 'vue'
-import { message, Popconfirm } from 'ant-design-vue'
+import { ref, reactive, computed } from 'vue'
+import { message } from 'ant-design-vue'
 import { useStore } from 'vuex'
-import { DeleteOutlined } from '@ant-design/icons-vue'
 import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { helpApi } from '@/api'
+import { getCache, searchTree, buildTree } from '@/utils'
 import { Empty } from '@/components'
-import { buildTree, flatTree, searchTree } from '@/utils'
 import SetHelp from './operation/setHelp.vue'
 
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
 const useDark = computed(() => store.getters.useDark)
 const visible = ref(false)
-const loadingTree = ref(false)
-const loadingDoc = ref(false)
 const saving = ref(false)
-const treeData = ref([])
-const searchKeyword = ref('')
-const activeDocId = ref('')
-const selectedKeys = ref([])
-const openKeys = ref([])
+const menu = reactive({
+    loading: false,
+    params: '',
+    data: [],
+    selected: {},
+    expandKeys: [],
+})
+const tree = computed(() => searchTree(menu.data, menu.params, { keys: ['docTitle', 'docId'] }))
+const loadingDoc = ref(false)
 const docFile = ref('')
-const filterTreeData = computed(() =>
-    searchTree(treeData.value, searchKeyword.value, { keys: ['docTitle', 'docId'] }),
-)
-const flatDocs = computed(() => flatTree(filterTreeData.value))
-const menuOpenKeys = computed(() =>
-    searchKeyword.value
-        ? [...new Set(flatDocs.value.map(doc => doc.parentDocId).filter(Boolean))]
-        : openKeys.value,
-)
-
-const selectDoc = async (docId = '') => {
-    if (!docId) return
+const reload = async () => {
+    menu.loading = true
+    menu.data = []
+    menu.selected = {}
+    menu.expandKeys = []
+    const { code, data } = await helpApi.tree(appInfo.value.applicationId)
+    if (code === 0) {
+        menu.data = buildTree(data, {
+            key: 'docId',
+            parentKey: 'parentDocId',
+        })
+        select(menu.data[0])
+        menu.expandKeys = [menu.data[0].docId]
+    }
+    menu.loading = false
+}
+const select = async ({ docId }) => {
     loadingDoc.value = true
     const { code, data } = await helpApi.get(docId)
-    if (code === 0) {
-        activeDocId.value = docId
-        selectedKeys.value = [docId]
+    if (code === 0 && data) {
+        menu.selected = data
         docFile.value = data?.docFile || ''
     }
     loadingDoc.value = false
 }
-
-const reloadTree = async (preferredDocId = '') => {
-    const applicationId = appInfo.value.applicationId
-    if (!applicationId) return
-    loadingTree.value = true
-    const { code, data } = await helpApi.tree(applicationId)
-    if (code === 0) {
-        const flatList = flatTree(data || [])
-        treeData.value = buildTree(flatList, { key: 'docId', parentKey: 'parentDocId' })
-        openKeys.value = [...new Set(flatList.map(doc => doc.parentDocId).filter(Boolean))]
-        const targetDocId = preferredDocId || activeDocId.value
-        const nextDocId = flatList.find(doc => doc.docId === targetDocId)?.docId || flatList[0]?.docId || ''
-        if (nextDocId) {
-            await selectDoc(nextDocId)
-        } else {
-            activeDocId.value = ''
-            selectedKeys.value = []
-            docFile.value = ''
-        }
-    }
-    loadingTree.value = false
-}
-
-const removeDoc = async row => {
-    if (!row?.docId) return
-    const { code } = await helpApi.remove(row.docId)
+const remove = async ({ docId }) => {
+    const { code } = await helpApi.remove(docId)
     if (code === 0) {
         message.success('删除成功')
-        await reloadTree()
+        await reload()
     }
 }
 
-const onSelect = ({ key }) => {
-    if (key) selectDoc(String(key))
-}
-
-const onOpenChange = keys => {
-    openKeys.value = keys || []
-}
-
-const saveContent = async () => {
-    if (!activeDocId.value) return
+const save = async () => {
+    if (!menu.selected) return
     saving.value = true
     const { code } = await helpApi.setContent({
-        docId: activeDocId.value,
+        docId: menu.selected.docId,
         docFile: docFile.value || '',
     })
     if (code === 0) {
@@ -120,34 +102,9 @@ const saveContent = async () => {
     }
     saving.value = false
 }
-
-const menuItems = computed(() => {
-    const nodes = flatDocs.value.map(doc => ({
-        key: doc.docId,
-        parentKey: doc.parentDocId || '',
-        label: h('div', { class: 'doc_menu_node' }, [
-            h('label', doc.docTitle || '未命名文档'),
-            h(SetHelp, {
-                row: doc,
-                treeData: treeData.value,
-                onOk: () => reloadTree(doc.docId),
-            }),
-            h(Popconfirm, {
-                title: `删除（${doc.docTitle || '该文档'}）？`,
-                placement: 'right',
-                onClick: e => e.stopPropagation(),
-                onConfirm: () => removeDoc(doc),
-            }, {
-                default: () => h(DeleteOutlined, { class: 'red' }),
-            }),
-        ]),
-    }))
-    return buildTree(nodes, { key: 'key', parentKey: 'parentKey' })
-})
-
 const open = async () => {
     visible.value = true
-    await reloadTree()
+    await reload()
 }
 
 defineExpose({
@@ -166,13 +123,26 @@ defineExpose({
         display: flex;
     }
 
-    .ant-menu {
-        flex: none;
-        overflow: hidden auto;
+    :deep(.ant-tree) {
         margin-top: 10px;
+        overflow: hidden auto;
+        flex: auto;
+        background: none;
+    }
 
-        :deep(.anticon) {
+    :deep(.ant-tree-title) {
+        display: flex;
+        align-items: center;
+
+        &:hover {
+            .anticon {
+                display: block;
+            }
+        }
+
+        .anticon {
             font-size: 18px;
+            display: none;
         }
     }
 }
@@ -190,24 +160,6 @@ defineExpose({
         :deep(.md-editor-toolbar) {
             display: initial;
         }
-    }
-}
-
-:deep(.doc_menu_node) {
-    display: flex;
-    align-items: center;
-
-    label {
-        flex: auto;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        cursor: pointer;
-    }
-
-    .anticon {
-        font-size: 18px;
-        margin-left: 6px;
     }
 }
 </style>

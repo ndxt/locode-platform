@@ -13,8 +13,8 @@ export const addUnitItem = [
   { key: 'parentUnitName', label: '父机构', readonly: true },
   ...updateUnitItem,
 ]
-export const setUnitItem = ({ disabledUnit }) => [
-  { key: 'parentUnit', label: '父机构', type: 'UnitSelect', validate: true, property: { disabledOption: disabledUnit } },
+export const setUnitItem = ({ formData: { unitCode } = {} }) => [
+  { key: 'parentUnit', label: '父机构', type: 'UnitSelect', validate: true, property: { disabledOption: [unitCode] } },
   ...updateUnitItem,
 ]
 export const reloadUnitUserItem = ({ reload }) => [

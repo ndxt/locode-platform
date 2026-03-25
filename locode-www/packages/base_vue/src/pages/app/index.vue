@@ -134,7 +134,6 @@ onMounted(reload)
     .ant-menu {
         flex: none;
         width: 300px;
-        overflow: hidden auto;
 
         :deep(.ant-image) {
             display: flex;

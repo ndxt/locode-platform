@@ -95,7 +95,7 @@ onMounted(reload)
 
     :deep(.ant-table) {
         img {
-            max-height: 40px;
+            max-height: 30px;
         }
     }
 }

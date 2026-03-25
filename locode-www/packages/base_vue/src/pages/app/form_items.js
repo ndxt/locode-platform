@@ -242,9 +242,20 @@ export const toolbarItems = {
         { key: 'readPower', label: '读取权限', type: 'Select', property: { options: folderPowerOptions } },
         { key: 'writePower', label: '写入权限', type: 'Select', property: { options: folderPowerOptions } },
     ],
-    setHelpItem: ({ parentOptions, filterOption }) => [
+    setHelpItem: ({ treeData }) => [
         { key: 'appName', label: '应用名称', readonly: true },
-        { key: 'parentDocId', label: '上级文档', type: 'Select', validate: true, property: { options: parentOptions, showSearch: true, filterOption } },
+        {
+            key: 'parentDocId', label: '父级文档', type: 'TreeSelect', validate: true,
+            property: {
+                treeData,
+                showSearch: true,
+                treeDefaultExpandAll: true,
+                fieldNames: { value: 'docId', label: 'docTitle' },
+                treeNodeFilterProp: 'docTitle',
+                dropdownMatchSelectWidth: false,
+                dropdownStyle: { maxHeight: '300px', overflow: 'auto' },
+            },
+        },
         { key: 'docTitle', label: '文档标题', type: 'Input', validate: true },
     ],
 }

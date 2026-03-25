@@ -358,10 +358,7 @@ defineExpose({ selectTable })
 }
 
 :deep(.ant-menu) {
-  border-inline-end: none !important;
   flex: auto;
-  overflow: auto;
-  background: none;
 }
 
 .module_item {

@@ -23,18 +23,30 @@ const selectValue = computed({
 })
 const options = ref([])
 const reload = async () => {
+  const { disabledOption } = props
   options.value = []
   const { code, data: { objList } = {} } = await orgApi.listUnit({
     topUnit: userInfo.topUnit,
     pageSize: -1,
   })
   if (code === 0 && objList && objList?.length) {
+    if (disabledOption.length) {
+      objList.forEach(v => v.disabled = disabledOption.includes(v.unitCode))
+      disabledSub(objList, disabledOption)
+    }
     options.value = buildTree(objList, {
       key: 'unitCode',
       parentKey: 'parentUnit',
-      cb: node => node.disabled = props.disabledOption.includes(node.unitCode),
     })
   }
+}
+const disabledSub = (data, pid) => {
+  data.forEach(v => {
+    if (pid.includes(v.parentUnit)) {
+      v.disabled = true
+      disabledSub(data, [v.unitCode])
+    }
+  })
 }
 // const loadData = async ({ topUnit, unitCode }) => {
 //   const { code, data } = await orgApi.listSubUnit({

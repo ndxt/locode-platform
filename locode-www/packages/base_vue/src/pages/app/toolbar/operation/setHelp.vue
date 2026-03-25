@@ -4,7 +4,7 @@
             <EditOutlined v-if="row" class="blue" />
             <a-button v-else class="green">新建</a-button>
         </template>
-        <Form ref="FormRef" :items="toolbarItems.setHelpItem({ parentOptions, filterOption })" :data="formData"
+        <Form ref="FormRef" :items="toolbarItems.setHelpItem({ treeData: treeOptions })" :data="formData"
             :disabled="loading" :labelCol="{ span: 5 }" />
     </Modal>
 </template>
@@ -15,14 +15,14 @@ import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { helpApi } from '@/api'
-import { getCache, flatTree } from '@/utils'
+import { getCache, flatTree, buildTree } from '@/utils'
 import { Form, Modal } from '@/components'
 import { toolbarItems } from '../../form_items'
 
 const props = defineProps({
     row: Object,
+    parent: Object,
     treeData: { type: Array, default: () => [] },
-    parentDocId: { type: String, default: '' },
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -33,79 +33,47 @@ const appInfo = computed(() => store.state.appInfo)
 const moduleId = computed(() => route.query.moduleId)
 const loading = ref(false)
 const formData = reactive({})
-const flatDocs = computed(() => flatTree(props.treeData))
-const docMap = computed(() => new Map(flatDocs.value.map(doc => [doc.docId, doc])))
+const treeOptions = ref([])
 const after = async read => {
     const { applicationId, appName } = appInfo.value
-    const { row, parentDocId } = props
+    const { row, parent, treeData } = props
     Object.assign(formData, {
         topUnit: userInfo.topUnit,
         applicationId,
         appName,
         moduleId: moduleId.value,
     })
+    treeOptions.value = [...treeData]
     if (row) {
         const { code, data } = await helpApi.get(row.docId)
         read()
         if (code === 0 && data) {
             Object.assign(formData, data)
+            disabledTree(data.docId)
         }
     } else {
-        Object.assign(formData, { parentDocId })
+        Object.assign(formData, { parentDocId: parent.docId })
     }
     read()
 }
-const childrenMap = computed(() => {
-    const map = new Map()
-    flatDocs.value.forEach(doc => {
-        const parentDocId = doc.parentDocId || ''
-        if (!map.has(parentDocId)) map.set(parentDocId, [])
-        map.get(parentDocId).push(doc.docId)
+// 有点臃肿，先这样吧
+const disabledTree = docId => {
+    treeOptions.value = flatTree(treeOptions.value)
+    treeOptions.value.forEach(v => v.disabled = v.docId === docId)
+    disabledSub(treeOptions.value, docId)
+    treeOptions.value = buildTree(treeOptions.value, {
+        key: 'docId',
+        parentKey: 'parentDocId',
     })
-    return map
-})
-
-const blockedParentIds = computed(() => {
-    const ids = new Set()
-    if (!props.row?.docId) return ids
-    ids.add(props.row.docId)
-    const queue = [props.row.docId]
-    while (queue.length) {
-        const current = queue.shift()
-        const children = childrenMap.value.get(current) || []
-        children.forEach(childId => {
-            if (!ids.has(childId)) {
-                ids.add(childId)
-                queue.push(childId)
-            }
-        })
-    }
-    return ids
-})
-
-const parentOptions = computed(() => {
-    const options = [{ label: '根目录', value: '' }]
-    flatDocs.value.forEach(doc => {
-        if (!doc?.docId || blockedParentIds.value.has(doc.docId)) return
-        let depth = 0
-        let parentDocId = doc.parentDocId || ''
-        while (parentDocId) {
-            const parent = docMap.value.get(parentDocId)
-            if (!parent) break
-            depth += 1
-            parentDocId = parent.parentDocId || ''
+}
+const disabledSub = (data, pid) => {
+    data.forEach(v => {
+        if (pid === v.parentDocId) {
+            v.disabled = true
+            disabledSub(data, v.docId)
         }
-        options.push({
-            label: `${'　'.repeat(depth)}${doc.docTitle}`,
-            value: doc.docId,
-        })
     })
-    return options
-})
-
-const filterOption = (input, option) =>
-    String(option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())
-
+}
 const submit = async () => {
     await FormRef.value.Form.validateFields()
     loading.value = true

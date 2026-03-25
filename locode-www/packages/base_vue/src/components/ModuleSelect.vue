@@ -30,7 +30,7 @@ const reload = async () => {
   if (code === 0 && data && data?.length) {
     if (disabledOption.length) {
       data.forEach(v => v.disabled = disabledOption.includes(v.moduleId))
-      disabledSub(data)
+      disabledSub(data, disabledOption)
     }
     let temp = []
     if (useAll) {
@@ -56,7 +56,7 @@ const reload = async () => {
     }]
   }
 }
-const disabledSub = (data, pid = props.disabledOption) => {
+const disabledSub = (data, pid) => {
   data.forEach(v => {
     if (pid.includes(v.preModuleId)) {
       v.disabled = true

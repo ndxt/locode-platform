@@ -129,10 +129,7 @@ onMounted(tenantMenu.reload)
 
     .ant-menu {
       margin-top: 10px;
-      overflow: hidden auto;
       flex: auto;
-      background: none;
-      border: none;
 
       :deep(.ant-menu-item) {
         height: 30px;

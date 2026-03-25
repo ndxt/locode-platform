@@ -73,9 +73,9 @@ const updateUserUnitItem = [
     { key: 'userOrder', label: '排序', type: 'InputNumber', property: { min: 1 } },
     { key: 'rankMemo', label: '描述', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 3 } }
 ]
-export const addUserUnitItem = ({ disabledUnit }) => [
+export const addUserUnitItem = ({ disabledOption }) => [
     { key: 'userName', label: '姓名', readonly: true },
-    { key: 'unitCode', label: '机构', type: 'UnitSelect', validate: true, property: { disabledOption: disabledUnit } },
+    { key: 'unitCode', label: '机构', type: 'UnitSelect', validate: true, property: { disabledOption } },
     ...updateUserUnitItem,
 ]
 export const setUserUnitItem = [

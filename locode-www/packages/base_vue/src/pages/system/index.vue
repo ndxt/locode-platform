@@ -99,7 +99,6 @@ const select = ({ key }) => {
     .ant-menu {
         flex: none;
         width: 150px;
-        overflow: hidden auto;
 
         :deep(.anticon) {
             font-size: 18px;

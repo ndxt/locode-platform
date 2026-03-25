@@ -5,7 +5,7 @@
       <a-button v-else class="green">新建</a-button>
     </template>
     <Form ref="FormRef" class="inline_form"
-      :items="row ? setUserUnitItem : addUserUnitItem({ disabledUnit: disabledUnit.map(m => m.unitCode) })"
+      :items="row ? setUserUnitItem : addUserUnitItem({ disabledOption: disabledUnit.map(m => m.unitCode) })"
       :data="formData" :disabled="loading" :labelCol="{ span: 8 }" />
   </Modal>
 </template>
