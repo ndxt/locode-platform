@@ -1,26 +1,23 @@
 <template>
     <a-drawer v-model:open="visible" :title="appInfo.appName || '帮助文档'" placement="right" :width="1200"
-        :closable="false" :maskStyle="{ background: 'transparent' }" :class="{ useDark }">
-        <div class="help_wrap">
-            <div class="left">
-                <div class="tools">
-                    <SetHelp buttonText="新建文档" :treeData="treeData" @ok="reloadTree()" />
-                    <a-button size="small" @click="reloadTree">刷新</a-button>
-                </div>
-                <a-spin v-if="loadingTree" class="center" />
-                <a-menu v-else-if="menuItems.length" mode="inline" :items="menuItems" :selectedKeys="selectedKeys"
-                    :openKeys="openKeys" @select="onSelect" @openChange="onOpenChange" />
+        :closable="false" :maskStyle="{ background: 'transparent' }" :bodyStyle="{ flexDirection: 'row' }">
+        <div class="left">
+            <div class="operate">
+                <a-input v-model:value="searchKeyword" allowClear placeholder="搜索文档标题或ID" />
+                <SetHelp :treeData="treeData" @ok="reloadTree" />
+                <a-button type="primary" :loading="saving" :disabled="!activeDocId" @click="saveContent">保存</a-button>
+            </div>
+            <a-spin v-if="loadingTree" class="center" />
+            <template v-else>
+                <a-menu v-if="menuItems.length" mode="inline" :items="menuItems" :selectedKeys="selectedKeys"
+                    :openKeys="menuOpenKeys" @select="onSelect" @openChange="onOpenChange" />
                 <Empty v-else class="center" />
-            </div>
-            <div class="right">
-                <div class="editor_tools">
-                    <span>{{ currentDoc.docTitle || '未选择文档' }}</span>
-                    <a-button type="primary" :loading="saving" :disabled="!activeDocId"
-                        @click="saveContent">保存内容</a-button>
-                </div>
-                <a-spin v-if="loadingDoc" class="center" />
-                <MdEditor v-else v-model="docFile" class="editor" :previewTheme="'github'" />
-            </div>
+            </template>
+        </div>
+        <div class="right">
+            <a-spin v-if="loadingDoc" class="center" />
+            <MdEditor v-else v-model="docFile" class="editor" :theme="useDark ? 'dark' : 'light'"
+                :previewTheme="'github'" />
         </div>
     </a-drawer>
 </template>
@@ -34,7 +31,7 @@ import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { helpApi } from '@/api'
 import { Empty } from '@/components'
-import { buildTree, flatTree } from '@/utils'
+import { buildTree, flatTree, searchTree } from '@/utils'
 import SetHelp from './operation/setHelp.vue'
 
 const store = useStore()
@@ -45,12 +42,20 @@ const loadingTree = ref(false)
 const loadingDoc = ref(false)
 const saving = ref(false)
 const treeData = ref([])
+const searchKeyword = ref('')
 const activeDocId = ref('')
 const selectedKeys = ref([])
 const openKeys = ref([])
-const currentDoc = ref({})
 const docFile = ref('')
-const flatDocs = computed(() => flatTree(treeData.value))
+const filterTreeData = computed(() =>
+    searchTree(treeData.value, searchKeyword.value, { keys: ['docTitle', 'docId'] }),
+)
+const flatDocs = computed(() => flatTree(filterTreeData.value))
+const menuOpenKeys = computed(() =>
+    searchKeyword.value
+        ? [...new Set(flatDocs.value.map(doc => doc.parentDocId).filter(Boolean))]
+        : openKeys.value,
+)
 
 const selectDoc = async (docId = '') => {
     if (!docId) return
@@ -59,7 +64,6 @@ const selectDoc = async (docId = '') => {
     if (code === 0) {
         activeDocId.value = docId
         selectedKeys.value = [docId]
-        currentDoc.value = data || {}
         docFile.value = data?.docFile || ''
     }
     loadingDoc.value = false
@@ -81,7 +85,6 @@ const reloadTree = async (preferredDocId = '') => {
         } else {
             activeDocId.value = ''
             selectedKeys.value = []
-            currentDoc.value = {}
             docFile.value = ''
         }
     }
@@ -153,52 +156,41 @@ defineExpose({
 </script>
 
 <style scoped lang="less">
-.help_wrap {
+.left {
+    width: 300px;
     display: flex;
-    flex: 1;
-    min-height: 0;
+    flex-direction: column;
     overflow: hidden;
-    gap: 10px;
 
-    .left {
-        width: 360px;
+    .operate {
         display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        border-right: 1px solid #f0f0f0;
-        padding-right: 10px;
-
-        .tools {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 10px;
-        }
     }
 
-    .right {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
+    .ant-menu {
+        flex: none;
+        overflow: hidden auto;
+        margin-top: 10px;
 
-        .editor_tools {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
-        }
-
-        .editor {
-            flex: 1;
-            min-height: 0;
+        :deep(.anticon) {
+            font-size: 18px;
         }
     }
 }
 
-:deep(.ant-menu) {
-    border: none;
-    overflow: auto;
+.right {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    margin-left: 10px;
+    overflow: hidden;
+
+    .editor {
+        flex: 1;
+
+        :deep(.md-editor-toolbar) {
+            display: initial;
+        }
+    }
 }
 
 :deep(.doc_menu_node) {
@@ -217,16 +209,5 @@ defineExpose({
         font-size: 18px;
         margin-left: 6px;
     }
-}
-
-.useDark {
-    .help_wrap .left {
-        border-right-color: #2e2e2e;
-    }
-}
-
-:deep(.ant-drawer-body) {
-    display: flex;
-    overflow: hidden;
 }
 </style>

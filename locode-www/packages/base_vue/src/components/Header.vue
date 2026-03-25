@@ -17,8 +17,8 @@
             </a-tooltip>
             <a-tooltip title="个人设置">
                 <span class="self" @click="to('personal')">
-                    <span style="margin-right: 5px">{{ userInfo.tenantName }} / {{ userInfo?.userName }}</span>
-                    <a-avatar :src="userInfo?.avatarImage ? fileApi.preview(userInfo.avatarImage) : ''">
+                    <span style="margin-right: 5px">{{ userInfo.tenantName }} / {{ userInfo.userName }}</span>
+                    <a-avatar :src="fileApi.preview(userInfo.avatarImage)">
                         <template #icon>
                             <UserOutlined />
                         </template>
@@ -42,7 +42,7 @@ import { getCache, getImgUrl } from '@/utils'
 const route = useRoute()
 const router = useRouter()
 const store = useStore()
-const userInfo = getCache('userInfo')
+const userInfo = getCache('userInfo') || {}
 const useDark = computed(() => store.getters.useDark)
 const clickDark = () => store.dispatch('setTheme', !useDark.value)
 const to = name => router.push({ name })

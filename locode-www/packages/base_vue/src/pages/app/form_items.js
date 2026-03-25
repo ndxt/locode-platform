@@ -231,14 +231,21 @@ export const toolbarItems = {
         { key: 'userCode', label: '用户', type: 'UserSelect', validate: true, property: { disabledOption } },
     ],
     uploadFileItem: ({ formData: { libraryId, parentFolder }, uploadOk }) => [
+        { key: 'appName', label: '应用名称', readonly: true },
         { key: 'path', label: '当前路径', readonly: true },
         { key: 'fileId', label: ' ', type: 'Upload', attrs: { colon: false }, property: { libraryId, folderPath: parentFolder, ok: uploadOk } },
     ],
     setFolderItem: [
+        { key: 'appName', label: '应用名称', readonly: true },
         { key: 'path', label: '当前路径', readonly: true },
         { key: 'folderName', label: '名称', type: 'Input', validate: true },
         { key: 'readPower', label: '读取权限', type: 'Select', property: { options: folderPowerOptions } },
         { key: 'writePower', label: '写入权限', type: 'Select', property: { options: folderPowerOptions } },
+    ],
+    setHelpItem: ({ parentOptions, filterOption }) => [
+        { key: 'appName', label: '应用名称', readonly: true },
+        { key: 'parentDocId', label: '上级文档', type: 'Select', validate: true, property: { options: parentOptions, showSearch: true, filterOption } },
+        { key: 'docTitle', label: '文档标题', type: 'Input', validate: true },
     ],
 }
 

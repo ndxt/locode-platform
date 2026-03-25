@@ -52,7 +52,7 @@ const after = async read => {
   read()
 }
 const submit = async () => {
-  await FormRef.value?.Form.validateFields()
+  await FormRef.value.Form.validateFields()
   loading.value = true
   const { code } = await (props.row ? ddeApi.set(formData) : ddeApi.add(formData))
   if (code === 0) {

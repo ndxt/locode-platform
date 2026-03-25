@@ -23,7 +23,7 @@
     <div class="right">
       <a-descriptions v-if="Object.keys(tenantMenu.selected).length">
         <a-descriptions-item label="Logo">
-          <a-avatar :src="tenantMenu.selected?.logoFileId ? fileApi.preview(tenantMenu.selected.logoFileId) : ''">
+          <a-avatar :src="fileApi.preview(tenantMenu.selected.logoFileId)">
             <template #icon>
               <UsergroupAddOutlined />
             </template>

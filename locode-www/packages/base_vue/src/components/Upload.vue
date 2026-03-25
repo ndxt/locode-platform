@@ -1,16 +1,17 @@
 <template>
-    <a-upload v-bind="$attrs" :accept="accept" :listType="listType" :maxCount="maxCount" :beforeUpload="before"
-        :customRequest="submit" @preview="preview" style="display: inline-block;">
+    <a-upload v-bind="$attrs" v-model:fileList="fileList" :accept="accept" :listType="listType" :maxCount="maxCount"
+        :beforeUpload="before" :customRequest="submit" @preview="preview" style="display: inline-block;">
         <a-button v-if="listType === 'text'">{{ text }}</a-button>
         <template v-else>{{ text }}</template>
     </a-upload>
-    <Modal v-if="listType !== 'text'" ref="ImageRef" :footer="null" :bodyStyle="{ textAlign: 'center' }">
-        <a-image style="max-height: 90vh;" :src="view" :preview="false" />
+    <Modal v-if="listType !== 'text'" ref="ImageRef" :title="viewTitle" :footer="null"
+        :bodyStyle="{ textAlign: 'center' }">
+        <a-image style="max-height: 90vh;" :src="viewUrl" :preview="false" />
     </Modal>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { fileApi } from '@/api'
@@ -29,7 +30,29 @@ const ImageRef = ref(null)
 const store = useStore()
 const { UPLOAD_SIZE, UPLOAD_IMAGE_SUFFIX, UPLOAD_IMAGE_TYPE } = store.state.config
 const accept = props.listType !== 'text' ? UPLOAD_IMAGE_SUFFIX : ''
-const view = ref('')
+const fileList = ref([])
+const viewUrl = ref('')
+const viewTitle = ref('')
+const reload = async () => {
+    const { value } = props
+    if (!value || !value.length) return
+    fileList.value = []
+    let list = value
+    if (!Array.isArray(value)) list = [value]
+    list.forEach(v => {
+        fileApi.get(value).then(({ code, data: { fileId, fileName } }) => {
+            if (code === 0) {
+                fileList.value.push({
+                    uid: fileId,
+                    name: fileName,
+                    status: 'done',
+                    url: fileApi.preview(v),
+                    thumbUrl: fileApi.preview(v),
+                })
+            }
+        })
+    })
+}
 const before = file => {
     const { libraryId, folderPath, listType } = props
     const { size, type } = file
@@ -71,7 +94,7 @@ const submit = async ({ file, onProgress, onSuccess, onError }) => {
         message.error('上传失败')
     }
 }
-const preview = async ({ url, preview, originFileObj }) => {
+const preview = async ({ url, name, preview, originFileObj }) => {
     if (props.listType === 'text') return
     if (!url && !preview) {
         preview = await new Promise((resolve, reject) => {
@@ -81,9 +104,12 @@ const preview = async ({ url, preview, originFileObj }) => {
             reader.onerror = error => reject(error)
         })
     }
-    view.value = url ?? preview
+    viewUrl.value = url ?? preview
+    viewTitle.value = name
     ImageRef.value.open()
 }
+
+watch(() => props.value, reload)
 </script>
 
 <style scoped lang="less"></style>

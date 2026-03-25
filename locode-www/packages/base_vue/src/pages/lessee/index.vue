@@ -2,7 +2,7 @@
   <div class="panel_div">
     <a-descriptions v-if="Object.keys(current).length">
       <a-descriptions-item label="Logo">
-        <a-avatar :src="current?.logoFileId ? fileApi.preview(current.logoFileId) : ''">
+        <a-avatar :src="fileApi.preview(current.logoFileId)">
           <template #icon>
             <UsergroupAddOutlined />
           </template>

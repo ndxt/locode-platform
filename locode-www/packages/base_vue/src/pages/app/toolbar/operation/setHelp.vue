@@ -1,21 +1,11 @@
 <template>
-    <Modal :title="`${row?.docId ? '修改' : '新建'}文档`" :width="420" :after="after" :submit="submit" :close="close">
+    <Modal :title="`${row ? '修改' : '新建'}文档`" :width="450" :after="after" :submit="submit" :close="close">
         <template #icon>
-            <a-button v-if="buttonText" size="small" type="primary">{{ buttonText }}</a-button>
-            <EditOutlined v-else-if="row?.docId" class="blue" />
-            <a-tooltip v-else title="新建文档">
-                <PlusOutlined class="green" />
-            </a-tooltip>
+            <EditOutlined v-if="row" class="blue" />
+            <a-button v-else class="green">新建</a-button>
         </template>
-        <a-form ref="FormRef" :model="formData" layout="vertical">
-            <a-form-item label="文档标题" name="docTitle" :rules="[{ required: true, message: '请输入文档标题' }]">
-                <a-input v-model:value="formData.docTitle" :maxlength="100" allowClear />
-            </a-form-item>
-            <a-form-item label="上级文档" name="parentDocId">
-                <a-select v-model:value="formData.parentDocId" :options="parentOptions" showSearch
-                    :filterOption="filterOption" />
-            </a-form-item>
-        </a-form>
+        <Form ref="FormRef" :items="toolbarItems.setHelpItem({ parentOptions, filterOption })" :data="formData"
+            :disabled="loading" :labelCol="{ span: 5 }" />
     </Modal>
 </template>
 
@@ -26,33 +16,45 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { helpApi } from '@/api'
 import { getCache, flatTree } from '@/utils'
-import { Modal } from '@/components'
+import { Form, Modal } from '@/components'
+import { toolbarItems } from '../../form_items'
 
 const props = defineProps({
     row: Object,
     treeData: { type: Array, default: () => [] },
     parentDocId: { type: String, default: '' },
-    buttonText: { type: String, default: '' },
 })
 const emits = defineEmits(['ok'])
+const FormRef = ref(null)
 const route = useRoute()
 const store = useStore()
 const userInfo = getCache('userInfo')
 const appInfo = computed(() => store.state.appInfo)
-const FormRef = ref(null)
-const formData = reactive({
-    docId: '',
-    applicationId: '',
-    topUnit: '',
-    moduleId: '',
-    parentDocId: '',
-    ownerUser: '',
-    openEdit: true,
-    docOrder: undefined,
-    docTitle: '',
-})
+const moduleId = computed(() => route.query.moduleId)
+const loading = ref(false)
+const formData = reactive({})
 const flatDocs = computed(() => flatTree(props.treeData))
 const docMap = computed(() => new Map(flatDocs.value.map(doc => [doc.docId, doc])))
+const after = async read => {
+    const { applicationId, appName } = appInfo.value
+    const { row, parentDocId } = props
+    Object.assign(formData, {
+        topUnit: userInfo.topUnit,
+        applicationId,
+        appName,
+        moduleId: moduleId.value,
+    })
+    if (row) {
+        const { code, data } = await helpApi.get(row.docId)
+        read()
+        if (code === 0 && data) {
+            Object.assign(formData, data)
+        }
+    } else {
+        Object.assign(formData, { parentDocId })
+    }
+    read()
+}
 const childrenMap = computed(() => {
     const map = new Map()
     flatDocs.value.forEach(doc => {
@@ -104,61 +106,20 @@ const parentOptions = computed(() => {
 const filterOption = (input, option) =>
     String(option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())
 
-const after = async read => {
-    const defaultParentDocId = props.row?.parentDocId || props.parentDocId || ''
-    Object.assign(formData, {
-        docId: '',
-        applicationId: appInfo.value.applicationId,
-        topUnit: userInfo.topUnit,
-        moduleId: route.query.moduleId || '',
-        parentDocId: defaultParentDocId,
-        ownerUser: '',
-        openEdit: true,
-        docOrder: undefined,
-        docTitle: '',
-    })
-    if (props.row?.docId) {
-        const { code, data } = await helpApi.get(props.row.docId)
-        if (code === 0 && data) {
-            Object.assign(formData, {
-                docId: data.docId,
-                applicationId: data.applicationId,
-                topUnit: data.topUnit,
-                moduleId: data.moduleId || '',
-                parentDocId: data.parentDocId || '',
-                ownerUser: data.ownerUser || '',
-                openEdit: data.openEdit,
-                docOrder: data.docOrder,
-                docTitle: data.docTitle || '',
-            })
-        }
-    }
-    read()
-}
-
 const submit = async () => {
-    await FormRef.value?.validate()
-    const payload = {
-        docId: formData.docId,
-        applicationId: formData.applicationId,
-        topUnit: formData.topUnit,
-        moduleId: formData.moduleId || '',
-        parentDocId: formData.parentDocId || '',
-        ownerUser: formData.ownerUser || '',
-        openEdit: formData.openEdit,
-        docOrder: formData.docOrder,
-        docTitle: String(formData.docTitle || '').trim(),
-    }
-    const { code } = await (props.row?.docId ? helpApi.set(payload) : helpApi.add(payload))
+    await FormRef.value.Form.validateFields()
+    loading.value = true
+    const { code } = await (props.row ? helpApi.set(formData) : helpApi.add(formData))
     if (code === 0) {
         message.success('保存成功')
-        emits('ok', payload)
+        emits('ok', formData)
         return true
     }
-    return false
+    loading.value = false
 }
 
 const close = () => {
-    FormRef.value?.clearValidate?.()
+    FormRef.value?.Form.resetFields()
+    loading.value = false
 }
 </script>

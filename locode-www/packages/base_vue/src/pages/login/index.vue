@@ -82,12 +82,12 @@ const ok = async () => {
 }
 const saveMe = ({ formData, userInfo }) => {
     const { autoLogin, username, password } = formData
-    const { userCode, accessToken, loginSource } = userInfo
+    const { userCode, loginSource } = userInfo
     if (autoLogin) {
         setCache('saveMe', {
             [username]: {
+                username,
                 userCode,
-                accessToken,
                 loginSource,
                 pwd: setSecret(password),
             },

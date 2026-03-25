@@ -23,8 +23,9 @@ axios.interceptors.request.use(res => {
 })
 axios.interceptors.response.use(res => {
     const { config, headers, data: { code, data, message: msg } = {} } = res
-    if (headers['x-auth-token']) {
-        setCache('accessToken', headers['x-auth-token'])
+    const token = headers['x-auth-token']
+    if (token) {
+        setCache('accessToken', token)
     }
     if (code && code !== 0) {
         if (code === 302) {
@@ -58,12 +59,13 @@ const autoLogin = async () => {
     const loginName = getCache('userInfo')?.loginName
     const user = getCache('saveMe')
     if (user[loginName]) {
-        const { userCode, accessToken, loginSource } = user[loginName]
+        const { userCode, username, loginSource } = user[loginName]
         message.loading('登录已失效，即将自动登录...', 2, async () => {
             const { code, data, message: msg } = await authApi.autoLogin({
                 userCode,
-                accessToken,
+                username,
                 loginSource,
+                accessToken: getCache('accessToken'),
             })
             if (code === 0) {
                 // setCache('accessToken', data.lastAccessToken)

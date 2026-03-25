@@ -32,10 +32,11 @@ const formData = reactive({})
 const after = read => {
   read()
   const { row, path } = props
-  const { applicationId: libraryId } = appInfo.value
+  const { applicationId: libraryId, appName } = appInfo.value
   const { folderId, readPower, writePower } = path[path.length - 1] || {}
   Object.assign(formData, {
     libraryId,
+    appName,
     parentFolder: folderId,
     path: path.map(m => m.folderName).join(' / '),
     readPower: readPower || 'T',
