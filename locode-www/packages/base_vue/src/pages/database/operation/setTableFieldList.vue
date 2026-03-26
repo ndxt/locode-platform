@@ -1,6 +1,6 @@
 <template>
   <div style="margin-bottom: 10px;">
-    <a-dropdown-button class="orange" size="small" @click="add({ key: 1 })">新建
+    <a-dropdown-button class="orange" size="small" placement="top" @click="add({ key: 1 })">新建
       <template #overlay>
         <a-menu @click="add">
           <a-menu-item key="5">新建5条字段</a-menu-item>

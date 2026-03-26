@@ -88,7 +88,7 @@ const reload = async () => {
     await nextTick()
     const { params, sort } = currentMode.value
     await TableRef.value.reload({
-        applicationId: route.params.applicationId, // osId: 'BuTdfWzcSuWtab6dPNZaUQ'
+        applicationId: route.params.applicationId,
         ...params,
     }, null, sort)
 }

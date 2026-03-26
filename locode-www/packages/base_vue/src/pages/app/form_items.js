@@ -245,7 +245,7 @@ export const toolbarItems = {
     setHelpItem: ({ treeData }) => [
         { key: 'appName', label: '应用名称', readonly: true },
         {
-            key: 'parentDocId', label: '父级文档', type: 'TreeSelect', validate: true,
+            key: 'parentDocId', label: '父级文档', type: 'TreeSelect',
             property: {
                 treeData,
                 showSearch: true,

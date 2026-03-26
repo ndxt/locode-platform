@@ -43,7 +43,6 @@ const after = async read => {
       topUnit: userInfo.topUnit,
       userCode: row.userCode,
     })
-    read()
     if (code === 0) {
       Object.assign(formData, data)
     }

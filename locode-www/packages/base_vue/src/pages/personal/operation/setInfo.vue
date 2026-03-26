@@ -19,11 +19,11 @@ import { setInfoItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
+  const userInfo = getCache('userInfo')
   Object.assign(formData, userInfo, { userBirthday: dayjs(userInfo.userBirthday) })
 }
 const disabledDate = c => c && c >= dayjs().endOf('day')

@@ -33,7 +33,6 @@ const after = async read => {
   Object.assign(formData, { applicationId: appInfo.value.applicationId })
   if (row?.moduleId) {
     const { code, data } = await moduleApi.get(row.moduleId)
-    read()
     if (code === 0) {
       Object.assign(formData, data)
     }

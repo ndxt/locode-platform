@@ -2,7 +2,7 @@
   <Modal title="资源分配" :width="1000" :footer="false" :after="after" :close="close">
     <template #icon>
       <a-tooltip title="资源分配">
-        <DatabaseOutlined class="orange" />
+        <DatabaseOutlined class="blue" />
       </a-tooltip>
     </template>
     <Form ref="FormRef" class="inline_form" :items="setDispenseItem" :data="formData" :disabled="loading"
@@ -112,7 +112,6 @@ const after = async read => {
   const { app } = props
   if (app) {
     const { code, data } = await appApi.get(app.applicationId)
-    read()
     if (code === 0) {
       Object.assign(formData, data)
     }

@@ -39,7 +39,6 @@ const after = async read => {
   })
   if (row) {
     const { code, data } = await flowDefineApi.get(row.flowCode)
-    read()
     if (code === 0) {
       Object.assign(formData, data)
     }

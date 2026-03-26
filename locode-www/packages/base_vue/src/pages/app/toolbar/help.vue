@@ -63,7 +63,7 @@ const reload = async () => {
     menu.selected = {}
     menu.expandKeys = []
     const { code, data } = await helpApi.tree(appInfo.value.applicationId)
-    if (code === 0) {
+    if (code === 0 && data && data.length) {
         menu.data = buildTree(data, {
             key: 'docId',
             parentKey: 'parentDocId',
@@ -91,7 +91,7 @@ const remove = async ({ docId }) => {
 }
 
 const save = async () => {
-    if (!menu.selected) return
+    if (!Object.keys(menu.selected).length) return
     saving.value = true
     const { code } = await helpApi.setContent({
         docId: menu.selected.docId,
