@@ -4,14 +4,14 @@
         <a-button v-if="listType === 'text'">{{ text }}</a-button>
         <template v-else>{{ text }}</template>
     </a-upload>
-    <Modal v-if="listType !== 'text'" ref="ImageRef" :title="viewTitle" :footer="null"
+    <Modal v-if="listType !== 'text'" ref="ImageRef" width="auto" :title="viewTitle" :footer="null"
         :bodyStyle="{ textAlign: 'center' }">
         <a-image style="max-height: 90vh;" :src="viewUrl" :preview="false" />
     </Modal>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { fileApi } from '@/api'
@@ -34,6 +34,7 @@ const fileList = ref([])
 const viewUrl = ref('')
 const viewTitle = ref('')
 const reload = async () => {
+    await nextTick()
     const { value } = props
     if (!value || !value.length) return
     fileList.value = []
@@ -109,7 +110,7 @@ const preview = async ({ url, name, preview, originFileObj }) => {
     ImageRef.value.open()
 }
 
-watch(() => props.value, reload)
+onMounted(reload)
 </script>
 
 <style scoped lang="less"></style>

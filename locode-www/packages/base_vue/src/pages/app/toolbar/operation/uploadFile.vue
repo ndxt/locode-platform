@@ -1,16 +1,17 @@
 <template>
-  <Modal title="上传文件" :after="after" :footer="false">
+  <Modal title="上传文件" :after="after" :footer="false" :close="close">
     <template #icon>
       <a-tooltip title="上传文件">
         <UploadOutlined class="blue" />
       </a-tooltip>
     </template>
-    <Form :items="toolbarItems.uploadFileItem({ formData, uploadOk })" :data="formData" :labelCol="{ span: 4 }" />
+    <Form ref="FormRef" :items="toolbarItems.uploadFileItem({ formData, uploadOk })" :data="formData"
+      :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
 <script setup>
-import { reactive, computed } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { Form, Modal } from '@/components'
 import { toolbarItems } from '../../form_items'
@@ -19,6 +20,7 @@ const props = defineProps({
   path: { type: Array, default: () => [] },
 })
 const emits = defineEmits(['ok'])
+const FormRef = ref(null)
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
 const formData = reactive({})
@@ -36,6 +38,9 @@ const after = read => {
 const uploadOk = ({ fileId }) => {
   formData.fileId = fileId
   emits('ok')
+}
+const close = () => {
+  FormRef.value?.Form.resetFields()
 }
 </script>
 

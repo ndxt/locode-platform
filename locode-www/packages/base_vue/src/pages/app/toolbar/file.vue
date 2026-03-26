@@ -271,6 +271,7 @@ ul {
         border: 1px solid transparent;
         border-radius: 5px;
         cursor: pointer;
+        margin: 2px 0;
 
         &:hover {
             border-color: #1668dc;
@@ -306,6 +307,7 @@ ul {
 
                 .name {
                     word-break: break-all;
+                    font-size: 13px;
                 }
 
                 .tip {
