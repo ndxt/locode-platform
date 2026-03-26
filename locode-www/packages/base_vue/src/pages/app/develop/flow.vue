@@ -1,7 +1,7 @@
 <template>
     <div class="flow_panel">
         <div class="left">
-            <Form layout="inline" :items="developFlowItems.reloadFlowItem" :data="params" @finish="reload"
+            <Form layout="inline" :items="developFlowItems.reloadFlowItem({ reload })" :data="params" @finish="reload"
                 style="margin-bottom: 10px">
                 <template #operation>
                     <SetFlow @ok="reload" />
@@ -14,28 +14,29 @@
                     </a-tooltip>
                 </template>
                 <template #flowState="row">
-                    <a-tag :bordered="false" :color="flowState[row.flowState].color">
-                        {{ flowState[row.flowState].text }}
+                    <a-tag :bordered="false" :color="flowState(row.flowState)?.color">
+                        {{ flowState(row.flowState)?.dataValue }}
                     </a-tag>
                 </template>
                 <template #operation="row">
-                    <SetFlow :row="row" @ok="reload" />
-                    <CopyFlow :row="row" @ok="reload" />
-                    <GetFlowVersion :row="row" :flowState="flowState" />
-                    <template v-if="row.flowState !== 'E'">
-                        <a-tooltip :title="row.flowState === 'D' ? '启用' : '禁用'">
-                            <CheckCircleOutlined v-if="row.flowState === 'D'" class="green" @click="enableFlow(row)" />
-                            <StopOutlined v-else class="red" @click="disableFlow(row)" />
-                        </a-tooltip>
+                    <template v-if="['A', 'B'].includes(row.flowState)">
+                        <SetFlow :row="row" @ok="reload" />
+                        <CopyFlow :row="row" @ok="reload" />
+                        <GetFlowInstance :row="row" />
+                        <GetFlowVersion :row="row" />
                         <a-popconfirm :title="`发布（${row.flowName}）？`" placement="left" @confirm="publishFlow(row)">
                             <a-tooltip title="发布">
                                 <SendOutlined class="orange" />
                             </a-tooltip>
                         </a-popconfirm>
-                        <a-popconfirm :title="`删除（${row.flowName}）？`" @confirm="removeFlow(row)">
-                            <DeleteOutlined class="red" />
-                        </a-popconfirm>
                     </template>
+                    <a-tooltip :title="row.flowState === 'D' ? '启用' : '禁用'">
+                        <CheckCircleOutlined v-if="row.flowState === 'D'" class="green" @click="enableFlow(row)" />
+                        <StopOutlined v-else class="red" @click="disableFlow(row)" />
+                    </a-tooltip>
+                    <a-popconfirm :title="`删除（${row.flowName}）？`" @confirm="removeFlow(row)">
+                        <DeleteOutlined class="red" />
+                    </a-popconfirm>
                 </template>
             </Table>
         </div>
@@ -114,29 +115,26 @@
 <script setup>
 import { ref, reactive, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { flowDefineApi, flowModuleApi } from '@/api'
 import { Form, Table } from '@/components'
 import { developFlowItems } from '../form_items'
 import SetFlow from './operation/setFlow.vue'
 import CopyFlow from './operation/copyFlow.vue'
+import GetFlowInstance from './operation/getFlowInstance.vue'
 import GetFlowVersion from './operation/getFlowVersion.vue'
 import SetFlowParams from './operation/setFlowParams.vue'
 
 const route = useRoute()
+const store = useStore()
 const TableRef = ref(null)
 const VariableTableRef = ref(null)
 const StageTableRef = ref(null)
 const RoleTableRef = ref(null)
 const OrganizeTableRef = ref(null)
 const moduleId = computed(() => route.query.moduleId || '')
-const flowState = {
-    A: { text: '草稿', color: '' },
-    B: { text: '正常', color: 'blue' },
-    C: { text: '过期', color: 'orange' },
-    D: { text: '禁用', color: 'red' },
-    E: { text: '已发布', color: 'green' },
-}
+const flowState = computed(() => value => store.getters.getDict('FLOW_STATE').find(f => f.dataCode === value))
 const varType = {
     E: '集合',
     S: '单值',

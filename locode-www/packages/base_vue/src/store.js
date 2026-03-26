@@ -163,6 +163,19 @@ export default createStore({
                 { dataCode: 2, dataValue: '时' },
                 { dataCode: 3, dataValue: '日' },
             ],
+            FLOW_STATE: [
+                { dataCode: 'A', dataValue: '草稿', color: '' },
+                { dataCode: 'B', dataValue: '正常', color: 'blue' },
+                { dataCode: 'C', dataValue: '过期', color: 'orange' },
+                { dataCode: 'D', dataValue: '禁用', color: 'red' },
+                { dataCode: 'E', dataValue: '已发布', color: 'green' },
+            ],
+            FLOW_INSTANCE_STATE: [
+                { dataCode: 'N', dataValue: '正常', color: 'blue' },
+                { dataCode: 'C', dataValue: '完成', color: 'green' },
+                { dataCode: 'P', dataValue: '暂停/挂起', color: 'orange' },
+                { dataCode: 'F', dataValue: '强制结束', color: 'red' },
+            ],
         },
     },
     getters: {

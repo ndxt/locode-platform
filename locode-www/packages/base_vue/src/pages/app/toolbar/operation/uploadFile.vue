@@ -2,7 +2,7 @@
   <Modal title="上传文件" :after="after" :footer="false" :close="close">
     <template #icon>
       <a-tooltip title="上传文件">
-        <UploadOutlined class="blue" />
+        <CloudUploadOutlined class="blue" />
       </a-tooltip>
     </template>
     <Form ref="FormRef" :items="toolbarItems.uploadFileItem({ formData, uploadOk })" :data="formData"

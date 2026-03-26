@@ -123,7 +123,7 @@ export const developPageItems = {
 export const developDdeItems = {
     reloadDdeItem: ({ reload }) => [
         { key: 'optName', ...inputItem() },
-        { key: 'taskType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DDE_TYPE', onChange: reload } },
+        { key: 'taskType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DDE_TYPE', onChange: reload, style: { width: '180px' } } },
         ...buttonItem,
     ],
     setDdeItem: ({ appInfo }) => [
@@ -141,8 +141,9 @@ export const developDdeItems = {
     ],
 }
 export const developFlowItems = {
-    reloadFlowItem: [
+    reloadFlowItem: ({ reload }) => [
         { key: 'flowName', ...inputItem() },
+        { key: 'flowState', label: '类型', type: 'DictSelect', property: { catalogCode: 'FLOW_STATE', onChange: reload, style: { width: '180px' } } },
         ...buttonItem,
     ],
     setFlowItem: ({ appInfo }) => [

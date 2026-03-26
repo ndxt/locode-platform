@@ -18,7 +18,7 @@
         </template>
         <template #operation="row">
             <a-tooltip title="下载">
-                <DownloadOutlined class="blue" @click="download(row)" />
+                <CloudDownloadOutlined class="blue" @click="download(row)" />
             </a-tooltip>
             <a-popconfirm :title="`导入版本（${row.versionLabel}）？`" @confirm="importDraft(row)">
                 <a-tooltip title="导入版本到开发环境">

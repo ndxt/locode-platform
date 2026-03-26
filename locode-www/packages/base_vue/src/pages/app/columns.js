@@ -24,7 +24,7 @@ export const developFlowColumn = [
   { title: '状态', dataIndex: 'flowState', align: 'center', width: 80 },
   { title: '版本', dataIndex: 'flowVersion', align: 'center', width: 80 },
   { title: '发布时间', dataIndex: 'flowPublishTime', align: 'center', sorter: true, width: 160 },
-  { title: '操作', dataIndex: 'operation', width: 200 },
+  { title: '操作', dataIndex: 'operation', width: 230 },
 ]
 export const developFlowVariableColumn = [
   { title: '名称', dataIndex: 'varName' },
@@ -34,8 +34,8 @@ export const developFlowVariableColumn = [
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developFlowStageColumn = [
-  { title: '代码', dataIndex: 'stageCode' },
   { title: '名称', dataIndex: 'stageName' },
+  { title: '代码', dataIndex: 'stageCode' },
   { title: '时间限制', dataIndex: 'timeLimit' },
   { title: '超时操作', dataIndex: 'expireOpt' },
   { title: '顺序', dataIndex: 'stageOrder', align: 'center' },
@@ -44,23 +44,37 @@ export const developFlowStageColumn = [
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developFlowRoleColumn = [
-  { title: '代码', dataIndex: 'roleCode' },
   { title: '名称', dataIndex: 'roleName' },
+  { title: '代码', dataIndex: 'roleCode' },
   { title: '表达式', dataIndex: 'formulaCode' },
   { title: '排序', dataIndex: 'roleOrder', align: 'center' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developFlowOrganizeColumn = [
-  { title: '代码', dataIndex: 'roleCode' },
   { title: '名称', dataIndex: 'roleName' },
+  { title: '代码', dataIndex: 'roleCode' },
   { title: '排序', dataIndex: 'roleOrder', align: 'center' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
+export const developFlowInstanceColumn = [
+  { title: '实例代码', dataIndex: 'flowInstId' },
+  { title: '业务名称', dataIndex: 'flowOptName' },
+  { title: '业务代码', dataIndex: 'flowOptId' },
+  { title: '状态', dataIndex: 'instState', align: 'center', width: 90 },
+  { title: '发起人', dataIndex: 'userCode', align: 'center', width: 90 },
+  { title: '机构', dataIndex: 'unitCode', align: 'center' },
+  { title: '计时状态', dataIndex: 'timerStatus', align: 'center', width: 90 },
+  { title: '预警时间', dataIndex: 'warningTime', width: 160, align: 'center' },
+  { title: '暂停时间', dataIndex: 'pauseTime', width: 160, align: 'center' },
+  { title: '最后期限', dataIndex: 'deadlineTime', width: 160, align: 'center' },
+  { title: '创建时间', dataIndex: 'createTime', width: 160, align: 'center' },
+  { title: '操作', dataIndex: 'operation', width: 120 },
+]
 export const developFlowVersionColumn = [
-  { title: '流程名称', dataIndex: 'flowName' },
-  { title: '版本', dataIndex: 'flowVersion', width: 80, align: 'center' },
-  { title: '状态', dataIndex: 'flowState', width: 80, align: 'center' },
-  { title: '发布人', dataIndex: 'lastUpdator', width: 120, align: 'center' },
+  { title: '类型', dataIndex: 'flowClass', align: 'center' },
+  { title: '状态', dataIndex: 'flowState', align: 'center' },
+  { title: '版本', dataIndex: 'flowVersion', align: 'center' },
+  { title: '发布人', dataIndex: 'lastUpdator', align: 'center' },
   { title: '更新时间', dataIndex: 'lastUpdateTime', width: 160, align: 'center' },
 ]
 export const developDataColumn = [

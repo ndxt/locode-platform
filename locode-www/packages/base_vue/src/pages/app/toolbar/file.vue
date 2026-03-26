@@ -13,7 +13,7 @@
                 <SetFolder :path="paths" @ok="reload" />
                 <template v-if="selected.length">
                     <a-tooltip title="批量下载">
-                        <DownloadOutlined class="blue" @click="downloadSelected" />
+                        <CloudDownloadOutlined class="blue" @click="downloadSelected" />
                     </a-tooltip>
                     <a-popconfirm :title="`删除选中的 ${selected.length} 个文件？`" :disabled="!selected.length" placement="left"
                         @confirm="removeSelected">
