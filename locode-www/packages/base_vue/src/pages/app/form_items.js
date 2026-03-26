@@ -121,31 +121,21 @@ export const developPageItems = {
     ],
 }
 export const developDdeItems = {
-    reloadDdeItem: ({ reload, typeOptions }) => [
+    reloadDdeItem: ({ reload }) => [
         { key: 'optName', ...inputItem() },
-        { key: 'taskType', label: '类型', type: 'Select', property: { allowClear: true, options: typeOptions, onChange: reload } },
+        { key: 'taskType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DDE_TYPE', onChange: reload } },
         ...buttonItem,
     ],
-    setDdeItem: ({ appInfo, typeOptions, levelOptions }) => [
+    setDdeItem: ({ appInfo }) => [
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
         {
             key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
             property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
         },
         { key: 'optName', label: '接口名称', type: 'Input', validate: true },
-        { key: 'taskType', label: '接口类型', type: 'Select', validate: true, property: { options: typeOptions } },
-        { key: 'logLevel', label: '日志级别', type: 'Select', validate: true, property: { options: levelOptions } },
-        {
-            key: 'bufferFreshPeriodType', label: '缓存周期', type: 'Select',
-            property: {
-                options: [
-                    { value: -1, label: '不缓存' },
-                    { value: 1, label: '分' },
-                    { value: 2, label: '时' },
-                    { value: 3, label: '日' },
-                ],
-            },
-        },
+        { key: 'taskType', label: '接口类型', type: 'DictSelect', validate: true, property: { catalogCode: 'DDE_TYPE' } },
+        { key: 'logLevel', label: '日志级别', type: 'DictSelect', validate: true, property: { catalogCode: 'DDE_LOG_LEVEL' } },
+        { key: 'bufferFreshPeriodType', label: '缓存周期', type: 'DictSelect', property: { catalogCode: 'DDE_BUFFER_PERIOD' } },
         { key: 'exitWhenError', label: '报错时退出', type: 'Switch' },
         { key: 'optDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
@@ -159,7 +149,7 @@ export const developFlowItems = {
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
         {
             key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
-            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+            property: { appInfo, useAll: true },
         },
         {
             key: 'flowClass', label: '类型', type: 'RadioGroup', validate: true,
@@ -174,12 +164,12 @@ export const developFlowItems = {
     ],
     setFlowVariableItem: [
         { key: 'varName', label: '变量名', type: 'Input', validate: true },
-        { key: 'varDesc', label: '变量说明', type: 'Input' },
         {
-            key: 'varType', label: '变量类型', type: 'Select',
+            key: 'varType', label: '变量类型', type: 'RadioGroup',
             property: { options: [{ label: '单值', value: 'S' }, { label: '集合', value: 'E' }] },
         },
         { key: 'defaultValue', label: '默认值', type: 'Input' },
+        { key: 'varDesc', label: '变量说明', type: 'Input' },
     ],
     setFlowStageItem: [
         { key: 'stageCode', label: '阶段代码', type: 'Input', validate: true },
@@ -216,15 +206,6 @@ export const recycleItems = {
         ...buttonItem,
     ],
 }
-const folderPowerOptions = [
-    { value: 'A', label: '可公开静态资源' },
-    { value: 'G', label: '需用户登录' },
-    { value: 'T', label: '同租户' },
-    { value: 'W', label: '同工作组' },
-    { value: 'U', label: '同机构' },
-    { value: 'O', label: '仅所有者' },
-    { value: 'P', label: '仅平台组件' },
-]
 export const toolbarItems = {
     inviteMemberItem: ({ disabledOption }) => [
         { key: 'appName', label: '应用名称', readonly: true },
@@ -239,8 +220,8 @@ export const toolbarItems = {
         { key: 'appName', label: '应用名称', readonly: true },
         { key: 'path', label: '当前路径', readonly: true },
         { key: 'folderName', label: '名称', type: 'Input', validate: true },
-        { key: 'readPower', label: '读取权限', type: 'Select', property: { options: folderPowerOptions } },
-        { key: 'writePower', label: '写入权限', type: 'Select', property: { options: folderPowerOptions } },
+        { key: 'readPower', label: '读取权限', type: 'DictSelect', property: { catalogCode: 'FOLDER_POWER' } },
+        { key: 'writePower', label: '写入权限', type: 'DictSelect', property: { catalogCode: 'FOLDER_POWER' } },
     ],
     setHelpItem: ({ treeData }) => [
         { key: 'appName', label: '应用名称', readonly: true },

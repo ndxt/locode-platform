@@ -10,12 +10,12 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useStore } from 'vuex'
-import { dictApi } from '@/api'
 import { cloneDeep } from 'lodash'
+import { dictApi } from '@/api'
 import { getCache } from '@/utils'
 
 const props = defineProps({
-  value: { type: [String, Array], default: '', required: true },
+  value: { type: [String, Number, Array], default: '', required: true },
   disabledOption: { type: Array, default: [] },
   readonly: { type: Boolean, default: false },
   catalogCode: { type: String, default: '', required: true },

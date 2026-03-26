@@ -1,8 +1,8 @@
 <template>
-  <Form layout="inline" :items="developDdeItems.reloadDdeItem({ reload, typeOptions })" :data="params" @finish="reload"
+  <Form layout="inline" :items="developDdeItems.reloadDdeItem({ reload })" :data="params" @finish="reload"
     style="margin-bottom: 10px">
     <template #operation>
-      <SetDde :typeOptions="typeOptions" :levelOptions="levelOptions" @ok="reload" />
+      <SetDde @ok="reload" />
     </template>
   </Form>
   <Table ref="TableRef" column="developDdeColumn" :query="ddeApi.list">
@@ -14,12 +14,12 @@
     <template #taskType="row">{{ taskType(row.taskType) }}</template>
     <template #logLevel="row">
       <a-tag :bordered="false" :color="logLevel(row.logLevel)?.color">
-        {{ logLevel(row.logLevel)?.label }}
+        {{ logLevel(row.logLevel)?.dataValue }}
       </a-tag>
     </template>
     <template #operation="row">
       <template v-if="!row.publishTime">
-        <SetDde :row="row" :typeOptions="typeOptions" :levelOptions="levelOptions" @ok="reload" />
+        <SetDde :row="row" @ok="reload" />
         <a-popconfirm :title="`发布（${row.optName}）？`" placement="left" @confirm="publish(row)">
           <a-tooltip title="发布">
             <SendOutlined class="orange" />
@@ -36,6 +36,7 @@
 <script setup>
 import { ref, reactive, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { ddeApi } from '@/api'
 import { Form, Table } from '@/components'
@@ -43,25 +44,12 @@ import { developDdeItems } from '../form_items'
 import SetDde from './operation/setDde.vue'
 
 const route = useRoute()
+const store = useStore()
 const TableRef = ref(null)
 const moduleId = computed(() => route.query.moduleId || '')
-const taskType = computed(() => value => typeOptions.find(f => f.value === value)?.label)
-const logLevel = computed(() => value => levelOptions.find(f => f.value === value))
+const taskType = computed(() => value => store.getters.getDict('DDE_TYPE').find(f => f.dataCode === value)?.dataValue)
+const logLevel = computed(() => value => store.getters.getDict('DDE_LOG_LEVEL').find(f => f.dataCode === value))
 const params = reactive({})
-const typeOptions = [
-  { value: 'G', label: 'GET请求' },
-  { value: 'P', label: 'POST请求' },
-  { value: 'U', label: 'PUT请求' },
-  { value: 'D', label: 'DELETE请求' },
-  { value: 'T', label: '定时任务' },
-  { value: 'M', label: '消息触发任务' },
-  { value: 'S', label: '子模块' },
-]
-const levelOptions = [
-  { value: 1, label: 'ERROR', color: 'blue' },
-  { value: 3, label: 'INFO', color: 'orange' },
-  { value: 7, label: 'DEBUG', color: 'red' },
-]
 const reload = async () => {
   await nextTick()
   if (!moduleId.value) return

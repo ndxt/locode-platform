@@ -54,6 +54,40 @@ export const flowModuleApi = {
     deleteOrganize: (moduleId = '', roleCode = '') => axios.delete(`${module}/organize/${moduleId}/${roleCode}`),
 }
 
+const manager = '/apis/flow/manager'
+export const flowManagerApi = {
+    list: (params = {}) => axios.get(`${manager}`, { params }),
+    listDetails: (params = {}) => axios.get(`${manager}/instances/detailed`, { params }),
+    listNodes: (params = {}) => axios.get(`${manager}/nodeInstances`, { params }),
+    get: (flowInstId = '') => axios.get(`${manager}/instance/${flowInstId}`),
+    getStages: (flowInstId = '') => axios.get(`${manager}/instance/${flowInstId}/stages`),
+    getNodes: (flowInstId = '') => axios.get(`${manager}/instance/${flowInstId}/nodeList`),
+    getActiveNodes: (flowInstId = '') => axios.get(`${manager}/instance/${flowInstId}/activeNodes`),
+    getLogs: (flowInstId = '') => axios.get(`${manager}/flowLogs/${flowInstId}`),
+    listUserLogs: (params = {}) => axios.get(`${manager}/userLogs/${params.userCode}`, { params }),
+    getWarnLogs: (flowInstId = '') => axios.get(`${manager}/warnings/${flowInstId}`),
+    getNodeLogs: (flowInstId = '', nodeInstId = '') => axios.get(`${manager}/nodeLogs/${flowInstId}/${nodeInstId}`),
+    add: (data = {}) => axios.post(`${manager}/instance`, data),
+    setState: (data = {}) => axios.post(`${manager}/instance/state`, data),
+    setSuspend: (data = {}) => axios.post(`${manager}/instance/${data.flowInstId}/suspend`, data),
+    setActivate: (data = {}) => axios.post(`${manager}/instance/${data.flowInstId}/activate`, data),
+    setStop: (data = {}) => axios.post(`${manager}/instance/${data.flowInstId}/stop`, data),
+    setRestart: (data = {}) => axios.post(`${manager}/instance/${data.flowInstId}/restart`, data),
+    setTimerSuspend: (flowInstId = '') => axios.post(`${manager}/instance/${flowInstId}/timer/suspend`),
+    setTimerActivate: (flowInstId = '') => axios.post(`${manager}/instance/${flowInstId}/timer/activate`),
+    setNodeSuspend: (nodeInstId = '') => axios.post(`${manager}/node/${nodeInstId}/suspend`),
+    setNodeActivate: (nodeInstId = '') => axios.post(`${manager}/node/${nodeInstId}/activate`),
+    submitNode: (nodeInstId = '') => axios.post(`${manager}/node/${nodeInstId}/forceCommit`),
+    assignNode: (data = {}) => axios.post(`${manager}/node/${data.nodeInstId}/assign`, data),
+    setNodeTimerSuspend: (nodeInstId = '') => axios.post(`${manager}/node/${nodeInstId}/timer/suspend`),
+    setNodeTimerActivate: (nodeInstId = '') => axios.post(`${manager}/node/${nodeInstId}/timer/activate`),
+    setNodeState: (nodeInstId = '', newState = '') => axios.put(`${manager}/node/${nodeInstId}/state/${newState}`),
+    setUnit: (flowInstId = '', unitCode = '') => axios.put(`${manager}/instance/${flowInstId}/unit/${unitCode}`),
+    setVersion: (data = {}) => axios.put(`${manager}/upgrade/${data.flowCode}`, data),
+    remove: (flowInstId = '') => axios.delete(`${manager}/instance/${flowInstId}`),
+    removeBatch: (data = {}) => axios.delete(`${manager}/instances`, data),
+}
+
 const engine = '/apis/flow/engine'
 export const flowEngineApi = {
     getWorkTeam: (flowInstId = '') => axios.get(`${engine}/workTeam/${flowInstId}`),

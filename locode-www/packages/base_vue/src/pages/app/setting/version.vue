@@ -47,6 +47,7 @@ import { settingItems } from '../form_items'
 import SetVersion from './operation/setVersion.vue'
 import UploadVersion from './operation/uploadVersion.vue'
 
+const emits = defineEmits(['ok'])
 const TableRef = ref(null)
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)

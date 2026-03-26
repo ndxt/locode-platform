@@ -1,7 +1,7 @@
 ﻿import axios from 'axios'
 import { requestFormData } from '@/utils'
 
-export { flowDefineApi, flowModuleApi, flowEngineApi } from './flow'
+export { flowDefineApi, flowModuleApi, flowManagerApi, flowEngineApi } from './flow'
 
 const auth = '/apis/sys/auth'
 export const authApi = {

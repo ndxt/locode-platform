@@ -14,6 +14,7 @@ import { reactive, ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
+import { cloneDeep } from 'lodash'
 import { helpApi } from '@/api'
 import { getCache, flatTree, buildTree } from '@/utils'
 import { Form, Modal } from '@/components'
@@ -43,7 +44,7 @@ const after = async read => {
         appName,
         moduleId: moduleId.value,
     })
-    treeOptions.value = [...treeData]
+    treeOptions.value = cloneDeep(treeData)
     if (row) {
         const { code, data } = await helpApi.get(row.docId)
         if (code === 0 && data) {
