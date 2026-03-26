@@ -29,7 +29,6 @@ const after = async read => {
   const { row } = props
   if (row) {
     const { code, data } = await mobileApi.get(row.id)
-    read()
     if (code === 0) {
       Object.assign(formData, data)
     }

@@ -81,7 +81,6 @@ const after = async read => {
       topUnit: userInfo.topUnit,
       catalogCode: row.catalogCode,
     })
-    read()
     if (code === 0) {
       Object.assign(formData, data)
       Object.assign(fieldDesc, data?.fieldDesc)

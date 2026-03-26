@@ -46,7 +46,6 @@ const after = async read => {
     treeOptions.value = [...treeData]
     if (row) {
         const { code, data } = await helpApi.get(row.docId)
-        read()
         if (code === 0 && data) {
             Object.assign(formData, data)
             disabledTree(data.docId)

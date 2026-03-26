@@ -42,7 +42,6 @@ const after = async read => {
   })
   if (row) {
     const { code, data } = await pageApi.get(row.pageId)
-    read()
     if (code === 0) {
       Object.assign(formData, data)
     }

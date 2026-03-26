@@ -29,16 +29,36 @@ const appInfo = computed(() => store.state.appInfo)
 const modules = ref([])
 const selected = ref([route.name])
 const openKey = ref(['develop'])
+const selectRoute = key => {
+    selected.value = [key]
+    router.push({ name: key })
+}
+const selectDevelopModule = moduleId => {
+    selected.value = [moduleId]
+    router.push({
+        name: 'develop',
+        query: { moduleId },
+    })
+}
+const selectParent = (key, e) => {
+    e?.stopPropagation?.()
+    if (key === 'develop') {
+        selectRoute('develop')
+        return
+    }
+    selectDevelopModule(key)
+}
 const items = computed(() => [
     { key: 'design', icon: h(Icons.ExperimentOutlined), label: '应用设计' },
     {
         key: 'develop',
+        onTitleClick: ({ domEvent }) => selectParent('develop', domEvent),
         icon: h(Image, {
             preview: false,
             src: fileApi.preview(appInfo.value.logoFileId),
             fallback: getImgUrl('centit_icon.png'),
         }),
-        label: h('div', { class: 'develop_module' }, [
+        label: h('div', { class: 'develop_module', onClick: e => selectParent('develop', e) }, [
             h('label', appInfo.value.appName || '应用开发'),
             h(SetModule, {
                 row: { preModuleId: route.params.applicationId },
@@ -76,6 +96,9 @@ const renderNode = (nodes = []) => {
             const { iconUri, moduleId, moduleName, moduleType } = node || {}
             const isLeafNode = !parentNodeIds.has(moduleId)
             node.key = moduleId
+            if (!isLeafNode) {
+                node.onTitleClick = ({ domEvent }) => selectParent(moduleId, domEvent)
+            }
             switch (moduleType) {
                 case 'A':
                 case 'C':
@@ -100,19 +123,12 @@ const renderNode = (nodes = []) => {
         },
     })
 }
-const select = ({ keyPath }) => {
-    if (keyPath.length === 1) {
-        router.push({
-            name: keyPath[0],
-        })
-    } else {
-        const moduleId = keyPath[keyPath.length - 1]
-        selected.value = [moduleId]
-        router.push({
-            name: 'develop',
-            query: { moduleId },
-        })
+const select = ({ key }) => {
+    if (['design', 'develop', 'setting', 'recycle'].includes(key)) {
+        selectRoute(key)
+        return
     }
+    selectDevelopModule(key)
 }
 const remove = async ({ moduleId }) => {
     const { code } = await moduleApi.remove(moduleId)

@@ -72,7 +72,6 @@ const after = async read => {
   Object.assign(formData, { resourceId, resourceName })
   if (row) {
     const { code, data } = await metaApi.getTable(row.tableId)
-    read()
     if (code === 0) {
       Object.assign(formData, data)
     }

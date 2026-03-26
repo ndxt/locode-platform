@@ -63,7 +63,6 @@ const after = async read => {
   const { row } = props
   if (row) {
     const { code, data } = await tableApi.get(row.tableId)
-    read()
     if (code === 0 && data) {
       Object.assign(formData, data)
     } else {

@@ -50,7 +50,6 @@ const after = async read => {
   const { row } = props
   if (row) {
     const { code, data } = await ruleApi.get(row.ruleId)
-    read()
     if (code === 0) {
       Object.assign(formData, data)
       const { ruleParamDesc } = formData
