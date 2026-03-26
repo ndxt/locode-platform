@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -52,7 +53,7 @@ public class GroupController extends BaseController {
         LeftRightPair<String, String> roleAndParams = SecurityMetadata.getUserGroupRole(
                 topUnit, userCode, groupId);
         if(roleAndParams==null) {
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "权限不足：用户不是对应的工作组成员！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.not_workgroup_member"));
         }
         if(StringUtils.equalsAny( roleAndParams.getLeft(),
                 ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER,
@@ -61,7 +62,7 @@ public class GroupController extends BaseController {
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN) ) {
             return;
         }
-        throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "权限不足！");
+        throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.permission_denied"));
     }
 
     @PostMapping
@@ -101,7 +102,7 @@ public class GroupController extends BaseController {
                 workGroup.getTopUnit(), currentUser.getUserCode(), workGroup.getGroupId());
 
         if(!ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(roleCode)){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "权限不足：用户不是对应的工作组组长！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.not_workgroup_leader"));
         }
         workGroup.setRoleCode(ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
         workGroup.setCreator(currentUser.getUserCode());

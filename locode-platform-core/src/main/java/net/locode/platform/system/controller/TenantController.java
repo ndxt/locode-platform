@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -125,7 +126,7 @@ public class TenantController extends BaseController {
         TenantInfo dbTenant = tenantManager.getTenant(tenantInfo.getTopUnit());
         if(!StringUtils.equals(dbTenant.getOwnUser(), currentUser.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "只有租户的所有者才能注销租户!");
+                    I18nSupport.getMessage("error.403.only_owner_can_deregister"));
         }
         tenantManager.deregisterTenant(tenantInfo.getTopUnit());
     }

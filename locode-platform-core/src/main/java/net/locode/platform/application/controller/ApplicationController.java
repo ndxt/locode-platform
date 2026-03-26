@@ -12,6 +12,7 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -83,7 +84,7 @@ public class ApplicationController  extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (null == applicationInfo) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertTenantAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
         applicationManager.deleteApplication(applicationId, currentUser);
@@ -118,7 +119,7 @@ public class ApplicationController  extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (null == applicationInfo) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
                 applicationInfo.getApplicationId(), currentUser.getUserCode());
@@ -137,7 +138,7 @@ public class ApplicationController  extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getAppRunningInfoById(applicationId);
         if (null == applicationInfo) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         return applicationInfo;

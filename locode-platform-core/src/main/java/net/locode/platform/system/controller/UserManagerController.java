@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -73,12 +74,12 @@ public class UserManagerController extends BaseController {
     public void updateUserInfo(@RequestBody UserInfo userInfo, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, userInfo.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户 " + userInfo.getUserCode() + " 不属于租户 " + topUnit + ", 您没有权限查看其详细信息！");
+                    I18nSupport.getMessage("error.403.user_not_in_tenant_detail", userInfo.getUserCode(), topUnit));
         }
         UserInfo dbUser = userInfoManager.getUserByCode(userInfo.getUserCode());
         if(!ConstValueRepo.USER_TYPE_ADMIN_CREATE.equals(dbUser.getUserType())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户 " + userInfo.getUserCode() + " 不是管理员创建用户， 您没有权限修改其信息！");
+                    I18nSupport.getMessage("error.403.user_not_admin_created", userInfo.getUserCode()));
         }
         userInfo.setUserType(ConstValueRepo.USER_TYPE_ADMIN_CREATE);
         userInfoManager.updateUserInfo(userInfo);
@@ -92,15 +93,15 @@ public class UserManagerController extends BaseController {
     public void changeUserPassword(@RequestBody LoginDto loginDto, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, loginDto.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户 " + loginDto.getUserCode() + " 不属于租户 " + topUnit + ", 您没有权限查看其详细信息！");
+                    I18nSupport.getMessage("error.403.user_not_in_tenant_detail", loginDto.getUserCode(), topUnit));
         }
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
         if (passwordEncoder.isWeakPassword(loginDto.getNewPassword(), 6)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.weak_password"));
         }
         UserInfo dbUser = userInfoManager.getUserByCode(loginDto.getUserCode());
         if(dbUser == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.user_not_exist"));
         }
         userInfoManager.changeUserPassword(loginDto, 2);
     }
@@ -139,7 +140,7 @@ public class UserManagerController extends BaseController {
     public UserInfo getUserInfo(@PathVariable String userCode, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, userCode)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户 " + userCode + " 不属于租户 " + topUnit + ", 您没有权限查看其详细信息！");
+                    I18nSupport.getMessage("error.403.user_not_in_tenant_detail", userCode, topUnit));
         }
         return userInfoManager.getUserByCode(userCode);
     }
@@ -159,7 +160,7 @@ public class UserManagerController extends BaseController {
             }
         }
         if(exactFilter.isEmpty()){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "没有指定精确查询条件！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.no_exact_query_condition"));
         }
         return userInfoManager.listUsersByProperties(exactFilter);
     }

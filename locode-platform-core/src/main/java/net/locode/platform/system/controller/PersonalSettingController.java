@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.PasswordEncoder;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -68,7 +69,7 @@ public class PersonalSettingController extends BaseController {
     public void checkUserId(@PathVariable String userId) {
         if (!userAuthManager.checkUserId(userId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "您输入的ID已经被占用，请重新输入！");
+                    I18nSupport.getMessage("error.611.id_already_used"));
         }
     }
 
@@ -79,7 +80,7 @@ public class PersonalSettingController extends BaseController {
         userInfo.setLoginName(SecurityOptUtils.decodeSecurityString(userInfo.getLoginName()));
         userInfo.setPassword(SecurityOptUtils.decodeSecurityString(userInfo.getPassword()));
         if (passwordEncoder.isWeakPassword(userInfo.getPassword(), 6)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "密码强度太低，请输入符合要求的密码！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.weak_password"));
         }
         codeVerifyManager.checkVerifyCode(userInfo, false);
         return userInfoManager.registerUser(userInfo);
@@ -158,12 +159,12 @@ public class PersonalSettingController extends BaseController {
         if("P".equals(userInfoDto.getVerifyChannel())){
             userInfo = userAuthManager.fetchLoginUser(userInfoDto.getPhoneNumber());
             if(userInfo == null){
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "没有对应 " + userInfoDto.getPhoneNumber() + " 的用户！");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.no_user_for_phone", userInfoDto.getPhoneNumber()));
             }
         } else {
             userInfo = userAuthManager.fetchLoginUser(userInfoDto.getEmailId());
             if(userInfo == null){
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "没有对应 " + userInfoDto.getEmailId() + " 的用户！");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.no_user_for_email", userInfoDto.getEmailId()));
             }
         }
         userInfoDto.setUserCode(userInfo.getUserCode());
@@ -336,7 +337,7 @@ public class PersonalSettingController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         if(!ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "非自行注册用户不能退出租户！");
+                    I18nSupport.getMessage("error.403.self_register_cannot_exit"));
         }
         personalSettingManager.exitTenant(topUnit, userInfo);
     }

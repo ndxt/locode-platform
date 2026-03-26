@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.PasswordEncoder;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.utils.DataValidateUtils;
@@ -61,11 +62,11 @@ public class UserInfoManagerImpl implements UserInfoManager {
     private static void checkLoginName(String loginName) {
         if(loginName.contains("@")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "登录名不能包含'@'这个特殊符号！");
+                    I18nSupport.getMessage("error.611.loginname_contains_at"));
         }
         if(DataValidateUtils.isCellPhoneNumber(loginName)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "登录名不能是手机号码！");
+                    I18nSupport.getMessage("error.611.loginname_is_phone"));
         }
     }
 
@@ -75,7 +76,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
                 StringUtils.isBlank(userInfo.getLoginName()) ||
                 StringUtils.isBlank(userInfo.getPassword()) ){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "数据校验不通过，请检查用户名、登录名、密码是否填写正确！");
+                    I18nSupport.getMessage("error.611.data_validation_failed"));
         }
         UserInfo newUser = new UserInfo();
         newUser.setUserName(userInfo.getUserName());
@@ -83,12 +84,12 @@ public class UserInfoManagerImpl implements UserInfoManager {
         checkLoginName(newUser.getLoginName());
         if(userInfoDao.isExistsLoginName(userInfo.getUserCode(), userInfo.getLoginName())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "登录名已存在，请重新输入！");
+                    I18nSupport.getMessage("error.611.loginname_already_exists"));
         }
         if("P".equals(userInfo.getVerifyChannel())) {
             if (userInfoDao.isExistsPhoneNumber(userInfo.getUserCode(), userInfo.getPhoneNumber())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "手机号已被别人注册，请重新输入您自己的手机号！");
+                        I18nSupport.getMessage("error.611.phone_registered"));
             }
             newUser.setPhoneNumber(userInfo.getPhoneNumber());
         }
@@ -96,7 +97,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
         if("E".equals(userInfo.getVerifyChannel())) {
             if (userInfoDao.isExistsEmailId(userInfo.getUserCode(), userInfo.getEmailId())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "Email账号已被别人注册，请重新输入您的Email账号！");
+                        I18nSupport.getMessage("error.611.email_registered"));
             }
             newUser.setEmailId(userInfo.getEmailId());
         }
@@ -143,11 +144,11 @@ public class UserInfoManagerImpl implements UserInfoManager {
         UserInfo userInfo = userInfoDao.getUserByCode(userCode);
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "找不到对应的用户！");
+                    I18nSupport.getMessage("error.604.user_not_exist"));
         }
         if(! ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户不是自行组册的，不能注销！");
+                    I18nSupport.getMessage("error.604.user_not_exist_or_self_register"));
         }
         userInfo.setUserStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE);
         userInfoDao.updateObject(new String[]{"lastAccessToken", "userStatus"}, userInfo);
@@ -162,7 +163,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
     public void changeLoginName(String userCode, String loginName) {
         if(StringUtils.isBlank(loginName) || userInfoDao.isExistsLoginName(userCode, loginName)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "登录名已存在，请重新输入！");
+                    I18nSupport.getMessage("error.611.loginname_already_exists"));
         }
         checkLoginName(loginName);
         UserInfo userInfo = new UserInfo();
@@ -175,7 +176,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
     public void changePhoneNumber(String userCode, String phoneNumber) {
         if(StringUtils.isBlank(phoneNumber) || userInfoDao.isExistsPhoneNumber(userCode, phoneNumber)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "手机号已绑定到其他用户，请重新输入您自己的手机号！");
+                    I18nSupport.getMessage("error.611.phone_bindto_other"));
         }
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode(userCode);
@@ -187,7 +188,7 @@ public class UserInfoManagerImpl implements UserInfoManager {
     public void changeEmailId(String userCode, String emailId) {
         if(StringUtils.isBlank(emailId) || userInfoDao.isExistsEmailId(userCode, emailId)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "Email账号绑定到其他用户，请重新输入您的Email账号！");
+                    I18nSupport.getMessage("error.611.email_bindto_other"));
         }
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode(userCode);
@@ -205,15 +206,15 @@ public class UserInfoManagerImpl implements UserInfoManager {
         UserInfo userInfo = userInfoDao.getUserByCode(loginDto.getUserCode());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "找不到对应的用户！");
+                    I18nSupport.getMessage("error.604.user_not_exist"));
         }
         if(changType == 1  && !passwordEncoder.checkPassword(userInfo, loginDto.getPassword())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户名和密码不匹配！");
+                    I18nSupport.getMessage("error.611.password_not_match"));
         }
 
         if (passwordEncoder.isWeakPassword(loginDto.getNewPassword(), 6)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新的密码强度太低，请输入符合要求的密码！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.weak_password"));
         }
         userInfo.setUserPin(passwordEncoder.encodePassword(userInfo, loginDto.getNewPassword()));
         if(changType == 2) {
@@ -231,12 +232,12 @@ public class UserInfoManagerImpl implements UserInfoManager {
         UserInfo userInfo = userInfoDao.getUserByCode(userCode);
         if(userInfo == null || ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户不存在，或者自行组册的用户不能删除！");
+                    I18nSupport.getMessage("error.604.user_not_exist_or_self_register"));
         }
         if(! StringUtils.equalsAny(userStatus, ConstValueRepo.DATA_VALID_STATUS_TRUE,
                 ConstValueRepo.DATA_VALID_STATUS_FALSE)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "请传入正确的用户状态！");
+                    I18nSupport.getMessage("error.611.invalid_user_status"));
         }
         DatabaseOptUtils.doExecuteSql(userInfoDao,
                 "update F_USER_INFO set USER_STATUS = ? where USER_CODE = ?",
@@ -275,13 +276,13 @@ public class UserInfoManagerImpl implements UserInfoManager {
         UserInfo userInfo = userInfoDao.getUserByCode(userCode);
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "找不到对应的用户！");
+                    I18nSupport.getMessage("error.604.user_not_exist"));
         }
         //判断用户和租户的关系
         WorkGroup workGroup = workGroupDao.getMember(topUnit, userCode);
         if(workGroup!=null && workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "不能移出租户归属人！");
+                    I18nSupport.getMessage("error.610.cannot_remove_tenant_owner"));
         }
 
         if(ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
