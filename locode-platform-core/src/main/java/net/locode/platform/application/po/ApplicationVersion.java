@@ -1,5 +1,8 @@
 package net.locode.platform.application.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -22,6 +25,7 @@ public class ApplicationVersion implements Serializable {
 
     @Id
     @Column(name = "APP_VERSION_ID")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     @Schema(title = "版本id", description = "版本id")
     private String appVersionId;
 

@@ -30,7 +30,7 @@ public class ModuleInfo implements Serializable {
     @Id
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块ID")
-    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW_UPDATE)
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String moduleId;
 
     @Column(name = "APPLICATION_ID")

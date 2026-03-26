@@ -183,11 +183,13 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             saveJsonToFile(resourceData, repPath + File.separator + "resources.json");
             // 5. 导出数据字典
             JSONArray dictionaries = exchangeManager.exportDataDictionary(appId);
-            for (Object obj : dictionaries) {
-                if (obj instanceof JSONObject dictJson) {
-                    String catalogCode = dictJson.getString("catalogCode");
-                    String filePath = repPath + File.separator + "dictionaries" + File.separator + catalogCode + ".json";
-                    saveJsonToFile(dictJson, filePath);
+            if(dictionaries != null) {
+                for (Object obj : dictionaries) {
+                    if (obj instanceof JSONObject dictJson) {
+                        String catalogCode = dictJson.getString("catalogCode");
+                        String filePath = repPath + File.separator + "dictionaries" + File.separator + catalogCode + ".json";
+                        saveJsonToFile(dictJson, filePath);
+                    }
                 }
             }
             // 6. 导出数据校验规则
