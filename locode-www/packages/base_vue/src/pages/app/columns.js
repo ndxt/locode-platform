@@ -57,9 +57,9 @@ export const developFlowOrganizeColumn = [
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const developFlowInstanceColumn = [
-  { title: '实例代码', dataIndex: 'flowInstId' },
-  { title: '业务名称', dataIndex: 'flowOptName' },
-  { title: '业务代码', dataIndex: 'flowOptId' },
+  { title: '实例号', dataIndex: 'flowInstId' },
+  { title: '实例名称', dataIndex: 'flowOptName' },
+  { title: '业务号', dataIndex: 'flowOptTag' },
   { title: '状态', dataIndex: 'instState', align: 'center', width: 90 },
   { title: '发起人', dataIndex: 'userCode', align: 'center', width: 90 },
   { title: '机构', dataIndex: 'unitCode', align: 'center' },

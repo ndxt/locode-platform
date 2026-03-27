@@ -6,6 +6,12 @@
         <DeploymentUnitOutlined class="orange" />
       </a-tooltip>
     </template>
+    <Form layout="inline" :items="developFlowItems.reloadFlowInstanceItem({ reload })" :data="params" @finish="reload"
+      style="margin-bottom: 10px">
+      <template #operation>
+        <SetFlowInstance :parent="row" @ok="reload" />
+      </template>
+    </Form>
     <Table ref="TableRef" column="developFlowInstanceColumn" :query="flowManagerApi.list"
       :selection="{ type: 'checkbox' }">
     </Table>
@@ -17,6 +23,8 @@ import { ref, reactive, nextTick } from 'vue'
 import { message } from 'ant-design-vue'
 import { flowManagerApi } from '@/api'
 import { Modal, Form, Table } from '@/components'
+import { developFlowItems } from '../../form_items'
+import SetFlowInstance from './setFlowInstance.vue'
 
 const props = defineProps({
   row: Object,

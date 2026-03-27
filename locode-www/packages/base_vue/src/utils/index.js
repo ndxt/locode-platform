@@ -214,6 +214,23 @@ export function buildTree(data, options = {}) {
         return result
     }, [])
 }
+
+export function disabledSubs(data, options = {}) {
+    if (!data || !Array.isArray(data)) return
+    const {
+        pid = [],
+        key = 'key',
+        parentKey = 'parentKey',
+        cb = () => null,
+    } = options
+    data.forEach(v => {
+        if (pid.includes(v[parentKey])) {
+            v.disabled = true
+            disabledSubs(data, { ...options, pid: [v[key]] })
+        }
+        cb(v)
+    })
+}
 export function bottoming(id) {
     const table = document.getElementById(id).getElementsByClassName('ant-table-body')
     setTimeout(() => {

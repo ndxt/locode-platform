@@ -192,6 +192,21 @@ export const developFlowItems = {
         { key: 'roleName', label: '组织名称', type: 'Input' },
         { key: 'roleOrder', label: '排序', type: 'InputNumber', property: { style: { width: '100%' }, min: 0 } },
     ],
+    reloadFlowInstanceItem: ({ reload }) => [
+        { key: 'flowInstId', ...inputItem('实例号') },
+        { key: 'flowOptName', ...inputItem('实例名称') },
+        { key: 'instState', label: '状态', type: 'DictSelect', property: { catalogCode: 'FLOW_STATE', onChange: reload, style: { width: '180px' } } },
+        { key: 'userCode', label: '发起人', type: 'UserSelect', property: { onChange: reload, style: { width: '180px' } } },
+        ...buttonItem,
+    ],
+    setFlowInstanceItem: [
+        { key: 'flowCode', label: '流程代码', readonly: true },
+        { key: 'flowName', label: '流程名称', readonly: true },
+        { key: 'flowOptName', label: '实例名称', type: 'Input', validate: true },
+        { key: 'flowOptTag', label: '业务号', type: 'Input', validate: true },
+        { key: 'userCode', label: '发起人', type: 'UserSelect', validate: true },
+        { key: 'unitCode', label: '机构', type: 'UnitSelect', validate: true },
+    ],
 }
 export const recycleItems = {
     reloadPageItem: [
@@ -224,21 +239,12 @@ export const toolbarItems = {
         { key: 'readPower', label: '读取权限', type: 'DictSelect', property: { catalogCode: 'FOLDER_POWER' } },
         { key: 'writePower', label: '写入权限', type: 'DictSelect', property: { catalogCode: 'FOLDER_POWER' } },
     ],
-    setHelpItem: ({ treeData }) => [
+    setHelpItem: ({ options }) => [
         { key: 'appName', label: '应用名称', readonly: true },
         {
             key: 'parentDocId', label: '父级文档', type: 'TreeSelect',
-            property: {
-                treeData,
-                showSearch: true,
-                treeDefaultExpandAll: true,
-                fieldNames: { value: 'docId', label: 'docTitle' },
-                treeNodeFilterProp: 'docTitle',
-                dropdownMatchSelectWidth: false,
-                dropdownStyle: { maxHeight: '300px', overflow: 'auto' },
-            },
+            property: { options, fieldNames: { value: 'docId', label: 'docTitle' }, treeNodeFilterProp: 'docTitle' },
         },
         { key: 'docTitle', label: '文档标题', type: 'Input', validate: true },
     ],
 }
-

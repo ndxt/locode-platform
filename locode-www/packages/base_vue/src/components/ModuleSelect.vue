@@ -7,7 +7,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { moduleApi } from '@/api'
-import { buildTree } from '@/utils'
+import { buildTree, disabledSubs } from '@/utils'
 
 const props = defineProps({
   value: { type: String, default: '', required: true },
@@ -29,8 +29,12 @@ const reload = async () => {
   const { code, data } = await moduleApi.list(applicationId)
   if (code === 0 && data && data?.length) {
     if (disabledOption.length) {
-      data.forEach(v => v.disabled = disabledOption.includes(v.moduleId))
-      disabledSub(data, disabledOption)
+      disabledSubs(data, {
+        pid: disabledOption,
+        key: 'moduleId',
+        parentKey: 'preModuleId',
+        cb: v => !v.disabled && (v.disabled = disabledOption.includes(v.moduleId)),
+      })
     }
     let temp = []
     if (useAll) {
@@ -55,14 +59,6 @@ const reload = async () => {
       }),
     }]
   }
-}
-const disabledSub = (data, pid) => {
-  data.forEach(v => {
-    if (pid.includes(v.preModuleId)) {
-      v.disabled = true
-      disabledSub(data, [v.moduleId])
-    }
-  })
 }
 const change = v => emits('change', v)
 
