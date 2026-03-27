@@ -34,7 +34,7 @@
           <a-upload v-model:fileList="data.file" accept=".zip,.rar,.iso" :action="appApisk.action" :headers="headers"
             :beforeUpload="() => true" :remove="() => data.file = []" @change="changeFile">
             <a-button>
-              <UploadOutlined />上传文件
+              <CloudUploadOutlined />上传文件
             </a-button>
           </a-upload>
         </a-form-item>

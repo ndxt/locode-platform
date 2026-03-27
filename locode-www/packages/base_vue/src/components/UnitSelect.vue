@@ -1,14 +1,13 @@
 <template>
   <a-tree-select v-bind="$attrs" v-model:value="selectValue" allowClear showSearch treeDefaultExpandAll
-    :treeData="options" treeNodeFilterProp="unitName" :dropdownMatchSelectWidth="false"
-    :fieldNames="{ value: 'unitCode', label: 'unitName' }"
+    :treeData="options" treeNodeFilterProp="unitName" :fieldNames="{ value: 'unitCode', label: 'unitName' }"
     :dropdownStyle="{ minWidth: '300px', maxHeight: '300px', overflow: 'auto' }" @change="change" />
 </template>
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { orgApi } from '@/api'
-import { getCache, buildTree } from '@/utils'
+import { getCache, buildTree, disabledSubs } from '@/utils'
 
 const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
@@ -31,22 +30,18 @@ const reload = async () => {
   })
   if (code === 0 && objList && objList?.length) {
     if (disabledOption.length) {
-      objList.forEach(v => v.disabled = disabledOption.includes(v.unitCode))
-      disabledSub(objList, disabledOption)
+      disabledSubs(objList, {
+        pid: disabledOption,
+        key: 'unitCode',
+        parentKey: 'parentUnit',
+        cb: v => !v.disabled && (v.disabled = disabledOption.includes(v.unitCode)),
+      })
     }
     options.value = buildTree(objList, {
       key: 'unitCode',
       parentKey: 'parentUnit',
     })
   }
-}
-const disabledSub = (data, pid) => {
-  data.forEach(v => {
-    if (pid.includes(v.parentUnit)) {
-      v.disabled = true
-      disabledSub(data, [v.unitCode])
-    }
-  })
 }
 // const loadData = async ({ topUnit, unitCode }) => {
 //   const { code, data } = await orgApi.listSubUnit({

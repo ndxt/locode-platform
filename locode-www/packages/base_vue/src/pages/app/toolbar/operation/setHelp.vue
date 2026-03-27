@@ -4,8 +4,8 @@
             <EditOutlined v-if="row" class="blue" />
             <a-button v-else class="green">新建</a-button>
         </template>
-        <Form ref="FormRef" :items="toolbarItems.setHelpItem({ treeData: treeOptions })" :data="formData"
-            :disabled="loading" :labelCol="{ span: 5 }" />
+        <Form ref="FormRef" :items="toolbarItems.setHelpItem({ options })" :data="formData" :disabled="loading"
+            :labelCol="{ span: 5 }" />
     </Modal>
 </template>
 
@@ -14,8 +14,9 @@ import { reactive, ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
+import { cloneDeep } from 'lodash'
 import { helpApi } from '@/api'
-import { getCache, flatTree, buildTree } from '@/utils'
+import { getCache, flatTree, buildTree, disabledSubs } from '@/utils'
 import { Form, Modal } from '@/components'
 import { toolbarItems } from '../../form_items'
 
@@ -33,7 +34,7 @@ const appInfo = computed(() => store.state.appInfo)
 const moduleId = computed(() => route.query.moduleId)
 const loading = ref(false)
 const formData = reactive({})
-const treeOptions = ref([])
+const options = ref([])
 const after = async read => {
     const { applicationId, appName } = appInfo.value
     const { row, parent, treeData } = props
@@ -43,7 +44,7 @@ const after = async read => {
         appName,
         moduleId: moduleId.value,
     })
-    treeOptions.value = [...treeData]
+    options.value = cloneDeep(treeData)
     if (row) {
         const { code, data } = await helpApi.get(row.docId)
         if (code === 0 && data) {
@@ -57,20 +58,16 @@ const after = async read => {
 }
 // 有点臃肿，先这样吧
 const disabledTree = docId => {
-    treeOptions.value = flatTree(treeOptions.value)
-    treeOptions.value.forEach(v => v.disabled = v.docId === docId)
-    disabledSub(treeOptions.value, docId)
-    treeOptions.value = buildTree(treeOptions.value, {
+    options.value = flatTree(options.value)
+    disabledSubs(options.value, {
+        pid: [docId],
         key: 'docId',
         parentKey: 'parentDocId',
+        cb: v => !v.disabled && (v.disabled = v.docId === docId),
     })
-}
-const disabledSub = (data, pid) => {
-    data.forEach(v => {
-        if (pid === v.parentDocId) {
-            v.disabled = true
-            disabledSub(data, v.docId)
-        }
+    options.value = buildTree(options.value, {
+        key: 'docId',
+        parentKey: 'parentDocId',
     })
 }
 const submit = async () => {

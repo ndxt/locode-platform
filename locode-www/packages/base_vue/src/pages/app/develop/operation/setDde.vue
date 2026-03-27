@@ -4,7 +4,7 @@
       <EditOutlined v-if="row?.optApiId" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="developDdeItems.setDdeItem({ appInfo, typeOptions, levelOptions })" :data="formData"
+    <Form ref="FormRef" :items="developDdeItems.setDdeItem({ appInfo })" :data="formData"
       :disabled="loading" :labelCol="{ span: 5 }" />
   </Modal>
 </template>
@@ -21,8 +21,6 @@ import { developDdeItems } from '../../form_items'
 
 const props = defineProps({
   row: Object,
-  typeOptions: Array,
-  levelOptions: Array,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)

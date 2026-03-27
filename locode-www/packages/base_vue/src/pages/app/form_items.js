@@ -121,45 +121,36 @@ export const developPageItems = {
     ],
 }
 export const developDdeItems = {
-    reloadDdeItem: ({ reload, typeOptions }) => [
+    reloadDdeItem: ({ reload }) => [
         { key: 'optName', ...inputItem() },
-        { key: 'taskType', label: '类型', type: 'Select', property: { allowClear: true, options: typeOptions, onChange: reload } },
+        { key: 'taskType', label: '类型', type: 'DictSelect', property: { catalogCode: 'DDE_TYPE', onChange: reload, style: { width: '180px' } } },
         ...buttonItem,
     ],
-    setDdeItem: ({ appInfo, typeOptions, levelOptions }) => [
+    setDdeItem: ({ appInfo }) => [
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
         {
             key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
             property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
         },
         { key: 'optName', label: '接口名称', type: 'Input', validate: true },
-        { key: 'taskType', label: '接口类型', type: 'Select', validate: true, property: { options: typeOptions } },
-        { key: 'logLevel', label: '日志级别', type: 'Select', validate: true, property: { options: levelOptions } },
-        {
-            key: 'bufferFreshPeriodType', label: '缓存周期', type: 'Select',
-            property: {
-                options: [
-                    { value: -1, label: '不缓存' },
-                    { value: 1, label: '分' },
-                    { value: 2, label: '时' },
-                    { value: 3, label: '日' },
-                ],
-            },
-        },
+        { key: 'taskType', label: '接口类型', type: 'DictSelect', validate: true, property: { catalogCode: 'DDE_TYPE' } },
+        { key: 'logLevel', label: '日志级别', type: 'DictSelect', validate: true, property: { catalogCode: 'DDE_LOG_LEVEL' } },
+        { key: 'bufferFreshPeriodType', label: '缓存周期', type: 'DictSelect', property: { catalogCode: 'DDE_BUFFER_PERIOD' } },
         { key: 'exitWhenError', label: '报错时退出', type: 'Switch' },
         { key: 'optDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
     ],
 }
 export const developFlowItems = {
-    reloadFlowItem: [
+    reloadFlowItem: ({ reload }) => [
         { key: 'flowName', ...inputItem() },
+        { key: 'flowState', label: '类型', type: 'DictSelect', property: { catalogCode: 'FLOW_STATE', onChange: reload, style: { width: '180px' } } },
         ...buttonItem,
     ],
     setFlowItem: ({ appInfo }) => [
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
         {
             key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
-            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+            property: { appInfo, useAll: true },
         },
         {
             key: 'flowClass', label: '类型', type: 'RadioGroup', validate: true,
@@ -174,11 +165,11 @@ export const developFlowItems = {
     ],
     setFlowVariableItem: [
         { key: 'varName', label: '变量名', type: 'Input', validate: true },
-        { key: 'varDesc', label: '变量说明', type: 'Input' },
         {
-            key: 'varType', label: '变量类型', type: 'Select',
+            key: 'varType', label: '变量类型', type: 'RadioGroup', validate: true,
             property: { options: [{ label: '单值', value: 'S' }, { label: '集合', value: 'E' }] },
         },
+        { key: 'varDesc', label: '变量说明', type: 'Input', validate: true },
         { key: 'defaultValue', label: '默认值', type: 'Input' },
     ],
     setFlowStageItem: [
@@ -201,6 +192,21 @@ export const developFlowItems = {
         { key: 'roleName', label: '组织名称', type: 'Input' },
         { key: 'roleOrder', label: '排序', type: 'InputNumber', property: { style: { width: '100%' }, min: 0 } },
     ],
+    reloadFlowInstanceItem: ({ reload, userResult }) => [
+        { key: 'flowInstId', ...inputItem('实例号') },
+        { key: 'flowOptName', ...inputItem('实例名称') },
+        { key: 'instState', label: '状态', type: 'DictSelect', property: { catalogCode: 'FLOW_STATE', onChange: reload, style: { width: '180px' } } },
+        { key: 'userCode', label: '发起人', type: 'UserSelect', property: { onResult: userResult, onChange: reload, style: { width: '180px' } } },
+        ...buttonItem,
+    ],
+    setFlowInstanceItem: [
+        { key: 'flowCode', label: '流程代码', readonly: true },
+        { key: 'flowName', label: '流程名称', readonly: true },
+        { key: 'flowOptName', label: '实例名称', type: 'Input', validate: true },
+        { key: 'flowOptTag', label: '业务号', type: 'Input', validate: true },
+        { key: 'userCode', label: '发起人', type: 'UserSelect', validate: true },
+        { key: 'unitCode', label: '机构', type: 'UnitSelect', validate: true },
+    ],
 }
 export const recycleItems = {
     reloadPageItem: [
@@ -216,15 +222,6 @@ export const recycleItems = {
         ...buttonItem,
     ],
 }
-const folderPowerOptions = [
-    { value: 'A', label: '可公开静态资源' },
-    { value: 'G', label: '需用户登录' },
-    { value: 'T', label: '同租户' },
-    { value: 'W', label: '同工作组' },
-    { value: 'U', label: '同机构' },
-    { value: 'O', label: '仅所有者' },
-    { value: 'P', label: '仅平台组件' },
-]
 export const toolbarItems = {
     inviteMemberItem: ({ disabledOption }) => [
         { key: 'appName', label: '应用名称', readonly: true },
@@ -239,24 +236,15 @@ export const toolbarItems = {
         { key: 'appName', label: '应用名称', readonly: true },
         { key: 'path', label: '当前路径', readonly: true },
         { key: 'folderName', label: '名称', type: 'Input', validate: true },
-        { key: 'readPower', label: '读取权限', type: 'Select', property: { options: folderPowerOptions } },
-        { key: 'writePower', label: '写入权限', type: 'Select', property: { options: folderPowerOptions } },
+        { key: 'readPower', label: '读取权限', type: 'DictSelect', property: { catalogCode: 'FOLDER_POWER' } },
+        { key: 'writePower', label: '写入权限', type: 'DictSelect', property: { catalogCode: 'FOLDER_POWER' } },
     ],
-    setHelpItem: ({ treeData }) => [
+    setHelpItem: ({ options }) => [
         { key: 'appName', label: '应用名称', readonly: true },
         {
             key: 'parentDocId', label: '父级文档', type: 'TreeSelect',
-            property: {
-                treeData,
-                showSearch: true,
-                treeDefaultExpandAll: true,
-                fieldNames: { value: 'docId', label: 'docTitle' },
-                treeNodeFilterProp: 'docTitle',
-                dropdownMatchSelectWidth: false,
-                dropdownStyle: { maxHeight: '300px', overflow: 'auto' },
-            },
+            property: { options, fieldNames: { value: 'docId', label: 'docTitle' }, treeNodeFilterProp: 'docTitle' },
         },
         { key: 'docTitle', label: '文档标题', type: 'Input', validate: true },
     ],
 }
-

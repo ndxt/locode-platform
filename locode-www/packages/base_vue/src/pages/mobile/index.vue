@@ -10,7 +10,7 @@
     <Table ref="TableRef" column="systemMobileColumn" :query="mobileApi.list">
       <template #:operation="row">
         <a download :href="fileApi.download(row.fileId)">
-          <DownloadOutlined />
+          <CloudDownloadOutlined />
         </a>
         <SetMobile :row="row" @ok="reload" />
         <a-popconfirm :title="`删除（${row.ownApp}）？`" placement="topRight" @confirm="remove(row)">
