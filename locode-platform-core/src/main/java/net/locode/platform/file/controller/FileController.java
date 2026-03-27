@@ -18,8 +18,6 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -34,7 +32,7 @@ import java.util.List;
 @RequestMapping("/file/info")
 @Tag(name = "文件库、文件目录维护", description = "文件库、文件目录维护")
 public class FileController extends BaseController {
-    private static final Logger logger = LoggerFactory.getLogger(FileController.class);
+    //private static final Logger logger = LoggerFactory.getLogger(FileController.class);
 
     @Autowired
     private FileManager fileManager;

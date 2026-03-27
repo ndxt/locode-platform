@@ -57,7 +57,7 @@ public class JoinDataOperation implements BizOperation {
         Object dataSet = bizOptNode.getParam(varTrans, "data");
         Object dataSet2 = bizOptNode.getParam(varTrans, "data2");
         String joinType = bizOptNode.getStringParam(varTrans,"joinType" ,ConstantValue.DATASET_JOIN_TYPE_INNER);
-        Object destDs = null;
+        Object destDs;
         if(ConstantValue.DATASET_JOIN_TYPE_APPEND.equalsIgnoreCase(joinType)){
             destDs = leftAppendTwoDataSet(dataSet, dataSet2, primaryKeyMap.entrySet());
         } else {
@@ -153,7 +153,7 @@ public class JoinDataOperation implements BizOperation {
             if (nc == 0) {
                 newRow.putAll(slaveData.get(j));
                 newRow.putAll(mainData.get(i));
-                /** 这边如果需要实现 数据库jion 的 笛卡尔积，需要遍列所有相同的key ， 只确保每一条数据都有对应上
+                /* 这边如果需要实现 数据库jion 的 笛卡尔积，需要遍列所有相同的key ， 只确保每一条数据都有对应上
                  * 就是只能保证一对多的情况正确，不能保证多对多的情况正确*/
                 boolean equalNextMain = i < mainData.size() - 1 &&   DataSetOptUtil.compareTwoRow(
                         mainData.get(i), mainData.get(i + 1), mainFields, DataSetOptUtil.SORT_NULL_AS_FIRST) == 0;

@@ -75,14 +75,9 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     @Transactional
-    public void deleteFlowRoleDefineById(String roleId) {
-        flowRoleDefineDao.deleteObjectById(roleId);
-    }
-
-    @Override
-    @Transactional
     public void deleteFlowRoleDefine(String moduleId, String roleCode) {
-        flowRoleDefineDao.deleteObjectById(new Object[]{moduleId, roleCode});
+        flowRoleDefineDao.deleteObjectById(
+                Map.of("moduleId", moduleId,"roleCode", roleCode));
     }
 
     @Override
@@ -121,14 +116,9 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
 
     @Override
     @Transactional
-    public void deleteFlowVariableDefineById(String variableId) {
-        flowVariableDefineDao.deleteObjectById(variableId);
-    }
-
-    @Override
-    @Transactional
     public void deleteFlowVariableDefine(String moduleId, String varName) {
-        flowVariableDefineDao.deleteObjectById(new Object[]{moduleId, varName});
+        flowVariableDefineDao.deleteObjectById(
+                Map.of("moduleId", moduleId,"varName", varName));
     }
 
     @Override
@@ -168,7 +158,8 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Override
     @Transactional
     public void deleteFlowStageDefineById(String moduleId, String stageCode) {
-        flowStageDefineDao.deleteObjectById(new Object[]{moduleId, stageCode});
+        flowStageDefineDao.deleteObjectById(
+                Map.of("moduleId", moduleId,"stageCode", stageCode));
     }
 
     @Override
@@ -208,7 +199,8 @@ public class FlowModuleManagerImpl implements FlowModuleManager {
     @Override
     @Transactional
     public void deleteFlowOrganizeDefineById(String moduleId, String roleCode) {
-        flowOrganizeDefineDao.deleteObjectById(new Object[]{moduleId, roleCode});
+        flowOrganizeDefineDao.deleteObjectById(
+                Map.of("moduleId", moduleId,"roleCode", roleCode));
     }
 
 }

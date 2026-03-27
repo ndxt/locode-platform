@@ -23,14 +23,11 @@ import net.locode.platform.application.service.ApplicationVersionManager;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
-import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.file.dao.FileFolderInfoDao;
 import net.locode.platform.file.dao.FileInfoDao;
-import net.locode.platform.file.dao.FileStoreInfoDao;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileInfoOpt;
-import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -41,7 +38,6 @@ import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.service.FlowDefine;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -95,34 +91,19 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
     @Autowired
     private ApplicationVersionDao applicationVersionDao;
-
     @Autowired
     private ExchangeManagerImpl exchangeManager;
-
     @Autowired
     private GitRepoManagerImpl gitRepoManager;
-
     @Autowired
     private ApplicationInfoDao applicationInfoDao;
-
     @Autowired
     private ModuleInfoDao moduleInfoDao;
     //用户发布表结构
     @Autowired
     private TableStructManager tableStructManager;
-    //用于发布流程
-    @Autowired
-    private FlowDefine flowDefine;
-
     @Autowired
     private ApplicationProperties applicationProperties;
-
-    @Autowired
-    private FileStore fileStore;
-
-    @Autowired
-    private FileStoreInfoDao fileStoreInfoDao;
-
     @Autowired
     private FileInfoDao fileInfoDao;
     @Autowired
@@ -131,8 +112,6 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     private FileInfoOpt fileInfoOpt;
     @Autowired
     private PageDefineManager pageDefineManager;
-    @Autowired
-    private OptApiInfoManager optApiInfoManager;
     @Autowired
     private PageDraftDao pageDraftDao;
     @Autowired
@@ -462,26 +441,20 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             Map<String, String> resourceIdMap = buildResourceIdMap(localRepoPath, resourceMapping);
 
             // 收集所有主键映射关系
-            Map<String, String> moduleIdMap = new HashMap<>();
             Map<String, String> pageIdMap = new HashMap<>();
             Map<String, String> apiIdMap = new HashMap<>();
             Map<String, String> flowCodeMap = new HashMap<>();
-            Map<String, String> catalogCodeMap = new HashMap<>();
             Map<String, String> tableIdMap = new HashMap<>();
             Map<String, String> ruleIdMap = new HashMap<>();
             Map<String, String> formulaCodeMap = new HashMap<>();
 
             // 导入应用信息与模块
             Map<String, String> returnedModuleIdMap = importApplicationAndModules(localRepoPath, topUnit, applicationId, optUser);
-            if (returnedModuleIdMap != null) {
-                moduleIdMap.putAll(returnedModuleIdMap);
-            }
+            Map<String, String> moduleIdMap = new HashMap<>(returnedModuleIdMap);
 
             // 导入数据字典
             Map<String, String> returnedCatalogCodeMap = importDictionaries(localRepoPath, topUnit, applicationId, optUser);
-            if (returnedCatalogCodeMap != null) {
-                catalogCodeMap.putAll(returnedCatalogCodeMap);
-            }
+            Map<String, String> catalogCodeMap = new HashMap<>(returnedCatalogCodeMap);
 
             // 导入表结构并发布
             importAndPublishTableStructs(localRepoPath, topUnit, applicationId, resourceIdMap, catalogCodeMap, tableIdMap, optUser);
@@ -1721,7 +1694,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             // FileFolderInfo 父文件夹字段为 parentFolder
             String oldParentFolder = folderJson.getString("parentFolder");
 
-            FileFolderInfo newFolder = JSON.toJavaObject(folderJson, FileFolderInfo.class);
+            FileFolderInfo newFolder = folderJson.to(FileFolderInfo.class);
             newFolder.setFolderId(null); // 清空ID，让系统生成新ID
             newFolder.setLibraryId(applicationId);
             newFolder.setCreator(optUser);
@@ -1764,7 +1737,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             fileJson.put("topUnit", topUnit);
 
             // 转换为 FileInfo 对象
-            FileInfo newFile = JSON.toJavaObject(fileJson, FileInfo.class);
+            FileInfo newFile = fileJson.to(FileInfo.class);
 
             // 先检查是否已存在相同的文件（仅根据 libraryId 和 fileMd5和fileFolderId 去重，不用旧fileId）
             if (StringUtils.isNotBlank(fileMd5)) {

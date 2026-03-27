@@ -34,11 +34,6 @@ public interface FlowModuleManager {
      */
     void updateFlowRoleDefine(FlowRoleDefine optTeamRole);
 
-    /**
-     * 根据角色定义id删除角色定义
-     * @param roleId 角色定义id
-     */
-    void deleteFlowRoleDefineById(String roleId);
 
     /**
      * 根据模块和角色代码删除角色定义
@@ -71,12 +66,6 @@ public interface FlowModuleManager {
      * @param FlowVariableDefine 变量定义
      */
     void updateFlowVariableDefine(FlowVariableDefine FlowVariableDefine);
-
-    /**
-     * 根据变量定义id删除变量定义
-     * @param variableId 变量定义id
-     */
-    void deleteFlowVariableDefineById(String variableId);
 
     /**
      * 根据模块和变量名删除变量定义

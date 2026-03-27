@@ -29,13 +29,7 @@ public abstract class FtpOperationUtil {
     protected MetaDataCache metaDataCache;
 
     public FTPClient getFtp(ResourceInfo ftpService) throws IOException {
-        FTPClient ftpClient = ftpClientPools.computeIfAbsent(ftpService, key -> {
-            try {
-                return connectFtp(key);
-            } catch (RuntimeException e) {
-                throw e;
-            }
-        });
+        FTPClient ftpClient = ftpClientPools.computeIfAbsent(ftpService, this::connectFtp);
         if (!ftpClient.isConnected()) {
             reconnect(ftpClient, ftpService);
         }

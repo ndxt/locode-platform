@@ -407,13 +407,9 @@ public class HttpServiceOperation implements BizOperation {
 
     private FileDataSet fetchFileDataSetByUrl(HttpExecutorContext executorContext, String uri, Map<String, Object> queryParam) throws IOException {
         HttpGet httpGet = new HttpGet(UrlOptUtils.appendParamsToUrl(uri, queryParam));
-        CloseableHttpClient httpClient = null;
         boolean createSelfClient = executorContext.getHttpclient() == null;
-        if (createSelfClient) {
-            httpClient = HttpExecutor.createHttpClient(executorContext);
-        } else {
-            httpClient = executorContext.getHttpclient();
-        }
+        CloseableHttpClient httpClient = createSelfClient? HttpExecutor.createHttpClient(executorContext):
+                executorContext.getHttpclient();
         // 添加对应的参数设置
         HttpExecutor.prepareHttpRequest(executorContext, httpGet);
         try {

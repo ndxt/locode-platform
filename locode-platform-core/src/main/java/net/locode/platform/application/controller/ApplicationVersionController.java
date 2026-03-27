@@ -137,7 +137,7 @@ public class ApplicationVersionController extends BaseController {
     public ResponseData importVersionToDraft(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "版本ID", required = true) @PathVariable String versionId,
-            @Parameter(description = "资源映射关系", required = false) @RequestBody(required = false) JSONArray resourceMapping,
+            @Parameter(description = "资源映射关系") @RequestBody(required = false) JSONArray resourceMapping,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());

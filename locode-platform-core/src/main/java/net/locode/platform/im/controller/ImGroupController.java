@@ -101,8 +101,7 @@ public class ImGroupController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter
     public PageQueryResult<ImGroup> searchGroups(@RequestParam String topUnit, @RequestParam String groupName,
-                                                 PageDesc pageDesc, HttpServletRequest request) {
-
+                                                 PageDesc pageDesc) {
         List<ImGroup> groups = imGroupManager.searchGroups(groupName, topUnit, pageDesc);
         return PageQueryResult.createResult(groups, pageDesc);
     }
