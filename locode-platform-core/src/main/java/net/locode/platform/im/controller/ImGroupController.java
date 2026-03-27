@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -39,7 +40,7 @@ public class ImGroupController extends BaseController {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         group.setCreator(currentUser);
         if (StringUtils.isBlank(group.getGroupName())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组名称不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_name_required"));
         }
         group.setGroupType("G");
         return imGroupManager.createGroup(group);
@@ -54,7 +55,7 @@ public class ImGroupController extends BaseController {
 
         // 验证是否是群主
         if (!imGroupManager.isGroupAdmin(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "只有群主可以修改群组信息");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_owner_can_modify"));
         }
 
         group.setGroupId(groupId);
@@ -79,7 +80,7 @@ public class ImGroupController extends BaseController {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         // 验证是否是群成员
         if (!imGroupManager.isGroupMember(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "您不是群成员，无法查看群组信息");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_member_view_group"));
         }
 
         return imGroupManager.getGroupById(groupId);
@@ -120,7 +121,7 @@ public class ImGroupController extends BaseController {
 
         // 验证是否是群主
         if (!imGroupManager.isGroupMember(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "只有群成员可以添加群成员");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_member_can_add"));
         }
 
         return imGroupManager.addGroupMember(groupId, userCode, currentUser, groupAlias);
@@ -137,7 +138,7 @@ public class ImGroupController extends BaseController {
 
         // 验证是否是群主
         if (!imGroupManager.isGroupAdmin(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "只有群主可以添加群成员");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_owner_can_add"));
         }
 
         return imGroupManager.addGroupMembers(groupId, userCodes, currentUser);
@@ -171,7 +172,7 @@ public class ImGroupController extends BaseController {
 
         // 验证是否是群成员
         if (!imGroupManager.isGroupMember(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "您不是群成员，无法查看群成员列表");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_member_view_list"));
         }
 
         List<ImGroupMember> members = imGroupManager.listGroupMembers(groupId, pageDesc);

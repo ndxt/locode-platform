@@ -11,6 +11,7 @@ import net.locode.platform.application.po.CompileProblems;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ProblemManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -41,7 +42,7 @@ public class ProblemController extends BaseController {
     private void checkDeveloperPermission(String applicationId, UserInfo currentUser) {
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
                 applicationId, currentUser.getUserCode());
@@ -106,7 +107,7 @@ public class ProblemController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         CompileProblems problem = problemManager.getProblemById(problemId);
         if (problem == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "问题不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.problem_not_found"));
         }
         checkDeveloperPermission(problem.getApplicationId(), currentUser);
         return problem;

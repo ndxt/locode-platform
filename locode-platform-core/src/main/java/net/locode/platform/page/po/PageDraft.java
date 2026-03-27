@@ -1,6 +1,5 @@
 package net.locode.platform.page.po;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;

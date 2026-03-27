@@ -13,6 +13,7 @@ import net.locode.platform.file.utils.AbstractOfficeToPdf;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
@@ -103,7 +104,7 @@ public class FileManagerImpl implements FileManager {
     public void updateFileInfo(FileInfo fileInfo) {
         FileInfo oldFileInfo = fileInfoDao.getObjectById(fileInfo.getFileId());
         if(oldFileInfo==null){ //不应该运行到这儿
-            throw new ObjectException("文件不存在");
+            throw new ObjectException(I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         if(StringUtils.isNotBlank(oldFileInfo.getFileMd5()) &&
                 !oldFileInfo.getFileMd5().equals(fileInfo.getFileMd5())) {
@@ -148,7 +149,7 @@ public class FileManagerImpl implements FileManager {
         fileFolderInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         fileFolderInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         if(fileFolderInfoDao.isExistFolder(fileFolderInfo.getParentFolder(), fileFolderInfo.getFolderName())){
-            throw new ObjectException("文件夹已存在");
+            throw new ObjectException(I18nSupport.getMessage("error.611.file_folder_exists"));
         }
         fileFolderInfoDao.saveNewObject(fileFolderInfo);
     }
@@ -357,12 +358,12 @@ public class FileManagerImpl implements FileManager {
     @Override
     public FileFolderInfo getExistFolderByPath(FileLibraryInfo libraryInfo, String folderPath) {
         if(libraryInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.file_library_not_found"));
         }
 
         FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(libraryInfo.getLibraryId());
         if(folderInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库损坏，跟目录丢失");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_root_missing"));
         }
         String [] folderPaths = folderPath.split("/");
         String parentFolder = libraryInfo.getLibraryId();
@@ -382,12 +383,12 @@ public class FileManagerImpl implements FileManager {
     @Override
     public FileFolderInfo getFolderByPathNoExistCreate(FileLibraryInfo libraryInfo, String folderPath) {
         if(libraryInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.file_library_not_found"));
         }
 
         FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(libraryInfo.getLibraryId());
         if(folderInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库损坏，跟目录丢失");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_root_missing"));
         }
         String [] folderPaths = folderPath.split("/");
         int n = folderPaths.length;
@@ -427,7 +428,7 @@ public class FileManagerImpl implements FileManager {
 
         FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(fileInfo.getFolderId());
         if(folderInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件数据有误，找不到对应的文件夹");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_data_folder_missing"));
         }
         //对文件的读取权限，取对应的文件夹的读权限
         String power = folderInfo.getReadPower();
@@ -435,7 +436,7 @@ public class FileManagerImpl implements FileManager {
             return false; // 不需要写日志
         }
         if (userInfo == null){
-            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, I18nSupport.getMessage("error.403.file_access_denied"));
         }
         if ("G".equals(power) || StringUtils.equals(userInfo.getUserCode(), fileInfo.getFileOwner())){
             return true;
@@ -450,7 +451,7 @@ public class FileManagerImpl implements FileManager {
 
         FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
         if(libraryInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件数据有误，找不到对应的文件库");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_data_library_missing"));
         }
         // O : owner
         if (StringUtils.equals(userInfo.getUserCode(), libraryInfo.getOwnUser())){
@@ -460,7 +461,7 @@ public class FileManagerImpl implements FileManager {
         if("T".equals(power) || "U".equals(power)){
             List<UserUnit> uus = CodeRepositoryUtil.listUserUnits(libraryInfo.getTopUnit(), userInfo.getUserCode());
             if( uus==null || uus.isEmpty()) {
-                throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
+                throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, I18nSupport.getMessage("error.403.file_access_denied"));
             }
             if ("T".equals(power)) return true;
             for(UserUnit uu : uus){
@@ -471,7 +472,7 @@ public class FileManagerImpl implements FileManager {
                     return true;
                 }
             }
-            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, I18nSupport.getMessage("error.403.file_access_denied"));
         }
 
         if("W".equals(power)){
@@ -479,7 +480,7 @@ public class FileManagerImpl implements FileManager {
                     libraryInfo.getTopUnit(), userInfo.getUserCode(), fileInfo.getApplicationId())))
                 return true;
         }
-        throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, "您没有权限访问文件");
+        throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, I18nSupport.getMessage("error.403.file_access_denied"));
     }
 
     @Override

@@ -12,6 +12,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 
 import java.util.*;
@@ -50,7 +51,8 @@ public class JoinDataOperation implements BizOperation {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         Map<String, String> primaryKeyMap = bizOptNode.getStringMapParam(varTrans, "primaryKeyMap");
         if(primaryKeyMap == null || primaryKeyMap.isEmpty()){
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "请指定主键字段对应关系");
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    I18nSupport.getMessage("dde.614.pk_field_mapping_required", dataOptContext.getLocale()));
         }
         Object dataSet = bizOptNode.getParam(varTrans, "data");
         Object dataSet2 = bizOptNode.getParam(varTrans, "data2");

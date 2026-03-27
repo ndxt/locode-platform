@@ -12,6 +12,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 
@@ -40,7 +41,8 @@ public class ToTreeOperation implements BizOperation {
         String childExpress = bizOptNode.getStringParam(varTrans, "childExpress", null);
         String childrenFiled = bizOptNode.getStringParam(varTrans, "childrenFiled",  "children");
         if (StringUtils.isBlank(parentExpress) || StringUtils.isBlank(childExpress)) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "父子值表达式配置有误！");
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    I18nSupport.getMessage("dde.614.parent_child_expr_config_error", dataOptContext.getLocale()));
         }
         Object data = bizOptNode.getParam(varTrans, "data");
         if(data!=null) {

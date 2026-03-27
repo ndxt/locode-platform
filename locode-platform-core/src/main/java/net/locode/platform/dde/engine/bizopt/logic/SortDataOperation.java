@@ -8,6 +8,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 
 import java.util.List;
@@ -35,7 +36,8 @@ public class SortDataOperation implements BizOperation {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         List<String> sortBy = bizOptNode.getStringListParam(varTrans, "sortBy");
         if (sortBy == null || sortBy.isEmpty()) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "排序字段配置错误！");
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    I18nSupport.getMessage("dde.614.sort_field_config_error", dataOptContext.getLocale()));
         }
         boolean nullAsFist = bizOptNode.getBooleanParam(varTrans, "nullAsFist", true);
         Object data = bizOptNode.getParam(varTrans, "data");

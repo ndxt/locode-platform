@@ -11,6 +11,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -35,7 +36,7 @@ public class ModuleManagerImpl implements ModuleManager {
     @Override
     public ModuleInfo createModule(ModuleInfo moduleInfo, UserInfo currentUser) {
         if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用ID不能为空");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.611.application_id_blank"));
         }
         Date now = DatetimeOpt.currentUtilDate();
         moduleInfo.setCreator(currentUser.getUserCode());
@@ -108,12 +109,12 @@ public class ModuleManagerImpl implements ModuleManager {
     public void checkModuleDeveloper(String moduleId, String userCode) {
         ModuleInfo moduleInfo = moduleInfoDao.getObjectExcludeLazyById(moduleId);
         if(moduleInfo==null){
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "模块信息不存在");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.module_not_found"));
         }
 
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(moduleInfo.getApplicationId());
         if (null == applicationInfo) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), moduleInfo.getApplicationId(), userCode);
     }

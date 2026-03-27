@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.po.ResourceInfo;
 import net.locode.platform.resource.service.MetaDataCache;
 import org.apache.commons.lang3.StringUtils;
@@ -65,7 +66,8 @@ public abstract class FtpOperationUtil {
                     new InetSocketAddress(InetAddress.getByName(proxyHost), proxyPort));
             }
         } catch (UnknownHostException e) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp代理设置不正确：" + e.getMessage(), e);
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("dde.611.ftp_proxy_config_error", e.getMessage()), e);
         }
         String controlEncoding = StringBaseOpt.castObjectToString(ftpService.getExtProp("controlEncoding"));
         if (StringUtils.isNotBlank(controlEncoding)) {
@@ -79,28 +81,32 @@ public abstract class FtpOperationUtil {
         if (StringUtils.isNotBlank(ftpService.getUsername())) {
             boolean loginSuccess = ftp.login(ftpService.getUsername(), ftpService.getClearPassword());
             if (!loginSuccess) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp登录用户名密码设置不正确！");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("dde.611.ftp_login_user_password_error"));
             }
         }
         ftp.setFileType(FTP.BINARY_FILE_TYPE);
         reply = ftp.getReplyCode();
         if (!FTPReply.isPositiveCompletion(reply)) {
             ftp.disconnect();
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "登录ftp服务失败！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("dde.611.ftp_login_failed"));
         }
         ftp.enterLocalPassiveMode();
     }
 
     private FTPClient connectFtp(ResourceInfo ftpService) {
         if (ftpService == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp服务资源找不到");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("dde.604.ftp_service_not_found"));
         }
         try {
             FTPClient ftp = new FTPClient();
             reconnect(ftp, ftpService);
             return ftp;
         } catch (IOException e) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "登录ftp服务失败：" + e.getMessage(), e);
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("dde.611.ftp_login_failed_with_reason", e.getMessage()), e);
         }
     }
 
@@ -114,7 +120,8 @@ public abstract class FtpOperationUtil {
                 }
                 enFileName = new String(fileName.getBytes(pathEncoding), StandardCharsets.ISO_8859_1);
             } catch (Exception e) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ftp文件名编码设置不正确：" + e.getMessage(), e);
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("dde.611.ftp_filename_encoding_error", e.getMessage()), e);
             }
         } else {
             enFilePath = filePath;

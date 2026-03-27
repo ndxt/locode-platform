@@ -19,6 +19,7 @@ import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.AbstractOfficeToPdf;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -62,7 +63,7 @@ public class DownloadController extends BaseController {
                                          HttpServletResponse response) throws IOException {
         FileInfo fileInfo = fileManager.getFileInfoById(fileId);
         if(fileInfo == null){
-            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, "找不到对应的文件");
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
@@ -99,7 +100,7 @@ public class DownloadController extends BaseController {
         response.setHeader("Cache-Control", "public, max-age=604800");
         FileInfo fileInfo = fileManager.getFileInfoById(fileId);
         if(fileInfo == null){
-            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, "找不到对应的文件");
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
@@ -267,7 +268,7 @@ public class DownloadController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "R")){
             JsonResultUtils.writeErrorMessageJson(ResponseData.ERROR_FORBIDDEN,
-                    "用户没有权限下载文件夹中的文件",
+                    I18nSupport.getMessage("error.403.file_download_folder_denied"),
                     response);
             return;
         }
@@ -306,7 +307,7 @@ public class DownloadController extends BaseController {
                 }
                 ZipCompressor.compressFile(fis, fileName, out, basedir);
             } catch (Exception e) {
-                logger.info("压缩获取文件出错！");
+                logger.info(I18nSupport.getMessage("error.500.file_compress_error"));
             }
         }
     }

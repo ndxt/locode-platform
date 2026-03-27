@@ -12,6 +12,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataRowGroupVariableTranslate;
 import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.collections4.ListUtils;
 
@@ -48,7 +49,8 @@ public class InterLineCalcOperation implements BizOperation {
                 ( a)-> ((JSONObject) a).getString("expression"));
 
         if (analyse == null || analyse.isEmpty()) {
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "数据或者分组计算配置错误！");
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    I18nSupport.getMessage("dde.614.data_or_group_calc_config_error", dataOptContext.getLocale()));
         }
         List<String> groupBy = bizOptNode.getStringListParam(varTrans, "groupBy");
         List<String> sortBy = bizOptNode.getStringListParam(varTrans, "sortBy");

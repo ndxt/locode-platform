@@ -32,6 +32,7 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDraft;
@@ -173,7 +174,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         LeftRightPair<ApplicationInfo, List<ModuleInfo>> appData = exchangeManager.exportApplicationInfo(appId);
         ApplicationInfo applicationInfo = appData.getLeft();
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在: " + appId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found") + ": " + appId);
         }
         String repPath = buildTempRepoPath(applicationInfo);
         try {
@@ -266,7 +267,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                             .forEach(path -> filePaths.add(path.toString()));
                 } catch (IOException e) {
                     log.error("读取目录文件失败: {}", repPath, e);
-                    throw new ObjectException("读取目录文件失败: " + e.getMessage(), e);
+                    throw new ObjectException(I18nSupport.getMessage("error.500.read_dir_failed", e.getMessage()), e);
                 }
             }
             String commitMessage = buildCommitMessage(versionLabel, noteInfo);
@@ -296,7 +297,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
         } catch (Exception e) {
             log.error("从开发环境创建版本失败 - appId: {}, versionLabel: {}", appId, versionLabel, e);
-            throw new ObjectException("创建版本失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.create_version_failed", e.getMessage()), e);
         } finally {
             // 处理完成后删除临时目录
             try {
@@ -355,7 +356,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     public JSONObject gitSync(String applicationId, String optUser) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在: " + applicationId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found") + ": " + applicationId);
         }
 
         try {
@@ -385,7 +386,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             return result;
         } catch (Exception e) {
             log.error("Git同步失败 - applicationId: {}, user: {}", applicationId, optUser, e);
-            throw new ObjectException("Git同步失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_sync_failed", e.getMessage()), e);
         }
     }
 
@@ -399,7 +400,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         String applicationId = appVersion.getApplicationId();
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在: " + applicationId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found") + ": " + applicationId);
         }
 
         try {
@@ -435,7 +436,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             return result;
         } catch (Exception e) {
             log.error("从Git拉取版本失败 - applicationId: {}, user: {}", applicationId, appVersion.getCreator(), e);
-            throw new ObjectException("从Git拉取版本失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_pull_failed", e.getMessage()), e);
         }
     }
 
@@ -448,7 +449,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     public void importVersionToDraft(String applicationId, String versionId, JSONArray resourceMapping, String optUser) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在: " + applicationId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found") + ": " + applicationId);
         }
 
         try {
@@ -543,7 +544,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         } catch (Exception e) {
             log.error("导入版本到开发环境失败 - applicationId: {}, versionId: {}, user: {}",
                     applicationId, StringUtils.isNotBlank(versionId) ? versionId : "(本地仓库)", optUser, e);
-            throw new ObjectException("导入版本到开发环境失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.import_dev_failed", e.getMessage()), e);
         }
     }
 
@@ -941,7 +942,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         try {
             ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
             if (applicationInfo == null) {
-                throw new ObjectException("应用不存在: " + applicationId);
+                throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found") + ": " + applicationId);
             }
 
             List<ModuleInfo> modules = moduleInfoDao.listObjectsByProperties(
@@ -962,7 +963,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         } catch (Exception e) {
             log.error("导入版本到运行环境失败 - applicationId: {}, versionId: {}, user: {}",
                     applicationId, versionId, optUser, e);
-            throw new ObjectException("导入版本到运行环境失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.import_run_failed", e.getMessage()), e);
         }
     }
 
@@ -977,7 +978,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         try {
             ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(version.getApplicationId());
             if (applicationInfo == null) {
-                throw new ObjectException("应用不存在: " + version.getApplicationId());
+                throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found") + ": " + version.getApplicationId());
             }
 
             // 创建备份目录
@@ -1028,7 +1029,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                 // 如果已有备份文件，直接复制
                 Files.copy(Path.of(version.getBackupFilePath()), Path.of(zipFilePath));
             } else {
-                throw new ObjectException("版本没有可下载的文件");
+                throw new ObjectException(I18nSupport.getMessage("error.611.version_no_file"));
             }
 
             // 更新备份文件路径
@@ -1041,7 +1042,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
         } catch (Exception e) {
             log.error("下载版本失败 - versionId: {}", version.getAppVersionId(), e);
-            throw new ObjectException("下载版本失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.download_version_failed", e.getMessage()), e);
         }
     }
 
@@ -1055,7 +1056,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                                     String noteInfo, String optUser) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在: " + applicationId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found") + ": " + applicationId);
         }
 
         String tempDir = null;
@@ -1063,7 +1064,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             // 验证ZIP文件
             File zipFile = new File(zipFilePath);
             if (!zipFile.exists() || !zipFile.getName().endsWith(".zip")) {
-                throw new ObjectException("ZIP文件不存在或格式错误: " + zipFilePath);
+                throw new ObjectException(I18nSupport.getMessage("error.611.zip_invalid", zipFilePath));
             }
 
             // 创建临时目录
@@ -1079,7 +1080,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                     try {
                         Path entryPath = destDir.resolve(entry.getName()).normalize();
                         if (!entryPath.startsWith(destDir)) {
-                            throw new ObjectException("解压文件失败: 非法路径 " + entry.getName());
+                            throw new ObjectException(I18nSupport.getMessage("error.611.zip_illegal_path", entry.getName()));
                         }
                         File entryFile = entryPath.toFile();
                         if (entry.isDirectory()) {
@@ -1110,7 +1111,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             // 验证文件结构
             File appJsonFile = new File(tempDir, "application.json");
             if (!appJsonFile.exists()) {
-                throw new ObjectException("上传的ZIP文件缺少application.json");
+                throw new ObjectException(I18nSupport.getMessage("error.611.zip_missing_app_json"));
             }
 
             // 收集所有文件路径
@@ -1153,7 +1154,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
         } catch (Exception e) {
             log.error("上传版本失败 - applicationId: {}, user: {}", applicationId, optUser, e);
-            throw new ObjectException("上传版本失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.upload_version_failed", e.getMessage()), e);
         } finally {
             // 清理临时目录
             if (tempDir != null) {
@@ -1198,7 +1199,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
         } catch (Exception e) {
             log.error("删除版本失败 - versionId: {}, user: {}", version.getAppVersionId(), optUser, e);
-            throw new ObjectException("删除版本失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.delete_version_failed", e.getMessage()), e);
         }
     }
 
@@ -1223,10 +1224,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
         ApplicationVersion version = applicationVersionDao.getObjectById(versionId);
         if (version == null) {
-            throw new ObjectException("版本不存在: " + versionId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.version_not_found", versionId));
         }
         if (!version.getApplicationId().equals(applicationId)) {
-            throw new ObjectException("版本与应用不匹配");
+            throw new ObjectException(I18nSupport.getMessage("error.611.version_app_mismatch"));
         }
         if (StringUtils.isNotBlank(version.getGitCommitId())) {
             gitRepoManager.checkoutCommit(applicationInfo, version.getGitCommitId());

@@ -11,6 +11,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
@@ -59,7 +60,8 @@ public class ZipUnzipOperation implements BizOperation {
         if("zip".equals(optType)){
             List<FileDataSet> files = bizOptNode.getFileListParam(varTrans, fileInfoOpt, "fileData");
             if(files.isEmpty()){
-                throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION, "文件数据获取失败");
+                throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION,
+                        I18nSupport.getMessage("dde.604.file_data_fetch_failed", dataOptContext.getLocale()));
             }
             String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
             if(StringUtils.isBlank(fileName)) {
@@ -91,7 +93,7 @@ public class ZipUnzipOperation implements BizOperation {
         long availableMemory = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory());
         if (totalSize > availableMemory * 0.8) { // 使用不超过80%可用内存
             throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED,
-                    "可用内存不足，无法完成压缩操作");
+                    I18nSupport.getMessage("dde.611.insufficient_memory_for_zip"));
         }
         FileDataSet fileDataset = new FileDataSet();
         // 使用临时文件进行流式处理，避免内存溢出
@@ -130,12 +132,12 @@ public class ZipUnzipOperation implements BizOperation {
                         out.closeArchiveEntry();
                     } catch (Exception e) {
                         throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED,
-                                "压缩文件报错：" + e.getMessage(), e);
+                                I18nSupport.getMessage("dde.611.zip_file_error", e.getMessage()), e);
                     }
                 }
             } catch (IOException e) {
                 throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED,
-                        "压缩多个文件时报错：" + e.getMessage(), e);
+                        I18nSupport.getMessage("dde.611.zip_multiple_files_error", e.getMessage()), e);
             }
             // 将临时文件内容读取到内存中返回
             try (FileInputStream fis = new FileInputStream(tempZipFile);
@@ -151,7 +153,7 @@ public class ZipUnzipOperation implements BizOperation {
 
         } catch (IOException e) {
             throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED,
-                    "创建临时文件失败：" + e.getMessage(), e);
+                    I18nSupport.getMessage("dde.611.create_temp_file_failed", e.getMessage()), e);
         } finally {
             // 确保临时文件被删除
             if (tempZipFile != null && tempZipFile.exists()) {

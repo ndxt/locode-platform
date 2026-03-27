@@ -13,6 +13,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.security.SecurityOptUtils;
 import darabonba.core.client.ClientOverrideConfiguration;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseMapData;
 import net.locode.platform.framework.notification.MessageSender;
@@ -106,7 +107,7 @@ public class OfflineMessagePusher implements MessageSender {
             }
 
         } catch (ExecutionException | InterruptedException e) {
-            throw new ObjectException("推送消息失败：" + e.getMessage());
+            throw new ObjectException(I18nSupport.getMessage("error.500.push_message_failed", e.getMessage()));
         } finally {
             // 释放信号量
             semaphore.release();

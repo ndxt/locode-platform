@@ -11,6 +11,7 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -40,11 +41,11 @@ public class ModuleController extends BaseController {
     private ModuleInfo checkModuleAndPower(String moduleId, UserInfo currentUser, boolean needDeveloper) {
         ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
         if (moduleInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.module_not_found"));
         }
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
         if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.application_not_found"));
         }
         if(needDeveloper) {
             SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
@@ -183,7 +184,7 @@ public class ModuleController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         return moduleManager.listModulesByApp(applicationId);

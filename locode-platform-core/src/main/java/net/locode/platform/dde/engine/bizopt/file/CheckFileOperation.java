@@ -76,13 +76,13 @@ public class CheckFileOperation implements BizOperation {
         try {
             switch (checkType) {
                 case "fileSize":
-                    responseData = checkFileSize(bizOptNode, varTrans, fileDataSet);
+                    responseData = checkFileSize(bizOptNode, varTrans, fileDataSet, dataOptContext);
                     break;
                 case "xmlSchema":
                     responseData = checkXMLSchema(bizOptNode, varTrans, fileDataSet, dataOptContext);
                     break;
                 case "imageSize":
-                    responseData = checkImageSize(bizOptNode, varTrans, fileDataSet);
+                    responseData = checkImageSize(bizOptNode, varTrans, fileDataSet, dataOptContext);
                     break;
                 default:
                     logger.error("Unknown check type: {}", checkType);
@@ -92,7 +92,8 @@ public class CheckFileOperation implements BizOperation {
             }
 
             if (responseData == null) {
-                return BizOptUtil.createResponseData(0, 1, 500, "未知文件校验操作！");
+                return BizOptUtil.createResponseData(0, 1, 500,
+                        messageSource.getMessage("dde.611.unknown_file_check_operation", null, dataOptContext.getLocale()));
             }
 
             bizModel.putDataSet(bizOptNode.getId(), responseData);
@@ -105,7 +106,8 @@ public class CheckFileOperation implements BizOperation {
         }
     }
 
-    private ResponseData checkFileSize(OptNode bizOptNode, BizModelJSONTransform varTrans, FileDataSet fileDataSet) {
+    private ResponseData checkFileSize(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                         FileDataSet fileDataSet, DataOptContext dataOptContext) {
         String fileSizeExpr = bizOptNode.getStringParam(varTrans, "ruleExpr", null);
         if (fileSizeExpr == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -120,12 +122,14 @@ public class CheckFileOperation implements BizOperation {
                 return ResponseData.makeSuccessResponse();
             } else {
                 return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                        "文件大小为：" + fileDataSet.getFileSize() + ", 不符合：" + fileSizeExpr);
+                        messageSource.getMessage("dde.611.file_size_not_match",
+                                new Object[]{fileDataSet.getFileSize(), fileSizeExpr}, dataOptContext.getLocale()));
             }
         } catch (Exception e) {
             logger.error("Failed to evaluate file size expression: {}", fileSizeExpr, e);
             return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
-                    "规则表达式计算失败: " + e.getMessage());
+                    messageSource.getMessage("dde.611.rule_expr_calc_failed",
+                            new Object[]{e.getMessage()}, dataOptContext.getLocale()));
         }
     }
 
@@ -149,11 +153,13 @@ public class CheckFileOperation implements BizOperation {
         } catch (Exception e) {
             logger.error("Failed to validate XML schema for file: {}", fileDataSet.getFileName(), e);
             return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
-                    "XML Schema 验证失败: " + e.getMessage());
+                    messageSource.getMessage("dde.611.xml_schema_validate_failed",
+                            new Object[]{e.getMessage()}, dataOptContext.getLocale()));
         }
     }
 
-    private ResponseData checkImageSize(OptNode bizOptNode, BizModelJSONTransform varTrans, FileDataSet fileDataSet) {
+    private ResponseData checkImageSize(OptNode bizOptNode, BizModelJSONTransform varTrans,
+                                         FileDataSet fileDataSet, DataOptContext dataOptContext) {
         String imageSizeExpr = bizOptNode.getStringParam(varTrans, "ruleExpr", null);
         if (imageSizeExpr == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -164,7 +170,7 @@ public class CheckFileOperation implements BizOperation {
             ImageInfo imageInfo = getImageInfo(inputStream);
             if (imageInfo == null) {
                 return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                        "无法读取图片信息");
+                        messageSource.getMessage("dde.611.cannot_read_image_info", null, dataOptContext.getLocale()));
             }
 
             Object res = VariableFormula.calculate(imageSizeExpr, CollectionsOpt.createHashMap(
@@ -174,13 +180,15 @@ public class CheckFileOperation implements BizOperation {
                 return ResponseData.makeSuccessResponse();
             } else {
                 return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
-                        "图像大小为：" + imageInfo.width + "*" + imageInfo.height +
-                        "分辨率为：" + imageInfo.dpi + "，大小不符合：" + imageSizeExpr);
+                        messageSource.getMessage("dde.611.image_size_not_match",
+                                new Object[]{imageInfo.width, imageInfo.height, imageInfo.dpi, imageSizeExpr},
+                                dataOptContext.getLocale()));
             }
         } catch (Exception e) {
             logger.error("Failed to check image size for file: {}", fileDataSet.getFileName(), e);
             return ResponseData.makeErrorMessage(ResponseData.ERROR_PROCESS_FAILED,
-                    "图片尺寸检查失败: " + e.getMessage());
+                    messageSource.getMessage("dde.611.image_size_check_failed",
+                            new Object[]{e.getMessage()}, dataOptContext.getLocale()));
         }
     }
 

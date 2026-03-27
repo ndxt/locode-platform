@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.im.dao.ImGroupMemberDao;
 import net.locode.platform.im.dao.ImMessageDao;
 import net.locode.platform.im.dao.MsgPushDeviceDao;
@@ -44,7 +45,7 @@ public class ImMessageManagerImpl implements ImMessageManager {
         // 验证用户存在性
         UserInfo user = userInfoDao.getUserByCode(device.getUserCode());
         if (user == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_user_not_found"));
         }
         // 验证设备存在性
         msgPushDeviceDao.saveMsgPushDevice( device);
@@ -54,14 +55,14 @@ public class ImMessageManagerImpl implements ImMessageManager {
     public ImMessage sendChatMessage(ImMessage  message) {
         if (StringUtils.isBlank(message.getSender()) || StringUtils.isBlank(message.getReceiver())
                 || StringUtils.isBlank(message.getContent())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人、接收人和消息内容不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_receiver_content_required"));
         }
 
         // 验证用户存在性
         UserInfo senderUser = userInfoDao.getUserByCode(message.getSender());
         UserInfo receiverUser = userInfoDao.getUserByCode(message.getReceiver());
         if (senderUser == null || receiverUser == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人或接收人不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_or_receiver_not_found"));
         }
         message.setMsgType("C");
         message.setSenderName(senderUser.getUserName());
@@ -78,15 +79,15 @@ public class ImMessageManagerImpl implements ImMessageManager {
     public List<ImMessage> sendGroupMessage(ImMessage gpMessage) {
         if (StringUtils.isBlank(gpMessage.getSender()) || StringUtils.isBlank(gpMessage.getGroupId())
                 || StringUtils.isBlank(gpMessage.getContent())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人、群组ID和消息内容不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_group_content_required"));
         }
         // 验证发送人是否是群成员
         if (!imGroupMemberDao.isGroupMember(gpMessage.getGroupId(), gpMessage.getSender())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "您不是群成员，无法发送消息");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_group_member_send"));
         }
         UserInfo senderUser = userInfoDao.getUserByCode(gpMessage.getSender());
         if (senderUser == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "发送人不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_sender_not_found"));
         }
         // 获取所有群成员
         List<String> memberUserCodes = imGroupMemberDao.listGroupMemberUserCodes(gpMessage.getGroupId());
@@ -124,7 +125,7 @@ public class ImMessageManagerImpl implements ImMessageManager {
     @Override
     public ImMessage sendSystemMessage(String receiver, String content) {
         if (StringUtils.isBlank(receiver) || StringUtils.isBlank(content)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接收人和消息内容不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_receiver_content_required"));
         }
 
         ImMessage message = new ImMessage();

@@ -16,6 +16,7 @@ import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.im.dao.ImGroupDao;
@@ -77,12 +78,12 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if(StringUtils.isNotBlank(applicationInfo.getApplicationId())){
             if (applicationInfoDao.isExistApplication(applicationInfo.getApplicationId())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "应用ID已存在：" + applicationInfo.getApplicationId());
+                        I18nSupport.getMessage("error.611.application_id_exists", applicationInfo.getApplicationId()));
             }
         }
         if(StringUtils.isBlank(applicationInfo.getProjectManager())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "创建项目时必须同时指定项目经理。");
+                    I18nSupport.getMessage("error.611.project_manager_required"));
         }
 
         tenantManager.assertCanCreateResource(applicationInfo.getTopUnit(), "A");
@@ -196,7 +197,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     public void updateApplicationInfo(ApplicationInfo applicationInfo, UserInfo currentUser) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationInfo.getApplicationId());
         if (existingApp == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
         // 更新基本信息
         existingApp.setAppName(applicationInfo.getAppName());
@@ -213,7 +214,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     public void deleteApplication(String applicationId, UserInfo currentUser) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
         if (existingApp == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
         // 软删除，设置状态为已删除
         existingApp.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // 已删除状态
@@ -236,7 +237,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     public void updateApplicationFrontendConfig(String applicationId, String frontendConfig, UserInfo currentUser) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
         if (existingApp == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
 
         existingApp.setAppSetUp(JSONObject.parse(frontendConfig));
@@ -249,7 +250,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     public void changeApplicationManager(String applicationId, String newManagerId, UserInfo currentUser) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationId);
         if (existingApp == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
 
         List<WorkGroup> pm = workGroupDao.listMemberByRole(applicationId, ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER);
@@ -275,7 +276,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     public void checkApplicationDeveloper(String applicationId, String userCode) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
         if (null == applicationInfo) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "应用信息不存在");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, userCode);
         //return applicationInfo;

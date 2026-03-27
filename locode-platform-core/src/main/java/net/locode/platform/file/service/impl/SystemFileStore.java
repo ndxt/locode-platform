@@ -8,6 +8,7 @@ import com.centit.support.file.FileSystemOpt;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.file.service.FileStore;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
@@ -109,7 +110,7 @@ public class SystemFileStore implements FileStore {
         if (FileSystemOpt.existFile(filePath)) {
             return new FileInputStream(filePath);
         }
-        throw new ObjectException(filePath + "无此文件");
+        throw new ObjectException(I18nSupport.getMessage("error.604.file_store_not_found", filePath));
     }
 
     @Override
@@ -118,7 +119,7 @@ public class SystemFileStore implements FileStore {
         if (FileSystemOpt.existFile(filePath)) {
             return new File(filePath);
         }
-        throw new ObjectException(filePath + "无此文件");
+        throw new ObjectException(I18nSupport.getMessage("error.604.file_store_not_found", filePath));
     }
 
     @Override

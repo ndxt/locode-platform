@@ -11,6 +11,7 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -45,14 +46,14 @@ public class FileController extends BaseController {
             @Parameter(description = "文件库信息", required = true) @RequestBody FileLibraryInfo fileLibraryInfo,
             HttpServletRequest request) {
         if(StringUtils.isBlank(fileLibraryInfo.getTopUnit())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定文件库所属租户！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_topunit_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertTenantAdmin(fileLibraryInfo.getTopUnit(), currentUser.getUserCode());
         if(StringUtils.isBlank(fileLibraryInfo.getLibraryId())){
             fileLibraryInfo.setLibraryId(UuidOpt.getUuidAsString32());
         } else if(fileManager.getFileLibraryInfoById(fileLibraryInfo.getLibraryId()) != null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库ID已存在！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_id_exists"));
         }
         fileLibraryInfo.setCreator(currentUser.getUserCode());
         fileLibraryInfo.setLastUpdator(currentUser.getUserCode());
@@ -70,11 +71,11 @@ public class FileController extends BaseController {
             @Parameter(description = "文件库信息", required = true) @RequestBody FileLibraryInfo fileLibraryInfo,
             HttpServletRequest request) {
         if(StringUtils.isBlank(fileLibraryInfo.getLibraryId())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定文件库ID！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_id_required"));
         }
         FileLibraryInfo dbLibrary = fileManager.getFileLibraryInfoById(fileLibraryInfo.getLibraryId());
         if(dbLibrary == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件库不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_library_not_found"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertTenantAdmin(dbLibrary.getTopUnit(), currentUser.getUserCode());
@@ -135,10 +136,10 @@ public class FileController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(libraryId);
         if(libraryInfo == null || Boolean.TRUE.equals(libraryInfo.getIsDeleted())){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件库不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_library_not_found"));
         }
         if(!fileManager.checkWebAccessLibraryPower(currentUser, libraryInfo)){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限访问文件库！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_library_access_denied"));
         }
         return libraryInfo;
     }
@@ -150,18 +151,18 @@ public class FileController extends BaseController {
             @Parameter(description = "文件夹信息", required = true) @RequestBody FileFolderInfo fileFolderInfo,
             HttpServletRequest request) {
         if(StringUtils.isBlank(fileFolderInfo.getParentFolder())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定父文件夹！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_folder_parent_required"));
         }
         if(StringUtils.isBlank(fileFolderInfo.getFolderName())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定文件夹名称！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_folder_name_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         FileFolderInfo parentFolder = fileManager.getFileFolderInfoById(fileFolderInfo.getParentFolder());
         if(parentFolder == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "父文件夹不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_parent_not_found"));
         }
         if(!fileManager.checkWebAccessFolderPower(currentUser, parentFolder, "W")){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限创建文件夹！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_create_denied"));
         }
         if(StringUtils.isBlank(fileFolderInfo.getFolderId())){
             fileFolderInfo.setFolderId(UuidOpt.getUuidAsString22());
@@ -186,15 +187,15 @@ public class FileController extends BaseController {
             @Parameter(description = "文件夹信息", required = true) @RequestBody FileFolderInfo fileFolderInfo,
             HttpServletRequest request) {
         if(StringUtils.isBlank(fileFolderInfo.getFolderId())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定文件夹ID！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_folder_id_required"));
         }
         FileFolderInfo dbFolder = fileManager.getFileFolderInfoById(fileFolderInfo.getFolderId());
         if(dbFolder == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件夹不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         if(!fileManager.checkWebAccessFolderPower(currentUser, dbFolder, "W")){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限修改文件夹！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_modify_denied"));
         }
         if(StringUtils.isNotBlank(fileFolderInfo.getFolderName())){
             dbFolder.setFolderName(fileFolderInfo.getFolderName());
@@ -221,11 +222,11 @@ public class FileController extends BaseController {
             return ResponseData.makeSuccessResponse();
         }
         if(StringUtils.equals("/", folderInfo.getParentFolder())){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "不允许直接删除根目录！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_delete_root_denied"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         if(!fileManager.checkWebAccessFolderPower(currentUser, folderInfo, "W")){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限删除文件夹！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_delete_denied"));
         }
         fileManager.deleteFileFolder(folderId);
         return ResponseData.makeSuccessResponse();
@@ -240,10 +241,10 @@ public class FileController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件夹不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
         if(!fileManager.checkWebAccessFolderPower(currentUser, folderInfo, "R")){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限访问文件夹！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_access_denied"));
         }
         return fileManager.listSubFoldersByFolderId(folderId);
     }
@@ -257,10 +258,10 @@ public class FileController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(folderId);
         if(folderInfo == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件夹不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
         if(!fileManager.checkWebAccessFolderPower(currentUser, folderInfo, "R")){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限访问文件夹！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_access_denied"));
         }
         return fileManager.listFilesByFolderId(folderId);
     }
@@ -274,7 +275,7 @@ public class FileController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         FileInfo fileInfo = fileManager.getFileInfoById(fileId);
         if(fileInfo == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         fileManager.checkWebAccessFilePower(currentUser, fileInfo);
         return fileInfo;
@@ -287,19 +288,19 @@ public class FileController extends BaseController {
             @Parameter(description = "文件信息", required = true) @RequestBody FileInfo fileInfo,
             HttpServletRequest request) {
         if(StringUtils.isBlank(fileInfo.getFileId())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定文件ID！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_id_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         FileInfo dbFileInfo = fileManager.getFileInfoById(fileInfo.getFileId());
         if(dbFileInfo == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(dbFileInfo.getFolderId());
         if(folderInfo == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件夹不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
         if(!fileManager.checkWebAccessFolderPower(currentUser, folderInfo, "W")){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限修改文件！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_modify_denied"));
         }
         if(StringUtils.isNotBlank(fileInfo.getFileName())){
             dbFileInfo.setFileName(fileInfo.getFileName());
@@ -329,10 +330,10 @@ public class FileController extends BaseController {
                 && !StringUtils.equals(fileInfo.getFolderId(), dbFileInfo.getFolderId())){
             FileFolderInfo targetFolder = fileManager.getFileFolderInfoById(fileInfo.getFolderId());
             if(targetFolder == null){
-                throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "目标文件夹不存在！");
+                throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_target_not_found"));
             }
             if(!fileManager.checkWebAccessFolderPower(currentUser, targetFolder, "W")){
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限移动文件！");
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_move_denied"));
             }
             dbFileInfo.setFolderId(targetFolder.getFolderId());
             dbFileInfo.setLibraryId(targetFolder.getLibraryId());
@@ -358,10 +359,10 @@ public class FileController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "文件夹不存在！");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
         if(!fileManager.checkWebAccessFolderPower(currentUser, folderInfo, "W")){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限删除文件！");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_delete_denied"));
         }
         fileManager.deleteFile(fileId);
         return ResponseData.makeSuccessResponse();

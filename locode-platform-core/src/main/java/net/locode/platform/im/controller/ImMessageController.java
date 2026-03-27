@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -67,7 +68,7 @@ public class ImMessageController extends BaseController {
 
         // 验证是否是群成员
         if (!imGroupManager.isGroupMember(groupId, currentUser)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "您不是群成员，无法查看群消息");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_not_member_view_message"));
         }
 
         List<ImMessage> messages = imMessageManager.listGroupMessages(groupId, pageDesc);

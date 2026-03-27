@@ -9,6 +9,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.collections4.ListUtils;
 
@@ -45,7 +46,8 @@ public class CrossTableOperation implements BizOperation {
         List<String> rowFields = bizOptNode.getStringListParam(varTrans, "rowFields");
         List<String> columnFields = bizOptNode.getStringListParam(varTrans, "columnFields");
         if(rowFields==null && columnFields.isEmpty()){
-            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "分组配置信息为空");
+            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
+                    I18nSupport.getMessage("dde.614.group_config_empty", dataOptContext.getLocale()));
         }
         String filedConcatChar = bizOptNode.getStringParam(varTrans, "filedConcatChar", ":");
         boolean fieldContainColumn = bizOptNode.getBooleanParam(varTrans, "fieldContainColumn", false);
@@ -80,7 +82,7 @@ public class CrossTableOperation implements BizOperation {
             return inData;
         }
         if (rowHeaderFields.size() + colHeaderFields.size() >= data.get(0).size()) {
-            throw new RuntimeException("数据不合法");
+            throw new RuntimeException(I18nSupport.getMessage("dde.611.invalid_data"));
         }
         int colHeaderCount = colHeaderFields.size();
         List<String> keyRows = ListUtils.union(rowHeaderFields, colHeaderFields);

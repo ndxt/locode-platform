@@ -2,6 +2,7 @@ package net.locode.platform.im.service.impl;
 
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.im.dao.ImGroupDao;
 import net.locode.platform.im.dao.ImGroupMemberDao;
 import net.locode.platform.im.po.ImGroup;
@@ -38,17 +39,17 @@ public class ImGroupManagerImpl implements ImGroupManager {
     @Override
     public ImGroup createGroup(ImGroup group) {
         if (StringUtils.isBlank(group.getTopUnit()) || StringUtils.isBlank(group.getGroupName()) ) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "租户代码、群组名称和创建人不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_topunit_name_creator_required"));
         }
 
         // 验证创建人存在性
         UserInfo creatorUser = userInfoDao.getUserByCode(group.getCreator());
         if (creatorUser == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "创建人不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_creator_not_found"));
         }
         // 检查群组名称是否重复
         /*if (imGroupDao.isGroupNameExists(groupName, topUnit, null)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组名称已存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_name_exists"));
         } */
         Date now = new Date();
         group.setCreateTime(now);
@@ -66,19 +67,19 @@ public class ImGroupManagerImpl implements ImGroupManager {
     @Override
     public void updateGroup(ImGroup group) {
         if (group == null || StringUtils.isBlank(group.getGroupId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组信息不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_info_required"));
         }
 
         ImGroup existingGroup = imGroupDao.getGroupById(group.getGroupId());
         if (existingGroup == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_group_not_found"));
         }
 
         // 检查群组名称是否重复（排除自己）
         if (StringUtils.isNotBlank(group.getGroupName()) &&
             !group.getGroupName().equals(existingGroup.getGroupName()) &&
             imGroupDao.isGroupNameExists(group.getGroupName(), existingGroup.getTopUnit(), group.getGroupId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组名称已存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_group_name_exists"));
         }
 
         group.setLastUpdateTime(new Date());
@@ -88,22 +89,22 @@ public class ImGroupManagerImpl implements ImGroupManager {
     @Override
     public void deleteGroup(String groupId, String operator) {
         if (StringUtils.isBlank(groupId) || StringUtils.isBlank(operator)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组ID和操作人不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_groupid_operator_required"));
         }
 
         ImGroup group = imGroupDao.getGroupById(groupId);
         if (group == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_group_not_found"));
         }
 
         // 工作组群不能删除
         if ("W".equals(group.getGroupType())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作组群不能删除");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_workgroup_cannot_delete"));
         }
         imGroupMemberDao.getGroupMember(groupId, operator);
         // 只有创建人可以删除群组
         if (!operator.equals(group.getCreator())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "只有群主可以删除群组");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_owner_can_delete"));
         }
 
         // 先删除所有群成员
@@ -115,24 +116,24 @@ public class ImGroupManagerImpl implements ImGroupManager {
     @Override
     public ImGroupMember addGroupMember(String groupId, String userCode, String operator, String roleCode) {
         if (StringUtils.isBlank(groupId) || StringUtils.isBlank(userCode)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组ID和用户代码不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_groupid_usercode_required"));
         }
 
         // 验证群组存在性
         ImGroup group = imGroupDao.getGroupById(groupId);
         if (group == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_group_not_found"));
         }
 
         // 验证用户存在性
         UserInfo user = userInfoDao.getUserByCode(userCode);
         if (user == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_user_not_found"));
         }
 
         // 检查是否已经是群成员
         if (imGroupMemberDao.isGroupMember(groupId, userCode)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户已经是群成员");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_user_already_member"));
         }
 
         if(!StringUtils.equalsAny(roleCode, "O", "M", "U")){
@@ -152,7 +153,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
     @Override
     public List<ImGroupMember> addGroupMembers(String groupId, List<String> userCodes, String operator) {
         if (StringUtils.isBlank(groupId) || userCodes == null || userCodes.isEmpty()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组ID和用户列表不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_groupid_userlist_required"));
         }
 
         List<ImGroupMember> addedMembers = new ArrayList<>();
@@ -171,32 +172,32 @@ public class ImGroupManagerImpl implements ImGroupManager {
     @Override
     public void removeGroupMember(String groupId, String userCode, String operator) {
         if (StringUtils.isBlank(groupId) || StringUtils.isBlank(userCode) || StringUtils.isBlank(operator)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组ID、用户代码和操作人不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_groupid_usercode_operator_required"));
         }
 
         ImGroup group = imGroupDao.getGroupById(groupId);
         if (group == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群组不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.im_group_not_found"));
         }
 
         // 工作组群不能退出
         if ("W".equals(group.getGroupType())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工作组群不能退出");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_workgroup_cannot_exit"));
         }
 
         // 检查是否是群成员
         if (!imGroupMemberDao.isGroupMember(groupId, userCode)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不是群成员");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_user_not_member"));
         }
 
         // 群主不能被移除（除非是自己退群且群里只剩自己）
         if (userCode.equals(group.getCreator()) && !operator.equals(userCode)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能移除群主");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_cannot_remove_owner"));
         }
 
         // 只有群主可以移除其他成员，或者用户自己退出
         if (!operator.equals(group.getCreator()) && !operator.equals(userCode)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "只有群主可以移除群成员，或者用户自己退出群组");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_owner_can_remove"));
         }
 
         imGroupMemberDao.removeGroupMember(groupId, userCode);
@@ -216,7 +217,7 @@ public class ImGroupManagerImpl implements ImGroupManager {
     public void updateGroupMember(ImGroupMember groupMember) {
         if (groupMember == null || StringUtils.isBlank(groupMember.getGroupId()) ||
             StringUtils.isBlank(groupMember.getUserCode())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "群成员信息不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_member_info_required"));
         }
 
         imGroupMemberDao.updateGroupMember(groupMember);

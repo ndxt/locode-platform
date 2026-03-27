@@ -23,6 +23,7 @@ import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -128,17 +129,17 @@ public class UploadController extends BaseController {
         FileFolderInfo folderInfo = fileManager.getFileFolderInfoById(fileInfo.getFolderId());
         if(folderInfo == null){
             if(StringUtils.isBlank(fileInfo.getFolderPath())){
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请指定文件目录！");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_folder_required"));
             }
             folderInfo = fileManager.getExistFolderByPath(libraryInfo, fileInfo.getFolderPath());
             if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限上传文件！");
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
             }
             folderInfo = fileManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFolderPath());
             fileInfo.setFolderId(folderInfo.getFolderId());
         } else {
             if(!fileManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户没有权限上传文件！");
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
             }
         }
     }
@@ -176,11 +177,11 @@ public class UploadController extends BaseController {
         fileInfo.setCreator(userInfo.getUserCode());
         FileStoreInfo storeInfo = fileManager.getFileStoreInfoById(fileInfo.getFileMd5());
         if(storeInfo == null || !fileStore.checkFile(storeInfo)){
-            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, "文件不存在, 无法实现妙传！");
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.611.file_not_exist_cannot_instant"));
         }
         FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(fileInfo.getLibraryId());
         if(libraryInfo == null ){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库不存在, 无法上传文件！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
         }
         fileInfo.setTopUnit(libraryInfo.getTopUnit());
         checkUserUploadFilePower(libraryInfo, fileInfo, userInfo);
@@ -216,7 +217,7 @@ public class UploadController extends BaseController {
         fileInfo.setCreator(userInfo.getUserCode());
         FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(fileInfo.getLibraryId());
         if(libraryInfo == null ){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库不存在, 无法上传文件！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
         }
         fileInfo.setTopUnit(libraryInfo.getTopUnit());
         // 判断权限
@@ -303,7 +304,7 @@ public class UploadController extends BaseController {
         fileInfo.setCreator(userInfo.getUserCode());
         FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(fileInfo.getLibraryId());
         if(libraryInfo == null ){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文件库不存在, 无法上传文件！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_not_exist_cannot_upload"));
         }
         fileInfo.setTopUnit(libraryInfo.getTopUnit());
         // 判断权限

@@ -121,10 +121,12 @@ public class HttpServiceOperation implements BizOperation {
         //请求接口
         String interfaceAddress = bizOptNode.getStringParam(varTrans,  "url", null);
         if (StringUtils.isBlank(interfaceAddress))
-            return BizOptUtil.createResponseData(0, 1, 500, "接口地址不能为空！");
+            return BizOptUtil.createResponseData(0, 1, 500,
+                    messageSource.getMessage("dde.611.interface_url_required", null, dataOptContext.getLocale()));
         ResourceInfo sourceInfo = metaDataCache.getResourceInfo(serverIpAddressId);
         if (sourceInfo == null)
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_PRECONDITION_FAILED, "无效请求Restful服务！");
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_PRECONDITION_FAILED,
+                    messageSource.getMessage("dde.611.invalid_restful_service", null, dataOptContext.getLocale()));
         String transUrl = Pretreatment.mapUrlTemplateAsFormula(interfaceAddress, new BizModelJSONTransform(bizModel));
         //构建请求头数据
         Map<String, String> headers = new HashMap<>();
@@ -310,7 +312,8 @@ public class HttpServiceOperation implements BizOperation {
                 receiveJson = stringToReceiveJson(HttpExecutor.simpleDelete(httpExecutorContext, requestServerAddress, requestParams), autoUnpack);
                 break;
             default:
-                return BizOptUtil.createResponseData(0, 1, 500, "无效请求！");
+                return BizOptUtil.createResponseData(0, 1, 500,
+                        messageSource.getMessage("dde.611.invalid_request", null, dataOptContext.getLocale()));
         }
         if (receiveJson != null) {
             Object dataSet;
@@ -327,7 +330,8 @@ public class HttpServiceOperation implements BizOperation {
                 return BizOptUtil.createResponseSuccessData(1);
             }
         } else {
-            return BizOptUtil.createResponseData(0, 1, ResponseData.ERROR_OPERATION, "无数据");
+            return BizOptUtil.createResponseData(0, 1, ResponseData.ERROR_OPERATION,
+                    messageSource.getMessage("dde.604.no_data", null, dataOptContext.getLocale()));
         }
     }
 

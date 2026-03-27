@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationVersion;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationVersionManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -173,7 +174,7 @@ public class ApplicationVersionController extends BaseController {
         // 权限检查在service层进行
         ApplicationVersion version = applicationVersionManager.getApplicationVersion(versionId);
         if (version == null) {
-            throw new ObjectException("版本不存在: " + versionId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.version_not_found", versionId));
         }
         applicationManager.checkApplicationDeveloper(version.getApplicationId(), currentUser.getUserCode());
         String filePath = applicationVersionManager.downloadVersion(version);
@@ -210,7 +211,7 @@ public class ApplicationVersionController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationVersion version = applicationVersionManager.getApplicationVersion(versionId);
         if (version == null) {
-            throw new ObjectException("版本不存在: " + versionId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.version_not_found", versionId));
         }
         applicationManager.checkApplicationDeveloper(version.getApplicationId(), currentUser.getUserCode());
         applicationVersionManager.deleteVersion(version, currentUser.getUserCode());
