@@ -6,10 +6,10 @@
         <DeploymentUnitOutlined class="orange" />
       </a-tooltip>
     </template>
-    <Form layout="inline" :items="developFlowItems.reloadFlowInstanceItem({ reload })" :data="params" @finish="reload"
-      style="margin-bottom: 10px">
+    <Form layout="inline" :items="developFlowItems.reloadFlowInstanceItem({ reload, userResult })" :data="params"
+      @finish="reload" style="margin-bottom: 10px">
       <template #operation>
-        <SetFlowInstance :parent="row" @ok="reload" />
+        <SetFlowInstance :parent="row" :userOptions="userOptions" @ok="reload" />
       </template>
     </Form>
     <Table ref="TableRef" column="developFlowInstanceColumn" :query="flowManagerApi.list"
@@ -31,6 +31,7 @@ const props = defineProps({
 })
 const TableRef = ref(null)
 const params = reactive({})
+const userOptions = ref([])
 const after = async read => {
   read()
   reload()
@@ -39,6 +40,7 @@ const reload = async () => {
   await nextTick()
   // await TableRef.value.reload(params)
 }
+const userResult = data => userOptions.value = data
 const remove = async ({ flowInstId }) => {
   const { code } = await flowManagerApi.remove(flowInstId)
   if (code === 0) {

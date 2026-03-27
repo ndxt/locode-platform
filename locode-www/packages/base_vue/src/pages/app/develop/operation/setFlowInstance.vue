@@ -4,17 +4,47 @@
             <a-button class="green">新建</a-button>
         </template>
         <Form ref="FormRef" class="inline_form" :items="developFlowItems.setFlowInstanceItem" :data="formData"
-            :disabled="loading" :labelCol="{ span: 6 }">
-            <!-- <template #resourceUrl>
-                <a-input v-model:value="formData.resourceUrl">
-                    <template #suffix>
-                        <SetUrl v-if="formData.resourceType === 'D'" @ok="url => formData.resourceUrl = url" />
-                        <span v-else-if="formData.resourceType === 'H'" class="blue" @click="setSoap"
-                            style="cursor: pointer;">设置为soap服务</span>
-                    </template>
-                </a-input>
-            </template> -->
-        </Form>
+            :disabled="loading" :labelCol="{ span: 6 }" />
+        <template v-if="listParams.listVariables.length">
+            <div>设置流程变量</div>
+            <div class="params">
+                <a-form-item :label="v.varName" v-for="(v, i) in listParams.listVariables" :key="i"
+                    :labelCol="{ span: 8 }">
+                    <a-input v-model:value="formData.variables[v.varName]" size="small" :placeholder="v.varDesc" />
+                </a-form-item>
+            </div>
+        </template>
+        <template v-if="listParams.listStages.length">
+            <div>设置流程阶段</div>
+            <div class="params">
+                <a-form-item :label="v.stageName" v-for="(v, i) in listParams.listStages" :key="i"
+                    :labelCol="{ span: 8 }">
+                    <a-input v-model:value="formData.stages[v.stageCode]" size="small" :placeholder="v.stageCode" />
+                </a-form-item>
+            </div>
+        </template>
+        <template v-if="listParams.listRoles.length">
+            <div>设置办件角色</div>
+            <div class="params">
+                <a-form-item :label="v.roleName" v-for="(v, i) in listParams.listRoles" :key="i"
+                    :labelCol="{ span: 5 }">
+                    <a-select v-model:value="formData.roles[v.roleCode]" allowClear showSearch size="small"
+                        :options="userOptions" optionFilterProp="label" :dropdownMatchSelectWidth="false"
+                        :fieldNames="{ value: 'userCode' }" />
+                </a-form-item>
+            </div>
+        </template>
+        <template v-if="listParams.listOrganizes.length">
+            <div>设置组织角色</div>
+            <div class="params">
+                <a-form-item :label="v.roleName" v-for="(v, i) in listParams.listOrganizes" :key="i"
+                    :labelCol="{ span: 5 }">
+                    <a-select v-model:value="formData.organizes[v.roleCode]" allowClear showSearch size="small"
+                        :options="userOptions" optionFilterProp="label" :dropdownMatchSelectWidth="false"
+                        :fieldNames="{ value: 'userCode' }" />
+                </a-form-item>
+            </div>
+        </template>
     </Modal>
 </template>
 
@@ -29,6 +59,7 @@ import { developFlowItems } from '../../form_items'
 
 const props = defineProps({
     parent: Object,
+    userOptions: Array,
 })
 const emits = defineEmits(['ok'])
 const route = useRoute()
@@ -37,49 +68,37 @@ const userInfo = getCache('userInfo')
 const moduleId = computed(() => route.query.moduleId || '')
 const loading = ref(false)
 const formData = reactive({})
-const params = ref({
-    moduleId: moduleId.value,
-    pageSize: -1,
-})
-const list = reactive({
-    variableList: [],
-    stageList: [],
-    roleList: [],
-    organizeList: [],
+const listParams = reactive({
+    listVariables: [],
+    listStages: [],
+    listRoles: [],
+    listOrganizes: [],
 })
 const after = async read => {
     const { flowCode, flowName } = props.parent
-    Object.assign(formData, { flowCode, flowName })
+    Object.assign(formData, {
+        flowCode,
+        flowName,
+        variables: {},
+        stages: {},
+        roles: {},
+        organizes: {},
+    })
     await Promise.allSettled([
-        reloadVariable(),
-        reloadStage(),
-        reloadRole(),
-        reloadOrganize(),
+        reloadParams('listVariables'),
+        reloadParams('listStages'),
+        reloadParams('listRoles'),
+        reloadParams('listOrganizes'),
     ])
     read()
 }
-const reloadVariable = async () => {
-    const { code, data: { objList } = {} } = await flowModuleApi.listVariables(params.value)
+const reloadParams = async key => {
+    const { code, data: { objList } = {} } = await flowModuleApi[key]({
+        moduleId: moduleId.value,
+        pageSize: -1,
+    })
     if (code === 0) {
-        list.variableList = objList
-    }
-}
-const reloadStage = async () => {
-    const { code, data: { objList } = {} } = await flowModuleApi.listStages(params.value)
-    if (code === 0) {
-        list.stageList = objList
-    }
-}
-const reloadRole = async () => {
-    const { code, data: { objList } = {} } = await flowModuleApi.listRoles(params.value)
-    if (code === 0) {
-        list.roleList = objList
-    }
-}
-const reloadOrganize = async () => {
-    const { code, data: { objList } = {} } = await flowModuleApi.listOrganizes(params.value)
-    if (code === 0) {
-        list.organizeList = objList
+        listParams[key] = objList
     }
 }
 const submit = async () => {
@@ -99,4 +118,15 @@ const close = () => {
 }
 </script>
 
-<style scoped lang="less"></style>
+<style scoped lang="less">
+.params {
+    display: flex;
+    margin: 10px 0;
+    flex-wrap: wrap;
+
+    .ant-form-item {
+        margin: 0;
+        flex: 0 0 50%;
+    }
+}
+</style>

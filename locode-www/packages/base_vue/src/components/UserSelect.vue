@@ -17,7 +17,7 @@ const props = defineProps({
   readonly: { type: [Boolean, Object], default: false },
   groupId: { type: String, default: '' },
 })
-const emits = defineEmits(['update:value', 'change'])
+const emits = defineEmits(['update:value', 'change', 'result'])
 const userInfo = getCache('userInfo')
 const internalValue = ref(props.value)
 const selectValue = computed({
@@ -39,6 +39,7 @@ const reload = async () => {
       v.disabled = disabledOption.includes(v.userCode)
     })
     options.value = objList
+    emits('result', objList)
   }
 }
 const change = v => emits('change', v)

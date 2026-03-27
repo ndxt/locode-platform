@@ -166,11 +166,11 @@ export const developFlowItems = {
     setFlowVariableItem: [
         { key: 'varName', label: '变量名', type: 'Input', validate: true },
         {
-            key: 'varType', label: '变量类型', type: 'RadioGroup',
+            key: 'varType', label: '变量类型', type: 'RadioGroup', validate: true,
             property: { options: [{ label: '单值', value: 'S' }, { label: '集合', value: 'E' }] },
         },
+        { key: 'varDesc', label: '变量说明', type: 'Input', validate: true },
         { key: 'defaultValue', label: '默认值', type: 'Input' },
-        { key: 'varDesc', label: '变量说明', type: 'Input' },
     ],
     setFlowStageItem: [
         { key: 'stageCode', label: '阶段代码', type: 'Input', validate: true },
@@ -192,11 +192,11 @@ export const developFlowItems = {
         { key: 'roleName', label: '组织名称', type: 'Input' },
         { key: 'roleOrder', label: '排序', type: 'InputNumber', property: { style: { width: '100%' }, min: 0 } },
     ],
-    reloadFlowInstanceItem: ({ reload }) => [
+    reloadFlowInstanceItem: ({ reload, userResult }) => [
         { key: 'flowInstId', ...inputItem('实例号') },
         { key: 'flowOptName', ...inputItem('实例名称') },
         { key: 'instState', label: '状态', type: 'DictSelect', property: { catalogCode: 'FLOW_STATE', onChange: reload, style: { width: '180px' } } },
-        { key: 'userCode', label: '发起人', type: 'UserSelect', property: { onChange: reload, style: { width: '180px' } } },
+        { key: 'userCode', label: '发起人', type: 'UserSelect', property: { onResult: userResult, onChange: reload, style: { width: '180px' } } },
         ...buttonItem,
     ],
     setFlowInstanceItem: [

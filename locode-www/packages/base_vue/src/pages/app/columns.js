@@ -28,8 +28,7 @@ export const developFlowColumn = [
 ]
 export const developFlowVariableColumn = [
   { title: '名称', dataIndex: 'varName' },
-  { title: '类型', dataIndex: 'varType', align: 'center' },
-  { title: '默认值', dataIndex: 'defaultValue' },
+  { title: '类型', dataIndex: 'varType', align: 'center', width: 80 },
   { title: '说明', dataIndex: 'varDesc' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
