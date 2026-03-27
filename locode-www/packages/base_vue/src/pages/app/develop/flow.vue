@@ -202,22 +202,25 @@ const reloadParams = async type => {
 }
 const removeParams = async (type, row) => {
     if (!moduleId.value) return
+    let res = { code: 0 }
     switch (type) {
         case 'variable':
-            await flowModuleApi.deleteVariable(moduleId.value, row.varName)
+            res = await flowModuleApi.deleteVariable(moduleId.value, row.varName)
             break
         case 'stage':
-            await flowModuleApi.deleteStage(moduleId.value, row.stageCode)
+            res = await flowModuleApi.deleteStage(moduleId.value, row.stageCode)
             break
         case 'role':
-            await flowModuleApi.deleteRole(moduleId.value, row.roleCode)
+            res = await flowModuleApi.deleteRole(moduleId.value, row.roleCode)
             break
         case 'organize':
-            await flowModuleApi.deleteOrganize(moduleId.value, row.roleCode)
+            res = await flowModuleApi.deleteOrganize(moduleId.value, row.roleCode)
             break
     }
-    message.success('删除成功')
-    await reloadParams(type)
+    if (res.code === 0) {
+        message.success('删除成功')
+        await reloadParams(type)
+    }
 }
 
 watch(() => moduleId.value, async () => {

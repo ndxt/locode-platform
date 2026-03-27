@@ -8,9 +8,9 @@
         <template v-if="listParams.listVariables.length">
             <div>设置流程变量</div>
             <div class="params">
-                <a-form-item :label="v.varName" v-for="(v, i) in listParams.listVariables" :key="i"
+                <a-form-item :label="v.varDesc" v-for="(v, i) in listParams.listVariables" :key="i"
                     :labelCol="{ span: 8 }">
-                    <a-input v-model:value="formData.variables[v.varName]" size="small" :placeholder="v.varDesc" />
+                    <a-input v-model:value="formData.variables[v.varName]" size="small" :placeholder="v.varName" />
                 </a-form-item>
             </div>
         </template>
@@ -27,7 +27,7 @@
             <div>设置办件角色</div>
             <div class="params">
                 <a-form-item :label="v.roleName" v-for="(v, i) in listParams.listRoles" :key="i"
-                    :labelCol="{ span: 5 }">
+                    :labelCol="{ span: 8 }">
                     <a-select v-model:value="formData.roles[v.roleCode]" allowClear showSearch size="small"
                         :options="userOptions" optionFilterProp="label" :dropdownMatchSelectWidth="false"
                         :fieldNames="{ value: 'userCode' }" />
@@ -38,7 +38,7 @@
             <div>设置组织角色</div>
             <div class="params">
                 <a-form-item :label="v.roleName" v-for="(v, i) in listParams.listOrganizes" :key="i"
-                    :labelCol="{ span: 5 }">
+                    :labelCol="{ span: 8 }">
                     <a-select v-model:value="formData.organizes[v.roleCode]" allowClear showSearch size="small"
                         :options="userOptions" optionFilterProp="label" :dropdownMatchSelectWidth="false"
                         :fieldNames="{ value: 'userCode' }" />
