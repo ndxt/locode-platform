@@ -16,6 +16,7 @@ export * from './ui/CanvasZoomHud';
 export * from './ui/DevicePreviewBar';
 export * from './ui/PageCanvasRenderer';
 export * from './ui/NewProjectWizard';
+export * from './store/executionStore';
 
 export * from './panels';
 export * from './persistence';

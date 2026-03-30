@@ -15,9 +15,10 @@ interface WorkbenchToolbarProps {
   breadcrumbItems?: { id: string; label: string }[];
   onBreadcrumbSelect?: ((nodeId: string) => void) | undefined;
   onBreadcrumbHover?: ((nodeId: string | null) => void) | undefined;
+  onRun?: () => void;
 }
 
-export function WorkbenchToolbar({ extra, menus, onRunMenuCommand, breadcrumbItems = [], onBreadcrumbSelect, onBreadcrumbHover }: WorkbenchToolbarProps) {
+export function WorkbenchToolbar({ extra, menus, onRunMenuCommand, breadcrumbItems = [], onBreadcrumbSelect, onBreadcrumbHover, onRun }: WorkbenchToolbarProps) {
   const startMenus = React.useMemo(
     () => menus?.filter((menu) => menu.target === 'toolbar-start') ?? [],
     [menus],
@@ -65,6 +66,7 @@ export function WorkbenchToolbar({ extra, menus, onRunMenuCommand, breadcrumbIte
           className="p-1.5 hover:bg-bg-activity-bar rounded text-emerald-500 transition-colors"
           title="Run"
           aria-label="Run"
+          onClick={onRun}
         >
           <Play size={14} fill="currentColor" />
         </button>

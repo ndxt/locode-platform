@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useCallback } from 'react';
+import { useExecutionStore } from '../store/executionStore';
+
 import {
   ArrowDown,
   ArrowUp,
@@ -1603,6 +1605,17 @@ export function AppShell({
     });
   }, [onRendererSaveNotify]);
 
+  const requestExecute = useExecutionStore((state: any) => state.requestExecute);
+
+  const handleGlobalRun = useCallback(() => {
+    if (activeEditorTab?.fileType === 'api') {
+      requestExecute();
+      if (!showConsole) {
+        setShowConsole(true);
+      }
+    }
+  }, [activeEditorTab?.fileType, requestExecute, showConsole, setShowConsole]);
+
   const shouldRenderFileContextPanel = Boolean(activeEditorTab) && (activeEditorTab?.fileType === 'page' || Boolean(activeCanvasRenderer)) && showFileContextPanel;
 
   return (
@@ -1706,6 +1719,7 @@ export function AppShell({
               onRunMenuCommand={(commandId) => {
                 void runCommand(commandId);
               }}
+              onRun={handleGlobalRun}
             />
           ) : null}
 
