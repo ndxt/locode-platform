@@ -5,7 +5,7 @@ import type {
 } from '../../preview-types';
 
 interface CreatePreviewGitLabSyncAdapterOptions {
-  activeProjectId: string;
+  activeProjectId: string | null;
   project: PreviewProjectState;
   refreshFileTree: () => void;
   vfs: IndexedDBFileSystemAdapter;
@@ -28,6 +28,9 @@ export function createPreviewGitLabSyncAdapter({
       : undefined,
     projectName: project.activeProjectConfig?.projectName,
     async getLocalFiles() {
+      if (!activeProjectId) {
+        return new Map<string, string>();
+      }
       const nodes = await vfs.listTree(activeProjectId);
       const files = new Map<string, string>();
       for (const node of nodes) {
@@ -46,6 +49,9 @@ export function createPreviewGitLabSyncAdapter({
       return files;
     },
     async writeLocalFile(path: string, content: string) {
+      if (!activeProjectId) {
+        return;
+      }
       try {
         const parsed = JSON.parse(content);
         const vfsPath = `/${path.replace(/^\/+/, '')}`;
@@ -93,6 +99,9 @@ export function createPreviewGitLabSyncAdapter({
       }
     },
     async deleteLocalFile(path: string) {
+      if (!activeProjectId) {
+        return;
+      }
       try {
         const vfsPath = `/${path.replace(/^\/+/, '')}`;
         const node = await vfs.getNodeByPath(activeProjectId, vfsPath).catch(() => null);

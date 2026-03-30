@@ -19,7 +19,24 @@ function getBasePath(): string {
   }
 }
 
-export function parseProjectIdFromUrl(): string | null {
+export function parseProjectIdFromUrl(input?: string): string | null {
+  if (typeof input === 'string') {
+    const value = input.trim();
+    if (!value) return null;
+
+    const queryStart = value.indexOf('?');
+    if (queryStart >= 0 || value.startsWith('?')) {
+      const query = value.startsWith('?') ? value : value.slice(queryStart);
+      const search = new URLSearchParams(query);
+      const id = search.get('id');
+      if (id) return id;
+    }
+
+    const pathOnly = value.split('?')[0]?.replace(/^\/+|\/+$/g, '') ?? '';
+    if (!pathOnly) return null;
+    return pathOnly.split('/')[0] ?? null;
+  }
+
   if (typeof window === 'undefined') return null;
   const search = new URLSearchParams(window.location.search);
   return search.get('id');

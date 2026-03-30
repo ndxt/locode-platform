@@ -200,9 +200,11 @@ export function ProjectManagerDialog({
   const [authStatus, setAuthStatus] = useState<{ authenticated: boolean; defaultGroupId?: number } | null>(null);
   // Create tab state
   const [createStep, setCreateStep] = useState<CreateStep>('template');
-  const [activeCategoryId, setActiveCategoryId] = useState(PROJECT_CATEGORIES[0].id);
+  const [activeCategoryId, setActiveCategoryId] = useState(PROJECT_CATEGORIES[0]?.id ?? '');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
-  const activeCategory = PROJECT_CATEGORIES.find((c) => c.id === activeCategoryId) ?? PROJECT_CATEGORIES[0];
+  const activeCategory = PROJECT_CATEGORIES.find((c) => c.id === activeCategoryId);
+  const activeTemplates = activeCategory?.templates ?? [];
+  const selectedTemplateName = activeTemplates.find((t) => t.id === selectedTemplateId)?.name;
 
   // Load project list
   useEffect(() => {
@@ -383,7 +385,7 @@ export function ProjectManagerDialog({
                     <div style={{ ...S.sectionTitle, marginBottom: 4 }}>选择模板</div>
                     <div style={{ fontSize: 11, color: color.textDim, marginBottom: 12 }}>选择一个模板快速开始，后续可自由修改</div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-                      {activeCategory.templates.map((tpl) => {
+                      {activeTemplates.map((tpl) => {
                         const TplIcon = tpl.icon;
                         const isSelected = selectedTemplateId === tpl.id;
                         return (
@@ -424,7 +426,7 @@ export function ProjectManagerDialog({
                   </button>
                   <div style={{ ...S.sectionTitle, marginBottom: 4 }}>项目名称</div>
                   <div style={{ fontSize: 11, color: color.textDim, marginBottom: 8 }}>
-                    模板: {activeCategory.templates.find((t) => t.id === selectedTemplateId)?.name}
+                    模板: {selectedTemplateName}
                   </div>
                   <input
                     style={S.input}
