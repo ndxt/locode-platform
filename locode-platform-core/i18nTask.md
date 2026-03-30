@@ -14,7 +14,8 @@ public MessageSource messageSource() {
 }
 ```
 所有的继承 BaseController 的类都可以直接使用 getI18nMessage 方法获取国际化资源
-其他类需要注入 messageSource 调用 getMessage 方法获取国际化资源
+其他类使用 net/locode/platform/framework/common/I18nSupport.java 中的静态方法
+或者注入 messageSource 调用 getMessage 方法获取国际化资源
 
 ## 国际化资源
 
@@ -31,7 +32,7 @@ public MessageSource messageSource() {
 2. workflow对应的错误代码定义在 locode-platform-core/src/main/java/net/locode/platform/workflow/commons/WorkflowException.java 中
 3. 其他的错误代码定义在 locode-platform-adaptor/src/main/java/net/locode/platform/framework/common/ResponseData.java 中
 
-## 现在的任务是
+## 历史的任务是
 
 查找工程代码中所有的会返回前台的信息，目前应该都是中文(zh_CN), 请将这些代码全部重构为国际化资源， 对应的文本添加到国际化资源文件中，同时添加英文（默认）的文本，
 如果需要添加错误代码，请在错误代码定义类中添加。
@@ -39,3 +40,16 @@ public MessageSource messageSource() {
 **执行任务前先分析相关的文件**
 **判断现有的错误代码和提示信息是否合适，如果不合适可以修改**
 **这是一个比较大的任务，可以一个模块一个模块的逐步完成**
+
+## 现在的问题是
+执行上面的国内工作后六遗漏：
+
+1. 下面的文件中有 new ObjectException 中依然有写死的中文，需要转换 
+    locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ExchangeManagerImpl.java
+    locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/RunOptApiImpl.java
+    locode-platform-core/src/main/java/net/locode/platform/dde/utils/BizOptUtil.java
+    locode-platform-core/src/main/java/net/locode/platform/pm/controller/HelpDocController.java
+    locode-platform-core/src/main/java/net/locode/platform/pm/service/impl/HelpDocManagerImpl.java
+    locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowDefineImpl.java
+
+2. 工程 locode-platform-adaptor 也需要转换，添加国际化资源，资源文件在 locode-platform-adaptor/src/main/resources/i18n/adaptor.properties 中

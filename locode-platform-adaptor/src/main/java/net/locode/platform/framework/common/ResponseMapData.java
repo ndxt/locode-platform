@@ -42,7 +42,7 @@ public class ResponseMapData extends ResponseSingleData {
     @Override
     public void setData(Object objValue) {
         if(! (objValue instanceof Map)){
-            throw new ObjectException("参数必须式 Map<String, Object> 类型");
+            throw new ObjectException(I18nAdaptorSupport.getMessage("adaptor.611.param_must_be_map"));
         }
         this.data = objValue;
     }

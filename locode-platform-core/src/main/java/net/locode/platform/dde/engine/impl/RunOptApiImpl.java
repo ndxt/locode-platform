@@ -147,11 +147,11 @@ public class RunOptApiImpl implements RunOptApi {
     public void callApiFromAgent(String apiId) {
         OptApiInfo optApiInfo = optApiInfoDao.getObjectById(apiId);
         if (optApiInfo == null) {
-            logger.error("定时任务ID：{}，找不到对应的任务配置", apiId);
+            logger.error(messageSource.getMessage("dde.log.timer_task_not_found", new Object[]{apiId}, LocaleContextHolder.getLocale()));
             return;
         }
         if(!optApiInfo.canRunAsNormal()) {
-            logger.error("定时任务：{}，已被禁用不能执行，请联系开发人员。", optApiInfo.getOptName());
+            logger.error(messageSource.getMessage("dde.log.timer_task_disabled", new Object[]{optApiInfo.getOptName()}, LocaleContextHolder.getLocale()));
             return;
         }
         DataOptContext optContext = new DataOptContext(Locale.SIMPLIFIED_CHINESE);
