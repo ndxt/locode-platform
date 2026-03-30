@@ -11,6 +11,7 @@ import com.centit.support.database.utils.PageDesc;
 import jakarta.annotation.PostConstruct;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
@@ -118,15 +119,15 @@ public class FlowDefineImpl implements FlowDefine {
             //这个前端应该检测
             if (StringUtils.isBlank(node.getNodeName())) {
                if(NodeInfo.NODE_TYPE_END.equals(node.getNodeType())){
-                   node.setNodeName("结束节点");
+                   node.setNodeName(I18nSupport.getMessage("workflow.node.name.end"));
                } else if(NodeInfo.NODE_TYPE_ROUTE.equals(node.getNodeType())){
-                   node.setNodeName("路由");
+                   node.setNodeName(I18nSupport.getMessage("workflow.node.name.router"));
                } else if(NodeInfo.NODE_TYPE_START.equals(node.getNodeType())){
-                    node.setNodeName("开始节点");
+                    node.setNodeName(I18nSupport.getMessage("workflow.node.name.start"));
                } else if(NodeInfo.NODE_TYPE_AUTO.equals(node.getNodeType())){
-                   node.setNodeName("自动执行");
+                   node.setNodeName(I18nSupport.getMessage("workflow.node.name.auto"));
                } else if(NodeInfo.NODE_TYPE_SYNC.equals(node.getNodeType())){
-                   node.setNodeName("同步节点");
+                   node.setNodeName(I18nSupport.getMessage("workflow.node.name.sync"));
                } else {
                    node.setNodeName(StringUtils.isBlank(node.getNodeCode())?node.getNodeId():node.getNodeCode());
                }
@@ -172,7 +173,7 @@ public class FlowDefineImpl implements FlowDefine {
     public void saveDraftFlowDefJson(String flowCode, JSONObject flowDefJson) {
         FlowInfo flowDef = flowInfoDao.getFlowDefineById(flowCode, 0);
         if (flowDef == null) {
-            throw new ObjectException("流程不存在");
+            throw new ObjectException(I18nSupport.getMessage("workflow.604.flow_not_found"));
         }
         flowDef.setFlowVersion(0);
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);
@@ -187,19 +188,19 @@ public class FlowDefineImpl implements FlowDefine {
         for (NodeInfo nd : newFlowDef.getNodeList()) {
             if (NodeInfo.NODE_TYPE_SUBFLOW.equals(nd.getNodeType())) {
                 if (StringRegularOpt.isNvl(nd.getSubFlowCode()))
-                    throw new ObjectException("子流程节点：" + nd.getNodeName() + ",没有指定流程代码。");
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.subflow_no_code", nd.getNodeName()));
             } else if (NodeInfo.NODE_TYPE_OPT.equals(nd.getNodeType())) {
                 if (StringRegularOpt.isNvl(nd.getOptCode()))
-                    throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定业务操作代码。");
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_opt_code", nd.getNodeName()));
                 if (StringRegularOpt.isNvl(nd.getRoleType()))
-                    throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定角色类别。");
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_type", nd.getNodeName()));
                 else if (SysUserFilterEngine.ROLE_TYPE_ENGINE.equalsIgnoreCase(nd.getRoleType())) {
                     if (StringRegularOpt.isNvl(nd.getPowerExp()))
-                        throw new ObjectException("节点：" + nd.getNodeName() + ",权限表达式为空。");
+                        throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_power_exp", nd.getNodeName()));
                 } else {
                     if (StringRegularOpt.isNvl(nd.getRoleCode())
                         && !SysUserFilterEngine.ROLE_TYPE_ENGINE.equals(nd.getRoleType()))
-                        throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定角色代码。");
+                        throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_role_code", nd.getNodeName()));
                 }
             } else if (NodeInfo.NODE_TYPE_AUTO.equals(nd.getNodeType())) {
                 if (StringUtils.isBlank(nd.getUnitExp())) {
@@ -211,14 +212,14 @@ public class FlowDefineImpl implements FlowDefine {
                 }
                 if (NodeInfo.AUTO_NODE_OPT_CODE_CALL.equals(nd.getOptType())
                     && StringRegularOpt.isNvl(nd.getOptCode())) {
-                    throw new ObjectException("节点：" + nd.getNodeName() + ",没有指定业务操作代码。");
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.node_no_opt_code", nd.getNodeName()));
                 } else if (NodeInfo.AUTO_NODE_OPT_CODE_SCRIPT.equals(nd.getOptType())
                     && StringRegularOpt.isNvl(nd.getOptParam())) {
-                    throw new ObjectException("自动运行节点：" + nd.getNodeName() + ",没有运行的script。");
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.auto_node_no_script", nd.getNodeName()));
                 }
             } else if (NodeInfo.NODE_TYPE_ROUTE.equals(nd.getNodeType())) {
                 if (StringRegularOpt.isNvl(nd.getOptType())) {
-                    throw new ObjectException("路由节点：" + nd.getNodeName() + ",没有指定路由类型。");
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.router_no_type", nd.getNodeName()));
                 }
             }
         }
@@ -230,7 +231,7 @@ public class FlowDefineImpl implements FlowDefine {
                 if (nd != null && NodeInfo.NODE_TYPE_ROUTE.equals(nd.getNodeType()) &&
                     (NodeInfo.ROUTER_TYPE_BRANCH.equals(nd.getOptType())
                         || NodeInfo.ROUTER_TYPE_PARALLEL.equals(nd.getOptType()))) {
-                    throw new ObjectException("流转：" + tran.getTransName() + ",没有指定流转条件。");
+                    throw new ObjectException(I18nSupport.getMessage("workflow.611.trans_no_condition", tran.getTransName()));
                 }
             }
         }
@@ -244,7 +245,7 @@ public class FlowDefineImpl implements FlowDefine {
             return 0;
         }
         if (flowDef.getFlowJsonDesc()==null) {
-            throw new ObjectException("流程没有内容，flowXmlDesc字段为空。");
+            throw new ObjectException(I18nSupport.getMessage("workflow.611.flow_no_content"));
         }
         // 获取新的版本号
         int nCurVersion = flowInfoDao.getLastVersion(flowDef.getFlowCode());

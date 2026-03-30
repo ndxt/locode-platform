@@ -30,6 +30,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
@@ -38,6 +40,9 @@ import java.util.Map;
 
 @Service("runOptApi")
 public class RunOptApiImpl implements RunOptApi {
+
+    @Autowired
+    private MessageSource messageSource;
 
     @Autowired
     @Qualifier("cacheRedisClient")
@@ -88,7 +93,7 @@ public class RunOptApiImpl implements RunOptApi {
                     || StringUtils.isBlank(optContext.getDebugId())) {
                 if (optApiInfo != null) {
                     if (ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())) {
-                        callApiLog.setRunner("定时任务");
+                        callApiLog.setRunner(messageSource.getMessage("workflow.task.runner", null, LocaleContextHolder.getLocale()));
                     } else {
                         callApiLog.setRunner(optContext.getCurrentUserCode());
                     }
@@ -128,7 +133,8 @@ public class RunOptApiImpl implements RunOptApi {
     public DataOptResult directCallApi(String apiId, Map<String, Object> queryParams) {
         OptApiInfo apiInfo = optApiInfoDao.getObjectById(apiId);
         if(apiInfo==null){
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "配置信息有误，找不到对应的模块:" + apiId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                messageSource.getMessage("dde.604.module_not_found", new Object[]{apiId}, LocaleContextHolder.getLocale()));
         }
         DataOptContext dataOptContext = new DataOptContext(Locale.SIMPLIFIED_CHINESE);
         //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
@@ -154,7 +160,7 @@ public class RunOptApiImpl implements RunOptApi {
         optContext.setOptApiInfo(optApiInfo);
         UserInfo userInfo = new UserInfo();
         userInfo.setUserCode("taskAgent");
-        userInfo.setUserName("定时任务");
+        userInfo.setUserName(messageSource.getMessage("workflow.task.runner", null, LocaleContextHolder.getLocale()));
         optContext.setStackData(ConstantValue.SESSION_DATA_TAG, userInfo);
         optContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, optApiInfo.getApiDefaultParams());
         innerRunApi(optApiInfo, optContext);
@@ -214,7 +220,7 @@ public class RunOptApiImpl implements RunOptApi {
     private DataOptResult runOptModule(IOptApiInfo optApiInfo, DataOptContext dataOptContext) throws Exception {
         JSONObject bizOptJson = optApiInfo.getDataOptDescJson();
         if (bizOptJson.isEmpty()) {
-            throw new ObjectException("运行步骤为空");
+            throw new ObjectException(messageSource.getMessage("dde.611.opt_steps_empty", null, LocaleContextHolder.getLocale()));
         }
         return bizOptFlow.run(optApiInfo, dataOptContext);
     }
