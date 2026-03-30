@@ -18,7 +18,8 @@
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "@xyflow/react": "^12.0.0",
-    "lucide-react": "^0.575.0"
+    "lucide-react": "^0.575.0",
+    "zustand": "^5.0.12"
   },
   "peerDependencies": {
     "react": "^19.0.0",
