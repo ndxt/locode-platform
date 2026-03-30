@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Terminal, Clock, Box, CheckCircle2, XCircle, Play, Loader2 } from 'lucide-react';
+import { Terminal, Clock, Box, CheckCircle2, XCircle, Play, Loader2, Sliders, Target, Database } from 'lucide-react';
 import { useExecutionStore } from '../store/executionStore';
 
 export function ExecutionOutput() {
@@ -95,19 +95,22 @@ export function ExecutionOutput() {
         {/* Left Pane - Tabs & Content */}
         <div className="flex-1 flex flex-col border-r border-border-ide overflow-hidden">
           {/* Tab Header */}
-          <div className="flex px-3 bg-bg-activity-bar border-b border-border-ide shrink-0">
+          <div className="flex px-1 pt-1 overflow-x-auto bg-bg-activity-bar border-b border-border-ide shrink-0">
             <DebuggerTab 
+              icon={Sliders}
               label="参数" 
               active={activeTab === 'params'} 
               onClick={() => setActiveTab('params')} 
             />
             <DebuggerTab 
+              icon={Target}
               label="当前步骤数据" 
               active={activeTab === 'step'} 
               onClick={() => setActiveTab('step')} 
               disabled={!lastResult}
             />
             <DebuggerTab 
+              icon={Database}
               label="全部节点数据" 
               active={activeTab === 'all'} 
               onClick={() => setActiveTab('all')} 
@@ -155,17 +158,58 @@ export function ExecutionOutput() {
             )}
 
             {activeTab === 'step' && lastResult && (
-               <div className="p-4">
-                 {selectedLogIndex >= 0 ? (
-                   <>
-                     <div className="text-text-muted mb-2 select-none border-b border-white/10 pb-2">
-                       {lastResult.logs[selectedLogIndex]?.nodeLabel} 产生的上下文快照:
-                     </div>
-                     <pre className="font-mono text-[13px] whitespace-pre-wrap">
-                        {JSON.stringify(lastResult.logs[selectedLogIndex]?.snapshot ?? {}, null, 2)}
-                     </pre>
-                   </>
-                 ) : (
+               <div className="p-4 flex flex-col gap-4">
+                 {selectedLogIndex >= 0 ? (() => {
+                   const currLog = lastResult.logs[selectedLogIndex];
+                   if (!currLog) return null;
+
+                   // Special handling for the End target node to show return payload instead of diff
+                   if (currLog.kind === 'end') {
+                     return (
+                       <div>
+                         <div className="text-text-primary mb-2 select-none border-b border-white/10 pb-2 flex items-center gap-2 font-medium">
+                           <span className="w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)]"></span>
+                           {currLog.nodeLabel} - 网关最终 HTTP 返回数据:
+                         </div>
+                         <pre className="font-mono text-[13px] whitespace-pre-wrap text-blue-400 opacity-90 mt-4 bg-black/20 p-4 rounded-lg border border-white/5">
+                            {JSON.stringify(lastResult.data, null, 2)}
+                         </pre>
+                       </div>
+                     );
+                   }
+
+                   const currSnapshot = currLog.snapshot || {};
+                   const prevSnapshot = selectedLogIndex > 0 ? (lastResult.logs[selectedLogIndex - 1]?.snapshot || {}) : {};
+                   
+                    const diff: Record<string, any> = {};
+                   for (const key in currSnapshot) {
+                     if (JSON.stringify(currSnapshot[key]) !== JSON.stringify(prevSnapshot[key])) {
+                       diff[key] = currSnapshot[key];
+                     }
+                   }
+                   
+                   const hasDiff = Object.keys(diff).length > 0;
+
+                   return (
+                     <>
+                       <div>
+                         <div className="text-text-primary mb-2 select-none border-b border-white/10 pb-2 flex items-center gap-2 font-medium">
+                           <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
+                           {lastResult.logs[selectedLogIndex]?.nodeLabel} - 本步骤 {selectedLogIndex === 0 ? '初始' : '产出'}数据:
+                         </div>
+                         {hasDiff ? (
+                           <pre className="font-mono text-[13px] whitespace-pre-wrap text-emerald-400 opacity-90 mt-4 bg-black/20 p-4 rounded-lg border border-white/5">
+                              {JSON.stringify(diff, null, 2)}
+                           </pre>
+                         ) : (
+                           <div className="text-text-muted italic text-[13px] py-4 flex items-center justify-center opacity-60">
+                             无新数据产出 (当前节点仅进行查阅/执行流控制)
+                           </div>
+                         )}
+                       </div>
+                     </>
+                   );
+                 })() : (
                    <div className="text-text-muted italic flex items-center justify-center h-full">
                       请在右侧点击执行轨迹中的某个步骤以查看局部数据
                    </div>
@@ -174,13 +218,26 @@ export function ExecutionOutput() {
             )}
 
             {activeTab === 'all' && lastResult && (
-               <div className="p-4">
-                 <div className="text-text-muted mb-2 select-none border-b border-white/10 pb-2">
-                   最终返回数据:
+               <div className="p-4 flex flex-col gap-6">
+                 <div>
+                   <div className="text-text-primary mb-2 select-none border-b border-white/10 pb-2 flex items-center gap-2 font-medium">
+                     <Database size={14} className="text-primary" />
+                     网关执行流完整上下文 (Variables Snapshot)
+                   </div>
+                   <pre className="font-mono text-[13px] whitespace-pre-wrap text-[#ce9178] opacity-80 mt-4 bg-black/20 p-4 rounded-lg border border-white/5 max-h-[300px] overflow-y-auto">
+                      {JSON.stringify(lastResult.logs[lastResult.logs.length - 1]?.snapshot || {}, null, 2)}
+                   </pre>
                  </div>
-                 <pre className="font-mono text-[13px] whitespace-pre-wrap">
-                    {JSON.stringify(lastResult.data, null, 2)}
-                 </pre>
+                 
+                 <div>
+                   <div className="text-text-primary mb-2 select-none border-b border-white/10 pb-2 flex items-center gap-2 font-medium">
+                     <CheckCircle2 size={14} className="text-emerald-500" />
+                     最终 HTTP 返回数据 (Response Payload)
+                   </div>
+                   <pre className="font-mono text-[13px] whitespace-pre-wrap text-emerald-400 opacity-90 mt-4 bg-black/20 p-4 rounded-lg border border-white/5">
+                      {JSON.stringify(lastResult.data, null, 2)}
+                   </pre>
+                 </div>
                </div>
             )}
           </div>
@@ -221,17 +278,18 @@ export function ExecutionOutput() {
   );
 }
 
-function DebuggerTab({ label, active, disabled, onClick }: { label: string, active: boolean, disabled?: boolean, onClick: () => void }) {
+function DebuggerTab({ label, icon: Icon, active, disabled, onClick }: { label: string, icon: React.ElementType, active: boolean, disabled?: boolean, onClick: () => void }) {
   return (
     <button
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       className={`
-        px-3 py-1.5 text-[11px] font-medium border-b-2 transition-colors
-        ${disabled ? 'opacity-40 cursor-not-allowed border-transparent text-text-secondary' : 
-          active ? 'border-primary text-text-primary bg-bg-panel' : 'border-transparent text-text-secondary hover:text-text-primary cursor-pointer'}
+        flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium border-b-2 transition-all duration-200
+        ${disabled ? 'opacity-30 cursor-not-allowed border-transparent text-text-secondary' : 
+          active ? 'border-primary text-text-inverse bg-bg-panel/80' : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-white/5 cursor-pointer'}
       `}
     >
+      <Icon size={14} className={active ? 'text-primary' : 'opacity-70'} />
       {label}
     </button>
   );
