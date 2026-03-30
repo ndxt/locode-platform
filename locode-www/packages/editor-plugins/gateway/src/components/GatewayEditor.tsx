@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
+import { useExecutionStore } from '@shenbi/editor-ui';
+import { createGatewayRuntime, type GatewayRequest } from '@shenbi/engine';
+
 import type { CanvasRendererHostRuntime, CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { GatewayCanvas } from './GatewayCanvas';
@@ -62,6 +65,48 @@ export function GatewayEditor({
   const [viewport, setViewport] = useState(initialGraph.viewport);
   const historyCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLocalDocumentRef = useRef<GatewayDocumentSchema | null>(null);
+  
+  const executionStore = useExecutionStore();
+  const prevExecutionRequestIdRef = useRef(executionStore.executionRequestId);
+
+  useEffect(() => {
+    if (executionStore.executionRequestId > prevExecutionRequestIdRef.current) {
+      prevExecutionRequestIdRef.current = executionStore.executionRequestId;
+      executionStore.startExecution();
+
+      setTimeout(() => {
+        try {
+          const runtime = createGatewayRuntime(history.document as any);
+          const startNode = history.document.nodes.find(n => n.kind === 'start');
+          const method = (startNode?.config?.httpMethod as string) || 'GET';
+          const path = (startNode?.config?.path as string) || '/';
+          
+          let query = {};
+          let body: any = null;
+          try { query = JSON.parse(executionStore.lastRequestParams.query || '{}'); } catch {}
+          try { body = JSON.parse(executionStore.lastRequestParams.body || '{}'); } catch {}
+          
+          const req: GatewayRequest = {
+            method,
+            path,
+            query,
+            params: {},
+            body,
+            headers: {}
+          };
+          const res = runtime.execute(req);
+          executionStore.setExecutionResult(res);
+        } catch(err) {
+          executionStore.setExecutionResult({
+            status: 500,
+            data: { error: String(err) },
+            logs: [],
+            duration: 0
+          });
+        }
+      }, 50);
+    }
+  }, [executionStore.executionRequestId, history.document]); // only depend on executionRequestId internally
   // Track the current file to detect real tab switches vs schema echo.
   const currentFileIdRef = useRef(hostAdapter?.fileId ?? documentSchema?.id);
 
@@ -284,6 +329,7 @@ export function GatewayEditor({
         {...(onDirty ? { onDirty } : {})}
         {...(viewport ? { initialViewport: viewport } : {})}
       />
+      
     </ReactFlowProvider>
   );
 }
