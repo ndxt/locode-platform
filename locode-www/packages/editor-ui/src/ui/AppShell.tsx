@@ -1605,16 +1605,16 @@ export function AppShell({
     });
   }, [onRendererSaveNotify]);
 
-  const requestExecute = useExecutionStore((state: any) => state.requestExecute);
+  const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
 
   const handleGlobalRun = useCallback(() => {
     if (activeEditorTab?.fileType === 'api') {
-      requestExecute();
+      requestOpenTestPanel();
       if (!showConsole) {
         setShowConsole(true);
       }
     }
-  }, [activeEditorTab?.fileType, requestExecute, showConsole, setShowConsole]);
+  }, [activeEditorTab?.fileType, requestOpenTestPanel, showConsole, setShowConsole]);
 
   const shouldRenderFileContextPanel = Boolean(activeEditorTab) && (activeEditorTab?.fileType === 'page' || Boolean(activeCanvasRenderer)) && showFileContextPanel;
 

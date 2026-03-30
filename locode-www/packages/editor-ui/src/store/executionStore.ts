@@ -7,12 +7,14 @@ export interface ExecutionState {
   showOutput: boolean;
   
   // Request mechanism
-  executionRequestId: number;
+  openTestPanelId: number;
+  directExecuteId: number;
   lastRequestParams: { query: string; body: string };
   focusedNodeId: string | null;
   
   // Actions
-  requestExecute: () => void;
+  requestOpenTestPanel: () => void;
+  requestDirectExecute: () => void;
   setFocusedNodeId: (id: string | null) => void;
   setLastRequestParams: (params: { query: string; body: string }) => void;
   startExecution: () => void;
@@ -25,11 +27,13 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
   isRunning: false,
   lastResult: null,
   showOutput: false,
-  executionRequestId: 0,
+  openTestPanelId: 0,
+  directExecuteId: 0,
   lastRequestParams: { query: '{}', body: '{}' },
   focusedNodeId: null,
 
-  requestExecute: () => set((state) => ({ executionRequestId: state.executionRequestId + 1 })),
+  requestOpenTestPanel: () => set((state) => ({ openTestPanelId: state.openTestPanelId + 1 })),
+  requestDirectExecute: () => set((state) => ({ directExecuteId: state.directExecuteId + 1 })),
   setFocusedNodeId: (id) => set({ focusedNodeId: id }),
   setLastRequestParams: (params) => set({ lastRequestParams: params }),
   startExecution: () => set({ isRunning: true, showOutput: true }),

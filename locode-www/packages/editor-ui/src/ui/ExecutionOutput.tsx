@@ -8,7 +8,7 @@ export function ExecutionOutput() {
     isRunning, 
     lastRequestParams,
     setLastRequestParams,
-    requestExecute,
+    requestDirectExecute,
     focusedNodeId,
     setFocusedNodeId
   } = useExecutionStore();
@@ -43,7 +43,7 @@ export function ExecutionOutput() {
     if (Object.keys(newErrors).length > 0) return;
 
     setLastRequestParams({ query: queryDraft, body: bodyDraft });
-    requestExecute();
+    requestDirectExecute();
     setActiveTab('all');
     setSelectedLogIndex(-1);
     setFocusedNodeId(null);

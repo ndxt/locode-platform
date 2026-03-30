@@ -5,6 +5,7 @@ import { createGatewayRuntime, type GatewayRequest } from '@shenbi/engine';
 
 import type { CanvasRendererHostRuntime, CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
+import { GatewayTestPanel } from './GatewayTestPanel';
 import { GatewayCanvas } from './GatewayCanvas';
 import type {
   GatewayDocumentSchema,
@@ -66,12 +67,25 @@ export function GatewayEditor({
   const historyCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLocalDocumentRef = useRef<GatewayDocumentSchema | null>(null);
   
+  const [testPanelOpen, setTestPanelOpen] = useState(false);
   const executionStore = useExecutionStore();
-  const prevExecutionRequestIdRef = useRef(executionStore.executionRequestId);
+  
+  const prevOpenTestPanelIdRef = useRef(executionStore.openTestPanelId);
+  const prevDirectExecuteIdRef = useRef(executionStore.directExecuteId);
 
+  // Handle opening the initial test modal
   useEffect(() => {
-    if (executionStore.executionRequestId > prevExecutionRequestIdRef.current) {
-      prevExecutionRequestIdRef.current = executionStore.executionRequestId;
+    if (executionStore.openTestPanelId > prevOpenTestPanelIdRef.current) {
+      prevOpenTestPanelIdRef.current = executionStore.openTestPanelId;
+      setTestPanelOpen(true);
+    }
+  }, [executionStore.openTestPanelId]);
+
+  // Handle direct background execution (from the debugger panel)
+  useEffect(() => {
+    if (executionStore.directExecuteId > prevDirectExecuteIdRef.current) {
+      prevDirectExecuteIdRef.current = executionStore.directExecuteId;
+      
       executionStore.startExecution();
 
       setTimeout(() => {
@@ -86,7 +100,7 @@ export function GatewayEditor({
           try { query = JSON.parse(executionStore.lastRequestParams.query || '{}'); } catch {}
           try { body = JSON.parse(executionStore.lastRequestParams.body || '{}'); } catch {}
           
-          const req: GatewayRequest = {
+          const req = {
             method,
             path,
             query,
@@ -94,7 +108,7 @@ export function GatewayEditor({
             body,
             headers: {}
           };
-          const res = runtime.execute(req);
+          const res = runtime.execute(req as any);
           executionStore.setExecutionResult(res);
         } catch(err) {
           executionStore.setExecutionResult({
@@ -106,7 +120,7 @@ export function GatewayEditor({
         }
       }, 50);
     }
-  }, [executionStore.executionRequestId, history.document]); // only depend on executionRequestId internally
+  }, [executionStore.directExecuteId, history.document, executionStore]);
   // Track the current file to detect real tab switches vs schema echo.
   const currentFileIdRef = useRef(hostAdapter?.fileId ?? documentSchema?.id);
 
@@ -329,7 +343,12 @@ export function GatewayEditor({
         {...(onDirty ? { onDirty } : {})}
         {...(viewport ? { initialViewport: viewport } : {})}
       />
-      
+      {testPanelOpen && (
+        <GatewayTestPanel
+          document={history.document}
+          onClose={() => setTestPanelOpen(false)}
+        />
+      )}
     </ReactFlowProvider>
   );
 }

@@ -9,12 +9,12 @@ export interface GatewayTestPanelProps {
 }
 
 export function GatewayTestPanel({ document, onClose }: GatewayTestPanelProps) {
-  const { startExecution, setExecutionResult } = useExecutionStore();
+  const { startExecution, setExecutionResult, lastRequestParams, setLastRequestParams } = useExecutionStore();
   const [running, setRunning] = useState(false);
 
-  // Editor states
-  const [queryJson, setQueryJson] = useState('{}');
-  const [bodyJson, setBodyJson] = useState('{}');
+  // Editor states initialized from the unified execution store cache
+  const [queryJson, setQueryJson] = useState(lastRequestParams.query || '{}');
+  const [bodyJson, setBodyJson] = useState(lastRequestParams.body || '{}');
   const [errorObj, setErrorObj] = useState<Record<string, string>>({});
 
   const startNode = useMemo(() => document.nodes.find(n => n.kind === 'start'), [document.nodes]);
@@ -41,6 +41,7 @@ export function GatewayTestPanel({ document, onClose }: GatewayTestPanelProps) {
     setErrorObj(newErrors);
     if (Object.keys(newErrors).length > 0) return;
 
+    setLastRequestParams({ query: queryJson, body: bodyJson });
     setRunning(true);
     startExecution();
 
