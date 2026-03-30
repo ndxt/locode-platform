@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -78,7 +79,8 @@ public class HelpDocController extends BaseController {
 
     private void assertUserCanEditDoc(HelpDoc helpDoc, HttpServletRequest request){
         if(helpDoc == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.doc_not_found"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertAdminOrDeveloper(helpDoc.getTopUnit(), helpDoc.getApplicationId(), currentUser.getUserCode());

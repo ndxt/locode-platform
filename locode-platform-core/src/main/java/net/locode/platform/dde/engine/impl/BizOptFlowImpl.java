@@ -209,7 +209,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             throw new ObjectException(ResponseData.ERROR_OPERATION,
                 bizModel.getOptResult().getLastError() != null
                     ? bizModel.getOptResult().getLastError().getMessage()
-                    : "业务执行出错，需要回滚");
+                    : messageSource.getMessage("dde.704.biz_exec_error_rollback", null, dataOptContext.getLocale()));
         }
     }
 
@@ -391,7 +391,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             loopTimes++;
             if (loopTimes > maxLoopTimes) {
                 throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
-                        "循环执行超过最大循环次数值:"+maxLoopTimes+",请检查是否进入死循环！");
+                        messageSource.getMessage("dde.611.cycle_max_loop_exceeded", new Object[]{maxLoopTimes}, dataOptContext.getLocale()));
             }
             //rang循环
             if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
@@ -556,10 +556,10 @@ public class BizOptFlowImpl implements BizOptFlow {
                 messageSource.getMessage("dde.405.cant_request_schedule_task", null, dataOptContext.getLocale()));
         }
         if (subApiInfo.isDeleted() != null && subApiInfo.isDeleted()) {
-            String errorApi = apiId;
-            if(subApiInfo.isDeleted()){
-                errorApi ="接口："+subApiInfo.getOptName() + "("+ apiId + ")在回收站中。";
-            }
+            String errorApi = subApiInfo.isDeleted()
+                ? messageSource.getMessage("dde.405.api_in_recycle_bin",
+                    new Object[]{subApiInfo.getOptName(), apiId}, dataOptContext.getLocale())
+                : apiId;
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                 messageSource.getMessage("dde.405.api_is_disable", new Object[]{errorApi}, dataOptContext.getLocale()));
         }
