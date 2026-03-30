@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "declaration": true,
+    "declarationMap": true,
+    "outDir": "dist"
+  },
+  "include": ["types/**/*.ts", "contracts/**/*.ts"],
+  "exclude": ["contracts/**/*.test.ts", "contracts/**/*.test.tsx"]
+}
