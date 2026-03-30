@@ -89,6 +89,17 @@ export function ExecutionOutput() {
             <span>{lastResult.duration}ms</span>
           </div>
         )}
+        <div className="flex-1" />
+        {lastResult && (
+          <button
+            onClick={() => useExecutionStore.getState().clearResult()}
+            className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded transition-colors border text-red-500/90 border-red-900/40 hover:bg-red-500/10 hover:border-red-500/60"
+            title="清空执行数据，停止调试轨迹渲染"
+          >
+            <XCircle size={13} />
+            退出调试视角
+          </button>
+        )}
       </div>
 
       <div className="flex-1 flex overflow-hidden">

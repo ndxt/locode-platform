@@ -46,7 +46,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
     isRunning: false,
     showOutput: true 
   }),
-  clearResult: () => set({ lastResult: null, isRunning: false }),
+  clearResult: () => set({ lastResult: null, isRunning: false, focusedNodeId: null, runTargetNodeId: null }),
   toggleOutput: (show) => set((state) => ({ 
     showOutput: show !== undefined ? show : !state.showOutput 
   })),
