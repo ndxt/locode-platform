@@ -1,2 +1,7 @@
 packages:
   - 'packages/*'
+  - 'packages/*/tests/**/preview'
+  - 'packages/editor-plugins/*'
+  - 'apps/*'
+allowBuilds:
+  esbuild: false
