@@ -13,3 +13,4 @@ export * from './runtime/sync-url';
 export * from './renderer/node-renderer';
 export * from './renderer/shenbi-page';
 export * from './renderer/builtins';
+export * from './gateway';
