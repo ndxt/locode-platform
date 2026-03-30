@@ -150,6 +150,19 @@ export interface DownloadAction extends BaseAction {
   filename?: PropValue;
 }
 
+export interface CallGatewayAction extends BaseAction {
+  type: 'callGateway';
+  /** Gateway file ID to invoke */
+  gatewayFileId: PropValue;
+  /** Request query parameters */
+  params?: Record<string, PropValue>;
+  /** Request body */
+  data?: PropValue;
+  onSuccess?: ActionChain;
+  onError?: ActionChain;
+  onFinally?: ActionChain;
+}
+
 export type Action =
   | SetStateAction
   | CallMethodAction
@@ -172,6 +185,7 @@ export type Action =
   | EmitAction
   | CallPropAction
   | SetQueryAction
-  | DownloadAction;
+  | DownloadAction
+  | CallGatewayAction;
 
 export type ActionChain = Action[];

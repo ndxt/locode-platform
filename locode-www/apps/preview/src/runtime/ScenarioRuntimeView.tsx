@@ -23,9 +23,10 @@ resolver.register('Chart.Gauge', Gauge);
 
 export interface ScenarioRuntimeViewProps {
   schema: PageSchema;
+  gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
 }
 
-export function ScenarioRuntimeView({ schema }: ScenarioRuntimeViewProps) {
+export function ScenarioRuntimeView({ schema, gatewayLoader }: ScenarioRuntimeViewProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const supportsScopedMessage = typeof antd.message.useMessage === 'function';
   const supportsScopedNotification = typeof antd.notification.useNotification === 'function';
@@ -55,6 +56,7 @@ export function ScenarioRuntimeView({ schema }: ScenarioRuntimeViewProps) {
     message: messageApi,
     notification: notificationApi,
     getPopupContainer,
+    gatewayLoader,
   });
 
   const compiledBody = useMemo(

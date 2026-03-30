@@ -31,6 +31,7 @@ import { Console } from './Console';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
 import '../styles/editor-ui.css';
+import { PagePreviewRenderer } from './PagePreviewRenderer';
 import { useResize } from '../hooks/useResize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
 import { useCanvasRuntime } from '../hooks/useCanvasRuntime';
@@ -1607,12 +1608,32 @@ export function AppShell({
 
   const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
 
+  const [pagePreviewMode, setPagePreviewMode] = React.useState(false);
+
+  // Reset preview mode when switching tabs
+  React.useEffect(() => {
+    setPagePreviewMode(false);
+  }, [activeTabId]);
+
+  const pagePreviewSchema = React.useMemo(() => {
+    if (!pagePreviewMode || activeEditorTab?.fileType !== 'page') return null;
+    return pluginContext?.document?.getSchema?.() ?? null;
+  }, [pagePreviewMode, activeEditorTab?.fileType, pluginContext?.document]);
+
+  const gatewayLoader = React.useMemo(() => {
+    const fs = pluginContext?.filesystem;
+    if (!fs) return undefined;
+    return (fileId: string) => fs.readFile(fileId);
+  }, [pluginContext?.filesystem]);
+
   const handleGlobalRun = useCallback(() => {
     if (activeEditorTab?.fileType === 'api') {
       requestOpenTestPanel();
       if (!showConsole) {
         setShowConsole(true);
       }
+    } else if (activeEditorTab?.fileType === 'page') {
+      setPagePreviewMode((prev) => !prev);
     }
   }, [activeEditorTab?.fileType, requestOpenTestPanel, showConsole, setShowConsole]);
 
@@ -1750,6 +1771,12 @@ export function AppShell({
             <div className="flex-1 min-w-[320px] flex flex-col overflow-hidden relative bg-bg-canvas">
               {!hasOpenEditorTab && isTabWorkspace ? (
                 <EmptyWorkspaceState />
+              ) : pagePreviewMode && pagePreviewSchema ? (
+                <PagePreviewRenderer
+                  schema={pagePreviewSchema}
+                  gatewayLoader={gatewayLoader}
+                  onExit={() => setPagePreviewMode(false)}
+                />
               ) : activeCanvasRenderer ? (
                 <div className="flex-1 flex flex-col overflow-hidden">
                   <React.Fragment>

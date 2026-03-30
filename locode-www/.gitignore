@@ -12,3 +12,7 @@ test-results
 .env.*.local
 .ai-debug/
 pnpm-lock.yaml
+
+# Build artifacts
+*.d.ts
+*.d.ts.map

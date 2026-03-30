@@ -3,6 +3,8 @@ import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
 import type { StateAction } from '../types/contracts';
 import { compileExpression, compileJSFunction, isExpression } from '../compiler/expression';
 import { appendQuery, isObject } from './shared';
+import { createGatewayRuntime } from '../gateway/gateway-runtime';
+import type { GatewayDocument, GatewayRequest } from '../gateway/types';
 
 interface RouterAdapter {
   push?: (to: any) => void | Promise<void>;
@@ -52,7 +54,8 @@ export interface ExecutorOptions {
   notification?: NotificationAdapter;
   confirm?: ConfirmAdapter;
   fetcher?: typeof fetch;
-  /** 将 Modal.confirm 挂载到页面容器而非 body */
+  /** Load a Gateway document by file ID (for callGateway actions) */
+  gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   getPopupContainer?: () => HTMLElement;
 }
 
@@ -545,6 +548,43 @@ export async function executeActions(
           link.click();
         } else if (typeof window !== 'undefined') {
           window.open(url, '_blank');
+        }
+        break;
+      }
+      case 'callGateway': {
+        const fileId = String(resolveValue(action.gatewayFileId, ctx) ?? '');
+        if (!options.gatewayLoader) {
+          console.warn('callGateway: gatewayLoader is not configured, skipping.');
+          break;
+        }
+        try {
+          const doc = await options.gatewayLoader(fileId);
+          const runtime = createGatewayRuntime(doc as unknown as GatewayDocument);
+          const gwRequest: GatewayRequest = {
+            method: runtime.httpMethod,
+            path: runtime.path,
+            query: (resolveValue(action.params ?? {}, ctx) ?? {}) as Record<string, string>,
+            body: resolveValue(action.data, ctx),
+            params: {},
+            headers: {},
+          };
+          const result = runtime.execute(gwRequest);
+          if (result.error) {
+            throw new Error(result.error);
+          }
+          const successCtx: ExpressionContext = { ...ctx, response: result.data };
+          if (action.onSuccess) {
+            await executeActions(action.onSuccess, successCtx, dispatch, options);
+          }
+        } catch (error: any) {
+          const errorCtx: ExpressionContext = { ...ctx, error };
+          if (action.onError) {
+            await executeActions(action.onError, errorCtx, dispatch, options);
+          }
+        } finally {
+          if (action.onFinally) {
+            await executeActions(action.onFinally, ctx, dispatch, options);
+          }
         }
         break;
       }
