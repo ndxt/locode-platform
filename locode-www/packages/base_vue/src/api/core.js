@@ -87,12 +87,13 @@ const resPrompt = e => {
                 h('div', [
                     h('span', { style: { marginRight: '10px' } }, '请求错误'),
                     h(Tag, { color: 'red', bordered: false }, () => status),
+                    h(Tag, { color: method, bordered: false }, () => method.toUpperCase()),
                 ]),
             description: () =>
                 h('div', { class: 'request_prompt' }, [
                     h('div', [
                         h('label', '地址：'),
-                        h('div', { class: method }, url),
+                        h('div', url),
                     ]),
                     h('div', [
                         h('label', '参数：'),
