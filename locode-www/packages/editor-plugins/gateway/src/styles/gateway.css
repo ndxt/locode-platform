@@ -1025,3 +1025,20 @@
   color: var(--color-text-primary);
   word-break: break-all;
 }
+
+/* Edge Traversal Animation */
+.gateway-edge--flow-active path.react-flow__edge-path {
+  stroke: #10b981 !important;
+  stroke-width: 2.5px !important;
+  filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.6));
+  animation: gateway-flow 1s linear infinite;
+}
+
+@keyframes gateway-flow {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

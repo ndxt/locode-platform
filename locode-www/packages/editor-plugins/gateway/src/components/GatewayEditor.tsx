@@ -108,7 +108,7 @@ export function GatewayEditor({
             body,
             headers: {}
           };
-          const res = runtime.execute(req as any);
+          const res = runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
           executionStore.setExecutionResult(res);
         } catch(err) {
           executionStore.setExecutionResult({

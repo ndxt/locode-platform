@@ -162,6 +162,8 @@ export function GatewayCanvas({
     const activeTool = externalActiveCanvasTool ?? localActiveTool;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
   const focusedNodeId = useExecutionStore((state: any) => state.focusedNodeId);
+  const lastResult = useExecutionStore((state: any) => state.lastResult);
+  const requestRunToNode = useExecutionStore((state: any) => state.requestRunToNode);
 
   React.useEffect(() => {
     if (focusedNodeId && reactFlowInstance.current) {
@@ -799,7 +801,8 @@ export function GatewayCanvas({
     onNodeMenuAction: (...args) => handleNodeMenuActionRef.current?.(...args),
     onAddNodeFromEdge: (...args) => handleAddNodeFromEdgeRef.current?.(...args),
     onUpdateConfig: (...args) => handleUpdateNodeConfigRef.current?.(...args),
-  }), []);
+    onRunToNode: requestRunToNode,
+  }), [requestRunToNode]);
 
   // Keep refs so context value stays stable but always calls latest handlers
   const handleAddNodeRef = useRef(handleAddNode);
@@ -974,7 +977,30 @@ export function GatewayCanvas({
       <ReactFlow
         className="canvas-grid"
         nodes={nodes}
-        edges={edges}
+        edges={useMemo(() => {
+          if (!lastResult?.logs) return edges;
+          
+          let logsToProcess = lastResult.logs;
+          if (focusedNodeId) {
+            const focusedIndex = lastResult.logs.findIndex((l: any) => l.nodeId === focusedNodeId);
+            if (focusedIndex !== -1) {
+              logsToProcess = lastResult.logs.slice(0, focusedIndex + 1);
+            }
+          }
+
+          const executedNodeIds = new Set(logsToProcess.map((l: any) => l.nodeId));
+          return edges.map(edge => {
+            const isTraversed = executedNodeIds.has(edge.source) && executedNodeIds.has(edge.target);
+            if (isTraversed) {
+              return {
+                ...edge,
+                animated: true,
+                className: `${edge.className || ''} gateway-edge--flow-active`
+              };
+            }
+            return edge;
+          });
+        }, [edges, lastResult?.logs, focusedNodeId])}
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
         onConnect={handleConnect}

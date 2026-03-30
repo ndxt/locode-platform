@@ -9,7 +9,7 @@ export interface GatewayTestPanelProps {
 }
 
 export function GatewayTestPanel({ document, onClose }: GatewayTestPanelProps) {
-  const { startExecution, setExecutionResult, lastRequestParams, setLastRequestParams } = useExecutionStore();
+  const { startExecution, setExecutionResult, lastRequestParams, setLastRequestParams, runTargetNodeId } = useExecutionStore();
   const [running, setRunning] = useState(false);
 
   // Editor states initialized from the unified execution store cache
@@ -57,7 +57,7 @@ export function GatewayTestPanel({ document, onClose }: GatewayTestPanelProps) {
           body,
           headers: {},
         };
-        const res = runtime.execute(req);
+        const res = runtime.execute(req, runTargetNodeId || undefined);
         setExecutionResult(res);
         onClose(); // Close the input dialog once execution is done and results are in global panel
       } catch (err) {

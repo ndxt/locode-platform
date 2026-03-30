@@ -38,7 +38,7 @@ export interface GatewayRuntime {
   /** The API path this gateway handles (from Start node config) */
   readonly path: string;
   /** Execute the gateway flow with the given request */
-  execute: (request: GatewayRequest) => GatewayExecutionResult;
+  execute: (request: GatewayRequest, stopAtNodeId?: string) => GatewayExecutionResult;
   /** Get the execution order (node IDs) for debugging */
   readonly executionOrder: string[];
 }
@@ -79,8 +79,26 @@ export function createGatewayRuntime(document: GatewayDocument): GatewayRuntime 
     path,
     executionOrder: sortedIds,
 
-    execute(request: GatewayRequest): GatewayExecutionResult {
+    execute(request: GatewayRequest, stopAtNodeId?: string): GatewayExecutionResult {
       const t0 = Date.now();
+
+      // If stopAtNodeId is provided, pre-calculate the ancestor path using reverse BFS
+      // so we only execute nodes that are required.
+      const allowedNodes = new Set<string>();
+      if (stopAtNodeId) {
+        const queue = [stopAtNodeId];
+        while (queue.length > 0) {
+          const curr = queue.shift()!;
+          if (!allowedNodes.has(curr)) {
+            allowedNodes.add(curr);
+            for (const edge of edges) {
+              if (edge.target === curr && edge.source) {
+                queue.push(edge.source);
+              }
+            }
+          }
+        }
+      }
 
       // Initialize execution context
       const ctx: GatewayExecutionContext = {
@@ -95,6 +113,10 @@ export function createGatewayRuntime(document: GatewayDocument): GatewayRuntime 
 
       try {
         for (const nodeId of sortedIds) {
+          if (stopAtNodeId && !allowedNodes.has(nodeId)) {
+            continue; // Skip nodes that are not upstream of the target
+          }
+
           const node = nodeMap.get(nodeId);
           if (!node) continue;
 
@@ -172,6 +194,12 @@ export function createGatewayRuntime(document: GatewayDocument): GatewayRuntime 
                 snapshot: takeSnapshot(ctx.variables),
               });
               break;
+          }
+
+          if (stopAtNodeId && nodeId === stopAtNodeId) {
+            // Reached our explicit stop node, end execution loop here
+            data = ctx.variables; // Give the context var dump as the result data when debugging up to a specific step
+            break;
           }
         }
       } catch (err: unknown) {
