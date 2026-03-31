@@ -180,15 +180,26 @@
   "workbench": {
     "components": "组件",
     "sitemap": "网站地图",
-    "outline": "搜索",
+    "outline": "大纲",
     "workflow": "流程管理",
-    "data": "数据库",
+    "data": "数据",
     "dict": "数据字典",
     "permission": "权限管理",
     "debug": "调试",
     "release": "发布管理",
     "extensions": "扩展",
     "settings": "设置"
+  },
+  "console": {
+    "problems": "问题",
+    "output": "输出",
+    "debug": "调试控制台",
+    "terminal": "终端",
+    "gatewayExecution": "网关执行",
+    "logs": {
+      "engineStarted": "Shenbi 预览引擎启动成功。",
+      "pageLoaded": "页面 '{name}' 已加载。"
+    }
   },
   "statusBar": {
     "ready": "就绪",

@@ -180,15 +180,26 @@
   "workbench": {
     "components": "Components",
     "sitemap": "Sitemap",
-    "outline": "Search",
+    "outline": "Outline",
     "workflow": "Workflow",
-    "data": "Database",
+    "data": "Data",
     "dict": "Data Dictionary",
     "permission": "Permission",
     "debug": "Debug",
     "release": "Release",
     "extensions": "Extensions",
     "settings": "Settings"
+  },
+  "console": {
+    "problems": "Problems",
+    "output": "Output",
+    "debug": "Debug Console",
+    "terminal": "Terminal",
+    "gatewayExecution": "Gateway Execution",
+    "logs": {
+      "engineStarted": "Shenbi Preview Engine started successfully.",
+      "pageLoaded": "Page '{name}' loaded."
+    }
   },
   "statusBar": {
     "ready": "Ready",

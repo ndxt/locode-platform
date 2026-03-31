@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { ExecutionOutput } from './ExecutionOutput';
+import { i18n } from '@shenbi/i18n';
 
 export function Console() {
-  const [activeTab, setActiveTab] = useState('Problems');
+  const [activeTab, setActiveTab] = useState('problems');
   const { lastResult, isRunning } = useExecutionStore();
 
   // Auto-switch to Gateway tab when a result arrives or execution starts
   useEffect(() => {
     if (isRunning || lastResult) {
-      setActiveTab('Gateway Execution');
+      setActiveTab('gatewayExecution');
     }
   }, [isRunning, lastResult]);
 
@@ -18,47 +19,47 @@ export function Console() {
       <div className="h-9 px-4 border-b border-border-ide flex items-center shrink-0">
         <div className="flex gap-4 h-full">
           <ConsoleTab
-            label="Problems"
+            label={i18n.t('console.problems', { ns: 'editorUi', defaultValue: 'Problems' })}
             count={0}
-            active={activeTab === 'Problems'}
-            onClick={() => setActiveTab('Problems')}
+            active={activeTab === 'problems'}
+            onClick={() => setActiveTab('problems')}
           />
           <ConsoleTab
-            label="Output"
-            active={activeTab === 'Output'}
-            onClick={() => setActiveTab('Output')}
+            label={i18n.t('console.output', { ns: 'editorUi', defaultValue: 'Output' })}
+            active={activeTab === 'output'}
+            onClick={() => setActiveTab('output')}
           />
           <ConsoleTab
-            label="Debug Console"
-            active={activeTab === 'Debug Console'}
-            onClick={() => setActiveTab('Debug Console')}
+            label={i18n.t('console.debug', { ns: 'editorUi', defaultValue: 'Debug Console' })}
+            active={activeTab === 'debug'}
+            onClick={() => setActiveTab('debug')}
           />
           <ConsoleTab
-            label="Terminal"
-            active={activeTab === 'Terminal'}
-            onClick={() => setActiveTab('Terminal')}
+            label={i18n.t('console.terminal', { ns: 'editorUi', defaultValue: 'Terminal' })}
+            active={activeTab === 'terminal'}
+            onClick={() => setActiveTab('terminal')}
           />
           <ConsoleTab
-            label="Gateway Execution"
-            active={activeTab === 'Gateway Execution'}
-            onClick={() => setActiveTab('Gateway Execution')}
+            label={i18n.t('console.gatewayExecution', { ns: 'editorUi', defaultValue: 'Gateway Execution' })}
+            active={activeTab === 'gatewayExecution'}
+            onClick={() => setActiveTab('gatewayExecution')}
           />
         </div>
       </div>
       <div className="flex-1 overflow-hidden">
-        {activeTab === 'Gateway Execution' ? (
+        {activeTab === 'gatewayExecution' ? (
           <ExecutionOutput />
         ) : (
           <div className="h-full overflow-y-auto p-3 font-mono text-[12px] text-text-secondary">
             <div className="flex gap-2">
               <span className="text-text-secondary">[21:05:22]</span>
               <span className="text-primary">INFO</span>
-              <span>Shenbi Preview Engine started successfully.</span>
+              <span>{i18n.t('console.logs.engineStarted', { ns: 'editorUi', defaultValue: 'Shenbi Preview Engine started successfully.' })}</span>
             </div>
             <div className="flex gap-2">
               <span className="text-text-secondary">[21:05:23]</span>
               <span className="text-emerald-400">SUCCESS</span>
-              <span>Page 'demo_page' loaded.</span>
+              <span>{i18n.t('console.logs.pageLoaded', { ns: 'editorUi', name: 'demo_page', defaultValue: "Page 'demo_page' loaded." })}</span>
             </div>
           </div>
         )}
