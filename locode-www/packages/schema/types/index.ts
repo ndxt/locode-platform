@@ -1,5 +1,6 @@
 export * from './expression';
 export * from './action';
+export * from './action-contract';
 export * from './node';
 export * from './page';
 export * from './datasource';

@@ -163,6 +163,44 @@ export interface CallGatewayAction extends BaseAction {
   onFinally?: ActionChain;
 }
 
+// ---------------------------------------------------------------------------
+// P0 New Action Types
+// ---------------------------------------------------------------------------
+
+export interface DelayAction extends BaseAction {
+  type: 'delay';
+  /** Milliseconds to wait */
+  wait: number;
+}
+
+export interface TryCatchAction extends BaseAction {
+  type: 'tryCatch';
+  /** Actions to attempt */
+  body: ActionChain;
+  /** Actions to run on error */
+  catch?: ActionChain;
+  /** Actions to always run after body/catch */
+  finally?: ActionChain;
+}
+
+export interface SetFormFieldAction extends BaseAction {
+  type: 'setFormField';
+  /** Form ref name */
+  formRef: string;
+  /** Field name to set */
+  field: string;
+  /** New value for the field */
+  value: PropValue;
+}
+
+export interface OpenUrlAction extends BaseAction {
+  type: 'openUrl';
+  /** URL to open */
+  url: PropValue;
+  /** Whether to open in a new tab/window (default: true) */
+  newTab?: boolean;
+}
+
 export type Action =
   | SetStateAction
   | CallMethodAction
@@ -186,6 +224,10 @@ export type Action =
   | CallPropAction
   | SetQueryAction
   | DownloadAction
-  | CallGatewayAction;
+  | CallGatewayAction
+  | DelayAction
+  | TryCatchAction
+  | SetFormFieldAction
+  | OpenUrlAction;
 
 export type ActionChain = Action[];

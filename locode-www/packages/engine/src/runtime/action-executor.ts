@@ -588,6 +588,42 @@ export async function executeActions(
         }
         break;
       }
+      // ─── P0 New Actions ─────────────────────────────────────────────
+      case 'delay': {
+        const wait = Number(resolveValue(action.wait, ctx)) || 0;
+        await new Promise<void>((resolve) => setTimeout(resolve, wait));
+        break;
+      }
+      case 'tryCatch': {
+        try {
+          await executeIfPresent(action.body, ctx, dispatch, options);
+        } catch (error: any) {
+          const catchCtx: ExpressionContext = { ...ctx, error };
+          await executeIfPresent(action.catch, catchCtx, dispatch, options);
+        } finally {
+          await executeIfPresent(action.finally, ctx, dispatch, options);
+        }
+        break;
+      }
+      case 'setFormField': {
+        const formRef = resolveFormRef(action.formRef, options, ctx);
+        const field = String(resolveValue(action.field, ctx) ?? '');
+        const value = resolveValue(action.value, ctx);
+        if (formRef && typeof formRef.setFieldValue === 'function') {
+          formRef.setFieldValue(field, value);
+        } else if (formRef && typeof formRef.setFieldsValue === 'function') {
+          formRef.setFieldsValue({ [field]: value });
+        }
+        break;
+      }
+      case 'openUrl': {
+        const url = String(resolveValue(action.url, ctx) ?? '');
+        const newTab = action.newTab !== false;
+        if (typeof window !== 'undefined' && url) {
+          window.open(url, newTab ? '_blank' : '_self');
+        }
+        break;
+      }
       default:
         break;
     }

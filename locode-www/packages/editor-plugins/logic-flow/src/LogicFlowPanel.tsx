@@ -44,31 +44,15 @@ export interface LogicFlowPanelProps {
 // Action type → icon/color mapping
 // ---------------------------------------------------------------------------
 
-const ACTION_TYPE_META: Record<string, { icon: string; color: string; group: string; description?: string }> = {
-  setState:     { icon: 'Activity',     color: '#22c55e',  group: 'state', description: '修改页面状态或变量' },
-  callMethod:   { icon: 'Play',         color: '#3b82f6',  group: 'state', description: '调用页面中定义的其他方法' },
-  callProp:     { icon: 'ArrowRight',   color: '#94a3b8',  group: 'state', description: '触发组件暴露的属性回调' },
-  fetch:        { icon: 'Globe',        color: '#10b981',  group: 'data', description: '发送 HTTP 请求获取数据' },
-  callGateway:  { icon: 'Network',      color: '#8b5cf6',  group: 'data', description: '调用后端 Gateway 接口' },
-  navigate:     { icon: 'Navigation',   color: 'var(--color-primary-bg)',   group: 'nav', description: '页面路由跳转' },
-  setQuery:     { icon: 'Link',         color: 'var(--color-primary-bg)',   group: 'nav', description: '修改 URL 查询参数' },
-  message:      { icon: 'MessageSquare',color: '#0ea5e9',  group: 'feedback', description: '全局消息提示 (Message)' },
-  notification: { icon: 'Bell',         color: '#f59e0b',  group: 'feedback', description: '右侧通知提醒 (Notification)' },
-  confirm:      { icon: 'AlertCircle',  color: '#d97706',  group: 'feedback', description: '危险操作确认弹窗' },
-  modal:        { icon: 'Square',       color: '#6366f1',  group: 'overlay', description: '打开或关闭弹窗 (Modal)' },
-  drawer:       { icon: 'PanelRight',   color: '#818cf8',  group: 'overlay', description: '打开或关闭抽屉 (Drawer)' },
-  validate:     { icon: 'CheckCircle',  color: '#14b8a6',  group: 'form', description: '触发表单字段校验' },
-  resetForm:    { icon: 'RotateCcw',    color: '#2dd4bf',  group: 'form', description: '重置表单内容' },
-  condition:    { icon: 'GitBranch',    color: '#eab308',  group: 'flow', description: '条件分支控制 If/Else' },
-  loop:         { icon: 'Repeat',       color: '#facc15',  group: 'flow', description: '循环执行子动作列表' },
-  batch:        { icon: 'Layers',       color: '#ca8a04',  group: 'flow', description: '并行执行多个子动作' },
-  debounce:     { icon: 'Clock',        color: '#fb923c',  group: 'flow', description: '防抖：延迟并合并高频触发' },
-  throttle:     { icon: 'Timer',        color: '#f97316',  group: 'flow', description: '节流：降低高频触发的频率' },
-  script:       { icon: 'Code',         color: '#ec4899',  group: 'advanced', description: '编写自定义 JS 脚本' },
-  copy:         { icon: 'Copy',         color: '#94a3b8',  group: 'advanced', description: '复制文本到剪贴板' },
-  download:     { icon: 'Download',     color: '#60a5fa',  group: 'advanced', description: '下载文件或导出数据' },
-  emit:         { icon: 'Send',         color: '#c084fc',  group: 'advanced', description: '向父组件抛出自定义事件' },
-};
+import { ACTION_CONTRACTS } from '@shenbi/schema';
+
+const ACTION_TYPE_META: Record<string, { icon: string; color: string; group: string; description?: string }> =
+  Object.fromEntries(
+    Object.entries(ACTION_CONTRACTS).map(([type, c]) => [
+      type,
+      { icon: c.icon, color: c.color, group: c.group, description: c.description },
+    ]),
+  );
 
 // ---------------------------------------------------------------------------
 // Types & Helper to list all logic flows
