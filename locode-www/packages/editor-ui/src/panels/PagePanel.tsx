@@ -54,10 +54,12 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
   const handleOpenMethod = (name: string) => {
     if (containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect();
+      const sidebarContainer = containerRef.current.closest('[data-shenbi-shortcut-area="sidebar"]');
+      const targetRect = sidebarContainer ? sidebarContainer.getBoundingClientRect() : rect;
       setOverlayStyle({
-        left: rect.right,
-        top: Math.max(0, rect.top),
-        bottom: Math.max(0, window.innerHeight - rect.bottom)
+        left: targetRect.right,
+        top: Math.max(0, targetRect.top),
+        bottom: Math.max(0, window.innerHeight - targetRect.bottom)
       });
     }
     setActiveMethodId(`method:${name}`);
@@ -141,14 +143,8 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
   };
 
   return (
-    <div ref={containerRef} className="flex flex-col h-full bg-bg-sidebar text-text-primary overflow-y-auto">
-      <div className="p-2 border-b border-border-ide/50 flex items-center justify-between sticky top-0 bg-bg-panel z-10 shrink-0">
-        <span className="text-[11px] font-semibold text-text-secondary uppercase opacity-80 pl-1">
-          {t('pagePanel.title')}
-        </span>
-      </div>
-
-      <div className="p-2 flex flex-col gap-3">
+    <div ref={containerRef} className="flex flex-col h-full bg-bg-sidebar text-text-primary overflow-y-auto w-full relative">
+      <div className="flex-1 p-3 flex flex-col gap-3 min-h-max">
         {/* Params */}
         <DataGroup
           title={t('pagePanel.params')}

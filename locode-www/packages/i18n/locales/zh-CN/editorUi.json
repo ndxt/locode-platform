@@ -182,7 +182,7 @@
     "sitemap": "网站地图",
     "outline": "大纲",
     "workflow": "流程管理",
-    "data": "数据",
+    "data": "上下文 Context",
     "dict": "数据字典",
     "permission": "权限管理",
     "debug": "调试",
