@@ -86,5 +86,30 @@
   },
   "common": {
     "reset": "Reset"
+  },
+  "actionType": {
+    "setState": "Set State",
+    "callMethod": "Call Method",
+    "callProp": "Call Prop",
+    "fetch": "Fetch API",
+    "callGateway": "Call Gateway",
+    "navigate": "Navigate",
+    "setQuery": "Set Query",
+    "message": "Message",
+    "notification": "Notification",
+    "confirm": "Confirm",
+    "modal": "Modal",
+    "drawer": "Drawer",
+    "validate": "Validate Form",
+    "resetForm": "Reset Form",
+    "condition": "Condition",
+    "loop": "Loop",
+    "batch": "Batch",
+    "debounce": "Debounce",
+    "throttle": "Throttle",
+    "script": "Script",
+    "copy": "Copy",
+    "download": "Download",
+    "emit": "Emit Event"
   }
 }

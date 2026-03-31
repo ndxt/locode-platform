@@ -41,7 +41,26 @@ export function Sidebar({
   pluginContext,
 }: SidebarProps) {
   const [innerActiveTab, setInnerActiveTab] = useState<string>('components');
+
+  // Subscribe to live schema from pluginContext.document
+  const [liveSchema, setLiveSchema] = useState(() => pluginContext?.document?.getSchema?.());
+  useEffect(() => {
+    if (!pluginContext?.document) return undefined;
+    // Seed with current schema
+    setLiveSchema(pluginContext.document.getSchema?.());
+    // Subscribe to changes
+    const unsub = pluginContext.document.subscribe?.((schema) => setLiveSchema(schema));
+    return unsub;
+  }, [pluginContext?.document]);
+
   const renderContext = useMemo<SidebarTabRenderContext>(() => ({
+    document: {
+      ...(liveSchema ? { schema: liveSchema } : {}),
+      onPatchSchema: (patch) => {
+        if (!liveSchema || !pluginContext?.document?.replaceSchema) return;
+        pluginContext.document.replaceSchema({ ...liveSchema, ...patch });
+      },
+    },
     selection: {
       ...(treeNodes ? { treeNodes } : {}),
       ...(selectedNodeId ? { selectedNodeId } : {}),
@@ -58,6 +77,7 @@ export function Sidebar({
     },
   }), [
     contracts,
+    liveSchema,
     onEndDragComponent,
     onInsertComponent,
     onSelectNode,

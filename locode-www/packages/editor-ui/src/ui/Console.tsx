@@ -2,10 +2,28 @@ import React, { useState, useEffect } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { ExecutionOutput } from './ExecutionOutput';
 import { i18n } from '@shenbi/i18n';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { ActionPanel } from '@shenbi/editor-plugin-setter';
 
-export function Console() {
+export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
   const [activeTab, setActiveTab] = useState('problems');
   const { lastResult, isRunning } = useExecutionStore();
+
+  // Subscribe to live schema from pluginContext.document
+  const [liveSchema, setLiveSchema] = useState(() => pluginContext?.document?.getSchema?.());
+  useEffect(() => {
+    if (!pluginContext?.document) return undefined;
+    // Seed with current schema
+    setLiveSchema(pluginContext.document.getSchema?.());
+    // Subscribe to changes
+    const unsub = pluginContext.document.subscribe?.((schema) => setLiveSchema(schema));
+    return unsub;
+  }, [pluginContext?.document]);
+
+  const handlePatchSchema = (patch: Partial<any>) => {
+    if (!liveSchema || !pluginContext?.document?.replaceSchema) return;
+    pluginContext.document.replaceSchema({ ...liveSchema, ...patch });
+  };
 
   // Auto-switch to Gateway tab when a result arrives or execution starts
   useEffect(() => {
@@ -40,17 +58,24 @@ export function Console() {
             onClick={() => setActiveTab('terminal')}
           />
           <ConsoleTab
+            label={i18n.t('console.actions', { ns: 'editorUi', defaultValue: 'Actions / Logic' })}
+            active={activeTab === 'actions'}
+            onClick={() => setActiveTab('actions')}
+          />
+          <ConsoleTab
             label={i18n.t('console.gatewayExecution', { ns: 'editorUi', defaultValue: 'Gateway Execution' })}
             active={activeTab === 'gatewayExecution'}
             onClick={() => setActiveTab('gatewayExecution')}
           />
         </div>
       </div>
-      <div className="flex-1 overflow-hidden">
-        {activeTab === 'gatewayExecution' ? (
+      <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
+        {activeTab === 'actions' ? (
+          <ActionPanel schema={liveSchema} onPatchSchema={handlePatchSchema} />
+        ) : activeTab === 'gatewayExecution' ? (
           <ExecutionOutput />
         ) : (
-          <div className="h-full overflow-y-auto p-3 font-mono text-[12px] text-text-secondary">
+          <div className="h-full overflow-y-auto p-3 font-mono text-[12px] text-text-secondary bg-bg-panel">
             <div className="flex gap-2">
               <span className="text-text-secondary">[21:05:22]</span>
               <span className="text-primary">INFO</span>

@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { ComponentContract, SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import type { PluginContext } from './context';
 
 export interface OrderedContribution {
@@ -77,8 +77,14 @@ interface SidebarTabEnvironmentContext extends PluginEnvironmentContext {
   contracts?: ComponentContract[];
 }
 
+export interface SidebarTabDocumentContext {
+  schema?: PageSchema | undefined;
+  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+}
+
 export interface SidebarTabRenderContext {
   file?: FileContributionContext;
+  document?: SidebarTabDocumentContext;
   selection: SidebarTabSelectionContext;
   commands: SidebarTabCommandsContext;
   environment: SidebarTabEnvironmentContext;
@@ -112,6 +118,7 @@ interface InspectorTabEditingContext {
 }
 
 export interface InspectorTabRenderContext {
+  document?: SidebarTabDocumentContext;
   selection: InspectorTabSelectionContext;
   editing: InspectorTabEditingContext;
 }

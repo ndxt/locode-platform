@@ -195,7 +195,8 @@
     "output": "Output",
     "debug": "Debug Console",
     "terminal": "Terminal",
-    "gatewayExecution": "Gateway Execution",
+    "actions": "Actions & Logic",
+    "gatewayExecution": "Gateway Execution Log",
     "logs": {
       "engineStarted": "Shenbi Preview Engine started successfully.",
       "pageLoaded": "Page '{name}' loaded."
@@ -268,10 +269,17 @@
   "pagePanel": {
     "title": "Page State (Page Data)",
     "params": "Page Params",
-    "stateData": "State Data (State / Computed)",
+    "stateData": "State Data",
+    "computed": "Computed",
     "methods": "Methods",
+    "dataSources": "DataSources",
+    "watchers": "Watchers",
+    "lifecycle": "Lifecycle",
+    "syncToUrl": "SyncToUrl",
     "contextData": "Context Data",
-    "addState": "Add State Parameter"
+    "addState": "Add State Parameter",
+    "empty": "No {{category}}",
+    "noSchema": "Current file is not a page type and has no page data to display."
   },
   "schemaTree": {
     "hidden": "Hidden"

@@ -195,7 +195,8 @@
     "output": "输出",
     "debug": "调试控制台",
     "terminal": "终端",
-    "gatewayExecution": "网关执行",
+    "actions": "交互与逻辑配置",
+    "gatewayExecution": "网关执行日志",
     "logs": {
       "engineStarted": "Shenbi 预览引擎启动成功。",
       "pageLoaded": "页面 '{name}' 已加载。"
@@ -268,10 +269,17 @@
   "pagePanel": {
     "title": "页面状态 (Page Data)",
     "params": "页面参数 (Params)",
-    "stateData": "状态数据 (State / Computed)",
+    "stateData": "状态数据 (State)",
+    "computed": "计算属性 (Computed)",
     "methods": "方法 (Methods)",
+    "dataSources": "数据源 (DataSources)",
+    "watchers": "监听器 (Watchers)",
+    "lifecycle": "生命周期 (Lifecycle)",
+    "syncToUrl": "URL 同步 (SyncToUrl)",
     "contextData": "上下文数据 (Context)",
-    "addState": "新增 State 参数"
+    "addState": "新增 State 参数",
+    "empty": "暂无{{category}}",
+    "noSchema": "当前文件不是页面类型，无法展示页面数据。"
   },
   "schemaTree": {
     "hidden": "已隐藏"

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ComponentContract, SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import {
   resolveInspectorTabs,
   type InspectorTabContribution,
@@ -18,6 +19,7 @@ export interface InspectorProps {
   onPatchEvents?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   tabs?: InspectorTabContribution[];
+  pluginContext?: PluginContext;
 }
 
 export function Inspector({
@@ -29,9 +31,25 @@ export function Inspector({
   onPatchEvents,
   onPatchLogic,
   tabs,
+  pluginContext,
 }: InspectorProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('props');
+
+  // Subscribe to live schema from pluginContext.document
+  const [liveSchema, setLiveSchema] = useState<PageSchema | undefined>(
+    () => pluginContext?.document?.getSchema?.(),
+  );
+  useEffect(() => {
+    if (!pluginContext?.document) return undefined;
+    setLiveSchema(pluginContext.document.getSchema?.());
+    const unsub = pluginContext.document.subscribe?.((schema) => setLiveSchema(schema));
+    return unsub;
+  }, [pluginContext?.document]);
+
   const renderContext = useMemo<InspectorTabRenderContext>(() => ({
+    document: {
+      ...(liveSchema ? { schema: liveSchema } : {}),
+    },
     selection: {
       ...(selectedNode ? { selectedNode } : {}),
       ...(contract ? { contract } : {}),
@@ -45,6 +63,7 @@ export function Inspector({
     },
   }), [
     contract,
+    liveSchema,
     onPatchColumns,
     onPatchEvents,
     onPatchLogic,

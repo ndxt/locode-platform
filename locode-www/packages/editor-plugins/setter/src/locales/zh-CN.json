@@ -86,5 +86,30 @@
   },
   "common": {
     "reset": "重置"
+  },
+  "actionType": {
+    "setState": "设置状态",
+    "callMethod": "调用方法",
+    "callProp": "调用属性方法",
+    "fetch": "数据请求",
+    "callGateway": "调用网关",
+    "navigate": "页面导航",
+    "setQuery": "设置URL参数",
+    "message": "消息提示",
+    "notification": "通知",
+    "confirm": "确认框",
+    "modal": "弹窗",
+    "drawer": "抽屉",
+    "validate": "表单验证",
+    "resetForm": "重置表单",
+    "condition": "条件判断",
+    "loop": "循环",
+    "batch": "批量执行",
+    "debounce": "防抖",
+    "throttle": "节流",
+    "script": "自定义脚本",
+    "copy": "复制",
+    "download": "下载",
+    "emit": "发送事件"
   }
 }

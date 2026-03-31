@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ActionChain, ColumnSchema, ComponentContract, ContractProp, SchemaNode } from '@shenbi/schema';
+import type { ActionChain, ColumnSchema, ComponentContract, ContractProp, SchemaNode, PageSchema } from '@shenbi/schema';
 import { i18n, useTranslation } from '@shenbi/i18n';
 import { Code, GripVertical, Link2, Plus } from 'lucide-react';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
+  schema?: PageSchema;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
@@ -17,6 +18,7 @@ export interface SetterPanelProps {
 export function SetterPanel({
   selectedNode,
   contract,
+  schema,
   onPatchProps,
   onPatchColumns,
   onPatchStyle,
@@ -46,6 +48,7 @@ export function SetterPanel({
     return (
       <EventSetter
         {...(selectedNode ? { selectedNode } : {})}
+        {...(schema ? { schema } : {})}
         {...(onPatchEvents ? { onPatchEvents } : {})}
       />
     );
@@ -940,6 +943,7 @@ function StyleSetter({ selectedNode, onPatchStyle }: StyleSetterProps) {
 
 interface EventSetterProps {
   selectedNode?: SchemaNode;
+  schema?: PageSchema;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
 }
 
@@ -962,10 +966,12 @@ function parseActionChain(raw: string): ActionChain {
   return parsed as ActionChain;
 }
 
-function EventSetter({ selectedNode, onPatchEvents }: EventSetterProps) {
+function EventSetter({ selectedNode, schema, onPatchEvents }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errorByEvent, setErrorByEvent] = useState<Record<string, string | undefined>>({});
+
+  const availableMethods = Object.keys(schema?.methods ?? {});
 
   useEffect(() => {
     setDrafts({});
@@ -1021,6 +1027,28 @@ function EventSetter({ selectedNode, onPatchEvents }: EventSetterProps) {
               </span>
             </div>
             <div className="p-2 flex flex-col gap-2">
+              {availableMethods.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <Link2 size={12} className="text-text-secondary shrink-0" />
+                  <select
+                    className="flex-1 bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] outline-none focus:border-primary/50 text-text-primary h-6"
+                    value=""
+                    onChange={(e) => {
+                      const method = e.target.value;
+                      if (!method) return;
+                      const newChain = [{ type: 'callMethod', name: method }];
+                      onPatchEvents?.({ [eventName]: newChain });
+                      setDrafts((prev) => ({ ...prev, [eventName]: formatActions(newChain) }));
+                      setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
+                    }}
+                  >
+                    <option value="" disabled hidden>-- {t('events.quickBind', { defaultValue: '快速绑定可用方法' })} --</option>
+                    {availableMethods.map((m) => (
+                      <option key={m} value={m}>{t('events.callMethod', { defaultValue: '调用方法' })}: {m}()</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <textarea
                 aria-label={`${eventName} actions`}
                 value={rawValue}

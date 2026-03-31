@@ -48,7 +48,12 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
       id: 'sidebar-data',
       label: i18n.t('workbench.data', { ns: 'editorUi' }),
       order: 30,
-      render: () => <PagePanel />,
+      render: (context) => (
+        <PagePanel
+          schema={context.document?.schema}
+          onPatchSchema={context.document?.onPatchSchema}
+        />
+      ),
     },
   ];
 }

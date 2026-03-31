@@ -1820,7 +1820,7 @@ export function AppShell({
                     className="absolute top-0 left-0 right-0 h-1 -mt-[2px] cursor-row-resize hover:bg-primary z-20 transition-colors"
                     onMouseDown={(e) => startConsoleResize(e, 'vertical', true)}
                   />
-                  <Console />
+                  <Console pluginContext={resolvedPluginContext} />
                 </div>
               )}
             </div>
@@ -1849,6 +1849,7 @@ export function AppShell({
                 <Inspector
                   {...inspectorProps}
                   tabs={inspectorTabs}
+                  pluginContext={resolvedPluginContext}
                 />
               </div>
             )}

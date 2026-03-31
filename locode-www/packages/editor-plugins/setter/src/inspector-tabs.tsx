@@ -33,6 +33,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
         return (
           <SetterPanel
             activeTab="props"
+            {...(context.document?.schema ? { schema: context.document.schema } : {})}
             {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
             {...(context.selection.contract ? { contract: context.selection.contract } : {})}
             {...(handlers.onPatchProps ? { onPatchProps: handlers.onPatchProps } : {})}
@@ -50,6 +51,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
         return (
           <SetterPanel
             activeTab="style"
+            {...(context.document?.schema ? { schema: context.document.schema } : {})}
             {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
             {...(handlers.onPatchStyle ? { onPatchStyle: handlers.onPatchStyle } : {})}
           />
@@ -65,6 +67,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
         return (
           <SetterPanel
             activeTab="events"
+            {...(context.document?.schema ? { schema: context.document.schema } : {})}
             {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
             {...(handlers.onPatchEvents ? { onPatchEvents: handlers.onPatchEvents } : {})}
           />
@@ -80,17 +83,12 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
         return (
           <SetterPanel
             activeTab="logic"
+            {...(context.document?.schema ? { schema: context.document.schema } : {})}
             {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
             {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
           />
         );
       },
-    },
-    {
-      id: 'actions',
-      label: t('panel.actions'),
-      order: 50,
-      render: () => <ActionPanel />,
     },
   ];
 }
