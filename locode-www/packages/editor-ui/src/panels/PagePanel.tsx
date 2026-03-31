@@ -44,6 +44,10 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
   const [newStateKey, setNewStateKey] = useState('');
   const [newStateDefault, setNewStateDefault] = useState('');
 
+  const [addingParam, setAddingParam] = useState(false);
+  const [newParamKey, setNewParamKey] = useState('');
+  const [newParamDefault, setNewParamDefault] = useState('');
+
   const [addingMethod, setAddingMethod] = useState(false);
   const [newMethodName, setNewMethodName] = useState('');
   
@@ -129,6 +133,39 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
     onPatchSchema({ state: newState });
   };
 
+  const handleAddParam = () => {
+    if (!newParamKey.trim()) return;
+    if (!onPatchSchema) return;
+
+    let parsedDefault: any = newParamDefault;
+    try {
+      if ((newParamDefault.trim().startsWith('{') && newParamDefault.trim().endsWith('}')) || 
+          (newParamDefault.trim().startsWith('[') && newParamDefault.trim().endsWith(']'))) {
+        parsedDefault = JSON.parse(newParamDefault);
+      }
+    } catch {
+      // keep as string
+    }
+
+    onPatchSchema({
+      params: {
+        ...(schema.params ?? {}),
+        [newParamKey.trim()]: parsedDefault,
+      },
+    });
+
+    setAddingParam(false);
+    setNewParamKey('');
+    setNewParamDefault('');
+  };
+
+  const handleDeleteParam = (key: string) => {
+    if (!onPatchSchema) return;
+    const newParams = { ...(schema.params ?? {}) };
+    delete newParams[key];
+    onPatchSchema({ params: newParams });
+  };
+
   const handleAddMethod = () => {
     const name = newMethodName.trim();
     if (!name || !onPatchSchema) return;
@@ -160,16 +197,68 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
       <div className="flex-1 p-3 flex flex-col gap-3 min-h-max">
         {/* Params */}
         <DataGroup
-          title={t('pagePanel.params')}
+          title={t('pagePanel.params', { defaultValue: '页面参数 (Params)' })}
           icon={<Database size={14} strokeWidth={1.5} className="text-primary" />}
           count={paramsEntries.length}
+          onAdd={onPatchSchema ? () => setAddingParam(true) : undefined}
         >
-          {paramsEntries.length === 0 ? (
+          {paramsEntries.length === 0 && !addingParam ? (
             <EmptyHint text={t('pagePanel.empty', { category: t('pagePanel.params'), defaultValue: '暂无页面参数' })} />
           ) : (
-            paramsEntries.map(([name, value]) => (
-              <DataItem key={name} name={name} type={typeof value} value={formatValue(value)} onClick={() => handleOpenOverlay('param', name)} />
-            ))
+            <>
+              {paramsEntries.map(([name, value]) => (
+                <DataItem 
+                  key={name} 
+                  name={name} 
+                  type={typeof value} 
+                  value={formatValue(value)} 
+                  onClick={() => handleOpenOverlay('param', name)}
+                  onDelete={onPatchSchema ? () => handleDeleteParam(name) : undefined}
+                />
+              ))}
+              {addingParam && (
+                <div className="flex flex-col gap-1.5 p-2 bg-text-primary/5 rounded-md border border-primary/30 shadow-inner">
+                  <input
+                    autoFocus
+                    type="text"
+                    placeholder={t('pagePanel.paramPlaceholder', { defaultValue: '参数名 (如 projectId)' })}
+                    value={newParamKey}
+                    onChange={(e) => setNewParamKey(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleAddParam();
+                      if (e.key === 'Escape') setAddingParam(false);
+                    }}
+                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                  />
+                  <input
+                    type="text"
+                    placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
+                    value={newParamDefault}
+                    onChange={(e) => setNewParamDefault(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleAddParam();
+                      if (e.key === 'Escape') setAddingParam(false);
+                    }}
+                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                  />
+                  <div className="flex gap-1 justify-end mt-1">
+                    <button
+                      onClick={() => setAddingParam(false)}
+                      className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors"
+                    >
+                      <X size={12} strokeWidth={2} />
+                    </button>
+                    <button
+                      onClick={handleAddParam}
+                      disabled={!newParamKey.trim()}
+                      className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                    >
+                      <Check size={12} strokeWidth={2} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </DataGroup>
 
@@ -199,7 +288,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
                   <input
                     autoFocus
                     type="text"
-                    placeholder="变量名 (如 modalVisible)"
+                    placeholder={t('pagePanel.statePlaceholder', { defaultValue: '变量名 (如 modalVisible)' })}
                     value={newStateKey}
                     onChange={(e) => setNewStateKey(e.target.value)}
                     onKeyDown={(e) => {
@@ -210,7 +299,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
                   />
                   <input
                     type="text"
-                    placeholder="默认值 (可选，支持JSON)"
+                    placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
                     value={newStateDefault}
                     onChange={(e) => setNewStateDefault(e.target.value)}
                     onKeyDown={(e) => {
@@ -242,13 +331,13 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
 
         {/* Methods / Actions */}
         <DataGroup
-          title="页面动作 (Methods)"
+          title={t('pagePanel.methods', { defaultValue: '页面动作 (Methods)' })}
           icon={<Code size={14} strokeWidth={1.5} className="text-yellow-600 dark:text-yellow-400" />}
           count={methodEntries.length}
           onAdd={onPatchSchema ? () => setAddingMethod(true) : undefined}
         >
           {methodEntries.length === 0 && !addingMethod ? (
-            <EmptyHint text="暂无动作或方法" />
+            <EmptyHint text={t('pagePanel.noMethods', { defaultValue: '暂无动作或方法' })} />
           ) : (
             <>
               {methodEntries.map(([name, def]) => (
@@ -268,7 +357,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
                   <input
                     autoFocus
                     type="text"
-                    placeholder="新方法名 (如 onSubmit)"
+                    placeholder={t('pagePanel.methodPlaceholder', { defaultValue: '方法名 (如 onSubmit)' })}
                     value={newMethodName}
                     onChange={(e) => setNewMethodName(e.target.value)}
                     onKeyDown={(e) => {

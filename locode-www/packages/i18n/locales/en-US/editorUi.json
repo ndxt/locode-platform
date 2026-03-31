@@ -278,7 +278,12 @@
     "syncToUrl": "SyncToUrl",
     "contextData": "Context Data",
     "addState": "Add State Parameter",
+    "paramPlaceholder": "Param Name (e.g., projectId)",
+    "statePlaceholder": "Variable Name (e.g., modalVisible)",
+    "methodPlaceholder": "Method Name (e.g., onSubmit)",
+    "defaultValuePlaceholder": "Default Value (optional, JSON supported)",
     "empty": "No {{category}}",
+    "noMethods": "No methods or actions",
     "noSchema": "Current file is not a page type and has no page data to display."
   },
   "schemaTree": {

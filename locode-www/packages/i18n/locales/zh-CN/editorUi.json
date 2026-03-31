@@ -278,7 +278,12 @@
     "syncToUrl": "URL 同步 (SyncToUrl)",
     "contextData": "上下文数据 (Context)",
     "addState": "新增 State 参数",
+    "paramPlaceholder": "参数名 (如 projectId)",
+    "statePlaceholder": "变量名 (如 modalVisible)",
+    "methodPlaceholder": "方法名 (如 onSubmit)",
+    "defaultValuePlaceholder": "默认值 (可选，支持JSON)",
     "empty": "暂无{{category}}",
+    "noMethods": "暂无动作或方法",
     "noSchema": "当前文件不是页面类型，无法展示页面数据。"
   },
   "schemaTree": {
