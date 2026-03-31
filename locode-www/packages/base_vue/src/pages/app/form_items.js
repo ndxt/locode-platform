@@ -114,7 +114,7 @@ export const developPageItems = {
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
         {
             key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
-            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+            property: { appInfo, useAll: true },
         },
         { key: 'pageName', label: '页面名称', type: 'Input', validate: true },
         { key: 'modelComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
@@ -130,7 +130,7 @@ export const developDdeItems = {
         { key: 'appName', label: '应用名称', type: 'Input', readonly: true },
         {
             key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
-            property: { appInfo, useAll: true, disabledOption: [appInfo.applicationId] },
+            property: { appInfo, useAll: true },
         },
         { key: 'optName', label: '接口名称', type: 'Input', validate: true },
         { key: 'taskType', label: '接口类型', type: 'DictSelect', validate: true, property: { catalogCode: 'DDE_TYPE' } },
