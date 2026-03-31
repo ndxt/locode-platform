@@ -4,8 +4,7 @@ import { useTranslation } from '@shenbi/i18n';
 import * as LucideIcons from 'lucide-react';
 import { ChevronRight, Code, Play, Terminal, Eye, Search, Plus, Trash2, Edit3, X, Zap, Check, Globe } from 'lucide-react';
 import { PalettePanel, type PaletteAssetGroup } from '@shenbi/editor-ui';
-import type { PageSchema, Action, ActionChain, MethodDef, WatcherDef } from '@shenbi/schema';
-import { ActionSetterPanel } from './ActionSetterPanel';
+import type { PageSchema, Action, ActionChain, MethodDef, WatcherDef, ActionContract, ActionParamDef } from '@shenbi/schema';
 import {
   DndContext,
   closestCenter,
@@ -136,21 +135,273 @@ function getActionSummary(action: Action): string {
     case 'drawer': return `Drawer#${a.id} ${a.open ? 'open' : 'close'}`;
     case 'validate': return `验证 ${a.formRef}`;
     case 'resetForm': return `重置 ${a.formRef}`;
+    case 'setFormField': return `${a.formRef}.${a.field} = ${truncate(String(a.value ?? ''), 20)}`;
     case 'condition': return `if ... then${a.else ? '/else' : ''}`;
     case 'loop': return `循环 (${truncate(String(a.data ?? ''), 20)})`;
     case 'batch': return `批量 (${a.actions?.length ?? 0} 个动作)`;
     case 'debounce': return `防抖 ${a.wait}ms`;
     case 'throttle': return `节流 ${a.wait}ms`;
+    case 'delay': return `等待 ${a.wait}ms`;
+    case 'tryCatch': return `try { ${a.body?.length ?? 0} } catch { ${a.catch?.length ?? 0} }`;
     case 'script': return `脚本 (${a.code?.length ?? 0} chars)`;
     case 'copy': return `复制: ${truncate(String(a.text ?? ''), 25)}`;
     case 'download': return `下载: ${truncate(String(a.url ?? ''), 25)}`;
     case 'emit': return `事件: ${a.event}`;
+    case 'openUrl': return `${a.newTab !== false ? '🔗' : '→'} ${truncate(String(a.url ?? ''), 25)}`;
     default: return String(a.type ?? 'unknown');
   }
 }
 
 function truncate(str: string, maxLen: number): string {
   return str.length > maxLen ? `${str.slice(0, maxLen)}…` : str;
+}
+
+// ---------------------------------------------------------------------------
+// Connector Line & Insert Point
+// ---------------------------------------------------------------------------
+
+function ConnectorInsertPoint({ onInsert }: { onInsert: (type: string) => void }) {
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (showSearch && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [showSearch]);
+
+  const filteredTypes = useMemo(() => {
+    if (!showSearch) return [];
+    const q = searchQuery.toLowerCase();
+    return Object.entries(ACTION_CONTRACTS)
+      .filter(([type, c]) =>
+        !q ||
+        type.toLowerCase().includes(q) ||
+        c.displayName.includes(q) ||
+        c.displayNameEn.toLowerCase().includes(q) ||
+        c.description.includes(q)
+      )
+      .map(([actionType, c]) => ({ actionType, displayName: c.displayName, displayNameEn: c.displayNameEn, icon: c.icon, color: c.color, group: c.group, description: c.description }));
+  }, [showSearch, searchQuery]);
+
+  return (
+    <div className="flex flex-col items-center py-0.5 relative" style={{ minHeight: showSearch ? 'auto' : '20px' }}>
+      {/* Vertical Connector Line */}
+      <div className="w-px h-2 bg-border-ide/40" />
+
+      {/* ⊕ Insert Button */}
+      <button
+        onClick={() => { setShowSearch(!showSearch); setSearchQuery(''); }}
+        className={`w-5 h-5 rounded-full flex items-center justify-center transition-all z-10 ${
+          showSearch
+            ? 'bg-primary text-white shadow-md shadow-primary/30 scale-110'
+            : 'bg-bg-panel border border-border-ide/60 text-text-secondary/50 hover:border-primary/50 hover:text-primary hover:bg-primary/5 hover:scale-110'
+        }`}
+        title="插入 Action"
+      >
+        {showSearch ? <X size={10} strokeWidth={3} /> : <Plus size={10} strokeWidth={3} />}
+      </button>
+
+      {/* Inline Search Panel */}
+      {showSearch && (
+        <div className="w-full mt-1 mb-1 bg-bg-panel border border-border-ide/60 rounded-lg shadow-lg overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 z-20">
+          <div className="flex items-center gap-2 px-3 py-2 border-b border-border-ide/30">
+            <Search size={13} className="text-text-secondary/50 shrink-0" />
+            <input
+              ref={inputRef}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') { setShowSearch(false); }
+                if (e.key === 'Enter' && filteredTypes.length > 0 && filteredTypes[0]) {
+                  onInsert(filteredTypes[0].actionType);
+                  setShowSearch(false);
+                }
+              }}
+              placeholder="搜索 Action 类型..."
+              className="flex-1 bg-transparent text-[12px] text-text-primary outline-none placeholder:text-text-secondary/40"
+            />
+          </div>
+          <div className="max-h-[200px] overflow-y-auto">
+            {filteredTypes.map((item) => (
+              <button
+                key={item.actionType}
+                onClick={() => { onInsert(item.actionType); setShowSearch(false); }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-primary/5 transition-colors text-left group/item"
+              >
+                <div className="w-5 h-5 rounded flex items-center justify-center shrink-0" style={{ backgroundColor: `${item.color}20` }}>
+                  {renderIcon(item.icon, 12, item.color)}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[11px] font-medium text-text-primary truncate">{item.displayName}</div>
+                  <div className="text-[10px] text-text-secondary/50 truncate">{item.actionType}</div>
+                </div>
+              </button>
+            ))}
+            {filteredTypes.length === 0 && (
+              <div className="text-[11px] text-text-secondary/40 text-center py-4">无匹配结果</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="w-px h-2 bg-border-ide/40" />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sub-chain lane for container actions (condition.then, fetch.onSuccess, etc.)
+// ---------------------------------------------------------------------------
+
+function SubChainLane({
+  label,
+  color,
+  chain,
+  onInsertAction,
+  onDeleteAction,
+}: {
+  label: string;
+  color: string;
+  chain: ActionChain;
+  onInsertAction: (index: number, type: string) => void;
+  onDeleteAction: (index: number) => void;
+}) {
+  return (
+    <div className="border rounded-md overflow-hidden" style={{ borderColor: `${color}30` }}>
+      <div className="flex items-center gap-1.5 px-2.5 py-1.5" style={{ backgroundColor: `${color}08` }}>
+        <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
+        <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color }}>{label}</span>
+        <span className="text-[9px] text-text-secondary/40 ml-auto">{chain.length}</span>
+      </div>
+      <div className="px-2 py-1.5">
+        {chain.length === 0 ? (
+          <div className="flex flex-col items-center py-1">
+            <ConnectorInsertPoint onInsert={(type) => onInsertAction(0, type)} />
+          </div>
+        ) : (
+          chain.map((action, idx) => (
+            <React.Fragment key={idx}>
+              {idx === 0 && (
+                <ConnectorInsertPoint onInsert={(type) => onInsertAction(0, type)} />
+              )}
+              <ActionCard
+                action={action}
+                index={idx}
+                nested
+                onDelete={() => onDeleteAction(idx)}
+                onInsertInSubChain={undefined}
+                onDeleteInSubChain={undefined}
+              />
+              <ConnectorInsertPoint onInsert={(type) => onInsertAction(idx + 1, type)} />
+            </React.Fragment>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Inline Action Property Setter
+// ---------------------------------------------------------------------------
+
+function InlineActionSetter({
+  action,
+  contract,
+  onChange,
+}: {
+  action: Action;
+  contract: ActionContract | undefined;
+  onChange: (newAction: Action) => void;
+}) {
+  if (!contract) {
+    return (
+      <div className="text-[11px] text-text-secondary w-full">
+        No contract defined for type <span className="font-mono">{action.type}</span>.
+      </div>
+    );
+  }
+
+  const params = (Object.values(contract.params || {}) as ActionParamDef[]) || [];
+  if (params.length === 0) {
+    return <div className="text-[11px] font-mono text-text-secondary/60">No properties configuration required.</div>;
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {params.map((param) => {
+        const val = (action as any)[param.name] ?? param.default ?? '';
+        return (
+          <div key={param.name} className="flex flex-col gap-1 w-full">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium text-text-primary shrink-0 min-w-[70px]">
+                {param.name}
+              </span>
+              <span className="text-[10px] text-text-secondary/60 line-clamp-1 flex-1">
+                {param.description}
+              </span>
+              {param.required && <span className="text-[10px] text-red-500/80 shrink-0">*</span>}
+            </div>
+
+            {param.type === 'boolean' ? (
+              <label className="flex items-center gap-2 text-[11px] h-7 cursor-pointer hover:bg-text-primary/5 px-2 rounded-md -ml-2 w-fit">
+                <input
+                  type="checkbox"
+                  checked={Boolean(val)}
+                  onChange={(e) => onChange({ ...action, [param.name]: e.target.checked } as Action)}
+                  className="accent-primary"
+                />
+                启用 {param.name}
+              </label>
+            ) : param.type === 'enum' && param.enum ? (
+              <select
+                value={String(val)}
+                onChange={(e) => onChange({ ...action, [param.name]: e.target.value } as Action)}
+                className="w-full text-[11px] font-mono bg-bg-panel border border-border-ide/80 rounded px-2 py-1.5 focus:outline-none focus:border-primary/50 text-text-primary"
+              >
+                {param.enum.map((opt) => (
+                  <option key={String(opt.value)} value={String(opt.value)}>
+                    {opt.label} ({String(opt.value)})
+                  </option>
+                ))}
+              </select>
+            ) : param.type === 'number' ? (
+              <input
+                type="number"
+                value={val}
+                onChange={(e) => onChange({ ...action, [param.name]: Number(e.target.value) } as Action)}
+                className="w-full text-[11px] font-mono bg-bg-panel border border-border-ide/80 rounded px-2 py-1.5 focus:outline-none focus:border-primary/50 text-text-primary"
+                placeholder={param.default ? String(param.default) : ''}
+              />
+            ) : (
+              // string, array, PropValue, object (render as JSON string initially for simplicity if complex)
+              <input
+                type="text"
+                value={typeof val === 'object' ? JSON.stringify(val) : String(val)}
+                onChange={(e) => {
+                  let parsedValue: any = e.target.value;
+                  if (param.type === 'object' || param.type === 'array') {
+                    try {
+                      parsedValue = JSON.parse(e.target.value);
+                    } catch {
+                      // fallback to string while typing
+                    }
+                  }
+                  onChange({ ...action, [param.name]: parsedValue } as Action);
+                }}
+                className={`w-full text-[11px] font-mono bg-bg-panel border border-border-ide/80 rounded px-2 py-1.5 focus:outline-none focus:border-primary/50 text-text-primary ${
+                  param.allowExpression !== false ? 'border-primary/20 bg-primary/[0.02]' : ''
+                }`}
+                placeholder={param.descriptionEn ?? param.name}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -279,6 +530,29 @@ export function LogicOverlay({
     }
   };
 
+  /** Patch the body of the currently selected flow method */
+  const patchFlowBody = (newBody: ActionChain) => {
+    if (!onPatchSchema || !schema || !selectedFlow || selectedFlow.category !== 'method') return;
+    const newSchema = { ...schema };
+    newSchema.methods = {
+      ...(newSchema.methods ?? {}),
+      [selectedFlow.name]: {
+        ...newSchema.methods?.[selectedFlow.name],
+        body: newBody as any,
+      },
+    };
+    onPatchSchema(newSchema);
+  };
+
+  /** Insert a new action at a specific index using its defaultTemplate */
+  const insertActionAt = (index: number, type: string) => {
+    if (!selectedFlow || !schema) return;
+    const template = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
+    const newBody = [...selectedFlow.body];
+    newBody.splice(index, 0, { ...template } as unknown as Action);
+    patchFlowBody(newBody);
+  };
+
   if (!selectedFlow) {
     return null;
   }
@@ -349,23 +623,24 @@ export function LogicOverlay({
                     <div className="text-[12px] text-text-secondary/60 text-center py-8 flex flex-col items-center gap-3">
                       <span>该流暂无 Action 定义</span>
                       {onPatchSchema && selectedFlow.category === 'method' && (
-                        <button
-                          onClick={(e) => {
-                             const rect = e.currentTarget.getBoundingClientRect();
-                             let top = rect.top - 20;
-                             if (top + 400 > window.innerHeight) {
-                               top = window.innerHeight - 420;
-                             }
-                             setActionPickerPos({ x: Math.max(20, rect.left - 150), y: Math.max(20, top) });
-                          }}
-                          className="bg-primary/10 hover:bg-primary/20 text-primary rounded px-3 py-1.5 flex items-center gap-1 transition-colors font-medium border border-primary/20"
-                        >
-                          <Plus size={14}/> 初始化新动作
-                        </button>
+                        <ConnectorInsertPoint onInsert={(type) => {
+                          if (!schema) return;
+                          const template = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
+                          const newBody = [{ ...template } as unknown as Action];
+                          const newSchema = { ...schema };
+                          newSchema.methods = {
+                            ...(newSchema.methods ?? {}),
+                            [selectedFlow.name]: {
+                              ...newSchema.methods?.[selectedFlow.name],
+                              body: newBody as any,
+                            },
+                          };
+                          onPatchSchema(newSchema);
+                        }} />
                       )}
                     </div>
                   ) : (
-                    <div className="flex flex-col gap-2">
+                    <div className="flex flex-col items-stretch">
                        <DndContext
                         sensors={sensors}
                         collisionDetection={closestCenter}
@@ -373,118 +648,70 @@ export function LogicOverlay({
                        >
                         <SortableContext items={sortableItems.map(s => s.id)} strategy={verticalListSortingStrategy}>
                           {sortableItems.map((item, index) => (
-                            <SortableActionCard 
-                              key={item.id} 
-                              id={item.id} 
-                              action={item.action} 
-                              index={index} 
-                              isActive={selectedActionIndex === index}
-                              onClick={() => setSelectedActionIndex(index)}
-                              onDelete={() => {
-                                if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
-                                const newBody = [...selectedFlow.body];
-                                newBody.splice(index, 1);
-                                const newSchema = { ...schema };
-                                newSchema.methods = {
-                                  ...(newSchema.methods ?? {}),
-                                  [selectedFlow.name]: {
-                                    ...newSchema.methods?.[selectedFlow.name],
-                                    body: newBody,
-                                  },
-                                };
-                                onPatchSchema(newSchema);
-                                if (selectedActionIndex === index) {
-                                  setSelectedActionIndex(null);
-                                } else if (selectedActionIndex !== null && selectedActionIndex > index) {
-                                  setSelectedActionIndex(selectedActionIndex - 1);
-                                }
-                              }}
-                            />
+                            <React.Fragment key={item.id}>
+                              {/* ⊕ Insert Point before first card */}
+                              {index === 0 && onPatchSchema && selectedFlow.category === 'method' && (
+                                <ConnectorInsertPoint onInsert={(type) => insertActionAt(index, type)} />
+                              )}
+                              <SortableActionCard 
+                                key={item.id} 
+                                id={item.id} 
+                                action={item.action} 
+                                index={index} 
+                                isActive={selectedActionIndex === index}
+                                onClick={() => setSelectedActionIndex(selectedActionIndex === index ? null : index)}
+                                onDelete={() => {
+                                  if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+                                  const newBody = [...selectedFlow.body];
+                                  newBody.splice(index, 1);
+                                  patchFlowBody(newBody);
+                                  if (selectedActionIndex === index) {
+                                    setSelectedActionIndex(null);
+                                  } else if (selectedActionIndex !== null && selectedActionIndex > index) {
+                                    setSelectedActionIndex(selectedActionIndex - 1);
+                                  }
+                                }}
+                                onInsertInSubChain={(subChainName, subIdx, type) => {
+                                  if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+                                  const template = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
+                                  const newBody = [...selectedFlow.body];
+                                  const action = { ...newBody[index] } as any;
+                                  const chain = Array.isArray(action[subChainName]) ? [...action[subChainName]] : [];
+                                  chain.splice(subIdx, 0, { ...template });
+                                  action[subChainName] = chain;
+                                  newBody[index] = action;
+                                  patchFlowBody(newBody);
+                                }}
+                                onDeleteInSubChain={(subChainName, subIdx) => {
+                                  if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+                                  const newBody = [...selectedFlow.body];
+                                  const action = { ...newBody[index] } as any;
+                                  const chain = Array.isArray(action[subChainName]) ? [...action[subChainName]] : [];
+                                  chain.splice(subIdx, 1);
+                                  action[subChainName] = chain;
+                                  newBody[index] = action;
+                                  patchFlowBody(newBody);
+                                }}
+                                onChange={(newAction) => {
+                                  if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+                                  const newBody = [...selectedFlow.body];
+                                  newBody[index] = newAction;
+                                  patchFlowBody(newBody);
+                                }}
+                              />
+                              {/* ⊕ Insert Point after each card */}
+                              {onPatchSchema && selectedFlow.category === 'method' && (
+                                <ConnectorInsertPoint onInsert={(type) => insertActionAt(index + 1, type)} />
+                              )}
+                            </React.Fragment>
                           ))}
                         </SortableContext>
                        </DndContext>
-                       
-                       {onPatchSchema && selectedFlow.category === 'method' && !actionPickerPos && (
-                         <div className="mt-2 py-2 flex justify-center">
-                           <button
-                             onClick={(e) => {
-                               const rect = e.currentTarget.getBoundingClientRect();
-                               let top = rect.top - 20;
-                               if (top + 400 > window.innerHeight) {
-                                 top = window.innerHeight - 420;
-                               }
-                               setActionPickerPos({ x: Math.max(20, rect.left - 150), y: Math.max(20, top) });
-                             }}
-                             className="text-primary/70 hover:text-primary transition-colors hover:bg-primary/10 rounded-md px-4 py-1.5 flex items-center gap-2 text-[12px] font-medium border border-transparent hover:border-primary/20 w-fit cursor-pointer active:scale-95"
-                           >
-                             <Plus size={14} /> Add Action
-                           </button>
-                         </div>
-                       )}
-                       
-                       {actionPickerPos && (
-                          <div className="fixed inset-0 z-[1000] bg-transparent" onClick={() => setActionPickerPos(null)}>
-                            <div 
-                              className="absolute bg-bg-panel border border-border-ide shadow-2xl rounded-xl overflow-hidden w-[360px] h-[400px] animate-in fade-in zoom-in-95 duration-200"
-                              style={{ left: actionPickerPos.x, top: actionPickerPos.y }}
-                              onClick={e => e.stopPropagation()}
-                            >
-                              <div className="w-full h-full">
-                                <PalettePanel
-                                  assetGroups={buildLogicFlowPaletteAssets()}
-                                  layout="grid"
-                                  insertKind="quick-insert"
-                                  variant="sidebar"
-                                  dragEnabled={false}
-                                  onInsert={(payload) => {
-                                    if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
-                                    const type = payload.type;
-                                    const newBody = [...selectedFlow.body, { type } as Action];
-                                    const newSchema = { ...schema };
-                                    newSchema.methods = {
-                                      ...(newSchema.methods ?? {}),
-                                      [selectedFlow.name]: {
-                                        ...newSchema.methods?.[selectedFlow.name],
-                                        body: newBody as any,
-                                      },
-                                    };
-                                    onPatchSchema(newSchema);
-                                    setActionPickerPos(null);
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          </div>
-                       )}
                     </div>
                   )
                 )}
               </div>
       </div>
-      
-      {/* Right Side: Action Setter Panel */}
-      {selectedFlow && selectedActionIndex !== null && selectedFlow.body[selectedActionIndex] && (
-        <div className="w-[360px] bg-bg-panel border-l border-border-ide flex flex-col shrink-0 min-w-0 shadow-[-10px_0_20px_-10px_rgba(0,0,0,0.1)] z-10">
-          <ActionSetterPanel
-            action={selectedFlow.body[selectedActionIndex] as Action}
-            index={selectedActionIndex}
-            onUpdate={(idx, updatedAction) => {
-              if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
-              const newBody = [...selectedFlow.body];
-              newBody[idx] = updatedAction;
-              const newSchema = { ...schema };
-              newSchema.methods = {
-                ...(newSchema.methods ?? {}),
-                [selectedFlow.name]: {
-                  ...newSchema.methods?.[selectedFlow.name],
-                  body: newBody as any,
-                },
-              };
-              onPatchSchema(newSchema);
-            }}
-          />
-        </div>
-      )}
     </div>
   );
 }
@@ -604,109 +831,132 @@ function ActionListItem({
   );
 }
 
-function ActionCard({ action, index, dragProps, onDelete, isActive, onClick }: { action: Action; index: number; dragProps?: any; onDelete?: () => void; isActive?: boolean; onClick?: () => void; }) {
+function ActionCard({ action, index, dragProps, onDelete, isActive, onClick, nested, onInsertInSubChain, onDeleteInSubChain, onChange }: {
+  action: Action;
+  index: number;
+  dragProps?: any;
+  onDelete?: (() => void) | undefined;
+  isActive?: boolean | undefined;
+  onClick?: (() => void) | undefined;
+  nested?: boolean | undefined;
+  onInsertInSubChain?: ((subChainName: string, subIndex: number, type: string) => void) | undefined;
+  onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
+  onChange?: ((newAction: Action) => void) | undefined;
+}) {
   const meta = ACTION_TYPE_META[action.type] ?? { icon: 'Zap', color: 'text-text-secondary', group: 'unknown' };
   const summary = getActionSummary(action);
-
-  // Sub-chains for expandable actions
-  const subChains: Array<{ label: string; chain: ActionChain }> = [];
-  if ('onSuccess' in action && Array.isArray(action.onSuccess) && action.onSuccess.length > 0) {
-    subChains.push({ label: 'onSuccess', chain: action.onSuccess });
-  }
-  if ('onError' in action && Array.isArray(action.onError) && action.onError.length > 0) {
-    subChains.push({ label: 'onError', chain: action.onError });
-  }
-  if ('onFinally' in action && Array.isArray(action.onFinally) && action.onFinally.length > 0) {
-    subChains.push({ label: 'onFinally', chain: action.onFinally });
-  }
-  if ('then' in action && Array.isArray(action.then) && action.then.length > 0) {
-    subChains.push({ label: 'then', chain: action.then });
-  }
-  if ('else' in action && Array.isArray((action as any).else) && (action as any).else.length > 0) {
-    subChains.push({ label: 'else', chain: (action as any).else });
-  }
-  if ('body' in action && Array.isArray(action.body) && action.body.length > 0) {
-    subChains.push({ label: 'body', chain: action.body });
-  }
-  if ('actions' in action && Array.isArray(action.actions) && action.actions.length > 0) {
-    subChains.push({ label: 'actions', chain: action.actions });
-  }
+  const contract = ACTION_CONTRACTS[action.type];
+  const subChainDefs = contract?.subChains ?? [];
 
   return (
     <div 
       onClick={(e) => {
-        // Prevent clicking delete button from triggering card click
         if (onClick) onClick();
       }}
-      className={`bg-bg-panel shadow-sm border rounded-lg p-3 transition-colors group flex relative pr-8 cursor-pointer
-      ${isActive ? 'border-primary ring-1 ring-primary/20 bg-primary/[0.03]' : 'border-border-ide/50 dark:border-white/10 hover:border-border-ide/80 dark:hover:border-white/20'}`}
+      className={`bg-bg-panel shadow-sm border rounded-lg transition-colors group relative
+      ${nested ? 'p-2 pr-6' : 'p-3 pr-8'}
+      ${isActive ? 'border-primary ring-1 ring-primary/20 bg-primary/[0.03]' : 'border-border-ide/50 dark:border-white/10 hover:border-border-ide/80 dark:hover:border-white/20'}
+      ${onClick ? 'cursor-pointer' : ''}`}
     >
       
-      {/* Drag Handle Layer - Absolute overlay for the card or explicitly on the left */}
-      <div 
-        {...dragProps} 
-        className="absolute left-0 top-0 bottom-0 w-6 flex items-center justify-center cursor-grab active:cursor-grabbing text-text-secondary/40 hover:text-primary transition-colors"
-      >
-        <div className="flex flex-col gap-0.5">
-          <div className="w-1 h-1 bg-current rounded-full"></div>
-          <div className="w-1 h-1 bg-current rounded-full"></div>
-          <div className="w-1 h-1 bg-current rounded-full"></div>
-        </div>
-      </div>
-
-      <div className="flex-1 ml-4 min-w-0">
-        {/* Header */}
-      <div className="flex items-center justify-between mb-1.5 min-w-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[10px] text-text-secondary/50 font-mono w-5 shrink-0 text-right">
-            {index + 1}
-          </span>
-          <div className="shrink-0 leading-none pb-0.5">
-            {renderIcon(meta.icon, 14, meta.color)}
+      {/* Drag Handle */}
+      {dragProps && (
+        <div 
+          {...dragProps} 
+          className="absolute left-0 top-0 bottom-0 w-6 flex items-center justify-center cursor-grab active:cursor-grabbing text-text-secondary/40 hover:text-primary transition-colors"
+        >
+          <div className="flex flex-col gap-0.5">
+            <div className="w-1 h-1 bg-current rounded-full"></div>
+            <div className="w-1 h-1 bg-current rounded-full"></div>
+            <div className="w-1 h-1 bg-current rounded-full"></div>
           </div>
-          <span className="text-[10px] font-semibold text-text-secondary uppercase tracking-wide">
-            {action.type}
-          </span>
-        </div>
-        
-        {onDelete && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
-            className="md:opacity-0 group-hover:opacity-100 transition-opacity w-5 h-5 flex flex-col items-center justify-center text-text-secondary/50 hover:text-red-500 hover:bg-red-500/10 rounded"
-            title="Remove action"
-          >
-            <Trash2 size={12} />
-          </button>
-        )}
-      </div>
-
-      {/* Summary */}
-      <div className="text-[12px] font-mono text-text-primary/80 bg-text-primary/[0.03] px-2.5 py-1.5 rounded-md border border-border-ide/40 dark:border-white/5 truncate ml-7">
-        {summary}
-      </div>
-
-      {/* Sub-chains */}
-      {subChains.length > 0 && (
-        <div className="mt-2 ml-7 flex flex-wrap gap-1.5">
-          {subChains.map((sub) => (
-            <span
-              key={sub.label}
-              className="text-[10px] bg-text-primary/[0.04] text-text-secondary/70 px-2 py-0.5 rounded-md border border-border-ide/20"
-            >
-              {sub.label}: {sub.chain.length} actions
-            </span>
-          ))}
         </div>
       )}
+
+      <div className={`flex-1 min-w-0 ${dragProps ? 'ml-4' : ''}`}>
+        {/* Header */}
+        <div className="flex items-center justify-between mb-1.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {!nested && (
+              <span className="text-[10px] text-text-secondary/50 font-mono w-5 shrink-0 text-right">
+                {index + 1}
+              </span>
+            )}
+            <div className="shrink-0 leading-none pb-0.5">
+              {renderIcon(meta.icon, nested ? 12 : 14, meta.color)}
+            </div>
+            <span className={`font-semibold text-text-secondary uppercase tracking-wide ${nested ? 'text-[9px]' : 'text-[10px]'}`}>
+              {action.type}
+            </span>
+          </div>
+          
+          {onDelete && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              className="md:opacity-0 group-hover:opacity-100 transition-opacity w-5 h-5 flex flex-col items-center justify-center text-text-secondary/50 hover:text-red-500 hover:bg-red-500/10 rounded"
+              title="Remove action"
+            >
+              <Trash2 size={12} />
+            </button>
+          )}
+        </div>
+
+        {/* Summary or Inline Setter */}
+        {isActive && onChange ? (
+          <div className={`mt-2 p-3 bg-bg-canvas/50 border border-border-ide/60 rounded-md ${nested ? '' : 'ml-7'}`} onClick={e => e.stopPropagation()}>
+            <InlineActionSetter action={action} contract={contract} onChange={onChange} />
+          </div>
+        ) : (
+          <div className={`font-mono text-text-primary/80 bg-text-primary/[0.03] rounded-md border border-border-ide/40 dark:border-white/5 truncate ${nested ? 'text-[11px] px-2 py-1 ml-0' : 'text-[12px] px-2.5 py-1.5 ml-7'}`}>
+            {summary}
+          </div>
+        )}
+
+        {/* Nested Sub-chains */}
+        {subChainDefs.length > 0 && (
+          <div className={`mt-2 flex flex-col gap-1.5 ${nested ? '' : 'ml-7'}`}>
+            {subChainDefs.map((def) => {
+              const chainData = (action as any)[def.name];
+              const chain: ActionChain = Array.isArray(chainData) ? chainData : [];
+              const subColor = def.name.includes('Error') || def.name.includes('catch') || def.name === 'else' || def.name === 'onCancel'
+                ? '#ef4444'
+                : def.name.includes('Finally') || def.name === 'finally'
+                ? '#94a3b8'
+                : meta.color;
+              return (
+                <SubChainLane
+                  key={def.name}
+                  label={def.name}
+                  color={subColor}
+                  chain={chain}
+                  onInsertAction={(subIdx, type) => onInsertInSubChain?.(def.name, subIdx, type)}
+                  onDeleteAction={(subIdx) => onDeleteInSubChain?.(def.name, subIdx)}
+                />
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-export function SortableActionCard({ id, action, index, onDelete, isActive, onClick }: { id: string, action: Action; index: number; onDelete?: () => void; isActive?: boolean; onClick?: () => void; }) {
+export function SortableActionCard({
+  id, action, index, onDelete, isActive, onClick, onInsertInSubChain, onDeleteInSubChain, onChange
+}: {
+  id: string;
+  action: Action;
+  index: number;
+  onDelete?: (() => void) | undefined;
+  isActive?: boolean | undefined;
+  onClick?: (() => void) | undefined;
+  onInsertInSubChain?: ((subChainName: string, subIndex: number, type: string) => void) | undefined;
+  onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
+  onChange?: ((newAction: Action) => void) | undefined;
+}) {
   const {
     attributes,
     listeners,
@@ -726,7 +976,17 @@ export function SortableActionCard({ id, action, index, onDelete, isActive, onCl
 
   return (
     <div ref={setNodeRef} style={style}>
-      <ActionCard action={action} index={index} dragProps={{ ...attributes, ...listeners }} {...(onDelete ? { onDelete } : {})} />
+      <ActionCard
+        action={action}
+        index={index}
+        dragProps={{ ...attributes, ...listeners }}
+        isActive={isActive ?? false}
+        onClick={onClick ?? undefined}
+        {...(onDelete ? { onDelete } : {})}
+        onInsertInSubChain={onInsertInSubChain}
+        onDeleteInSubChain={onDeleteInSubChain}
+        onChange={onChange}
+      />
     </div>
   );
 }
