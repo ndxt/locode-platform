@@ -255,12 +255,13 @@ function ConnectorInsertPoint({
 // ===========================================================================
 
 function SubChainLane({
-  droppableId, label, color, chain, onInsertAction, onDeleteAction, isPrimary,
+  droppableId, label, color, chain, onInsertAction, onDeleteAction, onChangeAction, isPrimary,
 }: {
   droppableId?: string | undefined;
   label: string; color: string; chain: ActionChain;
   onInsertAction: (index: number, type: string) => void;
   onDeleteAction: (index: number) => void;
+  onChangeAction?: ((index: number, newAction: Action) => void) | undefined;
   isPrimary: boolean;
 }) {
   // Primary branches or non-empty branches start expanded
@@ -334,6 +335,7 @@ function SubChainLane({
                         index={idx}
                         nested
                         onDelete={() => onDeleteAction(idx)}
+                        onChange={onChangeAction ? (newAction) => onChangeAction(idx, newAction) : undefined}
                       />
                     </div>
                   </React.Fragment>
@@ -442,6 +444,42 @@ function ActionCard({
   const hasBody = !isOverlay && ((isActive && onChange) || subChainDefs.length > 0);
   const cssVars = { '--af-accent': meta.color } as React.CSSProperties;
 
+  // Derive sub-chain mutation handlers from onChange so they work at ANY nesting depth.
+  // If explicit onInsertInSubChain/onDeleteInSubChain are provided (top-level), use those.
+  // Otherwise, fall back to onChange-based handlers.
+  const effectiveInsertInSubChain = onInsertInSubChain ?? (
+    onChange ? (subName: string, subIdx: number, type: string) => {
+      const tmpl = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
+      const copy = { ...action } as any;
+      const c = Array.isArray(copy[subName]) ? [...copy[subName]] : [];
+      c.splice(subIdx, 0, { ...tmpl });
+      copy[subName] = c;
+      onChange(copy as Action);
+    } : undefined
+  );
+
+  const effectiveDeleteInSubChain = onDeleteInSubChain ?? (
+    onChange ? (subName: string, subIdx: number) => {
+      const copy = { ...action } as any;
+      const c = Array.isArray(copy[subName]) ? [...copy[subName]] : [];
+      c.splice(subIdx, 1);
+      copy[subName] = c;
+      onChange(copy as Action);
+    } : undefined
+  );
+
+  // onChangeAction for SubChainLane: when a nested card is modified,
+  // update that position in the sub-chain and propagate via onChange.
+  const makeChangeAction = onChange
+    ? (subName: string) => (subIdx: number, newSubAction: Action) => {
+        const copy = { ...action } as any;
+        const c = Array.isArray(copy[subName]) ? [...copy[subName]] : [];
+        c[subIdx] = newSubAction;
+        copy[subName] = c;
+        onChange(copy as Action);
+      }
+    : undefined;
+
   const cardClasses = [
     'af-card',
     isActive && 'af-card--active',
@@ -500,8 +538,9 @@ function ActionCard({
                     color={subColor}
                     chain={chain}
                     isPrimary={isPrimaryBranch(def.name) || defIdx === 0}
-                    onInsertAction={(subIdx, type) => onInsertInSubChain?.(def.name, subIdx, type)}
-                    onDeleteAction={(subIdx) => onDeleteInSubChain?.(def.name, subIdx)}
+                    onInsertAction={(subIdx, type) => effectiveInsertInSubChain?.(def.name, subIdx, type)}
+                    onDeleteAction={(subIdx) => effectiveDeleteInSubChain?.(def.name, subIdx)}
+                    onChangeAction={makeChangeAction?.(def.name)}
                   />
                 );
               })}
