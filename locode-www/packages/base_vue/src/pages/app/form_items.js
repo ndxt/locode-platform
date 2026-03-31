@@ -29,9 +29,12 @@ export const settingItems = {
         { key: 'useJsCode', label: 'JS脚本', type: 'Switch' },
         { key: 'useRouteCode', label: '路由脚本', type: 'Switch' },
     ],
-    exportAppItem: [
+    exportAppItem: ({ appInfo }) => [
         { key: 'appName', label: '名称', readonly: true },
-        { key: 'moduleId', label: '业务模块', type: 'Select', validate: true },
+        {
+            key: 'moduleId', label: '模块名称', type: 'ModuleSelect', validate: true,
+            property: { appInfo, useAll: true },
+        },
     ],
     importAppItem: [
         { key: 'appName', label: '名称', readonly: true },
@@ -236,8 +239,8 @@ export const toolbarItems = {
         { key: 'appName', label: '应用名称', readonly: true },
         { key: 'path', label: '当前路径', readonly: true },
         { key: 'folderName', label: '名称', type: 'Input', validate: true },
-        { key: 'readPower', label: '读取权限', type: 'DictSelect', property: { catalogCode: 'FOLDER_POWER' } },
-        { key: 'writePower', label: '写入权限', type: 'DictSelect', property: { catalogCode: 'FOLDER_POWER' } },
+        { key: 'readPower', label: '读取权限', type: 'DictSelect', validate: true, property: { catalogCode: 'FOLDER_POWER' } },
+        { key: 'writePower', label: '写入权限', type: 'DictSelect', validate: true, property: { catalogCode: 'FOLDER_POWER' } },
     ],
     setHelpItem: ({ options }) => [
         { key: 'appName', label: '应用名称', readonly: true },

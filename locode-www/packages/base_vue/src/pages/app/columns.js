@@ -1,6 +1,6 @@
 export const developPageColumn = [
-  { title: '名称', dataIndex: 'pageName', resizable: true },
-  { title: '代码', dataIndex: 'pageId', resizable: true },
+  { title: '名称', dataIndex: 'pageName' },
+  { title: '代码', dataIndex: 'pageId' },
   { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
   { title: '更新人', dataIndex: 'lastUpdator', width: 100, align: 'center' },
   { title: '更新时间', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 160 },
@@ -8,8 +8,8 @@ export const developPageColumn = [
   { title: '操作', dataIndex: 'operation', width: 110 },
 ]
 export const developDdeColumn = [
-  { title: '名称', dataIndex: 'optName', resizable: true },
-  { title: '代码', dataIndex: 'optApiId', resizable: true },
+  { title: '名称', dataIndex: 'optName' },
+  { title: '代码', dataIndex: 'optApiId' },
   { title: '类型', dataIndex: 'taskType', align: 'center', width: 120 },
   { title: '级别', dataIndex: 'logLevel', align: 'center', width: 80 },
   { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
@@ -19,8 +19,8 @@ export const developDdeColumn = [
   { title: '操作', dataIndex: 'operation', width: 110 },
 ]
 export const developFlowColumn = [
-  { title: '名称', dataIndex: 'flowName', resizable: true },
-  { title: '代码', dataIndex: 'flowCode', resizable: true },
+  { title: '名称', dataIndex: 'flowName' },
+  { title: '代码', dataIndex: 'flowCode' },
   { title: '状态', dataIndex: 'flowState', align: 'center', width: 80 },
   { title: '版本', dataIndex: 'flowVersion', align: 'center', width: 80 },
   { title: '发布时间', dataIndex: 'flowPublishTime', align: 'center', sorter: true, width: 160 },

@@ -3,7 +3,7 @@
     <template #icon>
       <a-button class="orange">按模块导出</a-button>
     </template>
-    <Form ref="FormRef" :items="settingItems.exportAppItem" :data="formData" :labelCol="{ span: 4 }" />
+    <Form ref="FormRef" :items="settingItems.exportAppItem({ appInfo })" :data="formData" :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
