@@ -1,42 +1,11 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from '@shenbi/i18n';
-import {
-  Play,
-  Network,
-  Database,
-  ChevronRight,
-  Activity,
-  Code,
-  Globe,
-  Zap,
-  Bell,
-  AlertCircle,
-  Square,
-  PanelRight,
-  CheckCircle,
-  RotateCcw,
-  GitBranch,
-  Repeat,
-  Layers,
-  Clock,
-  Timer,
-  Copy,
-  Download,
-  Send,
-  Navigation,
-  Link,
-  MessageSquare,
-  ArrowRight,
-  Terminal,
-  Eye,
-  Search,
-  Plus,
-  Trash2,
-  Check,
-  X,
-  Edit3,
-} from 'lucide-react';
+import * as LucideIcons from 'lucide-react';
+import { ChevronRight, Code, Play, Terminal, Eye, Search, Plus, Trash2, Edit3, X, Zap, Check, Globe } from 'lucide-react';
+import { PalettePanel, type PaletteAssetGroup } from '@shenbi/editor-ui';
 import type { PageSchema, Action, ActionChain, MethodDef, WatcherDef } from '@shenbi/schema';
+import { ActionSetterPanel } from './ActionSetterPanel';
 import {
   DndContext,
   closestCenter,
@@ -54,6 +23,14 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+
+function renderIcon(iconName?: string, size = 18, color?: string) {
+  if (!iconName) return <LucideIcons.Box size={size} color={color} />;
+  const IconComponent = (LucideIcons as any)[iconName];
+  if (!IconComponent) return <LucideIcons.Box size={size} color={color} />;
+  return <IconComponent size={size} strokeWidth={1.5} color={color} />;
+}
+
 // ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
@@ -67,48 +44,50 @@ export interface LogicFlowPanelProps {
 // Action type → icon/color mapping
 // ---------------------------------------------------------------------------
 
-const ACTION_TYPE_META: Record<string, { icon: React.ComponentType<any>; color: string; group: string }> = {
-  setState:     { icon: Activity,     color: 'text-green-500',  group: 'state' },
-  callMethod:   { icon: Play,         color: 'text-blue-500',   group: 'state' },
-  callProp:     { icon: ArrowRight,   color: 'text-slate-400',  group: 'state' },
-  fetch:        { icon: Globe,        color: 'text-emerald-500',group: 'data' },
-  callGateway:  { icon: Network,      color: 'text-violet-500', group: 'data' },
-  navigate:     { icon: Navigation,   color: 'text-cyan-500',   group: 'nav' },
-  setQuery:     { icon: Link,         color: 'text-cyan-400',   group: 'nav' },
-  message:      { icon: MessageSquare,color: 'text-sky-500',    group: 'feedback' },
-  notification: { icon: Bell,         color: 'text-amber-500',  group: 'feedback' },
-  confirm:      { icon: AlertCircle,  color: 'text-amber-600',  group: 'feedback' },
-  modal:        { icon: Square,       color: 'text-indigo-500', group: 'overlay' },
-  drawer:       { icon: PanelRight,   color: 'text-indigo-400', group: 'overlay' },
-  validate:     { icon: CheckCircle,  color: 'text-teal-500',   group: 'form' },
-  resetForm:    { icon: RotateCcw,    color: 'text-teal-400',   group: 'form' },
-  condition:    { icon: GitBranch,    color: 'text-yellow-500', group: 'flow' },
-  loop:         { icon: Repeat,       color: 'text-yellow-400', group: 'flow' },
-  batch:        { icon: Layers,       color: 'text-yellow-600', group: 'flow' },
-  debounce:     { icon: Clock,        color: 'text-orange-400', group: 'flow' },
-  throttle:     { icon: Timer,        color: 'text-orange-500', group: 'flow' },
-  script:       { icon: Code,         color: 'text-pink-500',   group: 'advanced' },
-  copy:         { icon: Copy,         color: 'text-slate-400',  group: 'advanced' },
-  download:     { icon: Download,     color: 'text-blue-400',   group: 'advanced' },
-  emit:         { icon: Send,         color: 'text-purple-400', group: 'advanced' },
+const ACTION_TYPE_META: Record<string, { icon: string; color: string; group: string; description?: string }> = {
+  setState:     { icon: 'Activity',     color: '#22c55e',  group: 'state', description: '修改页面状态或变量' },
+  callMethod:   { icon: 'Play',         color: '#3b82f6',  group: 'state', description: '调用页面中定义的其他方法' },
+  callProp:     { icon: 'ArrowRight',   color: '#94a3b8',  group: 'state', description: '触发组件暴露的属性回调' },
+  fetch:        { icon: 'Globe',        color: '#10b981',  group: 'data', description: '发送 HTTP 请求获取数据' },
+  callGateway:  { icon: 'Network',      color: '#8b5cf6',  group: 'data', description: '调用后端 Gateway 接口' },
+  navigate:     { icon: 'Navigation',   color: 'var(--color-primary-bg)',   group: 'nav', description: '页面路由跳转' },
+  setQuery:     { icon: 'Link',         color: 'var(--color-primary-bg)',   group: 'nav', description: '修改 URL 查询参数' },
+  message:      { icon: 'MessageSquare',color: '#0ea5e9',  group: 'feedback', description: '全局消息提示 (Message)' },
+  notification: { icon: 'Bell',         color: '#f59e0b',  group: 'feedback', description: '右侧通知提醒 (Notification)' },
+  confirm:      { icon: 'AlertCircle',  color: '#d97706',  group: 'feedback', description: '危险操作确认弹窗' },
+  modal:        { icon: 'Square',       color: '#6366f1',  group: 'overlay', description: '打开或关闭弹窗 (Modal)' },
+  drawer:       { icon: 'PanelRight',   color: '#818cf8',  group: 'overlay', description: '打开或关闭抽屉 (Drawer)' },
+  validate:     { icon: 'CheckCircle',  color: '#14b8a6',  group: 'form', description: '触发表单字段校验' },
+  resetForm:    { icon: 'RotateCcw',    color: '#2dd4bf',  group: 'form', description: '重置表单内容' },
+  condition:    { icon: 'GitBranch',    color: '#eab308',  group: 'flow', description: '条件分支控制 If/Else' },
+  loop:         { icon: 'Repeat',       color: '#facc15',  group: 'flow', description: '循环执行子动作列表' },
+  batch:        { icon: 'Layers',       color: '#ca8a04',  group: 'flow', description: '并行执行多个子动作' },
+  debounce:     { icon: 'Clock',        color: '#fb923c',  group: 'flow', description: '防抖：延迟并合并高频触发' },
+  throttle:     { icon: 'Timer',        color: '#f97316',  group: 'flow', description: '节流：降低高频触发的频率' },
+  script:       { icon: 'Code',         color: '#ec4899',  group: 'advanced', description: '编写自定义 JS 脚本' },
+  copy:         { icon: 'Copy',         color: '#94a3b8',  group: 'advanced', description: '复制文本到剪贴板' },
+  download:     { icon: 'Download',     color: '#60a5fa',  group: 'advanced', description: '下载文件或导出数据' },
+  emit:         { icon: 'Send',         color: '#c084fc',  group: 'advanced', description: '向父组件抛出自定义事件' },
 };
 
 // ---------------------------------------------------------------------------
-// Helper: build action list from schema
+// Types & Helper to list all logic flows
 // ---------------------------------------------------------------------------
 
-interface ActionFlowEntry {
-  id: string;
+export type ActionFlowCategory = 'method' | 'lifecycle' | 'watcher' | 'datasource';
+
+export interface ActionFlowDef {
+  id: string; // unique internal id for active tracking
   name: string;
-  category: 'method' | 'datasource' | 'lifecycle' | 'watcher';
+  category: ActionFlowCategory;
   body: ActionChain;
-  params?: string[] | undefined;
+  params?: any;
   extra?: string | undefined;
 }
 
-function buildActionFlowList(schema: PageSchema | undefined): ActionFlowEntry[] {
+export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
   if (!schema) return [];
-  const list: ActionFlowEntry[] = [];
+  const list: ActionFlowDef[] = [];
 
   // Methods
   for (const [name, def] of Object.entries(schema.methods ?? {})) {
@@ -194,17 +173,26 @@ function truncate(str: string, maxLen: number): string {
 // Component
 // ---------------------------------------------------------------------------
 
-export function LogicFlowPanel({
+export interface LogicOverlayProps {
+  schema: PageSchema;
+  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+  selectedId: string;
+  onClose: () => void;
+}
+
+export function LogicOverlay({
   schema,
   onPatchSchema,
-}: LogicFlowPanelProps) {
+  selectedId,
+  onClose,
+}: LogicOverlayProps) {
   const { t } = useTranslation('pluginSetter');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
   
-  // Method Creation State
-  const [addingMethod, setAddingMethod] = useState(false);
-  const [newMethodName, setNewMethodName] = useState('');
+  // Action Palette State
+  const [actionPickerPos, setActionPickerPos] = useState<{ x: number, y: number } | null>(null);
+
+  // Selected Action State
+  const [selectedActionIndex, setSelectedActionIndex] = useState<number | null>(null);
 
   // Editing ActionChain State
   const [editingMode, setEditingMode] = useState(false);
@@ -212,12 +200,6 @@ export function LogicFlowPanel({
   const [editError, setEditError] = useState<string | null>(null);
 
   const flowList = useMemo(() => buildActionFlowList(schema), [schema]);
-
-  const filteredList = useMemo(() => {
-    if (!searchQuery) return flowList;
-    const q = searchQuery.toLowerCase();
-    return flowList.filter((f) => f.name.toLowerCase().includes(q));
-  }, [flowList, searchQuery]);
 
   const selectedFlow = useMemo(
     () => flowList.find((f) => f.id === selectedId),
@@ -229,6 +211,7 @@ export function LogicFlowPanel({
 
   // Sync edit content when switching flows
   useEffect(() => {
+    setSelectedActionIndex(null); // Reset action selection on flow change
     if (selectedFlow) {
       setEditingJson(JSON.stringify(selectedFlow.body, null, 2));
       setEditError(null);
@@ -287,20 +270,6 @@ export function LogicFlowPanel({
     }
   };
 
-  const handleAddMethod = () => {
-    const name = newMethodName.trim();
-    if (!name || !onPatchSchema || !schema) return;
-    onPatchSchema({
-      methods: {
-        ...(schema.methods ?? {}),
-        [name]: { body: [] }
-      }
-    });
-    setAddingMethod(false);
-    setNewMethodName('');
-    setSelectedId(`method:${name}`); // auto select
-  };
-
   const handleSaveActionChain = () => {
     if (!selectedFlow || !onPatchSchema || !schema) return;
     try {
@@ -326,143 +295,54 @@ export function LogicFlowPanel({
     }
   };
 
-  const handleDeleteMethod = (name: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!onPatchSchema || !schema) return;
-    const newMethods = { ...(schema.methods ?? {}) };
-    delete newMethods[name];
-    onPatchSchema({ methods: newMethods });
-    if (selectedId === `method:${name}`) setSelectedId(null);
-  };
-
-  // Auto-select first item
-  React.useEffect(() => {
-    if (!selectedId && flowList.length > 0) {
-      setSelectedId(flowList[0]?.id ?? null);
-    }
-  }, [flowList, selectedId]);
-
-  if (!schema) {
-    return (
-      <div className="flex flex-col h-full bg-bg-panel text-text-primary items-center justify-center p-6">
-        <span className="text-[12px] text-text-secondary/70 text-center leading-relaxed">
-          当前文件不是页面类型，无法展示交互数据。
-        </span>
-      </div>
-    );
+  if (!selectedFlow) {
+    return null;
   }
 
   return (
-    <div className="flex flex-col h-full bg-bg-panel text-text-primary overflow-hidden">
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col md:flex-row min-h-0 min-w-0">
-
-        {/* Left Side: Action List */}
-        <div className="w-full md:w-[220px] lg:w-[260px] border-r border-border-ide/50 flex flex-col shrink-0 min-w-0">
-          <div className="p-2 border-b border-border-ide/40 flex bg-bg-sidebar items-center justify-between">
-            <div className="relative flex-1 mr-2">
-              <Search size={13} strokeWidth={1.5} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-secondary/50" />
-              <input
-                type="text"
-                placeholder={t('actions.searchPlaceholder', { defaultValue: '搜索方法...' })}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-text-primary/[0.03] dark:bg-text-primary/[0.05] border border-transparent rounded-md pl-7 pr-2.5 py-1 text-[11px] outline-none focus:bg-transparent focus:border-primary/50 focus:ring-1 focus:ring-primary/20 text-text-primary transition-colors h-7"
-              />
-            </div>
-            {onPatchSchema && (
+    <div className="flex w-full h-full bg-bg-panel text-text-primary overflow-hidden">
+      {/* Main Content Area: Action Chain Detail */}
+      <div className="flex-1 flex flex-col bg-bg-canvas min-w-0">
+        {/* Detail Header */}
+        <div className="p-3 border-b border-border-ide/50 bg-bg-sidebar flex items-center justify-between shrink-0 h-10">
+          <div className="flex items-center gap-2 min-w-0">
+            <CategoryIcon category={selectedFlow.category} />
+            <h3 className="text-[13px] font-medium truncate">{selectedFlow.name}</h3>
+          </div>
+          <div className="flex gap-2 shrink-0 items-center">
+            {selectedFlow.params && selectedFlow.params.length > 0 && (
+              <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-md border border-primary/20 font-medium">
+                {selectedFlow.params.length} params
+              </span>
+            )}
+            <span className="text-[10px] bg-text-primary/[0.05] text-text-secondary px-2 py-0.5 rounded-md font-medium mr-2">
+              {selectedFlow.body.length} actions
+            </span>
+            
+            {onPatchSchema && selectedFlow.category === 'method' && (
               <button
-                onClick={() => setAddingMethod(true)}
-                className="w-7 h-7 flex items-center justify-center shrink-0 text-text-secondary hover:text-primary hover:bg-primary/10 rounded-md transition-colors"
-                title="新增方法"
+                onClick={() => {
+                  setEditingMode(!editingMode);
+                  setEditingJson(JSON.stringify(selectedFlow.body, null, 2));
+                  setEditError(null);
+                }}
+                className={`text-[11px] px-2 py-1 rounded flex items-center gap-1 transition-colors ${
+                  editingMode ? 'bg-primary text-white hover:bg-primary/90' : 'bg-bg-activity-bar text-text-secondary hover:text-text-primary hover:bg-border-ide/40 border border-border-ide/40'
+                }`}
               >
-                <Plus size={14} strokeWidth={2} />
+                <Edit3 size={12} />
+                {editingMode ? '退出编辑' : '编辑 JSON'}
               </button>
             )}
-          </div>
-          <div className="flex-1 overflow-y-auto p-1.5 flex flex-col gap-0.5">
-            {addingMethod && (
-              <div className="flex flex-col gap-1.5 p-2 bg-text-primary/5 rounded-md border border-primary/30 shadow-inner mb-1">
-                <input
-                  autoFocus
-                  type="text"
-                  placeholder="新方法名"
-                  value={newMethodName}
-                  onChange={(e) => setNewMethodName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleAddMethod();
-                    if (e.key === 'Escape') setAddingMethod(false);
-                  }}
-                  className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
-                />
-                <div className="flex gap-1 justify-end mt-1">
-                  <button onClick={() => setAddingMethod(false)} className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors">
-                    <X size={12} strokeWidth={2} />
-                  </button>
-                  <button onClick={handleAddMethod} disabled={!newMethodName.trim()} className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none">
-                    <Check size={12} strokeWidth={2} />
-                  </button>
-                </div>
-              </div>
-            )}
-            {filteredList.length === 0 ? (
-              <div className="text-[11px] text-text-secondary/60 italic text-center py-8">
-                {flowList.length === 0 ? '暂无方法或动作' : '无匹配结果'}
-              </div>
-            ) : (
-              filteredList.map((flow) => (
-                <ActionListItem
-                  key={flow.id}
-                  name={flow.name}
-                  category={flow.category}
-                  actionCount={flow.body.length}
-                  extra={flow.extra}
-                  isActive={selectedId === flow.id}
-                  onClick={() => setSelectedId(flow.id)}
-                  onDelete={onPatchSchema && flow.category === 'method' ? (e) => handleDeleteMethod(flow.name, e) : undefined}
-                />
-              ))
-            )}
+            <button
+              onClick={onClose}
+              className="ml-2 w-6 h-6 flex items-center justify-center text-text-secondary hover:text-primary hover:bg-primary/10 rounded-md transition-colors"
+              title="关闭"
+            >
+              <X size={14} />
+            </button>
           </div>
         </div>
-
-        {/* Right Side: Action Chain Detail */}
-        <div className="flex-1 flex flex-col bg-bg-canvas min-w-0">
-          {selectedFlow ? (
-            <>
-              {/* Detail Header */}
-              <div className="p-3 border-b border-border-ide/50 bg-bg-sidebar flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <CategoryIcon category={selectedFlow.category} />
-                  <h3 className="text-[13px] font-medium truncate">{selectedFlow.name}</h3>
-                </div>
-                <div className="flex gap-2 shrink-0 items-center">
-                  {selectedFlow.params && selectedFlow.params.length > 0 && (
-                    <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-md border border-primary/20 font-medium">
-                      {selectedFlow.params.length} params
-                    </span>
-                  )}
-                  <span className="text-[10px] bg-text-primary/[0.05] text-text-secondary px-2 py-0.5 rounded-md font-medium mr-2">
-                    {selectedFlow.body.length} actions
-                  </span>
-                  
-                  {onPatchSchema && selectedFlow.category === 'method' && (
-                    <button
-                      onClick={() => {
-                        setEditingMode(!editingMode);
-                        setEditingJson(JSON.stringify(selectedFlow.body, null, 2));
-                        setEditError(null);
-                      }}
-                      className={`text-[11px] px-2 py-1 rounded flex items-center gap-1 transition-colors ${
-                        editingMode ? 'bg-primary text-white hover:bg-primary/90' : 'bg-bg-activity-bar text-text-secondary hover:text-text-primary hover:bg-border-ide/40 border border-border-ide/40'
-                      }`}
-                    >
-                      <Edit3 size={12} />
-                      {editingMode ? '退出编辑' : '编辑 JSON'}
-                    </button>
-                  )}
-                </div>
-              </div>
 
               <div className="flex-1 overflow-y-auto p-4 flex flex-col relative">
                 {editingMode ? (
@@ -486,9 +366,13 @@ export function LogicFlowPanel({
                       <span>该流暂无 Action 定义</span>
                       {onPatchSchema && selectedFlow.category === 'method' && (
                         <button
-                          onClick={() => {
-                            setEditingMode(true);
-                            setEditingJson(`[\n  {\n    "type": "message",\n    "content": "Hello Action!",\n    "level": "success"\n  }\n]`);
+                          onClick={(e) => {
+                             const rect = e.currentTarget.getBoundingClientRect();
+                             let top = rect.top - 20;
+                             if (top + 400 > window.innerHeight) {
+                               top = window.innerHeight - 420;
+                             }
+                             setActionPickerPos({ x: Math.max(20, rect.left - 150), y: Math.max(20, top) });
                           }}
                           className="bg-primary/10 hover:bg-primary/20 text-primary rounded px-3 py-1.5 flex items-center gap-1 transition-colors font-medium border border-primary/20"
                         >
@@ -510,8 +394,10 @@ export function LogicFlowPanel({
                               id={item.id} 
                               action={item.action} 
                               index={index} 
+                              isActive={selectedActionIndex === index}
+                              onClick={() => setSelectedActionIndex(index)}
                               onDelete={() => {
-                                if (!onPatchSchema || selectedFlow.category !== 'method') return;
+                                if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
                                 const newBody = [...selectedFlow.body];
                                 newBody.splice(index, 1);
                                 const newSchema = { ...schema };
@@ -523,54 +409,143 @@ export function LogicFlowPanel({
                                   },
                                 };
                                 onPatchSchema(newSchema);
+                                if (selectedActionIndex === index) {
+                                  setSelectedActionIndex(null);
+                                } else if (selectedActionIndex !== null && selectedActionIndex > index) {
+                                  setSelectedActionIndex(selectedActionIndex - 1);
+                                }
                               }}
                             />
                           ))}
                         </SortableContext>
                        </DndContext>
                        
-                       {onPatchSchema && selectedFlow.category === 'method' && (
+                       {onPatchSchema && selectedFlow.category === 'method' && !actionPickerPos && (
                          <div className="mt-2 py-2 flex justify-center">
                            <button
-                             onClick={() => {
-                               const newBody = [...selectedFlow.body, { type: 'message', content: 'New Action', level: 'info' }];
-                               const newSchema = { ...schema };
-                               newSchema.methods = {
-                                 ...(newSchema.methods ?? {}),
-                                 [selectedFlow.name]: {
-                                   ...newSchema.methods?.[selectedFlow.name],
-                                   body: newBody as any,
-                                 },
-                               };
-                               onPatchSchema(newSchema);
+                             onClick={(e) => {
+                               const rect = e.currentTarget.getBoundingClientRect();
+                               let top = rect.top - 20;
+                               if (top + 400 > window.innerHeight) {
+                                 top = window.innerHeight - 420;
+                               }
+                               setActionPickerPos({ x: Math.max(20, rect.left - 150), y: Math.max(20, top) });
                              }}
-                             className="opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/10 text-primary/60 hover:text-primary rounded-md px-4 py-1.5 flex items-center gap-2 text-[12px] font-medium border border-transparent hover:border-primary/20 w-fit"
+                             className="text-primary/70 hover:text-primary transition-colors hover:bg-primary/10 rounded-md px-4 py-1.5 flex items-center gap-2 text-[12px] font-medium border border-transparent hover:border-primary/20 w-fit cursor-pointer active:scale-95"
                            >
                              <Plus size={14} /> Add Action
                            </button>
                          </div>
                        )}
+                       
+                       {actionPickerPos && (
+                          <div className="fixed inset-0 z-[1000] bg-transparent" onClick={() => setActionPickerPos(null)}>
+                            <div 
+                              className="absolute bg-bg-panel border border-border-ide shadow-2xl rounded-xl overflow-hidden w-[360px] h-[400px] animate-in fade-in zoom-in-95 duration-200"
+                              style={{ left: actionPickerPos.x, top: actionPickerPos.y }}
+                              onClick={e => e.stopPropagation()}
+                            >
+                              <div className="w-full h-full">
+                                <PalettePanel
+                                  assetGroups={buildLogicFlowPaletteAssets()}
+                                  layout="grid"
+                                  insertKind="quick-insert"
+                                  variant="sidebar"
+                                  dragEnabled={false}
+                                  onInsert={(payload) => {
+                                    if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+                                    const type = payload.type;
+                                    const newBody = [...selectedFlow.body, { type } as Action];
+                                    const newSchema = { ...schema };
+                                    newSchema.methods = {
+                                      ...(newSchema.methods ?? {}),
+                                      [selectedFlow.name]: {
+                                        ...newSchema.methods?.[selectedFlow.name],
+                                        body: newBody as any,
+                                      },
+                                    };
+                                    onPatchSchema(newSchema);
+                                    setActionPickerPos(null);
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                       )}
                     </div>
                   )
                 )}
               </div>
-            </>
-          ) : (
-            <div className="flex-1 flex items-center justify-center text-text-secondary/50 text-[12px]">
-              选择左侧的方法或监听器查看详情
-            </div>
-          )}
-        </div>
       </div>
+      
+      {/* Right Side: Action Setter Panel */}
+      {selectedFlow && selectedActionIndex !== null && selectedFlow.body[selectedActionIndex] && (
+        <div className="w-[360px] bg-bg-panel border-l border-border-ide flex flex-col shrink-0 min-w-0 shadow-[-10px_0_20px_-10px_rgba(0,0,0,0.1)] z-10">
+          <ActionSetterPanel
+            action={selectedFlow.body[selectedActionIndex] as Action}
+            index={selectedActionIndex}
+            onUpdate={(idx, updatedAction) => {
+              if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+              const newBody = [...selectedFlow.body];
+              newBody[idx] = updatedAction;
+              const newSchema = { ...schema };
+              newSchema.methods = {
+                ...(newSchema.methods ?? {}),
+                [selectedFlow.name]: {
+                  ...newSchema.methods?.[selectedFlow.name],
+                  body: newBody as any,
+                },
+              };
+              onPatchSchema(newSchema);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Sub-components
+// Action Palette Helper
 // ---------------------------------------------------------------------------
 
-function CategoryIcon({ category }: { category: ActionFlowEntry['category'] }) {
+function buildLogicFlowPaletteAssets(): PaletteAssetGroup[] {
+  const groupNames: Record<string, string> = {
+    state: '状态与属性', data: '数据加载', nav: '路由导航', feedback: '消息反馈',
+    overlay: '视图覆盖', form: '表单控制', flow: '逻辑控制', advanced: '高级能力'
+  };
+
+  const groupsObj: Record<string, any[]> = {};
+  Object.keys(groupNames).forEach(g => { groupsObj[g] = []; });
+  
+  Object.entries(ACTION_TYPE_META).forEach(([type, meta]) => {
+     if (groupsObj[meta.group]) {
+       groupsObj[meta.group]!.push({
+         id: type,
+         type: type,
+         name: type,
+         description: meta.description || type,
+         icon: meta.icon,
+         color: meta.color,
+         sourceType: 'logic-flow',
+         groupId: meta.group,
+         groupName: groupNames[meta.group] || meta.group,
+         insertable: true,
+         draggable: false,
+         visibility: { sidebar: true, 'quick-insert': true, 'edge-insert': true },
+         dragPayload: { kind: 'component', type }
+       });
+     }
+  });
+
+  return Object.keys(groupsObj).map(groupId => ({
+    id: groupId,
+    name: groupNames[groupId] || groupId,
+    assets: groupsObj[groupId]!
+  })).filter(g => g.assets && g.assets.length > 0);
+}
+
+function CategoryIcon({ category }: { category: ActionFlowDef['category'] }) {
   switch (category) {
     case 'method': return <Terminal size={16} strokeWidth={1.5} className="text-primary shrink-0" />;
     case 'datasource': return <Globe size={16} strokeWidth={1.5} className="text-green-500 shrink-0" />;
@@ -590,7 +565,7 @@ function ActionListItem({
   onDelete,
 }: {
   name: string;
-  category: ActionFlowEntry['category'];
+  category: ActionFlowDef['category'];
   actionCount: number;
   extra?: string | undefined;
   isActive?: boolean | undefined;
@@ -645,9 +620,8 @@ function ActionListItem({
   );
 }
 
-function ActionCard({ action, index, dragProps, onDelete }: { action: Action; index: number; dragProps?: any; onDelete?: () => void }) {
-  const meta = ACTION_TYPE_META[action.type] ?? { icon: Zap, color: 'text-text-secondary', group: 'unknown' };
-  const Icon = meta.icon;
+function ActionCard({ action, index, dragProps, onDelete, isActive, onClick }: { action: Action; index: number; dragProps?: any; onDelete?: () => void; isActive?: boolean; onClick?: () => void; }) {
+  const meta = ACTION_TYPE_META[action.type] ?? { icon: 'Zap', color: 'text-text-secondary', group: 'unknown' };
   const summary = getActionSummary(action);
 
   // Sub-chains for expandable actions
@@ -675,12 +649,19 @@ function ActionCard({ action, index, dragProps, onDelete }: { action: Action; in
   }
 
   return (
-    <div className="bg-bg-sidebar/80 backdrop-blur-sm border border-border-ide/40 rounded-lg p-3 hover:border-border-ide/70 transition-colors group flex relative pr-8">
+    <div 
+      onClick={(e) => {
+        // Prevent clicking delete button from triggering card click
+        if (onClick) onClick();
+      }}
+      className={`bg-bg-sidebar/80 backdrop-blur-sm border rounded-lg p-3 transition-colors group flex relative pr-8 cursor-pointer
+      ${isActive ? 'border-primary ring-1 ring-primary/20 bg-primary/[0.03]' : 'border-border-ide/40 hover:border-border-ide/70'}`}
+    >
       
       {/* Drag Handle Layer - Absolute overlay for the card or explicitly on the left */}
       <div 
         {...dragProps} 
-        className="absolute left-0 top-0 bottom-0 w-6 flex items-center justify-center cursor-grab active:cursor-grabbing text-border-ide/40 hover:text-text-secondary transition-colors"
+        className="absolute left-0 top-0 bottom-0 w-6 flex items-center justify-center cursor-grab active:cursor-grabbing text-text-secondary/40 hover:text-primary transition-colors"
       >
         <div className="flex flex-col gap-0.5">
           <div className="w-1 h-1 bg-current rounded-full"></div>
@@ -696,7 +677,9 @@ function ActionCard({ action, index, dragProps, onDelete }: { action: Action; in
           <span className="text-[10px] text-text-secondary/50 font-mono w-5 shrink-0 text-right">
             {index + 1}
           </span>
-          <Icon size={14} strokeWidth={1.5} className={`${meta.color} shrink-0`} />
+          <div className="shrink-0 leading-none pb-0.5">
+            {renderIcon(meta.icon, 14, meta.color)}
+          </div>
           <span className="text-[10px] font-semibold text-text-secondary uppercase tracking-wide">
             {action.type}
           </span>
@@ -739,7 +722,7 @@ function ActionCard({ action, index, dragProps, onDelete }: { action: Action; in
   );
 }
 
-export function SortableActionCard({ id, action, index, onDelete }: { id: string, action: Action; index: number; onDelete?: () => void }) {
+export function SortableActionCard({ id, action, index, onDelete, isActive, onClick }: { id: string, action: Action; index: number; onDelete?: () => void; isActive?: boolean; onClick?: () => void; }) {
   const {
     attributes,
     listeners,

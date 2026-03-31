@@ -3,7 +3,6 @@ import { useExecutionStore } from '../store/executionStore';
 import { ExecutionOutput } from './ExecutionOutput';
 import { i18n } from '@shenbi/i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
-import { LogicFlowPanel } from '../panels/LogicFlowPanel';
 
 export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
   const [activeTab, setActiveTab] = useState('problems');
@@ -58,11 +57,6 @@ export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
             onClick={() => setActiveTab('terminal')}
           />
           <ConsoleTab
-            label={i18n.t('console.actions', { ns: 'editorUi', defaultValue: 'Actions / Logic' })}
-            active={activeTab === 'actions'}
-            onClick={() => setActiveTab('actions')}
-          />
-          <ConsoleTab
             label={i18n.t('console.gatewayExecution', { ns: 'editorUi', defaultValue: 'Gateway Execution' })}
             active={activeTab === 'gatewayExecution'}
             onClick={() => setActiveTab('gatewayExecution')}
@@ -70,9 +64,7 @@ export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
         </div>
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
-        {activeTab === 'actions' ? (
-          <LogicFlowPanel schema={liveSchema} onPatchSchema={handlePatchSchema} />
-        ) : activeTab === 'gatewayExecution' ? (
+        {activeTab === 'gatewayExecution' ? (
           <ExecutionOutput />
         ) : (
           <div className="h-full overflow-y-auto p-3 font-mono text-[12px] text-text-secondary bg-bg-panel">

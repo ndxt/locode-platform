@@ -11,7 +11,10 @@ import {
   Trash2,
   Check,
   X,
+  Code
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { LogicOverlay } from '@shenbi/editor-plugin-logic-flow';
 import { useTranslation } from '@shenbi/i18n';
 import type {
   PageSchema,
@@ -41,6 +44,10 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
   const [newStateKey, setNewStateKey] = useState('');
   const [newStateDefault, setNewStateDefault] = useState('');
 
+  const [addingMethod, setAddingMethod] = useState(false);
+  const [newMethodName, setNewMethodName] = useState('');
+  const [activeMethodId, setActiveMethodId] = useState<string | null>(null);
+
   if (!schema) {
     return (
       <div className="flex flex-col h-full bg-bg-sidebar text-text-primary items-center justify-center p-6">
@@ -56,6 +63,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
   const computedEntries = Object.entries(schema.computed ?? {});
   const dataSourceEntries = Object.entries(schema.dataSources ?? {});
   const syncToUrlEntries = schema.syncToUrl ?? [];
+  const methodEntries = Object.entries(schema.methods ?? {});
 
   // Handlers for State CRUD
   const handleAddState = () => {
@@ -89,6 +97,32 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
     const newState = { ...(schema.state ?? {}) };
     delete newState[key];
     onPatchSchema({ state: newState });
+  };
+
+  const handleAddMethod = () => {
+    const name = newMethodName.trim();
+    if (!name || !onPatchSchema) return;
+
+    onPatchSchema({
+      methods: {
+        ...(schema.methods ?? {}),
+        [name]: { body: [] },
+      },
+    });
+
+    setAddingMethod(false);
+    setNewMethodName('');
+    setActiveMethodId(`method:${name}`); // auto-open new method
+  };
+
+  const handleDeleteMethod = (name: string) => {
+    if (!onPatchSchema) return;
+    const newMethods = { ...(schema.methods ?? {}) };
+    delete newMethods[name];
+    onPatchSchema({ methods: newMethods });
+    if (activeMethodId === `method:${name}`) {
+      setActiveMethodId(null);
+    }
   };
 
   return (
@@ -181,6 +215,56 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
           )}
         </DataGroup>
 
+        {/* Methods / Actions */}
+        <DataGroup
+          title="页面动作 (Methods)"
+          icon={<Code size={14} strokeWidth={1.5} className="text-yellow-600 dark:text-yellow-400" />}
+          count={methodEntries.length}
+          onAdd={onPatchSchema ? () => setAddingMethod(true) : undefined}
+        >
+          {methodEntries.length === 0 && !addingMethod ? (
+            <EmptyHint text="暂无动作或方法" />
+          ) : (
+            <>
+              {methodEntries.map(([name, def]) => (
+                <div key={name}>
+                  <DataItem
+                    name={name}
+                    type={`${def.body?.length ?? 0} actions`}
+                    value="点击编排逻辑流"
+                    onClick={() => setActiveMethodId(`method:${name}`)}
+                    onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
+                  />
+                </div>
+              ))}
+              {addingMethod && (
+                <div className="flex flex-col gap-1.5 p-2 bg-text-primary/5 rounded-md border border-primary/30 shadow-inner mb-1">
+                  <input
+                    autoFocus
+                    type="text"
+                    placeholder="新方法名 (如 onSubmit)"
+                    value={newMethodName}
+                    onChange={(e) => setNewMethodName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleAddMethod();
+                      if (e.key === 'Escape') setAddingMethod(false);
+                    }}
+                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                  />
+                  <div className="flex gap-1 justify-end mt-1">
+                    <button onClick={() => setAddingMethod(false)} className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors">
+                      <X size={12} strokeWidth={2} />
+                    </button>
+                    <button onClick={handleAddMethod} disabled={!newMethodName.trim()} className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none">
+                      <Check size={12} strokeWidth={2} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </DataGroup>
+
         {/* Computed */}
         {computedEntries.length > 0 && (
           <DataGroup
@@ -241,6 +325,30 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
           </DataGroup>
         )}
       </div>
+
+      {/* Logic Overlay Portal */}
+      {activeMethodId && createPortal(
+        <>
+          <div 
+            className="fixed inset-0 z-[95]" 
+            style={{ left: '310px' }}
+            onClick={() => setActiveMethodId(null)}
+          />
+          <div 
+            className="fixed inset-y-0 z-[100] bg-bg-panel border-r border-border-ide/60 shadow-[20px_0_40px_rgba(0,0,0,0.2)] flex flex-col relative animate-in slide-in-from-left-4 duration-200"
+            style={{ left: '310px', width: '760px', maxWidth: 'calc(100vw - 310px)' }}
+          >
+            <LogicOverlay
+              schema={schema}
+              onPatchSchema={onPatchSchema}
+              selectedId={activeMethodId}
+              onClose={() => setActiveMethodId(null)}
+            />
+          </div>
+        </>,
+        document.body
+      )}
+
     </div>
   );
 }
@@ -340,16 +448,21 @@ function DataItem({
   type,
   value,
   isFunction = false,
+  onClick,
   onDelete,
 }: {
   name: string;
   type: string;
   value: string;
   isFunction?: boolean | undefined;
+  onClick?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
 }) {
   return (
-    <div className="flex flex-col group py-1.5 px-2 rounded-md hover:bg-text-primary/5 transition-colors border border-transparent hover:border-border-ide/30 relative">
+    <div 
+      className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} relative`}
+      onClick={onClick}
+    >
       <div className="flex justify-between items-center mb-1.5 pr-5">
         <span
           className={`text-[12px] font-mono font-medium ${isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
@@ -365,7 +478,10 @@ function DataItem({
       
       {onDelete && (
         <button
-          onClick={onDelete}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
           className="absolute top-1.5 right-1.5 p-1 text-text-secondary/40 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded hover:bg-red-500/10"
           title="删除"
         >
