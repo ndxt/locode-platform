@@ -52,7 +52,7 @@ public class DictionaryController extends BaseController {
     /**
      * 查询所有字典目录列表
      *
-     * @param topUnit    指需要的属性名
+     * @param topUnit  只能查询某一个租户下的数据字典
      * @param pageDesc 分页信息
      * @param request  {@link HttpServletRequest}
      * @return PageQueryResult
@@ -65,7 +65,7 @@ public class DictionaryController extends BaseController {
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
-        //searchColumn.put("topUnit", topUnit);
+        searchColumn.put("topUnit", topUnit);
         List<DataCatalog> listObjects = dictionaryManager.listDataCatalogs(searchColumn, pageDesc);
 
         return PageQueryResult.createResult(
@@ -83,7 +83,11 @@ public class DictionaryController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
     public DataCatalog getCatalog(@PathVariable String catalogCode, String topUnit) {
-        return dictionaryManager.getCatalogIncludeDataPiece(catalogCode);
+        DataCatalog dataCatalog = dictionaryManager.getCatalogIncludeDataPiece(catalogCode);
+        if(StringUtils.equals(dataCatalog.getTopUnit(), topUnit)){
+            return dataCatalog;
+        }
+        return null;
     }
 
     /**
@@ -98,8 +102,8 @@ public class DictionaryController extends BaseController {
     )
     @RequestMapping(value = "/exists/{catalogCode}", method = {RequestMethod.GET})
     @WrapUpResponseBody(contentType = WrapUpContentType.RAW)
-    @CertificateFilter(topUnit = "topUnit")
-    public boolean isExistsCatalogCode(@PathVariable String catalogCode, String topUnit) {
+    @CertificateFilter
+    public boolean isExistsCatalogCode(@PathVariable String catalogCode) {
         DataCatalog dbDataCatalog = dictionaryManager.getDataCatalog(catalogCode);
         return dbDataCatalog != null;
     }
@@ -159,15 +163,19 @@ public class DictionaryController extends BaseController {
     public List<DataDictionary>  getDataDictionaryDetail(
             @Parameter(description = "数据字典的类别代码", required = true) @PathVariable String catalogCode,
             String topUnit, HttpServletRequest request) {
+
+        DataCatalog catalog = dictionaryManager.getDataCatalog(catalogCode);
+        if(catalog == null || !StringUtils.equals(catalog.getTopUnit(), topUnit)){
+            return null;
+        }
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
         searchColumn.put("catalogCode", catalogCode);
-        List<DataDictionary> datas = dictionaryManager.listDataDictionaries(searchColumn);
-        DataCatalog catalog = dictionaryManager.getDataCatalog(catalogCode);
-        if (catalog !=null && "T".equals(catalog.getCatalogType())) {
-            CollectionsOpt.sortAsTree(datas,
+        List<DataDictionary> dictionaries = dictionaryManager.listDataDictionaries(searchColumn);
+        if ("T".equals(catalog.getCatalogType())) {
+            CollectionsOpt.sortAsTree(dictionaries,
                     (p, c) -> StringUtils.equals(p.getDataCode(), c.getExtraCode()));
         }
-        return datas;
+        return dictionaries;
     }
 
     @Operation(summary = "导入excel到数据字典明细")
@@ -191,7 +199,7 @@ public class DictionaryController extends BaseController {
                 dictionaries.add(dataDictionary);
             }
             DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
-            if (dataCatalog == null) {
+            if (dataCatalog == null || !StringUtils.equals(dataCatalog.getTopUnit(), topUnit)) {
                 return null;
             }
             dictionaryManager.updateDataDictionaryPiece(dataCatalog, dictionaries);
@@ -209,6 +217,11 @@ public class DictionaryController extends BaseController {
     public void exportDictionary(@PathVariable String catalogCode, String topUnit,
                                  HttpServletRequest request, HttpServletResponse response)
             throws IOException{
+        DataCatalog dataCatalog = dictionaryManager.getDataCatalog(catalogCode);
+        if (dataCatalog == null || !StringUtils.equals(dataCatalog.getTopUnit(), topUnit)) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    this.getI18nMessage("error.403.permission_denied", request));
+        }
         Map<String, Object> searchColumn = new HashMap<>();
         searchColumn.put("catalogCode", catalogCode);
         List<DataDictionary> data = dictionaryManager.listDataDictionaries(searchColumn);

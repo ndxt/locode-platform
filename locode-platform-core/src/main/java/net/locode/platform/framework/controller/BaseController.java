@@ -82,26 +82,25 @@ public abstract class BaseController {
             logger.error("未知错误，cause by {}", request.getRequestURL().toString());
             return;
         }
-        if (ex instanceof ObjectException objex){
+        if (ex instanceof ObjectException objEx){
             logger.error("{} 请求：{} 发生错误：\r\n {}", request.getMethod(), request.getRequestURL().toString(), ex.getMessage());
-            if(WebOptUtils.exceptionNotAsHttpError &&
-                    (objex.getExceptionCode() == ResponseData.ERROR_USER_NOT_LOGIN ||
-                            objex.getExceptionCode() == ResponseData.ERROR_UNAUTHORIZED ) ){
+            if( objEx.getExceptionCode() == ResponseData.ERROR_USER_NOT_LOGIN ||
+                            objEx.getExceptionCode() == ResponseData.ERROR_UNAUTHORIZED  ){
                 JsonResultUtils.writeHttpErrorMessage(ResponseData.ERROR_UNAUTHORIZED, //objex.getExceptionCode(),
                         getI18nMessage(ResponseData.ERROR_NOT_LOGIN_MSG, request), response);
             } else {
                 //String error500 =  messageSource.getMessage("error.500.unknown", null, WebOptUtils.getCurrentLocale(request));
                 ResponseMapData responseData =
-                        new ResponseMapData(objex.getExceptionCode(),
-                                this.logDebug ? ObjectException.extortExceptionOriginMessage(objex) :
-                                        getI18nMessage("error.500.unknown", request));
+                        new ResponseMapData(objEx.getExceptionCode(),
+                                this.logDebug ? ObjectException.extortExceptionOriginMessage(objEx) :
+                                        objEx.getMessage());
                 if(this.logDebug) {
-                    responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(objex, trace_info_size));
+                    responseData.addResponseData("trace", ObjectException.extortExceptionTraceMessage(objEx, trace_info_size));
                 } else {
-                    responseData.addResponseData("originMessage", ObjectException.extortExceptionOriginMessage(objex));
-                    logger.error(ObjectException.extortExceptionTraceMessage(objex, trace_info_size));
+                    responseData.addResponseData("originMessage", ObjectException.extortExceptionOriginMessage(objEx));
+                    logger.error(ObjectException.extortExceptionTraceMessage(objEx, trace_info_size));
                 }
-                responseData.addResponseData("object", objex.getObjectData());
+                responseData.addResponseData("object", objEx.getObjectData());
                 JsonResultUtils.writeResponseDataAsJson(responseData, response);
             }
             return;
