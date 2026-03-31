@@ -81,7 +81,11 @@ public class OrganizeController extends BaseController {
     @Operation(summary = "获取机构信息")
     @CertificateFilter(topUnit = "topUnit")
     public UnitInfo getUnitByCode(@PathVariable String unitCode, String topUnit) {
-        return organizeManager.getUnitByCode(unitCode);
+        UnitInfo unitInfo = organizeManager.getUnitByCode(unitCode);
+        if(unitInfo == null || !unitInfo.getTopUnit().equals(topUnit)){
+            return null;
+        }
+        return unitInfo;
     }
 
     @GetMapping("/list/unit")

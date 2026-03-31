@@ -102,7 +102,11 @@ public class RolePowerController extends BaseController {
     @Operation(summary = "获取角色信息")
     @CertificateFilter(topUnit = "topUnit")
     public RoleInfo getRoleByCode(@PathVariable String roleCode, String topUnit) {
-        return rolePowerManager.getRoleByCode(roleCode);
+        RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
+        if(roleInfo==null || !roleInfo.getTopUnit().equals(topUnit)){
+            return null;
+        }
+        return roleInfo;
     }
 
     @GetMapping("/topUnitRole/{topUnit}")
