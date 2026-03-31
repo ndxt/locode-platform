@@ -46,8 +46,154 @@
 .action-flow__header-right {
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+/* ========================================================================= */
+/* Method Params Editor                                                      */
+/* ========================================================================= */
+
+.af-params {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border-ide);
+  background: var(--color-bg-canvas);
+  font-size: 11px;
+}
+
+.af-params__label {
+  font-weight: 600;
+  color: var(--color-text-muted);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 10px;
+}
+
+.af-params__list {
+  display: flex;
+  align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.af-params__empty {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.af-params__tag {
+  background: var(--color-node-bg);
+  border: 1px solid var(--color-border-ide);
+  padding: 2px 8px;
+  border-radius: 12px;
+  color: var(--color-text-primary);
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  font-size: 10px;
+}
+
+.af-params__edit-btn {
+  background: transparent;
+  border: 1px dashed var(--color-border-ide);
+  border-radius: 12px;
+  padding: 2px 8px;
+  color: var(--color-primary);
+  cursor: pointer;
+  margin-left: 4px;
+  font-size: 10px;
+  transition: all 0.1s ease;
+}
+
+.af-params__edit-btn:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
+
+.af-params--editing {
+  background: var(--color-primary-bg);
+  border-bottom-color: var(--color-primary);
+}
+
+.af-params__edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.af-params__input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.af-params__input {
+  flex: 1;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-ide);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  color: var(--color-text-primary);
+  outline: none;
+}
+
+.af-params__input:focus {
+  border-color: var(--color-primary);
+}
+
+.af-params__del-btn {
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.af-params__del-btn:hover {
+  background: var(--color-bg-panel);
+  color: var(--color-text-primary);
+}
+
+.af-params__add-btn {
+  background: transparent;
+  border: 1px dashed var(--color-border-ide);
+  color: var(--color-text-secondary);
+  padding: 6px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.af-params__add-btn:hover {
+  border-color: var(--color-text-secondary);
+  color: var(--color-text-primary);
+}
+
+.af-params__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.af-params__btn {
+  background: transparent;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 4px;
+  padding: 4px 10px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.af-params__btn--primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-inverse);
 }
 
 .action-flow__badge {

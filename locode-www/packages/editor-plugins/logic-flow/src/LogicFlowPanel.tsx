@@ -619,6 +619,83 @@ export function SortableActionCard({
 
 
 // ===========================================================================
+// MethodParamsEditor
+// ===========================================================================
+
+function MethodParamsEditor({
+  params = [], onChange,
+}: {
+  params: string[] | undefined;
+  onChange: (newParams: string[]) => void;
+}) {
+  const [editingParams, setEditingParams] = useState<string[]>([...params]);
+  const [isEditing, setIsEditing] = useState(false);
+
+  // Sync when prop changes
+  useEffect(() => { setEditingParams([...params]); }, [params, isEditing]);
+
+  const handleSave = () => {
+    const cleaned = editingParams.map((p) => p.trim()).filter((p) => p.length > 0);
+    onChange(cleaned);
+    setIsEditing(false);
+  };
+
+  if (!isEditing) {
+    return (
+      <div className="af-params">
+        <div className="af-params__label">参数 (Params)</div>
+        <div className="af-params__list">
+          {params.length === 0 ? (
+            <span className="af-params__empty">无参数</span>
+          ) : (
+            params.map((p, i) => <span key={i} className="af-params__tag">{p}</span>)
+          )}
+          <button onClick={() => setIsEditing(true)} className="af-params__edit-btn">编辑</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="af-params af-params--editing">
+      <div className="af-params__label">参数 (Params)</div>
+      <div className="af-params__edit-list">
+        {editingParams.map((p, i) => (
+          <div key={i} className="af-params__input-row">
+            <input
+              autoFocus={i === editingParams.length - 1}
+              value={p}
+              onChange={(e) => {
+                const copy = [...editingParams];
+                copy[i] = e.target.value.replace(/[^a-zA-Z0-9_]/g, '');
+                setEditingParams(copy);
+              }}
+              placeholder="参数名"
+              className="af-params__input"
+            />
+            <button
+              onClick={() => setEditingParams(editingParams.filter((_, idx) => idx !== i))}
+              className="af-params__del-btn"
+            ><X size={12} /></button>
+          </div>
+        ))}
+        <button
+          onClick={() => setEditingParams([...editingParams, ''])}
+          className="af-params__add-btn"
+        >
+          <Plus size={12} /> 添加参数
+        </button>
+      </div>
+      <div className="af-params__actions">
+        <button onClick={() => setIsEditing(false)} className="af-params__btn">取消</button>
+        <button onClick={handleSave} className="af-params__btn af-params__btn--primary">保存</button>
+      </div>
+    </div>
+  );
+}
+
+
+// ===========================================================================
 // CategoryIcon
 // ===========================================================================
 
@@ -727,6 +804,14 @@ export function LogicOverlay({
     });
   };
 
+  const patchFlowParams = (newParams: string[]) => {
+    if (!onPatchSchema || !schema || !selectedFlow || selectedFlow.category !== 'method') return;
+    onPatchSchema({
+      ...schema,
+      methods: { ...(schema.methods ?? {}), [selectedFlow.name]: { ...schema.methods?.[selectedFlow.name], body: selectedFlow.body as any, params: newParams } },
+    });
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
     setActiveDragId(String(event.active.id));
     setSelectedActionIndex(null);
@@ -806,10 +891,6 @@ export function LogicOverlay({
           <h3 className="action-flow__header-title">{selectedFlow.name}</h3>
         </div>
         <div className="action-flow__header-right">
-          {selectedFlow.params && selectedFlow.params.length > 0 && (
-            <span className="action-flow__badge action-flow__badge--params">{selectedFlow.params.length} params</span>
-          )}
-          <span className="action-flow__badge action-flow__badge--count">{selectedFlow.body.length} actions</span>
           {canEdit && (
             <button
               onClick={() => { setEditingMode(!editingMode); setEditingJson(JSON.stringify(selectedFlow.body, null, 2)); setEditError(null); }}
@@ -824,6 +905,13 @@ export function LogicOverlay({
       </div>
 
       <div className="action-flow__body">
+        {canEdit && !editingMode && (
+          <MethodParamsEditor
+            params={selectedFlow.params}
+            onChange={patchFlowParams}
+          />
+        )}
+        
         {editingMode ? (
           <div className="action-flow__json-editor">
             <textarea value={editingJson} onChange={(e) => setEditingJson(e.target.value)} className="action-flow__json-textarea" />
