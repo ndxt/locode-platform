@@ -424,9 +424,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   flex-shrink: 0;
 }
 
@@ -439,21 +439,15 @@
 }
 
 .af-picker__tile-name {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--color-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .af-picker__tile-type {
-  font-size: 9px;
+  font-size: 8px;
   color: var(--color-text-muted);
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .af-picker__empty {

@@ -252,7 +252,7 @@ function ConnectorInsertPoint({
                         className="af-picker__tile"
                       >
                         <div className="af-picker__tile-icon" style={{ backgroundColor: `${item.color}18` }}>
-                          {renderIcon(item.icon, 16, item.color)}
+                          {renderIcon(item.icon, 14, item.color)}
                         </div>
                         <div className="af-picker__tile-text">
                           <span className="af-picker__tile-name">{item.displayName}</span>
