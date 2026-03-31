@@ -8,7 +8,7 @@
         <template v-if="listParams.listVariables.length">
             <div>设置流程变量</div>
             <div class="params">
-                <a-form-item :label="v.varDesc" v-for="(v, i) in listParams.listVariables" :key="i"
+                <a-form-item v-for="(v, i) in listParams.listVariables" :key="i" :label="v.varDesc"
                     :labelCol="{ span: 8 }">
                     <a-input v-model:value="formData.variables[v.varName]" size="small" :placeholder="v.varName" />
                 </a-form-item>
@@ -17,7 +17,7 @@
         <template v-if="listParams.listStages.length">
             <div>设置流程阶段</div>
             <div class="params">
-                <a-form-item :label="v.stageName" v-for="(v, i) in listParams.listStages" :key="i"
+                <a-form-item v-for="(v, i) in listParams.listStages" :key="i" :label="v.stageName"
                     :labelCol="{ span: 8 }">
                     <a-input v-model:value="formData.stages[v.stageCode]" size="small" :placeholder="v.stageCode" />
                 </a-form-item>
@@ -26,7 +26,7 @@
         <template v-if="listParams.listRoles.length">
             <div>设置办件角色</div>
             <div class="params">
-                <a-form-item :label="v.roleName" v-for="(v, i) in listParams.listRoles" :key="i"
+                <a-form-item v-for="(v, i) in listParams.listRoles" :key="i" :label="v.roleName"
                     :labelCol="{ span: 8 }">
                     <a-select v-model:value="formData.roles[v.roleCode]" allowClear showSearch size="small"
                         :options="userOptions" optionFilterProp="label" :dropdownMatchSelectWidth="false"
@@ -37,7 +37,7 @@
         <template v-if="listParams.listOrganizes.length">
             <div>设置组织角色</div>
             <div class="params">
-                <a-form-item :label="v.roleName" v-for="(v, i) in listParams.listOrganizes" :key="i"
+                <a-form-item v-for="(v, i) in listParams.listOrganizes" :key="i" :label="v.roleName"
                     :labelCol="{ span: 8 }">
                     <a-select v-model:value="formData.organizes[v.roleCode]" allowClear showSearch size="small"
                         :options="userOptions" optionFilterProp="label" :dropdownMatchSelectWidth="false"
