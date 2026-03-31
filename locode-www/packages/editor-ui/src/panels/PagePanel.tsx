@@ -50,7 +50,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
 
   const [addingMethod, setAddingMethod] = useState(false);
   const [newMethodName, setNewMethodName] = useState('');
-  
+
   const [activeMethodId, setActiveMethodId] = useState<string | null>(null);
   const [activeStateKey, setActiveStateKey] = useState<string | null>(null);
   const [activeParamKey, setActiveParamKey] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
       // To align with the top of the Sidebar (including its tabs), we find the parent container.
       const sidebarContainer = containerRef.current.closest('[data-shenbi-shortcut-area="sidebar"]');
       const targetRect = sidebarContainer ? sidebarContainer.getBoundingClientRect() : rect;
-      
+
       setOverlayStyle({
         left: targetRect.right,
         top: Math.max(0, targetRect.top),
@@ -139,8 +139,8 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
 
     let parsedDefault: any = newParamDefault;
     try {
-      if ((newParamDefault.trim().startsWith('{') && newParamDefault.trim().endsWith('}')) || 
-          (newParamDefault.trim().startsWith('[') && newParamDefault.trim().endsWith(']'))) {
+      if ((newParamDefault.trim().startsWith('{') && newParamDefault.trim().endsWith('}')) ||
+        (newParamDefault.trim().startsWith('[') && newParamDefault.trim().endsWith(']'))) {
         parsedDefault = JSON.parse(newParamDefault);
       }
     } catch {
@@ -207,11 +207,11 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
           ) : (
             <>
               {paramsEntries.map(([name, value]) => (
-                <DataItem 
-                  key={name} 
-                  name={name} 
-                  type={typeof value} 
-                  value={formatValue(value)} 
+                <DataItem
+                  key={name}
+                  name={name}
+                  type={typeof value}
+                  value={formatValue(value)}
                   onClick={() => handleOpenOverlay('param', name)}
                   onDelete={onPatchSchema ? () => handleDeleteParam(name) : undefined}
                 />
@@ -443,35 +443,35 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
 
       {/* Logic Overlay / Variable Editor Panel */}
       {(activeMethodId || activeStateKey || activeParamKey) && (
-          <div 
-            className="fixed z-[9999] bg-bg-panel border-l border-r border-border-ide/60 shadow-[8px_0_24px_rgba(0,0,0,0.15)] flex flex-col animate-in slide-in-from-left-4 duration-200"
-            style={{ 
-              left: `${overlayStyle.left}px`, 
-              top: `${overlayStyle.top}px`,
-              bottom: `${overlayStyle.bottom}px`,
-              width: activeMethodId ? '760px' : '360px', 
-              maxWidth: `calc(100vw - ${overlayStyle.left}px)` 
-            }}
-          >
-            {activeMethodId ? (
-              <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
-                <LogicOverlay
-                  schema={schema}
-                  onPatchSchema={onPatchSchema}
-                  selectedId={activeMethodId}
-                  onClose={handleCloseOverlay}
-                />
-              </React.Suspense>
-            ) : (
-              <VariableEditorPanel
-                type={activeStateKey ? 'state' : 'param'}
-                name={(activeStateKey || activeParamKey) ?? ''}
+        <div
+          className="fixed z-[9999] bg-bg-panel border-l border-r border-border-ide/60 dark:border-white/10 shadow-[8px_0_24px_rgba(0,0,0,0.15)] dark:shadow-[-8px_0_32px_rgba(0,0,0,0.6)] flex flex-col animate-in slide-in-from-left-4 duration-200"
+          style={{
+            left: `${overlayStyle.left}px`,
+            top: `${overlayStyle.top}px`,
+            bottom: `${overlayStyle.bottom}px`,
+            width: activeMethodId ? '760px' : '360px',
+            maxWidth: `calc(100vw - ${overlayStyle.left}px)`
+          }}
+        >
+          {activeMethodId ? (
+            <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
+              <LogicOverlay
                 schema={schema}
                 onPatchSchema={onPatchSchema}
+                selectedId={activeMethodId}
                 onClose={handleCloseOverlay}
               />
-            )}
-          </div>
+            </React.Suspense>
+          ) : (
+            <VariableEditorPanel
+              type={activeStateKey ? 'state' : 'param'}
+              name={(activeStateKey || activeParamKey) ?? ''}
+              schema={schema}
+              onPatchSchema={onPatchSchema}
+              onClose={handleCloseOverlay}
+            />
+          )}
+        </div>
       )}
 
     </div>
@@ -482,13 +482,13 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
 // Variable Editor Panel
 // ---------------------------------------------------------------------------
 
-function VariableEditorPanel({ 
-  type, 
-  name, 
-  schema, 
-  onPatchSchema, 
-  onClose 
-}: { 
+function VariableEditorPanel({
+  type,
+  name,
+  schema,
+  onPatchSchema,
+  onClose
+}: {
   type: 'state' | 'param';
   name: string;
   schema: PageSchema;
@@ -508,8 +508,8 @@ function VariableEditorPanel({
     if (!onPatchSchema) return;
     let finalValue: any = localDefault;
     try {
-      if ((localDefault.trim().startsWith('{') && localDefault.trim().endsWith('}')) || 
-          (localDefault.trim().startsWith('[') && localDefault.trim().endsWith(']'))) {
+      if ((localDefault.trim().startsWith('{') && localDefault.trim().endsWith('}')) ||
+        (localDefault.trim().startsWith('[') && localDefault.trim().endsWith(']'))) {
         finalValue = JSON.parse(localDefault);
       }
     } catch (e) {
@@ -556,7 +556,7 @@ function VariableEditorPanel({
       <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
-          <select 
+          <select
             value={localType}
             onChange={(e) => setLocalType(e.target.value)}
             className="bg-bg-sidebar border border-border-ide rounded px-2 py-1.5 text-[12px] outline-none focus:border-primary"
@@ -632,7 +632,7 @@ function DataGroup({
   return (
     <div className="border border-border-ide/40 rounded-md bg-text-primary/[0.01] overflow-hidden">
       <div className="flex items-center justify-between px-2.5 py-2 bg-text-primary/[0.03] border-b border-border-ide/40 select-none group">
-        <div 
+        <div
           className="flex items-center gap-2 flex-1 cursor-pointer"
           onClick={() => setIsOpen(!isOpen)}
         >
@@ -649,9 +649,9 @@ function DataGroup({
             </span>
           )}
         </div>
-        
+
         {onAdd && (
-          <button 
+          <button
             onClick={(e) => {
               e.stopPropagation();
               setIsOpen(true);
@@ -691,7 +691,7 @@ function DataItem({
 }) {
   const showValue = value && value !== '—';
   return (
-    <div 
+    <div
       className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} relative`}
       onClick={onClick}
     >
@@ -705,7 +705,7 @@ function DataItem({
           </span>
           <span className="text-[10px] text-text-secondary/60 shrink-0">{type}</span>
         </div>
-        
+
         {onDelete && (
           <button
             onClick={(e) => {

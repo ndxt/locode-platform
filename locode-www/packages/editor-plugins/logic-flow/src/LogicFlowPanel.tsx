@@ -654,8 +654,8 @@ function ActionCard({ action, index, dragProps, onDelete, isActive, onClick }: {
         // Prevent clicking delete button from triggering card click
         if (onClick) onClick();
       }}
-      className={`bg-bg-sidebar/80 backdrop-blur-sm border rounded-lg p-3 transition-colors group flex relative pr-8 cursor-pointer
-      ${isActive ? 'border-primary ring-1 ring-primary/20 bg-primary/[0.03]' : 'border-border-ide/40 hover:border-border-ide/70'}`}
+      className={`bg-bg-panel shadow-sm border rounded-lg p-3 transition-colors group flex relative pr-8 cursor-pointer
+      ${isActive ? 'border-primary ring-1 ring-primary/20 bg-primary/[0.03]' : 'border-border-ide/50 dark:border-white/10 hover:border-border-ide/80 dark:hover:border-white/20'}`}
     >
       
       {/* Drag Handle Layer - Absolute overlay for the card or explicitly on the left */}
@@ -700,7 +700,7 @@ function ActionCard({ action, index, dragProps, onDelete, isActive, onClick }: {
       </div>
 
       {/* Summary */}
-      <div className="text-[12px] font-mono text-text-primary/80 bg-text-primary/[0.02] px-2.5 py-1.5 rounded-md border border-border-ide/30 truncate ml-7">
+      <div className="text-[12px] font-mono text-text-primary/80 bg-text-primary/[0.03] px-2.5 py-1.5 rounded-md border border-border-ide/40 dark:border-white/5 truncate ml-7">
         {summary}
       </div>
 
