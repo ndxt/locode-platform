@@ -315,114 +315,151 @@
   height: 14px;
 }
 
-/* ---- Search Dropdown (Portal at body level) ---- */
-.af-connector__search-portal {
-  position: fixed;
-  z-index: 99999;
-  width: 280px;
-  background: var(--color-bg-panel);
-  border: 1px solid var(--color-border-ide);
-  border-radius: 10px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  overflow: hidden;
-  animation: af-search-in 0.15s ease-out;
-}
-
-.af-connector__search-backdrop {
+/* ---- Action Picker (Portal at body level) ---- */
+.af-picker-backdrop {
   position: fixed;
   inset: 0;
   z-index: 99998;
 }
 
-@keyframes af-search-in {
-  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+.af-picker {
+  position: fixed;
+  z-index: 99999;
+  width: 420px;
+  max-height: 440px;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-ide);
+  border-radius: 12px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255,255,255,0.04) inset;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: af-picker-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes af-picker-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-.af-connector__search-input-row {
+/* Search bar */
+.af-picker__search {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--color-border-ide);
+  flex-shrink: 0;
 }
 
-.af-connector__search-input-row svg {
+.af-picker__search svg {
   color: var(--color-text-muted);
   flex-shrink: 0;
 }
 
-.af-connector__search-input {
+.af-picker__search-input {
   flex: 1;
   border: none;
   background: transparent;
   color: var(--color-text-primary);
-  font-size: 12px;
+  font-size: 13px;
   outline: none;
 }
 
-.af-connector__search-input::placeholder {
+.af-picker__search-input::placeholder {
   color: var(--color-text-muted);
 }
 
-.af-connector__search-list {
-  max-height: 260px;
+/* Scrollable body */
+.af-picker__body {
+  flex: 1;
   overflow-y: auto;
-  padding: 6px;
+  padding: 6px 10px 10px;
 }
 
-.af-connector__search-item {
+/* Category group */
+.af-picker__group {
+  margin-bottom: 6px;
+}
+
+.af-picker__group-title {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-muted);
+  padding: 8px 4px 4px;
+  user-select: none;
+}
+
+/* Grid of action tiles */
+.af-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+/* Individual tile */
+.af-picker__tile {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
+  gap: 8px;
   padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--color-text-primary);
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s ease;
-}
-
-.af-connector__search-item:hover {
-  background: var(--color-primary-bg);
-}
-
-.af-connector__search-item-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  flex-shrink: 0;
-}
-
-.af-connector__search-item-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  transition: all 0.12s ease;
   min-width: 0;
 }
 
-.af-connector__search-item-name {
+.af-picker__tile:hover {
+  background: var(--color-primary-bg);
+  border-color: var(--color-primary);
+}
+
+.af-picker__tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.af-picker__tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.af-picker__tile-name {
   font-size: 12px;
   font-weight: 500;
   color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.af-connector__search-item-type {
-  font-size: 10px;
+.af-picker__tile-type {
+  font-size: 9px;
   color: var(--color-text-muted);
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.af-connector__search-empty {
-  padding: 20px 12px;
+.af-picker__empty {
+  padding: 28px 12px;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-text-muted);
 }
 

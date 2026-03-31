@@ -143,6 +143,12 @@ function isPrimaryBranch(name: string): boolean {
 // No visible element in resting state → no alignment issues at any depth
 // ===========================================================================
 
+const GROUP_NAMES: Record<string, string> = {
+  state: '状态与属性', data: '数据加载', nav: '路由导航', feedback: '消息反馈',
+  overlay: '视图覆盖', form: '表单控制', flow: '逻辑控制', advanced: '高级能力',
+};
+const GROUP_ORDER = ['state', 'data', 'nav', 'feedback', 'overlay', 'form', 'flow', 'advanced'];
+
 function ConnectorInsertPoint({
   onInsert, compact,
 }: {
@@ -157,28 +163,38 @@ function ConnectorInsertPoint({
   useEffect(() => {
     if (showSearch && btnRef.current) {
       const rect = btnRef.current.getBoundingClientRect();
-      const dw = 280;
+      const dw = 420;
       let left = rect.left + rect.width / 2 - dw / 2;
       if (left < 8) left = 8;
       if (left + dw > window.innerWidth - 8) left = window.innerWidth - dw - 8;
-      setDropdownPos({ top: rect.bottom + 6, left });
+      let top = rect.bottom + 6;
+      // Flip above if too close to bottom
+      if (top + 440 > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - 440 - 6);
+      }
+      setDropdownPos({ top, left });
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [showSearch]);
 
-  const filteredTypes = useMemo(() => {
+  // Group filtered results by category
+  const groupedResults = useMemo(() => {
     if (!showSearch) return [];
     const q = searchQuery.toLowerCase();
-    return Object.entries(ACTION_CONTRACTS)
-      .filter(([type, c]) =>
-        !q || type.toLowerCase().includes(q) || c.displayName.includes(q) ||
-        c.displayNameEn.toLowerCase().includes(q) || c.description.includes(q)
-      )
-      .map(([actionType, c]) => ({
-        actionType, displayName: c.displayName, displayNameEn: c.displayNameEn,
-        icon: c.icon, color: c.color, group: c.group, description: c.description,
-      }));
+    const groups: Record<string, { actionType: string; displayName: string; icon: string; color: string }[]> = {};
+    for (const [type, c] of Object.entries(ACTION_CONTRACTS)) {
+      if (q && !type.toLowerCase().includes(q) && !c.displayName.includes(q) &&
+          !c.displayNameEn.toLowerCase().includes(q) && !c.description.includes(q)) continue;
+      const g = c.group;
+      if (!groups[g]) groups[g] = [];
+      groups[g].push({ actionType: type, displayName: c.displayName, icon: c.icon, color: c.color });
+    }
+    return GROUP_ORDER
+      .filter((g) => groups[g] && groups[g].length > 0)
+      .map((g) => ({ groupId: g, groupName: GROUP_NAMES[g] || g, items: groups[g]! }));
   }, [showSearch, searchQuery]);
+
+  const totalResults = useMemo(() => groupedResults.reduce((n, g) => n + g.items.length, 0), [groupedResults]);
 
   const handleSelect = useCallback((type: string) => {
     onInsert(type);
@@ -194,10 +210,7 @@ function ConnectorInsertPoint({
 
   return (
     <div className={rootClasses}>
-      {/* Horizontal dashed line — appears on hover */}
       <div className="af-connector__rule" />
-
-      {/* Centered ⊕ button — appears on hover */}
       <button
         ref={btnRef}
         onClick={() => { setShowSearch(!showSearch); setSearchQuery(''); }}
@@ -207,12 +220,11 @@ function ConnectorInsertPoint({
         {showSearch ? <X size={8} strokeWidth={3} /> : <Plus size={8} strokeWidth={3} />}
       </button>
 
-      {/* Portal-rendered search dropdown */}
       {showSearch && createPortal(
         <>
-          <div className="af-connector__search-backdrop" onClick={() => setShowSearch(false)} />
-          <div className="af-connector__search-portal" style={{ top: dropdownPos.top, left: dropdownPos.left }}>
-            <div className="af-connector__search-input-row">
+          <div className="af-picker-backdrop" onClick={() => setShowSearch(false)} />
+          <div className="af-picker" style={{ top: dropdownPos.top, left: dropdownPos.left }}>
+            <div className="af-picker__search">
               <Search size={14} />
               <input
                 ref={inputRef}
@@ -220,25 +232,38 @@ function ConnectorInsertPoint({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') setShowSearch(false);
-                  if (e.key === 'Enter' && filteredTypes.length > 0 && filteredTypes[0]) handleSelect(filteredTypes[0].actionType);
+                  if (e.key === 'Enter' && totalResults > 0 && groupedResults[0]?.items[0]) {
+                    handleSelect(groupedResults[0].items[0].actionType);
+                  }
                 }}
-                placeholder="搜索 Action 类型..."
-                className="af-connector__search-input"
+                placeholder="搜索 Action..."
+                className="af-picker__search-input"
               />
             </div>
-            <div className="af-connector__search-list">
-              {filteredTypes.map((item) => (
-                <button key={item.actionType} onClick={() => handleSelect(item.actionType)} className="af-connector__search-item">
-                  <div className="af-connector__search-item-icon" style={{ backgroundColor: `${item.color}18` }}>
-                    {renderIcon(item.icon, 14, item.color)}
+            <div className="af-picker__body">
+              {groupedResults.map((group) => (
+                <div key={group.groupId} className="af-picker__group">
+                  <div className="af-picker__group-title">{group.groupName}</div>
+                  <div className="af-picker__grid">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.actionType}
+                        onClick={() => handleSelect(item.actionType)}
+                        className="af-picker__tile"
+                      >
+                        <div className="af-picker__tile-icon" style={{ backgroundColor: `${item.color}18` }}>
+                          {renderIcon(item.icon, 16, item.color)}
+                        </div>
+                        <div className="af-picker__tile-text">
+                          <span className="af-picker__tile-name">{item.displayName}</span>
+                          <span className="af-picker__tile-type">{item.actionType}</span>
+                        </div>
+                      </button>
+                    ))}
                   </div>
-                  <div className="af-connector__search-item-text">
-                    <span className="af-connector__search-item-name">{item.displayName}</span>
-                    <span className="af-connector__search-item-type">{item.actionType}</span>
-                  </div>
-                </button>
+                </div>
               ))}
-              {filteredTypes.length === 0 && <div className="af-connector__search-empty">无匹配结果</div>}
+              {totalResults === 0 && <div className="af-picker__empty">无匹配结果</div>}
             </div>
           </div>
         </>,
