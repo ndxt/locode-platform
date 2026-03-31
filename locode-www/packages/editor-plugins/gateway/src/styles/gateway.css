@@ -1,0 +1,544 @@
+/* ========================================================================= */
+/* Gateway Editor — Node & Canvas Styles (Dify Style)                       */
+/* ========================================================================= */
+
+/* ---- Node Base ---- */
+.gateway-node {
+  background: var(--color-node-bg);
+  border: 1px solid var(--color-node-border);
+  border-radius: 8px;
+  width: 200px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 12px;
+  color: var(--color-text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transition: all 0.2s ease;
+  position: relative;
+  cursor: pointer;
+}
+
+.gateway-node:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  border-color: var(--color-border-hover);
+}
+
+/* ---- Hover Toolbar (▶ ···) ---- */
+.gateway-node__toolbar {
+  position: absolute;
+  top: -30px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-ide);
+  border-radius: 5px;
+  padding: 1px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  z-index: 10;
+}
+
+/* Invisible bridge so the mouse can travel from node to toolbar */
+.gateway-node__toolbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -8px;
+  height: 8px;
+}
+
+.gateway-node:hover .gateway-node__toolbar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.gateway-node__toolbar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gateway-node__toolbar-btn:hover {
+  background: var(--color-hover-bg);
+  color: var(--color-text-primary);
+}
+
+/* ---- Context Menu ---- */
+.gateway-node__context-menu {
+  position: absolute;
+  top: -36px;
+  right: -180px;
+  width: 200px;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-ide);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  z-index: 100;
+  animation: gateway-menu-in 0.12s ease-out;
+}
+
+@keyframes gateway-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.gateway-node__context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.1s ease;
+  text-align: left;
+}
+
+.gateway-node__context-menu-item:hover {
+  background: var(--color-hover-bg);
+  color: var(--color-text-primary);
+}
+
+.gateway-node__context-menu-item:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.gateway-node__context-menu-item:disabled:hover {
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.gateway-node__context-menu-item--danger {
+  color: var(--color-danger);
+}
+
+.gateway-node__context-menu-item--danger:hover {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-hover);
+}
+
+.gateway-node__context-menu-shortcut {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+.gateway-node__context-menu-separator {
+  height: 1px;
+  background: var(--color-border-ide);
+  margin: 4px 6px;
+}
+
+.gateway-node__context-menu-about {
+  padding: 8px 10px;
+}
+
+.gateway-node__context-menu-about-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+
+.gateway-node__context-menu-about-text {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.gateway-node--selected {
+  border-color: var(--node-color, var(--color-primary));
+  box-shadow: 0 0 0 2px var(--color-primary-bg),
+    0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+/* Elevate selected, hovered, or menu-open nodes so their toolbars & menus sit above edge buttons */
+.react-flow__node:has(.gateway-node--selected),
+.react-flow__node:has(.gateway-node--menu-open),
+.react-flow__node:has(.gateway-node:hover) {
+  z-index: 1000 !important;
+}
+
+/* ---- Node Content (Horizontal Layout) ---- */
+.gateway-node__content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.gateway-node__icon-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.gateway-node__icon {
+  color: var(--color-text-inverse);
+}
+
+.gateway-node__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gateway-node__label {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.3px;
+}
+
+.gateway-node__description {
+  font-size: 10px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Handle (connection point) ---- */
+.gateway-node__handle {
+  width: 16px !important;
+  height: 16px !important;
+  border: 2px solid var(--color-node-bg) !important;
+  border-radius: 50% !important;
+  transition: all 0.2s ease;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+}
+
+.gateway-node__handle--input {
+  left: 0 !important;
+}
+
+.gateway-node__handle--output {
+  right: 0 !important;
+}
+
+.gateway-node__handle:hover {
+  box-shadow: 0 0 8px currentColor;
+}
+
+/* Single handle gets centered, multiple handles use React Flow's auto-layout. */
+.gateway-node__handle--input.gateway-node__handle--single:hover {
+  transform: translate(-50%, -50%) scale(1.3) !important;
+}
+
+.gateway-node__handle--output.gateway-node__handle--single:hover {
+  transform: translate(50%, -50%) scale(1.3) !important;
+}
+
+.gateway-node__handle-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-inverse);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.gateway-node__handle--output:hover .gateway-node__handle-plus {
+  opacity: 1;
+}
+
+.gateway-node__handle-label {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  line-height: 1;
+}
+
+/* ---- Body ---- */
+.gateway-node__body {
+  padding: 0 14px 12px;
+  border-top: 1px solid var(--color-node-border);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.gateway-edge__add-button {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1.5px solid var(--color-text-muted);
+  border-radius: 999px;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: all;
+  transform: translate(-50%, -50%);
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, transform 0.15s;
+  z-index: 10;
+}
+
+.gateway-edge__add-button:hover {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+  box-shadow: 0 0 0 4px var(--color-bg-canvas);
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+.gateway-edge__add-plus {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.gateway-edge__add-button:hover .gateway-edge__add-plus {
+  opacity: 1;
+}
+
+/* ---- Canvas container ---- */
+.gateway-canvas {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  background: var(--bg-canvas);
+}
+
+.gateway-canvas .react-flow__background {
+  background: var(--bg-canvas);
+}
+
+.gateway-canvas .react-flow__controls {
+  border: 1px solid var(--canvas-chrome-border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: var(--canvas-chrome-shadow);
+}
+
+.gateway-canvas .react-flow__controls-button {
+  background: var(--canvas-chrome-bg);
+  border-bottom: 1px solid var(--canvas-chrome-border);
+  color: var(--text-primary);
+}
+
+.gateway-canvas .react-flow__controls-button:hover {
+  background: var(--color-hover-bg);
+}
+
+/* Connection line while dragging */
+.gateway-canvas .react-flow__connection-line {
+  stroke: var(--color-primary);
+  stroke-width: 2;
+}
+
+
+/* ---- Node Selector Panel ---- */
+.node-selector-panel {
+  width: 320px;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-ide);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  animation: fadeIn 0.15s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.node-selector-panel__header {
+  display: flex;
+  gap: 4px;
+  padding: 12px 12px 8px;
+  border-bottom: 1px solid var(--color-border-ide);
+  align-items: center;
+}
+
+.node-selector-panel__tab {
+  flex: 1;
+  padding: 6px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.node-selector-panel__tab:hover {
+  background: var(--color-hover-bg);
+  color: var(--color-text-primary);
+}
+
+.node-selector-panel__tab--active {
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+}
+
+.node-selector-panel__close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.node-selector-panel__close:hover {
+  background: var(--color-hover-bg);
+  color: var(--color-text-inverse);
+}
+
+.node-selector-panel__search {
+  margin: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 8px;
+  background: var(--color-active-bg);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+  width: calc(100% - 24px);
+}
+
+.node-selector-panel__search::placeholder {
+  color: var(--color-text-muted);
+}
+
+.node-selector-panel__search:focus {
+  border-color: var(--color-primary);
+}
+
+.node-selector-panel__list {
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.node-selector-panel__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.node-selector-panel__item:hover {
+  background: var(--color-primary-bg);
+}
+
+.node-selector-panel__item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.node-selector-panel__item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.node-selector-panel__item-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.node-selector-panel__item-desc {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-selector-panel__empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+
+.gateway-canvas .canvas-zoom-hud {
+  z-index: 5;
+}

@@ -7,6 +7,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import lombok.Getter;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.I18nAdaptorSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
@@ -15,6 +16,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 业务模型类
@@ -97,11 +99,7 @@ public class BizModel implements  Serializable {
      */
     public Object getStackData(String key) {
         Object object=this.stackData.get(key);
-        if(object==null){
-            return new HashMap<>(0);
-        }else{
-            return object;
-        }
+        return Objects.requireNonNullElseGet(object, () -> new HashMap<>(0));
     }
 
     /**
@@ -111,7 +109,7 @@ public class BizModel implements  Serializable {
      */
     public void putStackData(String key, Object value) {
         if(key == null || !key.startsWith(ConstantValue.DOUBLE_UNDERLINE)){
-            throw new ObjectException("内部堆栈数据必须以'__'开头");
+            throw new ObjectException(I18nAdaptorSupport.getMessage("adaptor.611.stack_data_prefix_required"));
         }
         stackData.put(key, value);
     }

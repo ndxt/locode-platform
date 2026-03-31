@@ -8,6 +8,7 @@ import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.po.CallApiLogDetail;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseSingleData;
 
@@ -38,7 +39,7 @@ public abstract class BizOptUtil {
                 bizModel.putDataSet(targetId.getLeft(), jsonData);
             }else{
                 throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
-                        "数据集"+targetId.getLeft()+"数据不是JSONObject, 无法对其属性赋值");
+                        I18nSupport.getMessage("dde.611.dataset_not_json", targetId.getLeft()));
             }
         }
     }

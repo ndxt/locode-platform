@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import lombok.Getter;
 import lombok.Setter;
+import net.locode.platform.framework.common.I18nAdaptorSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ToResponseData;
 
@@ -95,7 +96,7 @@ public class DataOptResult implements ToResponseData, Serializable {
      */
     public void setResultType(int resultType) {
         if(RETURN_FILE_STREAM==resultType){
-            throw new ObjectException("不能直接将结果设置为文件类型，请调用setResultFile方法");
+            throw new ObjectException(I18nAdaptorSupport.getMessage("adaptor.611.cannot_set_file_type_directly"));
         }
         this.resultType = resultType;
     }

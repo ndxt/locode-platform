@@ -35,6 +35,8 @@ import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +52,9 @@ import java.util.*;
 @Service
 @Transactional
 public class ExchangeManagerImpl implements ExchangeManager {
+
+    @Autowired
+    private MessageSource messageSource;
 
     @Autowired
     private ApplicationInfoDao applicationInfoDao;
@@ -134,7 +139,8 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public Map<String, String> importApplicationInfo(String topUnit, String appId, JSONObject json, String optUser) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在：" + appId);
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                messageSource.getMessage("error.604.application_not_found", null, LocaleContextHolder.getLocale()));
         }
         ApplicationInfo appInfo = json.getObject("applicationInfo", ApplicationInfo.class);
         appInfo.setApplicationId(appId);

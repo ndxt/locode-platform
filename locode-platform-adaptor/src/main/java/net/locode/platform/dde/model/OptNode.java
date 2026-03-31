@@ -14,6 +14,7 @@ import lombok.Getter;
 import lombok.Setter;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.framework.common.I18nAdaptorSupport;
 import org.apache.commons.lang3.StringUtils;
 
 import java.awt.*;
@@ -274,7 +275,7 @@ public class OptNode {
             JSONObject fileInfo = fileInfoOpt.loadFileContent(topUnit, fileId);
             if(fileInfo == null){
                 if(throwException) {
-                    throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
+                    throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, I18nAdaptorSupport.getMessage("adaptor.604.file_object_not_found"));
                 } else{
                     return null;
                 }
@@ -284,7 +285,7 @@ public class OptNode {
             return fileDataSet;
         } catch (Exception e) {
             if(throwException) {
-                throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "文件服务器找不到指定的文件对象");
+                throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, I18nAdaptorSupport.getMessage("adaptor.604.file_object_not_found"));
             } else{
                 return null;
             }
@@ -369,7 +370,7 @@ public class OptNode {
         if(obj instanceof String str){
             if(StringUtils.isNotBlank(str)) {
                 if(str.startsWith("__")){ // 调用栈中的数据集不能作为赋值对象
-                    throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "参数" + str + "不能作为赋值对象");
+                    throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, I18nAdaptorSupport.getMessage("adaptor.611.param_cannot_be_assigned", str));
                 }
                 return LeftRightPair.of(str, varTrains.getVarValue(str));
             }
@@ -380,13 +381,13 @@ public class OptNode {
                     String str = jsonObject.getString("value");
                     if(StringUtils.isNotBlank(str)) {
                         if(str.startsWith("__")){ // 调用栈中的数据集不能作为赋值对象
-                            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "参数" + str + "不能作为赋值对象");
+                            throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, I18nAdaptorSupport.getMessage("adaptor.611.param_cannot_be_assigned", str));
                         }
                         return LeftRightPair.of(str, varTrains.getVarValue(str));
                     }
                 }
             }
         }
-        throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "参数" + paramName + "不是有效的赋值对象");
+        throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, I18nAdaptorSupport.getMessage("adaptor.611.param_not_valid_assignment", paramName));
     }
 }

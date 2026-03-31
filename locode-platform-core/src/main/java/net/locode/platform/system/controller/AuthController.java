@@ -240,7 +240,7 @@ public class AuthController extends BaseController {
         boolean checkResult = CaptchaImageUtil.checkcodeMatch(sessionCode, verifyCode.getCaptchaCode());
         if(!checkResult){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "请输入正确的验证码！");
+                    getI18nMessage("error.701.invalid_check_code", request));
         }
         return codeVerifyManager.sendVerifyCode(verifyCode, SessionDataUtils.getSessionUser(request));
     }

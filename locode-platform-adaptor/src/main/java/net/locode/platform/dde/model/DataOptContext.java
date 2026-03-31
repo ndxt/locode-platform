@@ -9,6 +9,7 @@ import lombok.Setter;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.I18nAdaptorSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -81,7 +82,7 @@ public class DataOptContext {
 
     public void setStackData(String key, Object value) {
         if (key == null || !key.startsWith(ConstantValue.DOUBLE_UNDERLINE)) {
-            throw new ObjectException("内部堆栈数据必须以'__'开头");
+            throw new ObjectException(I18nAdaptorSupport.getMessage("adaptor.611.stack_data_prefix_required"));
         }
         callStackData.put(key, value);
     }

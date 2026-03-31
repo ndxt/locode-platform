@@ -12,6 +12,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.pm.dao.HelpDocDao;
 import net.locode.platform.pm.po.HelpDoc;
 import net.locode.platform.pm.service.HelpDocManager;
@@ -76,7 +77,8 @@ public class HelpDocManagerImpl implements HelpDocManager {
     @Override
     public void updateHelpDoc(HelpDoc helpDoc) {
         if (helpDoc.getDocId() == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档ID不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.doc_id_required"));
         }
         helpDoc.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         helpDocDao.updateHelpDoc(helpDoc);
@@ -96,12 +98,13 @@ public class HelpDocManagerImpl implements HelpDocManager {
     @Override
     public void deleteHelpDoc(HelpDoc doc) {
         if (doc == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.doc_not_found"));
         }
         int childCount = helpDocDao.countChildrenDocs(doc.getApplicationId(), doc.getDocId());
         if (childCount > 0) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "该文档存在子文档，不能删除");
+                I18nSupport.getMessage("error.611.doc_has_children"));
         }
         helpDocDao.moveDocsOrder(doc.getApplicationId(), doc.getParentDocId(), doc.getDocOrder(), 10000000);
         helpDocDao.deleteHelpDoc(doc.getDocId());
@@ -112,7 +115,8 @@ public class HelpDocManagerImpl implements HelpDocManager {
     @Override
     public void moveHelpDoc(HelpDoc doc, String newParentDocId, Integer docOrder) {
         if (doc == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.doc_not_found"));
         }
         String oldParentDocId = doc.getParentDocId();
         int oldOrder = doc.getDocOrder();
