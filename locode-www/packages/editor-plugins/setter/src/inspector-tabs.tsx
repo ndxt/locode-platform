@@ -5,7 +5,6 @@ import {
   type InspectorTabRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { i18n } from '@shenbi/i18n';
-import { ActionPanel } from './ActionPanel';
 import { SetterPanel } from './SetterPanel';
 
 export type BuiltinInspectorTabId = 'props' | 'style' | 'events' | 'logic' | 'actions';

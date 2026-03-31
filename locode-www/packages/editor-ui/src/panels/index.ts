@@ -4,6 +4,6 @@ export * from './palette-model';
 export * from './page-palette-assets';
 export * from './SchemaTree';
 export * from './SetterPanel';
-export * from './ActionPanel';
+export * from './LogicFlowPanel';
 export * from './PagePanel';
 export * from './FilePanel';

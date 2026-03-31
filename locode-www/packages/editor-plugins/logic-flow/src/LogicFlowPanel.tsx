@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from '@shenbi/i18n';
 import {
   Play,
@@ -37,12 +37,28 @@ import {
   Edit3,
 } from 'lucide-react';
 import type { PageSchema, Action, ActionChain, MethodDef, WatcherDef } from '@shenbi/schema';
-
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 // ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
 
-export interface ActionPanelProps {
+export interface LogicFlowPanelProps {
   schema?: PageSchema | undefined;
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
 }
@@ -178,7 +194,10 @@ function truncate(str: string, maxLen: number): string {
 // Component
 // ---------------------------------------------------------------------------
 
-export function ActionPanel({ schema, onPatchSchema }: ActionPanelProps) {
+export function LogicFlowPanel({
+  schema,
+  onPatchSchema,
+}: LogicFlowPanelProps) {
   const { t } = useTranslation('pluginSetter');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -205,13 +224,68 @@ export function ActionPanel({ schema, onPatchSchema }: ActionPanelProps) {
     [flowList, selectedId],
   );
 
+  // Generate persistent IDs for sortable items
+  const [sortableItems, setSortableItems] = useState<{ id: string; action: Action }[]>([]);
+
   // Sync edit content when switching flows
-  React.useEffect(() => {
+  useEffect(() => {
     if (selectedFlow) {
       setEditingJson(JSON.stringify(selectedFlow.body, null, 2));
       setEditError(null);
+      
+      // Preserve existing IDs if they matched the previous array size to avoid re-rendering
+      setSortableItems((prev) => {
+        const newArr = selectedFlow.body;
+        return newArr.map((action, i) => {
+          // If the action is identical, reuse the ID to prevent focus loss during drags
+          if (prev[i]?.action === action) return prev[i];
+          const uid = (action as any)._id || Math.random().toString(36).substr(2, 9);
+          // Mutate the action safely to retain ID across drags (non-enumerable so it doesn't pollute JSON saving if possible, or just a normal prop)
+          if (!(action as any)._id) {
+             Object.defineProperty(action, '_id', { value: uid, enumerable: false, writable: true });
+          }
+          return { id: uid, action };
+        });
+      });
     }
-  }, [selectedFlow?.id]);
+  }, [selectedFlow?.id, selectedFlow?.body]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 5,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id || !selectedFlow || !schema || !onPatchSchema) {
+      return;
+    }
+
+    const oldIndex = sortableItems.findIndex((s) => s.id === active.id);
+    const newIndex = sortableItems.findIndex((s) => s.id === over.id);
+
+    // Reorder the actions array
+    const newBody = arrayMove(selectedFlow.body, oldIndex, newIndex);
+    
+    // Update Schema
+    const newSchema = { ...schema };
+    if (selectedFlow.category === 'method') {
+      newSchema.methods = {
+        ...(newSchema.methods ?? {}),
+        [selectedFlow.name]: {
+          ...newSchema.methods?.[selectedFlow.name],
+          body: newBody,
+        },
+      };
+      onPatchSchema(newSchema);
+    }
+  };
 
   const handleAddMethod = () => {
     const name = newMethodName.trim();
@@ -424,9 +498,58 @@ export function ActionPanel({ schema, onPatchSchema }: ActionPanelProps) {
                     </div>
                   ) : (
                     <div className="flex flex-col gap-2">
-                      {selectedFlow.body.map((action, index) => (
-                        <ActionCard key={index} action={action} index={index} />
-                      ))}
+                       <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        onDragEnd={handleDragEnd}
+                       >
+                        <SortableContext items={sortableItems.map(s => s.id)} strategy={verticalListSortingStrategy}>
+                          {sortableItems.map((item, index) => (
+                            <SortableActionCard 
+                              key={item.id} 
+                              id={item.id} 
+                              action={item.action} 
+                              index={index} 
+                              onDelete={() => {
+                                if (!onPatchSchema || selectedFlow.category !== 'method') return;
+                                const newBody = [...selectedFlow.body];
+                                newBody.splice(index, 1);
+                                const newSchema = { ...schema };
+                                newSchema.methods = {
+                                  ...(newSchema.methods ?? {}),
+                                  [selectedFlow.name]: {
+                                    ...newSchema.methods?.[selectedFlow.name],
+                                    body: newBody,
+                                  },
+                                };
+                                onPatchSchema(newSchema);
+                              }}
+                            />
+                          ))}
+                        </SortableContext>
+                       </DndContext>
+                       
+                       {onPatchSchema && selectedFlow.category === 'method' && (
+                         <div className="mt-2 py-2 flex justify-center">
+                           <button
+                             onClick={() => {
+                               const newBody = [...selectedFlow.body, { type: 'message', content: 'New Action', level: 'info' }];
+                               const newSchema = { ...schema };
+                               newSchema.methods = {
+                                 ...(newSchema.methods ?? {}),
+                                 [selectedFlow.name]: {
+                                   ...newSchema.methods?.[selectedFlow.name],
+                                   body: newBody as any,
+                                 },
+                               };
+                               onPatchSchema(newSchema);
+                             }}
+                             className="opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/10 text-primary/60 hover:text-primary rounded-md px-4 py-1.5 flex items-center gap-2 text-[12px] font-medium border border-transparent hover:border-primary/20 w-fit"
+                           >
+                             <Plus size={14} /> Add Action
+                           </button>
+                         </div>
+                       )}
                     </div>
                   )
                 )}
@@ -522,7 +645,7 @@ function ActionListItem({
   );
 }
 
-function ActionCard({ action, index }: { action: Action; index: number }) {
+function ActionCard({ action, index, dragProps, onDelete }: { action: Action; index: number; dragProps?: any; onDelete?: () => void }) {
   const meta = ACTION_TYPE_META[action.type] ?? { icon: Zap, color: 'text-text-secondary', group: 'unknown' };
   const Icon = meta.icon;
   const summary = getActionSummary(action);
@@ -552,16 +675,45 @@ function ActionCard({ action, index }: { action: Action; index: number }) {
   }
 
   return (
-    <div className="bg-bg-sidebar/80 backdrop-blur-sm border border-border-ide/40 rounded-lg p-3 hover:border-border-ide/70 transition-colors">
-      {/* Header */}
-      <div className="flex items-center gap-2 mb-1.5">
-        <span className="text-[10px] text-text-secondary/50 font-mono w-5 shrink-0 text-right">
-          {index + 1}
-        </span>
-        <Icon size={14} strokeWidth={1.5} className={`${meta.color} shrink-0`} />
-        <span className="text-[10px] font-semibold text-text-secondary uppercase tracking-wide">
-          {action.type}
-        </span>
+    <div className="bg-bg-sidebar/80 backdrop-blur-sm border border-border-ide/40 rounded-lg p-3 hover:border-border-ide/70 transition-colors group flex relative pr-8">
+      
+      {/* Drag Handle Layer - Absolute overlay for the card or explicitly on the left */}
+      <div 
+        {...dragProps} 
+        className="absolute left-0 top-0 bottom-0 w-6 flex items-center justify-center cursor-grab active:cursor-grabbing text-border-ide/40 hover:text-text-secondary transition-colors"
+      >
+        <div className="flex flex-col gap-0.5">
+          <div className="w-1 h-1 bg-current rounded-full"></div>
+          <div className="w-1 h-1 bg-current rounded-full"></div>
+          <div className="w-1 h-1 bg-current rounded-full"></div>
+        </div>
+      </div>
+
+      <div className="flex-1 ml-4 min-w-0">
+        {/* Header */}
+      <div className="flex items-center justify-between mb-1.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[10px] text-text-secondary/50 font-mono w-5 shrink-0 text-right">
+            {index + 1}
+          </span>
+          <Icon size={14} strokeWidth={1.5} className={`${meta.color} shrink-0`} />
+          <span className="text-[10px] font-semibold text-text-secondary uppercase tracking-wide">
+            {action.type}
+          </span>
+        </div>
+        
+        {onDelete && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            className="md:opacity-0 group-hover:opacity-100 transition-opacity w-5 h-5 flex flex-col items-center justify-center text-text-secondary/50 hover:text-red-500 hover:bg-red-500/10 rounded"
+            title="Remove action"
+          >
+            <Trash2 size={12} />
+          </button>
+        )}
       </div>
 
       {/* Summary */}
@@ -582,6 +734,32 @@ function ActionCard({ action, index }: { action: Action; index: number }) {
           ))}
         </div>
       )}
+      </div>
+    </div>
+  );
+}
+
+export function SortableActionCard({ id, action, index, onDelete }: { id: string, action: Action; index: number; onDelete?: () => void }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 10 : 1,
+    opacity: isDragging ? 0.3 : 1,
+    position: 'relative' as const,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style}>
+      <ActionCard action={action} index={index} dragProps={{ ...attributes, ...listeners }} {...(onDelete ? { onDelete } : {})} />
     </div>
   );
 }

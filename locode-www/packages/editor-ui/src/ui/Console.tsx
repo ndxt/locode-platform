@@ -3,7 +3,7 @@ import { useExecutionStore } from '../store/executionStore';
 import { ExecutionOutput } from './ExecutionOutput';
 import { i18n } from '@shenbi/i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
-import { ActionPanel } from '@shenbi/editor-plugin-setter';
+import { LogicFlowPanel } from '../panels/LogicFlowPanel';
 
 export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
   const [activeTab, setActiveTab] = useState('problems');
@@ -71,7 +71,7 @@ export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
         {activeTab === 'actions' ? (
-          <ActionPanel schema={liveSchema} onPatchSchema={handlePatchSchema} />
+          <LogicFlowPanel schema={liveSchema} onPatchSchema={handlePatchSchema} />
         ) : activeTab === 'gatewayExecution' ? (
           <ExecutionOutput />
         ) : (
