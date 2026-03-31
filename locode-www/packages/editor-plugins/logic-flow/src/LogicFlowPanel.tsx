@@ -160,7 +160,7 @@ function truncate(str: string, maxLen: number): string {
 // Connector Line & Insert Point
 // ---------------------------------------------------------------------------
 
-function ConnectorInsertPoint({ onInsert }: { onInsert: (type: string) => void }) {
+function ConnectorInsertPoint({ onInsert, isFirst, isLast }: { onInsert: (type: string) => void, isFirst?: boolean, isLast?: boolean }) {
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -185,10 +185,13 @@ function ConnectorInsertPoint({ onInsert }: { onInsert: (type: string) => void }
       .map(([actionType, c]) => ({ actionType, displayName: c.displayName, displayNameEn: c.displayNameEn, icon: c.icon, color: c.color, group: c.group, description: c.description }));
   }, [showSearch, searchQuery]);
 
+  // A more visible grey/blue color typical in flow editors (Slate 300 in light mode, Slate 600 in dark)
+  const lineClass = "w-[2px] h-4 bg-slate-300 dark:bg-slate-600";
+
   return (
-    <div className="flex flex-col items-center py-0.5 relative" style={{ minHeight: showSearch ? 'auto' : '20px' }}>
+    <div className="flex flex-col items-center py-0 relative group/connector" style={{ minHeight: showSearch ? 'auto' : '24px' }}>
       {/* Vertical Connector Line */}
-      <div className="w-px h-2 bg-border-ide/40" />
+      <div className={`${lineClass} ${isFirst ? 'opacity-0' : ''}`} />
 
       {/* ⊕ Insert Button */}
       <button
@@ -196,14 +199,14 @@ function ConnectorInsertPoint({ onInsert }: { onInsert: (type: string) => void }
         className={`w-5 h-5 rounded-full flex items-center justify-center transition-all z-10 ${
           showSearch
             ? 'bg-primary text-white shadow-md shadow-primary/30 scale-110'
-            : 'bg-bg-panel border border-border-ide/60 text-text-secondary/50 hover:border-primary/50 hover:text-primary hover:bg-primary/5 hover:scale-110'
+            : 'bg-bg-panel border border-border-ide/80 text-text-secondary/60 hover:border-primary hover:text-primary hover:bg-primary/10 hover:scale-110'
         }`}
         title="插入 Action"
       >
         {showSearch ? <X size={10} strokeWidth={3} /> : <Plus size={10} strokeWidth={3} />}
       </button>
 
-      {/* Inline Search Panel */}
+      {/* Inline Search Panel (Hidden lines omitted) */}
       {showSearch && (
         <div className="w-full mt-1 mb-1 bg-bg-panel border border-border-ide/60 rounded-lg shadow-lg overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 z-20">
           <div className="flex items-center gap-2 px-3 py-2 border-b border-border-ide/30">
@@ -246,7 +249,7 @@ function ConnectorInsertPoint({ onInsert }: { onInsert: (type: string) => void }
         </div>
       )}
 
-      <div className="w-px h-2 bg-border-ide/40" />
+      <div className={`${lineClass} ${isLast ? 'opacity-0' : ''}`} />
     </div>
   );
 }
@@ -269,34 +272,32 @@ function SubChainLane({
   onDeleteAction: (index: number) => void;
 }) {
   return (
-    <div className="border rounded-md overflow-hidden" style={{ borderColor: `${color}30` }}>
-      <div className="flex items-center gap-1.5 px-2.5 py-1.5" style={{ backgroundColor: `${color}08` }}>
-        <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
-        <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color }}>{label}</span>
-        <span className="text-[9px] text-text-secondary/40 ml-auto">{chain.length}</span>
+    <div className="flex flex-col rounded-md border" style={{ borderColor: `${color}40`, backgroundColor: `${color}05` }}>
+      <div className="flex items-center gap-1.5 px-3 py-1.5 border-b" style={{ borderColor: `${color}20`, color }}>
+        <span className="text-[10px] font-semibold uppercase tracking-widest">{label}</span>
       </div>
-      <div className="px-2 py-1.5">
+      <div className="p-2 pt-0 flex flex-col items-center w-full">
         {chain.length === 0 ? (
           <div className="flex flex-col items-center py-1">
-            <ConnectorInsertPoint onInsert={(type) => onInsertAction(0, type)} />
+            <ConnectorInsertPoint onInsert={(type) => onInsertAction(0, type)} isFirst isLast />
           </div>
         ) : (
-          chain.map((action, idx) => (
-            <React.Fragment key={idx}>
-              {idx === 0 && (
-                <ConnectorInsertPoint onInsert={(type) => onInsertAction(0, type)} />
-              )}
-              <ActionCard
-                action={action}
-                index={idx}
-                nested
-                onDelete={() => onDeleteAction(idx)}
-                onInsertInSubChain={undefined}
-                onDeleteInSubChain={undefined}
-              />
-              <ConnectorInsertPoint onInsert={(type) => onInsertAction(idx + 1, type)} />
-            </React.Fragment>
-          ))
+          <>
+            {chain.map((action, idx) => (
+              <React.Fragment key={idx}>
+                <ConnectorInsertPoint onInsert={(type) => onInsertAction(idx, type)} isFirst={idx === 0} />
+                <div className="w-full">
+                  <ActionCard
+                    action={action}
+                    index={idx}
+                    nested
+                    onDelete={() => onDeleteAction(idx)}
+                  />
+                </div>
+              </React.Fragment>
+            ))}
+            <ConnectorInsertPoint onInsert={(type) => onInsertAction(chain.length, type)} isLast />
+          </>
         )}
       </div>
     </div>
@@ -446,7 +447,10 @@ export function LogicOverlay({
 
   // Sync edit content when switching flows
   useEffect(() => {
-    setSelectedActionIndex(null); // Reset action selection on flow change
+    setSelectedActionIndex(null); // Reset ONLY on flow switch
+  }, [selectedFlow?.id]);
+
+  useEffect(() => {
     if (selectedFlow) {
       setEditingJson(JSON.stringify(selectedFlow.body, null, 2));
       setEditError(null);
@@ -455,12 +459,11 @@ export function LogicOverlay({
       setSortableItems((prev) => {
         const newArr = selectedFlow.body;
         return newArr.map((action, i) => {
-          // If the action is identical, reuse the ID to prevent focus loss during drags
           if (prev[i]?.action === action) return prev[i];
           const uid = (action as any)._id || Math.random().toString(36).substr(2, 9);
-          // Mutate the action safely to retain ID across drags (non-enumerable so it doesn't pollute JSON saving if possible, or just a normal prop)
+          // Persist the ID so it survives shallow cloning during inline editing
           if (!(action as any)._id) {
-             Object.defineProperty(action, '_id', { value: uid, enumerable: false, writable: true });
+             (action as any)._id = uid;
           }
           return { id: uid, action };
         });
@@ -623,7 +626,7 @@ export function LogicOverlay({
                     <div className="text-[12px] text-text-secondary/60 text-center py-8 flex flex-col items-center gap-3">
                       <span>该流暂无 Action 定义</span>
                       {onPatchSchema && selectedFlow.category === 'method' && (
-                        <ConnectorInsertPoint onInsert={(type) => {
+                        <ConnectorInsertPoint isFirst isLast onInsert={(type) => {
                           if (!schema) return;
                           const template = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
                           const newBody = [{ ...template } as unknown as Action];
@@ -647,64 +650,65 @@ export function LogicOverlay({
                         onDragEnd={handleDragEnd}
                        >
                         <SortableContext items={sortableItems.map(s => s.id)} strategy={verticalListSortingStrategy}>
-                          {sortableItems.map((item, index) => (
-                            <React.Fragment key={item.id}>
-                              {/* ⊕ Insert Point before first card */}
-                              {index === 0 && onPatchSchema && selectedFlow.category === 'method' && (
-                                <ConnectorInsertPoint onInsert={(type) => insertActionAt(index, type)} />
-                              )}
-                              <SortableActionCard 
-                                key={item.id} 
-                                id={item.id} 
-                                action={item.action} 
-                                index={index} 
-                                isActive={selectedActionIndex === index}
-                                onClick={() => setSelectedActionIndex(selectedActionIndex === index ? null : index)}
-                                onDelete={() => {
-                                  if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
-                                  const newBody = [...selectedFlow.body];
-                                  newBody.splice(index, 1);
-                                  patchFlowBody(newBody);
-                                  if (selectedActionIndex === index) {
-                                    setSelectedActionIndex(null);
-                                  } else if (selectedActionIndex !== null && selectedActionIndex > index) {
-                                    setSelectedActionIndex(selectedActionIndex - 1);
-                                  }
-                                }}
-                                onInsertInSubChain={(subChainName, subIdx, type) => {
-                                  if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
-                                  const template = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
-                                  const newBody = [...selectedFlow.body];
-                                  const action = { ...newBody[index] } as any;
-                                  const chain = Array.isArray(action[subChainName]) ? [...action[subChainName]] : [];
-                                  chain.splice(subIdx, 0, { ...template });
-                                  action[subChainName] = chain;
-                                  newBody[index] = action;
-                                  patchFlowBody(newBody);
-                                }}
-                                onDeleteInSubChain={(subChainName, subIdx) => {
-                                  if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
-                                  const newBody = [...selectedFlow.body];
-                                  const action = { ...newBody[index] } as any;
-                                  const chain = Array.isArray(action[subChainName]) ? [...action[subChainName]] : [];
-                                  chain.splice(subIdx, 1);
-                                  action[subChainName] = chain;
-                                  newBody[index] = action;
-                                  patchFlowBody(newBody);
-                                }}
-                                onChange={(newAction) => {
-                                  if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
-                                  const newBody = [...selectedFlow.body];
-                                  newBody[index] = newAction;
-                                  patchFlowBody(newBody);
-                                }}
-                              />
-                              {/* ⊕ Insert Point after each card */}
-                              {onPatchSchema && selectedFlow.category === 'method' && (
-                                <ConnectorInsertPoint onInsert={(type) => insertActionAt(index + 1, type)} />
-                              )}
-                            </React.Fragment>
-                          ))}
+                          <div className="flex flex-col items-center">
+                            {onPatchSchema && selectedFlow.category === 'method' && (
+                              <ConnectorInsertPoint onInsert={(type) => insertActionAt(0, type)} isFirst />
+                            )}
+                            {sortableItems.map((item, index) => (
+                              <React.Fragment key={item.id}>
+                                <div className="w-full">
+                                  <SortableActionCard
+                                    id={item.id}
+                                    action={item.action}
+                                    index={index}
+                                    isActive={selectedActionIndex === index}
+                                    onClick={() => setSelectedActionIndex(selectedActionIndex === index ? null : index)}
+                                    onDelete={
+                                      onPatchSchema && selectedFlow.category === 'method'
+                                        ? () => {
+                                            const newBody = [...selectedFlow.body];
+                                            newBody.splice(index, 1);
+                                            patchFlowBody(newBody);
+                                            setSelectedActionIndex(null);
+                                          }
+                                        : undefined
+                                    }
+                                    onInsertInSubChain={(subChainName, subIdx, type) => {
+                                      if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+                                      const template = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
+                                      const newBody = [...selectedFlow.body];
+                                      const action = { ...newBody[index] } as any;
+                                      const chain = Array.isArray(action[subChainName]) ? [...action[subChainName]] : [];
+                                      chain.splice(subIdx, 0, { ...template });
+                                      action[subChainName] = chain;
+                                      newBody[index] = action;
+                                      patchFlowBody(newBody);
+                                    }}
+                                    onDeleteInSubChain={(subChainName, subIdx) => {
+                                      if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+                                      const newBody = [...selectedFlow.body];
+                                      const action = { ...newBody[index] } as any;
+                                      const chain = Array.isArray(action[subChainName]) ? [...action[subChainName]] : [];
+                                      chain.splice(subIdx, 1);
+                                      action[subChainName] = chain;
+                                      newBody[index] = action;
+                                      patchFlowBody(newBody);
+                                    }}
+                                    onChange={(newAction) => {
+                                      if (!onPatchSchema || !schema || selectedFlow.category !== 'method') return;
+                                      const newBody = [...selectedFlow.body];
+                                      newBody[index] = newAction;
+                                      patchFlowBody(newBody);
+                                    }}
+                                  />
+                                </div>
+                                {/* ⊕ Insert Point after each card */}
+                                {onPatchSchema && selectedFlow.category === 'method' && (
+                                  <ConnectorInsertPoint onInsert={(type) => insertActionAt(index + 1, type)} isLast={index === sortableItems.length - 1} />
+                                )}
+                              </React.Fragment>
+                            ))}
+                          </div>
                         </SortableContext>
                        </DndContext>
                     </div>
@@ -853,93 +857,153 @@ function ActionCard({ action, index, dragProps, onDelete, isActive, onClick, nes
       onClick={(e) => {
         if (onClick) onClick();
       }}
-      className={`bg-bg-panel shadow-sm border rounded-lg transition-colors group relative
-      ${nested ? 'p-2 pr-6' : 'p-3 pr-8'}
-      ${isActive ? 'border-primary ring-1 ring-primary/20 bg-primary/[0.03]' : 'border-border-ide/50 dark:border-white/10 hover:border-border-ide/80 dark:hover:border-white/20'}
+      className={`shadow-sm border rounded-lg transition-colors group relative overflow-hidden flex flex-col
+      ${isActive ? 'ring-1' : 'hover:border-border-ide/80 dark:hover:border-white/20'}
       ${onClick ? 'cursor-pointer' : ''}`}
+      style={{ 
+        borderColor: isActive ? meta.color : `${meta.color}60`, 
+        borderWidth: '1px',
+        backgroundColor: nested ? 'var(--color-bg-panel)' : 'transparent',
+        boxShadow: isActive ? `0 0 0 1px ${meta.color}40` : undefined
+      }}
     >
       
-      {/* Drag Handle */}
-      {dragProps && (
+      {/* ----------------- TOP-LEVEL CARD HEADER (Solid Color) ----------------- */}
+      {!nested && (
         <div 
-          {...dragProps} 
-          className="absolute left-0 top-0 bottom-0 w-6 flex items-center justify-center cursor-grab active:cursor-grabbing text-text-secondary/40 hover:text-primary transition-colors"
+          className="flex items-start justify-between px-3 py-2 relative"
+          style={{ backgroundColor: meta.color, color: '#ffffff' }}
         >
-          <div className="flex flex-col gap-0.5">
-            <div className="w-1 h-1 bg-current rounded-full"></div>
-            <div className="w-1 h-1 bg-current rounded-full"></div>
-            <div className="w-1 h-1 bg-current rounded-full"></div>
-          </div>
-        </div>
-      )}
-
-      <div className={`flex-1 min-w-0 ${dragProps ? 'ml-4' : ''}`}>
-        {/* Header */}
-        <div className="flex items-center justify-between mb-1.5 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            {!nested && (
-              <span className="text-[10px] text-text-secondary/50 font-mono w-5 shrink-0 text-right">
-                {index + 1}
-              </span>
-            )}
-            <div className="shrink-0 leading-none pb-0.5">
-              {renderIcon(meta.icon, nested ? 12 : 14, meta.color)}
+          {/* Drag Handle for Header */}
+          {dragProps && (
+            <div 
+              {...dragProps} 
+              className="absolute left-0 top-0 bottom-0 w-7 flex items-center justify-center cursor-grab active:cursor-grabbing text-white/40 hover:text-white transition-colors"
+            >
+              <div className="flex flex-col gap-[3px]">
+                <div className="w-[3px] h-[3px] bg-current rounded-full" />
+                <div className="w-[3px] h-[3px] bg-current rounded-full" />
+                <div className="w-[3px] h-[3px] bg-current rounded-full" />
+                <div className="w-[3px] h-[3px] bg-current rounded-full" />
+              </div>
             </div>
-            <span className={`font-semibold text-text-secondary uppercase tracking-wide ${nested ? 'text-[9px]' : 'text-[10px]'}`}>
-              {action.type}
-            </span>
+          )}
+
+          <div className={`flex-1 min-w-0 ${dragProps ? 'ml-5' : ''}`}>
+            <div className="flex items-center gap-2 mb-0.5">
+              <div className="shrink-0 pb-0.5">
+                {renderIcon(meta.icon, 13, '#ffffff')}
+              </div>
+              <span className="font-semibold text-white/90 uppercase tracking-widest text-[10px]">
+                {action.type}
+              </span>
+            </div>
+            {/* The summary goes into the head for top level nodes like in the mockup! */}
+            {!isActive && (
+              <div className="text-[12px] text-white/95 truncate">
+                {summary}
+              </div>
+            )}
           </div>
-          
+
+          {/* Delete action */}
           {onDelete && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 onDelete();
               }}
-              className="md:opacity-0 group-hover:opacity-100 transition-opacity w-5 h-5 flex flex-col items-center justify-center text-text-secondary/50 hover:text-red-500 hover:bg-red-500/10 rounded"
+              className="md:opacity-0 group-hover:opacity-100 transition-opacity ml-2 w-5 h-5 flex flex-col items-center justify-center text-white/60 hover:text-white hover:bg-white/10 rounded"
               title="Remove action"
             >
-              <Trash2 size={12} />
+              <Trash2 size={13} />
             </button>
           )}
         </div>
+      )}
 
-        {/* Summary or Inline Setter */}
-        {isActive && onChange ? (
-          <div className={`mt-2 p-3 bg-bg-canvas/50 border border-border-ide/60 rounded-md ${nested ? '' : 'ml-7'}`} onClick={e => e.stopPropagation()}>
-            <InlineActionSetter action={action} contract={contract} onChange={onChange} />
+      {/* ----------------- NESTED NODE HEADER ----------------- */}
+      {nested && (
+        <div className="flex items-start justify-between p-2 pb-1 relative z-10">
+          {dragProps && (
+            <div 
+              {...dragProps} 
+              className="absolute left-0 top-0 bottom-0 w-6 flex items-center justify-center cursor-grab active:cursor-grabbing text-text-secondary/40 hover:text-primary transition-colors"
+            >
+              <div className="flex flex-col gap-0.5">
+                <div className="w-1 h-1 bg-current rounded-full" />
+                <div className="w-1 h-1 bg-current rounded-full" />
+                <div className="w-1 h-1 bg-current rounded-full" />
+              </div>
+            </div>
+          )}
+          <div className={`flex-1 min-w-0 ${dragProps ? 'ml-5' : ''}`}>
+            <div className="flex items-center gap-2">
+              <div className="shrink-0 pb-0.5">
+                {renderIcon(meta.icon, 12, meta.color)}
+              </div>
+              <span className="font-semibold text-text-secondary uppercase tracking-widest text-[9px]">
+                {action.type}
+              </span>
+              {!isActive && (
+                <span className="text-text-primary/80 truncate text-[11px] ml-1 flex-1">
+                  : {summary}
+                </span>
+              )}
+            </div>
           </div>
-        ) : (
-          <div className={`font-mono text-text-primary/80 bg-text-primary/[0.03] rounded-md border border-border-ide/40 dark:border-white/5 truncate ${nested ? 'text-[11px] px-2 py-1 ml-0' : 'text-[12px] px-2.5 py-1.5 ml-7'}`}>
-            {summary}
-          </div>
-        )}
+          {onDelete && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onDelete(); }}
+              className="md:opacity-0 group-hover:opacity-100 transition-opacity ml-2 w-4 h-4 flex flex-col items-center justify-center text-text-secondary/50 hover:text-red-500 hover:bg-red-500/10 rounded"
+              title="Remove action"
+            >
+              <Trash2 size={11} />
+            </button>
+          )}
+        </div>
+      )}
 
-        {/* Nested Sub-chains */}
-        {subChainDefs.length > 0 && (
-          <div className={`mt-2 flex flex-col gap-1.5 ${nested ? '' : 'ml-7'}`}>
-            {subChainDefs.map((def) => {
-              const chainData = (action as any)[def.name];
-              const chain: ActionChain = Array.isArray(chainData) ? chainData : [];
-              const subColor = def.name.includes('Error') || def.name.includes('catch') || def.name === 'else' || def.name === 'onCancel'
-                ? '#ef4444'
-                : def.name.includes('Finally') || def.name === 'finally'
-                ? '#94a3b8'
-                : meta.color;
-              return (
-                <SubChainLane
-                  key={def.name}
-                  label={def.name}
-                  color={subColor}
-                  chain={chain}
-                  onInsertAction={(subIdx, type) => onInsertInSubChain?.(def.name, subIdx, type)}
-                  onDeleteAction={(subIdx) => onDeleteInSubChain?.(def.name, subIdx)}
-                />
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {/* ----------------- BODY SECTION (Settings + SubChains) ----------------- */}
+      {/* Only render body if it's active or has subchains, otherwise we don't need a body segment for top-levels */}
+      {((isActive && onChange) || subChainDefs.length > 0 || (nested && isActive)) && (
+        <div className={`flex flex-col flex-1 min-w-0 bg-bg-panel relative z-10 ${nested ? 'px-2 pb-2' : 'p-3'} ${!nested && subChainDefs.length === 0 ? 'border-t border-border-ide/40' : ''}`}>
+          
+          {/* Inline Setter Form */}
+          {isActive && onChange && (
+            <div className={`bg-bg-canvas/50 border border-border-ide/60 rounded-md p-3`} onClick={e => e.stopPropagation()}>
+              <InlineActionSetter action={action} contract={contract} onChange={onChange} />
+            </div>
+          )}
+
+          {/* Nested Sub-chains */}
+          {subChainDefs.length > 0 && (
+            <div className={`flex gap-2 ${isActive && onChange ? 'mt-3' : ''} ${subChainDefs.length > 1 ? 'flex-row items-stretch flex-wrap' : 'flex-col'}`}>
+              {subChainDefs.map((def) => {
+                const chainData = (action as any)[def.name];
+                const chain: ActionChain = Array.isArray(chainData) ? chainData : [];
+                const subColor = def.name.includes('Error') || def.name.includes('catch') || def.name === 'else' || def.name === 'onCancel'
+                  ? '#ef4444'
+                  : def.name.includes('Finally') || def.name === 'finally'
+                  ? '#94a3b8'
+                  : meta.color;
+                return (
+                  <div key={def.name} className={`flex-1 min-w-[150px]`}>
+                    <SubChainLane
+                      label={def.name}
+                      color={subColor}
+                      chain={chain}
+                      onInsertAction={(subIdx, type) => onInsertInSubChain?.(def.name, subIdx, type)}
+                      onDeleteAction={(subIdx) => onDeleteInSubChain?.(def.name, subIdx)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
     </div>
   );
 }

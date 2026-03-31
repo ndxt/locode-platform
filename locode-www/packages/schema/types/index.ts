@@ -7,3 +7,6 @@ export * from './datasource';
 export * from './contract';
 export * from './create-schema-node';
 export * from '../contracts';
+
+// Explicitly export action contracts to help Vite HMR/dev server resolve them
+export { ACTION_CONTRACTS, getActionContract, buildActionPromptSummary } from '../contracts/action-contracts';
