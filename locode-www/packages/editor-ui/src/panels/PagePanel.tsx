@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Database,
   Plus,
@@ -46,23 +46,36 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
 
   const [addingMethod, setAddingMethod] = useState(false);
   const [newMethodName, setNewMethodName] = useState('');
+  
   const [activeMethodId, setActiveMethodId] = useState<string | null>(null);
+  const [activeStateKey, setActiveStateKey] = useState<string | null>(null);
+  const [activeParamKey, setActiveParamKey] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [overlayStyle, setOverlayStyle] = useState({ left: 312, top: 0, bottom: 0 });
 
-  const handleOpenMethod = (name: string) => {
+  const handleOpenOverlay = (type: 'method' | 'state' | 'param', id: string) => {
     if (containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect();
+      // To align with the top of the Sidebar (including its tabs), we find the parent container.
       const sidebarContainer = containerRef.current.closest('[data-shenbi-shortcut-area="sidebar"]');
       const targetRect = sidebarContainer ? sidebarContainer.getBoundingClientRect() : rect;
+      
       setOverlayStyle({
         left: targetRect.right,
         top: Math.max(0, targetRect.top),
         bottom: Math.max(0, window.innerHeight - targetRect.bottom)
       });
     }
-    setActiveMethodId(`method:${name}`);
+    setActiveMethodId(type === 'method' ? `method:${id}` : null);
+    setActiveStateKey(type === 'state' ? id : null);
+    setActiveParamKey(type === 'param' ? id : null);
+  };
+
+  const handleCloseOverlay = () => {
+    setActiveMethodId(null);
+    setActiveStateKey(null);
+    setActiveParamKey(null);
   };
 
   if (!schema) {
@@ -155,7 +168,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
             <EmptyHint text={t('pagePanel.empty', { category: t('pagePanel.params'), defaultValue: '暂无页面参数' })} />
           ) : (
             paramsEntries.map(([name, value]) => (
-              <DataItem key={name} name={name} type={typeof value} value={formatValue(value)} />
+              <DataItem key={name} name={name} type={typeof value} value={formatValue(value)} onClick={() => handleOpenOverlay('param', name)} />
             ))
           )}
         </DataGroup>
@@ -177,6 +190,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
                   name={name}
                   type={(def as StateFieldDef).type ?? 'any'}
                   value={formatValue((def as StateFieldDef).default)}
+                  onClick={() => handleOpenOverlay('state', name)}
                   onDelete={onPatchSchema ? () => handleDeleteState(name) : undefined}
                 />
               ))}
@@ -241,9 +255,10 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
                 <div key={name}>
                   <DataItem
                     name={name}
+                    isFunction={true}
                     type={`${def.body?.length ?? 0} actions`}
-                    value="点击编排逻辑流"
-                    onClick={() => handleOpenMethod(name)}
+                    value=""
+                    onClick={() => handleOpenOverlay('method', name)}
                     onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
                   />
                 </div>
@@ -337,35 +352,145 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
         )}
       </div>
 
-      {/* Logic Overlay Portal */}
-      {activeMethodId && (
-        <>
+      {/* Logic Overlay / Variable Editor Panel */}
+      {(activeMethodId || activeStateKey || activeParamKey) && (
           <div 
-            className="fixed inset-0 z-[9995] bg-black/20 transition-opacity" 
-            onClick={() => setActiveMethodId(null)}
-          />
-          <div 
-            className="fixed z-[9999] bg-bg-panel border-l border-r border-border-ide/60 shadow-[20px_0_40px_rgba(0,0,0,0.2)] flex flex-col animate-in slide-in-from-left-4 duration-200"
+            className="fixed z-[9999] bg-bg-panel border-l border-r border-border-ide/60 shadow-[8px_0_24px_rgba(0,0,0,0.15)] flex flex-col animate-in slide-in-from-left-4 duration-200"
             style={{ 
               left: `${overlayStyle.left}px`, 
               top: `${overlayStyle.top}px`,
               bottom: `${overlayStyle.bottom}px`,
-              width: '760px', 
+              width: activeMethodId ? '760px' : '360px', 
               maxWidth: `calc(100vw - ${overlayStyle.left}px)` 
             }}
           >
-            <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
-              <LogicOverlay
+            {activeMethodId ? (
+              <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
+                <LogicOverlay
+                  schema={schema}
+                  onPatchSchema={onPatchSchema}
+                  selectedId={activeMethodId}
+                  onClose={handleCloseOverlay}
+                />
+              </React.Suspense>
+            ) : (
+              <VariableEditorPanel
+                type={activeStateKey ? 'state' : 'param'}
+                name={(activeStateKey || activeParamKey) ?? ''}
                 schema={schema}
                 onPatchSchema={onPatchSchema}
-                selectedId={activeMethodId}
-                onClose={() => setActiveMethodId(null)}
+                onClose={handleCloseOverlay}
               />
-            </React.Suspense>
+            )}
           </div>
-        </>
       )}
 
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Variable Editor Panel
+// ---------------------------------------------------------------------------
+
+function VariableEditorPanel({ 
+  type, 
+  name, 
+  schema, 
+  onPatchSchema, 
+  onClose 
+}: { 
+  type: 'state' | 'param';
+  name: string;
+  schema: PageSchema;
+  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('editorUi');
+  const def = type === 'state' ? schema.state?.[name] : schema.params?.[name];
+  const [localDefault, setLocalDefault] = useState(() => {
+    const val = type === 'state' ? (def as StateFieldDef)?.default : def;
+    return typeof val === 'object' ? JSON.stringify(val, null, 2) : String(val ?? '');
+  });
+  const [localType, setLocalType] = useState(() => (type === 'state' ? (def as StateFieldDef)?.type : 'any') ?? 'any');
+
+  // Auto-save whenever local state changes
+  useEffect(() => {
+    if (!onPatchSchema) return;
+    let finalValue: any = localDefault;
+    try {
+      if ((localDefault.trim().startsWith('{') && localDefault.trim().endsWith('}')) || 
+          (localDefault.trim().startsWith('[') && localDefault.trim().endsWith(']'))) {
+        finalValue = JSON.parse(localDefault);
+      }
+    } catch (e) {
+      // keep as string
+    }
+
+    const timer = setTimeout(() => {
+      if (type === 'state') {
+        onPatchSchema({
+          state: {
+            ...schema.state,
+            [name]: {
+              ...((schema.state?.[name] as StateFieldDef) || {}),
+              type: localType,
+              default: finalValue
+            }
+          }
+        });
+      } else {
+        onPatchSchema({
+          params: {
+            ...schema.params,
+            [name]: finalValue
+          }
+        });
+      }
+    }, 300); // 300ms debounce
+    return () => clearTimeout(timer);
+  }, [localDefault, localType, name, type, onPatchSchema, schema.state, schema.params]);
+
+  return (
+    <div className="flex flex-col h-full bg-bg-panel border-l border-border-ide">
+      <div className="h-10 flex items-center justify-between px-3 border-b border-border-ide bg-bg-sidebar shrink-0">
+        <div className="flex items-center gap-2">
+          <Database size={14} className="text-secondary" />
+          <span className="text-[13px] font-medium">{name}</span>
+          <span className="text-[10px] bg-text-primary/5 px-1.5 py-0.5 rounded text-text-secondary uppercase">{type}</span>
+        </div>
+        <button onClick={onClose} className="p-1 hover:bg-text-primary/5 rounded">
+          <X size={14} />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
+          <select 
+            value={localType}
+            onChange={(e) => setLocalType(e.target.value)}
+            className="bg-bg-sidebar border border-border-ide rounded px-2 py-1.5 text-[12px] outline-none focus:border-primary"
+          >
+            <option value="string">String</option>
+            <option value="number">Number</option>
+            <option value="boolean">Boolean</option>
+            <option value="object">Object (JSON)</option>
+            <option value="array">Array (JSON)</option>
+            <option value="any">Any</option>
+          </select>
+        </div>
+
+        <div className="flex-1 flex flex-col gap-1.5 min-h-[200px]">
+          <label className="text-[11px] font-medium text-text-secondary">Default Value</label>
+          <textarea
+            value={localDefault}
+            onChange={(e) => setLocalDefault(e.target.value)}
+            placeholder="Enter default value..."
+            className="flex-1 bg-bg-sidebar border border-border-ide rounded p-2 text-[12px] font-mono outline-none focus:border-primary resize-none"
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -475,35 +600,40 @@ function DataItem({
   onClick?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
 }) {
+  const showValue = value && value !== '—';
   return (
     <div 
       className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} relative`}
       onClick={onClick}
     >
-      <div className="flex justify-between items-center mb-1.5 pr-5">
-        <span
-          className={`text-[12px] font-mono font-medium ${isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
-          title={name}
-        >
-          {name}
-        </span>
-        <span className="text-[10px] text-text-secondary/80 shrink-0">{type}</span>
+      <div className={`flex justify-between items-center pr-1 ${showValue ? 'mb-1.5' : ''}`}>
+        <div className="flex items-center gap-2 overflow-hidden flex-1">
+          <span
+            className={`text-[12px] font-mono font-medium ${isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
+            title={name}
+          >
+            {name}
+          </span>
+          <span className="text-[10px] text-text-secondary/60 shrink-0">{type}</span>
+        </div>
+        
+        {onDelete && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            className="p-1 text-text-secondary/40 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded hover:bg-red-500/10 ml-2"
+            title="删除"
+          >
+            <Trash2 size={12} strokeWidth={2} />
+          </button>
+        )}
       </div>
-      <div className="text-[11px] font-mono text-text-secondary/90 bg-text-primary/[0.02] px-2 py-1 rounded-sm border border-border-ide/30 truncate" title={value}>
-        {value}
-      </div>
-      
-      {onDelete && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          className="absolute top-1.5 right-1.5 p-1 text-text-secondary/40 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded hover:bg-red-500/10"
-          title="删除"
-        >
-          <Trash2 size={12} strokeWidth={2} />
-        </button>
+      {showValue && (
+        <div className="text-[11px] font-mono text-text-secondary/90 bg-text-primary/[0.02] px-2 py-1 rounded-sm border border-border-ide/30 truncate" title={value}>
+          {value}
+        </div>
       )}
     </div>
   );
