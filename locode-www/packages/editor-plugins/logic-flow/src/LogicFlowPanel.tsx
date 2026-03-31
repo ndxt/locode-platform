@@ -300,7 +300,7 @@ export function LogicOverlay({
   }
 
   return (
-    <div className="flex w-full h-full bg-bg-panel text-text-primary overflow-hidden">
+    <div className="flex w-full h-full bg-bg-panel text-text-primary overflow-hidden border-l border-border-ide/50 shadow-2xl">
       {/* Main Content Area: Action Chain Detail */}
       <div className="flex-1 flex flex-col bg-bg-canvas min-w-0">
         {/* Detail Header */}

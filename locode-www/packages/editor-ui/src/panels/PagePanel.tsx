@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Database,
   Plus,
@@ -14,7 +14,7 @@ import {
   Code
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { LogicOverlay } from '@shenbi/editor-plugin-logic-flow';
+const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
 import { useTranslation } from '@shenbi/i18n';
 import type {
   PageSchema,
@@ -47,6 +47,21 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
   const [addingMethod, setAddingMethod] = useState(false);
   const [newMethodName, setNewMethodName] = useState('');
   const [activeMethodId, setActiveMethodId] = useState<string | null>(null);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [overlayStyle, setOverlayStyle] = useState({ left: 312, top: 0, bottom: 0 });
+
+  const handleOpenMethod = (name: string) => {
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      setOverlayStyle({
+        left: rect.right,
+        top: Math.max(0, rect.top),
+        bottom: Math.max(0, window.innerHeight - rect.bottom)
+      });
+    }
+    setActiveMethodId(`method:${name}`);
+  };
 
   if (!schema) {
     return (
@@ -126,7 +141,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
   };
 
   return (
-    <div className="flex flex-col h-full bg-bg-sidebar text-text-primary overflow-y-auto">
+    <div ref={containerRef} className="flex flex-col h-full bg-bg-sidebar text-text-primary overflow-y-auto">
       <div className="p-2 border-b border-border-ide/50 flex items-center justify-between sticky top-0 bg-bg-panel z-10 shrink-0">
         <span className="text-[11px] font-semibold text-text-secondary uppercase opacity-80 pl-1">
           {t('pagePanel.title')}
@@ -232,7 +247,7 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
                     name={name}
                     type={`${def.body?.length ?? 0} actions`}
                     value="点击编排逻辑流"
-                    onClick={() => setActiveMethodId(`method:${name}`)}
+                    onClick={() => handleOpenMethod(name)}
                     onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
                   />
                 </div>
@@ -327,26 +342,32 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
       </div>
 
       {/* Logic Overlay Portal */}
-      {activeMethodId && createPortal(
+      {activeMethodId && (
         <>
           <div 
-            className="fixed inset-0 z-[95]" 
-            style={{ left: '310px' }}
+            className="fixed inset-0 z-[9995] bg-black/20 transition-opacity" 
             onClick={() => setActiveMethodId(null)}
           />
           <div 
-            className="fixed inset-y-0 z-[100] bg-bg-panel border-r border-border-ide/60 shadow-[20px_0_40px_rgba(0,0,0,0.2)] flex flex-col relative animate-in slide-in-from-left-4 duration-200"
-            style={{ left: '310px', width: '760px', maxWidth: 'calc(100vw - 310px)' }}
+            className="fixed z-[9999] bg-bg-panel border-l border-r border-border-ide/60 shadow-[20px_0_40px_rgba(0,0,0,0.2)] flex flex-col animate-in slide-in-from-left-4 duration-200"
+            style={{ 
+              left: `${overlayStyle.left}px`, 
+              top: `${overlayStyle.top}px`,
+              bottom: `${overlayStyle.bottom}px`,
+              width: '760px', 
+              maxWidth: `calc(100vw - ${overlayStyle.left}px)` 
+            }}
           >
-            <LogicOverlay
-              schema={schema}
-              onPatchSchema={onPatchSchema}
-              selectedId={activeMethodId}
-              onClose={() => setActiveMethodId(null)}
-            />
+            <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
+              <LogicOverlay
+                schema={schema}
+                onPatchSchema={onPatchSchema}
+                selectedId={activeMethodId}
+                onClose={() => setActiveMethodId(null)}
+              />
+            </React.Suspense>
           </div>
-        </>,
-        document.body
+        </>
       )}
 
     </div>
