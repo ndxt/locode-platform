@@ -288,7 +288,7 @@ public class EsQueryOperation implements BizOperation {
 
     private void makeFilterCondition(String field, Object filterValue, BoolQuery.Builder boolQueryBuilder){
         String fieldSuffix = "_UN";
-        if(StringUtils.endsWithAny(field, "_gt", "_ge", "_lt", "_le", "_in", "_ni", "_eq", "_ne")) {
+        if(StringUtils.endsWithAny(field, "_gt", "_ge", "_lt", "_le", "_in", "_ni", "_eq", "_ne", "_lk")) {
             fieldSuffix = field.substring(field.length() - 3).toLowerCase();
             field = field.substring(0,field.length() - 3);
         }
@@ -326,6 +326,12 @@ public class EsQueryOperation implements BizOperation {
                     boolQueryBuilder.mustNot(q -> q.terms(t -> t.field(finalField).terms(f -> f.value(valueList))));
                 }
                 break;
+            case "_lk":{ // like 模糊查询
+                String value = StringBaseOpt.objectToString(filterValue);
+                // 使用通配符查询，支持 * 和 ? 通配符
+                boolQueryBuilder.must(q -> q.wildcard(w -> w.field(finalField).value(value)));
+                break;
+            }
             case "_in":
             default: // _eq
                 if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {

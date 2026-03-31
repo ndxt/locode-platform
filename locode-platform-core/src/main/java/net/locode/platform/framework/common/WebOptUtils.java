@@ -27,13 +27,6 @@ public final class WebOptUtils {
         throw new IllegalAccessError("Utility class");
     }
 
-    //不使用http的状态码来标识错误状态
-    public static boolean exceptionNotAsHttpError = true;
-
-    public static void setExceptionNotAsHttpError(boolean exceptionNotAsHttpError) {
-        WebOptUtils.exceptionNotAsHttpError = exceptionNotAsHttpError;
-    }
-
     public static boolean isMobileDevice(HttpServletRequest request) {
         String userAgent = request.getHeader("User-Agent");
         if (userAgent == null) {
