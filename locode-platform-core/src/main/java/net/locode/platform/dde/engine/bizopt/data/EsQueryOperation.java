@@ -1,7 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.SortOptions;
 import co.elastic.clients.elasticsearch._types.SortOrder;
 import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
@@ -15,12 +14,11 @@ import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Highlight;
 import co.elastic.clients.elasticsearch.core.search.HighlightField;
 import co.elastic.clients.elasticsearch.core.search.Hit;
-import co.elastic.clients.json.JsonData;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.search.service.Impl.ESSearcher;
 import com.centit.search.service.Searcher;
 import com.centit.support.algorithm.BooleanBaseOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -106,7 +104,7 @@ public class EsQueryOperation implements BizOperation {
         if (filterMap != null){
             for (Map.Entry<String, Object> filter : filterMap.entrySet()) {
                 if (filter.getValue() != null) {
-                    makeFilterCondition(filter.getKey(), filter.getValue() , boolQueryBuilder);
+                    ESSearcher.makeFilterCondition(filter.getKey(), filter.getValue() , boolQueryBuilder);
                 }
             }
         }
@@ -286,68 +284,4 @@ public class EsQueryOperation implements BizOperation {
         return jsonObject;
     }
 
-    private void makeFilterCondition(String field, Object filterValue, BoolQuery.Builder boolQueryBuilder){
-        String fieldSuffix = "_UN";
-        if(StringUtils.endsWithAny(field, "_gt", "_ge", "_lt", "_le", "_in", "_ni", "_eq", "_ne", "_lk")) {
-            fieldSuffix = field.substring(field.length() - 3).toLowerCase();
-            field = field.substring(0,field.length() - 3);
-        }
-
-        final String finalField = field;
-        switch (fieldSuffix) {
-            case "_gt":
-                boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).gt(JsonData.of(filterValue))));
-                break;
-            case "_ge":
-                boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).gte(JsonData.of(filterValue))));
-                break;
-            case "_lt":
-                boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).lt(JsonData.of(filterValue))));
-                break;
-            case "_le":
-                boolQueryBuilder.must(q -> q.range(r -> r.field(finalField).lte(JsonData.of(filterValue))));
-                break;
-            case "_ne":
-                if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {
-                    boolQueryBuilder.must(q -> q.exists(e -> e.field(finalField)));
-                } else {
-                    boolQueryBuilder.mustNot(q -> q.term(t -> t.field(finalField).value(String.valueOf(filterValue))));
-                }
-                break;
-            case "_ni":
-                if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {
-                    boolQueryBuilder.must(q -> q.exists(e -> e.field(finalField)));
-                } else {
-                    String[] values = StringBaseOpt.objectToStringArray(filterValue);
-                    List<FieldValue> valueList = new ArrayList<>();
-                    for (String value : values) {
-                        valueList.add(FieldValue.of(value));
-                    }
-                    boolQueryBuilder.mustNot(q -> q.terms(t -> t.field(finalField).terms(f -> f.value(valueList))));
-                }
-                break;
-            case "_lk":{ // like 模糊查询
-                String value = StringBaseOpt.objectToString(filterValue);
-                // 使用通配符查询，支持 * 和 ? 通配符
-                boolQueryBuilder.must(q -> q.wildcard(w -> w.field(finalField).value(value)));
-                break;
-            }
-            case "_in":
-            default: // _eq
-                if (filterValue == null || "null".equals(String.valueOf(filterValue)) || StringUtils.isBlank(String.valueOf(filterValue))) {
-                    boolQueryBuilder.mustNot(q -> q.exists(e -> e.field(finalField)));
-                } else {
-                    String[] values = StringBaseOpt.objectToStringArray(filterValue);
-                    if (values.length > 1) {
-                        List<FieldValue> valueList = new ArrayList<>();
-                        for (String value : values) {
-                            valueList.add(FieldValue.of(value));
-                        }
-                        boolQueryBuilder.must(q -> q.terms(t -> t.field(finalField).terms(f -> f.value(valueList))));
-                    } else if (values.length == 1) {
-                        boolQueryBuilder.must(q -> q.term(t -> t.field(finalField).value(values[0])));
-                    }
-                }
-        }
-    }
 }

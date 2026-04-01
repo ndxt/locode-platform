@@ -163,7 +163,7 @@ public class FlowEngineImpl implements FlowEngine {
                                               VariableTranslate varTrans) {
 
         Date createTime = new Date(System.currentTimeMillis());
-        if (options.getFlowVersion() < 1) {
+        if (options.getFlowVersion() == null || options.getFlowVersion() < 1) {
             options.version(flowInfoDao.getLastVersion(options.getFlowCode()));
         }
         //获取流程信息

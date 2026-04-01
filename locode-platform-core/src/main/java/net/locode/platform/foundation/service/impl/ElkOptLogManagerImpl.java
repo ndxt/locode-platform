@@ -160,11 +160,9 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
 
             if (searchResult != null && searchResult.getValue() != null) {
                 for (Map<String, Object> objectMap : searchResult.getValue()) {
-                    OperationLog esOperationLog = JSONObject.parseObject(
-                            StringBaseOpt.castObjectToString(objectMap), OperationLog.class);
-                    JSONObject jsonObject = (JSONObject) JSON.toJSON(esOperationLog);
-                    jsonObject.put("userName", CodeRepositoryUtil.getValue(topUnit, "userCode", esOperationLog.getUserCode(), "zh_CN"));
-                    jsonObject.put("unitName", CodeRepositoryUtil.getValue(topUnit, "unitCode", esOperationLog.getUnitCode(), "zh_CN"));
+                    JSONObject jsonObject = JSONObject.from(objectMap);
+                    jsonObject.put("userName", CodeRepositoryUtil.getValue(topUnit, "userCode", jsonObject.getString("userCode"), "zh_CN"));
+                    jsonObject.put("unitName", CodeRepositoryUtil.getValue(topUnit, "unitCode", jsonObject.getString("unitCode"), "zh_CN"));
                     result.add(jsonObject);
                 }
                 pageDesc.setTotalRows(NumberBaseOpt.castObjectToInteger(searchResult.getKey()));
