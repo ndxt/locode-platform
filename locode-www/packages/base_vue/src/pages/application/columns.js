@@ -4,7 +4,7 @@ export const applicationColumn = [
   { title: '创建人', dataIndex: 'creator', align: 'center', width: 80 },
   { title: '修改时间', dataIndex: 'lastUpdateTime', align: 'center', width: 160 },
   { title: '修改人', dataIndex: 'lastUpdator', align: 'center', width: 80 },
-  { title: '操作', dataIndex: 'operation', width: 170 },
+  { title: '操作', dataIndex: 'operation', width: 140 },
 ]
 export const appDatabaseColumn = [
   { title: '名称', dataIndex: 'resourceName' },
