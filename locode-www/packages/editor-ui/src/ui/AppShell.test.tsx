@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AppShell as RawAppShell } from './AppShell';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
+import { useRuntimeLogStore } from '../store/runtimeLogStore';
 
 const pageCanvasPlugin = createPageCanvasPlugin();
 
@@ -36,6 +37,14 @@ function createPageTab() {
 }
 
 describe('AppShell', () => {
+  beforeEach(() => {
+    useRuntimeLogStore.setState({
+      activeFile: null,
+      files: {},
+      nextErrorToken: 1,
+    });
+  });
+
   it('辅助面板宽度拖拽后会持久化并在重新挂载后恢复', async () => {
     window.localStorage.clear();
     const plugins = [
@@ -159,6 +168,43 @@ describe('AppShell', () => {
     expect(screen.getByText('Run')).toBeInTheDocument();
     expect(screen.getByText('Editor UI Package')).toBeInTheDocument();
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
+  });
+
+  it('当前文件出现错误日志时会自动展开底栏并切换到日志页', async () => {
+    render(
+      <AppShell tabs={[createPageTab()]} activeTabId="page-1">
+        <div data-testid="test-content">Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByTitle('Toggle Console'));
+    expect(screen.queryByText('Logs')).not.toBeInTheDocument();
+
+    act(() => {
+      const store = useRuntimeLogStore.getState();
+      store.recordDebugEvent('page-1', {
+        source: 'fetch',
+        phase: 'start',
+        requestId: 'req-app-shell-error',
+        timestamp: 100,
+        request: { method: 'GET', url: '/api/error' },
+      });
+      store.recordDebugEvent('page-1', {
+        source: 'fetch',
+        phase: 'error',
+        requestId: 'req-app-shell-error',
+        timestamp: 140,
+        duration: 40,
+        status: 500,
+        request: { method: 'GET', url: '/api/error' },
+        error: 'boom',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Logs')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/api\/error/).length).toBeGreaterThan(0);
   });
 
   it('shows an empty state instead of canvas chrome when the tab workspace has no open tabs', () => {

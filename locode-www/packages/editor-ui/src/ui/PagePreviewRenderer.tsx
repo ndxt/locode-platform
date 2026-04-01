@@ -10,8 +10,10 @@ import {
   compileSchema,
   Container,
   ShenbiPage,
+  type RuntimeDebugEvent,
   usePageRuntime,
 } from '@shenbi/engine';
+import { useRuntimeLogStore } from '../store/runtimeLogStore';
 
 // ---------------------------------------------------------------------------
 // Component
@@ -19,16 +21,21 @@ import {
 
 export interface PagePreviewRendererProps {
   schema: PageSchema;
+  fileId: string;
+  fileName?: string;
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   onExit: () => void;
 }
 
 export function PagePreviewRenderer({
   schema,
+  fileId,
+  fileName,
   gatewayLoader,
   onExit,
 }: PagePreviewRendererProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
+  const recordDebugEvent = useRuntimeLogStore((state) => state.recordDebugEvent);
 
   // Build resolver once — antdResolver({}) gives a no-op resolver that
   // still registers Container. Real antd components will only render if
@@ -44,10 +51,15 @@ export function PagePreviewRenderer({
     [pageRoot],
   );
 
+  const handleRuntimeDebugEvent = useCallback((event: RuntimeDebugEvent) => {
+    recordDebugEvent(fileId, event);
+  }, [fileId, recordDebugEvent]);
+
   const runtimeOptions = useMemo(() => ({
     getPopupContainer,
+    onDebugEvent: handleRuntimeDebugEvent,
     ...(gatewayLoader ? { gatewayLoader } : {}),
-  }), [getPopupContainer, gatewayLoader]);
+  }), [getPopupContainer, gatewayLoader, handleRuntimeDebugEvent]);
 
   const runtime = usePageRuntime(schema, runtimeOptions);
 
@@ -62,7 +74,7 @@ export function PagePreviewRenderer({
       {/* Preview toolbar */}
       <div className="h-8 bg-bg-sidebar border-b border-border-ide flex items-center justify-between px-3 shrink-0">
         <span className="text-[11px] text-text-secondary select-none">
-          Preview: {schema.name || 'Untitled'}
+          Preview: {fileName || schema.name || 'Untitled'}
         </span>
         <button
           type="button"

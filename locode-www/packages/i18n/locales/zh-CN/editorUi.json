@@ -196,7 +196,21 @@
     "debug": "调试控制台",
     "terminal": "终端",
     "actions": "交互与逻辑配置",
-    "gatewayExecution": "网关执行日志",
+    "gatewayExecution": "日志",
+    "runtimeLogs": {
+      "title": "日志",
+      "count": "{{count}} 条",
+      "running": "{{count}} 进行中",
+      "idle": "空闲",
+      "clear": "清空",
+      "empty": "当前文件暂无联调日志",
+      "selectHint": "请选择一条日志查看详情",
+      "noContext": "当前文件暂无日志上下文",
+      "request": "请求",
+      "response": "响应",
+      "error": "错误",
+      "trace": "网关轨迹 ({{count}})"
+    },
     "logs": {
       "engineStarted": "Shenbi 预览引擎启动成功。",
       "pageLoaded": "页面 '{name}' 已加载。"

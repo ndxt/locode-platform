@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
+import { useRuntimeLogStore } from '../store/runtimeLogStore';
 
 import {
   ArrowDown,
@@ -1633,6 +1634,54 @@ export function AppShell({
   }, [onRendererSaveNotify]);
 
   const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
+  const setActiveRuntimeLogFile = useRuntimeLogStore((state) => state.setActiveFile);
+  const activeFileErrorToken = useRuntimeLogStore((state) => {
+    const fileId = activeEditorTab?.fileId;
+    if (!fileId) {
+      return 0;
+    }
+    return state.files[fileId]?.latestErrorToken ?? 0;
+  });
+  const [logsFocusTick, setLogsFocusTick] = React.useState(0);
+  const observedErrorTokenRef = React.useRef<Record<string, number>>({});
+
+  React.useEffect(() => {
+    if (!activeEditorTab) {
+      setActiveRuntimeLogFile(null);
+      return;
+    }
+    setActiveRuntimeLogFile({
+      fileId: activeEditorTab.fileId,
+      fileType: activeEditorTab.fileType,
+      fileName: activeEditorTab.fileName,
+    });
+  }, [
+    activeEditorTab?.fileId,
+    activeEditorTab?.fileName,
+    activeEditorTab?.fileType,
+    setActiveRuntimeLogFile,
+  ]);
+
+  React.useEffect(() => {
+    const fileId = activeEditorTab?.fileId;
+    if (!fileId) {
+      return;
+    }
+    const previousToken = observedErrorTokenRef.current[fileId];
+    if (previousToken === undefined) {
+      observedErrorTokenRef.current[fileId] = activeFileErrorToken;
+      return;
+    }
+    if (activeFileErrorToken > previousToken) {
+      observedErrorTokenRef.current[fileId] = activeFileErrorToken;
+      setLogsFocusTick((value) => value + 1);
+      if (!showConsole) {
+        setShowConsole(true);
+      }
+      return;
+    }
+    observedErrorTokenRef.current[fileId] = activeFileErrorToken;
+  }, [activeEditorTab?.fileId, activeFileErrorToken, setShowConsole, showConsole]);
 
   const [pagePreviewMode, setPagePreviewMode] = React.useState(false);
 
@@ -1800,7 +1849,11 @@ export function AppShell({
               ) : pagePreviewMode && pagePreviewSchema ? (
                 <PagePreviewRenderer
                   schema={pagePreviewSchema}
-                  gatewayLoader={gatewayLoader}
+                  fileId={activeEditorTab?.fileId ?? pagePreviewSchema.id ?? 'page-preview'}
+                  {...(gatewayLoader ? { gatewayLoader } : {})}
+                  {...((activeEditorTab?.fileName ?? pagePreviewSchema.name)
+                    ? { fileName: activeEditorTab?.fileName ?? pagePreviewSchema.name }
+                    : {})}
                   onExit={() => setPagePreviewMode(false)}
                 />
               ) : activeCanvasRenderer ? (
@@ -1846,7 +1899,17 @@ export function AppShell({
                     className="absolute top-0 left-0 right-0 h-1 -mt-[2px] cursor-row-resize hover:bg-primary z-20 transition-colors"
                     onMouseDown={(e) => startConsoleResize(e, 'vertical', true)}
                   />
-                  <Console pluginContext={resolvedPluginContext} />
+                  <Console
+                    pluginContext={resolvedPluginContext}
+                    logsFocusTick={logsFocusTick}
+                    {...(activeEditorTab ? {
+                      activeFile: {
+                        fileId: activeEditorTab.fileId,
+                        fileType: activeEditorTab.fileType,
+                        fileName: activeEditorTab.fileName,
+                      },
+                    } : {})}
+                  />
                 </div>
               )}
             </div>

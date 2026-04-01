@@ -5,6 +5,11 @@ import { compileExpression, compileJSFunction, isExpression } from '../compiler/
 import { appendQuery, isObject } from './shared';
 import { createGatewayRuntime } from '../gateway/gateway-runtime';
 import type { GatewayDocument, GatewayRequest } from '../gateway/types';
+import {
+  createRuntimeDebugRequestId,
+  type RuntimeDebugEvent,
+  type RuntimeDebugEventHandler,
+} from './debug-events';
 
 interface RouterAdapter {
   push?: (to: any) => void | Promise<void>;
@@ -57,6 +62,7 @@ export interface ExecutorOptions {
   /** Load a Gateway document by file ID (for callGateway actions) */
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   getPopupContainer?: () => HTMLElement;
+  onDebugEvent?: RuntimeDebugEventHandler;
 }
 
 const expressionCache = new Map<string, ReturnType<typeof compileExpression>>();
@@ -95,6 +101,13 @@ function getFetcher(options: ExecutorOptions): typeof fetch {
     return fetch;
   }
   throw new Error('Fetch API 不可用');
+}
+
+function emitRuntimeDebugEvent(
+  options: ExecutorOptions,
+  event: RuntimeDebugEvent,
+) {
+  options.onDebugEvent?.(event);
 }
 
 function getCompiledExpression(raw: string) {
@@ -276,9 +289,26 @@ export async function executeActions(
       case 'fetch': {
         const { dataSourceDef, method, url, headers, data } = resolveFetchConfig(action, ctx, options);
         const fetcher = getFetcher(options);
+        const requestId = createRuntimeDebugRequestId('fetch');
+        const startedAt = Date.now();
 
         let responseData: any;
         let fetchError: any;
+        let responseStatus: number | undefined;
+
+        emitRuntimeDebugEvent(options, {
+          source: 'fetch',
+          phase: 'start',
+          requestId,
+          timestamp: startedAt,
+          request: {
+            method,
+            url,
+            headers,
+            ...(dataSourceDef ? { dataSource: action.datasource } : {}),
+            ...(method !== 'GET' ? { data } : {}),
+          },
+        });
 
         try {
           const requestInit: RequestInit = {
@@ -290,6 +320,7 @@ export async function executeActions(
           }
 
           const response = await fetcher(url, requestInit);
+          responseStatus = response.status;
 
           const contentType = response.headers.get('content-type') ?? '';
           responseData = contentType.includes('application/json')
@@ -303,11 +334,44 @@ export async function executeActions(
           const successCtx: ExpressionContext = { ...ctx, response: responseData };
           await executeIfPresent(action.onSuccess, successCtx, dispatch, options);
           await executeIfPresent(dataSourceDef?.onSuccess, successCtx, dispatch, options);
+          emitRuntimeDebugEvent(options, {
+            source: 'fetch',
+            phase: 'success',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            ...(responseStatus !== undefined ? { status: responseStatus } : {}),
+            request: {
+              method,
+              url,
+              headers,
+              ...(dataSourceDef ? { dataSource: action.datasource } : {}),
+              ...(method !== 'GET' ? { data } : {}),
+            },
+            response: responseData,
+          });
         } catch (error) {
           fetchError = error;
           const errorCtx: ExpressionContext = { ...ctx, error };
           await executeIfPresent(action.onError, errorCtx, dispatch, options);
           await executeIfPresent(dataSourceDef?.onError, errorCtx, dispatch, options);
+          emitRuntimeDebugEvent(options, {
+            source: 'fetch',
+            phase: 'error',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            ...(responseStatus !== undefined ? { status: responseStatus } : {}),
+            request: {
+              method,
+              url,
+              headers,
+              ...(dataSourceDef ? { dataSource: action.datasource } : {}),
+              ...(method !== 'GET' ? { data } : {}),
+            },
+            ...(responseData !== undefined ? { response: responseData } : {}),
+            error,
+          });
         } finally {
           const finalCtx: ExpressionContext = { ...ctx, response: responseData, error: fetchError };
           await executeIfPresent(action.onFinally, finalCtx, dispatch, options);
@@ -553,10 +617,22 @@ export async function executeActions(
       }
       case 'callGateway': {
         const fileId = String(resolveValue(action.gatewayFileId, ctx) ?? '');
+        const requestId = createRuntimeDebugRequestId('callGateway');
+        const startedAt = Date.now();
         if (!options.gatewayLoader) {
           console.warn('callGateway: gatewayLoader is not configured, skipping.');
           break;
         }
+        let request: GatewayRequest | undefined;
+        emitRuntimeDebugEvent(options, {
+          source: 'callGateway',
+          phase: 'start',
+          requestId,
+          timestamp: startedAt,
+          request: {
+            gatewayFileId: fileId,
+          },
+        });
         try {
           const doc = await options.gatewayLoader(fileId);
           const runtime = createGatewayRuntime(doc as unknown as GatewayDocument);
@@ -568,6 +644,7 @@ export async function executeActions(
             params: {},
             headers: {},
           };
+          request = gwRequest;
           const result = runtime.execute(gwRequest);
           if (result.error) {
             throw new Error(result.error);
@@ -576,11 +653,49 @@ export async function executeActions(
           if (action.onSuccess) {
             await executeActions(action.onSuccess, successCtx, dispatch, options);
           }
+          emitRuntimeDebugEvent(options, {
+            source: 'callGateway',
+            phase: 'success',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            status: result.status,
+            request: {
+              gatewayFileId: fileId,
+              ...(request ? {
+                method: request.method,
+                path: request.path,
+                query: request.query as Record<string, unknown>,
+                headers: request.headers,
+                data: request.body,
+              } : {}),
+            },
+            response: result.data,
+            traceLogs: result.logs,
+          });
         } catch (error: any) {
           const errorCtx: ExpressionContext = { ...ctx, error };
           if (action.onError) {
             await executeActions(action.onError, errorCtx, dispatch, options);
           }
+          emitRuntimeDebugEvent(options, {
+            source: 'callGateway',
+            phase: 'error',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            request: {
+              gatewayFileId: fileId,
+              ...(request ? {
+                method: request.method,
+                path: request.path,
+                query: request.query as Record<string, unknown>,
+                headers: request.headers,
+                data: request.body,
+              } : {}),
+            },
+            error,
+          });
         } finally {
           if (action.onFinally) {
             await executeActions(action.onFinally, ctx, dispatch, options);

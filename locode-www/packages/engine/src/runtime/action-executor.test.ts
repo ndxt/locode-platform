@@ -301,6 +301,166 @@ describe('runtime/action-executor', () => {
     expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'SET', key: 'done', value: true });
   });
 
+  it('fetch 会发出 start/success 调试事件', async () => {
+    const fetcher = vi.fn().mockResolvedValue(createResponse({ ok: true }, true, 200));
+    const onDebugEvent = vi.fn();
+
+    await executeActions(
+      [{
+        type: 'fetch',
+        method: 'POST',
+        url: '/api/logs',
+        data: { id: '{{state.id}}' },
+      }],
+      createCtx({ id: 101 }),
+      vi.fn(),
+      createOptions({
+        fetcher,
+        onDebugEvent,
+      }),
+    );
+
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'fetch',
+      phase: 'start',
+      request: expect.objectContaining({
+        method: 'POST',
+        url: '/api/logs',
+      }),
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'fetch',
+      phase: 'success',
+      status: 200,
+      response: { ok: true },
+    }));
+  });
+
+  it('fetch 会在失败时发出 error 调试事件', async () => {
+    const fetcher = vi.fn().mockResolvedValue(createResponse({ error: 'bad' }, false, 500));
+    const onDebugEvent = vi.fn();
+
+    await executeActions(
+      [{
+        type: 'fetch',
+        method: 'GET',
+        url: '/api/fail',
+      }],
+      createCtx(),
+      vi.fn(),
+      createOptions({
+        fetcher,
+        onDebugEvent,
+      }),
+    );
+
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'fetch',
+      phase: 'start',
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'fetch',
+      phase: 'error',
+      status: 500,
+      response: { error: 'bad' },
+    }));
+  });
+
+  it('callGateway 会发出 success 调试事件并附带轨迹', async () => {
+    const onDebugEvent = vi.fn();
+    const gatewayDocument = {
+      id: 'gw-1',
+      name: 'GW',
+      type: 'api-gateway' as const,
+      nodes: [
+        {
+          id: 'start-1',
+          kind: 'start',
+          label: '开始',
+          position: { x: 0, y: 0 },
+          config: { httpMethod: 'GET', path: '/demo' },
+        },
+        {
+          id: 'end-1',
+          kind: 'end',
+          label: '结束',
+          position: { x: 100, y: 0 },
+          config: { resultType: 'data' },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-1',
+          source: 'start-1',
+          sourceHandle: 'request',
+          target: 'end-1',
+          targetHandle: 'input',
+        },
+      ],
+    };
+
+    await executeActions(
+      [{
+        type: 'callGateway',
+        gatewayFileId: 'gw-1',
+      }],
+      createCtx(),
+      vi.fn(),
+      createOptions({
+        gatewayLoader: vi.fn(async () => gatewayDocument),
+        onDebugEvent,
+      }),
+    );
+
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'callGateway',
+      phase: 'start',
+      request: expect.objectContaining({ gatewayFileId: 'gw-1' }),
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'callGateway',
+      phase: 'success',
+      status: 200,
+      traceLogs: expect.arrayContaining([
+        expect.objectContaining({ kind: 'start' }),
+        expect.objectContaining({ kind: 'end' }),
+      ]),
+    }));
+  });
+
+  it('callGateway 会在失败时发出 error 调试事件', async () => {
+    const onDebugEvent = vi.fn();
+
+    await executeActions(
+      [{
+        type: 'callGateway',
+        gatewayFileId: 'gw-fail',
+      }],
+      createCtx(),
+      vi.fn(),
+      createOptions({
+        gatewayLoader: vi.fn(async () => {
+          throw new Error('boom');
+        }),
+        onDebugEvent,
+      }),
+    );
+
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'callGateway',
+      phase: 'start',
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'callGateway',
+      phase: 'error',
+      error: expect.any(Error),
+    }));
+  });
+
   it('modal/drawer 会写入显隐状态和 payload', async () => {
     const dispatch = vi.fn();
     const action: ActionChain = [

@@ -196,7 +196,21 @@
     "debug": "Debug Console",
     "terminal": "Terminal",
     "actions": "Actions & Logic",
-    "gatewayExecution": "Gateway Execution Log",
+    "gatewayExecution": "Logs",
+    "runtimeLogs": {
+      "title": "Logs",
+      "count": "{{count}} entries",
+      "running": "{{count}} running",
+      "idle": "Idle",
+      "clear": "Clear",
+      "empty": "No logs for the current file.",
+      "selectHint": "Select a log entry to view details.",
+      "noContext": "No log context for the current file.",
+      "request": "Request",
+      "response": "Response",
+      "error": "Error",
+      "trace": "Gateway Trace ({{count}})"
+    },
     "logs": {
       "engineStarted": "Shenbi Preview Engine started successfully.",
       "pageLoaded": "Page '{name}' loaded."

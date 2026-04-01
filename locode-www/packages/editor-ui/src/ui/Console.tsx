@@ -1,11 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { ExecutionOutput } from './ExecutionOutput';
+import { RuntimeLogsOutput } from './RuntimeLogsOutput';
 import { i18n } from '@shenbi/i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 
-export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
-  const [activeTab, setActiveTab] = useState('problems');
+type ConsoleTabId = 'problems' | 'output' | 'debug' | 'terminal' | 'logs';
+
+export function Console({
+  pluginContext,
+  activeFile,
+  logsFocusTick = 0,
+}: {
+  pluginContext?: PluginContext;
+  activeFile?: {
+    fileId: string;
+    fileType: string;
+    fileName?: string;
+  };
+  logsFocusTick?: number;
+}) {
+  const [activeTab, setActiveTab] = useState<ConsoleTabId>('problems');
   const { lastResult, isRunning } = useExecutionStore();
 
   // Subscribe to live schema from pluginContext.document
@@ -27,9 +42,15 @@ export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
   // Auto-switch to Gateway tab when a result arrives or execution starts
   useEffect(() => {
     if (isRunning || lastResult) {
-      setActiveTab('gatewayExecution');
+      setActiveTab('logs');
     }
   }, [isRunning, lastResult]);
+
+  useEffect(() => {
+    if (logsFocusTick > 0) {
+      setActiveTab('logs');
+    }
+  }, [logsFocusTick]);
 
   return (
     <div className="w-full h-full bg-bg-panel border-t border-border-ide flex flex-col shrink-0">
@@ -57,15 +78,29 @@ export function Console({ pluginContext }: { pluginContext?: PluginContext }) {
             onClick={() => setActiveTab('terminal')}
           />
           <ConsoleTab
-            label={i18n.t('console.gatewayExecution', { ns: 'editorUi', defaultValue: 'Gateway Execution' })}
-            active={activeTab === 'gatewayExecution'}
-            onClick={() => setActiveTab('gatewayExecution')}
+            label={i18n.t('console.gatewayExecution', { ns: 'editorUi', defaultValue: 'Logs' })}
+            active={activeTab === 'logs'}
+            onClick={() => setActiveTab('logs')}
           />
         </div>
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
-        {activeTab === 'gatewayExecution' ? (
-          <ExecutionOutput />
+        {activeTab === 'logs' ? (
+          activeFile?.fileType === 'api' ? (
+            <ExecutionOutput />
+          ) : activeFile?.fileId ? (
+            <RuntimeLogsOutput
+              fileId={activeFile.fileId}
+              {...(activeFile.fileName ? { fileName: activeFile.fileName } : {})}
+            />
+          ) : (
+            <div className="h-full overflow-y-auto p-3 font-mono text-[12px] text-text-secondary bg-bg-panel">
+              {i18n.t('console.runtimeLogs.noContext', {
+                ns: 'editorUi',
+                defaultValue: 'No log context for the current file.',
+              })}
+            </div>
+          )
         ) : (
           <div className="h-full overflow-y-auto p-3 font-mono text-[12px] text-text-secondary bg-bg-panel">
             <div className="flex gap-2">

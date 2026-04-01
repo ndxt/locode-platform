@@ -1,15 +1,17 @@
 import React, { useState, useMemo } from 'react';
 import { Play, X, Loader2 } from 'lucide-react';
 import { createGatewayRuntime, type GatewayDocument, type GatewayRequest } from '@shenbi/engine';
-import { useExecutionStore } from '@shenbi/editor-ui';
+import { useExecutionStore, useRuntimeLogStore } from '@shenbi/editor-ui';
 
 export interface GatewayTestPanelProps {
   document: GatewayDocument;
+  fileId?: string;
   onClose: () => void;
 }
 
-export function GatewayTestPanel({ document, onClose }: GatewayTestPanelProps) {
+export function GatewayTestPanel({ document, fileId, onClose }: GatewayTestPanelProps) {
   const { startExecution, setExecutionResult, lastRequestParams, setLastRequestParams, runTargetNodeId } = useExecutionStore();
+  const recordGatewayExecutionResult = useRuntimeLogStore((state) => state.recordGatewayExecutionResult);
   const [running, setRunning] = useState(false);
 
   // Editor states initialized from the unified execution store cache
@@ -59,13 +61,25 @@ export function GatewayTestPanel({ document, onClose }: GatewayTestPanelProps) {
         };
         const res = runtime.execute(req, runTargetNodeId || undefined);
         setExecutionResult(res);
+        recordGatewayExecutionResult(fileId ?? document.id, res, {
+          gatewayFileId: fileId ?? document.id,
+          method,
+          path,
+          query: query as Record<string, unknown>,
+          data: body,
+          headers: {},
+        });
         onClose(); // Close the input dialog once execution is done and results are in global panel
       } catch (err) {
-        setExecutionResult({
+        const errorResult = {
           status: 500,
           data: { error: String(err) },
           logs: [],
           duration: 0,
+        };
+        setExecutionResult(errorResult);
+        recordGatewayExecutionResult(fileId ?? document.id, errorResult, {
+          gatewayFileId: fileId ?? document.id,
         });
         onClose();
       } finally {

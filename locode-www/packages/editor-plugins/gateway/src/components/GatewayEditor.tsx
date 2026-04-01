@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
-import { useExecutionStore } from '@shenbi/editor-ui';
+import { useExecutionStore, useRuntimeLogStore } from '@shenbi/editor-ui';
 import { createGatewayRuntime, type GatewayRequest } from '@shenbi/engine';
 
 import type { CanvasRendererHostRuntime, CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
@@ -82,9 +82,11 @@ export function GatewayEditor({
   
   const [testPanelOpen, setTestPanelOpen] = useState(false);
   const executionStore = useExecutionStore();
+  const recordGatewayExecutionResult = useRuntimeLogStore((state) => state.recordGatewayExecutionResult);
   
   const prevOpenTestPanelIdRef = useRef(executionStore.openTestPanelId);
   const prevDirectExecuteIdRef = useRef(executionStore.directExecuteId);
+  const activeLogFileId = hostAdapter?.fileId ?? documentSchema?.id ?? fallbackDocument.id;
 
   // Handle opening the initial test modal
   useEffect(() => {
@@ -123,17 +125,29 @@ export function GatewayEditor({
           };
           const res = runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
           executionStore.setExecutionResult(res);
+          recordGatewayExecutionResult(activeLogFileId, res, {
+            gatewayFileId: activeLogFileId,
+            method,
+            path,
+            query: query as Record<string, unknown>,
+            data: body,
+            headers: {},
+          });
         } catch(err) {
-          executionStore.setExecutionResult({
+          const errorResult = {
             status: 500,
             data: { error: String(err) },
             logs: [],
             duration: 0
+          };
+          executionStore.setExecutionResult(errorResult);
+          recordGatewayExecutionResult(activeLogFileId, errorResult, {
+            gatewayFileId: activeLogFileId,
           });
         }
       }, 50);
     }
-  }, [executionStore.directExecuteId, history.document, executionStore]);
+  }, [activeLogFileId, executionStore.directExecuteId, history.document, executionStore, recordGatewayExecutionResult]);
   // Track the current file to detect real tab switches vs schema echo.
   const currentFileIdRef = useRef(hostAdapter?.fileId ?? documentSchema?.id);
 
@@ -383,6 +397,7 @@ export function GatewayEditor({
       {testPanelOpen && (
         <GatewayTestPanel
           document={history.document}
+          fileId={activeLogFileId}
           onClose={() => setTestPanelOpen(false)}
         />
       )}

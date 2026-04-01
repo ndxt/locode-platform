@@ -8,6 +8,7 @@ import { isObject, toExpressionDataSources } from './shared';
 import { usePageState } from './state';
 import { useSyncToUrl } from './sync-url';
 import { useWatchers } from './watcher';
+import type { RuntimeDebugEvent } from './debug-events';
 
 interface DataSourceRuntimeState {
   data: any;
@@ -103,11 +104,18 @@ export function usePageRuntime(
     [runActionChain],
   );
 
+  const handleRuntimeDebugEvent = useCallback((event: RuntimeDebugEvent) => {
+    adaptersRef.current.onDebugEvent?.(event);
+  }, []);
+
   const dsState = useDataSources(
     page.dataSources,
     state,
     executeWithExtra,
     getDataSourceRuntimeContext,
+    {
+      onDebugEvent: handleRuntimeDebugEvent,
+    },
   );
   dsStateRef.current = dsState as Record<string, DataSourceRuntimeState>;
 
