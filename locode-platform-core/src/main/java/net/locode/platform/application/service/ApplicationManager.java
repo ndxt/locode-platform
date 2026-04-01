@@ -1,5 +1,6 @@
 package net.locode.platform.application.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -61,5 +62,37 @@ public interface ApplicationManager {
      * @throws com.centit.support.common.ObjectException 如果应用不存在或用户无权限
      */
     void checkApplicationDeveloper(String applicationId, String userCode);
+
+    /**
+     * 获取应用的数据服务资源列表
+     * @param applicationId 应用ID
+     * @param pageDesc 分页信息
+     * @return 数据服务资源列表
+     */
+    JSONArray listApplicationDataServices(String applicationId, PageDesc pageDesc);
+
+    /**
+     * 获取应用的数据字典资源列表
+     * @param applicationId 应用ID
+     * @param pageDesc 分页信息
+     * @return 数据字典资源列表
+     */
+    JSONArray listApplicationDataCatalogs(String applicationId, PageDesc pageDesc);
+
+    /**
+     * 获取应用的规则引擎资源列表
+     * @param applicationId 应用ID
+     * @param pageDesc 分页信息
+     * @return 规则引擎资源列表
+     */
+    JSONArray listApplicationDataCheckRules(String applicationId, PageDesc pageDesc);
+
+    /**
+     * 获取应用的权限表达式资源列表
+     * @param applicationId 应用ID
+     * @param pageDesc 分页信息
+     * @return 权限表达式资源列表
+     */
+    JSONArray listApplicationRoleFormulas(String applicationId, PageDesc pageDesc);
 
 }

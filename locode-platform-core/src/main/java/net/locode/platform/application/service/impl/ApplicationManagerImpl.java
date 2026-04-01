@@ -1,6 +1,8 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -21,6 +23,10 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.im.dao.ImGroupDao;
 import net.locode.platform.im.po.ImGroup;
+import net.locode.platform.resource.dao.DataCatalogDao;
+import net.locode.platform.resource.dao.DataCheckRuleDao;
+import net.locode.platform.resource.dao.ResourceInfoDao;
+import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.system.dao.WorkGroupDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
@@ -59,6 +65,18 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Autowired
     private FileManager fileManager;
+
+    @Autowired
+    private ResourceInfoDao resourceInfoDao;
+
+    @Autowired
+    private DataCatalogDao dataCatalogDao;
+
+    @Autowired
+    private DataCheckRuleDao dataCheckRuleDao;
+
+    @Autowired
+    private RoleFormulaDao roleFormulaDao;
 
     @Override
     public ApplicationInfo getApplicationInfoById(String applicationId) {
@@ -280,6 +298,39 @@ public class ApplicationManagerImpl implements ApplicationManager {
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, userCode);
         //return applicationInfo;
+    }
+
+    @Override
+    public JSONArray listApplicationDataServices(String applicationId, PageDesc pageDesc) {
+        return resourceInfoDao.listObjectsByFilterAsJson(
+                " where resource_id in (select resource_id from f_application_resources" +
+                        " where APPLICATION_ID= ? and resource_type = '1' ",  new Object[]{applicationId}, pageDesc);
+    }
+
+    @Override
+    public JSONArray listApplicationDataCatalogs(String applicationId, PageDesc pageDesc) {
+        return DatabaseOptUtils.listObjectsBySqlAsJson(dataCatalogDao,
+                "select a.CATALOG_CODE, a.CATALOG_NAME, a.CATALOG_STYLE, a.CATALOG_TYPE, a.CATALOG_DESC," +
+                        " a.FIELD_DESC, a.LAST_UPDATE_TIME, a.CREATE_TIME, a.OPT_TYPE, a.NEED_CACHE, " +
+                        " a.CREATOR, a.last_updator, a.TOP_UNIT, b.ASSOCIATION_TYPE " +
+                        " from f_data_catalog a join f_application_resources b " +
+                            " on (a.CATALOG_CODE = b.resource_id and b.resource_type = '1') " +
+                        " where b.APPLICATION_ID= ? ",
+                new Object[]{applicationId}, pageDesc);
+    }
+
+    @Override
+    public JSONArray listApplicationDataCheckRules(String applicationId, PageDesc pageDesc) {
+        return dataCheckRuleDao.listObjectsByFilterAsJson(
+                " where RULE_ID in (select resource_id from f_application_resources" +
+                        " where APPLICATION_ID= ? and resource_type = '1' ",  new Object[]{applicationId}, pageDesc);
+    }
+
+    @Override
+    public JSONArray listApplicationRoleFormulas(String applicationId, PageDesc pageDesc) {
+        return roleFormulaDao.listObjectsByFilterAsJson(
+                " where FORMULA_CODE in (select resource_id from f_application_resources" +
+                        " where APPLICATION_ID= ? and resource_type = '1' ",  new Object[]{applicationId}, pageDesc);
     }
 
 }

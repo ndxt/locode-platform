@@ -1,5 +1,6 @@
 package net.locode.platform.application.controller;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
@@ -10,6 +11,10 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.resource.po.DataCatalog;
+import net.locode.platform.resource.po.DataCheckRule;
+import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -207,23 +212,6 @@ public class ApplicationController  extends BaseController {
     }
 
     /**
-     * 9. 获取应用资源列表
-     */
-    @Operation(summary = "获取应用资源列表", description = "获取应用配置的资源列表")
-    @GetMapping("/resources/{applicationId}")
-    @WrapUpResponseBody
-    public PageQueryResult<ApplicationResources> listApplicationResources(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "资源类别") String resourceType,
-            @Parameter(description = "分页信息") PageDesc pageDesc,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        List<ApplicationResources> resources = applicationResourcesManager.listApplicationResources(applicationId, resourceType, pageDesc);
-        return PageQueryResult.createResult(resources, pageDesc);
-    }
-
-    /**
      * 10. 统计应用中的模块和接口信息
      */
     @Operation(summary = "统计应用信息", description = "统计应用中的模块和接口数量信息")
@@ -236,6 +224,70 @@ public class ApplicationController  extends BaseController {
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         return applicationResourcesManager.getApplicationStatistics(applicationId);
+    }
+
+    /**
+     * 11. 获取应用的数据服务资源列表
+     */
+    @Operation(summary = "获取应用数据服务资源列表", description = "获取应用配置的数据服务资源列表")
+    @GetMapping("/resources/services/{applicationId}")
+    @WrapUpResponseBody
+    public PageQueryResult<Object> listApplicationDataServices(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        JSONArray resources = applicationManager.listApplicationDataServices(applicationId, pageDesc);
+        return PageQueryResult.createJSONArrayResult(resources, pageDesc);
+    }
+
+    /**
+     * 12. 获取应用的数据字典资源列表
+     */
+    @Operation(summary = "获取应用数据字典资源列表", description = "获取应用配置的数据字典资源列表")
+    @GetMapping("/resources/dictionaries/{applicationId}")
+    @WrapUpResponseBody
+    public PageQueryResult<Object> listApplicationDataCatalogs(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        JSONArray catalogs = applicationManager.listApplicationDataCatalogs(applicationId, pageDesc);
+        return PageQueryResult.createJSONArrayResult(catalogs, pageDesc);
+    }
+
+    /**
+     * 13. 获取应用的规则引擎资源列表
+     */
+    @Operation(summary = "获取应用规则引擎资源列表", description = "获取应用配置的规则引擎资源列表")
+    @GetMapping("/resources/checkRules/{applicationId}")
+    @WrapUpResponseBody
+    public PageQueryResult<Object> listApplicationDataCheckRules(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        JSONArray rules = applicationManager.listApplicationDataCheckRules(applicationId, pageDesc);
+        return PageQueryResult.createJSONArrayResult(rules, pageDesc);
+    }
+
+    /**
+     * 14. 获取应用的权限表达式资源列表
+     */
+    @Operation(summary = "获取应用权限表达式资源列表", description = "获取应用配置的权限表达式资源列表")
+    @GetMapping("/resources/roleFormulas/{applicationId}")
+    @WrapUpResponseBody
+    public PageQueryResult<Object> listApplicationRoleFormulas(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        JSONArray formulas = applicationManager.listApplicationRoleFormulas(applicationId, pageDesc);
+        return PageQueryResult.createJSONArrayResult(formulas, pageDesc);
     }
 
 }
