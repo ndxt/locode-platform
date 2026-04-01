@@ -17,21 +17,23 @@
             </template>
         </a-dropdown>
         <Table ref="TableRef" expandRowByClick column="systemLogColumn" :query="logApi.list" @expand="loadLog">
+            <template #optTime="row">{{ dayjs(row.optTime).format('YYYY-MM-DD HH:mm:ss') }}</template>
             <template #logLevel="row">{{ row.logLevel === '0' ? '操作日志' : '错误提示' }}</template>
             <template #expandedRowRender="{ row }">
-                <a-spin v-if="row.loading">
-                    <a-descriptions v-if="row.more" :column="2">
-                        <a-descriptions-item label="日志编号">{{ row.logId }}</a-descriptions-item>
-                        <a-descriptions-item label="操作时间">{{ row.optTime }}</a-descriptions-item>
-                        <a-descriptions-item label="操作用户">{{ row.userName }}</a-descriptions-item>
-                        <a-descriptions-item label="项目模块">{{ row.optId }}</a-descriptions-item>
-                        <a-descriptions-item label="操作信息">
-                            {{ row.optContent }}
-                            <br /><br />
-                            {{ row.newValue }}
-                        </a-descriptions-item>
-                    </a-descriptions>
-                </a-spin>
+                <a-spin v-if="row.loading" class="center" />
+                <a-descriptions v-else-if="row.more" :column="2">
+                    <a-descriptions-item label="日志编号">{{ row.more.logId }}</a-descriptions-item>
+                    <a-descriptions-item label="操作时间">
+                        {{ dayjs(row.more.optTime).format('YYYY-MM-DD HH:mm:ss') }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="操作用户">{{ row.more.userName }}</a-descriptions-item>
+                    <a-descriptions-item label="操作模块">{{ row.more.moduleId }}</a-descriptions-item>
+                    <a-descriptions-item label="操作信息">
+                        {{ row.more.optContent }}
+                        <br /><br />
+                        {{ row.more.newValue }}
+                    </a-descriptions-item>
+                </a-descriptions>
             </template>
         </Table>
     </div>
@@ -62,7 +64,7 @@ const reload = async () => {
     }
     await TableRef.value.reload({
         topUnit: params.topUnit,
-        field: { ...params },
+        ...params,
     })
 }
 const open = ref(false)
@@ -80,6 +82,7 @@ const querySum = async () => {
     sum.value = 0
     const { code, data } = await logApi.list({
         userCode: formData.userCode,
+        topUnit: formData.topUnit,
         logLevel: '0',
         optTimeEnd: date.value && formatDate(date.value),
     })
@@ -136,5 +139,9 @@ onMounted(reload)
             }
         }
     }
+}
+
+:deep(.ant-descriptions-item-label) {
+    width: 100px;
 }
 </style>

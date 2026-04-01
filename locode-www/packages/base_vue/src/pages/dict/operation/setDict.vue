@@ -12,9 +12,9 @@
       </div>
       <div class="right">
         <div class="title">
-          <a-button @click="download" style="margin-right: 10px;">导出</a-button>
+          <a-button v-if="row" @click="download" style="margin-right: 10px;">导出</a-button>
           <!-- TODO 暂时不管-->
-          <Upload applicationId="locode" path="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
+          <Upload libraryId="locode" folderPath="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
           <SyncDict :parent="formData" />
           <SetDictDetail @ok="setDetail" />
         </div>

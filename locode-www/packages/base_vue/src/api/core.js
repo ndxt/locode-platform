@@ -13,6 +13,7 @@ axios.interceptors.request.use(res => {
     res.headers['Accept-Language'] = 'zh-CN'
     const token = getCache('accessToken')
     if (token) {
+        console.log('请求头 token: ', token)
         res.headers['x-auth-token'] = token
         // res.params = {
         //     ...(res.params ?? {}),
@@ -25,6 +26,7 @@ axios.interceptors.response.use(res => {
     const { config, headers, data: { code, data, message: msg } = {} } = res
     const token = headers['x-auth-token']
     if (token) {
+        console.log('响应头 token: ', token)
         setCache('accessToken', token)
     }
     if (code && code !== 0) {
@@ -80,14 +82,15 @@ const resPrompt = e => {
     const { config, status, statusText } = e?.response ?? {}
     const { method, url, params, data } = config ?? {}
     if (CATCH_CODES.includes(status)) {
+        const color = { get: 'blue', post: 'green', put: 'orange', delete: 'red' }
         notification.error({
             style: { width: '600px' },
-            icon: () => h(ExclamationCircleOutlined, { style: { color: '#dc4446' } }),
+            icon: () => h(ExclamationCircleOutlined, { class: 'red' }),
             message: () =>
-                h('div', [
-                    h('span', { style: { marginRight: '10px' } }, '请求错误'),
-                    h(Tag, { color: 'red', bordered: false }, () => status),
-                    h(Tag, { color: method, bordered: false }, () => method.toUpperCase()),
+                h('div', { style: { display: 'flex', alignItems: 'center' } }, [
+                    h('span', '请求错误'),
+                    h(Tag, { color: 'red', bordered: false, style: { fontSize: '14px', marginLeft: '10px' } }, () => status),
+                    h(Tag, { color: color[method], bordered: false }, () => method.toUpperCase()),
                 ]),
             description: () =>
                 h('div', { class: 'request_prompt' }, [

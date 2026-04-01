@@ -44,8 +44,14 @@ export const setDictDetailItem = [
     { key: 'dataStatus', label: '启用', type: 'Switch', property: { checkedValue: 'T', unCheckedValue: 'F' } },
 ]
 const fields = (options, onChange) => ({ type: 'Select', validate: true, property: { options, showSearch: true, optionFilterProp: 'label', onChange } })
-export const syncDictItem = ({ resOptions, tableOptions, keyOptions, changeRes, changeTable }) => [
-    { key: 'resId', label: '资源', ...fields(resOptions, changeRes) },
+export const syncDictItem = ({ tableOptions, keyOptions, changeRes, changeTable }) => [
+    {
+        key: 'resId',
+        label: '资源库',
+        type: 'ResourceSelect',
+        validate: true,
+        property: { allowClear: false, onChange: changeRes },
+    },
     { key: 'tableId', label: '表', ...fields(tableOptions, changeTable) },
     { key: 'valueKey', label: '值字段', ...fields(keyOptions) },
     { key: 'titleKey', label: '标题字段', ...fields(keyOptions) },
