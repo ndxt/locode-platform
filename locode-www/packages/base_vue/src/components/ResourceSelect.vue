@@ -2,7 +2,7 @@
   <template v-if="readonly">
     {{options.find(f => f.resourceId === internalValue)?.resourceName || internalValue}}
   </template>
-  <a-select v-else v-bind="$attrs" v-model:value="selectValue" :allowClear="allowClear" :options="options"
+  <a-select v-else v-bind="$attrs" v-model:value="selectValue" showSearch :allowClear="allowClear" :options="options"
     optionFilterProp="resourceName" :dropdownMatchSelectWidth="false"
     :fieldNames="{ value: 'resourceId', label: 'resourceName' }" @change="change" />
 </template>

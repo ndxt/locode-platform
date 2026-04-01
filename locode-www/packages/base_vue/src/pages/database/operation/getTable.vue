@@ -44,12 +44,12 @@
                         <a-menu>
                             <a-menu-item>
                                 <a-form-item-rest>
-                                    <Upload applicationId="locode" path="static" text="TableStore表" :ok="reload" />
+                                    <Upload libraryId="locode" folderPath="static" text="TableStore表" :ok="reload" />
                                 </a-form-item-rest>
                             </a-menu-item>
                             <a-menu-item>
                                 <a-form-item-rest>
-                                    <Upload applicationId="locode" path="static" text="TableStore关系" :ok="reload" />
+                                    <Upload libraryId="locode" folderPath="static" text="TableStore关系" :ok="reload" />
                                 </a-form-item-rest>
                             </a-menu-item>
                             <a-menu-item>PDM</a-menu-item>

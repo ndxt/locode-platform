@@ -15,15 +15,18 @@
                 <img :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)" width="22" height="22"
                     :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="clickDark" />
             </a-tooltip>
+            <a-dropdown placement="bottom">
+                <span class="tenant">{{ userInfo.tenantName }} / {{ userInfo.userName }}</span>
+                <template #overlay>
+                    <a-menu :items="items" v-model:selectedKeys="selected" @click="select" />
+                </template>
+            </a-dropdown>
             <a-tooltip title="个人设置">
-                <span class="self" @click="to('personal')">
-                    <span style="margin-right: 5px">{{ userInfo.tenantName }} / {{ userInfo.userName }}</span>
-                    <a-avatar :src="fileApi.preview(userInfo.avatarImage)">
-                        <template #icon>
-                            <UserOutlined />
-                        </template>
-                    </a-avatar>
-                </span>
+                <a-avatar :src="fileApi.preview(userInfo.avatarImage)" @click="to('personal')">
+                    <template #icon>
+                        <UserOutlined />
+                    </template>
+                </a-avatar>
             </a-tooltip>
             <a-tooltip title="退出">
                 <LogoutOutlined @click="logout" />
@@ -33,10 +36,10 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
-import { fileApi } from '@/api'
+import { userApi, personalApi, fileApi } from '@/api'
 import { getCache, getImgUrl } from '@/utils'
 
 const route = useRoute()
@@ -47,6 +50,31 @@ const useDark = computed(() => store.getters.useDark)
 const clickDark = () => store.dispatch('setTheme', !useDark.value)
 const to = name => router.push({ name })
 const logout = () => store.dispatch('logout')
+const items = ref([])
+const selected = ref([])
+const reload = async () => {
+    const { code, data } = await userApi.listTenant()
+    if (code === 0 && data?.length) {
+        items.value = data.map(v => ({
+            key: v.topUnit,
+            label: v.tenantName,
+        }))
+    }
+}
+const select = async ({ key }) => {
+    selected.value = [key]
+    await personalApi.setAppSet({
+        currentTenant: key,
+    })
+}
+
+onMounted(async () => {
+    reload()
+    const { code, data: { currentTenant } = {} } = await personalApi.getAppSet('locode')
+    if (code === 0) {
+        selected.value = [currentTenant || userInfo.topUnit]
+    }
+})
 </script>
 
 <style scoped lang="less">
@@ -80,9 +108,11 @@ header {
             font-size: 20px;
         }
 
-        .self {
-            display: flex;
-            align-items: center;
+        .tenant {
+            cursor: default;
+        }
+
+        .ant-avatar {
             cursor: pointer;
         }
     }

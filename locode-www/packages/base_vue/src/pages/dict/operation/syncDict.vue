@@ -3,8 +3,8 @@
     <template #icon>
       <a-button class="orange">同步</a-button>
     </template>
-    <Form ref="FormRef" :items="syncDictItem({ resOptions, tableOptions, keyOptions, changeRes, changeTable })"
-      :data="formData" :disabled="loading" :labelCol="{ span: 4 }" />
+    <Form ref="FormRef" :items="syncDictItem({ tableOptions, keyOptions, changeRes, changeTable })" :data="formData"
+      :disabled="loading" :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
@@ -12,7 +12,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
-import { serviceApi, metaApi } from '@/api'
+import { metaApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { syncDictItem } from '../form_items'
 
@@ -24,43 +24,27 @@ const FormRef = ref(null)
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
 const loading = ref(false)
-const resOptions = ref([])
 const tableOptions = ref([])
 const keyOptions = ref([])
 const formData = reactive({
   order: 'asc',
 })
 const after = async read => {
-  const { code, data: { objList } = {} } = await serviceApi.list({
-    resourceType: 'D',
-    pageSize: -1,
-  })
   read()
-  if (code === 0) {
-    objList.forEach(v => {
-      v.value = v.resourceId
-      v.label = v.resourceName
-    })
-    resOptions.value = objList
-  }
 }
 const changeRes = async value => {
   formData.tableId = ''
-  const { code, data: { objList } = {} } = await metaApi.listTables({
-    resourceId: value,
-    tableType: 'T',
-    pageSize: -1,
-  })
-  if (code === 0) {
-    objList.forEach(v => {
-      v.value = v.tableId
-      v.label = `${v.tableLabelName}（${v.tableName.toUpperCase()}）`
+  const { code, data } = await metaApi.listTable(value)
+  if (code === 0 && data?.length) {
+    data.forEach(v => {
+      v.value = v.tableName
+      v.label = `${v.tableName}（${v.tableLabelName.toUpperCase()}）`
     })
-    tableOptions.value = objList
+    tableOptions.value = data
   }
 }
 const changeTable = async value => {
-  const { code, data: { objList } = {} } = await metaApi.listColumns({
+  const { code, data: { objList } = {} } = await metaApi.listField({
     tableId: value,
     pageSize: -1,
   })
