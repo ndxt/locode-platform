@@ -1,25 +1,12 @@
 import React from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
-  Trash2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import type {
   CanvasRendererHostRuntime,
   CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { CanvasSurface } from '../canvas/CanvasSurface';
-import {
-  DEVICE_FRAME_PADDING,
-  DEVICE_PRESETS,
-  STAGE_MIN_HEIGHT,
-} from '../canvas/constants';
-import type {
-  CanvasDropTarget,
-  CanvasSurfaceHandle,
-  CanvasToolMode,
-} from '../canvas/types';
+import { DEVICE_FRAME_PADDING, DEVICE_PRESETS, STAGE_MIN_HEIGHT } from '../canvas/constants';
+import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { buildPageMinimapModel } from '../canvas/page-minimap-model';
 import { useCanvasDragDrop } from '../hooks/useCanvasDragDrop';
 import { useCanvasPan } from '../hooks/useCanvasPan';
@@ -32,22 +19,16 @@ import { DevicePreviewBar } from './DevicePreviewBar';
 export interface PageCanvasRendererProps extends CanvasRendererRenderContext {}
 
 export function PageCanvasRenderer(props: PageCanvasRendererProps) {
-  const {
-    surface,
-    canvasHost,
-  } = props;
+  const { surface, canvasHost } = props;
   const {
     children,
     renderMode = 'direct',
     theme = 'light',
     readOnly: canvasReadOnly = false,
+    debugActive = false,
+    debugRunEpoch = 0,
   } = surface;
-  const {
-    selection,
-    editing,
-    overlay,
-    interaction,
-  } = canvasHost;
+  const { selection, editing, overlay, interaction } = canvasHost;
   const {
     selectedNodeSchemaId,
     selectedNodeTreeId,
@@ -82,7 +63,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const stageRef = React.useRef<HTMLDivElement | null>(null);
   const [localCanvasTool, setLocalCanvasTool] = React.useState<CanvasToolMode>('select');
   const activeCanvasTool = (externalCanvasTool as CanvasToolMode | undefined) ?? localCanvasTool;
-  const setActiveCanvasTool = (externalSetActiveCanvasTool as ((mode: CanvasToolMode) => void) | undefined) ?? setLocalCanvasTool;
+  const setActiveCanvasTool =
+    (externalSetActiveCanvasTool as ((mode: CanvasToolMode) => void) | undefined) ??
+    setLocalCanvasTool;
   const [activeDeviceId, setActiveDeviceId] = React.useState('desktop');
   const fallbackDevice = DEVICE_PRESETS[DEVICE_PRESETS.length - 1]!;
   const activeDevice = React.useMemo(
@@ -92,6 +75,27 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const [customStageWidth, setCustomStageWidth] = React.useState<number | null>(null);
   const stageWidth = customStageWidth ?? activeDevice.width;
   const [showDeviceFrame, setShowDeviceFrame] = React.useState(false);
+  const stageViewportClassName = `relative z-10 stage-viewport rounded-sm overflow-hidden border border-border-ide${debugActive ? ' stage-viewport--debug' : ''}`;
+  const stageDebugIndicator = debugActive ? (
+    <div className="stage-debug-indicator" aria-label="Debug Running">
+      <span className="stage-debug-indicator__dot" />
+      <span>DEBUG RUNNING</span>
+      <span className="stage-debug-indicator__epoch">#{debugRunEpoch}</span>
+    </div>
+  ) : null;
+  const runtimeChildren = React.useMemo(() => {
+    if (React.isValidElement(children)) {
+      return React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+        debugActive,
+        debugRunEpoch,
+      });
+    }
+    return children;
+  }, [children, debugActive, debugRunEpoch]);
+  const surfaceRuntimeChildren = React.useMemo(
+    () => <React.Fragment key={`page-runtime-${debugRunEpoch}`}>{runtimeChildren}</React.Fragment>,
+    [debugRunEpoch, runtimeChildren],
+  );
 
   const zoom = useCanvasZoom({
     canvasScrollRef,
@@ -118,8 +122,12 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     selectedNodeSchemaId,
     selectedNodeTreeId,
     canCanvasDropInsideNode: canDropInsideNode,
-    onCanvasInsertComponent: onInsertComponent as ((componentType: string, target: CanvasDropTarget) => void) | undefined,
-    onCanvasMoveSelectedNode: onMoveSelectedNode as ((target: CanvasDropTarget) => void) | undefined,
+    onCanvasInsertComponent: onInsertComponent as
+      | ((componentType: string, target: CanvasDropTarget) => void)
+      | undefined,
+    onCanvasMoveSelectedNode: onMoveSelectedNode as
+      | ((target: CanvasDropTarget) => void)
+      | undefined,
   });
 
   const {
@@ -174,23 +182,26 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const canvasDragSessionRef = React.useRef(canvasDragSession);
   canvasDragSessionRef.current = canvasDragSession;
 
-  const runtime = React.useMemo<CanvasRendererHostRuntime>(() => ({
-    zoomIn: () => zoomRef.current.zoomCanvasIn(),
-    zoomOut: () => zoomRef.current.zoomCanvasOut(),
-    resetZoom: () => zoomRef.current.resetCanvasZoom(),
-    fitCanvas: () => zoomRef.current.fitCanvasToViewport(),
-    centerCanvas: () => zoomRef.current.centerCanvasStage(),
-    focusSelection: () => zoomRef.current.focusCanvasSelection(),
-    getScale: () => canvasScaleRef.current,
-    startSidebarDragComponent: (componentType: string) => {
-      dragDropRef.current.handleSidebarStartDragComponent?.(componentType);
-    },
-    endSidebarDragComponent: () => dragDropRef.current.handleSidebarEndDragComponent(),
-    isSpacePanActive: () => isSpacePressedRef.current,
-    isCanvasPanning: () => isCanvasPanningRef.current,
-    hasCanvasDragSession: () => Boolean(canvasDragSessionRef.current),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), []);
+  const runtime = React.useMemo<CanvasRendererHostRuntime>(
+    () => ({
+      zoomIn: () => zoomRef.current.zoomCanvasIn(),
+      zoomOut: () => zoomRef.current.zoomCanvasOut(),
+      resetZoom: () => zoomRef.current.resetCanvasZoom(),
+      fitCanvas: () => zoomRef.current.fitCanvasToViewport(),
+      centerCanvas: () => zoomRef.current.centerCanvasStage(),
+      focusSelection: () => zoomRef.current.focusCanvasSelection(),
+      getScale: () => canvasScaleRef.current,
+      startSidebarDragComponent: (componentType: string) => {
+        dragDropRef.current.handleSidebarStartDragComponent?.(componentType);
+      },
+      endSidebarDragComponent: () => dragDropRef.current.handleSidebarEndDragComponent(),
+      isSpacePanActive: () => isSpacePressedRef.current,
+      isCanvasPanning: () => isCanvasPanningRef.current,
+      hasCanvasDragSession: () => Boolean(canvasDragSessionRef.current),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }),
+    [],
+  );
 
   const onCanvasRuntimeReadyRef = React.useRef(onCanvasRuntimeReady);
   onCanvasRuntimeReadyRef.current = onCanvasRuntimeReady;
@@ -202,13 +213,13 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     };
   }, [runtime]);
 
-  const canvasCursorClassName = externalCursorClassName ?? (
-    isCanvasPanning
+  const canvasCursorClassName =
+    externalCursorClassName ??
+    (isCanvasPanning
       ? 'cursor-grabbing'
-      : (isSpacePressed || activeCanvasTool === 'pan')
+      : isSpacePressed || activeCanvasTool === 'pan'
         ? 'canvas-cursor-grab'
-        : 'cursor-default'
-  );
+        : 'cursor-default');
   const canFocusCanvasSelection = Boolean(selectedNodeSchemaId && canvasSurface);
   const selectionOverlayActions = React.useMemo(() => {
     if (externalOverlayActions) {
@@ -223,16 +234,36 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
 
     const actions: SelectionOverlayAction[] = [];
     if (canDuplicateSelectedNode !== false) {
-      actions.push({ id: 'canvas.duplicateSelectedNode', title: 'Duplicate', icon: <Copy size={12} />, onRun: () => undefined });
+      actions.push({
+        id: 'canvas.duplicateSelectedNode',
+        title: 'Duplicate',
+        icon: <Copy size={12} />,
+        onRun: () => undefined,
+      });
     }
     if (canMoveSelectedNodeUp !== false) {
-      actions.push({ id: 'canvas.moveSelectedNodeUp', title: 'Move Up', icon: <ArrowUp size={12} />, onRun: () => undefined });
+      actions.push({
+        id: 'canvas.moveSelectedNodeUp',
+        title: 'Move Up',
+        icon: <ArrowUp size={12} />,
+        onRun: () => undefined,
+      });
     }
     if (canMoveSelectedNodeDown !== false) {
-      actions.push({ id: 'canvas.moveSelectedNodeDown', title: 'Move Down', icon: <ArrowDown size={12} />, onRun: () => undefined });
+      actions.push({
+        id: 'canvas.moveSelectedNodeDown',
+        title: 'Move Down',
+        icon: <ArrowDown size={12} />,
+        onRun: () => undefined,
+      });
     }
     if (canDeleteSelectedNode !== false) {
-      actions.push({ id: 'canvas.deleteSelectedNode', title: 'Delete', icon: <Trash2 size={12} />, onRun: () => undefined });
+      actions.push({
+        id: 'canvas.deleteSelectedNode',
+        title: 'Delete',
+        icon: <Trash2 size={12} />,
+        onRun: () => undefined,
+      });
     }
     return actions;
   }, [
@@ -243,26 +274,29 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     externalOverlayActions,
   ]);
 
-  const framePad = showDeviceFrame && activeDevice.frame
-    ? DEVICE_FRAME_PADDING[activeDevice.frame]
-    : undefined;
-  const framePadH = framePad ? (framePad[1] + framePad[3]) : 0;
-  const framePadV = framePad ? (framePad[0] + framePad[2]) : 0;
-  const minimapModel = React.useMemo(() => buildPageMinimapModel({
-    viewportState: canvasViewportState,
-    canvasScale,
-    stageWidth,
-    stageHeight: Math.max(stageContentHeight, STAGE_MIN_HEIGHT),
-    stageLeft: canvasStageLeft,
-    stageTop: canvasWorkspaceStageTop,
-  }), [
-    canvasScale,
-    canvasStageLeft,
-    canvasViewportState,
-    stageContentHeight,
-    stageWidth,
-    canvasWorkspaceStageTop,
-  ]);
+  const framePad =
+    showDeviceFrame && activeDevice.frame ? DEVICE_FRAME_PADDING[activeDevice.frame] : undefined;
+  const framePadH = framePad ? framePad[1] + framePad[3] : 0;
+  const framePadV = framePad ? framePad[0] + framePad[2] : 0;
+  const minimapModel = React.useMemo(
+    () =>
+      buildPageMinimapModel({
+        viewportState: canvasViewportState,
+        canvasScale,
+        stageWidth,
+        stageHeight: Math.max(stageContentHeight, STAGE_MIN_HEIGHT),
+        stageLeft: canvasStageLeft,
+        stageTop: canvasWorkspaceStageTop,
+      }),
+    [
+      canvasScale,
+      canvasStageLeft,
+      canvasViewportState,
+      stageContentHeight,
+      stageWidth,
+      canvasWorkspaceStageTop,
+    ],
+  );
 
   return (
     <div className="relative flex flex-1 min-h-0 flex-col">
@@ -334,14 +368,18 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
           >
             {framePad ? (
               <div className={`device-frame device-frame--${activeDevice.frame}`}>
-                <div className="relative z-10 stage-viewport rounded-sm overflow-hidden border border-border-ide" style={{ width: `${stageWidth}px`, minHeight: `${STAGE_MIN_HEIGHT}px` }}>
+                <div
+                  className={stageViewportClassName}
+                  style={{ width: `${stageWidth}px`, minHeight: `${STAGE_MIN_HEIGHT}px` }}
+                >
+                  {stageDebugIndicator}
                   <CanvasSurface
                     mode={renderMode}
                     themeClassName={`theme-${theme}`}
                     pointerEventsDisabled={Boolean(canvasDragSession)}
                     onReady={setCanvasSurface}
                   >
-                    {children}
+                    {surfaceRuntimeChildren}
                   </CanvasSurface>
                   {canvasDropIndicator ? (
                     <div
@@ -350,9 +388,10 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                         top: canvasDropIndicator.top,
                         left: canvasDropIndicator.left,
                         width: canvasDropIndicator.width,
-                        height: canvasDropIndicator.variant === 'line'
-                          ? 2
-                          : Math.max(canvasDropIndicator.height, 24),
+                        height:
+                          canvasDropIndicator.variant === 'line'
+                            ? 2
+                            : Math.max(canvasDropIndicator.height, 24),
                         pointerEvents: 'none',
                       }}
                     />
@@ -360,14 +399,18 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                 </div>
               </div>
             ) : (
-              <div className="relative z-10 stage-viewport rounded-sm overflow-hidden border border-border-ide" style={{ width: `${stageWidth}px`, minHeight: `${STAGE_MIN_HEIGHT}px` }}>
+              <div
+                className={stageViewportClassName}
+                style={{ width: `${stageWidth}px`, minHeight: `${STAGE_MIN_HEIGHT}px` }}
+              >
+                {stageDebugIndicator}
                 <CanvasSurface
                   mode={renderMode}
                   themeClassName={`theme-${theme}`}
                   pointerEventsDisabled={Boolean(canvasDragSession)}
                   onReady={setCanvasSurface}
                 >
-                  {children}
+                  {surfaceRuntimeChildren}
                 </CanvasSurface>
                 {canvasDropIndicator ? (
                   <div
@@ -376,9 +419,10 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                       top: canvasDropIndicator.top,
                       left: canvasDropIndicator.left,
                       width: canvasDropIndicator.width,
-                      height: canvasDropIndicator.variant === 'line'
-                        ? 2
-                        : Math.max(canvasDropIndicator.height, 24),
+                      height:
+                        canvasDropIndicator.variant === 'line'
+                          ? 2
+                          : Math.max(canvasDropIndicator.height, 24),
                       pointerEvents: 'none',
                     }}
                   />
@@ -401,13 +445,17 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
             <SelectionOverlay
               surface={canvasSurface}
               selectedNodeSchemaId={selectedNodeSchemaId}
-              externalHoverNodeSchemaId={activeCanvasTool === 'pan' ? undefined : hoveredNodeSchemaId}
+              externalHoverNodeSchemaId={
+                activeCanvasTool === 'pan' ? undefined : hoveredNodeSchemaId
+              }
               ancestorItems={breadcrumbItems}
               actions={selectionOverlayActions}
               onSelectAncestor={onBreadcrumbSelect}
               onHoverAncestor={onBreadcrumbHover}
               hoverEnabled={activeCanvasTool !== 'pan'}
-              dragSelectedEnabled={!canvasReadOnly && activeCanvasTool !== 'pan' && Boolean(selectedNodeTreeId)}
+              dragSelectedEnabled={
+                !canvasReadOnly && activeCanvasTool !== 'pan' && Boolean(selectedNodeTreeId)
+              }
               onStartDragSelected={handleSelectedDragStart}
               onEndDragSelected={clearCanvasDragState}
               canvasScale={canvasScale}

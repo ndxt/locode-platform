@@ -7,6 +7,9 @@ interface PreviewCanvasStageProps {
   schema: PageSchema;
   shellGenerationLock: boolean;
   shellGenerationReason: string;
+  fileId?: string;
+  debugActive?: boolean;
+  debugRunEpoch?: number;
 }
 
 export function PreviewCanvasStage({
@@ -15,6 +18,9 @@ export function PreviewCanvasStage({
   schema,
   shellGenerationLock,
   shellGenerationReason,
+  fileId,
+  debugActive,
+  debugRunEpoch,
 }: PreviewCanvasStageProps) {
   return (
     <div className="relative min-h-full">
@@ -24,7 +30,13 @@ export function PreviewCanvasStage({
         </div>
       ) : null}
       <div className={shellGenerationLock ? 'pointer-events-none select-none' : undefined}>
-        <ScenarioRuntimeView key={`${appMode}:${activeScenario}`} schema={schema} />
+        <ScenarioRuntimeView
+          key={`${appMode}:${fileId ?? activeScenario}:${debugRunEpoch ?? 0}`}
+          schema={schema}
+          {...(fileId !== undefined ? { fileId } : {})}
+          {...(debugActive !== undefined ? { debugActive } : {})}
+          {...(debugRunEpoch !== undefined ? { debugRunEpoch } : {})}
+        />
       </div>
     </div>
   );

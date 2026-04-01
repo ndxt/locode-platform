@@ -169,13 +169,15 @@ interface CanvasRendererEditingContext {
 }
 
 interface CanvasRendererOverlayContext {
-  selectionActions?: Array<{
-    id: string;
-    title: string;
-    icon?: React.ReactNode;
-    disabled?: boolean;
-    onRun?: () => void;
-  }> | undefined;
+  selectionActions?:
+    | Array<{
+        id: string;
+        title: string;
+        icon?: React.ReactNode;
+        disabled?: boolean;
+        onRun?: () => void;
+      }>
+    | undefined;
   onSurfacePointerSelection?: ((target: EventTarget | null) => void) | undefined;
   cursorClassName?: string | undefined;
   onSurfaceReady?: ((surface: unknown) => void) | undefined;
@@ -204,6 +206,10 @@ interface CanvasRendererSurfaceContext {
   theme?: string;
   /** Whether the canvas is read-only */
   readOnly?: boolean;
+  /** Whether page debug runtime mode is currently active */
+  debugActive?: boolean;
+  /** Monotonic run epoch used to force runtime remounts */
+  debugRunEpoch?: number;
 }
 
 export interface CanvasRendererDocumentContext {
@@ -216,11 +222,11 @@ export interface CanvasRendererDocumentContext {
   /** Backward-compatible alias for replaceDocument. */
   syncSchema?: ((schema: Record<string, unknown>) => void) | undefined;
   /** Register callback for host-initiated save (Ctrl+S). Returns unsubscribe. */
-  onSaveRequest: (callback: () => void) => (() => void);
+  onSaveRequest: (callback: () => void) => () => void;
   /** Register callback for host-initiated undo (Ctrl+Z). Returns unsubscribe. */
-  onUndoRequest: (callback: () => void) => (() => void);
+  onUndoRequest: (callback: () => void) => () => void;
   /** Register callback for host-initiated redo (Ctrl+Y). Returns unsubscribe. */
-  onRedoRequest: (callback: () => void) => (() => void);
+  onRedoRequest: (callback: () => void) => () => void;
   /** Report undo/redo availability to the host UI (toolbar buttons) */
   reportUndoRedoState: (state: { canUndo: boolean; canRedo: boolean }) => void;
 }

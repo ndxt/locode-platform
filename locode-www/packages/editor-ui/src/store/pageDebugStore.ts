@@ -103,7 +103,10 @@ function ensureFileState(state: PageDebugStoreState, fileId: string): PageDebugF
 function withFileState(
   state: PageDebugStoreState,
   fileId: string,
-  updater: (current: PageDebugFileState, nextFocusToken: number) => {
+  updater: (
+    current: PageDebugFileState,
+    nextFocusToken: number,
+  ) => {
     nextFile: PageDebugFileState;
     nextFocusToken?: number;
   },
@@ -136,62 +139,73 @@ function safeCloneObject(input: unknown): Record<string, any> {
 export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
   files: {},
   nextFocusToken: 1,
-  toggleBreakpoint: (fileId, actionKey) => set((state) => withFileState(state, fileId, (current) => {
-    const nextBreakpoints = { ...current.breakpoints };
-    if (nextBreakpoints[actionKey]) {
-      delete nextBreakpoints[actionKey];
-    } else {
-      nextBreakpoints[actionKey] = true;
-    }
-    return {
-      nextFile: {
-        ...current,
-        breakpoints: nextBreakpoints,
-      },
-    };
-  })),
+  toggleBreakpoint: (fileId, actionKey) =>
+    set((state) =>
+      withFileState(state, fileId, (current) => {
+        const nextBreakpoints = { ...current.breakpoints };
+        if (nextBreakpoints[actionKey]) {
+          delete nextBreakpoints[actionKey];
+        } else {
+          nextBreakpoints[actionKey] = true;
+        }
+        return {
+          nextFile: {
+            ...current,
+            breakpoints: nextBreakpoints,
+          },
+        };
+      }),
+    ),
   hasBreakpoint: (fileId, actionKey) => Boolean(get().files[fileId]?.breakpoints[actionKey]),
-  clearTrace: (fileId) => set((state) => withFileState(state, fileId, (current) => ({
-    nextFile: {
-      ...current,
-      trace: [],
-      seq: 0,
-      currentActionKey: null,
-      currentPauseFrame: null,
-      runMode: 'idle',
-      stepOverDepth: null,
-      stepOverExecutionId: null,
-      pendingResume: null,
-    },
-  }))),
-  recordActionEvent: (fileId, event) => set((state) => withFileState(state, fileId, (current, nextFocusToken) => {
-    const nextSeq = current.seq + 1;
-    const entry: PageDebugTraceEntry = {
-      ...event,
-      id: `${event.executionId}:${event.actionPath}:${event.phase}:${nextSeq}`,
-      seq: nextSeq,
-    };
-    const nextTrace = current.trace.length >= MAX_TRACE_ENTRIES
-      ? [...current.trace.slice(current.trace.length - MAX_TRACE_ENTRIES + 1), entry]
-      : [...current.trace, entry];
-    let focusToken = current.latestFocusToken;
-    let updatedFocusToken = nextFocusToken;
-    if (event.phase === 'error') {
-      focusToken = nextFocusToken;
-      updatedFocusToken += 1;
-    }
-    return {
-      nextFile: {
-        ...current,
-        trace: nextTrace,
-        seq: nextSeq,
-        currentActionKey: event.actionKey,
-        runMode: current.currentPauseFrame ? 'paused' : 'running',
-        latestFocusToken: focusToken,
-      },
-      nextFocusToken: updatedFocusToken,
-    };
-  })),
+  clearTrace: (fileId) =>
+    set((state) =>
+      withFileState(state, fileId, (current) => ({
+        nextFile: {
+          ...current,
+          trace: [],
+          seq: 0,
+          currentActionKey: null,
+          currentPauseFrame: null,
+          runMode: 'idle',
+          stepOverDepth: null,
+          stepOverExecutionId: null,
+          pendingResume: null,
+          runtimeSnapshot: createEmptySnapshot(),
+        },
+      })),
+    ),
+  recordActionEvent: (fileId, event) =>
+    set((state) =>
+      withFileState(state, fileId, (current, nextFocusToken) => {
+        const nextSeq = current.seq + 1;
+        const entry: PageDebugTraceEntry = {
+          ...event,
+          id: `${event.executionId}:${event.actionPath}:${event.phase}:${nextSeq}`,
+          seq: nextSeq,
+        };
+        const nextTrace =
+          current.trace.length >= MAX_TRACE_ENTRIES
+            ? [...current.trace.slice(current.trace.length - MAX_TRACE_ENTRIES + 1), entry]
+            : [...current.trace, entry];
+        let focusToken = current.latestFocusToken;
+        let updatedFocusToken = nextFocusToken;
+        if (event.phase === 'error') {
+          focusToken = nextFocusToken;
+          updatedFocusToken += 1;
+        }
+        return {
+          nextFile: {
+            ...current,
+            trace: nextTrace,
+            seq: nextSeq,
+            currentActionKey: event.actionKey,
+            runMode: current.currentPauseFrame ? 'paused' : 'running',
+            latestFocusToken: focusToken,
+          },
+          nextFocusToken: updatedFocusToken,
+        };
+      }),
+    ),
   beforeActionControl: (fileId, frame) => {
     const state = get();
     const file = ensureFileState(state, fileId);
@@ -206,53 +220,62 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
     }
 
     if (!reason) {
-      set((currentState) => withFileState(currentState, fileId, (current) => ({
-        nextFile: {
-          ...current,
-          currentActionKey: frame.actionKey,
-          runMode: current.currentPauseFrame ? 'paused' : 'running',
-        },
-      })));
+      set((currentState) =>
+        withFileState(currentState, fileId, (current) => ({
+          nextFile: {
+            ...current,
+            currentActionKey: frame.actionKey,
+            runMode: current.currentPauseFrame ? 'paused' : 'running',
+          },
+        })),
+      );
       return;
     }
 
-    set((currentState) => withFileState(currentState, fileId, (current, nextFocusToken) => ({
-      nextFile: {
-        ...current,
-        currentPauseFrame: frame,
-        currentActionKey: frame.actionKey,
-        runMode: 'paused',
-        stepOverDepth: reason === 'step-over' ? null : current.stepOverDepth,
-        stepOverExecutionId: reason === 'step-over' ? null : current.stepOverExecutionId,
-        latestFocusToken: nextFocusToken,
-      },
-      nextFocusToken: nextFocusToken + 1,
-    })));
+    set((currentState) =>
+      withFileState(currentState, fileId, (current, nextFocusToken) => ({
+        nextFile: {
+          ...current,
+          currentPauseFrame: frame,
+          currentActionKey: frame.actionKey,
+          runMode: 'paused',
+          stepOverDepth: reason === 'step-over' ? null : current.stepOverDepth,
+          stepOverExecutionId: reason === 'step-over' ? null : current.stepOverExecutionId,
+          latestFocusToken: nextFocusToken,
+        },
+        nextFocusToken: nextFocusToken + 1,
+      })),
+    );
     return {
       pause: true,
       reason,
     };
   },
-  waitForResume: (fileId) => new Promise<void>((resolve) => {
-    set((state) => withFileState(state, fileId, (current) => ({
-      nextFile: {
-        ...current,
-        pendingResume: resolve,
-      },
-    })));
-  }),
+  waitForResume: (fileId) =>
+    new Promise<void>((resolve) => {
+      set((state) =>
+        withFileState(state, fileId, (current) => ({
+          nextFile: {
+            ...current,
+            pendingResume: resolve,
+          },
+        })),
+      );
+    }),
   continueExecution: (fileId) => {
     const pending = get().files[fileId]?.pendingResume;
-    set((state) => withFileState(state, fileId, (current) => ({
-      nextFile: {
-        ...current,
-        currentPauseFrame: null,
-        runMode: 'running',
-        pendingResume: null,
-        stepOverDepth: null,
-        stepOverExecutionId: null,
-      },
-    })));
+    set((state) =>
+      withFileState(state, fileId, (current) => ({
+        nextFile: {
+          ...current,
+          currentPauseFrame: null,
+          runMode: 'running',
+          pendingResume: null,
+          stepOverDepth: null,
+          stepOverExecutionId: null,
+        },
+      })),
+    );
     pending?.();
   },
   stepOverExecution: (fileId) => {
@@ -261,41 +284,52 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
       return;
     }
     const pending = file.pendingResume;
-    set((state) => withFileState(state, fileId, (current) => ({
-      nextFile: {
-        ...current,
-        stepOverDepth: file.currentPauseFrame?.depth ?? null,
-        stepOverExecutionId: file.currentPauseFrame?.executionId ?? null,
-        currentPauseFrame: null,
-        pendingResume: null,
-        runMode: 'running',
-      },
-    })));
+    set((state) =>
+      withFileState(state, fileId, (current) => ({
+        nextFile: {
+          ...current,
+          stepOverDepth: file.currentPauseFrame?.depth ?? null,
+          stepOverExecutionId: file.currentPauseFrame?.executionId ?? null,
+          currentPauseFrame: null,
+          pendingResume: null,
+          runMode: 'running',
+        },
+      })),
+    );
     pending?.();
   },
-  bindRuntime: (fileId, runtime) => set((state) => withFileState(state, fileId, (current) => ({
-    nextFile: {
-      ...current,
-      runtime,
-    },
-  }))),
-  unbindRuntime: (fileId) => set((state) => withFileState(state, fileId, (current) => ({
-    nextFile: {
-      ...current,
-      runtime: null,
-    },
-  }))),
-  updateRuntimeSnapshot: (fileId, snapshot) => set((state) => withFileState(state, fileId, (current) => ({
-    nextFile: {
-      ...current,
-      runtimeSnapshot: {
-        state: safeCloneObject(snapshot.state),
-        computed: safeCloneObject(snapshot.computed),
-        dataSources: safeCloneObject(snapshot.dataSources),
-        updatedAt: Date.now(),
-      },
-    },
-  }))),
+  bindRuntime: (fileId, runtime) =>
+    set((state) =>
+      withFileState(state, fileId, (current) => ({
+        nextFile: {
+          ...current,
+          runtime,
+        },
+      })),
+    ),
+  unbindRuntime: (fileId) =>
+    set((state) =>
+      withFileState(state, fileId, (current) => ({
+        nextFile: {
+          ...current,
+          runtime: null,
+        },
+      })),
+    ),
+  updateRuntimeSnapshot: (fileId, snapshot) =>
+    set((state) =>
+      withFileState(state, fileId, (current) => ({
+        nextFile: {
+          ...current,
+          runtimeSnapshot: {
+            state: safeCloneObject(snapshot.state),
+            computed: safeCloneObject(snapshot.computed),
+            dataSources: safeCloneObject(snapshot.dataSources),
+            updatedAt: Date.now(),
+          },
+        },
+      })),
+    ),
   refreshRuntimeSnapshot: (fileId) => {
     const runtime = get().files[fileId]?.runtime;
     if (!runtime) {

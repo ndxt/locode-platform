@@ -1,10 +1,5 @@
 import React from 'react';
-import { 
-  Play, 
-  Code2, 
-  ChevronRight,
-  Share2
-} from 'lucide-react';
+import { Play, Code2, ChevronRight, Share2 } from 'lucide-react';
 import { ToolbarMenus } from './ToolbarMenus';
 import type { ToolbarMenuItem } from './ToolbarMenus';
 
@@ -16,9 +11,19 @@ interface WorkbenchToolbarProps {
   onBreadcrumbSelect?: ((nodeId: string) => void) | undefined;
   onBreadcrumbHover?: ((nodeId: string | null) => void) | undefined;
   onRun?: () => void;
+  runActive?: boolean;
 }
 
-export function WorkbenchToolbar({ extra, menus, onRunMenuCommand, breadcrumbItems = [], onBreadcrumbSelect, onBreadcrumbHover, onRun }: WorkbenchToolbarProps) {
+export function WorkbenchToolbar({
+  extra,
+  menus,
+  onRunMenuCommand,
+  breadcrumbItems = [],
+  onBreadcrumbSelect,
+  onBreadcrumbHover,
+  onRun,
+  runActive = false,
+}: WorkbenchToolbarProps) {
   const startMenus = React.useMemo(
     () => menus?.filter((menu) => menu.target === 'toolbar-start') ?? [],
     [menus],
@@ -60,11 +65,17 @@ export function WorkbenchToolbar({ extra, menus, onRunMenuCommand, breadcrumbIte
       </div>
 
       <div className="flex items-center gap-2">
-        {endMenus.length > 0 && onRunMenuCommand ? <ToolbarMenus menus={endMenus} onRunCommand={onRunMenuCommand} /> : null}
+        {endMenus.length > 0 && onRunMenuCommand ? (
+          <ToolbarMenus menus={endMenus} onRunCommand={onRunMenuCommand} />
+        ) : null}
         {extra ? <div>{extra}</div> : null}
         <button
-          className="p-1.5 hover:bg-bg-activity-bar rounded text-emerald-500 transition-colors"
-          title="Run"
+          className={`p-1.5 rounded transition-colors ${
+            runActive
+              ? 'bg-primary/15 text-primary hover:bg-primary/20'
+              : 'text-emerald-500 hover:bg-bg-activity-bar'
+          }`}
+          title={runActive ? 'Stop Debug' : 'Run'}
           aria-label="Run"
           onClick={onRun}
         >
@@ -77,12 +88,14 @@ export function WorkbenchToolbar({ extra, menus, onRunMenuCommand, breadcrumbIte
   );
 }
 
-function ToolbarButton({ icon: Icon, active = false }: { icon: any, active?: boolean }) {
+function ToolbarButton({ icon: Icon, active = false }: { icon: any; active?: boolean }) {
   return (
-    <div className={`
+    <div
+      className={`
       p-1.5 rounded cursor-pointer transition-colors
       ${active ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary'}
-    `}>
+    `}
+    >
       <Icon size={16} />
     </div>
   );

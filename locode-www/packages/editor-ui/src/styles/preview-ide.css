@@ -6,11 +6,11 @@
   --color-bg-canvas: var(--bg-canvas);
   --color-bg-panel: var(--bg-panel);
   --color-bg-status-bar: var(--bg-status-bar);
-  
+
   /* Semantic Borders */
   --color-border-ide: var(--border-ide);
   --color-border-hover: var(--border-hover);
-  
+
   /* Semantic Text */
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
@@ -24,7 +24,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-bg: var(--primary-bg);
-  
+
   --color-danger: var(--danger);
   --color-danger-hover: var(--danger-hover);
   --color-danger-bg: var(--danger-bg);
@@ -42,10 +42,11 @@
   --color-node-border: var(--node-border);
 
   /* Shared Typography */
-  --font-inter: "Inter", sans-serif;
+  --font-inter: 'Inter', sans-serif;
 }
 
-:root, .theme-dark {
+:root,
+.theme-dark {
   /* Default Dark Theme Values */
   --bg-activity-bar: #09090b;
   --bg-sidebar: #09090b;
@@ -66,7 +67,7 @@
   --canvas-minimap-mask-bg: rgba(17, 18, 21, 0.88);
   --canvas-minimap-viewport-border: rgba(96, 165, 250, 0.7);
   --canvas-minimap-viewport-bg: rgba(59, 130, 246, 0.08);
-  
+
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
   --text-muted: #71717a;
@@ -114,13 +115,13 @@
   --canvas-minimap-mask-bg: rgba(15, 23, 42, 0.18);
   --canvas-minimap-viewport-border: rgba(37, 99, 235, 0.55);
   --canvas-minimap-viewport-bg: rgba(59, 130, 246, 0.12);
-  
+
   --text-primary: #0f172a;
   --text-secondary: #64748b;
   --text-muted: #94a3b8;
   --text-inverse: #ffffff;
   --border-hover: rgba(15, 23, 42, 0.16);
-  
+
   --primary: #2563eb;
   --primary-hover: #3b82f6;
   --primary-bg: rgba(37, 99, 235, 0.1);
@@ -142,7 +143,7 @@
 .theme-cursor {
   --bg-activity-bar: #1e1e24;
   --bg-sidebar: #1e1e24;
-  --bg-editor: #18181A;
+  --bg-editor: #18181a;
   --bg-canvas: #121214;
   --bg-panel: #1e1e24;
   --bg-status-bar: #427ceb;
@@ -159,13 +160,13 @@
   --canvas-minimap-mask-bg: rgba(17, 18, 21, 0.88);
   --canvas-minimap-viewport-border: rgba(96, 165, 250, 0.7);
   --canvas-minimap-viewport-bg: rgba(59, 130, 246, 0.08);
-  
+
   --text-primary: #e4e4e7;
   --text-secondary: #8b8f98;
   --text-muted: #52525b;
   --text-inverse: #ffffff;
   --border-hover: rgba(255, 255, 255, 0.18);
-  
+
   --primary: #3b82f6;
   --primary-hover: #60a5fa;
   --primary-bg: rgba(59, 130, 246, 0.15);
@@ -205,13 +206,13 @@
   --canvas-minimap-mask-bg: rgba(17, 18, 21, 0.88);
   --canvas-minimap-viewport-border: rgba(96, 165, 250, 0.7);
   --canvas-minimap-viewport-bg: rgba(59, 130, 246, 0.08);
-  
+
   --text-primary: #dfe1e5;
   --text-secondary: #868a91;
   --text-muted: #5c5e63;
   --text-inverse: #ffffff;
   --border-hover: rgba(255, 255, 255, 0.18);
-  
+
   --primary: #3574f0;
   --primary-hover: #4682f6;
   --primary-bg: rgba(53, 116, 240, 0.15);
@@ -266,7 +267,7 @@ body {
 /* Use a line-based grid (Figma/Editor style) */
 .canvas-grid {
   background-size: 20px 20px;
-  background-image: 
+  background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
   background-attachment: local;
@@ -274,12 +275,98 @@ body {
 
 .stage-viewport {
   background-color: #ffffff;
-  box-shadow: 0 40px 80px -20px rgba(0, 0, 0, 0.6), 0 0 1px 1px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 40px 80px -20px rgba(0, 0, 0, 0.6),
+    0 0 1px 1px rgba(0, 0, 0, 0.1);
   transform: translateZ(0);
   will-change: transform;
   backface-visibility: hidden;
   contain: paint;
   transition: box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.stage-viewport--debug {
+  border-color: var(--color-primary) !important;
+  box-shadow:
+    inset 0 0 0 3px color-mix(in srgb, var(--color-primary) 85%, white 15%),
+    inset 0 0 56px color-mix(in srgb, var(--color-primary-bg) 85%, transparent 15%),
+    0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, transparent 45%),
+    0 0 24px color-mix(in srgb, var(--color-primary-bg) 80%, transparent 20%),
+    0 40px 80px -20px rgba(0, 0, 0, 0.6),
+    0 0 1px 1px rgba(0, 0, 0, 0.1);
+  animation: stage-debug-glow 1.6s ease-in-out infinite alternate;
+}
+
+.stage-debug-indicator {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 65%, transparent 35%);
+  background: color-mix(in srgb, var(--color-primary-bg) 78%, white 22%);
+  color: color-mix(in srgb, var(--color-primary) 86%, black 14%);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-primary) 26%, transparent 74%),
+    0 0 16px color-mix(in srgb, var(--color-primary-bg) 80%, transparent 20%);
+}
+
+.stage-debug-indicator__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 92%, white 8%);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--color-primary-bg) 65%, transparent 35%),
+    0 0 12px color-mix(in srgb, var(--color-primary) 65%, transparent 35%);
+  animation: stage-debug-dot-pulse 1s ease-in-out infinite;
+}
+
+.stage-debug-indicator__epoch {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+  opacity: 0.9;
+}
+
+@keyframes stage-debug-glow {
+  from {
+    box-shadow:
+      inset 0 0 0 3px color-mix(in srgb, var(--color-primary) 85%, white 15%),
+      inset 0 0 38px color-mix(in srgb, var(--color-primary-bg) 85%, transparent 15%),
+      0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, transparent 45%),
+      0 0 20px color-mix(in srgb, var(--color-primary-bg) 78%, transparent 22%),
+      0 40px 80px -20px rgba(0, 0, 0, 0.6),
+      0 0 1px 1px rgba(0, 0, 0, 0.1);
+  }
+  to {
+    box-shadow:
+      inset 0 0 0 3px color-mix(in srgb, var(--color-primary) 85%, white 15%),
+      inset 0 0 66px color-mix(in srgb, var(--color-primary-bg) 85%, transparent 15%),
+      0 0 0 1px color-mix(in srgb, var(--color-primary) 60%, transparent 40%),
+      0 0 30px color-mix(in srgb, var(--color-primary-bg) 82%, transparent 18%),
+      0 40px 80px -20px rgba(0, 0, 0, 0.6),
+      0 0 1px 1px rgba(0, 0, 0, 0.1);
+  }
+}
+
+@keyframes stage-debug-dot-pulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
 }
 
 .canvas-toolbar-layer {
@@ -340,7 +427,9 @@ body {
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .canvas-chrome-button:hover {
@@ -433,7 +522,9 @@ body {
   color: var(--color-text-secondary);
   font-size: 11px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .canvas-zoom-hud__menu-item:hover {
@@ -517,7 +608,9 @@ body {
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
 }
 
 .device-preview-bar__device-btn:hover {
@@ -572,7 +665,10 @@ body {
   color: var(--color-text-muted);
   font-size: 10px;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    border-color 0.12s ease;
 }
 
 .device-preview-bar__frame-toggle:hover {
@@ -590,14 +686,18 @@ body {
 .device-frame {
   position: relative;
   overflow: hidden;
-  transition: padding 0.3s ease, border-radius 0.3s ease;
+  transition:
+    padding 0.3s ease,
+    border-radius 0.3s ease;
 }
 
 .device-frame--phone {
   padding: 48px 12px 40px;
   border-radius: 36px;
   background: var(--color-node-bg);
-  box-shadow: inset 0 0 0 2px var(--color-border-hover), 0 24px 64px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    inset 0 0 0 2px var(--color-border-hover),
+    0 24px 64px rgba(0, 0, 0, 0.4);
 }
 
 /* Phone notch */
@@ -631,7 +731,9 @@ body {
   padding: 28px 20px;
   border-radius: 24px;
   background: var(--color-node-bg);
-  box-shadow: inset 0 0 0 2px var(--color-border-hover), 0 24px 64px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    inset 0 0 0 2px var(--color-border-hover),
+    0 24px 64px rgba(0, 0, 0, 0.4);
 }
 
 /* Tablet camera dot */
@@ -652,7 +754,9 @@ body {
   padding: 20px 20px 56px;
   border-radius: 12px;
   background: var(--color-node-bg);
-  box-shadow: inset 0 0 0 2px var(--color-border-hover), 0 24px 64px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    inset 0 0 0 2px var(--color-border-hover),
+    0 24px 64px rgba(0, 0, 0, 0.4);
 }
 
 /* Monitor stand */
@@ -664,7 +768,14 @@ body {
   transform: translateX(-50%);
   width: 60px;
   height: 36px;
-  background: linear-gradient(to bottom, #1a1a1e 40%, transparent 40%, transparent 44%, #222226 44%, #222226 100%);
+  background: linear-gradient(
+    to bottom,
+    #1a1a1e 40%,
+    transparent 40%,
+    transparent 44%,
+    #222226 44%,
+    #222226 100%
+  );
   border-radius: 0 0 4px 4px;
   clip-path: polygon(15% 0, 85% 0, 100% 100%, 0% 100%);
 }
@@ -723,7 +834,11 @@ body {
 .selection-overlay__selected {
   position: absolute;
   box-sizing: border-box;
-  transition: top 0.05s ease-out, left 0.05s ease-out, width 0.05s ease-out, height 0.05s ease-out;
+  transition:
+    top 0.05s ease-out,
+    left 0.05s ease-out,
+    width 0.05s ease-out,
+    height 0.05s ease-out;
 }
 
 .selection-overlay__hover {
@@ -820,7 +935,10 @@ body {
   background: transparent;
   color: var(--color-text-inverse);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
 }
 
 .selection-overlay__action-btn:hover {
@@ -839,11 +957,11 @@ body {
   transform: none;
 }
 
-.selection-overlay__label-group[draggable="true"] .selection-overlay__label-btn {
+.selection-overlay__label-group[draggable='true'] .selection-overlay__label-btn {
   cursor: grab;
 }
 
-.selection-overlay__label-group[draggable="true"]:active .selection-overlay__label-btn {
+.selection-overlay__label-group[draggable='true']:active .selection-overlay__label-btn {
   cursor: grabbing;
 }
 
@@ -878,7 +996,9 @@ body {
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.1s ease, color 0.1s ease;
+  transition:
+    background 0.1s ease,
+    color 0.1s ease;
 }
 
 .selection-overlay__dropdown-item:hover {

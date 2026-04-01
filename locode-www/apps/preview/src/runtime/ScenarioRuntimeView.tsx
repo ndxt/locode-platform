@@ -7,8 +7,10 @@ import {
   compileSchema,
   Container,
   ShenbiPage,
+  type RuntimeActionDebugEvent,
   usePageRuntime,
 } from '@shenbi/engine';
+import { usePageDebugStore } from '@shenbi/editor-ui';
 import { installMockFetch } from '../mock/mock-fetch';
 
 const resolver = antdResolver(antd);
@@ -24,10 +26,26 @@ resolver.register('Chart.Gauge', Gauge);
 export interface ScenarioRuntimeViewProps {
   schema: PageSchema;
   gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
+  fileId?: string;
+  debugActive?: boolean;
+  debugRunEpoch?: number;
 }
 
-export function ScenarioRuntimeView({ schema, gatewayLoader }: ScenarioRuntimeViewProps) {
+export function ScenarioRuntimeView({
+  schema,
+  gatewayLoader,
+  fileId,
+  debugActive = false,
+}: ScenarioRuntimeViewProps) {
+  const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
+  const recordActionEvent = usePageDebugStore((state) => state.recordActionEvent);
+  const createActionDebugController = usePageDebugStore(
+    (state) => state.createActionDebugController,
+  );
+  const bindRuntime = usePageDebugStore((state) => state.bindRuntime);
+  const unbindRuntime = usePageDebugStore((state) => state.unbindRuntime);
+  const updateRuntimeSnapshot = usePageDebugStore((state) => state.updateRuntimeSnapshot);
   const supportsScopedMessage = typeof antd.message.useMessage === 'function';
   const supportsScopedNotification = typeof antd.notification.useNotification === 'function';
   const [messageApi, messageContextHolder] = supportsScopedMessage
@@ -52,17 +70,78 @@ export function ScenarioRuntimeView({ schema, gatewayLoader }: ScenarioRuntimeVi
     return pageRoot ?? document.body;
   }, [pageRoot]);
 
+  const handleRuntimeActionDebugEvent = useCallback(
+    (event: RuntimeActionDebugEvent) => {
+      if (!debugActive) {
+        return;
+      }
+      recordActionEvent(runtimeFileId, event);
+    },
+    [debugActive, recordActionEvent, runtimeFileId],
+  );
+  const actionDebugController = useMemo(
+    () => createActionDebugController(runtimeFileId),
+    [createActionDebugController, runtimeFileId],
+  );
+
   const runtime = usePageRuntime(schema, {
     message: messageApi,
     notification: notificationApi,
     getPopupContainer,
+    ...(debugActive
+      ? {
+          onActionDebugEvent: handleRuntimeActionDebugEvent,
+          actionDebugController,
+        }
+      : {}),
     gatewayLoader,
   });
 
-  const compiledBody = useMemo(
-    () => compileSchema(schema.body, resolver),
-    [schema],
-  );
+  useEffect(() => {
+    if (!debugActive) {
+      return;
+    }
+    bindRuntime(runtimeFileId, {
+      dispatch: runtime.dispatch,
+      readSnapshot: () => ({
+        state: runtime.state,
+        computed: runtime.computed,
+        dataSources: runtime.dataSources,
+      }),
+    });
+    return () => {
+      unbindRuntime(runtimeFileId);
+    };
+  }, [
+    bindRuntime,
+    debugActive,
+    runtime.computed,
+    runtime.dataSources,
+    runtime.dispatch,
+    runtime.state,
+    runtimeFileId,
+    unbindRuntime,
+  ]);
+
+  useEffect(() => {
+    if (!debugActive) {
+      return;
+    }
+    updateRuntimeSnapshot(runtimeFileId, {
+      state: runtime.state,
+      computed: runtime.computed,
+      dataSources: runtime.dataSources,
+    });
+  }, [
+    debugActive,
+    runtime.computed,
+    runtime.dataSources,
+    runtime.state,
+    runtimeFileId,
+    updateRuntimeSnapshot,
+  ]);
+
+  const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema]);
 
   return (
     <antd.ConfigProvider getPopupContainer={getPopupContainer}>
