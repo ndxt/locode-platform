@@ -18,6 +18,19 @@ import {
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
 import { useGatewayHistory } from '../hooks/useGatewayHistory';
 
+function getDocumentSignature(document: GatewayDocumentSchema): string {
+  return JSON.stringify(document);
+}
+
+function summarizeGatewayDocument(document: GatewayDocumentSchema) {
+  return {
+    id: document.id,
+    type: document.type,
+    nodes: document.nodes.length,
+    edges: document.edges.length,
+  };
+}
+
 export interface GatewayEditorProps {
   /** Document schema from .api.json (if existing file) */
   documentSchema?: GatewayDocumentSchema;
@@ -138,6 +151,7 @@ export function GatewayEditor({
         lastLocalDocumentRef.current = null;
         return;
       }
+      console.warn('[gateway-import-debug] gateway-editor apply history->graph', summarizeGatewayDocument(history.document));
       const graph = gatewayDocumentToGraph(history.document);
       setNodes(graph.nodes);
       setEdges(graph.edges);
@@ -145,21 +159,43 @@ export function GatewayEditor({
     }
   }, [history.document]);
 
-  // Only reset document when the FILE changes (real tab switch).
-  // Schema echoes from our own replaceDocument are ignored because
-  // the fileId stays the same — this eliminates circular resets.
+  // Reset when file changes, and also accept same-file external updates
+  // (e.g. toolbar import) while still ignoring local schema echoes.
   const incomingFileId = hostAdapter?.fileId ?? documentSchema?.id;
   useEffect(() => {
-    if (incomingFileId === currentFileIdRef.current) {
-      return; // Same file — ignore schema echo from our own sync
-    }
-    currentFileIdRef.current = incomingFileId;
-    lastLocalDocumentRef.current = null;
     const nextDocument = documentSchema && isGatewayDocumentSchema(documentSchema)
       ? documentSchema
       : fallbackDocument;
+
+    if (incomingFileId === currentFileIdRef.current) {
+      const incomingSignature = getDocumentSignature(nextDocument);
+      const currentSignature = getDocumentSignature(history.document);
+      const lastLocalSignature = lastLocalDocumentRef.current
+        ? getDocumentSignature(lastLocalDocumentRef.current)
+        : undefined;
+
+      if (incomingSignature === currentSignature || incomingSignature === lastLocalSignature) {
+        console.warn('[gateway-import-debug] gateway-editor ignore same-file echo', {
+          fileId: incomingFileId,
+          reason: incomingSignature === currentSignature ? 'same-as-history' : 'same-as-last-local',
+        });
+        return;
+      }
+
+      if (historyCommitTimerRef.current) {
+        clearTimeout(historyCommitTimerRef.current);
+        historyCommitTimerRef.current = null;
+      }
+      lastLocalDocumentRef.current = null;
+      console.warn('[gateway-import-debug] gateway-editor accept same-file external update', summarizeGatewayDocument(nextDocument));
+      history.reset(nextDocument);
+      return;
+    }
+
+    currentFileIdRef.current = incomingFileId;
+    lastLocalDocumentRef.current = null;
+    console.warn('[gateway-import-debug] gateway-editor file switched reset', summarizeGatewayDocument(nextDocument));
     history.reset(nextDocument);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incomingFileId, documentSchema, fallbackDocument, history.reset]);
 
   // Cleanup save timer
@@ -293,6 +329,7 @@ export function GatewayEditor({
 
     lastLocalDocumentRef.current = nextDocument;
     history.pushState(nextDocument);
+    console.warn('[gateway-import-debug] gateway-editor local document changed', summarizeGatewayDocument(nextDocument));
     documentContext?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
 
     // Schedule a fallback commit. For continuous interactions (drag/pan),

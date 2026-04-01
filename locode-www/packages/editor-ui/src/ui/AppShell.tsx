@@ -1563,6 +1563,7 @@ export function AppShell({
   });
   const canvasDocDispatchRef = React.useRef(canvasDocContext.dispatch);
   canvasDocDispatchRef.current = canvasDocContext.dispatch;
+  const rendererDebugSignatureRef = React.useRef('');
 
   React.useEffect(() => {
     if (!onRendererDocumentDispatchChange) {
@@ -1579,23 +1580,48 @@ export function AppShell({
   }, [activeEditorTab?.fileType, canvasDocContext.dispatch, onRendererDocumentDispatchChange]);
 
   // When the active tab is a renderer-owned tab, provide its content.
-  // If provider is empty (fresh mount / tab switch), seed it from session.
+  // Keep provider content aligned with session content, including same-file
+  // external updates (e.g. toolbar import into .api files).
   const canvasRendererContent = React.useMemo(() => {
     if (!activeEditorTab?.fileType || activeEditorTab.fileType === 'page') {
       return undefined;
     }
-    let doc = canvasDocContext.provider.getDocument() as Record<string, unknown> | undefined;
-    if (!doc && getRendererContent && activeEditorTab.fileId) {
-      doc = getRendererContent(activeEditorTab.fileId);
-      if (doc) {
-        // Seed the provider so subsequent reads and GatewayEditor mounts
-        // pick up the correct content instead of falling back to empty.
-        (canvasDocContext.provider as import('@shenbi/editor-core').RendererDocumentProvider)
-          .replaceDocument(doc as import('@shenbi/editor-core').FileContent);
+    const provider = canvasDocContext.provider as import('@shenbi/editor-core').RendererDocumentProvider;
+    const providerDoc = provider.getDocument() as Record<string, unknown> | undefined;
+    const sessionDoc = getRendererContent && activeEditorTab.fileId
+      ? getRendererContent(activeEditorTab.fileId)
+      : undefined;
+    const providerGatewayDoc = providerDoc as { type?: unknown; nodes?: unknown[]; edges?: unknown[] } | undefined;
+    const sessionGatewayDoc = sessionDoc as { type?: unknown; nodes?: unknown[]; edges?: unknown[] } | undefined;
+
+    if (activeEditorTab.fileType === 'api') {
+      const debugSignature = JSON.stringify({
+        fileId: activeEditorTab.fileId,
+        providerType: providerGatewayDoc?.type,
+        providerNodes: Array.isArray(providerGatewayDoc?.nodes) ? providerGatewayDoc?.nodes.length : undefined,
+        providerEdges: Array.isArray(providerGatewayDoc?.edges) ? providerGatewayDoc?.edges.length : undefined,
+        sessionType: sessionGatewayDoc?.type,
+        sessionNodes: Array.isArray(sessionGatewayDoc?.nodes) ? sessionGatewayDoc?.nodes.length : undefined,
+        sessionEdges: Array.isArray(sessionGatewayDoc?.edges) ? sessionGatewayDoc?.edges.length : undefined,
+      });
+      if (rendererDebugSignatureRef.current !== debugSignature) {
+        rendererDebugSignatureRef.current = debugSignature;
+        console.warn('[gateway-import-debug] app-shell renderer content', JSON.parse(debugSignature));
       }
     }
-    return doc;
-  }, [activeEditorTab?.fileId, activeEditorTab?.fileType, canvasDocContext.provider, getRendererContent]);
+
+    if (sessionDoc && sessionDoc !== providerDoc) {
+      if (activeEditorTab.fileType === 'api') {
+        console.warn('[gateway-import-debug] app-shell syncing provider <- session', {
+          fileId: activeEditorTab.fileId,
+        });
+      }
+      provider.replaceDocument(sessionDoc as import('@shenbi/editor-core').FileContent);
+      return sessionDoc;
+    }
+
+    return providerDoc ?? sessionDoc;
+  }, [activeEditorTab, canvasDocContext.provider, getRendererContent]);
 
   // When the host saves a renderer-owned file (via tab.save), notify the
   // renderer so it can call history.markSaved().
