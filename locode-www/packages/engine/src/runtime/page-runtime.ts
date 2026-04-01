@@ -9,6 +9,7 @@ import { usePageState } from './state';
 import { useSyncToUrl } from './sync-url';
 import { useWatchers } from './watcher';
 import type { RuntimeDebugEvent } from './debug-events';
+import type { RuntimeActionScope } from './action-debug';
 
 interface DataSourceRuntimeState {
   data: any;
@@ -84,7 +85,12 @@ export function usePageRuntime(
   );
 
   const runActionChain = useCallback(
-    (actions: ActionChain, extra?: Record<string, any>, eventData?: any) => {
+    (
+      actions: ActionChain,
+      extra?: Record<string, any>,
+      eventData?: any,
+      actionScope: RuntimeActionScope = { kind: 'event', id: 'event:runtime' },
+    ) => {
       const contextExtra = eventData === undefined
         ? extra
         : { ...(extra ?? {}), event: eventData };
@@ -94,6 +100,8 @@ export function usePageRuntime(
         dataSources: pageRef.current.dataSources ?? {},
         refs: refsRef.current,
         ...adaptersRef.current,
+      }, {
+        scope: actionScope,
       });
     },
     [dispatch, getContext],
@@ -124,24 +132,30 @@ export function usePageRuntime(
 
   useEffect(() => {
     const mountedPage = mountedPageRef.current;
-    const executeLifecycle = (actions: ActionChain) =>
+    const executeLifecycle = (actions: ActionChain, id: string) =>
       executeActions(actions, getContext(), dispatch, {
         methods: mountedPage.methods ?? {},
         dataSources: mountedPage.dataSources ?? {},
         refs: refsRef.current,
         ...adaptersRef.current,
+      }, {
+        scope: {
+          kind: 'lifecycle',
+          id: `lifecycle:${id}`,
+          label: id,
+        },
       });
 
     // 业务约束：生命周期 onLoad/onMount 只在首次挂载触发一次。
     if (mountedPage.lifecycle?.onLoad) {
-      void executeLifecycle(mountedPage.lifecycle.onLoad);
+      void executeLifecycle(mountedPage.lifecycle.onLoad, 'onLoad');
     }
     if (mountedPage.lifecycle?.onMount) {
-      void executeLifecycle(mountedPage.lifecycle.onMount);
+      void executeLifecycle(mountedPage.lifecycle.onMount, 'onMount');
     }
     return () => {
       if (mountedPage.lifecycle?.onUnmount) {
-        void executeLifecycle(mountedPage.lifecycle.onUnmount);
+        void executeLifecycle(mountedPage.lifecycle.onUnmount, 'onUnmount');
       }
     };
   }, []);
@@ -156,6 +170,7 @@ export function usePageRuntime(
         runActionChain(actions, extraContext, eventData),
       getContext,
       computed,
+      dataSources: dsState,
       dialogPayloads,
       registerRef(id: string, ref: any) {
         if (ref == null) {
@@ -165,6 +180,6 @@ export function usePageRuntime(
         refsRef.current[id] = ref;
       },
     }),
-    [computed, dialogPayloads, dispatch, getContext, runActionChain, state],
+    [computed, dialogPayloads, dispatch, dsState, getContext, runActionChain, state],
   );
 }

@@ -7,6 +7,7 @@ export * from './runtime/state';
 export * from './runtime/page-runtime';
 export * from './runtime/computed';
 export * from './runtime/action-executor';
+export * from './runtime/action-debug';
 export * from './runtime/debug-events';
 export * from './runtime/watcher';
 export * from './runtime/datasource';

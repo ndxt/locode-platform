@@ -461,6 +461,120 @@ describe('runtime/action-executor', () => {
     }));
   });
 
+  it('动作级调试会发出 before/after 事件并携带 path/depth', async () => {
+    const onActionDebugEvent = vi.fn();
+
+    await executeActions(
+      [{
+        type: 'condition',
+        if: true,
+        then: [{ type: 'setState', key: 'ok', value: true }],
+      }],
+      createCtx(),
+      vi.fn(),
+      createOptions({ onActionDebugEvent }),
+    );
+
+    const beforeEvents = onActionDebugEvent.mock.calls
+      .map((call) => call[0])
+      .filter((event) => event.phase === 'before');
+    const afterEvents = onActionDebugEvent.mock.calls
+      .map((call) => call[0])
+      .filter((event) => event.phase === 'after');
+
+    expect(beforeEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        actionType: 'condition',
+        actionPath: '0',
+        depth: 0,
+      }),
+      expect.objectContaining({
+        actionType: 'setState',
+        actionPath: '0.then.0',
+        depth: 1,
+      }),
+    ]));
+    expect(afterEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        actionType: 'condition',
+        actionPath: '0',
+        depth: 0,
+        duration: expect.any(Number),
+      }),
+      expect.objectContaining({
+        actionType: 'setState',
+        actionPath: '0.then.0',
+        depth: 1,
+        duration: expect.any(Number),
+      }),
+    ]));
+  });
+
+  it('动作级调试支持暂停与恢复', async () => {
+    const onActionDebugEvent = vi.fn();
+    const dispatch = vi.fn();
+    let pausedOnce = false;
+    let resolveResume!: () => void;
+    const resumeSignal = new Promise<void>((resolve) => {
+      resolveResume = resolve;
+    });
+
+    const execution = executeActions(
+      [{ type: 'setState', key: 'name', value: 'Tom' }],
+      createCtx(),
+      dispatch,
+      createOptions({
+        onActionDebugEvent,
+        actionDebugController: {
+          beforeAction: () => {
+            if (pausedOnce) {
+              return;
+            }
+            pausedOnce = true;
+            return { pause: true, reason: 'breakpoint' };
+          },
+          waitForResume: () => resumeSignal,
+        },
+      }),
+    );
+
+    await Promise.resolve();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'pause',
+      reason: 'breakpoint',
+    }));
+
+    resolveResume();
+    await execution;
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'name', value: 'Tom' });
+    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'resume',
+      reason: 'breakpoint',
+    }));
+  });
+
+  it('动作抛错时会发出 error 事件', async () => {
+    const onActionDebugEvent = vi.fn();
+
+    await expect(
+      executeActions(
+        [{ type: 'validate', formRef: 'missing-form' }],
+        createCtx(),
+        vi.fn(),
+        createOptions({ onActionDebugEvent }),
+      ),
+    ).rejects.toThrow('missing-form');
+
+    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'error',
+      actionType: 'validate',
+      actionPath: '0',
+      error: expect.any(Error),
+    }));
+  });
+
   it('modal/drawer 会写入显隐状态和 payload', async () => {
     const dispatch = vi.fn();
     const action: ActionChain = [

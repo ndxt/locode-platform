@@ -2,7 +2,7 @@
 // PagePreviewRenderer — live preview of a page with full runtime support
 // ---------------------------------------------------------------------------
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Square } from 'lucide-react';
 import type { PageSchema } from '@shenbi/schema';
 import {
@@ -10,10 +10,10 @@ import {
   compileSchema,
   Container,
   ShenbiPage,
-  type RuntimeDebugEvent,
+  type RuntimeActionDebugEvent,
   usePageRuntime,
 } from '@shenbi/engine';
-import { useRuntimeLogStore } from '../store/runtimeLogStore';
+import { usePageDebugStore } from '../store/pageDebugStore';
 
 // ---------------------------------------------------------------------------
 // Component
@@ -35,7 +35,11 @@ export function PagePreviewRenderer({
   onExit,
 }: PagePreviewRendererProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
-  const recordDebugEvent = useRuntimeLogStore((state) => state.recordDebugEvent);
+  const recordActionEvent = usePageDebugStore((state) => state.recordActionEvent);
+  const createActionDebugController = usePageDebugStore((state) => state.createActionDebugController);
+  const bindRuntime = usePageDebugStore((state) => state.bindRuntime);
+  const unbindRuntime = usePageDebugStore((state) => state.unbindRuntime);
+  const updateRuntimeSnapshot = usePageDebugStore((state) => state.updateRuntimeSnapshot);
 
   // Build resolver once — antdResolver({}) gives a no-op resolver that
   // still registers Container. Real antd components will only render if
@@ -51,17 +55,45 @@ export function PagePreviewRenderer({
     [pageRoot],
   );
 
-  const handleRuntimeDebugEvent = useCallback((event: RuntimeDebugEvent) => {
-    recordDebugEvent(fileId, event);
-  }, [fileId, recordDebugEvent]);
+  const handleRuntimeActionDebugEvent = useCallback((event: RuntimeActionDebugEvent) => {
+    recordActionEvent(fileId, event);
+  }, [fileId, recordActionEvent]);
+
+  const actionDebugController = useMemo(
+    () => createActionDebugController(fileId),
+    [createActionDebugController, fileId],
+  );
 
   const runtimeOptions = useMemo(() => ({
     getPopupContainer,
-    onDebugEvent: handleRuntimeDebugEvent,
+    onActionDebugEvent: handleRuntimeActionDebugEvent,
+    actionDebugController,
     ...(gatewayLoader ? { gatewayLoader } : {}),
-  }), [getPopupContainer, gatewayLoader, handleRuntimeDebugEvent]);
+  }), [actionDebugController, getPopupContainer, gatewayLoader, handleRuntimeActionDebugEvent]);
 
   const runtime = usePageRuntime(schema, runtimeOptions);
+
+  useEffect(() => {
+    bindRuntime(fileId, {
+      dispatch: runtime.dispatch,
+      readSnapshot: () => ({
+        state: runtime.state,
+        computed: runtime.computed,
+        dataSources: runtime.dataSources,
+      }),
+    });
+    return () => {
+      unbindRuntime(fileId);
+    };
+  }, [bindRuntime, fileId, runtime.computed, runtime.dataSources, runtime.dispatch, runtime.state, unbindRuntime]);
+
+  useEffect(() => {
+    updateRuntimeSnapshot(fileId, {
+      state: runtime.state,
+      computed: runtime.computed,
+      dataSources: runtime.dataSources,
+    });
+  }, [fileId, runtime.computed, runtime.dataSources, runtime.state, updateRuntimeSnapshot]);
 
   const compiledBody = useMemo(
     () => compileSchema(schema.body, resolver),

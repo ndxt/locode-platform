@@ -5,7 +5,7 @@ import React from 'react';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
-import { useRuntimeLogStore } from '../store/runtimeLogStore';
+import { usePageDebugStore } from '../store/pageDebugStore';
 
 const pageCanvasPlugin = createPageCanvasPlugin();
 
@@ -38,10 +38,9 @@ function createPageTab() {
 
 describe('AppShell', () => {
   beforeEach(() => {
-    useRuntimeLogStore.setState({
-      activeFile: null,
+    usePageDebugStore.setState({
       files: {},
-      nextErrorToken: 1,
+      nextFocusToken: 1,
     });
   });
 
@@ -170,7 +169,7 @@ describe('AppShell', () => {
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
   });
 
-  it('当前文件出现错误日志时会自动展开底栏并切换到日志页', async () => {
+  it('当前页面文件命中 Debug 事件时会自动展开底栏并切换到 Debug 页', async () => {
     render(
       <AppShell tabs={[createPageTab()]} activeTabId="page-1">
         <div data-testid="test-content">Content</div>
@@ -178,33 +177,27 @@ describe('AppShell', () => {
     );
 
     fireEvent.click(screen.getByTitle('Toggle Console'));
-    expect(screen.queryByText('Logs')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Actions Trace|动作轨迹/)).not.toBeInTheDocument();
 
     act(() => {
-      const store = useRuntimeLogStore.getState();
-      store.recordDebugEvent('page-1', {
-        source: 'fetch',
-        phase: 'start',
-        requestId: 'req-app-shell-error',
-        timestamp: 100,
-        request: { method: 'GET', url: '/api/error' },
-      });
-      store.recordDebugEvent('page-1', {
-        source: 'fetch',
+      const store = usePageDebugStore.getState();
+      store.recordActionEvent('page-1', {
+        executionId: 'exec:test',
+        scope: { kind: 'method', id: 'method:queryList' },
+        actionType: 'fetch',
+        actionPath: '0',
+        actionKey: 'method:queryList@0',
+        depth: 0,
         phase: 'error',
-        requestId: 'req-app-shell-error',
         timestamp: 140,
-        duration: 40,
-        status: 500,
-        request: { method: 'GET', url: '/api/error' },
+        contextSnapshot: { state: {}, computed: {}, ds: {} },
         error: 'boom',
       });
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Logs')).toBeInTheDocument();
+      expect(screen.getByText(/Actions Trace|动作轨迹/)).toBeInTheDocument();
     });
-    expect(screen.getAllByText(/api\/error/).length).toBeGreaterThan(0);
   });
 
   it('shows an empty state instead of canvas chrome when the tab workspace has no open tabs', () => {

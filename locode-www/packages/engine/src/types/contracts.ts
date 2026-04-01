@@ -66,6 +66,7 @@ export interface PageRuntime {
   executeActions: (actions: ActionChain, eventData?: any, extraContext?: Record<string, any>) => Promise<void>;
   getContext: (extra?: Partial<ExpressionContext>) => ExpressionContext;
   computed: Record<string, any>;
+  dataSources: Record<string, any>;
   dialogPayloads: Record<string, any>;
   registerRef: (id: string, ref: any) => void;
 }

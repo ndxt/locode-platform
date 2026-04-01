@@ -631,6 +631,12 @@
   border-color: var(--af-accent, var(--color-primary));
 }
 
+.af-card--executing {
+  border-color: color-mix(in srgb, #22c55e 55%, var(--af-accent, var(--color-primary)));
+  box-shadow: 0 0 0 1px color-mix(in srgb, #22c55e 50%, transparent),
+              0 0 0 4px color-mix(in srgb, #22c55e 18%, transparent);
+}
+
 .af-card--nested {
   background: var(--color-node-bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
@@ -787,6 +793,49 @@
 .af-card__delete:hover {
   background: var(--color-danger-bg);
   color: var(--color-danger);
+}
+
+.af-card__breakpoint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0.75;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.af-card__breakpoint:hover {
+  background: color-mix(in srgb, #ef4444 18%, transparent);
+  opacity: 1;
+}
+
+.af-card__breakpoint-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: transparent;
+  transition: all 0.15s ease;
+}
+
+.af-card__breakpoint--active {
+  color: #ef4444;
+  opacity: 1;
+}
+
+.af-card__breakpoint--active .af-card__breakpoint-dot {
+  background: currentColor;
+}
+
+.af-card__breakpoint--executing {
+  box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 30%, transparent);
 }
 
 

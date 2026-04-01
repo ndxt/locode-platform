@@ -33,6 +33,7 @@ function createBuiltinPrimaryPanels(): PrimaryPanelContribution[] {
         <PagePanel
           schema={context.document?.schema}
           onPatchSchema={context.document?.onPatchSchema}
+          {...(context.file?.id ? { fileId: context.file.id } : {})}
         />
       ),
     },

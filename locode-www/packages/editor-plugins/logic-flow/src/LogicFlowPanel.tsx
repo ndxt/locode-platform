@@ -280,7 +280,19 @@ function ConnectorInsertPoint({
 // ===========================================================================
 
 function SubChainLane({
-  droppableId, label, color, chain, onInsertAction, onDeleteAction, onChangeAction, isPrimary,
+  droppableId,
+  label,
+  color,
+  chain,
+  onInsertAction,
+  onDeleteAction,
+  onChangeAction,
+  isPrimary,
+  flowId,
+  parentActionPath,
+  isBreakpoint,
+  onToggleBreakpoint,
+  currentActionKey,
 }: {
   droppableId?: string | undefined;
   label: string; color: string; chain: ActionChain;
@@ -288,6 +300,11 @@ function SubChainLane({
   onDeleteAction: (index: number) => void;
   onChangeAction?: ((index: number, newAction: Action) => void) | undefined;
   isPrimary: boolean;
+  flowId?: string | undefined;
+  parentActionPath: string;
+  isBreakpoint?: ((actionKey: string) => boolean) | undefined;
+  onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  currentActionKey?: string | null | undefined;
 }) {
   // Primary branches or non-empty branches start expanded
   const [expanded, setExpanded] = useState(isPrimary || chain.length > 0);
@@ -348,23 +365,31 @@ function SubChainLane({
               </div>
             ) : (
               <>
-                {chain.map((action, idx) => (
-                  <React.Fragment key={idx}>
-                    <ConnectorInsertPoint
-                      onInsert={(type) => onInsertAction(idx, type)}
-                      compact
-                    />
-                    <div className="af-card-wrapper" style={{ width: '100%' }}>
-                      <ActionCard
-                        action={action}
-                        index={idx}
-                        nested
-                        onDelete={() => onDeleteAction(idx)}
-                        onChange={onChangeAction ? (newAction) => onChangeAction(idx, newAction) : undefined}
+                {chain.map((action, idx) => {
+                  const actionPath = `${parentActionPath}.${label}.${idx}`;
+                  return (
+                    <React.Fragment key={idx}>
+                      <ConnectorInsertPoint
+                        onInsert={(type) => onInsertAction(idx, type)}
+                        compact
                       />
-                    </div>
-                  </React.Fragment>
-                ))}
+                      <div className="af-card-wrapper" style={{ width: '100%' }}>
+                        <ActionCard
+                          action={action}
+                          index={idx}
+                          {...(flowId ? { flowId } : {})}
+                          actionPath={actionPath}
+                          nested
+                          onDelete={() => onDeleteAction(idx)}
+                          onChange={onChangeAction ? (newAction) => onChangeAction(idx, newAction) : undefined}
+                          isBreakpoint={isBreakpoint}
+                          onToggleBreakpoint={onToggleBreakpoint}
+                          currentActionKey={currentActionKey}
+                        />
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
                 <ConnectorInsertPoint
                   onInsert={(type) => onInsertAction(chain.length, type)}
                   compact
@@ -451,6 +476,11 @@ function InlineActionSetter({
 function ActionCard({
   action, index, dragProps, onDelete, isActive, onClick,
   nested, onInsertInSubChain, onDeleteInSubChain, onChange, isOverlay,
+  flowId,
+  actionPath,
+  isBreakpoint,
+  onToggleBreakpoint,
+  currentActionKey,
 }: {
   action: Action; index: number; dragProps?: any;
   onDelete?: (() => void) | undefined;
@@ -461,12 +491,20 @@ function ActionCard({
   onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
   onChange?: ((newAction: Action) => void) | undefined;
   isOverlay?: boolean | undefined;
+  flowId?: string | undefined;
+  actionPath?: string | undefined;
+  isBreakpoint?: ((actionKey: string) => boolean) | undefined;
+  onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  currentActionKey?: string | null | undefined;
 }) {
   const meta = ACTION_TYPE_META[action.type] ?? { icon: 'Zap', color: '#71717a', group: 'unknown' };
   const summary = getActionSummary(action);
   const contract = ACTION_CONTRACTS[action.type];
   const subChainDefs = contract?.subChains ?? [];
   const hasBody = !isOverlay && ((isActive && onChange) || subChainDefs.length > 0);
+  const debugActionKey = flowId && actionPath ? `${flowId}@${actionPath}` : null;
+  const breakpointActive = debugActionKey ? Boolean(isBreakpoint?.(debugActionKey)) : false;
+  const executing = Boolean(debugActionKey && currentActionKey === debugActionKey);
   const cssVars = { '--af-accent': meta.color } as React.CSSProperties;
 
   // Derive sub-chain mutation handlers from onChange so they work at ANY nesting depth.
@@ -508,6 +546,7 @@ function ActionCard({
   const cardClasses = [
     'af-card',
     isActive && 'af-card--active',
+    executing && 'af-card--executing',
     nested && 'af-card--nested',
     isOverlay && 'af-card--overlay',
   ].filter(Boolean).join(' ');
@@ -531,6 +570,18 @@ function ActionCard({
           <span className="af-card__type">{action.type}</span>
           <span className="af-card__summary">{summary}</span>
         </div>
+        {debugActionKey && onToggleBreakpoint && !isOverlay && (
+          <button
+            className={`af-card__breakpoint${breakpointActive ? ' af-card__breakpoint--active' : ''}${executing ? ' af-card__breakpoint--executing' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleBreakpoint(debugActionKey);
+            }}
+            title={breakpointActive ? '移除断点' : '添加断点'}
+          >
+            <span className="af-card__breakpoint-dot" />
+          </button>
+        )}
         {onDelete && !isOverlay && (
           <button className="af-card__delete" onClick={(e) => { e.stopPropagation(); onDelete(); }} title="删除">
             <Trash2 size={12} />
@@ -566,6 +617,11 @@ function ActionCard({
                     onInsertAction={(subIdx, type) => effectiveInsertInSubChain?.(def.name, subIdx, type)}
                     onDeleteAction={(subIdx) => effectiveDeleteInSubChain?.(def.name, subIdx)}
                     onChangeAction={makeChangeAction?.(def.name)}
+                    {...(flowId ? { flowId } : {})}
+                    parentActionPath={actionPath ?? String(index)}
+                    isBreakpoint={isBreakpoint}
+                    onToggleBreakpoint={onToggleBreakpoint}
+                    currentActionKey={currentActionKey}
                   />
                 );
               })}
@@ -585,6 +641,7 @@ function ActionCard({
 export function SortableActionCard({
   id, action, index, onDelete, isActive, onClick,
   onInsertInSubChain, onDeleteInSubChain, onChange,
+  flowId, actionPath, isBreakpoint, onToggleBreakpoint, currentActionKey,
 }: {
   id: string; action: Action; index: number;
   onDelete?: (() => void) | undefined;
@@ -593,6 +650,11 @@ export function SortableActionCard({
   onInsertInSubChain?: ((subChainName: string, subIndex: number, type: string) => void) | undefined;
   onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
   onChange?: ((newAction: Action) => void) | undefined;
+  flowId?: string | undefined;
+  actionPath: string;
+  isBreakpoint?: ((actionKey: string) => boolean) | undefined;
+  onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  currentActionKey?: string | null | undefined;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style: React.CSSProperties = {
@@ -612,6 +674,11 @@ export function SortableActionCard({
         onInsertInSubChain={onInsertInSubChain}
         onDeleteInSubChain={onDeleteInSubChain}
         onChange={onChange}
+        {...(flowId ? { flowId } : {})}
+        actionPath={actionPath}
+        isBreakpoint={isBreakpoint}
+        onToggleBreakpoint={onToggleBreakpoint}
+        currentActionKey={currentActionKey}
       />
     </div>
   );
@@ -746,10 +813,21 @@ export interface LogicOverlayProps {
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
   selectedId: string;
   onClose: () => void;
+  debugFileId?: string | undefined;
+  isBreakpoint?: ((actionKey: string) => boolean) | undefined;
+  onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  currentActionKey?: string | null | undefined;
 }
 
 export function LogicOverlay({
-  schema, onPatchSchema, selectedId, onClose,
+  schema,
+  onPatchSchema,
+  selectedId,
+  onClose,
+  debugFileId,
+  isBreakpoint,
+  onToggleBreakpoint,
+  currentActionKey,
 }: LogicOverlayProps) {
   const { t } = useTranslation('pluginSetter');
 
@@ -881,6 +959,7 @@ export function LogicOverlay({
   if (!selectedFlow) return null;
 
   const canEdit = !!onPatchSchema && selectedFlow.category === 'method';
+  const debugFlowId = selectedFlow.category === 'method' && debugFileId ? selectedFlow.id : undefined;
   const activeDragAction = activeDragId ? sortableItems.find((s) => s.id === activeDragId)?.action : undefined;
 
   return (
@@ -959,6 +1038,11 @@ export function LogicOverlay({
                           patchFlowBody(b);
                         }}
                         onChange={(newAction) => { if (!canEdit) return; const b = [...selectedFlow.body]; b[index] = newAction; patchFlowBody(b); }}
+                        {...(debugFlowId ? { flowId: debugFlowId } : {})}
+                        actionPath={String(index)}
+                        isBreakpoint={isBreakpoint}
+                        onToggleBreakpoint={onToggleBreakpoint}
+                        currentActionKey={currentActionKey}
                       />
                     </div>
                     {canEdit && <ConnectorInsertPoint onInsert={(type) => insertActionAt(index + 1, type)} />}

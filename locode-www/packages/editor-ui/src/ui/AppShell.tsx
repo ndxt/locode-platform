@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
-import { useRuntimeLogStore } from '../store/runtimeLogStore';
+import { usePageDebugStore } from '../store/pageDebugStore';
 
 import {
   ArrowDown,
@@ -1634,54 +1634,35 @@ export function AppShell({
   }, [onRendererSaveNotify]);
 
   const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
-  const setActiveRuntimeLogFile = useRuntimeLogStore((state) => state.setActiveFile);
-  const activeFileErrorToken = useRuntimeLogStore((state) => {
-    const fileId = activeEditorTab?.fileId;
-    if (!fileId) {
+  const activePageDebugFocusToken = usePageDebugStore((state) => {
+    if (!activeEditorTab || activeEditorTab.fileType !== 'page') {
       return 0;
     }
-    return state.files[fileId]?.latestErrorToken ?? 0;
+    return state.files[activeEditorTab.fileId]?.latestFocusToken ?? 0;
   });
-  const [logsFocusTick, setLogsFocusTick] = React.useState(0);
-  const observedErrorTokenRef = React.useRef<Record<string, number>>({});
-
-  React.useEffect(() => {
-    if (!activeEditorTab) {
-      setActiveRuntimeLogFile(null);
-      return;
-    }
-    setActiveRuntimeLogFile({
-      fileId: activeEditorTab.fileId,
-      fileType: activeEditorTab.fileType,
-      fileName: activeEditorTab.fileName,
-    });
-  }, [
-    activeEditorTab?.fileId,
-    activeEditorTab?.fileName,
-    activeEditorTab?.fileType,
-    setActiveRuntimeLogFile,
-  ]);
+  const [debugFocusTick, setDebugFocusTick] = React.useState(0);
+  const observedDebugFocusRef = React.useRef<Record<string, number>>({});
 
   React.useEffect(() => {
     const fileId = activeEditorTab?.fileId;
-    if (!fileId) {
+    if (!fileId || activeEditorTab?.fileType !== 'page') {
       return;
     }
-    const previousToken = observedErrorTokenRef.current[fileId];
+    const previousToken = observedDebugFocusRef.current[fileId];
     if (previousToken === undefined) {
-      observedErrorTokenRef.current[fileId] = activeFileErrorToken;
+      observedDebugFocusRef.current[fileId] = activePageDebugFocusToken;
       return;
     }
-    if (activeFileErrorToken > previousToken) {
-      observedErrorTokenRef.current[fileId] = activeFileErrorToken;
-      setLogsFocusTick((value) => value + 1);
+    if (activePageDebugFocusToken > previousToken) {
+      observedDebugFocusRef.current[fileId] = activePageDebugFocusToken;
+      setDebugFocusTick((value) => value + 1);
       if (!showConsole) {
         setShowConsole(true);
       }
       return;
     }
-    observedErrorTokenRef.current[fileId] = activeFileErrorToken;
-  }, [activeEditorTab?.fileId, activeFileErrorToken, setShowConsole, showConsole]);
+    observedDebugFocusRef.current[fileId] = activePageDebugFocusToken;
+  }, [activeEditorTab?.fileId, activeEditorTab?.fileType, activePageDebugFocusToken, setShowConsole, showConsole]);
 
   const [pagePreviewMode, setPagePreviewMode] = React.useState(false);
 
@@ -1900,8 +1881,7 @@ export function AppShell({
                     onMouseDown={(e) => startConsoleResize(e, 'vertical', true)}
                   />
                   <Console
-                    pluginContext={resolvedPluginContext}
-                    logsFocusTick={logsFocusTick}
+                    debugFocusTick={debugFocusTick}
                     {...(activeEditorTab ? {
                       activeFile: {
                         fileId: activeEditorTab.fileId,

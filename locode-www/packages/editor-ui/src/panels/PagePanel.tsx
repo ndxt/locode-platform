@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Database,
   Plus,
@@ -23,6 +23,7 @@ import type {
   DataSourceDef,
   SyncToUrlDef,
 } from '@shenbi/schema';
+import { usePageDebugStore } from '../store/pageDebugStore';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -31,14 +32,23 @@ import type {
 export interface PagePanelProps {
   schema?: PageSchema | undefined;
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+  fileId?: string | undefined;
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
+export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
   const { t } = useTranslation('editorUi');
+  const hasBreakpoint = usePageDebugStore((state) => state.hasBreakpoint);
+  const toggleBreakpoint = usePageDebugStore((state) => state.toggleBreakpoint);
+  const currentActionKey = usePageDebugStore((state) => {
+    if (!fileId) {
+      return null;
+    }
+    return state.files[fileId]?.currentActionKey ?? null;
+  });
 
   const [addingState, setAddingState] = useState(false);
   const [newStateKey, setNewStateKey] = useState('');
@@ -81,6 +91,20 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
     setActiveStateKey(null);
     setActiveParamKey(null);
   };
+
+  const handleQueryBreakpoint = useCallback((actionKey: string) => {
+    if (!fileId) {
+      return false;
+    }
+    return hasBreakpoint(fileId, actionKey);
+  }, [fileId, hasBreakpoint]);
+
+  const handleToggleBreakpoint = useCallback((actionKey: string) => {
+    if (!fileId) {
+      return;
+    }
+    toggleBreakpoint(fileId, actionKey);
+  }, [fileId, toggleBreakpoint]);
 
   if (!schema) {
     return (
@@ -465,6 +489,10 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
                 onPatchSchema={onPatchSchema}
                 selectedId={activeMethodId}
                 onClose={handleCloseOverlay}
+                {...(fileId ? { debugFileId: fileId } : {})}
+                {...(fileId ? { isBreakpoint: handleQueryBreakpoint } : {})}
+                {...(fileId ? { onToggleBreakpoint: handleToggleBreakpoint } : {})}
+                {...(fileId ? { currentActionKey } : {})}
               />
             </React.Suspense>
           ) : (

@@ -6,6 +6,16 @@ import { appendQuery, isObject } from './shared';
 import { createGatewayRuntime } from '../gateway/gateway-runtime';
 import type { GatewayDocument, GatewayRequest } from '../gateway/types';
 import {
+  createRuntimeActionContextSnapshot,
+  createRuntimeActionExecutionId,
+  type RuntimeActionDebugController,
+  type RuntimeActionDebugEvent,
+  type RuntimeActionDebugEventHandler,
+  type RuntimeActionExecutionOptions,
+  type RuntimeActionFrame,
+  type RuntimeActionScope,
+} from './action-debug';
+import {
   createRuntimeDebugRequestId,
   type RuntimeDebugEvent,
   type RuntimeDebugEventHandler,
@@ -63,12 +73,18 @@ export interface ExecutorOptions {
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   getPopupContainer?: () => HTMLElement;
   onDebugEvent?: RuntimeDebugEventHandler;
+  onActionDebugEvent?: RuntimeActionDebugEventHandler;
+  actionDebugController?: RuntimeActionDebugController;
 }
 
 const expressionCache = new Map<string, ReturnType<typeof compileExpression>>();
 const debounceStateMap = new WeakMap<object, { timer: ReturnType<typeof setTimeout>; resolve: () => void }>();
 const throttleTimeMap = new WeakMap<object, number>();
 const throttleTimerMap = new WeakMap<object, ReturnType<typeof setTimeout>>();
+const DEFAULT_ACTION_SCOPE: RuntimeActionScope = {
+  kind: 'unknown',
+  id: 'root',
+};
 
 type JSFunctionLike = { type?: string; __type?: string; params?: string[]; body?: string };
 type JSExpressionLike = { type?: string; __type?: string; value?: string };
@@ -108,6 +124,61 @@ function emitRuntimeDebugEvent(
   event: RuntimeDebugEvent,
 ) {
   options.onDebugEvent?.(event);
+}
+
+function emitRuntimeActionDebugEvent(
+  options: ExecutorOptions,
+  event: RuntimeActionDebugEvent,
+) {
+  options.onActionDebugEvent?.(event);
+}
+
+function hasActionDebug(options: ExecutorOptions): boolean {
+  return Boolean(options.onActionDebugEvent || options.actionDebugController);
+}
+
+function buildActionPath(pathPrefix: string | undefined, index: number): string {
+  if (!pathPrefix) {
+    return String(index);
+  }
+  return `${pathPrefix}.${index}`;
+}
+
+function buildActionKey(scope: RuntimeActionScope, actionPath: string): string {
+  return `${scope.id}@${actionPath}`;
+}
+
+function createActionFrame(
+  ctx: ExpressionContext,
+  executionId: string,
+  scope: RuntimeActionScope,
+  actionType: string,
+  actionPath: string,
+  depth: number,
+): RuntimeActionFrame {
+  return {
+    executionId,
+    scope,
+    actionType,
+    actionPath,
+    actionKey: buildActionKey(scope, actionPath),
+    depth,
+    timestamp: Date.now(),
+    contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+  };
+}
+
+function createNestedExecutionOptions(
+  parent: RuntimeActionExecutionOptions,
+  patch: Partial<RuntimeActionExecutionOptions>,
+): RuntimeActionExecutionOptions {
+  return {
+    ...(parent.executionId !== undefined ? { executionId: parent.executionId } : {}),
+    ...(parent.scope !== undefined ? { scope: parent.scope } : {}),
+    ...(parent.pathPrefix !== undefined ? { pathPrefix: parent.pathPrefix } : {}),
+    ...(parent.depth !== undefined ? { depth: parent.depth } : {}),
+    ...patch,
+  };
 }
 
 function getCompiledExpression(raw: string) {
@@ -172,11 +243,12 @@ async function executeIfPresent(
   ctx: ExpressionContext,
   dispatch: (action: StateAction) => void,
   options: ExecutorOptions,
+  executionOptions: RuntimeActionExecutionOptions,
 ) {
   if (!actions || actions.length === 0) {
     return;
   }
-  await executeActions(actions, ctx, dispatch, options);
+  await executeActions(actions, ctx, dispatch, options, executionOptions);
 }
 
 function createMethodContext(
@@ -265,9 +337,53 @@ export async function executeActions(
   ctx: ExpressionContext,
   dispatch: (action: StateAction) => void,
   options: ExecutorOptions,
+  executionOptions: RuntimeActionExecutionOptions = {},
 ): Promise<void> {
-  for (const action of actions) {
-    switch (action.type) {
+  const executionId = executionOptions.executionId ?? createRuntimeActionExecutionId();
+  const scope = executionOptions.scope ?? DEFAULT_ACTION_SCOPE;
+  const pathPrefix = executionOptions.pathPrefix;
+  const depth = executionOptions.depth ?? 0;
+  const nestedBaseOptions: RuntimeActionExecutionOptions = {
+    executionId,
+    scope,
+    depth,
+    ...(pathPrefix !== undefined ? { pathPrefix } : {}),
+  };
+
+  for (let index = 0; index < actions.length; index += 1) {
+    const action = actions[index]!;
+    const actionPath = buildActionPath(pathPrefix, index);
+    const actionDebugEnabled = hasActionDebug(options);
+
+    let beforeFrame: RuntimeActionFrame | null = null;
+    let actionStartedAt = 0;
+
+    if (actionDebugEnabled) {
+      beforeFrame = createActionFrame(ctx, executionId, scope, action.type, actionPath, depth);
+      actionStartedAt = beforeFrame.timestamp;
+      emitRuntimeActionDebugEvent(options, {
+        ...beforeFrame,
+        phase: 'before',
+      });
+
+      const pauseControl = await options.actionDebugController?.beforeAction?.(beforeFrame);
+      if (pauseControl?.pause) {
+        emitRuntimeActionDebugEvent(options, {
+          ...beforeFrame,
+          phase: 'pause',
+          ...(pauseControl.reason !== undefined ? { reason: pauseControl.reason } : {}),
+        });
+        await options.actionDebugController?.waitForResume?.(beforeFrame);
+        emitRuntimeActionDebugEvent(options, {
+          ...beforeFrame,
+          phase: 'resume',
+          ...(pauseControl.reason !== undefined ? { reason: pauseControl.reason } : {}),
+        });
+      }
+    }
+
+    try {
+      switch (action.type) {
       case 'setState': {
         const key = resolveValue(action.key, ctx);
         const value = resolveValue(action.value, ctx);
@@ -283,7 +399,15 @@ export async function executeActions(
         const resolvedParams = resolveValue(action.params ?? {}, ctx);
         const methodCtx = createMethodContext(ctx, resolvedParams);
 
-        await executeActions(method.body, methodCtx, dispatch, options);
+        await executeActions(method.body, methodCtx, dispatch, options, {
+          executionId,
+          scope: {
+            kind: 'method',
+            id: `method:${action.name}`,
+            label: action.name,
+          },
+          depth: depth + 1,
+        });
         break;
       }
       case 'fetch': {
@@ -332,8 +456,26 @@ export async function executeActions(
           }
 
           const successCtx: ExpressionContext = { ...ctx, response: responseData };
-          await executeIfPresent(action.onSuccess, successCtx, dispatch, options);
-          await executeIfPresent(dataSourceDef?.onSuccess, successCtx, dispatch, options);
+          await executeIfPresent(
+            action.onSuccess,
+            successCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onSuccess`,
+              depth: depth + 1,
+            }),
+          );
+          await executeIfPresent(
+            dataSourceDef?.onSuccess,
+            successCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.datasourceOnSuccess`,
+              depth: depth + 1,
+            }),
+          );
           emitRuntimeDebugEvent(options, {
             source: 'fetch',
             phase: 'success',
@@ -353,8 +495,26 @@ export async function executeActions(
         } catch (error) {
           fetchError = error;
           const errorCtx: ExpressionContext = { ...ctx, error };
-          await executeIfPresent(action.onError, errorCtx, dispatch, options);
-          await executeIfPresent(dataSourceDef?.onError, errorCtx, dispatch, options);
+          await executeIfPresent(
+            action.onError,
+            errorCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onError`,
+              depth: depth + 1,
+            }),
+          );
+          await executeIfPresent(
+            dataSourceDef?.onError,
+            errorCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.datasourceOnError`,
+              depth: depth + 1,
+            }),
+          );
           emitRuntimeDebugEvent(options, {
             source: 'fetch',
             phase: 'error',
@@ -374,8 +534,26 @@ export async function executeActions(
           });
         } finally {
           const finalCtx: ExpressionContext = { ...ctx, response: responseData, error: fetchError };
-          await executeIfPresent(action.onFinally, finalCtx, dispatch, options);
-          await executeIfPresent(dataSourceDef?.onFinally, finalCtx, dispatch, options);
+          await executeIfPresent(
+            action.onFinally,
+            finalCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onFinally`,
+              depth: depth + 1,
+            }),
+          );
+          await executeIfPresent(
+            dataSourceDef?.onFinally,
+            finalCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.datasourceOnFinally`,
+              depth: depth + 1,
+            }),
+          );
         }
         break;
       }
@@ -425,12 +603,22 @@ export async function executeActions(
         const content = resolveValue(action.content, ctx);
         const onOk = action.onOk
           ? async () => {
-              await executeActions(action.onOk ?? [], ctx, dispatch, options);
+              await executeActions(action.onOk ?? [], ctx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onOk`,
+                depth: depth + 1,
+              });
             }
           : undefined;
         const onCancel = action.onCancel
           ? async () => {
-              await executeActions(action.onCancel ?? [], ctx, dispatch, options);
+              await executeActions(action.onCancel ?? [], ctx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onCancel`,
+                depth: depth + 1,
+              });
             }
           : undefined;
 
@@ -478,10 +666,28 @@ export async function executeActions(
         try {
           const validateResult = await form.validateFields();
           const successCtx: ExpressionContext = { ...ctx, validateResult, values: validateResult };
-          await executeIfPresent(action.onSuccess, successCtx, dispatch, options);
+          await executeIfPresent(
+            action.onSuccess,
+            successCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onSuccess`,
+              depth: depth + 1,
+            }),
+          );
         } catch (error) {
           const errorCtx: ExpressionContext = { ...ctx, error, errorInfo: error };
-          await executeIfPresent(action.onError, errorCtx, dispatch, options);
+          await executeIfPresent(
+            action.onError,
+            errorCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onError`,
+              depth: depth + 1,
+            }),
+          );
         }
         break;
       }
@@ -493,9 +699,27 @@ export async function executeActions(
       case 'condition': {
         const condition = resolveValue(action.if, ctx);
         if (condition) {
-          await executeIfPresent(action.then, ctx, dispatch, options);
+          await executeIfPresent(
+            action.then,
+            ctx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.then`,
+              depth: depth + 1,
+            }),
+          );
         } else {
-          await executeIfPresent(action.else, ctx, dispatch, options);
+          await executeIfPresent(
+            action.else,
+            ctx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.else`,
+              depth: depth + 1,
+            }),
+          );
         }
         break;
       }
@@ -513,7 +737,12 @@ export async function executeActions(
             [indexKey]: index,
             loop: { item, index },
           };
-          await executeActions(action.body, loopCtx, dispatch, options);
+          await executeActions(action.body, loopCtx, dispatch, options, {
+            executionId,
+            scope,
+            pathPrefix: `${actionPath}.body`,
+            depth: depth + 1,
+          });
         }
         break;
       }
@@ -543,7 +772,12 @@ export async function executeActions(
 
           const timer = setTimeout(async () => {
             debounceStateMap.delete(action);
-            await executeActions(action.body, ctx, dispatch, options);
+            await executeActions(action.body, ctx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.body`,
+              depth: depth + 1,
+            });
             resolve();
           }, action.wait);
           debounceStateMap.set(action, { timer, resolve });
@@ -557,7 +791,12 @@ export async function executeActions(
 
         if (remaining <= 0) {
           throttleTimeMap.set(action, now);
-          await executeActions(action.body, ctx, dispatch, options);
+          await executeActions(action.body, ctx, dispatch, options, {
+            executionId,
+            scope,
+            pathPrefix: `${actionPath}.body`,
+            depth: depth + 1,
+          });
           break;
         }
 
@@ -571,7 +810,12 @@ export async function executeActions(
           const timer = setTimeout(async () => {
             throttleTimeMap.set(action, Date.now());
             throttleTimerMap.delete(action);
-            await executeActions(action.body, ctx, dispatch, options);
+            await executeActions(action.body, ctx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.body`,
+              depth: depth + 1,
+            });
             resolve();
           }, remaining);
           throttleTimerMap.set(action, timer);
@@ -579,7 +823,12 @@ export async function executeActions(
         break;
       }
       case 'batch': {
-        await executeActions(action.actions, ctx, dispatch, options);
+        await executeActions(action.actions, ctx, dispatch, options, {
+          executionId,
+          scope,
+          pathPrefix: `${actionPath}.actions`,
+          depth: depth + 1,
+        });
         break;
       }
       case 'emit': {
@@ -651,7 +900,12 @@ export async function executeActions(
           }
           const successCtx: ExpressionContext = { ...ctx, response: result.data };
           if (action.onSuccess) {
-            await executeActions(action.onSuccess, successCtx, dispatch, options);
+            await executeActions(action.onSuccess, successCtx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.onSuccess`,
+              depth: depth + 1,
+            });
           }
           emitRuntimeDebugEvent(options, {
             source: 'callGateway',
@@ -676,7 +930,12 @@ export async function executeActions(
         } catch (error: any) {
           const errorCtx: ExpressionContext = { ...ctx, error };
           if (action.onError) {
-            await executeActions(action.onError, errorCtx, dispatch, options);
+            await executeActions(action.onError, errorCtx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.onError`,
+              depth: depth + 1,
+            });
           }
           emitRuntimeDebugEvent(options, {
             source: 'callGateway',
@@ -698,7 +957,12 @@ export async function executeActions(
           });
         } finally {
           if (action.onFinally) {
-            await executeActions(action.onFinally, ctx, dispatch, options);
+            await executeActions(action.onFinally, ctx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.onFinally`,
+              depth: depth + 1,
+            });
           }
         }
         break;
@@ -711,12 +975,39 @@ export async function executeActions(
       }
       case 'tryCatch': {
         try {
-          await executeIfPresent(action.body, ctx, dispatch, options);
+          await executeIfPresent(
+            action.body,
+            ctx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.body`,
+              depth: depth + 1,
+            }),
+          );
         } catch (error: any) {
           const catchCtx: ExpressionContext = { ...ctx, error };
-          await executeIfPresent(action.catch, catchCtx, dispatch, options);
+          await executeIfPresent(
+            action.catch,
+            catchCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.catch`,
+              depth: depth + 1,
+            }),
+          );
         } finally {
-          await executeIfPresent(action.finally, ctx, dispatch, options);
+          await executeIfPresent(
+            action.finally,
+            ctx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.finally`,
+              depth: depth + 1,
+            }),
+          );
         }
         break;
       }
@@ -741,6 +1032,29 @@ export async function executeActions(
       }
       default:
         break;
+      }
+    } catch (error) {
+      if (beforeFrame) {
+        emitRuntimeActionDebugEvent(options, {
+          ...beforeFrame,
+          phase: 'error',
+          timestamp: Date.now(),
+          duration: Date.now() - actionStartedAt,
+          error,
+          contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+        });
+      }
+      throw error;
+    }
+
+    if (beforeFrame) {
+      emitRuntimeActionDebugEvent(options, {
+        ...beforeFrame,
+        phase: 'after',
+        timestamp: Date.now(),
+        duration: Date.now() - actionStartedAt,
+        contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+      });
     }
   }
 }

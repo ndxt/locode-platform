@@ -1,56 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { ExecutionOutput } from './ExecutionOutput';
-import { RuntimeLogsOutput } from './RuntimeLogsOutput';
+import { PageDebugPanel } from './PageDebugPanel';
 import { i18n } from '@shenbi/i18n';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
 
-type ConsoleTabId = 'problems' | 'output' | 'debug' | 'terminal' | 'logs';
+type ConsoleTabId = 'problems' | 'output' | 'debug' | 'terminal';
 
 export function Console({
-  pluginContext,
   activeFile,
-  logsFocusTick = 0,
+  debugFocusTick = 0,
 }: {
-  pluginContext?: PluginContext;
   activeFile?: {
     fileId: string;
     fileType: string;
     fileName?: string;
   };
-  logsFocusTick?: number;
+  debugFocusTick?: number;
 }) {
   const [activeTab, setActiveTab] = useState<ConsoleTabId>('problems');
   const { lastResult, isRunning } = useExecutionStore();
 
-  // Subscribe to live schema from pluginContext.document
-  const [liveSchema, setLiveSchema] = useState(() => pluginContext?.document?.getSchema?.());
-  useEffect(() => {
-    if (!pluginContext?.document) return undefined;
-    // Seed with current schema
-    setLiveSchema(pluginContext.document.getSchema?.());
-    // Subscribe to changes
-    const unsub = pluginContext.document.subscribe?.((schema) => setLiveSchema(schema));
-    return unsub;
-  }, [pluginContext?.document]);
-
-  const handlePatchSchema = (patch: Partial<any>) => {
-    if (!liveSchema || !pluginContext?.document?.replaceSchema) return;
-    pluginContext.document.replaceSchema({ ...liveSchema, ...patch });
-  };
-
-  // Auto-switch to Gateway tab when a result arrives or execution starts
+  // Auto-switch to Debug tab when a result arrives or execution starts
   useEffect(() => {
     if (isRunning || lastResult) {
-      setActiveTab('logs');
+      setActiveTab('debug');
     }
   }, [isRunning, lastResult]);
 
   useEffect(() => {
-    if (logsFocusTick > 0) {
-      setActiveTab('logs');
+    if (debugFocusTick > 0) {
+      setActiveTab('debug');
     }
-  }, [logsFocusTick]);
+  }, [debugFocusTick]);
 
   return (
     <div className="w-full h-full bg-bg-panel border-t border-border-ide flex flex-col shrink-0">
@@ -68,7 +49,7 @@ export function Console({
             onClick={() => setActiveTab('output')}
           />
           <ConsoleTab
-            label={i18n.t('console.debug', { ns: 'editorUi', defaultValue: 'Debug Console' })}
+            label={i18n.t('console.debug', { ns: 'editorUi', defaultValue: 'Debug' })}
             active={activeTab === 'debug'}
             onClick={() => setActiveTab('debug')}
           />
@@ -77,27 +58,22 @@ export function Console({
             active={activeTab === 'terminal'}
             onClick={() => setActiveTab('terminal')}
           />
-          <ConsoleTab
-            label={i18n.t('console.gatewayExecution', { ns: 'editorUi', defaultValue: 'Logs' })}
-            active={activeTab === 'logs'}
-            onClick={() => setActiveTab('logs')}
-          />
         </div>
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
-        {activeTab === 'logs' ? (
+        {activeTab === 'debug' ? (
           activeFile?.fileType === 'api' ? (
             <ExecutionOutput />
           ) : activeFile?.fileId ? (
-            <RuntimeLogsOutput
+            <PageDebugPanel
               fileId={activeFile.fileId}
               {...(activeFile.fileName ? { fileName: activeFile.fileName } : {})}
             />
           ) : (
             <div className="h-full overflow-y-auto p-3 font-mono text-[12px] text-text-secondary bg-bg-panel">
-              {i18n.t('console.runtimeLogs.noContext', {
+              {i18n.t('console.pageDebug.noContext', {
                 ns: 'editorUi',
-                defaultValue: 'No log context for the current file.',
+                defaultValue: 'No debug context for the current file.',
               })}
             </div>
           )
