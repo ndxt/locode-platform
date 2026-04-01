@@ -300,11 +300,12 @@ public class ApplicationManagerImpl implements ApplicationManager {
         //return applicationInfo;
     }
 
+    //"1 数据与服务 2 数据字典 3 规则引擎 4 权限表达式"
     @Override
     public JSONArray listApplicationDataServices(String applicationId, PageDesc pageDesc) {
         return resourceInfoDao.listObjectsByFilterAsJson(
                 " where resource_id in (select resource_id from f_application_resources" +
-                        " where APPLICATION_ID= ? and resource_type = '1' ",  new Object[]{applicationId}, pageDesc);
+                        " where APPLICATION_ID= ? and resource_type = '1') ",  new Object[]{applicationId}, pageDesc);
     }
 
     @Override
@@ -314,7 +315,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
                         " a.FIELD_DESC, a.LAST_UPDATE_TIME, a.CREATE_TIME, a.OPT_TYPE, a.NEED_CACHE, " +
                         " a.CREATOR, a.last_updator, a.TOP_UNIT, b.ASSOCIATION_TYPE " +
                         " from f_data_catalog a join f_application_resources b " +
-                            " on (a.CATALOG_CODE = b.resource_id and b.resource_type = '1') " +
+                            " on (a.CATALOG_CODE = b.resource_id and b.resource_type = '2') " +
                         " where b.APPLICATION_ID= ? ",
                 new Object[]{applicationId}, pageDesc);
     }
@@ -323,14 +324,14 @@ public class ApplicationManagerImpl implements ApplicationManager {
     public JSONArray listApplicationDataCheckRules(String applicationId, PageDesc pageDesc) {
         return dataCheckRuleDao.listObjectsByFilterAsJson(
                 " where RULE_ID in (select resource_id from f_application_resources" +
-                        " where APPLICATION_ID= ? and resource_type = '1' ",  new Object[]{applicationId}, pageDesc);
+                        " where APPLICATION_ID= ? and resource_type = '3') ",  new Object[]{applicationId}, pageDesc);
     }
 
     @Override
     public JSONArray listApplicationRoleFormulas(String applicationId, PageDesc pageDesc) {
         return roleFormulaDao.listObjectsByFilterAsJson(
                 " where FORMULA_CODE in (select resource_id from f_application_resources" +
-                        " where APPLICATION_ID= ? and resource_type = '1' ",  new Object[]{applicationId}, pageDesc);
+                        " where APPLICATION_ID= ? and resource_type = '4') ",  new Object[]{applicationId}, pageDesc);
     }
 
 }
