@@ -9,7 +9,7 @@ import { usePageState } from './state';
 import { useSyncToUrl } from './sync-url';
 import { useWatchers } from './watcher';
 import type { RuntimeDebugEvent } from './debug-events';
-import type { RuntimeActionScope } from './action-debug';
+import type { RuntimeActionExecutionOptions, RuntimeActionScope } from './action-debug';
 
 interface DataSourceRuntimeState {
   data: any;
@@ -90,6 +90,7 @@ export function usePageRuntime(
       extra?: Record<string, any>,
       eventData?: any,
       actionScope: RuntimeActionScope = { kind: 'event', id: 'event:runtime' },
+      executionOptions?: RuntimeActionExecutionOptions,
     ) => {
       const contextExtra = eventData === undefined
         ? extra
@@ -102,14 +103,34 @@ export function usePageRuntime(
         ...adaptersRef.current,
       }, {
         scope: actionScope,
+        ...(executionOptions?.executionId !== undefined
+          ? { executionId: executionOptions.executionId }
+          : {}),
+        ...(executionOptions?.pathPrefix !== undefined
+          ? { pathPrefix: executionOptions.pathPrefix }
+          : {}),
+        ...(executionOptions?.depth !== undefined
+          ? { depth: executionOptions.depth }
+          : {}),
       });
     },
     [dispatch, getContext],
   );
 
   const executeWithExtra = useCallback(
-    (actions: ActionChain, extra?: Record<string, any>, scope?: RuntimeActionScope) =>
-      runActionChain(actions, extra, undefined, scope ?? { kind: 'event', id: 'event:runtime' }),
+    (
+      actions: ActionChain,
+      extra?: Record<string, any>,
+      scope?: RuntimeActionScope,
+      executionOptions?: RuntimeActionExecutionOptions,
+    ) =>
+      runActionChain(
+        actions,
+        extra,
+        undefined,
+        scope ?? { kind: 'event', id: 'event:runtime' },
+        executionOptions,
+      ),
     [runActionChain],
   );
 
@@ -128,7 +149,12 @@ export function usePageRuntime(
   );
   dsStateRef.current = dsState as Record<string, DataSourceRuntimeState>;
 
-  useWatchers(page.watchers, state, executeWithExtra);
+  useWatchers(page.watchers, state, executeWithExtra, {
+    ...(adaptersRef.current.onActionDebugEvent
+      ? { onActionDebugEvent: adaptersRef.current.onActionDebugEvent }
+      : {}),
+    getContext,
+  });
   useSyncToUrl(page.syncToUrl, state, dispatch);
 
   useEffect(() => {

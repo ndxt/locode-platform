@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Code2, ChevronRight, Share2 } from 'lucide-react';
+import { Play, Square, Code2, ChevronRight, Share2 } from 'lucide-react';
 import { ToolbarMenus } from './ToolbarMenus';
 import type { ToolbarMenuItem } from './ToolbarMenus';
 
@@ -76,10 +76,14 @@ export function WorkbenchToolbar({
               : 'text-emerald-500 hover:bg-bg-activity-bar'
           }`}
           title={runActive ? 'Stop Debug' : 'Run'}
-          aria-label="Run"
+          aria-label={runActive ? 'Stop Debug' : 'Run'}
           onClick={onRun}
         >
-          <Play size={14} fill="currentColor" />
+          {runActive ? (
+            <Square size={13} fill="currentColor" />
+          ) : (
+            <Play size={14} fill="currentColor" />
+          )}
         </button>
         <ToolbarButton icon={Code2} />
         <ToolbarButton icon={Share2} />

@@ -67,6 +67,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
           <SetterPanel
             activeTab="events"
             {...(context.document?.schema ? { schema: context.document.schema } : {})}
+            {...(context.document?.onPatchSchema ? { onPatchSchema: context.document.onPatchSchema } : {})}
             {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
             {...(handlers.onPatchEvents ? { onPatchEvents: handlers.onPatchEvents } : {})}
           />

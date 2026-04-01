@@ -81,6 +81,24 @@
     "oneAction": "1个动作",
     "editHint": "支持直接编辑 ActionChain JSON，失焦后自动回写。"
   },
+  "pageEvents": {
+    "lifecycleTitle": "页面生命周期",
+    "watchersTitle": "页面监听器",
+    "watchersHint": "监听 state/params 变化并调用 context.methods。",
+    "emptyWatchers": "暂无监听器，点击“新增”创建。",
+    "watchSourceState": "监听 State",
+    "watchSourceParams": "监听 Params",
+    "watchPathPlaceholder": "例如 pagination.current",
+    "watcherTitle": "监听器 #{{index}}",
+    "selectMethod": "选择要触发的方法",
+    "enabled": "启用监听",
+    "none": "不绑定",
+    "onLoad": "onLoad",
+    "onMount": "onMount",
+    "onUnmount": "onUnmount",
+    "warningSelfLoop": "监听器 #{{index}} 可能自循环：{{methodName}}() 回写了 {{sourcePath}}。",
+    "warningDuplicate": "监听器 #{{index}} 与其他配置重复：{{sourcePath}} -> {{methodName}}()."
+  },
   "logic": {
     "editHint": "可编辑字段：if / show / loop。删除逻辑可把字段设置为 null。"
   },

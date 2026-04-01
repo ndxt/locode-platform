@@ -297,6 +297,14 @@ body {
   animation: stage-debug-glow 1.6s ease-in-out infinite alternate;
 }
 
+.stage-viewport--debug-exit {
+  animation: none;
+  opacity: 0.92;
+  transition:
+    opacity 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
 .stage-debug-indicator {
   position: absolute;
   top: 10px;
@@ -317,6 +325,18 @@ body {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--color-primary) 26%, transparent 74%),
     0 0 16px color-mix(in srgb, var(--color-primary-bg) 80%, transparent 20%);
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+
+.stage-debug-indicator--exit {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.stage-debug-indicator--exit .stage-debug-indicator__dot {
+  animation: none;
 }
 
 .stage-debug-indicator__dot {

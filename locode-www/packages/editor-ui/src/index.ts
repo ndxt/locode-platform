@@ -41,6 +41,7 @@ export * from './hooks/useCanvasZoom';
 export * from './hooks/useCanvasPan';
 export * from './hooks/useCanvasDragDrop';
 export * from './hooks/use-dialog';
+export * from './context/pageDebugRuntimeContext';
 export * from './canvas/types';
 export * from './canvas/constants';
 export * from './canvas/page-minimap-model';

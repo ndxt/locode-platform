@@ -15,6 +15,7 @@ import { SelectionOverlay, type SelectionOverlayAction } from './SelectionOverla
 import { CanvasToolRail } from './CanvasToolRail';
 import { CanvasZoomHud } from './CanvasZoomHud';
 import { DevicePreviewBar } from './DevicePreviewBar';
+import { PageDebugRuntimeProvider } from '../context/pageDebugRuntimeContext';
 
 export interface PageCanvasRendererProps extends CanvasRendererRenderContext {}
 
@@ -75,23 +76,40 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const [customStageWidth, setCustomStageWidth] = React.useState<number | null>(null);
   const stageWidth = customStageWidth ?? activeDevice.width;
   const [showDeviceFrame, setShowDeviceFrame] = React.useState(false);
-  const stageViewportClassName = `relative z-10 stage-viewport rounded-sm overflow-hidden border border-border-ide${debugActive ? ' stage-viewport--debug' : ''}`;
-  const stageDebugIndicator = debugActive ? (
-    <div className="stage-debug-indicator" aria-label="Debug Running">
+  const [debugVisualActive, setDebugVisualActive] = React.useState(debugActive);
+
+  React.useEffect(() => {
+    if (debugActive) {
+      setDebugVisualActive(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebugVisualActive(false);
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [debugActive]);
+
+  const stageViewportClassName = `relative z-10 stage-viewport rounded-sm overflow-hidden border border-border-ide${debugVisualActive ? ' stage-viewport--debug' : ''}${!debugActive && debugVisualActive ? ' stage-viewport--debug-exit' : ''}`;
+  const stageDebugIndicator = debugVisualActive ? (
+    <div
+      className={`stage-debug-indicator${debugActive ? '' : ' stage-debug-indicator--exit'}`}
+      aria-label="Debug Running"
+    >
       <span className="stage-debug-indicator__dot" />
       <span>DEBUG RUNNING</span>
       <span className="stage-debug-indicator__epoch">#{debugRunEpoch}</span>
     </div>
   ) : null;
-  const runtimeChildren = React.useMemo(() => {
-    if (React.isValidElement(children)) {
-      return React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
-        debugActive,
-        debugRunEpoch,
-      });
-    }
-    return children;
-  }, [children, debugActive, debugRunEpoch]);
+  const runtimeChildren = React.useMemo(
+    () => (
+      <PageDebugRuntimeProvider value={{ debugActive, debugRunEpoch }}>
+        {children}
+      </PageDebugRuntimeProvider>
+    ),
+    [children, debugActive, debugRunEpoch],
+  );
   const surfaceRuntimeChildren = React.useMemo(
     () => <React.Fragment key={`page-runtime-${debugRunEpoch}`}>{runtimeChildren}</React.Fragment>,
     [debugRunEpoch, runtimeChildren],

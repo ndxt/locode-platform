@@ -1506,11 +1506,20 @@ export function AppShell({
       ...extraActions,
     ];
   }, [hostCommandMap, pluginCommandMap, resolveCommandState, runCommand]);
+  const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
+  const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
+  const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
+  const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
+  const isPageSurfaceActive = (activeEditorTab?.fileType ?? 'page') === 'page';
+  const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
+  const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canvasHost = React.useMemo<CanvasRendererHostContext>(
     () => ({
       selection: {
-        ...(onCanvasSelectNode ? { onSelectNode: onCanvasSelectNode } : {}),
-        ...(onCanvasDeselectNode ? { onDeselectNode: onCanvasDeselectNode } : {}),
+        ...(!pageDebugLockActive && onCanvasSelectNode ? { onSelectNode: onCanvasSelectNode } : {}),
+        ...(!pageDebugLockActive && onCanvasDeselectNode
+          ? { onDeselectNode: onCanvasDeselectNode }
+          : {}),
         ...(selectedNodeSchemaId ? { selectedNodeSchemaId } : {}),
         ...(selectedNodeTreeId ? { selectedNodeTreeId } : {}),
         ...(hoveredNodeSchemaId !== undefined ? { hoveredNodeSchemaId } : {}),
@@ -1519,8 +1528,10 @@ export function AppShell({
         ...(onBreadcrumbHover ? { onBreadcrumbHover } : {}),
       },
       editing: {
-        ...(canCanvasDropInsideNode ? { canDropInsideNode: canCanvasDropInsideNode } : {}),
-        ...(onCanvasInsertComponent
+        ...(!pageDebugLockActive && canCanvasDropInsideNode
+          ? { canDropInsideNode: canCanvasDropInsideNode }
+          : {}),
+        ...(!pageDebugLockActive && onCanvasInsertComponent
           ? {
               onInsertComponent: onCanvasInsertComponent as (
                 componentType: string,
@@ -1528,17 +1539,25 @@ export function AppShell({
               ) => void,
             }
           : {}),
-        ...(onCanvasMoveSelectedNode
+        ...(!pageDebugLockActive && onCanvasMoveSelectedNode
           ? { onMoveSelectedNode: onCanvasMoveSelectedNode as (target: unknown) => void }
           : {}),
-        ...(canDeleteSelectedNode !== undefined ? { canDeleteSelectedNode } : {}),
-        ...(canDuplicateSelectedNode !== undefined ? { canDuplicateSelectedNode } : {}),
-        ...(canMoveSelectedNodeUp !== undefined ? { canMoveSelectedNodeUp } : {}),
-        ...(canMoveSelectedNodeDown !== undefined ? { canMoveSelectedNodeDown } : {}),
+        ...(canDeleteSelectedNode !== undefined
+          ? { canDeleteSelectedNode: pageDebugLockActive ? false : canDeleteSelectedNode }
+          : {}),
+        ...(canDuplicateSelectedNode !== undefined
+          ? { canDuplicateSelectedNode: pageDebugLockActive ? false : canDuplicateSelectedNode }
+          : {}),
+        ...(canMoveSelectedNodeUp !== undefined
+          ? { canMoveSelectedNodeUp: pageDebugLockActive ? false : canMoveSelectedNodeUp }
+          : {}),
+        ...(canMoveSelectedNodeDown !== undefined
+          ? { canMoveSelectedNodeDown: pageDebugLockActive ? false : canMoveSelectedNodeDown }
+          : {}),
       },
       overlay: {
-        selectionActions: selectionOverlayActions,
-        onSurfacePointerSelection: handleSurfacePointerSelection,
+        selectionActions: pageDebugLockActive ? [] : selectionOverlayActions,
+        onSurfacePointerSelection: pageDebugLockActive ? undefined : handleSurfacePointerSelection,
         onSurfaceReady: (surface: unknown) =>
           setCanvasSurface(surface as CanvasSurfaceHandle | null),
         onContextMenu: (event: React.MouseEvent) =>
@@ -1547,7 +1566,9 @@ export function AppShell({
       },
       interaction: {
         activeTool: activeCanvasTool,
-        setActiveTool: setActiveCanvasTool as (mode: string) => void,
+        ...(pageDebugLockActive
+          ? {}
+          : { setActiveTool: setActiveCanvasTool as (mode: string) => void }),
         onRuntimeReady: handleCanvasRuntimeReady,
       },
     }),
@@ -1562,6 +1583,7 @@ export function AppShell({
       canvasCursorClassName,
       handleSurfacePointerSelection,
       hoveredNodeSchemaId,
+      pageDebugLockActive,
       onBreadcrumbHover,
       onBreadcrumbSelect,
       onCanvasDeselectNode,
@@ -1582,17 +1604,12 @@ export function AppShell({
     }),
     [activeEditorTab?.fileId, activeEditorTab?.fileName, activeEditorTab?.fileType],
   );
-  const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
-  const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
-  const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
-  const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
-  const isPageSurfaceActive = (activeEditorTab?.fileType ?? 'page') === 'page';
   const canvasRendererSurface = React.useMemo(
     () => ({
       children,
       renderMode,
       theme,
-      readOnly: canvasReadOnly,
+      readOnly: effectiveCanvasReadOnly,
       ...(isPageSurfaceActive
         ? {
             debugActive: resolvedPageDebugActive,
@@ -1601,7 +1618,7 @@ export function AppShell({
         : {}),
     }),
     [
-      canvasReadOnly,
+      effectiveCanvasReadOnly,
       children,
       isPageSurfaceActive,
       renderMode,
@@ -1792,6 +1809,10 @@ export function AppShell({
         setShowConsole(true);
       }
     } else if (activeEditorTab?.fileType === 'page') {
+      if (resolvedPageDebugActive) {
+        setInternalPageDebugActive(false);
+        return;
+      }
       if (activeEditorTab.fileId) {
         clearPageDebugTrace(activeEditorTab.fileId);
       }
@@ -1807,6 +1828,7 @@ export function AppShell({
     activeEditorTab?.fileId,
     clearPageDebugTrace,
     requestOpenTestPanel,
+    resolvedPageDebugActive,
     setShowConsole,
     showConsole,
   ]);
@@ -1929,6 +1951,7 @@ export function AppShell({
               breadcrumbItems={breadcrumbItems ?? []}
               onBreadcrumbSelect={onBreadcrumbSelect}
               onBreadcrumbHover={onBreadcrumbHover}
+              runActive={pageDebugLockActive}
               onRunMenuCommand={(commandId) => {
                 void runCommand(commandId);
               }}
@@ -1949,10 +1972,21 @@ export function AppShell({
                   tabs={fileContextTabs}
                   activeTabId={activeFileContextTabId}
                   onChangeActiveTab={setActiveFileContextTabId}
-                  onStartDragComponent={handleSidebarStartDragComponent}
-                  onEndDragComponent={handleSidebarEndDragComponent}
+                  {...(pageDebugLockActive
+                    ? {}
+                    : { onStartDragComponent: handleSidebarStartDragComponent })}
+                  {...(pageDebugLockActive
+                    ? {}
+                    : { onEndDragComponent: handleSidebarEndDragComponent })}
                   pluginContext={resolvedPluginContext}
                 />
+                {pageDebugLockActive ? (
+                  <div className="absolute inset-0 z-30 flex items-start justify-center bg-bg-sidebar/60 pt-10 text-[12px] text-text-secondary pointer-events-auto">
+                    <div className="rounded border border-border-ide bg-bg-panel px-3 py-1.5 shadow-sm">
+                      Debug运行中，编辑已锁定
+                    </div>
+                  </div>
+                ) : null}
                 <div
                   className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"
                   onMouseDown={(e) => startFileContextPanelResize(e, 'horizontal', false)}
@@ -2054,6 +2088,13 @@ export function AppShell({
                   tabs={inspectorTabs}
                   pluginContext={resolvedPluginContext}
                 />
+                {pageDebugLockActive ? (
+                  <div className="absolute inset-0 z-30 flex items-start justify-center bg-bg-panel/60 pt-10 text-[12px] text-text-secondary pointer-events-auto">
+                    <div className="rounded border border-border-ide bg-bg-panel px-3 py-1.5 shadow-sm">
+                      Debug运行中，编辑已锁定
+                    </div>
+                  </div>
+                ) : null}
               </div>
             )}
           </div>

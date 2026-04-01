@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ActionChain, ColumnSchema, ComponentContract, ContractProp, SchemaNode, PageSchema } from '@shenbi/schema';
+import type {
+  ActionChain,
+  ColumnSchema,
+  ComponentContract,
+  ContractProp,
+  LifecycleDef,
+  PageSchema,
+  SchemaNode,
+  WatcherDef,
+} from '@shenbi/schema';
 import { i18n, useTranslation } from '@shenbi/i18n';
 import { Code, GripVertical, Link2, Plus } from 'lucide-react';
 
@@ -7,6 +16,7 @@ export interface SetterPanelProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   schema?: PageSchema;
+  onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
@@ -19,6 +29,7 @@ export function SetterPanel({
   selectedNode,
   contract,
   schema,
+  onPatchSchema,
   onPatchProps,
   onPatchColumns,
   onPatchStyle,
@@ -49,6 +60,7 @@ export function SetterPanel({
       <EventSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(schema ? { schema } : {})}
+        {...(onPatchSchema ? { onPatchSchema } : {})}
         {...(onPatchEvents ? { onPatchEvents } : {})}
       />
     );
@@ -944,6 +956,7 @@ function StyleSetter({ selectedNode, onPatchStyle }: StyleSetterProps) {
 interface EventSetterProps {
   selectedNode?: SchemaNode;
   schema?: PageSchema;
+  onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
 }
 
@@ -966,17 +979,336 @@ function parseActionChain(raw: string): ActionChain {
   return parsed as ActionChain;
 }
 
-function EventSetter({ selectedNode, schema, onPatchEvents }: EventSetterProps) {
+function normalizeWatchPath(watcher: WatcherDef): string {
+  if (watcher.sourcePath && watcher.sourcePath.trim()) {
+    return watcher.sourcePath.trim();
+  }
+  if (typeof watcher.watch === 'string') {
+    return watcher.watch;
+  }
+  if (Array.isArray(watcher.watch) && watcher.watch.length > 0) {
+    return String(watcher.watch[0] ?? '');
+  }
+  return '';
+}
+
+function normalizeWatcherMethod(watcher: WatcherDef): string {
+  if (watcher.methodName && watcher.methodName.trim()) {
+    return watcher.methodName.trim();
+  }
+  const first = Array.isArray(watcher.handler) ? watcher.handler[0] : undefined;
+  if (first?.type === 'callMethod' && typeof first.name === 'string') {
+    return first.name;
+  }
+  return '';
+}
+
+function isRootSelection(selectedNode: SchemaNode | undefined, schema: PageSchema | undefined): boolean {
+  if (!schema || !selectedNode) {
+    return !selectedNode;
+  }
+  const rootBody = Array.isArray(schema.body) ? undefined : schema.body;
+  if (rootBody?.id && selectedNode.id === rootBody.id) {
+    return true;
+  }
+  return selectedNode.id === 'root-container';
+}
+
+function hasMethodWriteToPath(methodBody: ActionChain | undefined, sourcePath: string): boolean {
+  if (!sourcePath.startsWith('state.') || !Array.isArray(methodBody)) {
+    return false;
+  }
+  const sourceKey = sourcePath.slice('state.'.length);
+  return methodBody.some((action) => {
+    if (action?.type !== 'setState') {
+      return false;
+    }
+    const key = typeof action.key === 'string' ? action.key : '';
+    return key === sourceKey || key.startsWith(`${sourceKey}.`) || sourceKey.startsWith(`${key}.`);
+  });
+}
+
+function renderWatchSourceOptions() {
+  return (
+    <>
+      <option value="state">{i18n.t('pluginSetter:pageEvents.watchSourceState')}</option>
+      <option value="params">{i18n.t('pluginSetter:pageEvents.watchSourceParams')}</option>
+    </>
+  );
+}
+
+function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errorByEvent, setErrorByEvent] = useState<Record<string, string | undefined>>({});
+  const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
+  const [showPageEvents, setShowPageEvents] = useState(false);
 
   const availableMethods = Object.keys(schema?.methods ?? {});
+  const rootSelected = isRootSelection(selectedNode, schema);
 
   useEffect(() => {
     setDrafts({});
     setErrorByEvent({});
   }, [selectedNode?.id, selectedNode?.component]);
+
+  useEffect(() => {
+    setShowPageEvents(!selectedNode || rootSelected);
+  }, [rootSelected, selectedNode]);
+
+  useEffect(() => {
+    if (!showPageEvents || !schema) {
+      setWatcherWarnings([]);
+      return;
+    }
+    const warnings: string[] = [];
+    const methodMap = schema.methods ?? {};
+    const watchers = schema.watchers ?? [];
+    const duplicateSet = new Set<string>();
+    watchers.forEach((watcher, index) => {
+      const methodName = normalizeWatcherMethod(watcher);
+      const path = normalizeWatchPath(watcher);
+      if (!methodName || !path) {
+        return;
+      }
+      const duplicateKey = `${path}::${methodName}`;
+      if (duplicateSet.has(duplicateKey)) {
+        warnings.push(
+          t('pageEvents.warningDuplicate', {
+            index: index + 1,
+            sourcePath: path,
+            methodName,
+          }),
+        );
+      } else {
+        duplicateSet.add(duplicateKey);
+      }
+      const methodBody = methodMap[methodName]?.body;
+      if (hasMethodWriteToPath(methodBody, path)) {
+        warnings.push(
+          t('pageEvents.warningSelfLoop', {
+            index: index + 1,
+            sourcePath: path,
+            methodName,
+          }),
+        );
+      }
+    });
+    setWatcherWarnings(warnings);
+  }, [schema, showPageEvents, t]);
+
+  if (showPageEvents) {
+    if (!schema || !onPatchSchema) {
+      return (
+        <div className="p-4 text-[12px] text-text-secondary">
+          {t('panel.selectNodeFirstCanvas')}
+        </div>
+      );
+    }
+    const lifecycle = schema.lifecycle ?? {};
+    const watchers = schema.watchers ?? [];
+    const patchLifecycle = (key: keyof LifecycleDef, methodName: string) => {
+      const trimmed = methodName.trim();
+      const nextLifecycle: LifecycleDef = {
+        ...lifecycle,
+      };
+      if (!trimmed) {
+        delete nextLifecycle[key];
+      } else {
+        nextLifecycle[key] = [{ type: 'callMethod', name: trimmed }];
+      }
+      onPatchSchema({
+        lifecycle: nextLifecycle,
+      });
+    };
+
+    const patchWatcherAt = (
+      index: number,
+      updater: (watcher: WatcherDef) => WatcherDef,
+    ) => {
+      const current = watchers[index] ?? {
+        id: `watcher-${Date.now()}-${index}`,
+        sourcePath: 'state.',
+        methodName: '',
+        enabled: true,
+      };
+      const nextWatchers = watchers.map((watcher, watcherIndex) =>
+        watcherIndex === index ? updater(watcher) : watcher,
+      );
+      if (!watchers[index]) {
+        nextWatchers[index] = updater(current);
+      }
+      onPatchSchema({ watchers: nextWatchers });
+    };
+
+    const addWatcher = () => {
+      const nextWatchers = [
+        ...watchers,
+        {
+          id: `watcher-${Date.now()}`,
+          sourcePath: 'state.',
+          methodName: '',
+          enabled: true,
+        } satisfies WatcherDef,
+      ];
+      onPatchSchema({ watchers: nextWatchers });
+    };
+
+    const removeWatcher = (index: number) => {
+      const nextWatchers = watchers.filter((_, watcherIndex) => watcherIndex !== index);
+      onPatchSchema({ watchers: nextWatchers });
+    };
+
+    return (
+      <div className="flex flex-col gap-4 p-3 text-text-primary">
+        <SetterGroup title={t('pageEvents.lifecycleTitle')}>
+          {(['onLoad', 'onMount', 'onUnmount'] as const).map((key) => {
+            const action = lifecycle[key]?.[0];
+            const methodValue =
+              action?.type === 'callMethod' && typeof action.name === 'string' ? action.name : '';
+            return (
+              <div key={key} className="flex flex-col gap-1">
+                <label className="text-[11px] text-text-secondary uppercase">
+                  {t(`pageEvents.${key}`)}
+                </label>
+                <select
+                  className="w-full bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary"
+                  value={methodValue}
+                  onChange={(event) => patchLifecycle(key, event.target.value)}
+                >
+                  <option value="">{t('pageEvents.none')}</option>
+                  {availableMethods.map((methodName) => (
+                    <option key={`${key}:${methodName}`} value={methodName}>
+                      {methodName}()
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })}
+        </SetterGroup>
+
+        <SetterGroup title={t('pageEvents.watchersTitle')}>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-text-secondary">{t('pageEvents.watchersHint')}</span>
+            <button
+              type="button"
+              className="text-[10px] bg-primary text-white px-2 py-0.5 rounded flex items-center gap-1 hover:bg-primary transition-colors"
+              onClick={addWatcher}
+            >
+              <Plus size={10} />
+              {t('events.addNew')}
+            </button>
+          </div>
+
+          {watchers.length === 0 ? (
+            <div className="text-[12px] text-text-secondary border border-dashed border-border-ide rounded p-3">
+              {t('pageEvents.emptyWatchers')}
+            </div>
+          ) : null}
+
+          {watchers.map((watcher, index) => {
+            const path = normalizeWatchPath(watcher);
+            const sourceKind = path.startsWith('params.') ? 'params' : 'state';
+            const sourceSuffix = sourceKind === 'params'
+              ? path.slice('params.'.length)
+              : path.replace(/^state\./, '');
+            const methodName = normalizeWatcherMethod(watcher);
+            return (
+              <div key={watcher.id ?? `watcher-${index}`} className="border border-border-ide rounded p-2 bg-bg-canvas flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-text-secondary">
+                    {t('pageEvents.watcherTitle', { index: index + 1 })}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-[11px] text-red-400 hover:text-red-300"
+                    onClick={() => removeWatcher(index)}
+                  >
+                    {t('columns.delete')}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
+                    value={sourceKind}
+                    onChange={(event) => {
+                      const nextPrefix = event.target.value === 'params' ? 'params.' : 'state.';
+                      patchWatcherAt(index, (current) => {
+                        const currentPath = normalizeWatchPath(current);
+                        const suffix = currentPath.includes('.') ? currentPath.split('.').slice(1).join('.') : '';
+                        return {
+                          ...current,
+                          sourcePath: `${nextPrefix}${suffix}`,
+                          watch: `${nextPrefix}${suffix}`,
+                        };
+                      });
+                    }}
+                  >
+                    {renderWatchSourceOptions()}
+                  </select>
+                  <input
+                    className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
+                    placeholder={t('pageEvents.watchPathPlaceholder')}
+                    value={sourceSuffix}
+                    onChange={(event) => {
+                      const nextSuffix = event.target.value.trim();
+                      const fullPath = `${sourceKind}.${nextSuffix}`;
+                      patchWatcherAt(index, (current) => ({
+                        ...current,
+                        sourcePath: fullPath,
+                        watch: fullPath,
+                      }));
+                    }}
+                  />
+                  <select
+                    className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] col-span-2"
+                    value={methodName}
+                    onChange={(event) => {
+                      const nextMethod = event.target.value;
+                      patchWatcherAt(index, (current) => ({
+                        ...current,
+                        methodName: nextMethod,
+                        handler: nextMethod ? [{ type: 'callMethod', name: nextMethod }] : [],
+                      }));
+                    }}
+                  >
+                    <option value="">{t('pageEvents.selectMethod')}</option>
+                    {availableMethods.map((method) => (
+                      <option key={`watcher:${index}:${method}`} value={method}>
+                        {method}()
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 text-[11px] text-text-secondary">
+                  <input
+                    type="checkbox"
+                    checked={watcher.enabled !== false}
+                    onChange={(event) => {
+                      patchWatcherAt(index, (current) => ({
+                        ...current,
+                        enabled: event.target.checked,
+                      }));
+                    }}
+                  />
+                  {t('pageEvents.enabled')}
+                </label>
+              </div>
+            );
+          })}
+
+          {watcherWarnings.length > 0 ? (
+            <div className="rounded border border-yellow-500/40 bg-yellow-500/10 p-2 text-[11px] text-yellow-300">
+              {watcherWarnings.map((warning, index) => (
+                <div key={`${warning}-${index}`}>{warning}</div>
+              ))}
+            </div>
+          ) : null}
+        </SetterGroup>
+      </div>
+    );
+  }
 
   if (!selectedNode) {
     return (
