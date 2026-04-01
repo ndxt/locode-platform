@@ -108,7 +108,8 @@ export function usePageRuntime(
   );
 
   const executeWithExtra = useCallback(
-    (actions: ActionChain, extra?: Record<string, any>) => runActionChain(actions, extra),
+    (actions: ActionChain, extra?: Record<string, any>, scope?: RuntimeActionScope) =>
+      runActionChain(actions, extra, undefined, scope ?? { kind: 'event', id: 'event:runtime' }),
     [runActionChain],
   );
 

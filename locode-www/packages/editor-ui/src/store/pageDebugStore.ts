@@ -196,10 +196,11 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
     const state = get();
     const file = ensureFileState(state, fileId);
     let reason: string | undefined;
-    if (file.stepOverExecutionId === frame.executionId) {
-      if (frame.depth <= (file.stepOverDepth ?? frame.depth)) {
-        reason = 'step-over';
-      }
+    if (
+      file.stepOverExecutionId === frame.executionId &&
+      frame.depth <= (file.stepOverDepth ?? frame.depth)
+    ) {
+      reason = 'step-over';
     } else if (file.breakpoints[frame.actionKey]) {
       reason = 'breakpoint';
     }

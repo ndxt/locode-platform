@@ -109,5 +109,98 @@ describe('pageDebugStore', () => {
     });
     expect(usePageDebugStore.getState().files['page-1']?.runtimeSnapshot.state).toEqual({ count: 2 });
   });
-});
 
+  it('stepOver 设置正确的 depth/executionId 基线', () => {
+    const store = usePageDebugStore.getState();
+    store.toggleBreakpoint('page-1', 'method:queryList@0');
+    const frame = createFrame({ depth: 1, executionId: 'exec:test-step' });
+
+    // Pause at breakpoint
+    store.beforeActionControl('page-1', frame);
+    store.waitForResume('page-1', frame);
+
+    // Step Over
+    store.stepOverExecution('page-1');
+
+    const fileState = usePageDebugStore.getState().files['page-1'];
+    expect(fileState?.stepOverDepth).toBe(1);
+    expect(fileState?.stepOverExecutionId).toBe('exec:test-step');
+    expect(fileState?.currentPauseFrame).toBeNull();
+    expect(fileState?.runMode).toBe('running');
+  });
+
+  it('stepOver 跳过更深 depth，在同层停住', () => {
+    const store = usePageDebugStore.getState();
+    store.toggleBreakpoint('page-1', 'method:queryList@0');
+
+    // Pause at depth 0
+    const frame0 = createFrame({ depth: 0, executionId: 'exec:s1' });
+    store.beforeActionControl('page-1', frame0);
+    store.waitForResume('page-1', frame0);
+
+    // Step Over
+    store.stepOverExecution('page-1');
+
+    // Deeper action (depth 1, same executionId) → should NOT pause
+    const deepFrame = createFrame({
+      depth: 1,
+      executionId: 'exec:s1',
+      actionPath: '0.then.0',
+      actionKey: 'method:queryList@0.then.0',
+    });
+    const deepResult = store.beforeActionControl('page-1', deepFrame);
+    expect(deepResult).toBeUndefined(); // no pause
+
+    // Same-level action (depth 0, same executionId) → should pause as step-over
+    const nextFrame = createFrame({
+      depth: 0,
+      executionId: 'exec:s1',
+      actionPath: '1',
+      actionKey: 'method:queryList@1',
+    });
+    const nextResult = store.beforeActionControl('page-1', nextFrame);
+    expect(nextResult).toMatchObject({ pause: true, reason: 'step-over' });
+
+    // stepOver state should be cleared after pausing
+    const fileState = usePageDebugStore.getState().files['page-1'];
+    expect(fileState?.stepOverDepth).toBeNull();
+    expect(fileState?.stepOverExecutionId).toBeNull();
+  });
+
+  it('stepOver 期间子链断点仍然触发', () => {
+    const store = usePageDebugStore.getState();
+
+    // Breakpoint at depth 0 action
+    store.toggleBreakpoint('page-1', 'method:queryList@0');
+    // Breakpoint at a deeper action inside a sub-chain
+    store.toggleBreakpoint('page-1', 'method:queryList@0.then.1');
+
+    // Pause at depth 0
+    const frame0 = createFrame({ depth: 0, executionId: 'exec:bp' });
+    store.beforeActionControl('page-1', frame0);
+    store.waitForResume('page-1', frame0);
+
+    // Step Over
+    store.stepOverExecution('page-1');
+
+    // Deeper action WITHOUT breakpoint → should NOT pause
+    const noBreakpoint = createFrame({
+      depth: 1,
+      executionId: 'exec:bp',
+      actionPath: '0.then.0',
+      actionKey: 'method:queryList@0.then.0',
+    });
+    const result1 = store.beforeActionControl('page-1', noBreakpoint);
+    expect(result1).toBeUndefined();
+
+    // Deeper action WITH breakpoint → SHOULD pause (this is the critical fix)
+    const withBreakpoint = createFrame({
+      depth: 1,
+      executionId: 'exec:bp',
+      actionPath: '0.then.1',
+      actionKey: 'method:queryList@0.then.1',
+    });
+    const result2 = store.beforeActionControl('page-1', withBreakpoint);
+    expect(result2).toMatchObject({ pause: true, reason: 'breakpoint' });
+  });
+});

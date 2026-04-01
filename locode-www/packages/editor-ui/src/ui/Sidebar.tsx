@@ -25,6 +25,7 @@ export interface SidebarProps {
   onChangeActiveTab?: (tabId: string) => void;
   tabs?: SidebarTabContribution[];
   pluginContext?: PluginContext;
+  activeFile?: { id: string; name: string; type: string } | undefined;
 }
 
 export function Sidebar({
@@ -39,6 +40,7 @@ export function Sidebar({
   onChangeActiveTab,
   tabs,
   pluginContext,
+  activeFile,
 }: SidebarProps) {
   const [innerActiveTab, setInnerActiveTab] = useState<string>('components');
 
@@ -54,6 +56,7 @@ export function Sidebar({
   }, [pluginContext?.document]);
 
   const renderContext = useMemo<SidebarTabRenderContext>(() => ({
+    ...(activeFile ? { file: { id: activeFile.id, name: activeFile.name, type: activeFile.type } } : {}),
     document: {
       ...(liveSchema ? { schema: liveSchema } : {}),
       onPatchSchema: (patch) => {
@@ -76,6 +79,7 @@ export function Sidebar({
       ...(pluginContext ? { pluginContext } : {}),
     },
   }), [
+    activeFile,
     contracts,
     liveSchema,
     onEndDragComponent,

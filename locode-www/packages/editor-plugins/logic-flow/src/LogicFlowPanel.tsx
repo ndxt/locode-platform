@@ -308,6 +308,7 @@ function SubChainLane({
 }) {
   // Primary branches or non-empty branches start expanded
   const [expanded, setExpanded] = useState(isPrimary || chain.length > 0);
+  const [selectedNestedActionPath, setSelectedNestedActionPath] = useState<string | null>(null);
 
   // Register as droppable zone (disabled when collapsed or no droppableId)
   const { isOver, setNodeRef } = useDroppable({
@@ -380,6 +381,10 @@ function SubChainLane({
                           {...(flowId ? { flowId } : {})}
                           actionPath={actionPath}
                           nested
+                          isActive={selectedNestedActionPath === actionPath}
+                          onClick={() => {
+                            setSelectedNestedActionPath((prev) => (prev === actionPath ? null : actionPath));
+                          }}
                           onDelete={() => onDeleteAction(idx)}
                           onChange={onChangeAction ? (newAction) => onChangeAction(idx, newAction) : undefined}
                           isBreakpoint={isBreakpoint}
@@ -552,7 +557,14 @@ function ActionCard({
   ].filter(Boolean).join(' ');
 
   return (
-    <div onClick={onClick} className={cardClasses} style={cssVars}>
+    <div
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.();
+      }}
+      className={cardClasses}
+      style={cssVars}
+    >
       <div className="af-card__accent" />
 
       <div className="af-card__header">

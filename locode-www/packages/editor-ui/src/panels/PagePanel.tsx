@@ -35,19 +35,21 @@ export interface PagePanelProps {
   fileId?: string | undefined;
 }
 
+const EMPTY_BREAKPOINTS: Record<string, true> = {};
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
 export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
   const { t } = useTranslation('editorUi');
-  const hasBreakpoint = usePageDebugStore((state) => state.hasBreakpoint);
+  const debugFileId = fileId ?? schema?.id ?? '__page-debug__';
+  const breakpointMap = usePageDebugStore(
+    (state) => state.files[debugFileId]?.breakpoints ?? EMPTY_BREAKPOINTS,
+  );
   const toggleBreakpoint = usePageDebugStore((state) => state.toggleBreakpoint);
   const currentActionKey = usePageDebugStore((state) => {
-    if (!fileId) {
-      return null;
-    }
-    return state.files[fileId]?.currentActionKey ?? null;
+    return state.files[debugFileId]?.currentActionKey ?? null;
   });
 
   const [addingState, setAddingState] = useState(false);
@@ -93,18 +95,12 @@ export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
   };
 
   const handleQueryBreakpoint = useCallback((actionKey: string) => {
-    if (!fileId) {
-      return false;
-    }
-    return hasBreakpoint(fileId, actionKey);
-  }, [fileId, hasBreakpoint]);
+    return Boolean(breakpointMap[actionKey]);
+  }, [breakpointMap]);
 
   const handleToggleBreakpoint = useCallback((actionKey: string) => {
-    if (!fileId) {
-      return;
-    }
-    toggleBreakpoint(fileId, actionKey);
-  }, [fileId, toggleBreakpoint]);
+    toggleBreakpoint(debugFileId, actionKey);
+  }, [debugFileId, toggleBreakpoint]);
 
   if (!schema) {
     return (
@@ -489,10 +485,10 @@ export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
                 onPatchSchema={onPatchSchema}
                 selectedId={activeMethodId}
                 onClose={handleCloseOverlay}
-                {...(fileId ? { debugFileId: fileId } : {})}
-                {...(fileId ? { isBreakpoint: handleQueryBreakpoint } : {})}
-                {...(fileId ? { onToggleBreakpoint: handleToggleBreakpoint } : {})}
-                {...(fileId ? { currentActionKey } : {})}
+                debugFileId={debugFileId}
+                isBreakpoint={handleQueryBreakpoint}
+                onToggleBreakpoint={handleToggleBreakpoint}
+                currentActionKey={currentActionKey}
               />
             </React.Suspense>
           ) : (

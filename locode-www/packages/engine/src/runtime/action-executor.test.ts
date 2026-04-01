@@ -555,6 +555,251 @@ describe('runtime/action-executor', () => {
     }));
   });
 
+  it('step-over: condition 子链不停，同层下一个 action 停', async () => {
+    const onActionDebugEvent = vi.fn();
+    const dispatch = vi.fn();
+    const pauseLog: { path: string; depth: number; phase: string }[] = [];
+    let stepOverDepth: number | null = null;
+    let stepOverExecutionId: string | null = null;
+    let firstPaused = false;
+    let resolveResume!: () => void;
+    const resumeSignal = new Promise<void>((resolve) => {
+      resolveResume = resolve;
+    });
+
+    const execution = executeActions(
+      [
+        {
+          type: 'condition',
+          if: true,
+          then: [{ type: 'setState', key: 'inner', value: 'yes' }],
+        },
+        { type: 'setState', key: 'after', value: 'done' },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        onActionDebugEvent: (event) => {
+          onActionDebugEvent(event);
+          pauseLog.push({ path: event.actionPath, depth: event.depth, phase: event.phase });
+        },
+        actionDebugController: {
+          beforeAction: (frame) => {
+            // Pause on first action (condition at depth 0)
+            if (!firstPaused) {
+              firstPaused = true;
+              return { pause: true, reason: 'breakpoint' };
+            }
+            // After step-over: only pause at same or outer depth within same execution
+            if (
+              stepOverExecutionId === frame.executionId &&
+              frame.depth <= (stepOverDepth ?? frame.depth)
+            ) {
+              stepOverDepth = null;
+              stepOverExecutionId = null;
+              return { pause: true, reason: 'step-over' };
+            }
+          },
+          waitForResume: (frame) => {
+            if (!stepOverExecutionId) {
+              // First pause: simulate "Step Over" by recording baseline and resuming
+              stepOverDepth = frame.depth;
+              stepOverExecutionId = frame.executionId;
+              return resumeSignal;
+            }
+            // step-over pause: resolve immediately
+            return Promise.resolve();
+          },
+        },
+      }),
+    );
+
+    // Still paused at the condition action
+    await Promise.resolve();
+    expect(dispatch).not.toHaveBeenCalled();
+
+    // Resume → step over
+    resolveResume();
+    await execution;
+
+    // The condition's then branch at depth 1 should NOT have triggered a pause
+    const pausePhases = pauseLog.filter((e) => e.phase === 'pause');
+    expect(pausePhases).toHaveLength(2); // breakpoint on condition, step-over on 'after'
+    expect(pausePhases[0]).toMatchObject({ path: '0', depth: 0 }); // condition
+    expect(pausePhases[1]).toMatchObject({ path: '1', depth: 0 }); // setState after condition
+
+    // Both actions ran
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'inner', value: 'yes' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'after', value: 'done' });
+  });
+
+  it('step-over: callMethod 子链不停', async () => {
+    const dispatch = vi.fn();
+    const pauseLog: { path: string; depth: number; type: string }[] = [];
+    let stepOverActive = false;
+    let stepOverDepth: number | null = null;
+    let stepOverExecId: string | null = null;
+    let resolveFirst!: () => void;
+    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+
+    const execution = executeActions(
+      [
+        { type: 'callMethod', name: 'myMethod' },
+        { type: 'setState', key: 'after', value: 'ok' },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        methods: {
+          myMethod: {
+            body: [
+              { type: 'setState', key: 'x', value: 1 },
+              { type: 'setState', key: 'y', value: 2 },
+            ],
+          },
+        },
+        onActionDebugEvent: (event) => {
+          if (event.phase === 'before') {
+            pauseLog.push({ path: event.actionPath, depth: event.depth, type: event.actionType });
+          }
+        },
+        actionDebugController: {
+          beforeAction: (frame) => {
+            if (!stepOverActive && frame.depth === 0 && frame.actionType === 'callMethod') {
+              return { pause: true, reason: 'breakpoint' };
+            }
+            if (stepOverActive && stepOverExecId === frame.executionId && frame.depth <= (stepOverDepth ?? 0)) {
+              stepOverActive = false;
+              return { pause: true, reason: 'step-over' };
+            }
+          },
+          waitForResume: (frame) => {
+            if (!stepOverActive) {
+              stepOverActive = true;
+              stepOverDepth = frame.depth;
+              stepOverExecId = frame.executionId;
+              return firstSignal;
+            }
+            return Promise.resolve();
+          },
+        },
+      }),
+    );
+
+    await Promise.resolve();
+    resolveFirst();
+    await execution;
+
+    // Method body (depth 1) should not have paused, but setState 'after' (depth 0) should
+    const depth0Before = pauseLog.filter((e) => e.depth === 0);
+    const depth1Before = pauseLog.filter((e) => e.depth === 1);
+    expect(depth0Before.map((e) => e.type)).toEqual(['callMethod', 'setState']);
+    expect(depth1Before).toHaveLength(2); // two setStates in method body
+    // Both method body actions executed
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'x', value: 1 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'y', value: 2 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'after', value: 'ok' });
+  });
+
+  it('step-over: loop body 不停', async () => {
+    const dispatch = vi.fn();
+    let paused = false;
+    let stepDepth: number | null = null;
+    let stepExecId: string | null = null;
+    let resolveFirst!: () => void;
+    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+
+    const execution = executeActions(
+      [
+        { type: 'loop', data: ['a', 'b'], body: [{ type: 'setState', key: 'item', value: '{{item}}' }] },
+        { type: 'setState', key: 'done', value: true },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        actionDebugController: {
+          beforeAction: (frame) => {
+            if (!paused && frame.depth === 0 && frame.actionType === 'loop') {
+              return { pause: true, reason: 'breakpoint' };
+            }
+            if (stepExecId === frame.executionId && frame.depth <= (stepDepth ?? 0)) {
+              stepExecId = null;
+              return { pause: true, reason: 'step-over' };
+            }
+          },
+          waitForResume: (frame) => {
+            if (!paused) {
+              paused = true;
+              stepDepth = frame.depth;
+              stepExecId = frame.executionId;
+              return firstSignal;
+            }
+            return Promise.resolve();
+          },
+        },
+      }),
+    );
+
+    await Promise.resolve();
+    resolveFirst();
+    await execution;
+
+    // Loop body items at depth 1 should have run without pausing
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'item', value: 'a' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'item', value: 'b' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'done', value: true });
+  });
+
+  it('step-over: batch 子链不停', async () => {
+    const dispatch = vi.fn();
+    let paused = false;
+    let stepDepth: number | null = null;
+    let stepExecId: string | null = null;
+    let resolveFirst!: () => void;
+    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+
+    const execution = executeActions(
+      [
+        { type: 'batch', actions: [
+          { type: 'setState', key: 'a', value: 1 },
+          { type: 'setState', key: 'b', value: 2 },
+        ]},
+        { type: 'setState', key: 'after', value: 'ok' },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        actionDebugController: {
+          beforeAction: (frame) => {
+            if (!paused && frame.depth === 0 && frame.actionType === 'batch') {
+              return { pause: true, reason: 'breakpoint' };
+            }
+            if (stepExecId === frame.executionId && frame.depth <= (stepDepth ?? 0)) {
+              stepExecId = null;
+              return { pause: true, reason: 'step-over' };
+            }
+          },
+          waitForResume: (frame) => {
+            if (!paused) {
+              paused = true;
+              stepDepth = frame.depth;
+              stepExecId = frame.executionId;
+              return firstSignal;
+            }
+            return Promise.resolve();
+          },
+        },
+      }),
+    );
+
+    await Promise.resolve();
+    resolveFirst();
+    await execution;
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'a', value: 1 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'b', value: 2 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'after', value: 'ok' });
+  });
   it('动作抛错时会发出 error 事件', async () => {
     const onActionDebugEvent = vi.fn();
 

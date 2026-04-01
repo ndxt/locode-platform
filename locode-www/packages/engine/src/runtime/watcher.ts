@@ -1,7 +1,7 @@
-import type { PageSchema } from '@shenbi/schema';
-import type { ActionChain } from '@shenbi/schema';
+import type { ActionChain, PageSchema } from '@shenbi/schema';
 import { useEffect, useRef } from 'react';
 import { clearTimerRecord, getStatePathValue, safeJsonSnapshot } from './shared';
+import type { RuntimeActionScope } from './action-debug';
 
 function readWatchValue(state: Record<string, any>, watch: string | string[]): any {
   if (Array.isArray(watch)) {
@@ -28,7 +28,11 @@ function hasChanged(nextValue: any, prevValue: any): boolean {
 export function useWatchers(
   watchers: PageSchema['watchers'],
   state: Record<string, any>,
-  executeActions: (actions: ActionChain, extra?: Record<string, any>) => Promise<void>,
+  executeActions: (
+    actions: ActionChain,
+    extra?: Record<string, any>,
+    scope?: RuntimeActionScope,
+  ) => Promise<void>,
 ): void {
   const initializedRef = useRef<boolean>(false);
   const prevValuesRef = useRef<Record<number, any>>({});
@@ -58,13 +62,17 @@ export function useWatchers(
         shouldRun = hasChanged(newValue, oldValue);
       }
 
+      const watcherScope: RuntimeActionScope = {
+        kind: 'watcher',
+        id: `watcher:${index}`,
+      };
       const run = async () => {
         await executeActions(watcher.handler, {
           watch: {
             newValue,
             oldValue,
           },
-        });
+        }, watcherScope);
       };
 
       if (shouldRun) {
