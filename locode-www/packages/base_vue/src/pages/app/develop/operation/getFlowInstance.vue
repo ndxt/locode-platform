@@ -19,19 +19,36 @@
     </div>
     <Table ref="TableRef" column="developFlowInstanceColumn" :query="flowManagerApi.list"
       :selection="{ type: 'checkbox' }" @select="rows => selected = rows">
+      <template #instState="row">
+        <a-tag :bordered="false" :color="instState(row.instState)?.color">
+          {{ instState(row.instState)?.dataValue }}
+        </a-tag>
+      </template>
       <template #operation="row">
-        <a-tooltip title="暂停">
-          <PauseCircleOutlined class="orange" />
-        </a-tooltip>
-        <a-tooltip title="唤醒">
-          <PlayCircleOutlined class="green" />
-        </a-tooltip>
-        <a-tooltip title="强制结束">
-          <StopOutlined class="red" />
-        </a-tooltip>
-        <a-tooltip title="重新运行">
-          <ReloadOutlined class="orange" />
-        </a-tooltip>
+        <template v-if="row.instState === 'N'">
+          <a-popconfirm :title="`暂停（${row.flowOptName}）？`" placement="left" @confirm="suspend(row)">
+            <a-tooltip title="暂停">
+              <PauseCircleOutlined class="orange" />
+            </a-tooltip>
+          </a-popconfirm>
+          <a-popconfirm :title="`强制结束（${row.flowOptName}）？`" placement="left" @confirm="stop(row)">
+            <a-tooltip title="强制结束">
+              <StopOutlined class="red" />
+            </a-tooltip>
+          </a-popconfirm>
+        </template>
+        <template v-else-if="row.instState === 'P'">
+          <a-popconfirm :title="`唤醒（${row.flowOptName}）？`" placement="left" @confirm="activate(row)">
+            <a-tooltip title="唤醒">
+              <PlayCircleOutlined class="green" />
+            </a-tooltip>
+          </a-popconfirm>
+          <a-popconfirm :title="`重新运行（${row.flowOptName}）？`" placement="left" @confirm="restart(row)">
+            <a-tooltip title="重新运行">
+              <ReloadOutlined class="orange" />
+            </a-tooltip>
+          </a-popconfirm>
+        </template>
         <a-popconfirm :title="`删除（${row.flowOptName}）？`" @confirm="remove(row)" placement="topRight">
           <DeleteOutlined class="red" />
         </a-popconfirm>
@@ -55,6 +72,7 @@ const props = defineProps({
 const TableRef = ref(null)
 const store = useStore()
 const appInfo = computed(() => store.state.appInfo)
+const instState = computed(() => value => store.getters.getDict('FLOW_INSTANCE_STATE').find(f => f.dataCode === value))
 const params = reactive({})
 const selected = ref([])
 const userOptions = ref([])
@@ -68,6 +86,34 @@ const reload = async () => {
   await TableRef.value.reload(params)
 }
 const userResult = data => userOptions.value = data
+const suspend = async ({ flowInstId }) => {
+  const { code } = await flowManagerApi.setSuspend({ flowInstId })
+  if (code === 0) {
+    message.success('已暂停')
+    await reload()
+  }
+}
+const activate = async ({ flowInstId }) => {
+  const { code } = await flowManagerApi.setActivate({ flowInstId })
+  if (code === 0) {
+    message.success('已唤醒')
+    await reload()
+  }
+}
+const stop = async ({ flowInstId }) => {
+  const { code } = await flowManagerApi.setStop({ flowInstId })
+  if (code === 0) {
+    message.success('已强制结束')
+    await reload()
+  }
+}
+const restart = async ({ flowInstId }) => {
+  const { code } = await flowManagerApi.setRestart({ flowInstId })
+  if (code === 0) {
+    message.success('已重新运行')
+    await reload()
+  }
+}
 const remove = async ({ flowInstId }) => {
   const { code } = await flowManagerApi.remove(flowInstId)
   if (code === 0) {

@@ -11,10 +11,12 @@
                 <a-image :preview="false" :src="fileApi.preview(row.logoFileId)"
                     :fallback="getImgUrl('centit_icon.png')" />
             </template>
-            <template #operation="row">
+            <template #appName="row">
                 <a-tooltip title="运行" placement="left">
-                    <PlayCircleOutlined class="green" @click="preview(row)" />
+                    <div class="to" @click="preview(row)">{{ row.appName }}</div>
                 </a-tooltip>
+            </template>
+            <template #operation="row">
                 <a-tooltip title="开发">
                     <CodeOutlined class="orange" @click="dev(row)" />
                 </a-tooltip>
