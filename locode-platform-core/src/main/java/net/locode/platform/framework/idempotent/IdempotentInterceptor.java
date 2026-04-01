@@ -65,7 +65,7 @@ public class IdempotentInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 获取请求体内容
+     * 获取请求体内容 TODO 这个函数永远返回 空字符串，需要修复
      */
     private String getRequestBody(HttpServletRequest request) throws IOException {
         if (request instanceof ContentCachingRequestWrapper wrapper) {
