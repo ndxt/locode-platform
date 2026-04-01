@@ -217,7 +217,7 @@ public class FlowEngineImpl implements FlowEngine {
         NodeInfo node = wf.getFirstNode();
         if (node == null) {
             throw new ObjectException(WorkflowException.FlowDefineError,
-                    getI18nMessage("flow.653.first_node_not_found", options.getClientLocale()));
+                    getI18nMessage("workflow.653.first_node_not_found", options.getClientLocale()));
         }
         FlowVariableTranslate flowVarTrans = FlowOptUtils.createVariableTranslate(
                 null, flowInstanceDao, flowInst, flowVariableDao, this, flowInstManager, options);
@@ -576,7 +576,7 @@ public class FlowEngineImpl implements FlowEngine {
                     return resNodes;
                 } else {
                     String preNodeId = preNodeInst != null ?  preNodeInst.getNodeInstId() : "--";
-                    String errMessage = getI18nMessage("flow.658.next_node_not_found" ,options.getClientLocale(),
+                    String errMessage = getI18nMessage("workflow.658.next_node_not_found" ,options.getClientLocale(),
                             flowInst.getFlowInstId(), preNodeId, nextRouterNode.getNodeId());
                     logger.error(errMessage);
                     throw new ObjectException(WorkflowException.NextNodeNotFound, errMessage);
@@ -697,7 +697,7 @@ public class FlowEngineImpl implements FlowEngine {
                 Set<String> nextNodeUnits = unitAndUsers.getLeft();
                 if (nextNodeUnits == null || nextNodeUnits.isEmpty()) { //报错
                     throw new ObjectException(WorkflowException.NoValueForMultiInst,
-                            getI18nMessage("flow.657.no_unit_for_multi_inst", options.getClientLocale(),
+                            getI18nMessage("workflow.657.no_unit_for_multi_inst", options.getClientLocale(),
                                     flowInst.getFlowInstId(),
                                     preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
                                     nextRouterNode.getNodeId()));
@@ -720,7 +720,7 @@ public class FlowEngineImpl implements FlowEngine {
                 Set<String> optUsers = unitAndUsers.getRight();
                 if (optUsers == null || optUsers.isEmpty()) {
                     throw new ObjectException(WorkflowException.NoValueForMultiInst,
-                            getI18nMessage("flow.657.no_user_for_multi_inst", options.getClientLocale(),
+                            getI18nMessage("workflow.657.no_user_for_multi_inst", options.getClientLocale(),
                                     flowInst.getFlowInstId(),
                                     preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
                                     nextRouterNode.getNodeId()));
@@ -747,7 +747,7 @@ public class FlowEngineImpl implements FlowEngine {
             } else {
                 // 实现变量多实例 这个没有实际意义
                 throw new ObjectException(WorkflowException.FlowDefineError,
-                        getI18nMessage("flow.658.multi_inst_not_support", options.getClientLocale(),
+                        getI18nMessage("workflow.658.multi_inst_not_support", options.getClientLocale(),
                                 flowInst.getFlowInstId(),
                                 preNodeInst != null ?  preNodeInst.getNodeInstId() : "--",
                                 nextRouterNode.getNodeId()));
@@ -875,7 +875,7 @@ public class FlowEngineImpl implements FlowEngine {
                 nodeInst.setTaskAssigned(NodeInstance.TASK_ASSIGN_TYPE_DYNAMIC);
             } else { //NodeInfo.OPT_RUN_TYPE_NORMAL.equals(nextOptNode.getOptRunType())
                 if (optUsers == null || optUsers.isEmpty()) {
-                    String errorMsg = getI18nMessage("flow.650.node_user_not_found", options.getClientLocale(),
+                    String errorMsg = getI18nMessage("workflow.650.node_user_not_found", options.getClientLocale(),
                             flowInst.getFlowInstId(),
                             nextOptNode.getNodeName(),
                             nextOptNode.getRoleCode());
@@ -894,7 +894,7 @@ public class FlowEngineImpl implements FlowEngine {
                     }*/
                 } else {
                     // 这个地方要报错 必须是唯一人员
-                    String errorMsg = getI18nMessage("flow.650.node_user_conflict", options.getClientLocale(),
+                    String errorMsg = getI18nMessage("workflow.650.node_user_conflict", options.getClientLocale(),
                             flowInst.getFlowInstId(),
                             nextOptNode.getNodeName(),
                             StringBaseOpt.castObjectToString(optUsers));
@@ -1091,7 +1091,7 @@ public class FlowEngineImpl implements FlowEngine {
         }
         if (transList.size() > 1) {
             throw new ObjectException(WorkflowException.FlowDefineError,
-                    getI18nMessage("flow.653.note_trans_conflict", options.getClientLocale(),
+                    getI18nMessage("workflow.653.note_trans_conflict", options.getClientLocale(),
                             currNode.getFlowCode() + ":" + currNode.getFlowVersion(),
                             currNode.getNodeName()));
         }
@@ -1117,7 +1117,7 @@ public class FlowEngineImpl implements FlowEngine {
             for (FlowTransition trans : transList) {
                 if (StringUtils.isBlank(trans.getTransCondition())) {
                     throw new ObjectException(WorkflowException.FlowDefineError,
-                            getI18nMessage("flow.653.miss_trans_condition", options.getClientLocale(),
+                            getI18nMessage("workflow.653.miss_trans_condition", options.getClientLocale(),
                                     currNode.getFlowCode() + ":" + currNode.getFlowVersion(),
                                     currNode.getNodeName(), trans.getTransName()));
                 }
@@ -1171,7 +1171,7 @@ public class FlowEngineImpl implements FlowEngine {
         if (nodeInst != null) {
             flowInst = flowInstanceDao.getObjectWithReferences(nodeInst.getFlowInstId());
             if (flowInst == null) {
-                String errorMsg = getI18nMessage("flow.652.flow_inst_not_found", options.getClientLocale(),
+                String errorMsg = getI18nMessage("workflow.652.flow_inst_not_found", options.getClientLocale(),
                         nodeInst.getFlowInstId());
                 logger.error(errorMsg);
                 throw new ObjectException(WorkflowException.FlowInstNotFound, errorMsg);
@@ -1179,7 +1179,7 @@ public class FlowEngineImpl implements FlowEngine {
             nodeInst = flowInst.getNodeInstanceById(nodeInst.getNodeInstId());
         }
         if (flowInst== null || nodeInst == null) {
-            String errorMsg = getI18nMessage("flow.651.node_inst_not_found", options.getClientLocale(),
+            String errorMsg = getI18nMessage("workflow.651.node_inst_not_found", options.getClientLocale(),
                     options.getNodeInstId());
             logger.error(errorMsg);
             throw new ObjectException(WorkflowException.NodeInstNotFound, errorMsg);
@@ -1199,7 +1199,7 @@ public class FlowEngineImpl implements FlowEngine {
         FlowInfo flowInfo = flowInfoDao.getFlowDefineWithReferencesById(flowInst.getFlowCode(), flowInst.getFlowVersion());
 
         /*if (FlowWarning.TIMER_STATUS_SUSPEND.equals(nodeInst.getTimerStatus())) {
-            String errorMsg = getI18nMessage("flow.655.node_is_paused", options.getClientLocale(),
+            String errorMsg = getI18nMessage("workflow.655.node_is_paused", options.getClientLocale(),
                 nodeInst.getFlowInstId(), options.getNodeInstId());
             logger.error(errorMsg);
             throw new ObjectException(WorkflowException.PauseTimerNode, errorMsg);
@@ -1207,7 +1207,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         //校验节点状态 流程和节点状态都要为正常
         if (!flowInst.checkIsInRunning() || !nodeInst.checkIsInRunning()) {
-            String errorMsg = getI18nMessage("flow.654.node_incorrect_state", options.getClientLocale(),
+            String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
                     nodeInst.getFlowInstId(), flowInst.getInstState(),
                     options.getNodeInstId(), nodeInst.getNodeState());
             logger.error(errorMsg);
@@ -1230,7 +1230,7 @@ public class FlowEngineImpl implements FlowEngine {
             } else if (NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType())) {
                 runAsUser = checkTaskGrantor(nodeInst, options.getUserCode());
                 if (runAsUser == null) {
-                    String errorMsg = getI18nMessage("flow.656.user_without_permission", options.getClientLocale(),
+                    String errorMsg = getI18nMessage("workflow.656.user_without_permission", options.getClientLocale(),
                             options.getUserCode(), options.getNodeInstId());
                     logger.error(errorMsg);
                     throw new ObjectException(WorkflowException.WithoutPermission, errorMsg);
@@ -1303,7 +1303,7 @@ public class FlowEngineImpl implements FlowEngine {
                 flowInstanceDao.updateObject(flowInst);
                 return nextNodeInsts;
             } else {
-                String errorMsg = getI18nMessage("flow.658.next_node_not_found", options.getClientLocale(),
+                String errorMsg = getI18nMessage("workflow.658.next_node_not_found", options.getClientLocale(),
                         nodeInst.getFlowInstId(), options.getNodeInstId(), "--");
                 logger.error(errorMsg);
                 throw new ObjectException(WorkflowException.NextNodeNotFound, errorMsg);
@@ -1313,7 +1313,7 @@ public class FlowEngineImpl implements FlowEngine {
             //再次验证一下节点的状态
             NodeInstance dbNodeInst = nodeInstanceDao.getObjectById(nodeInst.getNodeInstId());
             if(dbNodeInst == null || !dbNodeInst.checkIsInRunning()) {
-                String errorMsg = getI18nMessage("flow.654.node_incorrect_state", options.getClientLocale(),
+                String errorMsg = getI18nMessage("workflow.654.node_incorrect_state", options.getClientLocale(),
                         nodeInst.getFlowInstId(), flowInst.getInstState(),
                         options.getNodeInstId(), nodeInst.getNodeState());
 
