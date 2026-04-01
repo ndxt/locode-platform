@@ -70,15 +70,18 @@ function validatePageSchema(schema: unknown): asserts schema is PageSchema {
   if (schema.name !== undefined && typeof schema.name !== 'string') {
     throw new Error('schema.name must be a string');
   }
-  if (!('body' in schema)) {
-    throw new Error('schema.body is required');
-  }
-  const body = schema.body;
-  const isValidBody = Array.isArray(body)
-    ? body.every((item) => isSchemaNode(item))
-    : isSchemaNode(body);
-  if (!isValidBody) {
-    throw new Error('schema.body must be a schema node or schema node array');
+  const isPage = !('type' in schema) || (schema as any).type === 'page';
+  if (isPage) {
+    if (!('body' in schema)) {
+      throw new Error('schema.body is required');
+    }
+    const body = schema.body;
+    const isValidBody = Array.isArray(body)
+      ? body.every((item) => isSchemaNode(item))
+      : isSchemaNode(body);
+    if (!isValidBody) {
+      throw new Error('schema.body must be a schema node or schema node array');
+    }
   }
 }
 

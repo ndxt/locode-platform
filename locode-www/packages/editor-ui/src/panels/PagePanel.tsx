@@ -111,11 +111,16 @@ export function PagePanel({ schema, onPatchSchema }: PagePanelProps) {
       // If it fails to parse as JSON, keep it as string
     }
 
+    const inferredType = Array.isArray(parsedDefault)
+      ? 'array'
+      : typeof parsedDefault === 'object' && parsedDefault !== null
+        ? 'object'
+        : typeof parsedDefault;
     onPatchSchema({
       state: {
         ...(schema.state ?? {}),
         [newStateKey.trim()]: {
-          type: typeof parsedDefault,
+          type: inferredType,
           default: parsedDefault,
         },
       },
@@ -503,9 +508,15 @@ function VariableEditorPanel({
   });
   const [localType, setLocalType] = useState(() => (type === 'state' ? (def as StateFieldDef)?.type : 'any') ?? 'any');
 
-  // Auto-save whenever local state changes
+  // Track whether user has made any changes (skip auto-save on mount)
+  const dirtyRef = useRef(false);
+  // Keep a ref to latest schema so the effect closure doesn't depend on schema.state
+  const schemaRef = useRef(schema);
+  schemaRef.current = schema;
+
+  // Auto-save only when user actually modifies values (not on initial mount)
   useEffect(() => {
-    if (!onPatchSchema) return;
+    if (!onPatchSchema || !dirtyRef.current) return;
     let finalValue: any = localDefault;
     try {
       if ((localDefault.trim().startsWith('{') && localDefault.trim().endsWith('}')) ||
@@ -517,12 +528,13 @@ function VariableEditorPanel({
     }
 
     const timer = setTimeout(() => {
+      const currentSchema = schemaRef.current;
       if (type === 'state') {
         onPatchSchema({
           state: {
-            ...schema.state,
+            ...currentSchema.state,
             [name]: {
-              ...((schema.state?.[name] as StateFieldDef) || {}),
+              ...((currentSchema.state?.[name] as StateFieldDef) || {}),
               type: localType,
               default: finalValue
             }
@@ -531,14 +543,14 @@ function VariableEditorPanel({
       } else {
         onPatchSchema({
           params: {
-            ...schema.params,
+            ...currentSchema.params,
             [name]: finalValue
           }
         });
       }
     }, 300); // 300ms debounce
     return () => clearTimeout(timer);
-  }, [localDefault, localType, name, type, onPatchSchema, schema.state, schema.params]);
+  }, [localDefault, localType, name, type, onPatchSchema]);
 
   return (
     <div className="flex flex-col h-full bg-bg-panel border-l border-border-ide">
@@ -558,7 +570,7 @@ function VariableEditorPanel({
           <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
           <select
             value={localType}
-            onChange={(e) => setLocalType(e.target.value)}
+            onChange={(e) => { dirtyRef.current = true; setLocalType(e.target.value); }}
             className="bg-bg-sidebar border border-border-ide rounded px-2 py-1.5 text-[12px] outline-none focus:border-primary"
           >
             <option value="string">String</option>
@@ -574,7 +586,7 @@ function VariableEditorPanel({
           <label className="text-[11px] font-medium text-text-secondary">Default Value</label>
           <textarea
             value={localDefault}
-            onChange={(e) => setLocalDefault(e.target.value)}
+            onChange={(e) => { dirtyRef.current = true; setLocalDefault(e.target.value); }}
             placeholder="Enter default value..."
             className="flex-1 bg-bg-sidebar border border-border-ide rounded p-2 text-[12px] font-mono outline-none focus:border-primary resize-none"
           />

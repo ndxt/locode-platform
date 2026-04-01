@@ -490,7 +490,8 @@ export function useWorkspaceHost({
         return;
       }
 
-      if (!schema || typeof schema !== 'object' || !('body' in schema)) {
+      const isPage = !('type' in schema) || (schema as any).type === 'page';
+      if (!schema || typeof schema !== 'object' || (isPage && !('body' in schema))) {
         notifications.error(messages.importMissingBody);
         return;
       }
