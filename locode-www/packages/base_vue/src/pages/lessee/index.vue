@@ -28,13 +28,13 @@
     <div class="title">管理员
       <SetAdmin :row="current" :admins="admins" @ok="reloadAdmin" />
     </div>
-    <Table ref="TableRef" column="systemLesseeAdminColumn" :query="tenantApi.listAdmin">
+    <!-- <Table ref="TableRef" column="systemLesseeAdminColumn" :query="tenantApi.listAdmin">
       <template #operation="row">
         <a-popconfirm :title="`删除管理员（${row.userName}）？`" @confirm="removeAdmin(row)">
           <DeleteOutlined class="red" />
         </a-popconfirm>
       </template>
-    </Table>
+    </Table> -->
     <!-- <div v-if="userInfo.tenantRole === 'OWN'" class="warn"> -->
     <div class="warn">
       <TransferTenant :row="current" @ok="reload" />
