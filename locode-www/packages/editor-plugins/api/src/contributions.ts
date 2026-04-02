@@ -7,6 +7,39 @@ export interface OrderedContribution {
   order?: number;
 }
 
+export type EditorDiagnosticLevel = 'error' | 'warning' | 'info';
+
+export interface EditorDiagnosticFileContext {
+  id: string;
+  type: string;
+  name?: string | undefined;
+  path?: string | undefined;
+}
+
+export interface EditorDiagnosticChain {
+  reference: string;
+  scope: string;
+  page: string;
+}
+
+export interface EditorDiagnosticAnchor {
+  fileId?: string | undefined;
+  methodKey?: string | undefined;
+  actionPath?: string | undefined;
+  fieldKey?: string | undefined;
+}
+
+export interface EditorDiagnostic {
+  id: string;
+  level: EditorDiagnosticLevel;
+  code: string;
+  message: string;
+  file: EditorDiagnosticFileContext;
+  schemaPath?: string | undefined;
+  anchors?: EditorDiagnosticAnchor | undefined;
+  chain: EditorDiagnosticChain;
+}
+
 export function mergeContributions<T extends OrderedContribution>(
   builtin: readonly T[],
   extensions?: readonly T[],
@@ -245,6 +278,22 @@ export interface CanvasRendererContribution extends OrderedContribution {
   /** File types this renderer handles (e.g. ['api']) */
   fileTypes: string[];
   render: (context: CanvasRendererRenderContext) => React.ReactNode;
+}
+
+export interface DiagnosticProviderContext {
+  file: EditorDiagnosticFileContext;
+  content?: Record<string, unknown> | undefined;
+  pluginContext?: PluginContext | undefined;
+}
+
+export interface DiagnosticProviderContribution extends OrderedContribution {
+  /**
+   * Optional file type filter. If omitted, the provider runs for every file type.
+   */
+  fileTypes?: string[] | undefined;
+  provide: (
+    context: DiagnosticProviderContext,
+  ) => EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
 }
 
 export interface MenuContribution extends OrderedContribution {

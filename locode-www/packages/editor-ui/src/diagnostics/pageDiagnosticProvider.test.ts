@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import type { DiagnosticProviderContext } from '@shenbi/editor-plugin-api';
+import { collectPageSchemaDiagnostics } from './pageDiagnosticProvider';
+
+function createContext(content: Record<string, unknown>): DiagnosticProviderContext {
+  return {
+    file: {
+      id: 'page-file-1',
+      type: 'page',
+      name: 'Demo Page',
+      path: '/pages/demo.page.json',
+    },
+    content,
+  };
+}
+
+describe('collectPageSchemaDiagnostics', () => {
+  it('会为 setState.key 缺失输出包含链路的 Error 诊断', () => {
+    const context = createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      state: {
+        loading: { type: 'boolean', default: false },
+      },
+      methods: {
+        query: {
+          body: [
+            {
+              type: 'setState',
+              key: 'missingKey',
+              value: true,
+            },
+          ],
+        },
+      },
+      body: [],
+    });
+
+    const diagnostics = collectPageSchemaDiagnostics(context);
+    const target = diagnostics.find((item) => item.code === 'SET_STATE_KEY_NOT_FOUND');
+    expect(target).toBeDefined();
+    expect(target?.level).toBe('error');
+    expect(target?.chain).toEqual({
+      reference: 'state.missingKey',
+      scope: 'method:query',
+      page: 'Demo Page',
+    });
+    expect(target?.anchors).toEqual({
+      fileId: 'page-file-1',
+      methodKey: 'query',
+      actionPath: '0',
+      fieldKey: 'key',
+    });
+  });
+
+  it('会校验 callMethod.name / fetch.datasource 以及表达式依赖', () => {
+    const context = createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      state: {
+        loading: { type: 'boolean', default: false },
+      },
+      params: {
+        projectId: { type: 'string' },
+      },
+      computed: {
+        total: { value: '{{ state.loading }}' },
+      },
+      dataSources: {
+        list: { endpoint: '/api/list' },
+      },
+      methods: {
+        query: {
+          body: [
+            { type: 'callMethod', name: 'notExistsMethod' },
+            { type: 'fetch', datasource: 'notExistsDs' },
+            { type: 'setState', key: 'loading', value: '{{ params.missingId }}' },
+          ],
+        },
+      },
+      body: [],
+    });
+
+    const diagnostics = collectPageSchemaDiagnostics(context);
+    expect(diagnostics.some((item) => item.code === 'CALL_METHOD_NOT_FOUND')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'FETCH_DATASOURCE_NOT_FOUND')).toBe(true);
+    expect(
+      diagnostics.some(
+        (item) =>
+          item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.missingId',
+      ),
+    ).toBe(true);
+    const expressionDiagnostic = diagnostics.find(
+      (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.missingId',
+    );
+    expect(expressionDiagnostic?.anchors).toEqual({
+      fileId: 'page-file-1',
+      methodKey: 'query',
+      actionPath: '2',
+      fieldKey: 'value',
+    });
+  });
+
+  it('会覆盖 watcher/lifecycle/event action chain 并附带 scope', () => {
+    const context = createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      state: {
+        loading: { type: 'boolean', default: false },
+      },
+      methods: {
+        query: {
+          body: [],
+        },
+      },
+      lifecycle: {
+        onLoad: [{ type: 'callMethod', name: 'loadMissing' }],
+      },
+      watchers: [
+        {
+          sourcePath: 'state.missingWatcherKey',
+          methodName: 'watchMissingMethod',
+          handler: [{ type: 'callMethod', name: 'watchMissingMethod' }],
+        },
+      ],
+      body: [
+        {
+          id: 'btn-1',
+          component: 'Button',
+          events: {
+            onClick: [{ type: 'fetch', datasource: 'missingEventDs' }],
+          },
+        },
+      ],
+    });
+
+    const diagnostics = collectPageSchemaDiagnostics(context);
+
+    expect(
+      diagnostics.some(
+        (item) => item.code === 'WATCH_SOURCE_NOT_FOUND' && item.chain.scope === 'watcher#1',
+      ),
+    ).toBe(true);
+    expect(
+      diagnostics.some(
+        (item) =>
+          item.code === 'CALL_METHOD_NOT_FOUND' && item.chain.scope === 'lifecycle:onLoad',
+      ),
+    ).toBe(true);
+    expect(
+      diagnostics.some(
+        (item) =>
+          item.code === 'FETCH_DATASOURCE_NOT_FOUND' &&
+          item.chain.scope === 'event:Button#onClick',
+      ),
+    ).toBe(true);
+  });
+
+  it('非 page 文件不产出诊断', () => {
+    const diagnostics = collectPageSchemaDiagnostics({
+      file: {
+        id: 'api-file-1',
+        type: 'api',
+        name: 'Gateway',
+      },
+      content: {
+        id: 'api-1',
+        type: 'api-gateway',
+      },
+    });
+
+    expect(diagnostics).toEqual([]);
+  });
+});

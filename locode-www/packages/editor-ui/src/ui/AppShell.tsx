@@ -4,6 +4,8 @@ import { usePageDebugStore } from '../store/pageDebugStore';
 
 import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import {
+  type EditorDiagnostic,
+  type EditorDiagnosticFileContext,
   type CanvasRendererHostRuntime,
   type CanvasRendererHostContext,
   collectPluginContributes,
@@ -12,6 +14,7 @@ import {
   type EditorPluginCleanup,
   type EditorPluginManifest,
   type PluginContext,
+  mergeContributions,
 } from '@shenbi/editor-plugin-api';
 import type { TabState } from '@shenbi/editor-core';
 import { ActivityBar } from './ActivityBar';
@@ -30,6 +33,8 @@ import '../styles/editor-ui.css';
 import { useResize } from '../hooks/useResize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
 import { useCanvasRuntime } from '../hooks/useCanvasRuntime';
+import { pageSchemaDiagnosticProvider } from '../diagnostics/pageDiagnosticProvider';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
   createWorkspacePersistenceService,
   LocalWorkspacePersistenceAdapter,
@@ -300,6 +305,10 @@ function isElementTarget(target: EventTarget | null): target is HTMLElement {
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 interface StoredLayoutState {
   showSidebar?: boolean;
   showInspector?: boolean;
@@ -420,6 +429,10 @@ export function AppShell({
   const currentLocaleRef = React.useRef(currentLocale);
   currentLocaleRef.current = currentLocale;
   const { t } = useTranslation('editorUi');
+  const replaceFileDiagnostics = useDiagnosticStore((state) => state.replaceFileDiagnostics);
+  const clearFileDiagnostics = useDiagnosticStore((state) => state.clearFileDiagnostics);
+  const clearAllDiagnostics = useDiagnosticStore((state) => state.clearAllDiagnostics);
+  const diagnosticFiles = useDiagnosticStore((state) => state.files);
 
   // Panel Visibility State
   const [showSidebar, setShowSidebar] = React.useState(true);
@@ -428,6 +441,7 @@ export function AppShell({
   const [showAssistantPanel, setShowAssistantPanel] = React.useState(false);
   const [showCommandPalette, setShowCommandPalette] = React.useState(false);
   const [showNewProjectWizard, setShowNewProjectWizard] = React.useState(false);
+  const [problemFocusTick, setProblemFocusTick] = React.useState(0);
   const [contextMenuState, setContextMenuState] = React.useState<{
     open: boolean;
     area: ContextMenuArea;
@@ -516,6 +530,10 @@ export function AppShell({
   // Use a generously-sized workspace so the user can pan far in every direction.
   // Height grows dynamically only when content is very tall.
   const pluginContributes = React.useMemo(() => collectPluginContributes(plugins), [plugins]);
+  const diagnosticProviders = React.useMemo(
+    () => mergeContributions([pageSchemaDiagnosticProvider], pluginContributes.diagnosticProviders),
+    [pluginContributes.diagnosticProviders],
+  );
   const activityItems = React.useMemo(
     () => [...pluginContributes.activityBarItems, ...(activityBarProps?.items ?? [])],
     [activityBarProps?.items, pluginContributes.activityBarItems],
@@ -571,8 +589,47 @@ export function AppShell({
     () => tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0],
     [activeTabId, tabs],
   );
+  const activeDiagnosticFile = React.useMemo<EditorDiagnosticFileContext | undefined>(() => {
+    if (!activeEditorTab?.fileId || !activeEditorTab?.fileType) {
+      return undefined;
+    }
+    return {
+      id: activeEditorTab.fileId,
+      type: activeEditorTab.fileType,
+      ...(activeEditorTab.fileName ? { name: activeEditorTab.fileName } : {}),
+      ...(activeEditorTab.filePath ? { path: activeEditorTab.filePath } : {}),
+    };
+  }, [
+    activeEditorTab?.fileId,
+    activeEditorTab?.fileName,
+    activeEditorTab?.filePath,
+    activeEditorTab?.fileType,
+  ]);
   const isTabWorkspace = tabs !== undefined;
   const hasOpenEditorTab = Boolean(activeEditorTab);
+  const problemCountByFileId = React.useMemo(() => {
+    const output: Record<string, number> = {};
+    for (const [fileId, fileState] of Object.entries(diagnosticFiles)) {
+      let count = 0;
+      const deduped = new Set<string>();
+      for (const providerState of Object.values(fileState.providers)) {
+        for (const diagnostic of providerState.diagnostics) {
+          if (deduped.has(diagnostic.id)) {
+            continue;
+          }
+          deduped.add(diagnostic.id);
+          if (diagnostic.level === 'error') {
+            count += 1;
+          }
+        }
+      }
+      if (count > 0) {
+        output[fileId] = count;
+      }
+    }
+    return output;
+  }, [diagnosticFiles]);
+  const activeFileProblemCount = activeEditorTab?.fileId ? (problemCountByFileId[activeEditorTab.fileId] ?? 0) : 0;
   const activeCanvasRenderer = React.useMemo(() => {
     if (isTabWorkspace && !activeEditorTab) {
       return undefined;
@@ -629,6 +686,19 @@ export function AppShell({
         : undefined,
     [activePrimaryPanelId, primaryPanels],
   );
+  React.useEffect(() => {
+    if (!tabs) {
+      clearAllDiagnostics();
+      return;
+    }
+    const openFileIds = new Set(tabs.map((tab) => tab.fileId));
+    const existingFileIds = Object.keys(useDiagnosticStore.getState().files);
+    for (const fileId of existingFileIds) {
+      if (!openFileIds.has(fileId)) {
+        clearFileDiagnostics(fileId);
+      }
+    }
+  }, [clearAllDiagnostics, clearFileDiagnostics, tabs]);
   React.useEffect(() => {
     if (!activeActivityItemId) {
       setActiveActivityItemId(defaultActivityItemId);
@@ -959,6 +1029,20 @@ export function AppShell({
     };
     return context;
   }, [hostCommandMap, persistence, pluginContext, pluginContributes.commands, workspaceId]);
+  const activePageDiagnosticContent = React.useMemo<Record<string, unknown> | undefined>(() => {
+    if (activeDiagnosticFile?.type !== 'page') {
+      return undefined;
+    }
+    const documentSchema = resolvedPluginContext.document?.getSchema?.();
+    if (isRecord(documentSchema)) {
+      return documentSchema;
+    }
+    const tabSchema = (activeEditorTab as (TabState & { schema?: unknown }) | undefined)?.schema;
+    if (isRecord(tabSchema)) {
+      return tabSchema;
+    }
+    return undefined;
+  }, [activeDiagnosticFile?.type, activeEditorTab, resolvedPluginContext.document]);
   const panelRenderContext = React.useMemo(
     () => ({
       selection: {
@@ -1750,6 +1834,70 @@ export function AppShell({
     return providerDoc ?? sessionDoc;
   }, [activeEditorTab, canvasDocContext.provider, getRendererContent]);
 
+  React.useEffect(() => {
+    if (!activeDiagnosticFile) {
+      return;
+    }
+
+    const content =
+      activeDiagnosticFile.type === 'page' ? activePageDiagnosticContent : canvasRendererContent;
+    const availableProviders = diagnosticProviders.filter((provider) => {
+      if (!provider.fileTypes || provider.fileTypes.length === 0) {
+        return true;
+      }
+      return provider.fileTypes.includes(activeDiagnosticFile.type);
+    });
+
+    if (availableProviders.length === 0) {
+      replaceFileDiagnostics(activeDiagnosticFile.id, {});
+      return;
+    }
+
+    let disposed = false;
+    const runProviders = () => {
+      void (async () => {
+        const diagnosticsByProvider: Record<string, EditorDiagnostic[]> = {};
+        for (const provider of availableProviders) {
+          try {
+            const diagnostics = await provider.provide({
+              file: activeDiagnosticFile,
+              content,
+              pluginContext: resolvedPluginContext,
+            });
+            diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
+          } catch (error) {
+            diagnosticsByProvider[provider.id] = [];
+            console.error(`[diagnostics] provider "${provider.id}" failed`, error);
+          }
+        }
+        if (!disposed) {
+          replaceFileDiagnostics(activeDiagnosticFile.id, diagnosticsByProvider);
+        }
+      })();
+    };
+
+    const debounceMs = process.env.NODE_ENV === 'test' ? 0 : 200;
+    if (debounceMs <= 0) {
+      runProviders();
+      return () => {
+        disposed = true;
+      };
+    }
+    const timeoutId = window.setTimeout(runProviders, debounceMs);
+
+    return () => {
+      disposed = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [
+    activeDiagnosticFile,
+    activePageDiagnosticContent,
+    canvasRendererContent,
+    diagnosticProviders,
+    replaceFileDiagnostics,
+    resolvedPluginContext,
+  ]);
+
   // When the host saves a renderer-owned file (via tab.save), notify the
   // renderer so it can call history.markSaved().
   React.useEffect(() => {
@@ -1769,6 +1917,7 @@ export function AppShell({
   });
   const [debugFocusTick, setDebugFocusTick] = React.useState(0);
   const observedDebugFocusRef = React.useRef<Record<string, number>>({});
+  const observedProblemCountRef = React.useRef<Record<string, number>>({});
 
   React.useEffect(() => {
     const fileId = activeEditorTab?.fileId;
@@ -1796,6 +1945,22 @@ export function AppShell({
     setShowConsole,
     showConsole,
   ]);
+
+  React.useEffect(() => {
+    const fileId = activeEditorTab?.fileId;
+    if (!fileId) {
+      return;
+    }
+    const previous = observedProblemCountRef.current[fileId] ?? 0;
+    const current = activeFileProblemCount;
+    observedProblemCountRef.current[fileId] = current;
+    if (current > previous) {
+      setProblemFocusTick((value) => value + 1);
+      if (!showConsole) {
+        setShowConsole(true);
+      }
+    }
+  }, [activeEditorTab?.fileId, activeFileProblemCount, setShowConsole, showConsole]);
 
   // Exit page debug runtime mode when switching tabs.
   React.useEffect(() => {
@@ -1937,6 +2102,7 @@ export function AppShell({
             label={schemaName ?? undefined}
             tabs={tabs}
             activeTabId={activeTabId}
+            problemCountByFileId={problemCountByFileId}
             onActivateTab={onActivateTab}
             onCloseTab={onCloseTab}
             onCloseOtherTabs={onCloseOtherTabs}
@@ -1972,6 +2138,15 @@ export function AppShell({
                   tabs={fileContextTabs}
                   activeTabId={activeFileContextTabId}
                   onChangeActiveTab={setActiveFileContextTabId}
+                  {...(activeEditorTab
+                    ? {
+                        activeFile: {
+                          id: activeEditorTab.fileId,
+                          name: activeEditorTab.fileName,
+                          type: activeEditorTab.fileType,
+                        },
+                      }
+                    : {})}
                   {...(pageDebugLockActive
                     ? {}
                     : { onStartDragComponent: handleSidebarStartDragComponent })}
@@ -2045,6 +2220,7 @@ export function AppShell({
                   />
                   <Console
                     debugFocusTick={debugFocusTick}
+                    problemFocusTick={problemFocusTick}
                     {...(activeEditorTab
                       ? {
                           activeFile: {

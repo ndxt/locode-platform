@@ -24,6 +24,7 @@ import type {
   SyncToUrlDef,
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ExpressionInput } from '@shenbi/expression-input';
 
 // ---------------------------------------------------------------------------
@@ -45,6 +46,15 @@ const EMPTY_BREAKPOINTS: Record<string, true> = {};
 export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
   const { t } = useTranslation('editorUi');
   const debugFileId = fileId ?? schema?.id ?? '__page-debug__';
+  const diagnosticFileId = fileId ?? schema?.id ?? '';
+  const diagnosticFiles = useDiagnosticStore((state) => state.files);
+  const diagnosticProjection = React.useMemo(() => {
+    if (!diagnosticFileId) {
+      return undefined;
+    }
+    return useDiagnosticStore.getState().getFileProjection(diagnosticFileId);
+  }, [diagnosticFileId, diagnosticFiles]);
+  const methodErrorCount = diagnosticProjection?.methodErrorCount ?? {};
   const breakpointMap = usePageDebugStore(
     (state) => state.files[debugFileId]?.breakpoints ?? EMPTY_BREAKPOINTS,
   );
@@ -367,6 +377,7 @@ export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
                     isFunction={true}
                     type={`${def.body?.length ?? 0} actions`}
                     value=""
+                    errorCount={methodErrorCount[name] ?? 0}
                     onClick={() => handleOpenOverlay('method', name)}
                     onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
                   />
@@ -480,6 +491,13 @@ export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
                 onPatchSchema={onPatchSchema}
                 selectedId={activeMethodId}
                 onClose={handleCloseOverlay}
+                diagnostics={{
+                  methodErrorCount: diagnosticProjection?.methodErrorCount,
+                  actionErrorCount: diagnosticProjection?.actionErrorCount,
+                  fieldErrorCount: diagnosticProjection?.fieldErrorCount,
+                  fieldFirstMessage: diagnosticProjection?.fieldFirstMessage,
+                  firstActionPathByMethod: diagnosticProjection?.firstActionPathByMethod,
+                }}
                 debugFileId={debugFileId}
                 isBreakpoint={handleQueryBreakpoint}
                 onToggleBreakpoint={handleToggleBreakpoint}
@@ -712,6 +730,7 @@ function DataItem({
   name,
   type,
   value,
+  errorCount = 0,
   isFunction = false,
   onClick,
   onDelete,
@@ -719,25 +738,32 @@ function DataItem({
   name: string;
   type: string;
   value: string;
+  errorCount?: number | undefined;
   isFunction?: boolean | undefined;
   onClick?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
 }) {
   const showValue = value && value !== '—';
+  const hasError = errorCount > 0;
   return (
     <div
-      className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} relative`}
+      className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} ${hasError ? 'border-red-500/50 bg-red-500/5' : ''} relative`}
       onClick={onClick}
     >
       <div className={`flex justify-between items-center pr-1 ${showValue ? 'mb-1.5' : ''}`}>
         <div className="flex items-center gap-2 overflow-hidden flex-1">
           <span
-            className={`text-[12px] font-mono font-medium ${isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
+            className={`text-[12px] font-mono font-medium ${hasError ? 'text-red-500' : isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
             title={name}
           >
             {name}
           </span>
           <span className="text-[10px] text-text-secondary/60 shrink-0">{type}</span>
+          {hasError ? (
+            <span className="inline-flex h-[14px] min-w-[14px] items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] text-red-500">
+              {errorCount > 99 ? '99+' : errorCount}
+            </span>
+          ) : null}
         </div>
 
         {onDelete && (

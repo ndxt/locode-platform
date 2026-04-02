@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@shenbi/i18n';
 import * as LucideIcons from 'lucide-react';
@@ -25,7 +25,12 @@ import { ACTION_CONTRACTS } from '@shenbi/schema';
 
 import './styles/action-flow.css';
 
-import { ExpressionInput, ExpressionSchemaProvider } from '@shenbi/expression-input';
+import {
+  ExpressionInput,
+  ExpressionSchemaProvider,
+  useExpressionSchema,
+  type VariableOption,
+} from '@shenbi/expression-input';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -73,6 +78,14 @@ export interface ActionFlowDef {
   body: ActionChain;
   params?: any;
   extra?: string | undefined;
+}
+
+export interface LogicFlowDiagnosticProjection {
+  methodErrorCount?: Record<string, number> | undefined;
+  actionErrorCount?: Record<string, Record<string, number>> | undefined;
+  fieldErrorCount?: Record<string, Record<string, Record<string, number>>> | undefined;
+  fieldFirstMessage?: Record<string, Record<string, Record<string, string>>> | undefined;
+  firstActionPathByMethod?: Record<string, string> | undefined;
 }
 
 export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
@@ -137,6 +150,192 @@ function getActionSummary(action: Action): string {
 /** Determine if a sub-chain is a "primary" branch (shown expanded by default) */
 function isPrimaryBranch(name: string): boolean {
   return ['body', 'then', 'onSuccess', 'actions'].includes(name);
+}
+
+function normalizeSetStateKeyInput(raw: string): string {
+  const trimmed = raw.trim();
+  const expressionMatch = trimmed.match(/^\{\{\s*state\.([\w.]+)\s*\}\}$/);
+  const stateExpr = expressionMatch?.[1];
+  if (stateExpr) {
+    return stateExpr;
+  }
+  if (trimmed.startsWith('state.')) {
+    return trimmed.slice('state.'.length);
+  }
+  return raw;
+}
+
+function buildStateKeySuggestions(variables: VariableOption[]): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const variable of variables) {
+    if (variable.category !== 'state' || !variable.path.startsWith('state.')) {
+      continue;
+    }
+    const candidate = variable.path.slice('state.'.length);
+    if (!candidate || seen.has(candidate)) {
+      continue;
+    }
+    seen.add(candidate);
+    result.push(candidate);
+  }
+  return result;
+}
+
+function getScopedSuggestions(
+  actionType: string,
+  paramName: string,
+  schema: PageSchema | undefined,
+  variables: VariableOption[],
+): string[] | null {
+  if (actionType === 'setState' && paramName === 'key') {
+    return buildStateKeySuggestions(variables);
+  }
+  if (actionType === 'callMethod' && paramName === 'name') {
+    return Object.keys(schema?.methods ?? {});
+  }
+  if (actionType === 'fetch' && paramName === 'datasource') {
+    return Object.keys(schema?.dataSources ?? {});
+  }
+  return null;
+}
+
+interface ScopedSuggestInputProps {
+  value: string;
+  suggestions: string[];
+  placeholder?: string | undefined;
+  ariaLabel: string;
+  onCommit: (value: string) => void;
+  normalizeOnCommit?: ((value: string) => string) | undefined;
+  inputClassName?: string | undefined;
+}
+
+function ScopedSuggestInput({
+  value,
+  suggestions,
+  placeholder,
+  ariaLabel,
+  onCommit,
+  normalizeOnCommit,
+  inputClassName,
+}: ScopedSuggestInputProps) {
+  const [draft, setDraft] = useState(value);
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listIdRef = useRef(`af-scoped-suggest-${Math.random().toString(36).slice(2, 10)}`);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const filteredSuggestions = useMemo(() => {
+    const query = draft.trim().toLowerCase();
+    if (!query) {
+      return suggestions;
+    }
+    return suggestions.filter((item) => item.toLowerCase().includes(query));
+  }, [draft, suggestions]);
+
+  useEffect(() => {
+    if (activeIndex >= filteredSuggestions.length) {
+      setActiveIndex(0);
+    }
+  }, [activeIndex, filteredSuggestions.length]);
+
+  const commit = useCallback((next: string) => {
+    const normalized = normalizeOnCommit ? normalizeOnCommit(next) : next;
+    onCommit(normalized);
+  }, [normalizeOnCommit, onCommit]);
+
+  const hasPopup = open && filteredSuggestions.length > 0;
+  const activeDescendant = hasPopup ? `${listIdRef.current}-opt-${activeIndex}` : undefined;
+
+  return (
+    <div className="af-setter__suggest">
+      <input
+        value={draft}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => {
+          setOpen(true);
+        }}
+        onBlur={() => {
+          commit(draft);
+          setOpen(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            if (filteredSuggestions.length > 0) {
+              event.preventDefault();
+              setOpen(true);
+              setActiveIndex((prev) => (prev + 1) % filteredSuggestions.length);
+            }
+            return;
+          }
+          if (event.key === 'ArrowUp') {
+            if (filteredSuggestions.length > 0) {
+              event.preventDefault();
+              setOpen(true);
+              setActiveIndex((prev) => (prev - 1 + filteredSuggestions.length) % filteredSuggestions.length);
+            }
+            return;
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            if (hasPopup && filteredSuggestions[activeIndex]) {
+              const selected = filteredSuggestions[activeIndex]!;
+              setDraft(selected);
+              commit(selected);
+              setOpen(false);
+              return;
+            }
+            commit(draft);
+            setOpen(false);
+            return;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}
+        className={`af-setter__input${inputClassName ? ` ${inputClassName}` : ''}`}
+        placeholder={placeholder}
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-autocomplete="list"
+        aria-expanded={hasPopup}
+        aria-controls={listIdRef.current}
+        {...(activeDescendant ? { 'aria-activedescendant': activeDescendant } : {})}
+      />
+      {hasPopup && (
+        <ul id={listIdRef.current} role="listbox" className="af-setter__suggest-list">
+          {filteredSuggestions.map((option, index) => {
+            const isActive = index === activeIndex;
+            return (
+              <li
+                id={`${listIdRef.current}-opt-${index}`}
+                key={option}
+                role="option"
+                aria-selected={isActive}
+                className={`af-setter__suggest-item${isActive ? ' af-setter__suggest-item--active' : ''}`}
+                onMouseEnter={() => setActiveIndex(index)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  setDraft(option);
+                  commit(option);
+                  setOpen(false);
+                }}
+              >
+                {option}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 
@@ -292,6 +491,9 @@ function SubChainLane({
   isPrimary,
   flowId,
   parentActionPath,
+  actionErrorCountMap,
+  fieldErrorCountMap,
+  fieldFirstMessageMap,
   isBreakpoint,
   onToggleBreakpoint,
   currentActionKey,
@@ -304,6 +506,9 @@ function SubChainLane({
   isPrimary: boolean;
   flowId?: string | undefined;
   parentActionPath: string;
+  actionErrorCountMap?: Record<string, number> | undefined;
+  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
@@ -382,6 +587,9 @@ function SubChainLane({
                           index={idx}
                           {...(flowId ? { flowId } : {})}
                           actionPath={actionPath}
+                          actionErrorCountMap={actionErrorCountMap}
+                          fieldErrorCountMap={fieldErrorCountMap}
+                          fieldFirstMessageMap={fieldFirstMessageMap}
                           nested
                           isActive={selectedNestedActionPath === actionPath}
                           onClick={() => {
@@ -416,11 +624,19 @@ function SubChainLane({
 // ===========================================================================
 
 function InlineActionSetter({
-  action, contract, onChange,
+  action,
+  contract,
+  onChange,
+  fieldErrorCount,
+  fieldFirstMessage,
 }: {
   action: Action; contract: ActionContract | undefined;
   onChange: (newAction: Action) => void;
+  fieldErrorCount?: Record<string, number> | undefined;
+  fieldFirstMessage?: Record<string, string> | undefined;
 }) {
+  const { schema, variables } = useExpressionSchema();
+
   if (!contract) {
     return <div className="af-setter__no-contract">No contract for <code>{action.type}</code></div>;
   }
@@ -432,12 +648,24 @@ function InlineActionSetter({
     <div className="af-setter" onClick={(e) => e.stopPropagation()}>
       {params.map((param) => {
         const val = (action as any)[param.name] ?? param.default ?? '';
+        const scopedSuggestions = getScopedSuggestions(action.type, param.name, schema, variables);
+        const useScopedSuggest = scopedSuggestions !== null;
+        const currentFieldErrorCount = fieldErrorCount?.[param.name] ?? 0;
+        const currentFieldErrorMessage = fieldFirstMessage?.[param.name];
+        const hasFieldError = currentFieldErrorCount > 0;
+        const fieldClassName = hasFieldError ? 'af-setter__field af-setter__field--error' : 'af-setter__field';
+        const inputErrorClass = hasFieldError ? 'af-setter__input--error' : '';
         return (
-          <div key={param.name} className="af-setter__field">
+          <div key={param.name} className={fieldClassName}>
             <div className="af-setter__field-header">
               <span className="af-setter__field-label">{param.name}</span>
               {param.required && <span className="af-setter__field-required">*</span>}
               <span className="af-setter__field-desc">{param.description}</span>
+              {hasFieldError ? (
+                <span className="af-setter__field-badge">
+                  {currentFieldErrorCount > 99 ? '99+' : currentFieldErrorCount}
+                </span>
+              ) : null}
             </div>
             {param.type === 'boolean' ? (
               <label className="af-setter__checkbox-row">
@@ -448,7 +676,7 @@ function InlineActionSetter({
             ) : param.type === 'enum' && param.enum ? (
               <select value={String(val)}
                 onChange={(e) => onChange({ ...action, [param.name]: e.target.value } as Action)}
-                className="af-setter__select">
+                className={`af-setter__select${hasFieldError ? ' af-setter__select--error' : ''}`}>
                 {param.enum.map((opt) => (
                   <option key={String(opt.value)} value={String(opt.value)}>{opt.label} ({String(opt.value)})</option>
                 ))}
@@ -456,7 +684,21 @@ function InlineActionSetter({
             ) : param.type === 'number' ? (
               <input type="number" value={val}
                 onChange={(e) => onChange({ ...action, [param.name]: Number(e.target.value) } as Action)}
-                className="af-setter__input" placeholder={param.default ? String(param.default) : ''} />
+                className={`af-setter__input${inputErrorClass ? ` ${inputErrorClass}` : ''}`} placeholder={param.default ? String(param.default) : ''} />
+            ) : useScopedSuggest ? (
+              <ScopedSuggestInput
+                value={String(val)}
+                suggestions={scopedSuggestions ?? []}
+                placeholder={param.descriptionEn ?? param.name}
+                ariaLabel={`${action.type}.${param.name}`}
+                inputClassName={inputErrorClass}
+                onCommit={(nextValue) => {
+                  onChange({ ...action, [param.name]: nextValue } as Action);
+                }}
+                {...(action.type === 'setState' && param.name === 'key'
+                  ? { normalizeOnCommit: normalizeSetStateKeyInput }
+                  : {})}
+              />
             ) : param.allowExpression !== false ? (
               <ExpressionInput
                 value={typeof val === 'object' ? JSON.stringify(val) : String(val)}
@@ -467,7 +709,7 @@ function InlineActionSetter({
                 }}
                 singleLine={true}
                 placeholder={param.descriptionEn ?? param.name}
-                className="af-setter__expr-input"
+                className={`af-setter__expr-input${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
               />
             ) : (
               <input type="text"
@@ -477,9 +719,12 @@ function InlineActionSetter({
                   if (param.type === 'object' || param.type === 'array') { try { v = JSON.parse(e.target.value); } catch { /* keep */ } }
                   onChange({ ...action, [param.name]: v } as Action);
                 }}
-                className="af-setter__input"
+                className={`af-setter__input${inputErrorClass ? ` ${inputErrorClass}` : ''}`}
                 placeholder={param.descriptionEn ?? param.name} />
             )}
+            {hasFieldError && currentFieldErrorMessage ? (
+              <div className="af-setter__field-error-message">{currentFieldErrorMessage}</div>
+            ) : null}
           </div>
         );
       })}
@@ -497,6 +742,9 @@ function ActionCard({
   nested, onInsertInSubChain, onDeleteInSubChain, onChange, isOverlay,
   flowId,
   actionPath,
+  actionErrorCountMap,
+  fieldErrorCountMap,
+  fieldFirstMessageMap,
   isBreakpoint,
   onToggleBreakpoint,
   currentActionKey,
@@ -512,6 +760,9 @@ function ActionCard({
   isOverlay?: boolean | undefined;
   flowId?: string | undefined;
   actionPath?: string | undefined;
+  actionErrorCountMap?: Record<string, number> | undefined;
+  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
@@ -524,6 +775,9 @@ function ActionCard({
   const debugActionKey = flowId && actionPath ? `${flowId}@${actionPath}` : null;
   const breakpointActive = debugActionKey ? Boolean(isBreakpoint?.(debugActionKey)) : false;
   const executing = Boolean(debugActionKey && currentActionKey === debugActionKey);
+  const resolvedActionPath = actionPath ?? String(index);
+  const errorCount = actionErrorCountMap?.[resolvedActionPath] ?? 0;
+  const hasError = errorCount > 0;
   const cssVars = { '--af-accent': meta.color } as React.CSSProperties;
 
   // Derive sub-chain mutation handlers from onChange so they work at ANY nesting depth.
@@ -565,6 +819,7 @@ function ActionCard({
   const cardClasses = [
     'af-card',
     isActive && 'af-card--active',
+    hasError && 'af-card--error',
     executing && 'af-card--executing',
     nested && 'af-card--nested',
     isOverlay && 'af-card--overlay',
@@ -596,6 +851,9 @@ function ActionCard({
           <span className="af-card__type">{action.type}</span>
           <span className="af-card__summary">{summary}</span>
         </div>
+        {hasError ? (
+          <span className="af-card__error-badge">{errorCount > 99 ? '99+' : errorCount}</span>
+        ) : null}
         {debugActionKey && onToggleBreakpoint && !isOverlay && (
           <button
             className={`af-card__breakpoint${breakpointActive ? ' af-card__breakpoint--active' : ''}${executing ? ' af-card__breakpoint--executing' : ''}`}
@@ -618,7 +876,13 @@ function ActionCard({
       {hasBody && (
         <div className="af-card__body">
           {isActive && onChange && (
-            <InlineActionSetter action={action} contract={contract} onChange={onChange} />
+            <InlineActionSetter
+              action={action}
+              contract={contract}
+              onChange={onChange}
+              fieldErrorCount={fieldErrorCountMap?.[resolvedActionPath]}
+              fieldFirstMessage={fieldFirstMessageMap?.[resolvedActionPath]}
+            />
           )}
 
           {subChainDefs.length > 0 && (
@@ -645,6 +909,9 @@ function ActionCard({
                     onChangeAction={makeChangeAction?.(def.name)}
                     {...(flowId ? { flowId } : {})}
                     parentActionPath={actionPath ?? String(index)}
+                    actionErrorCountMap={actionErrorCountMap}
+                    fieldErrorCountMap={fieldErrorCountMap}
+                    fieldFirstMessageMap={fieldFirstMessageMap}
                     isBreakpoint={isBreakpoint}
                     onToggleBreakpoint={onToggleBreakpoint}
                     currentActionKey={currentActionKey}
@@ -667,6 +934,7 @@ function ActionCard({
 export function SortableActionCard({
   id, action, index, onDelete, isActive, onClick,
   onInsertInSubChain, onDeleteInSubChain, onChange,
+  actionErrorCountMap, fieldErrorCountMap, fieldFirstMessageMap,
   flowId, actionPath, isBreakpoint, onToggleBreakpoint, currentActionKey,
 }: {
   id: string; action: Action; index: number;
@@ -676,6 +944,9 @@ export function SortableActionCard({
   onInsertInSubChain?: ((subChainName: string, subIndex: number, type: string) => void) | undefined;
   onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
   onChange?: ((newAction: Action) => void) | undefined;
+  actionErrorCountMap?: Record<string, number> | undefined;
+  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
   flowId?: string | undefined;
   actionPath: string;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
@@ -700,6 +971,9 @@ export function SortableActionCard({
         onInsertInSubChain={onInsertInSubChain}
         onDeleteInSubChain={onDeleteInSubChain}
         onChange={onChange}
+        actionErrorCountMap={actionErrorCountMap}
+        fieldErrorCountMap={fieldErrorCountMap}
+        fieldFirstMessageMap={fieldFirstMessageMap}
         {...(flowId ? { flowId } : {})}
         actionPath={actionPath}
         isBreakpoint={isBreakpoint}
@@ -839,6 +1113,7 @@ export interface LogicOverlayProps {
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
   selectedId: string;
   onClose: () => void;
+  diagnostics?: LogicFlowDiagnosticProjection | undefined;
   debugFileId?: string | undefined;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
@@ -850,6 +1125,7 @@ export function LogicOverlay({
   onPatchSchema,
   selectedId,
   onClose,
+  diagnostics,
   debugFileId,
   isBreakpoint,
   onToggleBreakpoint,
@@ -866,8 +1142,39 @@ export function LogicOverlay({
   const flowList = useMemo(() => buildActionFlowList(schema), [schema]);
   const selectedFlow = useMemo(() => flowList.find((f) => f.id === selectedId), [flowList, selectedId]);
   const [sortableItems, setSortableItems] = useState<{ id: string; action: Action }[]>([]);
+  const selectedMethodKey = selectedFlow?.category === 'method' ? selectedFlow.name : undefined;
+  const selectedMethodErrorCount = selectedMethodKey
+    ? (diagnostics?.methodErrorCount?.[selectedMethodKey] ?? 0)
+    : 0;
+  const selectedActionErrorCountMap = selectedMethodKey
+    ? (diagnostics?.actionErrorCount?.[selectedMethodKey] ?? {})
+    : {};
+  const selectedFieldErrorCountMap = selectedMethodKey
+    ? (diagnostics?.fieldErrorCount?.[selectedMethodKey] ?? {})
+    : {};
+  const selectedFieldFirstMessageMap = selectedMethodKey
+    ? (diagnostics?.fieldFirstMessage?.[selectedMethodKey] ?? {})
+    : {};
 
   useEffect(() => { setSelectedActionIndex(null); }, [selectedFlow?.id]);
+
+  useEffect(() => {
+    if (selectedActionIndex !== null) {
+      return;
+    }
+    if (!selectedMethodKey) {
+      return;
+    }
+    const firstActionPath = diagnostics?.firstActionPathByMethod?.[selectedMethodKey];
+    if (!firstActionPath) {
+      return;
+    }
+    const rootIndex = Number(firstActionPath.split('.')[0]);
+    if (!Number.isInteger(rootIndex) || rootIndex < 0) {
+      return;
+    }
+    setSelectedActionIndex(rootIndex);
+  }, [diagnostics?.firstActionPathByMethod, selectedActionIndex, selectedMethodKey]);
 
   useEffect(() => {
     if (selectedFlow) {
@@ -994,7 +1301,14 @@ export function LogicOverlay({
       <div className="action-flow__header">
         <div className="action-flow__header-left">
           <CategoryIcon category={selectedFlow.category} />
-          <h3 className="action-flow__header-title">{selectedFlow.name}</h3>
+          <h3 className={`action-flow__header-title${selectedMethodErrorCount > 0 ? ' action-flow__header-title--error' : ''}`}>
+            {selectedFlow.name}
+          </h3>
+          {selectedMethodErrorCount > 0 ? (
+            <span className="action-flow__header-error-badge">
+              {selectedMethodErrorCount > 99 ? '99+' : selectedMethodErrorCount}
+            </span>
+          ) : null}
         </div>
         <div className="action-flow__header-right">
           {canEdit && (
@@ -1065,6 +1379,9 @@ export function LogicOverlay({
                           patchFlowBody(b);
                         }}
                         onChange={(newAction) => { if (!canEdit) return; const b = [...selectedFlow.body]; b[index] = newAction; patchFlowBody(b); }}
+                        actionErrorCountMap={selectedActionErrorCountMap}
+                        fieldErrorCountMap={selectedFieldErrorCountMap}
+                        fieldFirstMessageMap={selectedFieldFirstMessageMap}
                         {...(debugFlowId ? { flowId: debugFlowId } : {})}
                         actionPath={String(index)}
                         isBreakpoint={isBreakpoint}
