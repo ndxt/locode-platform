@@ -67,9 +67,9 @@ const ok = async () => {
         autoLogin,
     })
     if (code === 0) {
-        const userInfo = await store.dispatch('reloadUser')
-        if (userInfo) {
-            saveMe({ formData, userInfo })
+        const { loginInfo } = await store.dispatch('reloadUser')
+        if (loginInfo) {
+            saveMe({ formData, loginInfo })
             go()
         } else {
             message.error('用户信息加载失败，请重试')
@@ -80,9 +80,9 @@ const ok = async () => {
     }
     loading.value = false
 }
-const saveMe = ({ formData, userInfo }) => {
+const saveMe = ({ formData, loginInfo }) => {
     const { autoLogin, username, password } = formData
-    const { userCode, loginSource } = userInfo
+    const { userCode, loginSource } = loginInfo
     if (autoLogin) {
         setCache('saveMe', {
             [username]: {
