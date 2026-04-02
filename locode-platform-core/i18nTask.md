@@ -41,15 +41,3 @@ public MessageSource messageSource() {
 **判断现有的错误代码和提示信息是否合适，如果不合适可以修改**
 **这是一个比较大的任务，可以一个模块一个模块的逐步完成**
 
-## 现在的问题是
-执行上面的国内工作后六遗漏：
-
-1. 下面的文件中有 new ObjectException 中依然有写死的中文，需要转换 
-    locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ExchangeManagerImpl.java
-    locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/RunOptApiImpl.java
-    locode-platform-core/src/main/java/net/locode/platform/dde/utils/BizOptUtil.java
-    locode-platform-core/src/main/java/net/locode/platform/pm/controller/HelpDocController.java
-    locode-platform-core/src/main/java/net/locode/platform/pm/service/impl/HelpDocManagerImpl.java
-    locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowDefineImpl.java
-
-2. 工程 locode-platform-adaptor 也需要转换，添加国际化资源，资源文件在 locode-platform-adaptor/src/main/resources/i18n/adaptor.properties 中
