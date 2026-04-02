@@ -157,7 +157,13 @@ export function usePageRuntime(
   });
   useSyncToUrl(page.syncToUrl, state, dispatch);
 
+  const hasRunLifecycleRef = useRef(false);
+
   useEffect(() => {
+    // React 18 StrictMode re-mounts in dev — guard against double execution.
+    if (hasRunLifecycleRef.current) return undefined;
+    hasRunLifecycleRef.current = true;
+
     const mountedPage = mountedPageRef.current;
     const executeLifecycle = (actions: ActionChain, id: string) =>
       executeActions(actions, getContext(), dispatch, {
