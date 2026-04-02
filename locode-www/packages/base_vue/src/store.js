@@ -2,8 +2,8 @@ import { createStore } from 'vuex'
 import router from '@/router'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import { theme } from 'ant-design-vue'
-import { authApi, tenantApi, appApi } from '@/api'
-import { setCache, delCache } from '@/utils'
+import { authApi, userApi, tenantApi, appApi, personalApi } from '@/api'
+import { getCache, setCache, delCache } from '@/utils'
 
 export default createStore({
     state: {
@@ -50,6 +50,7 @@ export default createStore({
             algorithm: [],
             token: {},
         },
+        userInfo: null,
         isSystem: true,
         isAdmin: true,
         appInfo: {},
@@ -179,6 +180,7 @@ export default createStore({
         },
     },
     getters: {
+        userInfo: ({ userInfo }) => userInfo || getCache('userInfo') || {},
         getDict: ({ dict }) => catalogCode => dict[catalogCode] || [],
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
         useHeader: () => {
@@ -193,24 +195,46 @@ export default createStore({
                 state[key] = obj[key]
             })
         },
+        clearState(state) {
+            state.userInfo = null
+            state.appInfo = {}
+        },
     },
     actions: {
-        async reloadUser() {
+        async reloadUser({ getters, commit }, mode = 'info') {
             const [
                 { code: userCode, data: userData },
                 { code: loginCode, data: loginData },
-            ] = await Promise.all([authApi.currentUser(), authApi.loginInfo()])
-            if (userCode === 0 && loginCode === 0) {
-                const userInfo = { ...userData, ...loginData }
-                if (loginData.topUnit) {
-                    const { code, data } = await tenantApi.get(loginData.topUnit)
-                    if (code === 0) {
-                        Object.assign(userInfo, data, { tenantRole: 'orgadmin' })
-                    }
-                }
-                setCache('userInfo', userInfo)
-                return userInfo
+                { code: appSetCode, data: appSetData },
+                { code: tenantsCode, data: tenantsData },
+            ] = await Promise.all([
+                mode === 'info' && authApi.currentUser(),      // 当前用户信息
+                mode === 'info' && authApi.loginInfo(),        // 当前登录信息
+                ['info', 'appSet'].includes(mode) && personalApi.getAppSet(),                    // 应用设置信息（locode）
+                ['info', 'tenants'].includes(mode) && userApi.listTenant(),                       // 用户租户列表
+            ])
+            const userInfo = { ...getters.userInfo }
+            if (userCode === 0) {
+                Object.assign(userInfo, userData)
             }
+            if (loginCode === 0) {
+                Object.assign(userInfo, { loginInfo: loginData }, { topUnit: loginData.topUnit })
+            }
+            if (appSetCode === 0 && appSetData.topUnit) {
+                Object.assign(userInfo, { topUnit: appSetData.topUnit })
+            }
+            if (tenantsCode === 0) {
+                Object.assign(userInfo, { tenants: tenantsData })
+            }
+            if (userInfo.topUnit) {
+                const { code, data } = await tenantApi.get(userInfo.topUnit)    // 当前租户信息
+                if (code === 0) {
+                    Object.assign(userInfo, { tenant: data })
+                }
+            }
+            commit('setState', { userInfo })
+            setCache('userInfo', userInfo)
+            return userInfo
         },
         async reloadApp({ commit }, { params }) {
             const { applicationId, menuId } = params
@@ -236,13 +260,14 @@ export default createStore({
             })
             setCache('dark', dark)
         },
-        async logout() {
+        async logout({ commit }) {
             const { code } = await authApi.logout()
-            if (code === 0) {
-                delCache('accessToken')
-                delCache('userInfo')
-                window.location.href = '/'
-            }
+            // if (code === 0) {
+            commit('clearState')
+            delCache('accessToken')
+            delCache('userInfo')
+            window.location.href = '/'
+            // }
         },
     },
 })

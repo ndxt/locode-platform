@@ -36,12 +36,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, fileApi } from '@/api'
-import { getCache, getImgUrl } from '@/utils'
+import { getImgUrl } from '@/utils'
 import { Form, Table } from '@/components'
 import { reloadApplicationItem } from './form_items'
 import SetApp from './operation/setApp.vue'
@@ -50,12 +50,12 @@ import SetDispense from './operation/setDispense.vue'
 const TableRef = ref(null)
 const router = useRouter()
 const store = useStore()
-const userInfo = getCache('userInfo')
+const userInfo = computed(() => store.getters.userInfo)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
-const params = reactive({
-    topUnit: userInfo.topUnit,
-})
+const params = reactive({})
 const reload = async () => {
+    await nextTick()
+    params.topUnit = userInfo.value.topUnit
     await TableRef.value.reload(params)
 }
 const preview = ({ applicationId }) => window.open(appApi.preview(applicationId))
@@ -82,7 +82,11 @@ const remove = async ({ applicationId }) => {
     }
 }
 
-onMounted(reload)
+watch(
+    () => userInfo.value.topUnit,
+    async () => await reload(),
+    { immediate: true },
+)
 </script>
 
 <style scoped lang="less">

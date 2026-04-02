@@ -40,17 +40,15 @@ const items = computed(() => [
             { key: 'calendar', icon: () => h(CalendarOutlined), label: '企业日历' },
         ],
     },
-    (
-        userInfo?.tenantRole?.includes('orgadmin') ? {
-            key: '2',
-            icon: () => h(ApartmentOutlined),
-            label: '部门管理',
-            children: [
-                { key: 'deptUnit', icon: () => h(DeploymentUnitOutlined), label: '部门机构' },
-                { key: 'deptUser', icon: () => h(IdcardOutlined), label: '部门用户' },
-            ],
-        } : undefined
-    ),
+    {
+        key: '2',
+        icon: () => h(ApartmentOutlined),
+        label: '部门管理',
+        children: [
+            { key: 'deptUnit', icon: () => h(DeploymentUnitOutlined), label: '部门机构' },
+            { key: 'deptUser', icon: () => h(IdcardOutlined), label: '部门用户' },
+        ],
+    },
     ...(
         isSA.value ? [{
             key: '3',

@@ -16,9 +16,9 @@
                     :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="clickDark" />
             </a-tooltip>
             <a-dropdown placement="bottom">
-                <span class="tenant">{{ userInfo.tenantName }} / {{ userInfo.userName }}</span>
+                <span class="tenant">{{ userInfo?.tenant?.tenantName || '暂无租户' }} / {{ userInfo.userName }}</span>
                 <template #overlay>
-                    <a-menu :items="items" v-model:selectedKeys="selected" @click="select" />
+                    <a-menu :items="tenants" v-model:selectedKeys="selected" @click="select" />
                 </template>
             </a-dropdown>
             <a-tooltip title="个人设置">
@@ -39,41 +39,30 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
-import { userApi, personalApi, fileApi } from '@/api'
+import { personalApi, fileApi } from '@/api'
 import { getCache, getImgUrl } from '@/utils'
 
 const route = useRoute()
 const router = useRouter()
 const store = useStore()
-const userInfo = getCache('userInfo') || {}
+const userInfo = computed(() => store.getters.userInfo)
 const useDark = computed(() => store.getters.useDark)
+const tenants = computed(() => userInfo.value.tenants?.map(v => ({ key: v.topUnit, label: v.tenantName })) || [])
 const clickDark = () => store.dispatch('setTheme', !useDark.value)
 const to = name => router.push({ name })
 const logout = () => store.dispatch('logout')
-const items = ref([])
+
 const selected = ref([])
-const reload = async () => {
-    const { code, data } = await userApi.listTenant()
-    if (code === 0 && data?.length) {
-        items.value = data.map(v => ({
-            key: v.topUnit,
-            label: v.tenantName,
-        }))
-    }
-}
 const select = async ({ key }) => {
     selected.value = [key]
     await personalApi.setAppSet({
-        currentTenant: key,
+        topUnit: key,
     })
+    await store.dispatch('reloadUser', 'appSet')
 }
 
 onMounted(async () => {
-    reload()
-    const { code, data: { currentTenant } = {} } = await personalApi.getAppSet('locode')
-    if (code === 0) {
-        selected.value = [currentTenant || userInfo.topUnit]
-    }
+    selected.value = [userInfo.value.topUnit]
 })
 </script>
 
