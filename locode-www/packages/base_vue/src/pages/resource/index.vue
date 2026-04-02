@@ -6,12 +6,15 @@
 </template>
 
 <script setup>
-import { h, ref } from 'vue'
+import { h, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useStore } from 'vuex'
 import { CloudServerOutlined, ReadOutlined, VerifiedOutlined, CodeOutlined } from '@ant-design/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
+const store = useStore()
+const userInfo = computed(() => store.getters.userInfo)
 const selected = ref([route.name || 'database'])
 const items = ref([
     { key: 'database', icon: () => h(CloudServerOutlined), label: '数据与服务' },
@@ -24,6 +27,11 @@ const select = ({ key }) => {
         name: key,
     })
 }
+
+watch(
+    () => userInfo.value.topUnit,
+    () => location.reload(),
+)
 </script>
 
 <style scoped lang="less">

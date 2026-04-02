@@ -10,8 +10,6 @@
 import { h, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
-import { message } from 'ant-design-vue'
-import { getCache } from '@/utils'
 import {
     SettingOutlined, DeploymentUnitOutlined, IdcardOutlined, FileSearchOutlined, CalendarOutlined,
     ApartmentOutlined,
@@ -22,7 +20,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 const store = useStore()
-const userInfo = getCache('userInfo')
+const userInfo = computed(() => store.getters.userInfo)
 const isSystem = computed(() => store.state.isSystem)
 const isAdmin = computed(() => store.state.isAdmin)
 const isSA = computed(() => isSystem.value || isAdmin.value)
@@ -76,16 +74,10 @@ const select = ({ key }) => {
     })
 }
 
-// watch(() => userInfo.topUnit,
-//     () => {
-//         if (!isSystem.value && (route.path.includes('tenant'))) {
-//             message.error('您暂无权限查看此页面')
-//             selected.value = ['unit']
-//             select({ key: 'unit' })
-//         }
-//     },
-//     { immediate: true },
-// )
+watch(
+    () => userInfo.value.topUnit,
+    () => location.reload(),
+)
 </script>
 
 <style scoped lang="less">
