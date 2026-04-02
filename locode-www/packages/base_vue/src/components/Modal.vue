@@ -31,10 +31,10 @@ const open = async () => {
     visible.value = true
     await after(() => reading.value = true)
 }
-const ok = async () => {
+const ok = async data => {
     loading.value = true
     try {
-        if (!await props.submit()) {
+        if (!await props.submit(data)) {
             loading.value = false
             return
         }
@@ -64,6 +64,7 @@ const cancel = async () => {
 
 defineExpose({
     open,
+    ok,
     cancel,
 })
 </script>

@@ -268,6 +268,7 @@ export function toLFGraphData(data) {
                 tableTag: ext.tableTag || '',
                 tableComment: info.tableComment || '',
                 metadataJson: info.metadataJson || { columns: [], indexes: [] },
+                publishStatus: info.publishStatus || '',
             },
         })),
         edges: (data.relations || []).map(({ info = {}, extends: ext = {} }) => ({
@@ -276,6 +277,7 @@ export function toLFGraphData(data) {
                 relationsName: info.relationsName || '',
                 relationsDesc: info.relationsDesc || '',
                 referenceColumns: info.referenceColumns || [],
+                syncToMetadata: info.syncToMetadata || false,
             },
         })),
     }
@@ -295,6 +297,7 @@ export function fromLFGraphData(data) {
                 tableLabelName: properties.tableLabelName || '',
                 tableComment: properties.tableComment || '',
                 metadataJson: properties.metadataJson || { columns: [], indexes: [] },
+                publishStatus: properties.publishStatus || '',
             },
             extends: {
                 id, type, x, y,
@@ -309,6 +312,7 @@ export function fromLFGraphData(data) {
             relationsName: properties.relationsName || '',
             relationsDesc: properties.relationsDesc || '',
             referenceColumns: properties.referenceColumns || [],
+            syncToMetadata: properties.syncToMetadata || false,
         },
         extends: { id, type, sourceNodeId, targetNodeId, ...rest },
     }))
