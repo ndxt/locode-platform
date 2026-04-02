@@ -250,6 +250,77 @@ describe('runtime/watcher', () => {
     await harness.unmount();
   });
 
+  it('监听 params 路径时，params 变化会触发', async () => {
+    const executeActions = vi.fn(async () => {});
+    let runtimeContext = {
+      state: {},
+      params: { keyword: 'a' },
+      computed: {},
+      ds: {},
+      refs: {},
+      utils: {},
+    };
+    const watchers: PageSchema['watchers'] = [
+      {
+        watch: 'params.keyword',
+        handler: [{ type: 'setState', key: 'x', value: 1 }],
+      },
+    ];
+
+    const harness = renderWatcherHook(
+      watchers,
+      {},
+      executeActions,
+      { getContext: () => runtimeContext },
+    );
+    await harness.mount();
+
+    runtimeContext = {
+      ...runtimeContext,
+      params: { keyword: 'b' },
+    };
+    await harness.rerender(watchers, {});
+
+    expect(executeActions).toHaveBeenCalledTimes(1);
+    await harness.unmount();
+  });
+
+  it('watch 与 sourcePath 共存时优先使用 watch', async () => {
+    const executeActions = vi.fn(async () => {});
+    let runtimeContext = {
+      state: {},
+      params: { keyword: 'a' },
+      computed: {},
+      ds: {},
+      refs: {},
+      utils: {},
+    };
+    const watchers: PageSchema['watchers'] = [
+      {
+        watch: 'params.keyword',
+        sourcePath: 'state.keyword',
+        handler: [{ type: 'setState', key: 'x', value: 1 }],
+      },
+    ];
+
+    const harness = renderWatcherHook(
+      watchers,
+      { keyword: 'fixed' },
+      executeActions,
+      { getContext: () => runtimeContext },
+    );
+    await harness.mount();
+
+    runtimeContext = {
+      ...runtimeContext,
+      params: { keyword: 'b' },
+    };
+    await harness.rerender(watchers, { keyword: 'fixed' });
+
+    expect(executeActions).toHaveBeenCalledTimes(1);
+    await harness.unmount();
+  });
+
   it('sourcePath + methodName 配置可触发 callMethod 且支持 enabled=false', async () => {
     const executeActions = vi.fn(async () => {});
     const watchers: PageSchema['watchers'] = [

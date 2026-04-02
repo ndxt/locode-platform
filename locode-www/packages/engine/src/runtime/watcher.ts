@@ -13,11 +13,34 @@ const WATCHER_LOOP_THRESHOLD = 20;
 const WATCHER_LOOP_WINDOW_MS = 1000;
 type WatcherItem = NonNullable<PageSchema['watchers']>[number];
 
-function readWatchValue(state: Record<string, any>, watch: string | string[]): any {
-  if (Array.isArray(watch)) {
-    return watch.map((path) => getStatePathValue(state, path));
+function readWatchPathValue(
+  state: Record<string, any>,
+  params: Record<string, any>,
+  path: string,
+): any {
+  const trimmedPath = path.trim();
+  if (trimmedPath.startsWith('params.')) {
+    return getStatePathValue(params, trimmedPath.slice('params.'.length));
   }
-  return getStatePathValue(state, watch);
+  if (trimmedPath.startsWith('state.')) {
+    return getStatePathValue(state, trimmedPath.slice('state.'.length));
+  }
+  return getStatePathValue(state, trimmedPath);
+}
+
+function readWatchValue(
+  state: Record<string, any>,
+  params: Record<string, any>,
+  watch: string | string[],
+): any {
+  if (Array.isArray(watch)) {
+    return watch.map((path) => readWatchPathValue(state, params, path));
+  }
+  return readWatchPathValue(state, params, watch);
+}
+
+function normalizeWatchPathInput(raw: string): string {
+  return raw.trim();
 }
 
 function hasChanged(nextValue: any, prevValue: any): boolean {
@@ -39,11 +62,18 @@ function normalizeWatchPath(watcher: WatcherItem): string | string[] | null {
   if (!watcher) {
     return null;
   }
-  if (watcher.sourcePath && watcher.sourcePath.trim()) {
-    return watcher.sourcePath.trim();
+  if (Array.isArray(watcher.watch)) {
+    const normalized = watcher.watch
+      .map((path) => normalizeWatchPathInput(path))
+      .filter(Boolean);
+    return normalized.length > 0 ? normalized : null;
   }
-  if (watcher.watch) {
-    return watcher.watch;
+  if (typeof watcher.watch === 'string') {
+    const normalized = normalizeWatchPathInput(watcher.watch);
+    return normalized || null;
+  }
+  if (watcher.sourcePath && watcher.sourcePath.trim()) {
+    return normalizeWatchPathInput(watcher.sourcePath);
   }
   return null;
 }
@@ -102,7 +132,8 @@ export function useWatchers(
         return;
       }
 
-      const newValue = readWatchValue(state, watchPath);
+      const runtimeParams = options?.getContext?.()?.params ?? {};
+      const newValue = readWatchValue(state, runtimeParams, watchPath);
       const oldValue = prevValuesRef.current[index];
       const hasPrevValue = hasPrevValueRef.current[index] === true;
       const deepSnapshot = watcher.deep ? safeJsonSnapshot(newValue) : '';

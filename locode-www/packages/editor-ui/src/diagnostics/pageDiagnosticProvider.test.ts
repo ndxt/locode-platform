@@ -201,6 +201,44 @@ describe('collectPageSchemaDiagnostics', () => {
     ).toBe(true);
   });
 
+  it('watch[] 多源会逐项校验并定位到对应 schemaPath', () => {
+    const context = createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      state: {
+        loading: { type: 'boolean', default: false },
+      },
+      params: {
+        values: { type: 'object' },
+      },
+      methods: {
+        query: { body: [] },
+      },
+      watchers: [
+        {
+          watch: ['state.loadingX', 'params.valuesX', 'foo.bar'],
+          methodName: 'query',
+        },
+      ],
+      body: [],
+    });
+
+    const diagnostics = collectPageSchemaDiagnostics(context);
+    const missingState = diagnostics.find(
+      (item) => item.code === 'WATCH_SOURCE_NOT_FOUND' && item.chain.reference === 'state.loadingX',
+    );
+    const missingParams = diagnostics.find(
+      (item) => item.code === 'WATCH_SOURCE_NOT_FOUND' && item.chain.reference === 'params.valuesX',
+    );
+    const invalidPrefix = diagnostics.find(
+      (item) => item.code === 'WATCH_SOURCE_INVALID' && item.chain.reference === 'foo.bar',
+    );
+
+    expect(missingState?.schemaPath).toBe('watchers[0].watch[0]');
+    expect(missingParams?.schemaPath).toBe('watchers[0].watch[1]');
+    expect(invalidPrefix?.schemaPath).toBe('watchers[0].watch[2]');
+  });
+
   it('非 page 文件不产出诊断', () => {
     const diagnostics = collectPageSchemaDiagnostics({
       file: {

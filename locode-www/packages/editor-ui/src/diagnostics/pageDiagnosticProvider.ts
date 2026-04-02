@@ -138,33 +138,62 @@ function normalizeSetStateKey(raw: string): string {
   return trimmed;
 }
 
-function normalizeWatchPathInput(raw: string, fallbackKind: 'state' | 'params'): string {
+function normalizeWatchPathInput(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return `${fallbackKind}.`;
+    return '';
   }
   const expressionMatch = trimmed.match(/^\{\{\s*([\w$.]+)\s*\}\}$/);
   const candidate = (expressionMatch?.[1] ?? trimmed).trim();
-  if (!candidate) {
-    return `${fallbackKind}.`;
-  }
-  if (candidate.startsWith('state.') || candidate.startsWith('params.')) {
-    return candidate;
-  }
-  return `${fallbackKind}.${candidate}`;
+  return candidate;
 }
 
-function normalizeWatchPath(watcher: WatcherDef): string {
-  if (watcher.sourcePath && watcher.sourcePath.trim()) {
-    return normalizeWatchPathInput(watcher.sourcePath, 'state');
+function isSupportedWatchSource(path: string): boolean {
+  return path.startsWith('state.') || path.startsWith('params.');
+}
+
+function isCompleteWatchSource(path: string): boolean {
+  if (isSupportedWatchSource(path)) {
+    const suffix = path.startsWith('state.')
+      ? path.slice('state.'.length)
+      : path.slice('params.'.length);
+    return suffix.trim().length > 0;
+  }
+  return path.trim().length > 0;
+}
+
+interface NormalizedWatcherSource {
+  path: string;
+  schemaPath: string;
+}
+
+function normalizeWatcherSources(watcher: WatcherDef, basePath: string): NormalizedWatcherSource[] {
+  const output: NormalizedWatcherSource[] = [];
+  const add = (raw: string, schemaPath: string) => {
+    const normalized = normalizeWatchPathInput(raw);
+    if (!isCompleteWatchSource(normalized)) {
+      return;
+    }
+    output.push({ path: normalized, schemaPath });
+  };
+
+  if (Array.isArray(watcher.watch)) {
+    watcher.watch.forEach((entry, index) => {
+      if (typeof entry !== 'string') {
+        return;
+      }
+      add(entry, `${basePath}.watch[${index}]`);
+    });
+    return output;
   }
   if (typeof watcher.watch === 'string') {
-    return normalizeWatchPathInput(watcher.watch, 'state');
+    add(watcher.watch, `${basePath}.watch`);
+    return output;
   }
-  if (Array.isArray(watcher.watch) && watcher.watch.length > 0) {
-    return normalizeWatchPathInput(String(watcher.watch[0] ?? ''), 'state');
+  if (watcher.sourcePath && watcher.sourcePath.trim()) {
+    add(watcher.sourcePath, `${basePath}.sourcePath`);
   }
-  return '';
+  return output;
 }
 
 function normalizeWatcherMethod(watcher: WatcherDef): string {
@@ -667,40 +696,45 @@ export function collectPageSchemaDiagnostics(
     }
     const scope = `watcher#${watcherIndex + 1}`;
     const basePath = `watchers[${watcherIndex}]`;
-    const watchPath = normalizeWatchPath(watcher);
-    if (watchPath.startsWith('state.')) {
-      const targetPath = watchPath.slice('state.'.length);
-      if (!hasStatePath(referenceIndex, targetPath)) {
-        addDiagnostic(
-          diagnostics,
-          createDiagnostic(
-            context,
-            'WATCH_SOURCE_NOT_FOUND',
-            `Watcher source does not exist: ${watchPath}`,
-            watchPath,
-            scope,
-            page,
-            `${basePath}.sourcePath`,
-          ),
-        );
+    const sourceEntries = normalizeWatcherSources(watcher, basePath);
+    for (const sourceEntry of sourceEntries) {
+      const watchPath = sourceEntry.path;
+      if (watchPath.startsWith('state.')) {
+        const targetPath = watchPath.slice('state.'.length);
+        if (!hasStatePath(referenceIndex, targetPath)) {
+          addDiagnostic(
+            diagnostics,
+            createDiagnostic(
+              context,
+              'WATCH_SOURCE_NOT_FOUND',
+              `Watcher source does not exist: ${watchPath}`,
+              watchPath,
+              scope,
+              page,
+              sourceEntry.schemaPath,
+            ),
+          );
+        }
+        continue;
       }
-    } else if (watchPath.startsWith('params.')) {
-      const targetPath = watchPath.slice('params.'.length);
-      if (!hasParamPath(referenceIndex, targetPath)) {
-        addDiagnostic(
-          diagnostics,
-          createDiagnostic(
-            context,
-            'WATCH_SOURCE_NOT_FOUND',
-            `Watcher source does not exist: ${watchPath}`,
-            watchPath,
-            scope,
-            page,
-            `${basePath}.sourcePath`,
-          ),
-        );
+      if (watchPath.startsWith('params.')) {
+        const targetPath = watchPath.slice('params.'.length);
+        if (!hasParamPath(referenceIndex, targetPath)) {
+          addDiagnostic(
+            diagnostics,
+            createDiagnostic(
+              context,
+              'WATCH_SOURCE_NOT_FOUND',
+              `Watcher source does not exist: ${watchPath}`,
+              watchPath,
+              scope,
+              page,
+              sourceEntry.schemaPath,
+            ),
+          );
+        }
+        continue;
       }
-    } else if (watchPath) {
       addDiagnostic(
         diagnostics,
         createDiagnostic(
@@ -710,7 +744,7 @@ export function collectPageSchemaDiagnostics(
           watchPath,
           scope,
           page,
-          `${basePath}.sourcePath`,
+          sourceEntry.schemaPath,
         ),
       );
     }
