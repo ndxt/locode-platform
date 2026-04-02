@@ -20,7 +20,7 @@ export function setCache(name, value = {}) {
 export function delCache(name, key = '') {
     if (!name) return
     const cache = getCache() || {}
-    delete (key ? cache[name]?.[key] : cache[name])
+    key ? delete cache[name]?.[key] : delete cache[name]
     localStorage.setItem('locode2_store', JSON.stringify(cache))
 }
 export function requestFormData(data) {

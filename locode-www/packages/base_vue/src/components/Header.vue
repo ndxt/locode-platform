@@ -58,7 +58,7 @@ const select = async ({ key }) => {
     await personalApi.setAppSet({
         topUnit: key,
     })
-    await store.dispatch('reloadUser')
+    await store.dispatch('reloadUser', 'appSet')
 }
 
 onMounted(async () => {

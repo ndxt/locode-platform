@@ -6,7 +6,7 @@
                 <a-tag :bordered="false" :color="userTag.color">{{ userTag.text }}</a-tag>
             </div>
             <div>
-                <SetInfo @ok="reloadUser" />
+                <SetInfo @ok="refreshUser" />
                 <SetPassword />
             </div>
         </div>
@@ -14,13 +14,13 @@
         <a-descriptions>
             <a-descriptions-item label="姓名">{{ userInfo.userName }}</a-descriptions-item>
             <a-descriptions-item label="登录名">{{ userInfo.loginName }}
-                <SetLoginName @ok="reloadUser" />
+                <SetLoginName @ok="refreshUser" />
             </a-descriptions-item>
             <a-descriptions-item label="手机">{{ userInfo.phoneNumber ?? '暂无' }}
-                <SetPhone @ok="reloadUser" />
+                <SetPhone @ok="refreshUser" />
             </a-descriptions-item>
             <a-descriptions-item label="邮箱">{{ userInfo.emailId ?? '暂无' }}
-                <SetEmail @ok="reloadUser" />
+                <SetEmail @ok="refreshUser" />
             </a-descriptions-item>
             <a-descriptions-item label="描述">{{ userInfo.userDesc ?? '暂无' }}</a-descriptions-item>
         </a-descriptions>
@@ -61,7 +61,6 @@ import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi, personalApi } from '@/api'
-import { getCache } from '@/utils'
 import { Empty } from '@/components'
 import SetInfo from './operation/setInfo.vue'
 import SetPassword from './operation/setPassword.vue'
@@ -71,10 +70,10 @@ import SetEmail from './operation/setEmail.vue'
 import JoinTenant from './operation/joinTenant.vue'
 
 const store = useStore()
-const userInfo = getCache('userInfo')
+const userInfo = computed(() => store.getters.userInfo)
 const userTag = computed(() => {
     let text = '失效', color = 'red'
-    switch (userInfo.userStatus) {
+    switch (userInfo.value.userStatus) {
         case 'T':
             text = '正常'
             color = 'green'
@@ -86,7 +85,7 @@ const userTag = computed(() => {
     }
     return { color, text }
 })
-const reloadUser = () => store.dispatch('reloadUser')
+const refreshUser = (mode = 'info') => store.dispatch('reloadUser', mode)
 const orgTabs = [
     { key: 'O', tab: '机构/组织/团队' },
     { key: 'U', tab: '待审核租户' },
@@ -102,7 +101,7 @@ const reloadOrg = async () => {
         code === 0 && (orgList.value = data)
     } else if (['U', 'T'].includes(orgActive.value)) {
         const { code, data } = await personalApi.applyList({
-            topUnit: userInfo.topUnit,
+            topUnit: userInfo.value.topUnit,
             applyType: orgActive.value,
             applyStates: orgActive.value === 'U' ? ['A', 'R'] : ['A'], // A-申请中，C-已接受，R-已拒绝，D-已撤销
         })
@@ -119,27 +118,30 @@ const quitOrg = async topUnit => {
     if (code === 0) {
         message.success('已退出')
         reloadOrg()
+        refreshUser('tenants')
     }
 }
 const revokeOrg = async topUnit => {
     const { code } = await personalApi.cancelJoinTenant({
         topUnit,
-        userCode: userInfo.userCode,
+        userCode: userInfo.value.userCode,
     })
     if (code === 0) {
         message.success('已撤销')
         reloadOrg()
+        refreshUser('tenants')
     }
 }
 const replyOrg = async (topUnit, isAccept) => {
     const params = {
         topUnit,
-        userCode: userInfo.userCode,
+        userCode: userInfo.value.userCode,
     }
     const { code } = await (isAccept ? personalApi.acceptTenant(params) : personalApi.rejectTenant(params))
     if (code === 0) {
         message.success(isAccept ? '已同意' : '已拒绝')
         reloadOrg()
+        refreshUser('tenants')
     }
 }
 const orgOperate = {

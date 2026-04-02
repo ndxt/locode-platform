@@ -201,19 +201,19 @@ export default createStore({
         },
     },
     actions: {
-        async reloadUser({ commit }) {
+        async reloadUser({ getters, commit }, mode = 'info') {
             const [
                 { code: userCode, data: userData },
                 { code: loginCode, data: loginData },
                 { code: appSetCode, data: appSetData },
                 { code: tenantsCode, data: tenantsData },
             ] = await Promise.all([
-                authApi.currentUser(),      // 当前用户信息
-                authApi.loginInfo(),        // 当前登录信息
-                personalApi.getAppSet(),    // 应用设置信息（locode）
-                userApi.listTenant(),       // 用户租户列表
+                mode === 'info' && authApi.currentUser(),      // 当前用户信息
+                mode === 'info' && authApi.loginInfo(),        // 当前登录信息
+                ['info', 'appSet'].includes(mode) && personalApi.getAppSet(),                    // 应用设置信息（locode）
+                ['info', 'tenants'].includes(mode) && userApi.listTenant(),                       // 用户租户列表
             ])
-            const userInfo = {}
+            const userInfo = { ...getters.userInfo }
             if (userCode === 0) {
                 Object.assign(userInfo, userData)
             }
@@ -262,12 +262,12 @@ export default createStore({
         },
         async logout({ commit }) {
             const { code } = await authApi.logout()
-            if (code === 0) {
-                commit('clearState')
-                delCache('accessToken')
-                delCache('userInfo')
-                window.location.href = '/'
-            }
+            // if (code === 0) {
+            commit('clearState')
+            delCache('accessToken')
+            delCache('userInfo')
+            window.location.href = '/'
+            // }
         },
     },
 })
