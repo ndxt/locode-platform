@@ -17,22 +17,23 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { personalApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form, SendVerify } from '@/components'
 import { setEmailItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const userInfo = computed(() => store.getters.userInfo)
 const loading = ref(false)
 const formData = reactive({})
 
 const after = async read => {
   read()
-  const { userName, loginName, emailId } = userInfo
+  const { userName, loginName, emailId } = userInfo.value
   Object.assign(formData, { userName, loginName, oldEmail: emailId ?? '暂无' })
 }
 
@@ -41,7 +42,7 @@ const submit = async () => {
   loading.value = true
   const { emailId, verifyCode } = formData
   const { code } = await personalApi.changeEmail({
-    userCode: userInfo.userCode,
+    userCode: userInfo.value.userCode,
     emailId,
     verifyCode,
     verifyChannel: 'E',

@@ -29,7 +29,7 @@ const change = () => {
 }
 
 onMounted(() => {
-    const { modeTab = 'page' } = getCache('appState')
+    const { modeTab = 'page' } = getCache('appState') || {}
     active.value = modeTab
 })
 </script>

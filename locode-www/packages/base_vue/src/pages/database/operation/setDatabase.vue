@@ -37,10 +37,10 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { serviceApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form, Empty } from '@/components'
 import { setDatabaseItem } from '../form_items'
 import SetUrl from './setUrl.vue'
@@ -50,11 +50,12 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false)
 const options = ref([])
 const formData = reactive({
-  topUnit: userInfo.topUnit,
+  topUnit: topUnit.value,
   extProps: {},
   paramsTemp: [],
 })

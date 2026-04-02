@@ -64,7 +64,6 @@ import { useStore } from 'vuex'
 import { message, Popconfirm } from 'ant-design-vue'
 import { DeleteOutlined } from '@ant-design/icons-vue'
 import { powerApi, ddeApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form, Table, Empty } from '@/components'
 import { reloadRoleUserItem } from './form_items'
 import SetRole from './operation/setRole.vue'
@@ -72,7 +71,7 @@ import SetRoleUser from './operation/setRoleUser.vue'
 
 const UserTableRef = ref(null)
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const { DEFAULT_ROLE } = store.state.config
 const isG = computed(() => roleMenu.selected.roleType === 'G')
 const power = computed(() => store.state.power)
@@ -96,7 +95,7 @@ const roleMenu = reactive({
     roleMenu.selected = {}
     const children = [...DEFAULT_ROLE]
     const { code, data } = await powerApi.listRole({
-      topUnit: userInfo.topUnit,
+      topUnit: topUnit.value,
       hasRole: roleMenu.hasRole,
     })
     if (code === 0 && data && data.length) {
@@ -137,7 +136,7 @@ const roleMenu = reactive({
       roleMenu.selected = item
     } else {
       const { code, data } = await powerApi.getRole({
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
         roleCode,
       })
       if (code === 0 && data) {
@@ -156,7 +155,7 @@ const roleMenu = reactive({
 })
 const roleUser = reactive({
   params: {
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
   },
   listUser: [],
   reload: async () => {
@@ -173,7 +172,7 @@ const roleUser = reactive({
 })
 const rolePower = reactive({
   reload: async () => {
-    const p = await ddeApi.apiTree(userInfo.topUnit)
+    const p = await ddeApi.apiTree(topUnit.value)
     // roleInfo.expandedKeys = []
     // roleInfo.expandedKeys1 = []
     // handleMenu(p.data.data)

@@ -33,11 +33,10 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { calendarApi } from '@/api'
-import { getCache } from '@/utils'
 import SetFlag from './operation/setFlag.vue'
 
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const dateData = ref([])
 const value = ref(dayjs())
@@ -84,7 +83,7 @@ const reload = async () => {
     await nextTick()
     dateData.value = []
     const { code, data } = await calendarApi.get({
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
         sCurDate: value.value.format('YYYY-MM'),
     })
     if (code === 0) {

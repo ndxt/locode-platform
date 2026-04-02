@@ -19,7 +19,6 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { appApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form, Table, DictSelect } from '@/components'
 import { settingItems } from '../form_items'
 import SetRule from '../../rule/operation/setRule.vue'
@@ -27,13 +26,13 @@ import SetRule from '../../rule/operation/setRule.vue'
 const emits = defineEmits(['ok'])
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const appInfo = computed(() => store.state.appInfo)
 const params = reactive({})
 const reload = async () => {
     const { ruleName, ruleType } = params
     await TableRef.value.reload({
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
         applicationId: appInfo.value.applicationId,
         resourceType: '3',
         ruleType: ruleType,

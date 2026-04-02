@@ -26,20 +26,19 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
 import { reloadDictItem } from './form_items'
 import SetDict from './operation/setDict.vue'
 
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     const { catalogCode, catalogName, applicationId, catalogType } = params
     await TableRef.value.reload({
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
         '(like)catalogCode_lk': catalogCode,
         '(like)catalogName_lk': catalogName,
         applicationId,

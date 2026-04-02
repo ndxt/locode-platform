@@ -8,8 +8,8 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
+import { useStore } from 'vuex'
 import { userApi, groupApi } from '@/api'
-import { getCache } from '@/utils'
 
 const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
@@ -18,7 +18,8 @@ const props = defineProps({
   groupId: { type: String, default: '' },
 })
 const emits = defineEmits(['update:value', 'change', 'result'])
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -29,7 +30,7 @@ const reload = async () => {
   options.value = []
   const { groupId, disabledOption } = props
   const params = {
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     pageSize: -1,
   }
   const { code, data: { objList } = {} } = groupId ? await groupApi.list({ ...params, groupId }) : await userApi.list(params)

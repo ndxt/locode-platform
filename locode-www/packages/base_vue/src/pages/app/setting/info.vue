@@ -47,7 +47,6 @@ import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form } from '@/components'
 import { settingItems } from '../form_items'
 import SetCode from './operation/setCode.vue'
@@ -59,7 +58,7 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const route = useRoute()
 const store = useStore()
-const userInfo = getCache('userInfo')
+const userInfo = computed(() => store.getters.userInfo)
 const appInfo = computed(() => store.state.appInfo)
 // const languageOption = computed(() => store.state.language)
 const loading = ref(false)

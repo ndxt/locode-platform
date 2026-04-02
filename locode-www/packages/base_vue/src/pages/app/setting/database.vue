@@ -28,7 +28,6 @@
 import { ref, reactive, computed, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import { serviceApi, appApi } from '@/api';
-import { getCache } from '@/utils';
 import { Form, Table, DictSelect } from '@/components';
 import { settingItems } from '../form_items';
 import SetDatabase from '../../database/operation/setDatabase.vue';
@@ -37,13 +36,13 @@ import GetTable from '../../database/operation/getTable.vue';
 const emits = defineEmits(['ok']);
 const TableRef = ref(null);
 const store = useStore();
-const userInfo = getCache('userInfo');
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const appInfo = computed(() => store.state.appInfo);
 const params = reactive({});
 const reload = async () => {
   const { resourceName, sourceType } = params;
   await TableRef.value.reload({
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     applicationId: appInfo.value.applicationId,
     resourceType: 'D',
     pageSize: -1,

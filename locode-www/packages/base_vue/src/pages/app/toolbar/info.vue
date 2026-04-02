@@ -45,7 +45,6 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { appApi, groupApi } from '@/api'
-import { getCache } from '@/utils'
 import { Empty } from '@/components'
 import SetMember from './operation/setMember.vue'
 
@@ -55,7 +54,7 @@ const props = defineProps({
 const route = useRoute()
 const router = useRouter()
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const appInfo = computed(() => store.state.appInfo)
 const useDark = computed(() => store.getters.useDark)
 const visible = ref(false)
@@ -70,7 +69,7 @@ const reload = async () => {
   loading.value = true
   members.value = []
   const { code, data: { objList } = {} } = await groupApi.list({
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     groupId: appInfo.value.applicationId,
     pageSize: -1,
   })

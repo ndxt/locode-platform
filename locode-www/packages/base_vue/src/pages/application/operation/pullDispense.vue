@@ -15,9 +15,9 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue';
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue';
 import { appApi } from '@/api';
-import { getCache } from '@/utils';
 import { Modal, Form } from '@/components';
 import { pullDispenseItem } from '../form_items';
 
@@ -28,7 +28,8 @@ const props = defineProps({
 });
 const emits = defineEmits(['ok']);
 const FormRef = ref(null);
-const userInfo = getCache('userInfo');
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false);
 const formData = reactive({});
 const disabledOption = computed(() => props.disabledData.map((m) => m.resourceId));
@@ -42,7 +43,7 @@ const submit = async () => {
   loading.value = true;
   const { applicationId, resourceId, resourceType } = formData;
   const { code } = await appApi.addDispense({
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     applicationId,
     resourceId,
     resourceType,

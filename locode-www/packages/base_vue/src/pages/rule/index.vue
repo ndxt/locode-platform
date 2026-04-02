@@ -11,7 +11,7 @@
                 <DictSelect v-model:value="row.ruleType" readonly catalogCode="RULE_TYPE" />
             </template>
             <template #operation="row">
-                <template v-if="isSA && userInfo.topUnit === row.topUnit">
+                <template v-if="isSA && topUnit === row.topUnit">
                     <SetRule :row="row" @ok="reload" />
                     <a-popconfirm :title="`删除规则（${row.formulaName}）？`" @confirm="remove(row)" placement="topRight">
                         <DeleteOutlined class="red" />
@@ -27,20 +27,19 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { ruleApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form, Table, DictSelect } from '@/components'
 import { reloadRuleItem } from './form_items'
 import SetRule from './operation/setRule.vue'
 
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     const { ruleName, ruleType } = params
     await TableRef.value.reload({
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
         ruleType: ruleType,
         '(like)ruleName_lk': ruleName,
     })

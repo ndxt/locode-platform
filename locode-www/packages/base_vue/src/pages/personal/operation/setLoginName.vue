@@ -17,21 +17,22 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { personalApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form, SendVerify } from '@/components'
 import { setLoginNameItem } from '../form_items'
 
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const userInfo = computed(() => store.getters.userInfo)
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
-  const { userName, loginName } = userInfo
+  const { userName, loginName } = userInfo.value
   Object.assign(formData, { userName, oldLoginName: loginName })
 }
 const submit = async () => {
@@ -39,7 +40,7 @@ const submit = async () => {
   loading.value = true
   const { loginName, verifyChannel, verifyCode } = formData
   const { code } = await personalApi.changeLoginName({
-    userCode: userInfo.userCode,
+    userCode: userInfo.value.userCode,
     loginName,
     verifyChannel,
     verifyCode,

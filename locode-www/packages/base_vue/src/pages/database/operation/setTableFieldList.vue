@@ -86,9 +86,10 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { tableApi } from '@/api'
-import { getCache, translate, bottoming } from '@/utils'
+import { translate, bottoming } from '@/utils'
 import { Table, Modal, DictSelect, MonacoEditor } from '@/components'
 
 const props = defineProps({
@@ -96,7 +97,8 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const TableRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const metaJson = computed(() => props.formData.metadataJson || {})
 const reload = async () => {
   await nextTick()
@@ -105,7 +107,7 @@ const reload = async () => {
 const translateEn = async row => {
   if (!row.fieldLabelName) return
   row.loading = true
-  const en = await translate(row.fieldLabelName, userInfo.topUnit)
+  const en = await translate(row.fieldLabelName, topUnit.value)
   if (en) {
     row.columnName = en
   }

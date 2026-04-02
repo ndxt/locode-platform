@@ -48,10 +48,10 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { formulaApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form, Table } from '@/components'
 import { setFormulaItem } from '../form_items'
 import SetAppoint from './setAppoint.vue'
@@ -62,11 +62,12 @@ const props = defineProps({
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const TableRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false)
 const loadingView = ref(false)
 const formData = reactive({
-  topUnit: userInfo.topUnit,
+  topUnit: topUnit.value,
 })
 const appointType = { U: [], D: [], RO: [], XZ: [] }
 const after = async read => {
@@ -92,9 +93,9 @@ const appoint = async ({ type, value }) => {
 }
 const viewExpress = async () => {
   loadingView.value = true
-  const { topUnit, roleFormula } = formData
+  const { roleFormula } = formData
   await TableRef.value.reload({
-    topUnit,
+    topUnit: topUnit.value,
     formula: roleFormula,
   })
   loadingView.value = false
