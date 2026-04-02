@@ -35,6 +35,7 @@ public class PlatfromWebMvcConfigurer implements WebMvcConfigurer {
     }
 
     // 添加幂等拦截器 ， 可以注释下面的代码关闭这个特性
+    // 同时需要注释掉 net.locode.platform.framework.idempotent 中的 ContentCachingFilter
     /*@Override
     public void addInterceptors(InterceptorRegistry registry) {
         // 注册幂等性拦截器，拦截所有请求
