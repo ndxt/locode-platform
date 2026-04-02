@@ -2159,13 +2159,6 @@ export function AppShell({
                     : { onEndDragComponent: handleSidebarEndDragComponent })}
                   pluginContext={resolvedPluginContext}
                 />
-                {pageDebugLockActive ? (
-                  <div className="absolute inset-0 z-30 flex items-start justify-center bg-bg-sidebar/60 pt-10 text-[12px] text-text-secondary pointer-events-auto">
-                    <div className="rounded border border-border-ide bg-bg-panel px-3 py-1.5 shadow-sm">
-                      Debug运行中，编辑已锁定
-                    </div>
-                  </div>
-                ) : null}
                 <div
                   className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"
                   onMouseDown={(e) => startFileContextPanelResize(e, 'horizontal', false)}
@@ -2268,13 +2261,6 @@ export function AppShell({
                   tabs={inspectorTabs}
                   pluginContext={resolvedPluginContext}
                 />
-                {pageDebugLockActive ? (
-                  <div className="absolute inset-0 z-30 flex items-start justify-center bg-bg-panel/60 pt-10 text-[12px] text-text-secondary pointer-events-auto">
-                    <div className="rounded border border-border-ide bg-bg-panel px-3 py-1.5 shadow-sm">
-                      Debug运行中，编辑已锁定
-                    </div>
-                  </div>
-                ) : null}
               </div>
             )}
           </div>

@@ -496,24 +496,26 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               zIndex: 20,
             }}
           >
-            <SelectionOverlay
-              surface={canvasSurface}
-              selectedNodeSchemaId={selectedNodeSchemaId}
-              externalHoverNodeSchemaId={
-                activeCanvasTool === 'pan' ? undefined : hoveredNodeSchemaId
-              }
-              ancestorItems={breadcrumbItems}
-              actions={selectionOverlayActions}
-              onSelectAncestor={onBreadcrumbSelect}
-              onHoverAncestor={onBreadcrumbHover}
-              hoverEnabled={activeCanvasTool !== 'pan'}
-              dragSelectedEnabled={
-                !canvasReadOnly && activeCanvasTool !== 'pan' && Boolean(selectedNodeTreeId)
-              }
-              onStartDragSelected={handleSelectedDragStart}
-              onEndDragSelected={clearCanvasDragState}
-              canvasScale={canvasScale}
-            />
+            {!debugActive && (
+              <SelectionOverlay
+                surface={canvasSurface}
+                selectedNodeSchemaId={selectedNodeSchemaId}
+                externalHoverNodeSchemaId={
+                  activeCanvasTool === 'pan' ? undefined : hoveredNodeSchemaId
+                }
+                ancestorItems={breadcrumbItems}
+                actions={selectionOverlayActions}
+                onSelectAncestor={onBreadcrumbSelect}
+                onHoverAncestor={onBreadcrumbHover}
+                hoverEnabled={activeCanvasTool !== 'pan'}
+                dragSelectedEnabled={
+                  !canvasReadOnly && activeCanvasTool !== 'pan' && Boolean(selectedNodeTreeId)
+                }
+                onStartDragSelected={handleSelectedDragStart}
+                onEndDragSelected={clearCanvasDragState}
+                canvasScale={canvasScale}
+              />
+            )}
           </div>
 
           <div
