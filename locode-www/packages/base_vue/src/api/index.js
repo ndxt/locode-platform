@@ -87,7 +87,8 @@ export const personalApi = {
   changePassword: (data = {}) => axios.put(`${personal}/changePassword`, data),
   resetPassword: (data = {}) => axios.put(`${personal}/resetPassword`, data),
   getAppSet: (applicationId = 'locode') => axios.get(`${personal}/appSet/${applicationId}`),
-  setAppSet: (data = {}) => axios.post(`${personal}/appSet/${data?.applicationId || 'locode'}`, data),
+  setAppSet: (data = {}) =>
+    axios.post(`${personal}/appSet/${data?.applicationId || 'locode'}`, data),
   applyList: (params = {}) => axios.get(`${personal}/applyList`, { params }),
   cancelJoinTenant: (data = {}) => axios.post(`${personal}/cancelJoinTenant`, data),
   applyJoinTenant: (data = {}) => axios.post(`${personal}/applyJoinTenant`, data),
@@ -128,9 +129,10 @@ export const logApi = {
 const ldap = '/apis/sys/ldap';
 export const ldapApi = {
   list: (params = {}) => axios.get(`${ldap}/list/${params.topUnit}`),
+  add: (data = {}) => axios.post(ldap, data),
   sync: (data = {}) => axios.post(`${ldap}/sync/${data.id}`, data),
   get: (params = {}) => axios.get(`${ldap}/${params.catalogCode}`, { params }),
-  set: (data = {}) => axios.put(`${ldap}/${data.catalogCode}`, data),
+  set: (data = {}) => axios.put(ldap, data),
   remove: (id = '') => axios.delete(`${ldap}/${id}`),
 };
 

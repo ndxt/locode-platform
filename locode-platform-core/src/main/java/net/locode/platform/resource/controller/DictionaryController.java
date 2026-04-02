@@ -8,6 +8,7 @@ import com.centit.support.common.ParamName;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.report.ExcelExportUtil;
 import com.centit.support.report.ExcelImportUtil;
+import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
@@ -159,14 +161,16 @@ public class DictionaryController extends BaseController {
     @Operation(summary = "获取字典的详细信息", description = "根据字典类别代码获取字典的详细信息")
     @RequestMapping(value = "/dictionary/{catalogCode}", method = {RequestMethod.GET})
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit")
     public List<DataDictionary>  getDataDictionaryDetail(
-            @Parameter(description = "数据字典的类别代码", required = true) @PathVariable String catalogCode,
-            String topUnit, HttpServletRequest request) {
-
+            @Parameter(description = "数据字典的类别代码", required = true) @PathVariable String catalogCode, HttpServletRequest request) {
         DataCatalog catalog = dictionaryManager.getDataCatalog(catalogCode);
-        if(catalog == null || !StringUtils.equals(catalog.getTopUnit(), topUnit)){
+        if(catalog == null){
             return null;
+        }
+        //任何人都可以获取系统数据字典
+        if( ! StringUtils.equals(catalog.getTopUnit(), ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)){
+            UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+            SecurityMetadata.assertTenantUser(catalog.getTopUnit(), userInfo.getUserCode());
         }
         Map<String, Object> searchColumn = BaseController.collectRequestParameters(request);
         searchColumn.put("catalogCode", catalogCode);
