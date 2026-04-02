@@ -1,19 +1,33 @@
 import React from 'react';
-import { ChevronDown, ChevronRight, Pencil, RotateCcw } from 'lucide-react';
+import {
+  Activity,
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  Database,
+  Pencil,
+  RotateCcw,
+  Zap,
+} from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
 import type { PageDebugRuntimeSnapshot } from '../store/pageDebugStore';
 
-type DataTab = 'state' | 'computed' | 'datasource';
-
 interface DebugStateInspectorProps {
+  /** The snapshot to display (either live or historical) */
   snapshot: PageDebugRuntimeSnapshot | undefined;
-  /** Called with the raw JSON text to apply as new state. */
+  /** Whether we are currently looking at a historical snapshot */
+  mode: 'live' | 'history';
+  /** Label for history (e.g. the action that took this snapshot) */
+  historyLabel?: string | undefined;
+  /** Callback to return to live mode */
+  onReturnToLive?: () => void;
+  /** Called with the raw JSON text to apply as new state (only in live mode) */
   onApplyState: (text: string) => { ok: true } | { ok: false; error: string };
   onRefresh: () => void;
 }
 
 // ---------------------------------------------------------------------------
-// Tree Node — renders a single key/value with expand/collapse for objects
+// Tree Node
 // ---------------------------------------------------------------------------
 
 interface TreeNodeProps {
@@ -78,7 +92,9 @@ function TreeNode({ name, value, depth, changedKeys, path }: TreeNodeProps) {
         ) : (
           <span className="inline-block w-[10px] shrink-0" />
         )}
-        <span className="shrink-0 font-semibold text-violet-400">{name}</span>
+        <span className={`shrink-0 font-semibold ${depth === 0 ? 'text-primary' : 'text-violet-400'}`}>
+          {name}
+        </span>
         <span className="text-text-muted">:</span>
         {expandable ? (
           <span className="truncate text-text-secondary">{getPreview(value)}</span>
@@ -119,17 +135,23 @@ function TreeNode({ name, value, depth, changedKeys, path }: TreeNodeProps) {
 // Main Component
 // ---------------------------------------------------------------------------
 
-export function DebugStateInspector({ snapshot, onApplyState, onRefresh }: DebugStateInspectorProps) {
-  const [dataTab, setDataTab] = React.useState<DataTab>('state');
+export function DebugStateInspector({
+  snapshot,
+  mode,
+  historyLabel,
+  onReturnToLive,
+  onApplyState,
+  onRefresh,
+}: DebugStateInspectorProps) {
   const [editMode, setEditMode] = React.useState(false);
   const [editDraft, setEditDraft] = React.useState('');
   const [editError, setEditError] = React.useState<string | null>(null);
   const [changedKeys, setChangedKeys] = React.useState<Set<string>>(new Set());
   const prevSnapshotRef = React.useRef<Record<string, unknown> | null>(null);
 
-  // Track changed keys when snapshot updates
+  // Track changed keys when snapshot updates (only in live mode)
   React.useEffect(() => {
-    if (!snapshot) return;
+    if (!snapshot || mode === 'history') return;
     const currentState = snapshot.state;
     const prevState = prevSnapshotRef.current;
     if (prevState) {
@@ -137,7 +159,7 @@ export function DebugStateInspector({ snapshot, onApplyState, onRefresh }: Debug
       const allKeys = new Set([...Object.keys(currentState), ...Object.keys(prevState)]);
       for (const key of allKeys) {
         if (JSON.stringify(currentState[key]) !== JSON.stringify(prevState[key])) {
-          changed.add(`root.${key}`);
+          changed.add(`state.${key}`);
         }
       }
       if (changed.size > 0) {
@@ -148,16 +170,10 @@ export function DebugStateInspector({ snapshot, onApplyState, onRefresh }: Debug
     }
     prevSnapshotRef.current = { ...currentState };
     return undefined;
-  }, [snapshot?.updatedAt, snapshot?.state]);
+  }, [snapshot?.updatedAt, snapshot?.state, mode]);
 
   const handleEnterEdit = () => {
-    const data =
-      dataTab === 'state'
-        ? snapshot?.state
-        : dataTab === 'computed'
-          ? snapshot?.computed
-          : snapshot?.dataSources;
-    setEditDraft(JSON.stringify(data ?? {}, null, 2));
+    setEditDraft(JSON.stringify(snapshot?.state ?? {}, null, 2));
     setEditError(null);
     setEditMode(true);
   };
@@ -178,53 +194,56 @@ export function DebugStateInspector({ snapshot, onApplyState, onRefresh }: Debug
     setEditError(null);
   };
 
-  const stateTabText = i18n.t('console.pageDebug.state', { ns: 'editorUi', defaultValue: 'State' });
-  const computedTabText = i18n.t('console.pageDebug.computed', { ns: 'editorUi', defaultValue: 'Computed' });
-  const dsTabText = i18n.t('console.pageDebug.datasource', { ns: 'editorUi', defaultValue: 'DataSources' });
+  if (!snapshot) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-4 text-[11px] text-text-muted">
+        No state available.
+      </div>
+    );
+  }
 
-  const activeData =
-    dataTab === 'state'
-      ? snapshot?.state
-      : dataTab === 'computed'
-        ? snapshot?.computed
-        : snapshot?.dataSources;
-
-  const entries = activeData ? Object.entries(activeData) : [];
+  const hasComputed = snapshot.computed && Object.keys(snapshot.computed).length > 0;
+  const hasDS = snapshot.dataSources && Object.keys(snapshot.dataSources).length > 0;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* Tab Bar */}
-      <div className="flex items-center gap-1 border-b border-border-ide px-2 py-1.5">
-        {([['state', stateTabText], ['computed', computedTabText], ['datasource', dsTabText]] as const).map(
-          ([id, label]) => (
+      {/* Dynamic Header */}
+      <div className={`flex items-center gap-2 border-b border-border-ide p-2 ${mode === 'history' ? 'bg-primary/10' : 'bg-bg-activity-bar'}`}>
+        {mode === 'history' ? (
+          <>
             <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setDataTab(id);
-                setEditMode(false);
-              }}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                dataTab === id
-                  ? 'bg-primary/20 text-primary'
-                  : 'text-text-secondary hover:bg-hover-bg hover:text-text-primary'
-              }`}
+              onClick={onReturnToLive}
+              className="group flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-primary/20"
+              title="Return to Live State"
             >
-              {label}
+              <ArrowLeft size={14} className="text-primary" />
             </button>
-          ),
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] uppercase tracking-wide text-primary font-bold">Historical Snapshot</div>
+              <div className="truncate text-[11px] text-text-secondary">{historyLabel}</div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex-1">
+              <div className="text-[10px] uppercase tracking-wide text-text-muted font-bold">Live State</div>
+              <div className="text-[11px] text-emerald-400 flex items-center gap-1">
+                 <span className="h-1 w-1 rounded-full bg-emerald-400 animate-pulse" />
+                 Synchronized
+              </div>
+            </div>
+            {!editMode && (
+              <button
+                type="button"
+                onClick={handleEnterEdit}
+                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-text-muted transition-colors hover:bg-hover-bg hover:text-text-primary"
+                title="Edit State JSON"
+              >
+                <Pencil size={10} />
+              </button>
+            )}
+          </>
         )}
-        <div className="flex-1" />
-        {dataTab === 'state' && !editMode ? (
-          <button
-            type="button"
-            onClick={handleEnterEdit}
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-text-muted transition-colors hover:bg-hover-bg hover:text-text-primary"
-            title="Edit State JSON"
-          >
-            <Pencil size={10} />
-          </button>
-        ) : null}
       </div>
 
       {/* Content */}
@@ -258,25 +277,37 @@ export function DebugStateInspector({ snapshot, onApplyState, onRefresh }: Debug
               </button>
             </div>
           </div>
-        ) : entries.length === 0 ? (
-          <div className="p-3 text-[11px] text-text-muted">
-            {i18n.t('console.pageDebug.emptyState', {
-              ns: 'editorUi',
-              defaultValue: 'No data available.',
-            })}
-          </div>
         ) : (
-          <div className="py-1">
-            {entries.map(([key, value]) => (
-              <TreeNode
-                key={key}
-                name={key}
-                value={value}
-                depth={0}
-                changedKeys={changedKeys}
-                path={`root.${key}`}
-              />
+          <div className="py-2">
+            {/* Sections */}
+            <div className="mb-2 px-3 flex items-center gap-2 text-[10px] font-bold text-text-muted uppercase">
+              <Activity size={10} /> State
+            </div>
+            {Object.entries(snapshot.state).map(([key, value]) => (
+              <TreeNode key={key} name={key} value={value} depth={0} changedKeys={changedKeys} path={`state.${key}`} />
             ))}
+
+            {hasComputed && (
+              <>
+                <div className="mt-4 mb-2 px-3 flex items-center gap-2 text-[10px] font-bold text-text-muted uppercase border-t border-border-ide/50 pt-3">
+                  <Zap size={10} /> Computed
+                </div>
+                {Object.entries(snapshot.computed).map(([key, value]) => (
+                  <TreeNode key={key} name={key} value={value} depth={0} path={`computed.${key}`} />
+                ))}
+              </>
+            )}
+
+            {hasDS && (
+              <>
+                <div className="mt-4 mb-2 px-3 flex items-center gap-2 text-[10px] font-bold text-text-muted uppercase border-t border-border-ide/50 pt-3">
+                  <Database size={10} /> DataSources
+                </div>
+                {Object.entries(snapshot.dataSources).map(([key, value]) => (
+                  <TreeNode key={key} name={key} value={value} depth={0} path={`ds.${key}`} />
+                ))}
+              </>
+            )}
           </div>
         )}
       </div>
