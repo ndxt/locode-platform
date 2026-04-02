@@ -13,6 +13,7 @@ export default defineConfig({
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../../packages/editor-plugins/api/src/index.ts'),
       '@shenbi/editor-plugin-files': path.resolve(__dirname, '../../packages/editor-plugins/files/src/index.ts'),
       '@shenbi/editor-plugin-setter': path.resolve(__dirname, '../../packages/editor-plugins/setter/src/index.ts'),
+      '@shenbi/expression-input': path.resolve(__dirname, '../../packages/expression-input/src/index.ts'),
       '@shenbi/editor-plugin-ai-chat': path.resolve(__dirname, '../../packages/editor-plugins/ai-chat/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),

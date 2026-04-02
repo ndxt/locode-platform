@@ -63,6 +63,9 @@ export interface CreateFilesHostCommandsPluginOptions {
 
 export function createWorkspaceFilesHostAdapter(
   workspace: WorkspaceFilesHostSource,
+  options?: {
+    problemCountByFileId?: Record<string, number> | undefined;
+  },
 ): FilesHostAdapter {
   const activeFileId = workspace.tabSnapshot.activeTabId;
   return {
@@ -70,6 +73,9 @@ export function createWorkspaceFilesHostAdapter(
       tree: workspace.fsTree,
       activeFileId,
       dirtyFileIds: workspace.dirtyFileIds,
+      ...(options?.problemCountByFileId
+        ? { problemCountByFileId: options.problemCountByFileId }
+        : {}),
       statusText: workspace.fileExplorerStatusText,
       canSaveActiveFile: Boolean(
         activeFileId && workspace.dirtyFileIds.has(activeFileId),

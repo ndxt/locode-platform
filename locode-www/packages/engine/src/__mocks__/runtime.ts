@@ -14,6 +14,7 @@ export function createMockRuntime(
   const runtime: MockRuntime = {
     state: { ...initialState },
     computed: {},
+    dataSources: {},
     dialogPayloads: {},
     __executedActions: [],
     __refs: {},
@@ -38,7 +39,7 @@ export function createMockRuntime(
         state: runtime.state,
         params: {},
         computed: runtime.computed,
-        ds: {},
+        ds: runtime.dataSources,
         refs: runtime.__refs,
         utils: {},
         ...extra

@@ -1,0 +1,1350 @@
+/* ========================================================================= */
+/* Action Flow Editor — Nested Block-Flow Styles                            */
+/* ========================================================================= */
+
+/* ---- Container ---- */
+.action-flow {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 12px;
+  overflow: hidden;
+}
+
+/* ---- Header Bar ---- */
+.action-flow__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  height: 40px;
+  border-bottom: 1px solid var(--color-border-ide);
+  background: var(--color-bg-panel);
+  flex-shrink: 0;
+}
+
+.action-flow__header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.action-flow__header-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.action-flow__header-title--error {
+  color: #ef4444;
+}
+
+.action-flow__header-error-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #ef4444 45%, transparent);
+  background: color-mix(in srgb, #ef4444 18%, transparent);
+  color: #ef4444;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 6px;
+}
+
+.action-flow__header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ========================================================================= */
+/* Method Params Editor                                                      */
+/* ========================================================================= */
+
+.af-params {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border-ide);
+  background: var(--color-bg-canvas);
+  font-size: 11px;
+}
+
+.af-params__label {
+  font-weight: 600;
+  color: var(--color-text-muted);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 10px;
+}
+
+.af-params__list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.af-params__empty {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.af-params__tag {
+  background: var(--color-node-bg);
+  border: 1px solid var(--color-border-ide);
+  padding: 2px 8px;
+  border-radius: 12px;
+  color: var(--color-text-primary);
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  font-size: 10px;
+}
+
+.af-params__edit-btn {
+  background: transparent;
+  border: 1px dashed var(--color-border-ide);
+  border-radius: 12px;
+  padding: 2px 8px;
+  color: var(--color-primary);
+  cursor: pointer;
+  margin-left: 4px;
+  font-size: 10px;
+  transition: all 0.1s ease;
+}
+
+.af-params__edit-btn:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
+
+.af-params--editing {
+  background: var(--color-primary-bg);
+  border-bottom-color: var(--color-primary);
+}
+
+.af-params__edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.af-params__input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.af-params__input {
+  flex: 1;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-ide);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  color: var(--color-text-primary);
+  outline: none;
+}
+
+.af-params__input:focus {
+  border-color: var(--color-primary);
+}
+
+.af-params__del-btn {
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.af-params__del-btn:hover {
+  background: var(--color-bg-panel);
+  color: var(--color-text-primary);
+}
+
+.af-params__add-btn {
+  background: transparent;
+  border: 1px dashed var(--color-border-ide);
+  color: var(--color-text-secondary);
+  padding: 6px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.af-params__add-btn:hover {
+  border-color: var(--color-text-secondary);
+  color: var(--color-text-primary);
+}
+
+.af-params__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.af-params__btn {
+  background: transparent;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 4px;
+  padding: 4px 10px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.af-params__btn--primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-inverse);
+}
+
+.action-flow__badge {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.action-flow__badge--params {
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 25%, transparent);
+}
+
+.action-flow__badge--count {
+  background: var(--color-active-bg);
+  color: var(--color-text-secondary);
+}
+
+.action-flow__header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.action-flow__header-btn:hover {
+  background: var(--color-hover-bg);
+  color: var(--color-text-primary);
+  border-color: var(--color-border-hover);
+}
+
+.action-flow__header-btn--active {
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  border-color: var(--color-primary);
+}
+
+.action-flow__header-btn--active:hover {
+  background: var(--color-primary-hover);
+  color: var(--color-text-inverse);
+}
+
+.action-flow__close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.action-flow__close-btn:hover {
+  background: var(--color-hover-bg);
+  color: var(--color-text-primary);
+}
+
+/* ---- Scrollable Body ---- */
+.action-flow__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+/* ---- JSON Editor Mode ---- */
+.action-flow__json-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+}
+
+.action-flow__json-textarea {
+  flex: 1;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 8px;
+  background: var(--color-bg-panel);
+  color: var(--color-text-primary);
+  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  outline: none;
+  resize: none;
+  transition: border-color 0.15s ease;
+}
+
+.action-flow__json-textarea:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-bg);
+}
+
+.action-flow__json-error {
+  font-size: 11px;
+  color: var(--color-danger);
+  padding: 0 4px;
+}
+
+.action-flow__json-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.action-flow__save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border: none;
+  border-radius: 6px;
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.action-flow__save-btn:hover {
+  background: var(--color-primary-hover);
+}
+
+/* ---- Empty State ---- */
+.action-flow__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.action-flow__empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--color-active-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+}
+
+/* ---- Flow Canvas (vertical sequence) ---- */
+.action-flow__canvas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding-bottom: 32px;
+}
+
+
+/* ========================================================================= */
+/* Connector + Insert Point                                                  */
+/* Hover-reveal pattern: subtle gap by default, full-width dashed line       */
+/* with centered ⊕ on hover. Aligns perfectly at any nesting depth.          */
+/* ========================================================================= */
+
+.af-connector {
+  position: relative;
+  width: 100%;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.af-connector--compact {
+  height: 18px;
+}
+
+/* Horizontal dashed line — hidden by default, revealed on hover */
+.af-connector__rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0;
+  border-top: 1.5px dashed var(--color-text-muted);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.af-connector:hover .af-connector__rule {
+  opacity: 0.35;
+}
+
+.af-connector--active .af-connector__rule {
+  border-top-color: var(--color-primary);
+  opacity: 0.5;
+}
+
+/* Centered ⊕ button — hidden by default */
+.af-connector__btn {
+  position: relative;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-text-muted);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: scale(0.8);
+}
+
+.af-connector:hover .af-connector__btn {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.af-connector__btn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-primary-bg);
+  transform: scale(1.1);
+  box-shadow: 0 0 0 3px var(--color-bg-canvas);
+}
+
+/* Active state — search is open */
+.af-connector--active .af-connector__btn,
+.af-connector__btn--active {
+  opacity: 1;
+  transform: scale(1);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  box-shadow: 0 0 0 3px var(--color-bg-canvas), 0 2px 8px var(--color-primary-bg);
+}
+
+.af-connector--compact .af-connector__btn {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- Action Picker (Portal at body level) ---- */
+.af-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+}
+
+.af-picker {
+  position: fixed;
+  z-index: 99999;
+  width: 420px;
+  max-height: 440px;
+  background: var(--color-bg-panel);
+  border: 1px solid var(--color-border-ide);
+  border-radius: 12px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255,255,255,0.04) inset;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: af-picker-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes af-picker-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Search bar */
+.af-picker__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border-ide);
+  flex-shrink: 0;
+}
+
+.af-picker__search svg {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.af-picker__search-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  outline: none;
+}
+
+.af-picker__search-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* Scrollable body */
+.af-picker__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 10px 10px;
+}
+
+/* Category group */
+.af-picker__group {
+  margin-bottom: 6px;
+}
+
+.af-picker__group-title {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-muted);
+  padding: 8px 4px 4px;
+  user-select: none;
+}
+
+/* Grid of action tiles */
+.af-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+/* Individual tile */
+.af-picker__tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  min-width: 0;
+}
+
+.af-picker__tile:hover {
+  background: var(--color-primary-bg);
+  border-color: var(--color-primary);
+}
+
+.af-picker__tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.af-picker__tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.af-picker__tile-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.af-picker__tile-type {
+  font-size: 8px;
+  color: var(--color-text-muted);
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+}
+
+.af-picker__empty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+
+/* ========================================================================= */
+/* Action Card                                                               */
+/* ========================================================================= */
+
+.af-card {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--color-node-border);
+  background: var(--color-node-bg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  overflow: visible;
+  cursor: pointer;
+}
+
+.af-card:hover {
+  border-color: var(--color-border-hover);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.af-card--active {
+  box-shadow: 0 0 0 1px var(--af-accent, var(--color-primary)),
+              0 2px 12px rgba(0, 0, 0, 0.2);
+  border-color: var(--af-accent, var(--color-primary));
+}
+
+.af-card--error {
+  border-color: color-mix(in srgb, #ef4444 65%, var(--color-node-border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, #ef4444 45%, transparent);
+}
+
+.af-card--executing {
+  border-color: color-mix(in srgb, #22c55e 55%, var(--af-accent, var(--color-primary)));
+  box-shadow: 0 0 0 1px color-mix(in srgb, #22c55e 50%, transparent),
+              0 0 0 4px color-mix(in srgb, #22c55e 18%, transparent);
+}
+
+.af-card--nested {
+  background: var(--color-node-bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  border-color: var(--color-border-ide);
+}
+
+.af-card--nested:hover {
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+}
+
+.af-card--dragging {
+  opacity: 0.3;
+}
+
+.af-card--overlay {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  border-color: var(--color-primary);
+  cursor: grabbing;
+  transform: rotate(1.5deg);
+  opacity: 0.95;
+}
+
+/* ---- Left Accent Strip ---- */
+.af-card__accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 8px 0 0 8px;
+  background: var(--af-accent, var(--color-primary));
+}
+
+/* ---- Card Header ---- */
+.af-card__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  min-height: 36px;
+}
+
+.af-card--nested .af-card__header {
+  padding: 6px 8px 6px 12px;
+  min-height: 30px;
+}
+
+/* Drag Handle */
+.af-card__drag-handle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 10px;
+  padding: 4px 0;
+  cursor: grab;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.af-card:hover .af-card__drag-handle {
+  opacity: 1;
+}
+
+.af-card__drag-handle:active {
+  cursor: grabbing;
+  color: var(--color-text-primary);
+}
+
+.af-card__drag-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Icon */
+.af-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.af-card--nested .af-card__icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+/* Text */
+.af-card__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.af-card__type {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--af-accent, var(--color-text-secondary));
+  line-height: 1;
+}
+
+.af-card--nested .af-card__type {
+  font-size: 9px;
+}
+
+.af-card__summary {
+  font-size: 11px;
+  color: var(--color-text-primary);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.3;
+  opacity: 0.85;
+}
+
+.af-card__error-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #ef4444 40%, transparent);
+  background: color-mix(in srgb, #ef4444 16%, transparent);
+  color: #ef4444;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  flex-shrink: 0;
+}
+
+.af-card--nested .af-card__summary {
+  font-size: 10px;
+}
+
+/* Delete Button */
+.af-card__delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.af-card:hover .af-card__delete {
+  opacity: 1;
+}
+
+.af-card__delete:hover {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.af-card__breakpoint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0.75;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.af-card__breakpoint:hover {
+  background: color-mix(in srgb, #ef4444 18%, transparent);
+  opacity: 1;
+}
+
+.af-card__breakpoint-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: transparent;
+  transition: all 0.15s ease;
+}
+
+.af-card__breakpoint--active {
+  color: #ef4444;
+  opacity: 1;
+}
+
+.af-card__breakpoint--active .af-card__breakpoint-dot {
+  background: currentColor;
+}
+
+.af-card__breakpoint--executing {
+  box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 30%, transparent);
+}
+
+
+/* ========================================================================= */
+/* Card Body — inline setter + sub-chain lanes                              */
+/* ========================================================================= */
+
+.af-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 10px 8px 14px;
+}
+
+.af-card--nested .af-card__body {
+  padding: 0 8px 6px 12px;
+}
+
+
+/* ---- Inline Setter (property form) ---- */
+.af-setter {
+  border: 1px solid var(--color-border-ide);
+  border-radius: 6px;
+  background: var(--color-bg-canvas);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: af-setter-in 0.15s ease-out;
+}
+
+@keyframes af-setter-in {
+  from { opacity: 0; max-height: 0; }
+  to   { opacity: 1; max-height: 500px; }
+}
+
+.af-setter__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.af-setter__field--error {
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, #ef4444 45%, transparent);
+  background: color-mix(in srgb, #ef4444 7%, transparent);
+}
+
+.af-setter__field-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.af-setter__field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  letter-spacing: 0.2px;
+}
+
+.af-setter__field-required {
+  font-size: 9px;
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.af-setter__field-desc {
+  font-size: 10px;
+  color: var(--color-text-muted);
+  line-height: 1.3;
+  margin-left: auto;
+}
+
+.af-setter__field-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #ef4444 18%, transparent);
+  border: 1px solid color-mix(in srgb, #ef4444 40%, transparent);
+  color: #ef4444;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 4px;
+  margin-left: 6px;
+}
+
+.af-setter__input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 4px;
+  background: var(--color-bg-panel);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  box-sizing: border-box;
+}
+
+.af-setter__input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-bg);
+}
+
+.af-setter__input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.af-setter__input--error {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #ef4444 40%, transparent);
+}
+
+.af-setter__input--expression {
+  border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border-ide));
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-bg-panel));
+}
+
+/* ExpressionInput (Lexical) wrapper inside the setter */
+.af-setter__expr-input {
+  width: 100%;
+}
+
+.af-setter__expr-input .expression-editor {
+  font-size: 11px;
+  border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border-ide));
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-bg-panel));
+}
+
+.af-setter__expr-input--error .expression-editor {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #ef4444 40%, transparent);
+}
+
+.af-setter__suggest {
+  position: relative;
+}
+
+.af-setter__suggest-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 6px;
+  background: var(--color-bg-panel);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+  z-index: 30;
+}
+
+.af-setter__suggest-item {
+  padding: 5px 8px;
+  border-radius: 4px;
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.af-setter__suggest-item:hover,
+.af-setter__suggest-item--active {
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+}
+
+.af-setter__select {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 4px;
+  background: var(--color-bg-panel);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+  box-sizing: border-box;
+}
+
+.af-setter__select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-bg);
+}
+
+.af-setter__select option {
+  background: var(--color-bg-panel);
+  color: var(--color-text-primary);
+}
+
+.af-setter__select--error {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #ef4444 40%, transparent);
+}
+
+.af-setter__checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--color-text-primary);
+}
+
+.af-setter__checkbox-row input[type="checkbox"] {
+  accent-color: var(--color-primary);
+  width: 13px;
+  height: 13px;
+}
+
+.af-setter__no-params {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding: 6px 0;
+}
+
+.af-setter__no-contract {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.af-setter__field-error-message {
+  font-size: 10px;
+  color: #ef4444;
+  line-height: 1.35;
+}
+
+
+/* ========================================================================= */
+/* Sub-Chain Lanes — Lightweight collapsible sections                        */
+/* Replaces the heavy bordered-box approach with indented accent-line        */
+/* ========================================================================= */
+
+.af-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+/* ---- Lane: collapsible sub-chain section ---- */
+
+/* Lane header — clickable toggle row */
+.af-lane__toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.12s ease;
+  text-align: left;
+}
+
+.af-lane__toggle:hover {
+  background: var(--color-hover-bg);
+}
+
+.af-lane__arrow {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.af-lane__arrow--open {
+  transform: rotate(90deg);
+}
+
+.af-lane__label {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--af-lane-color, var(--color-text-secondary));
+}
+
+.af-lane__count {
+  font-size: 9px;
+  color: var(--color-text-muted);
+  margin-left: 2px;
+}
+
+.af-lane__add-inline {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  color: var(--af-lane-color, var(--color-text-muted));
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.af-lane__toggle:hover .af-lane__add-inline {
+  opacity: 1;
+}
+
+/* Lane content — indented with left accent bar */
+.af-lane__content {
+  display: flex;
+  margin-left: 6px;
+  margin-top: 2px;
+  animation: af-lane-expand 0.15s ease-out;
+}
+
+@keyframes af-lane-expand {
+  from { opacity: 0; max-height: 0; }
+  to   { opacity: 1; max-height: 2000px; }
+}
+
+.af-lane__bar {
+  width: 2px;
+  border-radius: 1px;
+  background: var(--af-lane-color, var(--color-border-ide));
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.af-lane__body {
+  flex: 1;
+  padding: 4px 0 4px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.af-lane__body > .af-card-wrapper {
+  width: 100%;
+}
+
+/* Lane empty hint */
+.af-lane__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0;
+  width: 100%;
+}
+
+/* Drop target indicator — shown when dragging a card over this lane */
+.af-lane__body--drop-target {
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  border-radius: 4px;
+  outline: 1.5px dashed var(--color-primary);
+  outline-offset: -1px;
+  transition: background 0.15s ease, outline-color 0.15s ease;
+}
+
+
+/* ========================================================================= */
+/* Flow List (left sidebar items)                                            */
+/* ========================================================================= */
+
+.af-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+  position: relative;
+}
+
+.af-list-item:hover {
+  background: var(--color-hover-bg);
+}
+
+.af-list-item--active {
+  background: var(--color-primary-bg);
+}
+
+.af-list-item__icon {
+  flex-shrink: 0;
+}
+
+.af-list-item__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.af-list-item__name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.af-list-item--active .af-list-item__name {
+  color: var(--color-primary);
+}
+
+.af-list-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--color-text-muted);
+}
+
+.af-list-item__delete {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.15s ease;
+}
+
+.af-list-item:hover .af-list-item__delete {
+  opacity: 1;
+}
+
+.af-list-item__delete:hover {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.af-list-item__chevron {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.af-list-item:hover .af-list-item__chevron,
+.af-list-item--active .af-list-item__chevron {
+  opacity: 1;
+}
+
+.af-list-item--active .af-list-item__chevron {
+  color: var(--color-primary);
+}

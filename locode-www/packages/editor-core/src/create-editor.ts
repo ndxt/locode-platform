@@ -70,15 +70,18 @@ function validatePageSchema(schema: unknown): asserts schema is PageSchema {
   if (schema.name !== undefined && typeof schema.name !== 'string') {
     throw new Error('schema.name must be a string');
   }
-  if (!('body' in schema)) {
-    throw new Error('schema.body is required');
-  }
-  const body = schema.body;
-  const isValidBody = Array.isArray(body)
-    ? body.every((item) => isSchemaNode(item))
-    : isSchemaNode(body);
-  if (!isValidBody) {
-    throw new Error('schema.body must be a schema node or schema node array');
+  const isPage = !('type' in schema) || (schema as any).type === 'page';
+  if (isPage) {
+    if (!('body' in schema)) {
+      throw new Error('schema.body is required');
+    }
+    const body = schema.body;
+    const isValidBody = Array.isArray(body)
+      ? body.every((item) => isSchemaNode(item))
+      : isSchemaNode(body);
+    if (!isValidBody) {
+      throw new Error('schema.body must be a schema node or schema node array');
+    }
   }
 }
 
@@ -1205,6 +1208,18 @@ function registerTabCommands(
         readOnlyReason,
         generationUpdatedAt,
       } = extractTabSyncStateArgs(args, existingTab.fileType);
+      if (existingTab.fileType === 'api') {
+        const gatewaySchema = schema as { nodes?: unknown[]; edges?: unknown[]; type?: unknown } | undefined;
+        console.warn('[gateway-import-debug] tab.syncState received', {
+          fileId,
+          hasSchema: schema !== undefined,
+          isDirty,
+          activeTabId: tabManager.getActiveTabId(),
+          schemaType: gatewaySchema?.type,
+          nodes: Array.isArray(gatewaySchema?.nodes) ? gatewaySchema?.nodes.length : undefined,
+          edges: Array.isArray(gatewaySchema?.edges) ? gatewaySchema?.edges.length : undefined,
+        });
+      }
       const session = getSessionSnapshot(fileId);
       if (!session) {
         return { synced: false };
@@ -1249,6 +1264,18 @@ function registerTabCommands(
         } else if (typeof isDirty === 'boolean') {
           state.setDirty(isDirty);
         }
+      }
+
+      if (existingTab.fileType === 'api') {
+        const syncedSession = sessions.getSession(fileId);
+        const working = syncedSession?.workingContent as { nodes?: unknown[]; edges?: unknown[]; type?: unknown } | undefined;
+        console.warn('[gateway-import-debug] tab.syncState applied', {
+          fileId,
+          sessionOwner: syncedSession?.owner,
+          sessionType: working?.type,
+          sessionNodes: Array.isArray(working?.nodes) ? working?.nodes.length : undefined,
+          sessionEdges: Array.isArray(working?.edges) ? working?.edges.length : undefined,
+        });
       }
 
       if (dirtyChanged) {

@@ -301,6 +301,525 @@ describe('runtime/action-executor', () => {
     expect(dispatch).toHaveBeenNthCalledWith(2, { type: 'SET', key: 'done', value: true });
   });
 
+  it('fetch 会发出 start/success 调试事件', async () => {
+    const fetcher = vi.fn().mockResolvedValue(createResponse({ ok: true }, true, 200));
+    const onDebugEvent = vi.fn();
+
+    await executeActions(
+      [{
+        type: 'fetch',
+        method: 'POST',
+        url: '/api/logs',
+        data: { id: '{{state.id}}' },
+      }],
+      createCtx({ id: 101 }),
+      vi.fn(),
+      createOptions({
+        fetcher,
+        onDebugEvent,
+      }),
+    );
+
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'fetch',
+      phase: 'start',
+      request: expect.objectContaining({
+        method: 'POST',
+        url: '/api/logs',
+      }),
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'fetch',
+      phase: 'success',
+      status: 200,
+      response: { ok: true },
+    }));
+  });
+
+  it('fetch 会在失败时发出 error 调试事件', async () => {
+    const fetcher = vi.fn().mockResolvedValue(createResponse({ error: 'bad' }, false, 500));
+    const onDebugEvent = vi.fn();
+
+    await executeActions(
+      [{
+        type: 'fetch',
+        method: 'GET',
+        url: '/api/fail',
+      }],
+      createCtx(),
+      vi.fn(),
+      createOptions({
+        fetcher,
+        onDebugEvent,
+      }),
+    );
+
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'fetch',
+      phase: 'start',
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'fetch',
+      phase: 'error',
+      status: 500,
+      response: { error: 'bad' },
+    }));
+  });
+
+  it('callGateway 会发出 success 调试事件并附带轨迹', async () => {
+    const onDebugEvent = vi.fn();
+    const gatewayDocument = {
+      id: 'gw-1',
+      name: 'GW',
+      type: 'api-gateway' as const,
+      nodes: [
+        {
+          id: 'start-1',
+          kind: 'start',
+          label: '开始',
+          position: { x: 0, y: 0 },
+          config: { httpMethod: 'GET', path: '/demo' },
+        },
+        {
+          id: 'end-1',
+          kind: 'end',
+          label: '结束',
+          position: { x: 100, y: 0 },
+          config: { resultType: 'data' },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-1',
+          source: 'start-1',
+          sourceHandle: 'request',
+          target: 'end-1',
+          targetHandle: 'input',
+        },
+      ],
+    };
+
+    await executeActions(
+      [{
+        type: 'callGateway',
+        gatewayFileId: 'gw-1',
+      }],
+      createCtx(),
+      vi.fn(),
+      createOptions({
+        gatewayLoader: vi.fn(async () => gatewayDocument),
+        onDebugEvent,
+      }),
+    );
+
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'callGateway',
+      phase: 'start',
+      request: expect.objectContaining({ gatewayFileId: 'gw-1' }),
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'callGateway',
+      phase: 'success',
+      status: 200,
+      traceLogs: expect.arrayContaining([
+        expect.objectContaining({ kind: 'start' }),
+        expect.objectContaining({ kind: 'end' }),
+      ]),
+    }));
+  });
+
+  it('callGateway 会在失败时发出 error 调试事件', async () => {
+    const onDebugEvent = vi.fn();
+
+    await executeActions(
+      [{
+        type: 'callGateway',
+        gatewayFileId: 'gw-fail',
+      }],
+      createCtx(),
+      vi.fn(),
+      createOptions({
+        gatewayLoader: vi.fn(async () => {
+          throw new Error('boom');
+        }),
+        onDebugEvent,
+      }),
+    );
+
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'callGateway',
+      phase: 'start',
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'callGateway',
+      phase: 'error',
+      error: expect.any(Error),
+    }));
+  });
+
+  it('动作级调试会发出 before/after 事件并携带 path/depth', async () => {
+    const onActionDebugEvent = vi.fn();
+
+    await executeActions(
+      [{
+        type: 'condition',
+        if: true,
+        then: [{ type: 'setState', key: 'ok', value: true }],
+      }],
+      createCtx(),
+      vi.fn(),
+      createOptions({ onActionDebugEvent }),
+    );
+
+    const beforeEvents = onActionDebugEvent.mock.calls
+      .map((call) => call[0])
+      .filter((event) => event.phase === 'before');
+    const afterEvents = onActionDebugEvent.mock.calls
+      .map((call) => call[0])
+      .filter((event) => event.phase === 'after');
+
+    expect(beforeEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        actionType: 'condition',
+        actionPath: '0',
+        depth: 0,
+      }),
+      expect.objectContaining({
+        actionType: 'setState',
+        actionPath: '0.then.0',
+        depth: 1,
+      }),
+    ]));
+    expect(afterEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        actionType: 'condition',
+        actionPath: '0',
+        depth: 0,
+        duration: expect.any(Number),
+      }),
+      expect.objectContaining({
+        actionType: 'setState',
+        actionPath: '0.then.0',
+        depth: 1,
+        duration: expect.any(Number),
+      }),
+    ]));
+  });
+
+  it('动作级调试支持暂停与恢复', async () => {
+    const onActionDebugEvent = vi.fn();
+    const dispatch = vi.fn();
+    let pausedOnce = false;
+    let resolveResume!: () => void;
+    const resumeSignal = new Promise<void>((resolve) => {
+      resolveResume = resolve;
+    });
+
+    const execution = executeActions(
+      [{ type: 'setState', key: 'name', value: 'Tom' }],
+      createCtx(),
+      dispatch,
+      createOptions({
+        onActionDebugEvent,
+        actionDebugController: {
+          beforeAction: () => {
+            if (pausedOnce) {
+              return;
+            }
+            pausedOnce = true;
+            return { pause: true, reason: 'breakpoint' };
+          },
+          waitForResume: () => resumeSignal,
+        },
+      }),
+    );
+
+    await Promise.resolve();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'pause',
+      reason: 'breakpoint',
+    }));
+
+    resolveResume();
+    await execution;
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'name', value: 'Tom' });
+    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'resume',
+      reason: 'breakpoint',
+    }));
+  });
+
+  it('step-over: condition 子链不停，同层下一个 action 停', async () => {
+    const onActionDebugEvent = vi.fn();
+    const dispatch = vi.fn();
+    const pauseLog: { path: string; depth: number; phase: string }[] = [];
+    let stepOverDepth: number | null = null;
+    let stepOverExecutionId: string | null = null;
+    let firstPaused = false;
+    let resolveResume!: () => void;
+    const resumeSignal = new Promise<void>((resolve) => {
+      resolveResume = resolve;
+    });
+
+    const execution = executeActions(
+      [
+        {
+          type: 'condition',
+          if: true,
+          then: [{ type: 'setState', key: 'inner', value: 'yes' }],
+        },
+        { type: 'setState', key: 'after', value: 'done' },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        onActionDebugEvent: (event) => {
+          onActionDebugEvent(event);
+          pauseLog.push({ path: event.actionPath, depth: event.depth, phase: event.phase });
+        },
+        actionDebugController: {
+          beforeAction: (frame) => {
+            // Pause on first action (condition at depth 0)
+            if (!firstPaused) {
+              firstPaused = true;
+              return { pause: true, reason: 'breakpoint' };
+            }
+            // After step-over: only pause at same or outer depth within same execution
+            if (
+              stepOverExecutionId === frame.executionId &&
+              frame.depth <= (stepOverDepth ?? frame.depth)
+            ) {
+              stepOverDepth = null;
+              stepOverExecutionId = null;
+              return { pause: true, reason: 'step-over' };
+            }
+          },
+          waitForResume: (frame) => {
+            if (!stepOverExecutionId) {
+              // First pause: simulate "Step Over" by recording baseline and resuming
+              stepOverDepth = frame.depth;
+              stepOverExecutionId = frame.executionId;
+              return resumeSignal;
+            }
+            // step-over pause: resolve immediately
+            return Promise.resolve();
+          },
+        },
+      }),
+    );
+
+    // Still paused at the condition action
+    await Promise.resolve();
+    expect(dispatch).not.toHaveBeenCalled();
+
+    // Resume → step over
+    resolveResume();
+    await execution;
+
+    // The condition's then branch at depth 1 should NOT have triggered a pause
+    const pausePhases = pauseLog.filter((e) => e.phase === 'pause');
+    expect(pausePhases).toHaveLength(2); // breakpoint on condition, step-over on 'after'
+    expect(pausePhases[0]).toMatchObject({ path: '0', depth: 0 }); // condition
+    expect(pausePhases[1]).toMatchObject({ path: '1', depth: 0 }); // setState after condition
+
+    // Both actions ran
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'inner', value: 'yes' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'after', value: 'done' });
+  });
+
+  it('step-over: callMethod 子链不停', async () => {
+    const dispatch = vi.fn();
+    const pauseLog: { path: string; depth: number; type: string }[] = [];
+    let stepOverActive = false;
+    let stepOverDepth: number | null = null;
+    let stepOverExecId: string | null = null;
+    let resolveFirst!: () => void;
+    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+
+    const execution = executeActions(
+      [
+        { type: 'callMethod', name: 'myMethod' },
+        { type: 'setState', key: 'after', value: 'ok' },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        methods: {
+          myMethod: {
+            body: [
+              { type: 'setState', key: 'x', value: 1 },
+              { type: 'setState', key: 'y', value: 2 },
+            ],
+          },
+        },
+        onActionDebugEvent: (event) => {
+          if (event.phase === 'before') {
+            pauseLog.push({ path: event.actionPath, depth: event.depth, type: event.actionType });
+          }
+        },
+        actionDebugController: {
+          beforeAction: (frame) => {
+            if (!stepOverActive && frame.depth === 0 && frame.actionType === 'callMethod') {
+              return { pause: true, reason: 'breakpoint' };
+            }
+            if (stepOverActive && stepOverExecId === frame.executionId && frame.depth <= (stepOverDepth ?? 0)) {
+              stepOverActive = false;
+              return { pause: true, reason: 'step-over' };
+            }
+          },
+          waitForResume: (frame) => {
+            if (!stepOverActive) {
+              stepOverActive = true;
+              stepOverDepth = frame.depth;
+              stepOverExecId = frame.executionId;
+              return firstSignal;
+            }
+            return Promise.resolve();
+          },
+        },
+      }),
+    );
+
+    await Promise.resolve();
+    resolveFirst();
+    await execution;
+
+    // Method body (depth 1) should not have paused, but setState 'after' (depth 0) should
+    const depth0Before = pauseLog.filter((e) => e.depth === 0);
+    const depth1Before = pauseLog.filter((e) => e.depth === 1);
+    expect(depth0Before.map((e) => e.type)).toEqual(['callMethod', 'setState']);
+    expect(depth1Before).toHaveLength(2); // two setStates in method body
+    // Both method body actions executed
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'x', value: 1 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'y', value: 2 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'after', value: 'ok' });
+  });
+
+  it('step-over: loop body 不停', async () => {
+    const dispatch = vi.fn();
+    let paused = false;
+    let stepDepth: number | null = null;
+    let stepExecId: string | null = null;
+    let resolveFirst!: () => void;
+    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+
+    const execution = executeActions(
+      [
+        { type: 'loop', data: ['a', 'b'], body: [{ type: 'setState', key: 'item', value: '{{item}}' }] },
+        { type: 'setState', key: 'done', value: true },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        actionDebugController: {
+          beforeAction: (frame) => {
+            if (!paused && frame.depth === 0 && frame.actionType === 'loop') {
+              return { pause: true, reason: 'breakpoint' };
+            }
+            if (stepExecId === frame.executionId && frame.depth <= (stepDepth ?? 0)) {
+              stepExecId = null;
+              return { pause: true, reason: 'step-over' };
+            }
+          },
+          waitForResume: (frame) => {
+            if (!paused) {
+              paused = true;
+              stepDepth = frame.depth;
+              stepExecId = frame.executionId;
+              return firstSignal;
+            }
+            return Promise.resolve();
+          },
+        },
+      }),
+    );
+
+    await Promise.resolve();
+    resolveFirst();
+    await execution;
+
+    // Loop body items at depth 1 should have run without pausing
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'item', value: 'a' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'item', value: 'b' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'done', value: true });
+  });
+
+  it('step-over: batch 子链不停', async () => {
+    const dispatch = vi.fn();
+    let paused = false;
+    let stepDepth: number | null = null;
+    let stepExecId: string | null = null;
+    let resolveFirst!: () => void;
+    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+
+    const execution = executeActions(
+      [
+        { type: 'batch', actions: [
+          { type: 'setState', key: 'a', value: 1 },
+          { type: 'setState', key: 'b', value: 2 },
+        ]},
+        { type: 'setState', key: 'after', value: 'ok' },
+      ],
+      createCtx(),
+      dispatch,
+      createOptions({
+        actionDebugController: {
+          beforeAction: (frame) => {
+            if (!paused && frame.depth === 0 && frame.actionType === 'batch') {
+              return { pause: true, reason: 'breakpoint' };
+            }
+            if (stepExecId === frame.executionId && frame.depth <= (stepDepth ?? 0)) {
+              stepExecId = null;
+              return { pause: true, reason: 'step-over' };
+            }
+          },
+          waitForResume: (frame) => {
+            if (!paused) {
+              paused = true;
+              stepDepth = frame.depth;
+              stepExecId = frame.executionId;
+              return firstSignal;
+            }
+            return Promise.resolve();
+          },
+        },
+      }),
+    );
+
+    await Promise.resolve();
+    resolveFirst();
+    await execution;
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'a', value: 1 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'b', value: 2 });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'after', value: 'ok' });
+  });
+  it('动作抛错时会发出 error 事件', async () => {
+    const onActionDebugEvent = vi.fn();
+
+    await expect(
+      executeActions(
+        [{ type: 'validate', formRef: 'missing-form' }],
+        createCtx(),
+        vi.fn(),
+        createOptions({ onActionDebugEvent }),
+      ),
+    ).rejects.toThrow('missing-form');
+
+    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
+      phase: 'error',
+      actionType: 'validate',
+      actionPath: '0',
+      error: expect.any(Error),
+    }));
+  });
+
   it('modal/drawer 会写入显隐状态和 payload', async () => {
     const dispatch = vi.fn();
     const action: ActionChain = [

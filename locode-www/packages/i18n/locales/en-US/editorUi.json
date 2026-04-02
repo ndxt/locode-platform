@@ -180,15 +180,58 @@
   "workbench": {
     "components": "Components",
     "sitemap": "Sitemap",
-    "outline": "Search",
+    "outline": "Outline",
     "workflow": "Workflow",
-    "data": "Database",
+    "data": "Context",
     "dict": "Data Dictionary",
     "permission": "Permission",
     "debug": "Debug",
     "release": "Release",
     "extensions": "Extensions",
     "settings": "Settings"
+  },
+  "console": {
+    "problems": "Problems",
+    "output": "Output",
+    "debug": "Debug",
+    "terminal": "Terminal",
+    "actions": "Actions & Logic",
+    "gatewayExecution": "Gateway Debug",
+    "pageDebug": {
+      "title": "Debug",
+      "trace": "Actions Trace",
+      "detail": "Step Detail",
+      "runtime": "Runtime Data",
+      "continue": "Continue",
+      "stepOver": "Step Over",
+      "clear": "Clear",
+      "empty": "No action trace yet.",
+      "select": "Select a trace item.",
+      "state": "State",
+      "computed": "Computed",
+      "datasource": "DataSources",
+      "apply": "Apply",
+      "reset": "Reset",
+      "noContext": "No debug context for the current file."
+    },
+    "runtimeLogs": {
+      "title": "Logs",
+      "count": "{{count}} entries",
+      "running": "{{count}} running",
+      "idle": "Idle",
+      "clear": "Clear",
+      "empty": "No logs for the current file.",
+      "selectHint": "Select a log entry to view details.",
+      "noContext": "No log context for the current file.",
+      "request": "Request",
+      "response": "Response",
+      "error": "Error",
+      "trace": "Gateway Trace ({{count}})"
+    },
+    "logs": {
+      "engineStarted": "Shenbi Preview Engine started successfully.",
+      "pageLoaded": "Page '{name}' loaded."
+    }
   },
   "statusBar": {
     "ready": "Ready",
@@ -257,10 +300,22 @@
   "pagePanel": {
     "title": "Page State (Page Data)",
     "params": "Page Params",
-    "stateData": "State Data (State / Computed)",
+    "stateData": "State Data",
+    "computed": "Computed",
     "methods": "Methods",
+    "dataSources": "DataSources",
+    "watchers": "Watchers",
+    "lifecycle": "Lifecycle",
+    "syncToUrl": "SyncToUrl",
     "contextData": "Context Data",
-    "addState": "Add State Parameter"
+    "addState": "Add State Parameter",
+    "paramPlaceholder": "Param Name (e.g., projectId)",
+    "statePlaceholder": "Variable Name (e.g., modalVisible)",
+    "methodPlaceholder": "Method Name (e.g., onSubmit)",
+    "defaultValuePlaceholder": "Default Value (optional, JSON supported)",
+    "empty": "No {{category}}",
+    "noMethods": "No methods or actions",
+    "noSchema": "Current file is not a page type and has no page data to display."
   },
   "schemaTree": {
     "hidden": "Hidden"

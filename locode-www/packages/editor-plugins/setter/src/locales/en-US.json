@@ -81,10 +81,53 @@
     "oneAction": "1 action",
     "editHint": "Edit ActionChain JSON directly. Changes are saved on blur."
   },
+  "pageEvents": {
+    "lifecycleTitle": "Page Lifecycle",
+    "watchersTitle": "Page Watchers",
+    "watchersHint": "Watch state/params changes and call context.methods.",
+    "emptyWatchers": "No watcher yet. Click \"Add\" to create one.",
+    "watchSourceState": "Watch State",
+    "watchSourceParams": "Watch Params",
+    "watchPathPlaceholder": "e.g. state.loading params.values",
+    "watcherTitle": "Watcher #{{index}}",
+    "selectMethod": "Select method to trigger",
+    "enabled": "Enabled",
+    "none": "None",
+    "onLoad": "onLoad",
+    "onMount": "onMount",
+    "onUnmount": "onUnmount",
+    "warningSelfLoop": "Watcher #{{index}} may self-loop: {{methodName}}() writes back to {{sourcePath}}.",
+    "warningDuplicate": "Watcher #{{index}} duplicates another rule: {{sourcePath}} -> {{methodName}}()."
+  },
   "logic": {
     "editHint": "Editable fields: if / show / loop. Set to null to remove logic."
   },
   "common": {
     "reset": "Reset"
+  },
+  "actionType": {
+    "setState": "Set State",
+    "callMethod": "Call Method",
+    "callProp": "Call Prop",
+    "fetch": "Fetch API",
+    "callGateway": "Call Gateway",
+    "navigate": "Navigate",
+    "setQuery": "Set Query",
+    "message": "Message",
+    "notification": "Notification",
+    "confirm": "Confirm",
+    "modal": "Modal",
+    "drawer": "Drawer",
+    "validate": "Validate Form",
+    "resetForm": "Reset Form",
+    "condition": "Condition",
+    "loop": "Loop",
+    "batch": "Batch",
+    "debounce": "Debounce",
+    "throttle": "Throttle",
+    "script": "Script",
+    "copy": "Copy",
+    "download": "Download",
+    "emit": "Emit Event"
   }
 }

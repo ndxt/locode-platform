@@ -9,14 +9,15 @@ import { useWatchers } from './watcher';
 function renderWatcherHook(
   watchers: PageSchema['watchers'],
   state: Record<string, any>,
-  executeActions: (actions: any, extra?: any) => Promise<void>,
+  executeActions: (actions: any, extra?: any, scope?: any, options?: any) => Promise<void>,
+  options?: Parameters<typeof useWatchers>[3],
 ) {
   function Harness(props: {
     watcherDefs: PageSchema['watchers'];
     runtimeState: Record<string, any>;
-    onExecute: (actions: any, extra?: any) => Promise<void>;
+    onExecute: (actions: any, extra?: any, scope?: any, execOptions?: any) => Promise<void>;
   }) {
-    useWatchers(props.watcherDefs, props.runtimeState, props.onExecute);
+    useWatchers(props.watcherDefs, props.runtimeState, props.onExecute, options);
     return null;
   }
 
@@ -246,6 +247,154 @@ describe('runtime/watcher', () => {
     await harness.rerender(watchers, { maybe: 'value' });
 
     expect(executeActions).toHaveBeenCalledTimes(1);
+    await harness.unmount();
+  });
+
+  it('监听 params 路径时，params 变化会触发', async () => {
+    const executeActions = vi.fn(async () => {});
+    let runtimeContext = {
+      state: {},
+      params: { keyword: 'a' },
+      computed: {},
+      ds: {},
+      refs: {},
+      utils: {},
+    };
+    const watchers: PageSchema['watchers'] = [
+      {
+        watch: 'params.keyword',
+        handler: [{ type: 'setState', key: 'x', value: 1 }],
+      },
+    ];
+
+    const harness = renderWatcherHook(
+      watchers,
+      {},
+      executeActions,
+      { getContext: () => runtimeContext },
+    );
+    await harness.mount();
+
+    runtimeContext = {
+      ...runtimeContext,
+      params: { keyword: 'b' },
+    };
+    await harness.rerender(watchers, {});
+
+    expect(executeActions).toHaveBeenCalledTimes(1);
+    await harness.unmount();
+  });
+
+  it('watch 与 sourcePath 共存时优先使用 watch', async () => {
+    const executeActions = vi.fn(async () => {});
+    let runtimeContext = {
+      state: {},
+      params: { keyword: 'a' },
+      computed: {},
+      ds: {},
+      refs: {},
+      utils: {},
+    };
+    const watchers: PageSchema['watchers'] = [
+      {
+        watch: 'params.keyword',
+        sourcePath: 'state.keyword',
+        handler: [{ type: 'setState', key: 'x', value: 1 }],
+      },
+    ];
+
+    const harness = renderWatcherHook(
+      watchers,
+      { keyword: 'fixed' },
+      executeActions,
+      { getContext: () => runtimeContext },
+    );
+    await harness.mount();
+
+    runtimeContext = {
+      ...runtimeContext,
+      params: { keyword: 'b' },
+    };
+    await harness.rerender(watchers, { keyword: 'fixed' });
+
+    expect(executeActions).toHaveBeenCalledTimes(1);
+    await harness.unmount();
+  });
+
+  it('sourcePath + methodName 配置可触发 callMethod 且支持 enabled=false', async () => {
+    const executeActions = vi.fn(async () => {});
+    const watchers: PageSchema['watchers'] = [
+      {
+        id: 'w1',
+        sourcePath: 'state.keyword',
+        methodName: 'queryList',
+      },
+      {
+        id: 'w2',
+        sourcePath: 'state.keyword',
+        methodName: 'queryList',
+        enabled: false,
+      },
+    ];
+    const harness = renderWatcherHook(watchers, { keyword: 'a' }, executeActions);
+    await harness.mount();
+    await harness.rerender(watchers, { keyword: 'b' });
+
+    expect(executeActions).toHaveBeenCalledTimes(1);
+    expect(executeActions).toHaveBeenCalledWith(
+      [{ type: 'callMethod', name: 'queryList' }],
+      expect.objectContaining({
+        watchPath: 'state.keyword',
+      }),
+      expect.objectContaining({
+        kind: 'watcher',
+        id: 'watcher:w1',
+      }),
+      expect.objectContaining({
+        executionId: expect.stringContaining('watcher:w1:'),
+      }),
+    );
+    await harness.unmount();
+  });
+
+  it('循环触发超过阈值会阻断并发出 watcher:blocked(loop) 调试事件', async () => {
+    vi.useFakeTimers();
+    const onActionDebugEvent = vi.fn();
+    const executeActions = vi.fn(async () => {});
+    const watchers: PageSchema['watchers'] = [
+      {
+        id: 'loop-watcher',
+        sourcePath: 'state.count',
+        methodName: 'queryList',
+      },
+    ];
+    const harness = renderWatcherHook(
+      watchers,
+      { count: 0 },
+      executeActions,
+      {
+        onActionDebugEvent,
+        getContext: () => ({
+          state: { count: 1 },
+          params: {},
+          computed: {},
+          ds: {},
+          refs: {},
+          utils: {},
+        }),
+      },
+    );
+    await harness.mount();
+    for (let i = 1; i <= 25; i += 1) {
+      await harness.rerender(watchers, { count: i });
+      await vi.advanceTimersByTimeAsync(5);
+    }
+
+    const blockedCalls = onActionDebugEvent.mock.calls
+      .map((call) => call[0])
+      .filter((event) => event?.actionType === 'watcher:blocked(loop)' && event?.phase === 'error');
+    expect(blockedCalls.length).toBeGreaterThan(0);
+    expect(executeActions.mock.calls.length).toBeLessThan(25);
     await harness.unmount();
   });
 });

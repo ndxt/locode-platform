@@ -1,13 +1,46 @@
-import type { PageSchema } from '@shenbi/schema';
-import type { ActionChain } from '@shenbi/schema';
+import type { ActionChain, PageSchema } from '@shenbi/schema';
 import { useEffect, useRef } from 'react';
 import { clearTimerRecord, getStatePathValue, safeJsonSnapshot } from './shared';
+import {
+  createRuntimeActionContextSnapshot,
+  type RuntimeActionDebugEventHandler,
+  type RuntimeActionExecutionOptions,
+  type RuntimeActionScope,
+} from './action-debug';
+import type { ExpressionContext } from '@shenbi/schema';
 
-function readWatchValue(state: Record<string, any>, watch: string | string[]): any {
-  if (Array.isArray(watch)) {
-    return watch.map((path) => getStatePathValue(state, path));
+const WATCHER_LOOP_THRESHOLD = 20;
+const WATCHER_LOOP_WINDOW_MS = 1000;
+type WatcherItem = NonNullable<PageSchema['watchers']>[number];
+
+function readWatchPathValue(
+  state: Record<string, any>,
+  params: Record<string, any>,
+  path: string,
+): any {
+  const trimmedPath = path.trim();
+  if (trimmedPath.startsWith('params.')) {
+    return getStatePathValue(params, trimmedPath.slice('params.'.length));
   }
-  return getStatePathValue(state, watch);
+  if (trimmedPath.startsWith('state.')) {
+    return getStatePathValue(state, trimmedPath.slice('state.'.length));
+  }
+  return getStatePathValue(state, trimmedPath);
+}
+
+function readWatchValue(
+  state: Record<string, any>,
+  params: Record<string, any>,
+  watch: string | string[],
+): any {
+  if (Array.isArray(watch)) {
+    return watch.map((path) => readWatchPathValue(state, params, path));
+  }
+  return readWatchPathValue(state, params, watch);
+}
+
+function normalizeWatchPathInput(raw: string): string {
+  return raw.trim();
 }
 
 function hasChanged(nextValue: any, prevValue: any): boolean {
@@ -25,10 +58,53 @@ function hasChanged(nextValue: any, prevValue: any): boolean {
   return !Object.is(nextValue, prevValue);
 }
 
+function normalizeWatchPath(watcher: WatcherItem): string | string[] | null {
+  if (!watcher) {
+    return null;
+  }
+  if (Array.isArray(watcher.watch)) {
+    const normalized = watcher.watch
+      .map((path) => normalizeWatchPathInput(path))
+      .filter(Boolean);
+    return normalized.length > 0 ? normalized : null;
+  }
+  if (typeof watcher.watch === 'string') {
+    const normalized = normalizeWatchPathInput(watcher.watch);
+    return normalized || null;
+  }
+  if (watcher.sourcePath && watcher.sourcePath.trim()) {
+    return normalizeWatchPathInput(watcher.sourcePath);
+  }
+  return null;
+}
+
+function normalizeHandlerActions(watcher: WatcherItem): ActionChain {
+  if (!watcher) {
+    return [];
+  }
+  if (watcher.methodName && watcher.methodName.trim()) {
+    return [{ type: 'callMethod', name: watcher.methodName.trim() }];
+  }
+  return watcher.handler ?? [];
+}
+
+function isWatcherEnabled(watcher: WatcherItem): boolean {
+  return watcher?.enabled !== false;
+}
+
 export function useWatchers(
   watchers: PageSchema['watchers'],
   state: Record<string, any>,
-  executeActions: (actions: ActionChain, extra?: Record<string, any>) => Promise<void>,
+  executeActions: (
+    actions: ActionChain,
+    extra?: Record<string, any>,
+    scope?: RuntimeActionScope,
+    options?: RuntimeActionExecutionOptions,
+  ) => Promise<void>,
+  options?: {
+    onActionDebugEvent?: RuntimeActionDebugEventHandler;
+    getContext?: () => ExpressionContext;
+  },
 ): void {
   const initializedRef = useRef<boolean>(false);
   const prevValuesRef = useRef<Record<number, any>>({});
@@ -36,14 +112,28 @@ export function useWatchers(
   const prevDeepSnapshotRef = useRef<Record<number, string>>({});
   const debounceTimerRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   const throttleLastRunRef = useRef<Record<number, number>>({});
+  const loopCounterRef = useRef<Record<number, { count: number; startedAt: number }>>({});
 
   useEffect(() => {
     const watcherList = watchers ?? [];
     const activeIndexes = new Set<number>();
 
     watcherList.forEach((watcher, index) => {
+      if (!isWatcherEnabled(watcher)) {
+        return;
+      }
       activeIndexes.add(index);
-      const newValue = readWatchValue(state, watcher.watch);
+      const watchPath = normalizeWatchPath(watcher);
+      if (!watchPath) {
+        return;
+      }
+      const actions = normalizeHandlerActions(watcher);
+      if (actions.length === 0) {
+        return;
+      }
+
+      const runtimeParams = options?.getContext?.()?.params ?? {};
+      const newValue = readWatchValue(state, runtimeParams, watchPath);
       const oldValue = prevValuesRef.current[index];
       const hasPrevValue = hasPrevValueRef.current[index] === true;
       const deepSnapshot = watcher.deep ? safeJsonSnapshot(newValue) : '';
@@ -58,13 +148,107 @@ export function useWatchers(
         shouldRun = hasChanged(newValue, oldValue);
       }
 
+      const watcherId = watcher.id?.trim() || String(index);
+      const watcherScope: RuntimeActionScope = {
+        kind: 'watcher',
+        id: `watcher:${watcherId}`,
+        label: typeof watchPath === 'string' ? watchPath : watchPath.join(', '),
+      };
       const run = async () => {
-        await executeActions(watcher.handler, {
-          watch: {
-            newValue,
-            oldValue,
-          },
-        });
+        const loopState = loopCounterRef.current[index];
+        const now = Date.now();
+        const nextLoop =
+          !loopState || now - loopState.startedAt > WATCHER_LOOP_WINDOW_MS
+            ? { count: 1, startedAt: now }
+            : { count: loopState.count + 1, startedAt: loopState.startedAt };
+        loopCounterRef.current[index] = nextLoop;
+
+        const frameContext = options?.getContext?.();
+        const emitDebug = options?.onActionDebugEvent;
+        const watcherActionPath = 'trigger';
+        const watcherActionKey = `${watcherScope.id}@${watcherActionPath}`;
+
+        if (nextLoop.count > WATCHER_LOOP_THRESHOLD) {
+          const loopError = new Error(
+            `Watcher "${watcherId}" exceeded ${WATCHER_LOOP_THRESHOLD} triggers in ${WATCHER_LOOP_WINDOW_MS}ms; execution blocked to prevent infinite loop.`,
+          );
+          if (emitDebug && frameContext) {
+            const snapshot = createRuntimeActionContextSnapshot(frameContext);
+            emitDebug({
+              executionId: `watcher:${watcherId}:loop:${now}`,
+              scope: watcherScope,
+              actionType: 'watcher:blocked(loop)',
+              actionPath: watcherActionPath,
+              actionKey: watcherActionKey,
+              depth: 0,
+              timestamp: now,
+              contextSnapshot: snapshot,
+              phase: 'error',
+              error: loopError.message,
+            });
+          }
+          return;
+        }
+
+        const executionId = `watcher:${watcherId}:${now}`;
+        const actionStartedAt = Date.now();
+        if (emitDebug && frameContext) {
+          const snapshot = createRuntimeActionContextSnapshot(frameContext);
+          emitDebug({
+            executionId,
+            scope: watcherScope,
+            actionType: 'watcher:triggered',
+            actionPath: watcherActionPath,
+            actionKey: watcherActionKey,
+            depth: 0,
+            timestamp: actionStartedAt,
+            contextSnapshot: snapshot,
+            phase: 'before',
+          });
+        }
+
+        try {
+          await executeActions(actions, {
+            watchPath,
+            watchId: watcherId,
+            watch: {
+              newValue,
+              oldValue,
+            },
+          }, watcherScope, { executionId });
+          if (emitDebug && frameContext) {
+            const snapshot = createRuntimeActionContextSnapshot(options?.getContext?.() ?? frameContext);
+            emitDebug({
+              executionId,
+              scope: watcherScope,
+              actionType: 'watcher:triggered',
+              actionPath: watcherActionPath,
+              actionKey: watcherActionKey,
+              depth: 0,
+              timestamp: Date.now(),
+              duration: Date.now() - actionStartedAt,
+              contextSnapshot: snapshot,
+              phase: 'after',
+            });
+          }
+        } catch (error) {
+          if (emitDebug && options?.getContext) {
+            const snapshot = createRuntimeActionContextSnapshot(options.getContext());
+            emitDebug({
+              executionId,
+              scope: watcherScope,
+              actionType: 'watcher:triggered',
+              actionPath: watcherActionPath,
+              actionKey: watcherActionKey,
+              depth: 0,
+              timestamp: Date.now(),
+              duration: Date.now() - actionStartedAt,
+              contextSnapshot: snapshot,
+              phase: 'error',
+              error,
+            });
+          }
+        }
       };
 
       if (shouldRun) {
@@ -107,11 +291,12 @@ export function useWatchers(
           delete debounceTimerRef.current[index];
         }
         delete throttleLastRunRef.current[index];
+        delete loopCounterRef.current[index];
       }
     }
 
     initializedRef.current = true;
-  }, [watchers, state, executeActions]);
+  }, [watchers, state, executeActions, options]);
 
   useEffect(() => {
     return () => {

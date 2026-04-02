@@ -25,6 +25,7 @@ export interface SidebarProps {
   onChangeActiveTab?: (tabId: string) => void;
   tabs?: SidebarTabContribution[];
   pluginContext?: PluginContext;
+  activeFile?: { id: string; name: string; type: string } | undefined;
 }
 
 export function Sidebar({
@@ -39,9 +40,30 @@ export function Sidebar({
   onChangeActiveTab,
   tabs,
   pluginContext,
+  activeFile,
 }: SidebarProps) {
   const [innerActiveTab, setInnerActiveTab] = useState<string>('components');
+
+  // Subscribe to live schema from pluginContext.document
+  const [liveSchema, setLiveSchema] = useState(() => pluginContext?.document?.getSchema?.());
+  useEffect(() => {
+    if (!pluginContext?.document) return undefined;
+    // Seed with current schema
+    setLiveSchema(pluginContext.document.getSchema?.());
+    // Subscribe to changes
+    const unsub = pluginContext.document.subscribe?.((schema) => setLiveSchema(schema));
+    return unsub;
+  }, [pluginContext?.document]);
+
   const renderContext = useMemo<SidebarTabRenderContext>(() => ({
+    ...(activeFile ? { file: { id: activeFile.id, name: activeFile.name, type: activeFile.type } } : {}),
+    document: {
+      ...(liveSchema ? { schema: liveSchema } : {}),
+      onPatchSchema: (patch) => {
+        if (!liveSchema || !pluginContext?.document?.replaceSchema) return;
+        pluginContext.document.replaceSchema({ ...liveSchema, ...patch });
+      },
+    },
     selection: {
       ...(treeNodes ? { treeNodes } : {}),
       ...(selectedNodeId ? { selectedNodeId } : {}),
@@ -57,7 +79,9 @@ export function Sidebar({
       ...(pluginContext ? { pluginContext } : {}),
     },
   }), [
+    activeFile,
     contracts,
+    liveSchema,
     onEndDragComponent,
     onInsertComponent,
     onSelectNode,

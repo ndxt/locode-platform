@@ -180,15 +180,58 @@
   "workbench": {
     "components": "组件",
     "sitemap": "网站地图",
-    "outline": "搜索",
+    "outline": "大纲",
     "workflow": "流程管理",
-    "data": "数据库",
+    "data": "上下文 Context",
     "dict": "数据字典",
     "permission": "权限管理",
     "debug": "调试",
     "release": "发布管理",
     "extensions": "扩展",
     "settings": "设置"
+  },
+  "console": {
+    "problems": "问题",
+    "output": "输出",
+    "debug": "调试",
+    "terminal": "终端",
+    "actions": "交互与逻辑配置",
+    "gatewayExecution": "网关调试",
+    "pageDebug": {
+      "title": "调试",
+      "trace": "动作轨迹",
+      "detail": "步骤详情",
+      "runtime": "运行时数据",
+      "continue": "继续",
+      "stepOver": "步过",
+      "clear": "清空",
+      "empty": "暂无动作轨迹",
+      "select": "请选择一条轨迹查看详情。",
+      "state": "State",
+      "computed": "Computed",
+      "datasource": "DataSources",
+      "apply": "应用",
+      "reset": "重置",
+      "noContext": "当前文件暂无调试上下文。"
+    },
+    "runtimeLogs": {
+      "title": "日志",
+      "count": "{{count}} 条",
+      "running": "{{count}} 进行中",
+      "idle": "空闲",
+      "clear": "清空",
+      "empty": "当前文件暂无联调日志",
+      "selectHint": "请选择一条日志查看详情",
+      "noContext": "当前文件暂无日志上下文",
+      "request": "请求",
+      "response": "响应",
+      "error": "错误",
+      "trace": "网关轨迹 ({{count}})"
+    },
+    "logs": {
+      "engineStarted": "Shenbi 预览引擎启动成功。",
+      "pageLoaded": "页面 '{name}' 已加载。"
+    }
   },
   "statusBar": {
     "ready": "就绪",
@@ -257,10 +300,22 @@
   "pagePanel": {
     "title": "页面状态 (Page Data)",
     "params": "页面参数 (Params)",
-    "stateData": "状态数据 (State / Computed)",
+    "stateData": "状态数据 (State)",
+    "computed": "计算属性 (Computed)",
     "methods": "方法 (Methods)",
+    "dataSources": "数据源 (DataSources)",
+    "watchers": "监听器 (Watchers)",
+    "lifecycle": "生命周期 (Lifecycle)",
+    "syncToUrl": "URL 同步 (SyncToUrl)",
     "contextData": "上下文数据 (Context)",
-    "addState": "新增 State 参数"
+    "addState": "新增 State 参数",
+    "paramPlaceholder": "参数名 (如 projectId)",
+    "statePlaceholder": "变量名 (如 modalVisible)",
+    "methodPlaceholder": "方法名 (如 onSubmit)",
+    "defaultValuePlaceholder": "默认值 (可选，支持JSON)",
+    "empty": "暂无{{category}}",
+    "noMethods": "暂无动作或方法",
+    "noSchema": "当前文件不是页面类型，无法展示页面数据。"
   },
   "schemaTree": {
     "hidden": "已隐藏"

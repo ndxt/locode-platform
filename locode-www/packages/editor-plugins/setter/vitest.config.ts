@@ -10,6 +10,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
+      '@shenbi/expression-input': path.resolve(__dirname, '../../expression-input/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../schema/types/index.ts'),
     },
   },

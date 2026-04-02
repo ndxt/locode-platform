@@ -23,6 +23,7 @@ function renderDataSourceHook(
   state: Record<string, any>,
   executeActions: (actions: any, extra?: any) => Promise<void>,
   getRuntimeContext?: () => { params?: Record<string, any>; computed?: Record<string, any>; refs?: Record<string, any> },
+  options?: { onDebugEvent?: (event: unknown) => void },
 ) {
   let latest: Record<string, any> = {};
 
@@ -31,8 +32,15 @@ function renderDataSourceHook(
     runtimeState: Record<string, any>;
     onExecute: (actions: any, extra?: any) => Promise<void>;
     getContext?: () => { params?: Record<string, any>; computed?: Record<string, any>; refs?: Record<string, any> };
+    hookOptions?: { onDebugEvent?: (event: unknown) => void };
   }) {
-    latest = useDataSources(props.defs, props.runtimeState, props.onExecute, props.getContext);
+    latest = useDataSources(
+      props.defs,
+      props.runtimeState,
+      props.onExecute,
+      props.getContext,
+      props.hookOptions,
+    );
     return null;
   }
 
@@ -46,6 +54,7 @@ function renderDataSourceHook(
         runtimeState: Record<string, any>;
         onExecute: (actions: any, extra?: any) => Promise<void>;
         getContext?: () => { params?: Record<string, any>; computed?: Record<string, any>; refs?: Record<string, any> };
+        hookOptions?: { onDebugEvent?: (event: unknown) => void };
       } = {
         defs,
         runtimeState,
@@ -54,6 +63,9 @@ function renderDataSourceHook(
 
       if (getRuntimeContext) {
         harnessProps.getContext = getRuntimeContext;
+      }
+      if (options) {
+        harnessProps.hookOptions = options;
       }
 
       root.render(
@@ -267,6 +279,39 @@ describe('runtime/datasource', () => {
       expect.objectContaining({ dataSource: 'users' }),
     );
     await errorHarness.unmount();
+  });
+
+  it('datasource 会发出 start/success 调试事件', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(createResponse({ list: [1] }, true, 200));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const onDebugEvent = vi.fn();
+    const defs: PageSchema['dataSources'] = {
+      users: {
+        auto: true,
+        api: { method: 'GET', url: '/api/users' },
+      },
+    };
+
+    const harness = renderDataSourceHook(defs, {}, vi.fn(async () => {}), undefined, {
+      onDebugEvent,
+    });
+    await harness.mount();
+    await harness.flush();
+    expect(harness.getLatest().users.data).toEqual({ list: [1] });
+    expect(onDebugEvent).toHaveBeenCalledTimes(2);
+    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      source: 'datasource',
+      phase: 'start',
+      request: expect.objectContaining({ dataSource: 'users' }),
+    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      source: 'datasource',
+      phase: 'success',
+      status: 200,
+      response: { list: [1] },
+    }));
+    await harness.unmount();
   });
 
   it('请求过程中 loading=true，请求完成后 loading=false', async () => {

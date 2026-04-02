@@ -8,6 +8,8 @@ import { isObject, toExpressionDataSources } from './shared';
 import { usePageState } from './state';
 import { useSyncToUrl } from './sync-url';
 import { useWatchers } from './watcher';
+import type { RuntimeDebugEvent } from './debug-events';
+import type { RuntimeActionExecutionOptions, RuntimeActionScope } from './action-debug';
 
 interface DataSourceRuntimeState {
   data: any;
@@ -83,7 +85,13 @@ export function usePageRuntime(
   );
 
   const runActionChain = useCallback(
-    (actions: ActionChain, extra?: Record<string, any>, eventData?: any) => {
+    (
+      actions: ActionChain,
+      extra?: Record<string, any>,
+      eventData?: any,
+      actionScope: RuntimeActionScope = { kind: 'event', id: 'event:runtime' },
+      executionOptions?: RuntimeActionExecutionOptions,
+    ) => {
       const contextExtra = eventData === undefined
         ? extra
         : { ...(extra ?? {}), event: eventData };
@@ -93,47 +101,94 @@ export function usePageRuntime(
         dataSources: pageRef.current.dataSources ?? {},
         refs: refsRef.current,
         ...adaptersRef.current,
+      }, {
+        scope: actionScope,
+        ...(executionOptions?.executionId !== undefined
+          ? { executionId: executionOptions.executionId }
+          : {}),
+        ...(executionOptions?.pathPrefix !== undefined
+          ? { pathPrefix: executionOptions.pathPrefix }
+          : {}),
+        ...(executionOptions?.depth !== undefined
+          ? { depth: executionOptions.depth }
+          : {}),
       });
     },
     [dispatch, getContext],
   );
 
   const executeWithExtra = useCallback(
-    (actions: ActionChain, extra?: Record<string, any>) => runActionChain(actions, extra),
+    (
+      actions: ActionChain,
+      extra?: Record<string, any>,
+      scope?: RuntimeActionScope,
+      executionOptions?: RuntimeActionExecutionOptions,
+    ) =>
+      runActionChain(
+        actions,
+        extra,
+        undefined,
+        scope ?? { kind: 'event', id: 'event:runtime' },
+        executionOptions,
+      ),
     [runActionChain],
   );
+
+  const handleRuntimeDebugEvent = useCallback((event: RuntimeDebugEvent) => {
+    adaptersRef.current.onDebugEvent?.(event);
+  }, []);
 
   const dsState = useDataSources(
     page.dataSources,
     state,
     executeWithExtra,
     getDataSourceRuntimeContext,
+    {
+      onDebugEvent: handleRuntimeDebugEvent,
+    },
   );
   dsStateRef.current = dsState as Record<string, DataSourceRuntimeState>;
 
-  useWatchers(page.watchers, state, executeWithExtra);
+  useWatchers(page.watchers, state, executeWithExtra, {
+    ...(adaptersRef.current.onActionDebugEvent
+      ? { onActionDebugEvent: adaptersRef.current.onActionDebugEvent }
+      : {}),
+    getContext,
+  });
   useSyncToUrl(page.syncToUrl, state, dispatch);
 
+  const hasRunLifecycleRef = useRef(false);
+
   useEffect(() => {
+    // React 18 StrictMode re-mounts in dev — guard against double execution.
+    if (hasRunLifecycleRef.current) return undefined;
+    hasRunLifecycleRef.current = true;
+
     const mountedPage = mountedPageRef.current;
-    const executeLifecycle = (actions: ActionChain) =>
+    const executeLifecycle = (actions: ActionChain, id: string) =>
       executeActions(actions, getContext(), dispatch, {
         methods: mountedPage.methods ?? {},
         dataSources: mountedPage.dataSources ?? {},
         refs: refsRef.current,
         ...adaptersRef.current,
+      }, {
+        scope: {
+          kind: 'lifecycle',
+          id: `lifecycle:${id}`,
+          label: id,
+        },
       });
 
     // 业务约束：生命周期 onLoad/onMount 只在首次挂载触发一次。
     if (mountedPage.lifecycle?.onLoad) {
-      void executeLifecycle(mountedPage.lifecycle.onLoad);
+      void executeLifecycle(mountedPage.lifecycle.onLoad, 'onLoad');
     }
     if (mountedPage.lifecycle?.onMount) {
-      void executeLifecycle(mountedPage.lifecycle.onMount);
+      void executeLifecycle(mountedPage.lifecycle.onMount, 'onMount');
     }
     return () => {
       if (mountedPage.lifecycle?.onUnmount) {
-        void executeLifecycle(mountedPage.lifecycle.onUnmount);
+        void executeLifecycle(mountedPage.lifecycle.onUnmount, 'onUnmount');
       }
     };
   }, []);
@@ -148,6 +203,7 @@ export function usePageRuntime(
         runActionChain(actions, extraContext, eventData),
       getContext,
       computed,
+      dataSources: dsState,
       dialogPayloads,
       registerRef(id: string, ref: any) {
         if (ref == null) {
@@ -157,6 +213,6 @@ export function usePageRuntime(
         refsRef.current[id] = ref;
       },
     }),
-    [computed, dialogPayloads, dispatch, getContext, runActionChain, state],
+    [computed, dialogPayloads, dispatch, dsState, getContext, runActionChain, state],
   );
 }

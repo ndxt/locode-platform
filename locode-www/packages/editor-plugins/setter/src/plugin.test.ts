@@ -11,7 +11,6 @@ describe('createSetterPlugin', () => {
       'style',
       'events',
       'logic',
-      'actions',
     ]);
   });
 });
