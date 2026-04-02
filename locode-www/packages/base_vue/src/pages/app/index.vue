@@ -14,14 +14,14 @@ import { useStore } from 'vuex'
 import { message, Image, Popconfirm } from 'ant-design-vue'
 import * as Icons from '@ant-design/icons-vue'
 import { moduleApi, fileApi } from '@/api'
-import { getCache, getImgUrl, buildTree } from '@/utils'
+import { getImgUrl, buildTree } from '@/utils'
 import Toolbar from './toolbar/index.vue'
 import SetModule from './develop/operation/setModule.vue'
 
 const route = useRoute()
 const router = useRouter()
 const store = useStore()
-const userInfo = getCache('userInfo')
+const userInfo = computed(() => store.getters.userInfo)
 const isSystem = computed(() => store.state.isSystem)
 const isAdmin = computed(() => store.state.isAdmin)
 const isSA = computed(() => isSystem.value || isAdmin.value)

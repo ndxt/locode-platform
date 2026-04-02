@@ -5,7 +5,7 @@
       <a-button v-else class="green">新建</a-button>
     </template>
     <Form ref="FormRef" class="inline_form" :items="row ? setRuleItem : addRuleItem" :data="formData"
-      :disabled="loading" :labelCol="{ span: 6 }">
+      :disabled="loading" :labelCol="{ span: 8 }">
       <template #ruleFormula>
         <SetExpression :value="formData.ruleFormula" :params="formData.paramsTemp" @ok="changeFormula" />
       </template>

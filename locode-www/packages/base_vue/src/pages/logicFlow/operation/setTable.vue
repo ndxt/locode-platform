@@ -8,7 +8,7 @@
     </template>
     <div class="panel_div">
       <div class="left">
-        <Form ref="FormRef" :items="setTableItem({ applicationId })" :data="formData" :disabled="loading"
+        <Form ref="FormRef" :items="setTableItem({ applicationId, isEdit: !!row })" :data="formData" :disabled="loading"
           :labelCol="{ span: 4 }">
           <template #tableName>
             <a-input v-model:value="formData.tableName">

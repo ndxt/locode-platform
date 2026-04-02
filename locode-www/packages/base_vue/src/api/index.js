@@ -253,6 +253,15 @@ export const metaApi = {
   batchRemoveField: (data = {}) => axios.put(`${meta}/batchRemoveColumn`, data),
 };
 
+const metaData = '/apis/res/data';
+export const metaDataApi = {
+  list: (params = {}) => axios.get(`${metaData}/${params.tableId}/list`, { params }),
+  get: (tableId = '') => axios.get(`${metaData}/${tableId}`),
+  set: (data = {}) => axios.put(`${metaData}/${data.tableId}`, data),
+  add: (data = {}) => axios.post(`${metaData}/${data.tableId}`, data),
+  remove: (tableId = '') => axios.delete(`${metaData}/${tableId}`),
+};
+
 const dict = '/apis/res/dict';
 export const dictApi = {
   list: (params = {}) => axios.get(dict, { params }),

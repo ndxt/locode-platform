@@ -40,33 +40,33 @@ const reload = async () => {
     disabled: true,
     children,
   }]
-  await reloadAppRole()
+  // await reloadAppRole()
 }
-const reloadAppRole = async () => {
-  const { code, data: { objList } = {} } = await appApi.list({
-    topUnit: userInfo.topUnit,
-    pageSize: -1,
-  })
-  if (code === 0) {
-    objList.forEach(v => {
-      const { applicationId, appName } = v
-      powerApi.listAppRole({
-        topUnit: userInfo.topUnit,
-        applicationId,
-      }).then(({ code, data }) => {
-        if (code === 0 && data && data.length) {
-          data.forEach(v => v.disabled = props.disabledOption.includes(v.roleCode))
-          options.value.push({
-            roleCode: applicationId,
-            roleName: appName,
-            disabled: true,
-            children: data,
-          })
-        }
-      })
-    })
-  }
-}
+// const reloadAppRole = async () => {
+//   const { code, data: { objList } = {} } = await appApi.list({
+//     topUnit: userInfo.topUnit,
+//     pageSize: -1,
+//   })
+//   if (code === 0) {
+//     objList.forEach(v => {
+//       const { applicationId, appName } = v
+//       powerApi.listAppRole({
+//         topUnit: userInfo.topUnit,
+//         applicationId,
+//       }).then(({ code, data }) => {
+//         if (code === 0 && data && data.length) {
+//           data.forEach(v => v.disabled = props.disabledOption.includes(v.roleCode))
+//           options.value.push({
+//             roleCode: applicationId,
+//             roleName: appName,
+//             disabled: true,
+//             children: data,
+//           })
+//         }
+//       })
+//     })
+//   }
+// }
 const change = v => emits('change', v)
 
 watch(() => props.value, v => {

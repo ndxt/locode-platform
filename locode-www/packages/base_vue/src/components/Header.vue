@@ -18,7 +18,8 @@
             <a-dropdown placement="bottom">
                 <span class="tenant">{{ userInfo?.tenant?.tenantName || '暂无租户' }} / {{ userInfo.userName }}</span>
                 <template #overlay>
-                    <a-menu :items="tenants" v-model:selectedKeys="selected" @click="select" />
+                    <a-menu v-if="!!route.path.indexOf('/app/')" :items="tenants" v-model:selectedKeys="selected"
+                        @click="select" />
                 </template>
             </a-dropdown>
             <a-tooltip title="个人设置">
@@ -40,7 +41,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { personalApi, fileApi } from '@/api'
-import { getCache, getImgUrl } from '@/utils'
+import { getImgUrl } from '@/utils'
 
 const route = useRoute()
 const router = useRouter()
