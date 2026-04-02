@@ -88,7 +88,7 @@
     "emptyWatchers": "No watcher yet. Click \"Add\" to create one.",
     "watchSourceState": "Watch State",
     "watchSourceParams": "Watch Params",
-    "watchPathPlaceholder": "e.g. pagination.current",
+    "watchPathPlaceholder": "e.g. state.loading params.values",
     "watcherTitle": "Watcher #{{index}}",
     "selectMethod": "Select method to trigger",
     "enabled": "Enabled",

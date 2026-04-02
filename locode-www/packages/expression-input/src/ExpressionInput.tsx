@@ -42,13 +42,25 @@ export interface ExpressionInputProps {
   onBlur?: React.FocusEventHandler<HTMLDivElement>;
   /** KeyDown callback for host integrations that commit on Enter, etc. */
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
+  /** Restrict typeahead categories for this input instance. */
+  allowedCategories?: VariableCategory[];
+  /** Extra direct trigger prefixes for non-`{{` completion (e.g. `state.` / `params.`). */
+  directTriggerPrefixes?: string[];
+  /** When true, typeahead inserts plain text path instead of expression pill node. */
+  insertTypeaheadAsPlainText?: boolean;
+  /** Open direct-trigger typeahead on focus, even before typing. */
+  openTypeaheadOnFocus?: boolean;
+  /** Keep typeahead open after selecting an item in plain-text insert mode. */
+  keepTypeaheadOpenOnSelect?: boolean;
 }
 
 // ---------------------------------------------------------------------------
 // Parse initial value into Lexical nodes
 // ---------------------------------------------------------------------------
 
-const EXPR_REGEX = /\{\{\s*([\w.]+)\s*\}\}/g;
+// Require dot-separated identifiers like `state.loading` and reject trailing-dot
+// incomplete paths such as `state.` so users can keep editing/deleting naturally.
+const EXPR_REGEX = /\{\{\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)\s*\}\}/g;
 
 function categorizeFromPath(path: string): VariableCategory {
   if (path.startsWith('state.')) return 'state';
@@ -203,6 +215,11 @@ export function ExpressionInput({
   disabled = false,
   onBlur,
   onKeyDown,
+  allowedCategories,
+  directTriggerPrefixes,
+  insertTypeaheadAsPlainText = false,
+  openTypeaheadOnFocus = false,
+  keepTypeaheadOpenOnSelect = false,
 }: ExpressionInputProps) {
   const initialConfig = useMemo(
     () => ({
@@ -252,7 +269,17 @@ export function ExpressionInput({
           ErrorBoundary={LexicalErrorBoundary}
         />
         <OnChangePlugin onChange={onChange} debounceMs={debounceMs} singleLine={singleLine} />
-        <ExpressionTypeaheadPlugin />
+        <ExpressionTypeaheadPlugin
+          {...(allowedCategories && allowedCategories.length > 0
+            ? { allowedCategories }
+            : {})}
+          {...(directTriggerPrefixes && directTriggerPrefixes.length > 0
+            ? { directTriggerPrefixes }
+            : {})}
+          {...(insertTypeaheadAsPlainText ? { insertTypeaheadAsPlainText: true } : {})}
+          {...(openTypeaheadOnFocus ? { openTypeaheadOnFocus: true } : {})}
+          {...(keepTypeaheadOpenOnSelect ? { keepTypeaheadOpenOnSelect: true } : {})}
+        />
         {singleLine && <SingleLinePlugin />}
         <ExternalValueSync value={value} singleLine={singleLine} />
         <EditableSync disabled={disabled} />

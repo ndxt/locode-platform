@@ -1,6 +1,14 @@
 // Components
 export { ExpressionInput } from './ExpressionInput';
 export type { ExpressionInputProps } from './ExpressionInput';
+export { MethodBindInput } from './MethodBindInput';
+export type { MethodBindInputProps } from './MethodBindInput';
+export { VariableSelectInput } from './VariableSelectInput';
+export type {
+  VariableSelectInputProps,
+  SingleVariableSelectInputProps,
+  MultipleVariableSelectInputProps,
+} from './VariableSelectInput';
 
 // Context
 export { ExpressionSchemaProvider, useExpressionSchema } from './context/SchemaContext';

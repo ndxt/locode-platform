@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import React, { useState } from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { SchemaNode } from '@shenbi/schema';
+import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import { buttonContract, formItemContract, tableContract } from '@shenbi/schema';
 import { SetterPanel } from './SetterPanel';
 
@@ -363,5 +364,151 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalled();
     const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.rules).toEqual([{ required: true, message: '手机号不能为空' }]);
+  });
+});
+
+describe('SetterPanel/Events watchers', () => {
+  function createPageSchema(): PageSchema {
+    return {
+      state: {
+        loading: { type: 'boolean', default: false },
+        tableData: { type: 'array', default: [] },
+      },
+      params: {
+        values: {},
+      },
+      methods: {
+        query: {
+          body: [],
+        },
+      },
+      body: [],
+    };
+  }
+
+  function findWatcherOption(path: string): HTMLButtonElement {
+    const candidates = Array.from(document.querySelectorAll('button'));
+    const button = candidates.find(
+      (node) => node.textContent?.trim().startsWith(path),
+    ) as HTMLButtonElement | undefined;
+    if (!button) {
+      throw new Error(`watcher option not found: ${path}`);
+    }
+    return button;
+  }
+
+  function getWatcherInput(): HTMLInputElement {
+    return screen.getByLabelText('watcher-1-sources') as HTMLInputElement;
+  }
+
+  it('watch 输入框聚焦时会弹出 state/params 下拉', async () => {
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>(createPageSchema());
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => setSchema((prev) => ({ ...prev, ...patch }))}
+        />
+      );
+    }
+
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+
+    const input = getWatcherInput();
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('state.loading')).toBeInTheDocument();
+      expect(screen.getByText('params.values')).toBeInTheDocument();
+    });
+  });
+
+  it('watch 支持连续选择多个变量并写回 watch 数组', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>(createPageSchema());
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+
+    const input = getWatcherInput();
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('state.loading')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(findWatcherOption('state.loading'));
+    await waitFor(() => {
+      expect(screen.getByText('params.values')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(findWatcherOption('params.values'));
+
+    await waitFor(() => {
+      const watcherPatchCall = onPatchSchema.mock.calls
+        .map((call) => call[0] as Partial<PageSchema>)
+        .reverse()
+        .find((patch) => Array.isArray(patch.watchers) && patch.watchers.length > 0 && Array.isArray(patch.watchers[0]?.watch));
+      expect(watcherPatchCall).toBeTruthy();
+      expect(watcherPatchCall?.watchers?.[0]?.watch).toEqual(['state.loading', 'params.values']);
+    });
+  });
+
+  it('watch 输入框在空查询时支持退格删除最后一个已选项', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>(createPageSchema());
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+
+    const input = getWatcherInput();
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('state.loading')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(findWatcherOption('state.loading'));
+    await waitFor(() => {
+      expect(screen.getByText('params.values')).toBeInTheDocument();
+    });
+    fireEvent.mouseDown(findWatcherOption('params.values'));
+    fireEvent.keyDown(input, { key: 'Backspace' });
+
+    await waitFor(() => {
+      const watcherPatchCall = onPatchSchema.mock.calls
+        .map((call) => call[0] as Partial<PageSchema>)
+        .reverse()
+        .find((patch) => Array.isArray(patch.watchers) && patch.watchers.length > 0 && Array.isArray(patch.watchers[0]?.watch));
+      expect(watcherPatchCall?.watchers?.[0]?.watch).toEqual(['state.loading']);
+    });
   });
 });

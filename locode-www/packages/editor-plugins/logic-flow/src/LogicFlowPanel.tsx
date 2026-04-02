@@ -28,6 +28,7 @@ import './styles/action-flow.css';
 import {
   ExpressionInput,
   ExpressionSchemaProvider,
+  VariableSelectInput,
   useExpressionSchema,
   type VariableOption,
 } from '@shenbi/expression-input';
@@ -165,32 +166,11 @@ function normalizeSetStateKeyInput(raw: string): string {
   return raw;
 }
 
-function buildStateKeySuggestions(variables: VariableOption[]): string[] {
-  const result: string[] = [];
-  const seen = new Set<string>();
-  for (const variable of variables) {
-    if (variable.category !== 'state' || !variable.path.startsWith('state.')) {
-      continue;
-    }
-    const candidate = variable.path.slice('state.'.length);
-    if (!candidate || seen.has(candidate)) {
-      continue;
-    }
-    seen.add(candidate);
-    result.push(candidate);
-  }
-  return result;
-}
-
 function getScopedSuggestions(
   actionType: string,
   paramName: string,
   schema: PageSchema | undefined,
-  variables: VariableOption[],
 ): string[] | null {
-  if (actionType === 'setState' && paramName === 'key') {
-    return buildStateKeySuggestions(variables);
-  }
   if (actionType === 'callMethod' && paramName === 'name') {
     return Object.keys(schema?.methods ?? {});
   }
@@ -673,7 +653,7 @@ function InlineActionSetter({
     <div className="af-setter" onClick={(e) => e.stopPropagation()}>
       {params.map((param) => {
         const val = (action as any)[param.name] ?? param.default ?? '';
-        const scopedSuggestions = getScopedSuggestions(action.type, param.name, schema, variables);
+        const scopedSuggestions = getScopedSuggestions(action.type, param.name, schema);
         const useScopedSuggest = scopedSuggestions !== null;
         const currentFieldErrorCount = fieldErrorCount?.[param.name] ?? 0;
         const currentFieldErrorMessage = fieldFirstMessage?.[param.name];
@@ -710,6 +690,27 @@ function InlineActionSetter({
               <input type="number" value={val}
                 onChange={(e) => onChange({ ...action, [param.name]: Number(e.target.value) } as Action)}
                 className={`af-setter__input${inputErrorClass ? ` ${inputErrorClass}` : ''}`} placeholder={param.default ? String(param.default) : ''} />
+            ) : action.type === 'setState' && param.name === 'key' ? (
+              <VariableSelectInput
+                mode="single"
+                schema={schema}
+                value={String(val)}
+                placeholder={param.descriptionEn ?? param.name}
+                ariaLabel={`${action.type}.${param.name}`}
+                inputClassName={`af-setter__input${inputErrorClass ? ` ${inputErrorClass}` : ''}`}
+                allowedCategories={['state']}
+                showTypeHint={false}
+                mapOptionToValue={(option) => (
+                  option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
+                )}
+                mapOptionToLabel={(option) => (
+                  option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
+                )}
+                normalizeOnCommit={normalizeSetStateKeyInput}
+                onChange={(nextValue) => {
+                  onChange({ ...action, [param.name]: nextValue } as Action);
+                }}
+              />
             ) : useScopedSuggest ? (
               <ScopedSuggestInput
                 value={String(val)}
@@ -720,9 +721,6 @@ function InlineActionSetter({
                 onCommit={(nextValue) => {
                   onChange({ ...action, [param.name]: nextValue } as Action);
                 }}
-                {...(action.type === 'setState' && param.name === 'key'
-                  ? { normalizeOnCommit: normalizeSetStateKeyInput }
-                  : {})}
               />
             ) : param.allowExpression !== false ? (
               <ExpressionInput

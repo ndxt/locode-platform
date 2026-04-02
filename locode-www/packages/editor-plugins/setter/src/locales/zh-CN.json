@@ -88,7 +88,7 @@
     "emptyWatchers": "暂无监听器，点击“新增”创建。",
     "watchSourceState": "监听 State",
     "watchSourceParams": "监听 Params",
-    "watchPathPlaceholder": "例如 pagination.current",
+    "watchPathPlaceholder": "例如 state.loading params.values",
     "watcherTitle": "监听器 #{{index}}",
     "selectMethod": "选择要触发的方法",
     "enabled": "启用监听",

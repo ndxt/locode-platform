@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
   $getSelection,
+  $getNodeByKey,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
+  $createTextNode,
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_ENTER_COMMAND,
@@ -30,10 +33,10 @@ import {
 interface MenuMatch {
   /** The query text after `{{` (for filtering) */
   query: string;
-  /** The full replaceable string from `{{` to cursor */
-  replaceableString: string;
-  /** Offset of `{{` in the text node */
-  triggerOffset: number;
+  /** Offset of replace start in the text node */
+  startOffset: number;
+  /** Offset of replace end in the text node */
+  endOffset: number;
   /** The text node key */
   nodeKey: string;
 }
@@ -42,17 +45,46 @@ interface MenuMatch {
 // Trigger detection
 // ---------------------------------------------------------------------------
 
-function detectTrigger(selection: RangeSelection): MenuMatch | null {
+function resolveSelectionTextAnchor(
+  selection: RangeSelection,
+): { nodeKey: string; textContent: string; cursorOffset: number } | null {
   if (!selection.isCollapsed()) return null;
 
   const anchor = selection.anchor;
-  if (anchor.type !== 'text') return null;
+  if (anchor.type === 'text') {
+    const anchorNode = anchor.getNode();
+    if (!$isTextNode(anchorNode)) return null;
+    return {
+      nodeKey: anchorNode.getKey(),
+      textContent: anchorNode.getTextContent(),
+      cursorOffset: anchor.offset,
+    };
+  }
 
+  if (anchor.type !== 'element') return null;
   const anchorNode = anchor.getNode();
-  if (!$isTextNode(anchorNode)) return null;
+  if (!$isElementNode(anchorNode)) return null;
 
-  const textContent = anchorNode.getTextContent();
-  const cursorOffset = anchor.offset;
+  const firstDescendant = anchorNode.getFirstDescendant();
+  const lastDescendant = anchorNode.getLastDescendant();
+  const preferredNode = anchor.offset > 0 ? lastDescendant : firstDescendant;
+  if (!preferredNode || !$isTextNode(preferredNode)) {
+    return null;
+  }
+  const textContent = preferredNode.getTextContent();
+  const cursorOffset = anchor.offset > 0 ? textContent.length : 0;
+  return {
+    nodeKey: preferredNode.getKey(),
+    textContent,
+    cursorOffset,
+  };
+}
+
+function detectTrigger(selection: RangeSelection): MenuMatch | null {
+  const anchorContext = resolveSelectionTextAnchor(selection);
+  if (!anchorContext) return null;
+
+  const { textContent, cursorOffset, nodeKey } = anchorContext;
   const textBeforeCursor = textContent.slice(0, cursorOffset);
 
   // Find the last `{{` before cursor
@@ -66,9 +98,57 @@ function detectTrigger(selection: RangeSelection): MenuMatch | null {
 
   return {
     query: afterBrace.trimStart(),
-    replaceableString: textBeforeCursor.slice(lastDoubleBrace),
-    triggerOffset: lastDoubleBrace,
-    nodeKey: anchorNode.getKey(),
+    startOffset: lastDoubleBrace,
+    endOffset: cursorOffset,
+    nodeKey,
+  };
+}
+
+function detectDirectPrefixTrigger(
+  selection: RangeSelection,
+  prefixes: string[],
+): MenuMatch | null {
+  const anchorContext = resolveSelectionTextAnchor(selection);
+  if (!anchorContext) return null;
+
+  const { textContent, cursorOffset, nodeKey } = anchorContext;
+  const textBeforeCursor = textContent.slice(0, cursorOffset);
+  const delimiterIndex = Math.max(
+    textBeforeCursor.lastIndexOf(' '),
+    textBeforeCursor.lastIndexOf('\n'),
+    textBeforeCursor.lastIndexOf('\t'),
+    textBeforeCursor.lastIndexOf(','),
+    textBeforeCursor.lastIndexOf('，'),
+    textBeforeCursor.lastIndexOf(';'),
+    textBeforeCursor.lastIndexOf('；'),
+  );
+  const tokenStart = delimiterIndex + 1;
+  const token = textBeforeCursor.slice(tokenStart).trim();
+  if (token.includes('{{') || token.includes('}}')) {
+    return null;
+  }
+  const matchedPrefix = prefixes.find((prefix) => token.startsWith(prefix));
+  if (!matchedPrefix) {
+    return null;
+  }
+  return {
+    query: token,
+    startOffset: tokenStart,
+    endOffset: cursorOffset,
+    nodeKey,
+  };
+}
+
+function buildFocusOpenMatch(selection: RangeSelection): MenuMatch | null {
+  const anchorContext = resolveSelectionTextAnchor(selection);
+  if (!anchorContext) {
+    return null;
+  }
+  return {
+    query: '',
+    startOffset: anchorContext.cursorOffset,
+    endOffset: anchorContext.cursorOffset,
+    nodeKey: anchorContext.nodeKey,
   };
 }
 
@@ -185,7 +265,21 @@ function TypeaheadDropdown({
 // Plugin
 // ---------------------------------------------------------------------------
 
-export function ExpressionTypeaheadPlugin() {
+export interface ExpressionTypeaheadPluginProps {
+  allowedCategories?: VariableCategory[] | undefined;
+  directTriggerPrefixes?: string[] | undefined;
+  insertTypeaheadAsPlainText?: boolean | undefined;
+  openTypeaheadOnFocus?: boolean | undefined;
+  keepTypeaheadOpenOnSelect?: boolean | undefined;
+}
+
+export function ExpressionTypeaheadPlugin({
+  allowedCategories,
+  directTriggerPrefixes,
+  insertTypeaheadAsPlainText,
+  openTypeaheadOnFocus = false,
+  keepTypeaheadOpenOnSelect = false,
+}: ExpressionTypeaheadPluginProps = {}) {
   const [editor] = useLexicalComposerContext();
   const { variables } = useExpressionSchema();
 
@@ -193,11 +287,64 @@ export function ExpressionTypeaheadPlugin() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [caretRect, setCaretRect] = useState<DOMRect | null>(null);
 
+  const refreshMatchFromSelection = useCallback(() => {
+    editor.getEditorState().read(() => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) {
+        setMatch(null);
+        return;
+      }
+      const braceDetected = detectTrigger(selection);
+      const detected = braceDetected ?? (
+        directTriggerPrefixes && directTriggerPrefixes.length > 0
+          ? detectDirectPrefixTrigger(selection, directTriggerPrefixes)
+          : null
+      );
+      const fallbackDetected = (
+        !detected
+        && openTypeaheadOnFocus
+        && directTriggerPrefixes
+        && directTriggerPrefixes.length > 0
+      )
+        ? buildFocusOpenMatch(selection)
+        : null;
+      const finalDetected = detected ?? fallbackDetected;
+      setMatch((prev) => {
+        if (prev === null && finalDetected === null) return prev;
+        if (
+          prev !== null &&
+          finalDetected !== null &&
+          prev.query === finalDetected.query &&
+          prev.nodeKey === finalDetected.nodeKey &&
+          prev.startOffset === finalDetected.startOffset &&
+          prev.endOffset === finalDetected.endOffset
+        ) {
+          return prev;
+        }
+        return finalDetected;
+      });
+    });
+    requestAnimationFrame(() => {
+      const rect = getCaretRect();
+      if (rect) {
+        setCaretRect(rect);
+      }
+    });
+  }, [directTriggerPrefixes, editor, openTypeaheadOnFocus]);
+
+  const scopedVariables = useMemo(() => {
+    if (!allowedCategories || allowedCategories.length === 0) {
+      return variables;
+    }
+    const allowed = new Set(allowedCategories);
+    return variables.filter((variable) => allowed.has(variable.category));
+  }, [allowedCategories, variables]);
+
   // Filtered options based on the query
   const filteredOptions = useMemo(() => {
     if (!match) return [];
-    return filterVariables(variables, match.query);
-  }, [variables, match]);
+    return filterVariables(scopedVariables, match.query);
+  }, [scopedVariables, match]);
 
   const isOpen = match !== null && filteredOptions.length > 0 && caretRect !== null;
 
@@ -215,35 +362,52 @@ export function ExpressionTypeaheadPlugin() {
           setMatch(null);
           return;
         }
-        const detected = detectTrigger(selection);
+        const braceDetected = detectTrigger(selection);
+        const detected = braceDetected ?? (
+          directTriggerPrefixes && directTriggerPrefixes.length > 0
+            ? detectDirectPrefixTrigger(selection, directTriggerPrefixes)
+            : null
+        );
+        const finalDetected = detected;
         setMatch((prev) => {
           // Only update if something actually changed to avoid unnecessary renders
-          if (prev === null && detected === null) return prev;
+          if (prev === null && finalDetected === null) return prev;
           if (
             prev !== null &&
-            detected !== null &&
-            prev.query === detected.query &&
-            prev.nodeKey === detected.nodeKey &&
-            prev.triggerOffset === detected.triggerOffset
+            finalDetected !== null &&
+            prev.query === finalDetected.query &&
+            prev.nodeKey === finalDetected.nodeKey &&
+            prev.startOffset === finalDetected.startOffset &&
+            prev.endOffset === finalDetected.endOffset
           ) {
             return prev;
           }
-          return detected;
+          return finalDetected;
         });
       });
-
-      // Update caret position for dropdown placement
       requestAnimationFrame(() => {
         const rect = getCaretRect();
-        if (rect && rect.width === 0 && rect.height > 0) {
-          // Collapsed caret — good
-          setCaretRect(rect);
-        } else if (rect) {
+        if (rect) {
           setCaretRect(rect);
         }
       });
     });
-  }, [editor]);
+  }, [directTriggerPrefixes, editor, openTypeaheadOnFocus]);
+
+  useEffect(() => {
+    if (!directTriggerPrefixes || directTriggerPrefixes.length === 0) {
+      return;
+    }
+    return editor.registerRootListener((rootElement, previousRootElement) => {
+      if (previousRootElement) {
+        previousRootElement.removeEventListener('focusin', refreshMatchFromSelection);
+      }
+      if (!rootElement) {
+        return;
+      }
+      rootElement.addEventListener('focusin', refreshMatchFromSelection);
+    });
+  }, [directTriggerPrefixes, editor, refreshMatchFromSelection]);
 
   // ---- Keyboard navigation ----
   useEffect(() => {
@@ -319,40 +483,51 @@ export function ExpressionTypeaheadPlugin() {
       editor.update(() => {
         const selection = $getSelection();
         if (!$isRangeSelection(selection)) return;
+        const currentMatch = match;
+        const startOffset = currentMatch?.startOffset;
+        const endOffset = currentMatch?.endOffset;
+        const matchedNode = currentMatch?.nodeKey ? $getNodeByKey(currentMatch.nodeKey) : null;
+        if (
+          matchedNode
+          && $isTextNode(matchedNode)
+          && startOffset != null
+          && endOffset != null
+          && startOffset >= 0
+          && endOffset >= startOffset
+          && endOffset <= matchedNode.getTextContent().length
+        ) {
+          selection.setTextNodeRange(
+            matchedNode,
+            startOffset,
+            matchedNode,
+            endOffset,
+          );
+        }
 
-        const anchor = selection.anchor;
-        if (anchor.type !== 'text') return;
-
-        const anchorNode = anchor.getNode();
-        if (!$isTextNode(anchorNode)) return;
-
-        const textContent = anchorNode.getTextContent();
-        const cursorOffset = anchor.offset;
-        const textBeforeCursor = textContent.slice(0, cursorOffset);
-        const lastDoubleBrace = textBeforeCursor.lastIndexOf('{{');
-
-        if (lastDoubleBrace === -1) return;
-
-        // Set selection range from `{{` to cursor position
-        selection.setTextNodeRange(
-          anchorNode,
-          lastDoubleBrace,
-          anchorNode,
-          cursorOffset,
-        );
+        if (insertTypeaheadAsPlainText) {
+          selection.insertNodes([$createTextNode(variable.path)]);
+          if (keepTypeaheadOpenOnSelect) {
+            selection.insertText(' ');
+          }
+          return;
+        }
 
         // Replace with expression node
-        const exprNode = $createExpressionNode(
-          variable.path,
-          variable.category,
-        );
+        const exprNode = $createExpressionNode(variable.path, variable.category);
         selection.insertNodes([exprNode]);
         exprNode.selectNext();
       });
 
-      setMatch(null);
+      const keepOpen = insertTypeaheadAsPlainText && keepTypeaheadOpenOnSelect;
+      if (!keepOpen) {
+        setMatch(null);
+        return;
+      }
+      requestAnimationFrame(() => {
+        refreshMatchFromSelection();
+      });
     },
-    [editor],
+    [editor, insertTypeaheadAsPlainText, keepTypeaheadOpenOnSelect, match, refreshMatchFromSelection],
   );
 
   // ---- Click handler for dropdown items ----

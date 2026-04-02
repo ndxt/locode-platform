@@ -1,0 +1,183 @@
+/* ==========================================================================
+   VariableSelectInput
+   ========================================================================== */
+
+.var-select {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.var-select__shell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  border: 1px solid var(--color-border-ide, #333);
+  border-radius: 4px;
+  background: var(--color-bg-sidebar, #1e1e2e);
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--color-text-primary, #e2e8f0);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.var-select:focus-within .var-select__shell {
+  border-color: var(--color-primary, #6366f1);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary, #6366f1) 20%, transparent);
+}
+
+.var-select__input {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  line-height: 20px;
+  outline: none;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.var-select__input::placeholder {
+  color: var(--color-text-secondary, #666);
+  opacity: 0.6;
+}
+
+.var-select__input--single {
+  min-width: 0;
+  flex: 1;
+}
+
+.var-select__input--hidden-value {
+  width: 1px;
+  min-width: 1px;
+  flex: 1;
+  padding-left: 0;
+  padding-right: 0;
+  color: transparent;
+  caret-color: transparent;
+}
+
+.var-select__shell--multiple {
+  flex-wrap: wrap;
+  min-height: 32px;
+  padding: 3px 6px;
+}
+
+.var-select__input--multiple {
+  min-width: 120px;
+  flex: 1;
+  padding: 2px 2px;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+.var-select__input--multiple:focus,
+.var-select__input--single:focus,
+.var-select__input--hidden-value:focus {
+  outline: none;
+}
+
+.var-select__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #22c55e 35%, transparent);
+  background: color-mix(in srgb, #22c55e 12%, transparent);
+  color: #6ee7b7;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.var-select__tag--single {
+  margin-left: 6px;
+}
+
+.var-select__tag-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.var-select__tag-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  font-size: 12px;
+}
+
+.var-select__menu {
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--color-bg-panel, #1a1a2e);
+  border: 1px solid var(--color-border-ide, #333);
+  border-radius: 8px;
+  box-shadow:
+    0 8px 30px rgba(0, 0, 0, 0.45),
+    0 2px 8px rgba(0, 0, 0, 0.2);
+  padding: 4px;
+  animation: var-select-in 0.1s ease-out;
+}
+
+@keyframes var-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.var-select__menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary, #e2e8f0);
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.var-select__menu-item:hover,
+.var-select__menu-item--selected {
+  background: color-mix(in srgb, var(--color-primary, #6366f1) 15%, transparent);
+  color: var(--color-primary, #818cf8);
+}
+
+.var-select__menu-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.var-select__menu-item-hint {
+  margin-left: 8px;
+  flex-shrink: 0;
+  color: var(--color-text-secondary, #888);
+  font-size: 10px;
+}
+
+.var-select__menu-empty {
+  padding: 8px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--color-text-secondary, #666);
+}
