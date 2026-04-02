@@ -730,6 +730,9 @@ function InlineActionSetter({
                 onChange={(text) => {
                   let v: any = text;
                   if (param.type === 'object' || param.type === 'array') { try { v = JSON.parse(text); } catch { /* keep */ } }
+                  const current = (action as any)[param.name];
+                  if (v === current) return;
+                  if (typeof v === 'object' && typeof current === 'object' && JSON.stringify(v) === JSON.stringify(current)) return;
                   onChange({ ...action, [param.name]: v } as Action);
                 }}
                 singleLine={true}
@@ -1207,14 +1210,6 @@ export function LogicOverlay({
     return created;
   }, []);
 
-  const getActionSignature = useCallback((action: Action): string => {
-    try {
-      return JSON.stringify(action);
-    } catch (_error) {
-      return String(action.type ?? 'unknown');
-    }
-  }, []);
-
   useEffect(() => { setSelectedActionIndex(null); }, [selectedFlow?.id]);
 
   useEffect(() => {
@@ -1247,21 +1242,8 @@ export function LogicOverlay({
         }
 
         const usedPrev = new Set<number>();
+        const allowIndexFallback = prev.length === selectedFlow.body.length;
         const next = selectedFlow.body.map((action, index) => {
-          const nextSignature = getActionSignature(action);
-          const prevAtIndex = prev[index];
-          if (prevAtIndex && !usedPrev.has(index)) {
-            if (prevAtIndex.action === action) {
-              usedPrev.add(index);
-              return prevAtIndex;
-            }
-            const prevSignature = getActionSignature(prevAtIndex.action);
-            if (prevSignature === nextSignature) {
-              usedPrev.add(index);
-              return { id: prevAtIndex.id, action };
-            }
-          }
-
           const byRefIndex = prev.findIndex((item, prevIndex) => (
             !usedPrev.has(prevIndex) && item.action === action
           ));
@@ -1270,18 +1252,24 @@ export function LogicOverlay({
             return { id: prev[byRefIndex]!.id, action };
           }
 
-          const bySignatureIndex = prev.findIndex((item, prevIndex) => (
-            !usedPrev.has(prevIndex) && getActionSignature(item.action) === nextSignature
-          ));
-          if (bySignatureIndex >= 0) {
-            usedPrev.add(bySignatureIndex);
-            return { id: prev[bySignatureIndex]!.id, action };
+          if (allowIndexFallback) {
+            const prevAtIndex = prev[index];
+            if (prevAtIndex && !usedPrev.has(index)) {
+              usedPrev.add(index);
+              return { id: prevAtIndex.id, action };
+            }
           }
 
           return { id: getActionUid(action), action };
         });
 
-        if (next.length === prev.length && next.every((item, idx) => item === prev[idx])) {
+        if (
+          next.length === prev.length &&
+          next.every((item, idx) => {
+            const prevItem = prev[idx];
+            return Boolean(prevItem && prevItem.id === item.id && prevItem.action === item.action);
+          })
+        ) {
           return prev;
         }
         return next;
@@ -1290,7 +1278,7 @@ export function LogicOverlay({
     }
     lastFlowIdRef.current = undefined;
     setSortableItems([]);
-  }, [getActionSignature, getActionUid, selectedFlow?.id, selectedFlow?.body]);
+  }, [getActionUid, selectedFlow?.id, selectedFlow?.body]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),

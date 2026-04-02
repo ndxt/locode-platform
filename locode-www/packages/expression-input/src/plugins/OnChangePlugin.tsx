@@ -12,20 +12,40 @@ import { $getRoot, ElementNode, type EditorState } from 'lexical';
 export function OnChangePlugin({
   onChange,
   debounceMs = 0,
+  singleLine = false,
 }: {
   onChange: (text: string) => void;
   debounceMs?: number;
+  singleLine?: boolean;
 }) {
   const [editor] = useLexicalComposerContext();
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const lastTextRef = useRef<string | null>(null);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const unregister = editor.registerUpdateListener(({ editorState }) => {
       const serialize = () => {
-        const text = editorStateToText(editorState);
+        // Don't fire during IME composition — wait for the final committed text.
+        if (editor.isComposing()) {
+          return;
+        }
+
+        let text = editorStateToText(editorState);
+
+        // In single-line mode, the SingleLinePlugin asynchronously merges
+        // paragraphs, causing text to oscillate between "A\nB" and "AB".
+        // Normalise here so we only ever emit the single-line form.
+        if (singleLine) {
+          text = text.replace(/\n/g, '');
+        }
+
+        if (text === lastTextRef.current) {
+          return;
+        }
+        lastTextRef.current = text;
         onChangeRef.current(text);
       };
 
@@ -41,7 +61,7 @@ export function OnChangePlugin({
       unregister();
       if (timer) clearTimeout(timer);
     };
-  }, [editor, debounceMs]);
+  }, [editor, debounceMs, singleLine]);
 
   return null;
 }

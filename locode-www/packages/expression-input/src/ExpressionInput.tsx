@@ -8,7 +8,7 @@ import { $getRoot, $createParagraphNode, $createTextNode, ParagraphNode } from '
 import type { PageSchema } from '@shenbi/schema';
 import { ExpressionNode, $createExpressionNode } from './nodes/ExpressionNode';
 import { ExpressionTypeaheadPlugin } from './plugins/ExpressionTypeaheadPlugin';
-import { OnChangePlugin } from './plugins/OnChangePlugin';
+import { OnChangePlugin, editorStateToText } from './plugins/OnChangePlugin';
 import { SingleLinePlugin } from './plugins/SingleLinePlugin';
 import { ExpressionSchemaProvider } from './context/SchemaContext';
 import type { VariableCategory } from './utils/schema-extractor';
@@ -110,29 +110,38 @@ function createInitialEditorState(text: string) {
 // Internal: Sync external value to Lexical
 // ---------------------------------------------------------------------------
 
-function ExternalValueSync({ value }: { value: string }) {
+function ExternalValueSync({ value, singleLine }: { value: string; singleLine: boolean }) {
   const [editor] = useLexicalComposerContext();
   const isFirstRender = useRef(true);
-  const lastEmittedValue = useRef(value);
+  const lastExternalValue = useRef(value);
+  const lastEditorText = useRef<string | null>(null);
 
   useEffect(() => {
-    // Skip the very first render (handled by initialConfig.editorState)
     if (isFirstRender.current) {
       isFirstRender.current = false;
+      let text = editorStateToText(editor.getEditorState());
+      if (singleLine) text = text.replace(/\n/g, '');
+      lastEditorText.current = text;
       return;
     }
 
-    // Only sync if the external value is different from what we last emitted
-    if (value === lastEmittedValue.current) {
+    const normalizedValue = singleLine ? value.replace(/\n/g, '') : value;
+
+    if (normalizedValue === lastEditorText.current) {
+      lastExternalValue.current = value;
       return;
     }
 
-    lastEmittedValue.current = value;
+    if (value === lastExternalValue.current) {
+      return;
+    }
+
+    lastExternalValue.current = value;
 
     editor.update(() => {
       const root = $getRoot();
       root.clear();
-      const lines = value.split('\n');
+      const lines = normalizedValue.split('\n');
       for (const line of lines) {
         const paragraph = $createParagraphNode();
         let lastIndex = 0;
@@ -155,24 +164,15 @@ function ExternalValueSync({ value }: { value: string }) {
         root.append(paragraph);
       }
     });
-  }, [editor, value]);
+  }, [editor, value, singleLine]);
 
-  // Track emitted values to avoid sync loops
   useEffect(() => {
     return editor.registerUpdateListener(({ editorState }) => {
-      editorState.read(() => {
-        const root = $getRoot();
-        const children = root.getChildren();
-        let text = '';
-        for (let i = 0; i < children.length; i++) {
-          if (i > 0) text += '\n';
-          const child = children[i];
-          if (child) text += child.getTextContent();
-        }
-        lastEmittedValue.current = text;
-      });
+      let text = editorStateToText(editorState);
+      if (singleLine) text = text.replace(/\n/g, '');
+      lastEditorText.current = text;
     });
-  }, [editor]);
+  }, [editor, singleLine]);
 
   return null;
 }
@@ -251,10 +251,10 @@ export function ExpressionInput({
           }
           ErrorBoundary={LexicalErrorBoundary}
         />
-        <OnChangePlugin onChange={onChange} debounceMs={debounceMs} />
+        <OnChangePlugin onChange={onChange} debounceMs={debounceMs} singleLine={singleLine} />
         <ExpressionTypeaheadPlugin />
         {singleLine && <SingleLinePlugin />}
-        <ExternalValueSync value={value} />
+        <ExternalValueSync value={value} singleLine={singleLine} />
         <EditableSync disabled={disabled} />
       </div>
     </LexicalComposer>
