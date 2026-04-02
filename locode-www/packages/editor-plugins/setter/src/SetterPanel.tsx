@@ -1306,7 +1306,7 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
               return (
                 <div key={watcherRowKey} className="rounded-lg border border-primary/60 bg-primary/5 overflow-hidden">
                   <div className="px-3 py-2 flex flex-col gap-2">
-                    <div className="flex items-center gap-1 min-w-0">
+                    <div className="flex items-center min-w-0">
                       <VariableSelectInput
                         mode="multiple"
                         schema={schema}
@@ -1314,6 +1314,7 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
                         placeholder={t('pageEvents.watchPathPlaceholder')}
                         ariaLabel={`watcher-${index + 1}-sources`}
                         allowedCategories={['state', 'params']}
+                        allowMissingSelections={true}
                         onChange={(nextSources) => {
                           patchWatcherAt(index, (current) => ({
                             ...current,
@@ -1321,19 +1322,6 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
                           }));
                         }}
                       />
-                      <button
-                        type="button"
-                        className="h-7 w-7 shrink-0 rounded border border-border-ide text-text-secondary hover:text-red-400 hover:border-red-400/40 transition-colors"
-                        aria-label="clear watcher source"
-                        onClick={() => {
-                          patchWatcherAt(index, (current) => ({
-                            ...current,
-                            ...buildWatcherSourcePatch([]),
-                          }));
-                        }}
-                      >
-                        ×
-                      </button>
                     </div>
                     <div className="flex items-center gap-2 min-w-0">
                       <ArrowRight size={14} className="text-text-secondary shrink-0" />

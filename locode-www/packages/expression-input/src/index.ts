@@ -8,7 +8,11 @@ export type {
   VariableSelectInputProps,
   SingleVariableSelectInputProps,
   MultipleVariableSelectInputProps,
+  ReferenceSelectInputProps,
+  SingleReferenceSelectInputProps,
+  MultipleReferenceSelectInputProps,
 } from './VariableSelectInput';
+export { ReferenceSelectInput } from './VariableSelectInput';
 
 // Context
 export { ExpressionSchemaProvider, useExpressionSchema } from './context/SchemaContext';

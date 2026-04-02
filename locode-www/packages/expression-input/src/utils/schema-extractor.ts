@@ -5,16 +5,27 @@ import type { PageSchema, StateFieldDef } from '@shenbi/schema';
 // ---------------------------------------------------------------------------
 
 export type VariableCategory = 'state' | 'params' | 'computed' | 'methods' | 'ds';
+export type VariableOptionStatus = 'available' | 'missing';
 
 export interface VariableOption {
   /** Display label, e.g. "loading" */
   label: string;
   /** Full path for insertion, e.g. "state.loading" */
   path: string;
+  /** Raw value used by consumers when path is not the final stored value. */
+  rawValue?: string;
   /** Category for color-coding */
   category: VariableCategory;
   /** Type hint shown next to the label */
   typeHint?: string;
+  /** Future-facing normalized value type for filtering, e.g. array/object/string. */
+  valueType?: string;
+  /** Extensible metadata payload for future typed filters or diagnostics. */
+  meta?: Record<string, unknown>;
+  /** Whether this option currently exists in the schema-backed option list. */
+  status?: VariableOptionStatus;
+  /** Optional normalized reason for a missing option. */
+  missingReason?: 'not_found';
 }
 
 // ---------------------------------------------------------------------------
@@ -71,8 +82,12 @@ export function extractVariables(
     results.push({
       label: key,
       path: `state.${key}`,
+      rawValue: key,
       category: 'state',
       typeHint: stateDef.type ?? 'any',
+      valueType: stateDef.type ?? 'any',
+      meta: { scope: 'state' },
+      status: 'available',
     });
     // Expand default value if it's an object
     if (
@@ -91,8 +106,16 @@ export function extractVariables(
     results.push({
       label: key,
       path: `params.${key}`,
+      rawValue: key,
       category: 'params',
       typeHint: typeof value,
+      valueType: Array.isArray(value)
+        ? 'array'
+        : value !== null && typeof value === 'object'
+          ? 'object'
+          : typeof value,
+      meta: { scope: 'params' },
+      status: 'available',
     });
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       results.push(
@@ -106,8 +129,11 @@ export function extractVariables(
     results.push({
       label: key,
       path: `computed.${key}`,
+      rawValue: key,
       category: 'computed',
       typeHint: 'computed',
+      valueType: 'computed',
+      status: 'available',
     });
   }
 
@@ -117,17 +143,21 @@ export function extractVariables(
     results.push({
       label: name,
       path: `methods.${name}`,
+      rawValue: name,
       category: 'methods',
       typeHint: `${paramCount} actions`,
+      valueType: 'method',
+      meta: { paramCount },
+      status: 'available',
     });
   }
 
   // DataSources
   for (const key of Object.keys(schema.dataSources ?? {})) {
-    results.push({ label: key, path: `ds.${key}`, category: 'ds', typeHint: 'datasource' });
-    results.push({ label: `${key}.data`, path: `ds.${key}.data`, category: 'ds', typeHint: 'any' });
-    results.push({ label: `${key}.loading`, path: `ds.${key}.loading`, category: 'ds', typeHint: 'boolean' });
-    results.push({ label: `${key}.error`, path: `ds.${key}.error`, category: 'ds', typeHint: 'any' });
+    results.push({ label: key, path: `ds.${key}`, category: 'ds', typeHint: 'datasource', status: 'available' });
+    results.push({ label: `${key}.data`, path: `ds.${key}.data`, category: 'ds', typeHint: 'any', status: 'available' });
+    results.push({ label: `${key}.loading`, path: `ds.${key}.loading`, category: 'ds', typeHint: 'boolean', status: 'available' });
+    results.push({ label: `${key}.error`, path: `ds.${key}.error`, category: 'ds', typeHint: 'any', status: 'available' });
   }
 
   return results;
@@ -173,9 +203,9 @@ export const CATEGORY_META: Record<
   VariableCategory,
   { label: string; color: string; icon: string }
 > = {
-  state: { label: 'State', color: '#22c55e', icon: '📦' },
-  params: { label: 'Params', color: '#6366f1', icon: '📋' },
-  computed: { label: 'Computed', color: '#f97316', icon: '⚡' },
-  methods: { label: 'Methods', color: '#eab308', icon: '🔗' },
-  ds: { label: 'DataSource', color: '#3b82f6', icon: '🌐' },
+  state: { label: 'State', color: '#22c55e', icon: '◉' },
+  params: { label: 'Params', color: '#3b82f6', icon: '◌' },
+  computed: { label: 'Computed', color: '#8b5cf6', icon: '≈' },
+  methods: { label: 'Methods', color: '#06b6d4', icon: 'ƒ' },
+  ds: { label: 'DataSource', color: '#6366f1', icon: '▣' },
 };

@@ -4,9 +4,23 @@ import { ContentEditable } from '@lexical/react/LexicalContentEditable';
 import { RichTextPlugin } from '@lexical/react/LexicalRichTextPlugin';
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { $getRoot, $createParagraphNode, $createTextNode, ParagraphNode } from 'lexical';
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isRangeSelection,
+  COMMAND_PRIORITY_LOW,
+  KEY_BACKSPACE_COMMAND,
+  KEY_DELETE_COMMAND,
+  ParagraphNode,
+  type ElementNode,
+  type LexicalNode,
+  type RangeSelection,
+} from 'lexical';
 import type { PageSchema } from '@shenbi/schema';
-import { ExpressionNode, $createExpressionNode } from './nodes/ExpressionNode';
+import { ExpressionNode, $createExpressionNode, $isExpressionNode } from './nodes/ExpressionNode';
 import { ExpressionTypeaheadPlugin } from './plugins/ExpressionTypeaheadPlugin';
 import { OnChangePlugin, editorStateToText } from './plugins/OnChangePlugin';
 import { SingleLinePlugin } from './plugins/SingleLinePlugin';
@@ -199,6 +213,132 @@ function EditableSync({ disabled }: { disabled: boolean }) {
   return null;
 }
 
+function ensureParentHasEditableText(parent: ElementNode | null) {
+  if (!parent || parent.getChildrenSize() > 0) {
+    return;
+  }
+  parent.append($createTextNode(''));
+}
+
+function getBackwardExpressionNode(selection: RangeSelection): ExpressionNode | null {
+  const anchorNode = selection.anchor.getNode();
+  const anchorOffset = selection.anchor.offset;
+
+  if ($isElementNode(anchorNode)) {
+    const childBefore = anchorNode.getChildAtIndex(anchorOffset - 1);
+    return $isExpressionNode(childBefore) ? childBefore : null;
+  }
+
+  if (anchorOffset !== 0) {
+    return null;
+  }
+
+  let previous: LexicalNode | null = anchorNode.getPreviousSibling();
+  let currentParent = anchorNode.getParent();
+
+  while (!previous && currentParent) {
+    previous = currentParent.getPreviousSibling();
+    currentParent = currentParent.getParent();
+  }
+
+  return $isExpressionNode(previous) ? previous : null;
+}
+
+function getForwardExpressionNode(selection: RangeSelection): ExpressionNode | null {
+  const anchorNode = selection.anchor.getNode();
+  const anchorOffset = selection.anchor.offset;
+
+  if ($isElementNode(anchorNode)) {
+    const childAfter = anchorNode.getChildAtIndex(anchorOffset);
+    return $isExpressionNode(childAfter) ? childAfter : null;
+  }
+
+  if (anchorOffset !== anchorNode.getTextContentSize()) {
+    return null;
+  }
+
+  let next: LexicalNode | null = anchorNode.getNextSibling();
+  let currentParent = anchorNode.getParent();
+
+  while (!next && currentParent) {
+    next = currentParent.getNextSibling();
+    currentParent = currentParent.getParent();
+  }
+
+  return $isExpressionNode(next) ? next : null;
+}
+
+function removeExpressionNode(node: ExpressionNode): boolean {
+  const parent = node.getParent();
+  if (!parent) {
+    return false;
+  }
+  const siblingForSelection = node.getPreviousSibling() ?? node.getNextSibling();
+  node.remove();
+  ensureParentHasEditableText(parent);
+
+  const target = siblingForSelection ?? parent.getFirstChild();
+  if (target) {
+    target.selectNext(0, 0);
+  } else {
+    parent.selectEnd();
+  }
+  return true;
+}
+
+function ExpressionDeletePlugin() {
+  const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    const unregisterBackspace = editor.registerCommand(
+      KEY_BACKSPACE_COMMAND,
+      () => {
+        let handled = false;
+        editor.update(() => {
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+            return;
+          }
+          const exprNode = getBackwardExpressionNode(selection);
+          if (!exprNode) {
+            return;
+          }
+          handled = removeExpressionNode(exprNode);
+        });
+        return handled;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
+
+    const unregisterDelete = editor.registerCommand(
+      KEY_DELETE_COMMAND,
+      () => {
+        let handled = false;
+        editor.update(() => {
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+            return;
+          }
+          const exprNode = getForwardExpressionNode(selection);
+          if (!exprNode) {
+            return;
+          }
+          handled = removeExpressionNode(exprNode);
+        });
+        return handled;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
+
+    return () => {
+      unregisterBackspace();
+      unregisterDelete();
+    };
+  }, [editor]);
+
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Main Component
 // ---------------------------------------------------------------------------
@@ -269,6 +409,7 @@ export function ExpressionInput({
           ErrorBoundary={LexicalErrorBoundary}
         />
         <OnChangePlugin onChange={onChange} debounceMs={debounceMs} singleLine={singleLine} />
+        <ExpressionDeletePlugin />
         <ExpressionTypeaheadPlugin
           {...(allowedCategories && allowedCategories.length > 0
             ? { allowedCategories }

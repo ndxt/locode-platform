@@ -44,8 +44,8 @@ function renderIcon(iconName?: string, size = 18, color?: string) {
   return <IconComponent size={size} strokeWidth={1.5} color={color} />;
 }
 
-function truncate(str: string, maxLen: number): string {
-  return str.length > maxLen ? `${str.slice(0, maxLen)}…` : str;
+function stringifySummaryValue(value: unknown): string {
+  return String(value ?? '');
 }
 
 // ---------------------------------------------------------------------------
@@ -117,33 +117,33 @@ export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
 function getActionSummary(action: Action): string {
   const a = action as any;
   switch (action.type) {
-    case 'setState': return `${a.key} = ${truncate(String(a.value ?? ''), 30)}`;
+    case 'setState': return `${a.key} = ${stringifySummaryValue(a.value)}`;
     case 'callMethod': return `${a.name}()`;
     case 'callProp': return `props.${a.name}()`;
-    case 'fetch': return `${a.method ?? 'GET'} ${truncate(String(a.url ?? a.datasource ?? ''), 30)}`;
-    case 'callGateway': return `Gateway: ${truncate(String(a.gatewayFileId ?? ''), 30)}`;
-    case 'navigate': return a.back ? '← back' : `→ ${truncate(String(a.to ?? ''), 30)}`;
+    case 'fetch': return `${a.method ?? 'GET'} ${stringifySummaryValue(a.url ?? a.datasource)}`;
+    case 'callGateway': return `Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
+    case 'navigate': return a.back ? '← back' : `→ ${stringifySummaryValue(a.to)}`;
     case 'setQuery': return `?${Object.keys(a.query ?? {}).join('&')}`;
-    case 'message': return `[${a.level ?? 'info'}] ${truncate(String(a.content ?? ''), 25)}`;
-    case 'notification': return `[${a.level ?? 'info'}] ${truncate(String(a.message ?? ''), 25)}`;
-    case 'confirm': return `确认: ${truncate(String(a.title ?? ''), 25)}`;
+    case 'message': return `[${a.level ?? 'info'}] ${stringifySummaryValue(a.content)}`;
+    case 'notification': return `[${a.level ?? 'info'}] ${stringifySummaryValue(a.message)}`;
+    case 'confirm': return `确认: ${stringifySummaryValue(a.title)}`;
     case 'modal': return `Modal#${a.id} ${a.open ? 'open' : 'close'}`;
     case 'drawer': return `Drawer#${a.id} ${a.open ? 'open' : 'close'}`;
     case 'validate': return `验证 ${a.formRef}`;
     case 'resetForm': return `重置 ${a.formRef}`;
-    case 'setFormField': return `${a.formRef}.${a.field} = ${truncate(String(a.value ?? ''), 20)}`;
+    case 'setFormField': return `${a.formRef}.${a.field} = ${stringifySummaryValue(a.value)}`;
     case 'condition': return `if … then${a.else ? ' / else' : ''}`;
-    case 'loop': return `循环 (${truncate(String(a.data ?? ''), 20)})`;
+    case 'loop': return `循环 (${stringifySummaryValue(a.data)})`;
     case 'batch': return `批量 (${a.actions?.length ?? 0})`;
     case 'debounce': return `防抖 ${a.wait}ms`;
     case 'throttle': return `节流 ${a.wait}ms`;
     case 'delay': return `等待 ${a.wait}ms`;
     case 'tryCatch': return `try { ${a.body?.length ?? 0} } catch { ${a.catch?.length ?? 0} }`;
     case 'script': return `脚本 (${a.code?.length ?? 0} chars)`;
-    case 'copy': return `复制: ${truncate(String(a.text ?? ''), 25)}`;
-    case 'download': return `下载: ${truncate(String(a.url ?? ''), 25)}`;
+    case 'copy': return `复制: ${stringifySummaryValue(a.text)}`;
+    case 'download': return `下载: ${stringifySummaryValue(a.url)}`;
     case 'emit': return `事件: ${a.event}`;
-    case 'openUrl': return `${a.newTab !== false ? '🔗' : '→'} ${truncate(String(a.url ?? ''), 25)}`;
+    case 'openUrl': return `${a.newTab !== false ? '🔗' : '→'} ${stringifySummaryValue(a.url)}`;
     default: return String(a.type ?? 'unknown');
   }
 }
@@ -697,8 +697,8 @@ function InlineActionSetter({
                 value={String(val)}
                 placeholder={param.descriptionEn ?? param.name}
                 ariaLabel={`${action.type}.${param.name}`}
-                inputClassName={`af-setter__input${inputErrorClass ? ` ${inputErrorClass}` : ''}`}
                 allowedCategories={['state']}
+                allowMissingSelections={true}
                 showTypeHint={false}
                 mapOptionToValue={(option) => (
                   option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
