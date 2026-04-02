@@ -2,29 +2,24 @@ import React from 'react';
 import {
   Activity,
   AlertCircle,
-  ArrowRight,
   CheckCircle,
-  Clock,
-  Code,
+  ChevronDown,
+  ChevronRight,
+  Eye,
   Globe,
   Layers,
   PauseCircle,
   PlayCircle,
+  Rocket,
   Zap,
 } from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
 import type { PageDebugTraceEntry } from '../store/pageDebugStore';
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Types
 // ---------------------------------------------------------------------------
 
-function formatTimestamp(timestamp: number): string {
-  const date = new Date(timestamp);
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
-}
-
-/** Merge before/after entries into logical "steps" for a cleaner timeline. */
 interface TimelineStep {
   id: string;
   entries: PageDebugTraceEntry[];
@@ -33,13 +28,24 @@ interface TimelineStep {
   duration: number | null;
 }
 
-function buildTimeline(entries: PageDebugTraceEntry[]): TimelineStep[] {
+interface TimelineScopeGroup {
+  scopeId: string;
+  scopeKind: string;
+  scopeLabel: string;
+  timestamp: number;
+  steps: TimelineStep[];
+}
+
+// ---------------------------------------------------------------------------
+// Data Processing
+// ---------------------------------------------------------------------------
+
+function buildScopeGroups(entries: PageDebugTraceEntry[]): TimelineScopeGroup[] {
+  // Step 1: Merge before/after into steps
   const stepMap = new Map<string, TimelineStep>();
   const stepOrder: string[] = [];
 
   for (const entry of entries) {
-    // Group by executionId + actionPath
-    // This allows unique steps for repeated calls (different executionIds)
     const groupKey = `${entry.executionId}:${entry.actionPath}`;
     let step = stepMap.get(groupKey);
     if (!step) {
@@ -55,7 +61,6 @@ function buildTimeline(entries: PageDebugTraceEntry[]): TimelineStep[] {
     }
     step.entries.push(entry);
 
-    // Update status based on latest phase
     if (entry.phase === 'after') {
       step.status = 'completed';
       step.duration = entry.duration ?? null;
@@ -69,45 +74,105 @@ function buildTimeline(entries: PageDebugTraceEntry[]): TimelineStep[] {
     }
   }
 
-  return stepOrder.map((key) => stepMap.get(key)!);
+  const allSteps = stepOrder.map((key) => stepMap.get(key)!);
+
+  // Step 2: Group by scope
+  const scopeGroupMap = new Map<string, TimelineScopeGroup>();
+  const scopeOrder: string[] = [];
+
+  for (const step of allSteps) {
+    const scope = step.primary.scope;
+    const scopeId = scope.id;
+    let group = scopeGroupMap.get(scopeId);
+    if (!group) {
+      group = {
+        scopeId,
+        scopeKind: scope.kind,
+        scopeLabel: scope.label ?? scopeId,
+        timestamp: step.primary.timestamp,
+        steps: [],
+      };
+      scopeGroupMap.set(scopeId, group);
+      scopeOrder.push(scopeId);
+    }
+    group.steps.push(step);
+  }
+
+  return scopeOrder.map((id) => scopeGroupMap.get(id)!);
 }
 
 // ---------------------------------------------------------------------------
-// Visual helpers
+// Visual Helpers
 // ---------------------------------------------------------------------------
 
-function phaseIcon(status: TimelineStep['status'], actionType: string) {
-  if (status === 'error') return <AlertCircle size={14} className="text-red-400" />;
-  if (status === 'paused') return <PauseCircle size={14} className="text-amber-400 animate-pulse" />;
-  if (status === 'completed') return <CheckCircle size={14} className="text-emerald-400" />;
-  
-  // Pending — choose color by action type
-  if (actionType === 'fetch') return <Globe size={14} className="text-sky-400" />;
-  if (actionType === 'callMethod') return <Zap size={14} className="text-violet-400" />;
-  if (actionType === 'setState') return <Layers size={14} className="text-amber-300" />;
-  return <Activity size={14} className="text-text-muted" />;
+function formatTimestamp(timestamp: number): string {
+  const date = new Date(timestamp);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
 }
 
-function statusBadge(status: TimelineStep['status'], duration: number | null) {
-  if (status === 'error') {
-    return <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[9px] font-bold text-red-400">ERROR</span>;
+function scopeKindIcon(kind: string) {
+  switch (kind) {
+    case 'lifecycle':
+      return <Rocket size={12} className="text-emerald-400" />;
+    case 'method':
+      return <Zap size={12} className="text-violet-400" />;
+    case 'watcher':
+      return <Eye size={12} className="text-amber-400" />;
+    case 'datasource':
+      return <Globe size={12} className="text-sky-400" />;
+    case 'event':
+      return <Activity size={12} className="text-pink-400" />;
+    default:
+      return <Activity size={12} className="text-text-muted" />;
   }
-  if (status === 'paused') {
-    return <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-400 animate-pulse">PAUSED</span>;
+}
+
+function scopeKindLabel(kind: string): string {
+  switch (kind) {
+    case 'lifecycle': return 'Lifecycle';
+    case 'method': return 'Method';
+    case 'watcher': return 'Watcher';
+    case 'datasource': return 'DataSource';
+    case 'event': return 'Event';
+    default: return kind;
   }
-  if (status === 'completed' && duration !== null) {
+}
+
+function stepStatusIcon(status: TimelineStep['status']) {
+  switch (status) {
+    case 'completed':
+      return <CheckCircle size={12} className="text-emerald-400" />;
+    case 'error':
+      return <AlertCircle size={12} className="text-red-400" />;
+    case 'paused':
+      return <PauseCircle size={12} className="text-amber-400 animate-pulse" />;
+    default:
+      return <Activity size={12} className="text-text-muted animate-spin" />;
+  }
+}
+
+function formatActionLabel(step: TimelineStep): string {
+  const meta = step.primary.actionMeta;
+  if (meta?.summary) return meta.summary;
+  // Fallback: just the type
+  return step.primary.actionType;
+}
+
+function durationBadge(step: TimelineStep) {
+  if (step.status === 'error') {
+    return <span className="rounded bg-red-500/15 px-1.5 text-[9px] font-bold text-red-400">ERROR</span>;
+  }
+  if (step.status === 'paused') {
+    return <span className="rounded bg-amber-500/15 px-1.5 text-[9px] font-bold text-amber-400 animate-pulse">PAUSED</span>;
+  }
+  if (step.status === 'completed' && step.duration !== null) {
     return (
-      <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400 border border-emerald-500/20">
-        {duration}ms
+      <span className="rounded bg-emerald-500/10 px-1.5 text-[9px] font-bold text-emerald-400">
+        {step.duration}ms
       </span>
     );
   }
   return null;
-}
-
-function scopeLabel(scope: PageDebugTraceEntry['scope']): string {
-  if (scope.label) return scope.label;
-  return scope.id;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,105 +186,144 @@ interface DebugTimelineProps {
 }
 
 export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: DebugTimelineProps) {
-  const steps = React.useMemo(() => buildTimeline(entries), [entries]);
+  const groups = React.useMemo(() => buildScopeGroups(entries), [entries]);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const [collapsedScopes, setCollapsedScopes] = React.useState<Set<string>>(new Set());
 
-  // Auto-scroll to bottom on new entries
+  // Auto-scroll on new entries
   React.useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [steps.length]);
+  }, [entries.length]);
 
-  if (steps.length === 0) {
+  const toggleScope = (scopeId: string) => {
+    setCollapsedScopes((prev) => {
+      const next = new Set(prev);
+      if (next.has(scopeId)) {
+        next.delete(scopeId);
+      } else {
+        next.add(scopeId);
+      }
+      return next;
+    });
+  };
+
+  if (groups.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center p-4 text-[11px] text-text-muted opacity-60">
-        <PlayCircle size={32} className="text-text-muted/40 mb-3" />
-        <div>{i18n.t('console.pageDebug.empty', { ns: 'editorUi', defaultValue: 'No action trace recorded.' })}</div>
-        <div className="mt-1 text-[10px]">Interactions during debug mode will appear here</div>
+      <div className="flex h-full flex-col items-center justify-center p-4 text-text-muted opacity-60">
+        <PlayCircle size={28} className="text-text-muted/40 mb-2" />
+        <div className="text-[11px]">{i18n.t('console.pageDebug.empty', { ns: 'editorUi', defaultValue: 'No action trace recorded.' })}</div>
+        <div className="mt-1 text-[10px]">Actions during debug will appear here</div>
       </div>
     );
   }
 
   return (
-    <div ref={listRef} className="min-h-0 flex-1 overflow-auto bg-bg-canvas/30">
-      <div className="flex flex-col">
-        {steps.map((step) => {
-          const active = step.entries.some((entry) => entry.id === selectedEntryId);
-          const entry = step.primary;
-          const depthIndent = entry.depth * 16;
-          const isNested = entry.depth > 0;
-
-          return (
-            <div key={step.id} className="relative">
-              {/* Hierarchical Connecting Line */}
-              {isNested && (
-                <div 
-                  className="absolute left-0 top-0 bottom-0 w-px bg-border-ide/40"
-                  style={{ marginLeft: `${depthIndent + 4}px`, left: '16px' }}
-                />
-              )}
-
-              <button
-                type="button"
-                onClick={() => onSelectEntry(step.entries[step.entries.length - 1]!.id)}
-                className={`group flex w-full items-start gap-3 border-b border-border-ide/50 px-4 py-3 text-left text-[12px] transition-all ${
-                  active
-                    ? 'bg-primary/10 border-l-[3px] border-l-primary'
-                    : 'hover:bg-hover-bg border-l-[3px] border-l-transparent'
-                } ${step.status === 'paused' ? 'bg-amber-500/5' : ''}`}
-                style={{ paddingLeft: `${depthIndent + 16}px` }}
-              >
-                {/* Visual state indicator */}
-                <div className="flex shrink-0 items-center justify-center pt-0.5">
-                   {phaseIcon(step.status, entry.actionType)}
-                </div>
-
-                {/* Main Content Area */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-text-muted bg-bg-activity-bar px-1 rounded">
-                      {formatTimestamp(entry.timestamp)}
-                    </span>
-                    <span className="font-bold text-text-primary tracking-tight">
-                      {entry.actionType}
-                    </span>
-                    <span className="text-text-muted">·</span>
-                    <span className="truncate font-mono text-[11px] text-sky-400/80">
-                      {entry.actionKey}
-                    </span>
-                    <div className="flex-1" />
-                    {statusBadge(step.status, step.duration)}
-                  </div>
-
-                  <div className="mt-1.5 flex items-center gap-2 overflow-hidden">
-                    <div className="flex items-center gap-1 text-[10px] text-text-muted bg-bg-panel px-1.5 py-0.5 rounded border border-border-ide/30 max-w-full">
-                       <Zap size={10} className="shrink-0" />
-                       <span className="truncate">Scope: {scopeLabel(entry.scope)}</span>
-                    </div>
-                    
-                    {/* Subtle Execution ID for debugging duplicates */}
-                    <div className="flex items-center gap-1 font-mono text-[9px] text-text-muted/60 opacity-0 group-hover:opacity-100 transition-opacity">
-                       <Code size={9} />
-                       <span>ID: {entry.executionId.slice(0, 8)}...</span>
-                    </div>
-                  </div>
-
-                  {/* Error Message */}
-                  {step.status === 'error' && step.entries.find((e) => e.error) ? (
-                    <div className="mt-2 rounded border border-red-500/20 bg-red-500/10 p-2 text-[11px] text-red-200 font-mono">
-                       <div className="font-bold text-red-400 mb-1 flex items-center gap-1">
-                          <AlertCircle size={12} /> Execution Error
-                       </div>
-                       {String((step.entries.find((e) => e.error)!).error)}
-                    </div>
-                  ) : null}
-                </div>
-              </button>
-            </div>
-          );
-        })}
+    <div ref={listRef} className="min-h-0 flex-1 overflow-auto">
+      {/* Virtual "Page Mounted" entry */}
+      <div className="flex items-center gap-2 bg-emerald-500/5 border-b border-border-ide/40 px-4 py-1.5">
+        <Rocket size={12} className="text-emerald-400" />
+        <span className="text-[11px] font-bold text-emerald-400">Page Mounted</span>
+        <span className="text-[10px] text-text-muted font-mono">
+          {groups.length > 0 ? formatTimestamp(groups[0]!.timestamp) : ''}
+        </span>
       </div>
+
+      {groups.map((group) => {
+        const isCollapsed = collapsedScopes.has(group.scopeId);
+        const totalDuration = group.steps.reduce((sum, s) => sum + (s.duration ?? 0), 0);
+        const hasError = group.steps.some((s) => s.status === 'error');
+        const hasPaused = group.steps.some((s) => s.status === 'paused');
+
+        return (
+          <div key={group.scopeId}>
+            {/* Scope Header */}
+            <button
+              type="button"
+              onClick={() => toggleScope(group.scopeId)}
+              className={`flex w-full items-center gap-2 border-b border-border-ide/40 px-4 py-1.5 text-left transition-colors hover:bg-hover-bg ${
+                hasError ? 'bg-red-500/5' : hasPaused ? 'bg-amber-500/5' : 'bg-bg-activity-bar/50'
+              }`}
+            >
+              {isCollapsed ? (
+                <ChevronRight size={12} className="text-text-muted shrink-0" />
+              ) : (
+                <ChevronDown size={12} className="text-text-muted shrink-0" />
+              )}
+              {scopeKindIcon(group.scopeKind)}
+              <span className="text-[11px] font-bold text-text-primary">
+                {group.scopeLabel}
+              </span>
+              <span className="text-[9px] text-text-muted bg-bg-panel px-1 rounded border border-border-ide/30">
+                {scopeKindLabel(group.scopeKind)}
+              </span>
+              <span className="text-[10px] font-mono text-text-muted">
+                {formatTimestamp(group.timestamp)}
+              </span>
+              <div className="flex-1" />
+              <span className="text-[10px] text-text-muted">
+                {group.steps.length} step{group.steps.length > 1 ? 's' : ''}
+              </span>
+              {totalDuration > 0 && (
+                <span className="rounded bg-bg-panel px-1.5 text-[9px] font-bold text-text-secondary border border-border-ide/30">
+                  {totalDuration}ms
+                </span>
+              )}
+            </button>
+
+            {/* Steps inside scope */}
+            {!isCollapsed && (
+              <div>
+                {group.steps.map((step) => {
+                  const active = step.entries.some((e) => e.id === selectedEntryId);
+                  const lastEntry = step.entries[step.entries.length - 1]!;
+                  const depthIndent = Math.max(0, step.primary.depth - 1) * 14;
+
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      onClick={() => onSelectEntry(lastEntry.id)}
+                      className={`flex w-full items-center gap-2 border-b border-border-ide/20 px-4 py-[5px] text-left text-[11px] transition-colors ${
+                        active
+                          ? 'bg-primary/10 border-l-[3px] border-l-primary'
+                          : 'hover:bg-hover-bg/50 border-l-[3px] border-l-transparent'
+                      } ${step.status === 'paused' ? 'bg-amber-500/5' : ''}`}
+                      style={{ paddingLeft: `${depthIndent + 28}px` }}
+                    >
+                      {/* Status icon */}
+                      <div className="shrink-0 w-4 flex items-center justify-center">
+                        {stepStatusIcon(step.status)}
+                      </div>
+
+                      {/* Action type badge */}
+                      <span className="shrink-0 rounded bg-bg-activity-bar px-1.5 py-[1px] text-[10px] font-bold text-text-secondary border border-border-ide/30">
+                        {step.primary.actionType}
+                      </span>
+
+                      {/* Action description from meta */}
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-sky-400/80">
+                        {formatActionLabel(step)}
+                      </span>
+
+                      {/* Duration / status badge (right-aligned) */}
+                      {durationBadge(step)}
+
+                      {/* Error inline */}
+                      {step.status === 'error' && step.entries.find((e) => e.error) ? (
+                        <span className="max-w-[120px] truncate text-[9px] text-red-400">
+                          {String(step.entries.find((e) => e.error)!.error)}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

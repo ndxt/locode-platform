@@ -20,6 +20,23 @@ export interface RuntimeActionContextSnapshot {
   ds: Record<string, any>;
 }
 
+export interface RuntimeActionMeta {
+  /** For setState: the target state key */
+  key?: string;
+  /** For callMethod: method name */
+  name?: string;
+  /** For fetch: url string */
+  url?: string;
+  /** For fetch: datasource id */
+  datasource?: string;
+  /** For condition: the expression text */
+  condition?: string;
+  /** For script: truncated code preview */
+  codePreview?: string;
+  /** Compact summary for display, e.g. "loading ← true" */
+  summary?: string;
+}
+
 export interface RuntimeActionFrame {
   executionId: string;
   scope: RuntimeActionScope;
@@ -29,6 +46,8 @@ export interface RuntimeActionFrame {
   depth: number;
   timestamp: number;
   contextSnapshot: RuntimeActionContextSnapshot;
+  /** Structured metadata extracted from the action definition */
+  actionMeta?: RuntimeActionMeta;
 }
 
 export type RuntimeActionDebugPhase = 'before' | 'after' | 'error' | 'pause' | 'resume';

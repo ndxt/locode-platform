@@ -1,4 +1,4 @@
-import type { ActionChain, ExpressionContext } from '@shenbi/schema';
+import type { Action, ActionChain, ExpressionContext } from '@shenbi/schema';
 import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
 import type { StateAction } from '../types/contracts';
 import { compileExpression, compileJSFunction, isExpression } from '../compiler/expression';
@@ -13,6 +13,7 @@ import {
   type RuntimeActionDebugEventHandler,
   type RuntimeActionExecutionOptions,
   type RuntimeActionFrame,
+  type RuntimeActionMeta,
   type RuntimeActionScope,
 } from './action-debug';
 import {
@@ -148,23 +149,85 @@ function buildActionKey(scope: RuntimeActionScope, actionPath: string): string {
   return `${scope.id}@${actionPath}`;
 }
 
+function truncateStr(str: string, maxLength: number): string {
+  if (str.length <= maxLength) return str;
+  return `${str.slice(0, maxLength)}…`;
+}
+
+function stringifyPropValue(value: unknown): string {
+  if (value === null || value === undefined) return String(value);
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (isObject(value)) {
+    const obj = value as Record<string, unknown>;
+    if (obj.type === 'JSExpression' || obj.__type === 'JSExpression') {
+      return String(obj.value ?? '');
+    }
+  }
+  try {
+    return truncateStr(JSON.stringify(value), 40);
+  } catch {
+    return '...';
+  }
+}
+
+function extractActionMeta(action: Action): RuntimeActionMeta {
+  switch (action.type) {
+    case 'setState': {
+      const keyStr = stringifyPropValue(action.key);
+      const valueStr = truncateStr(stringifyPropValue(action.value), 30);
+      return { key: keyStr, summary: `${keyStr} ← ${valueStr}` };
+    }
+    case 'callMethod':
+      return { name: action.name, summary: `→ ${action.name}()` };
+    case 'fetch': {
+      if (action.datasource) {
+        return { datasource: action.datasource, summary: `fetch:${action.datasource}` };
+      }
+      const urlStr = truncateStr(stringifyPropValue(action.url), 40);
+      return { url: urlStr, summary: `${action.method ?? 'GET'} ${urlStr}` };
+    }
+    case 'condition': {
+      const cond = truncateStr(stringifyPropValue(action.if), 40);
+      return { condition: cond, summary: `if (${cond})` };
+    }
+    case 'script':
+      return { codePreview: truncateStr(action.code, 60), summary: truncateStr(action.code, 40) };
+    case 'tryCatch':
+      return { summary: `try { ${action.body.length} action${action.body.length > 1 ? 's' : ''} }` };
+    case 'loop': {
+      const dataStr = truncateStr(stringifyPropValue(action.data), 30);
+      return { summary: `loop(${dataStr})` };
+    }
+    case 'navigate':
+      return { summary: action.back ? 'navigate.back()' : `navigate(${stringifyPropValue(action.to)})` };
+    case 'message':
+      return { summary: `message.${action.level ?? 'info'}()` };
+    case 'callGateway':
+      return { summary: `callGateway(${stringifyPropValue(action.gatewayFileId)})` };
+    default:
+      return { summary: action.type };
+  }
+}
+
 function createActionFrame(
   ctx: ExpressionContext,
   executionId: string,
   scope: RuntimeActionScope,
-  actionType: string,
+  action: Action,
   actionPath: string,
   depth: number,
 ): RuntimeActionFrame {
   return {
     executionId,
     scope,
-    actionType,
+    actionType: action.type,
     actionPath,
     actionKey: buildActionKey(scope, actionPath),
     depth,
     timestamp: Date.now(),
     contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+    actionMeta: extractActionMeta(action),
   };
 }
 
@@ -359,7 +422,7 @@ export async function executeActions(
     let actionStartedAt = 0;
 
     if (actionDebugEnabled) {
-      beforeFrame = createActionFrame(ctx, executionId, scope, action.type, actionPath, depth);
+      beforeFrame = createActionFrame(ctx, executionId, scope, action, actionPath, depth);
       actionStartedAt = beforeFrame.timestamp;
       emitRuntimeActionDebugEvent(options, {
         ...beforeFrame,

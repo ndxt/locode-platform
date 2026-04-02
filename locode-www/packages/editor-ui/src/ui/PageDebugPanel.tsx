@@ -132,22 +132,12 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
         </section>
 
         {/* Right: Timeline (Flexible) */}
-        <section className="flex min-h-0 flex-1 flex-col bg-bg-canvas relative overflow-hidden">
-           <div className="flex items-center px-3 py-2 border-b border-border-ide bg-bg-activity-bar/50">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Execution timeline</span>
-           </div>
+        <section className="flex min-h-0 flex-1 flex-col bg-bg-canvas overflow-hidden">
            <DebugTimeline
              entries={entries}
              selectedEntryId={selectedEntryId}
              onSelectEntry={handleSelectEntry}
            />
-
-           {/* Small tip */}
-           {inspectionMode === 'live' && entries.length > 0 && (
-             <div className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-bg-panel/90 px-3 py-1 text-[10px] text-text-muted shadow-lg border border-border-ide backdrop-blur">
-               💡 Click any step to inspect its execution snapshot
-             </div>
-           )}
         </section>
       </div>
     </div>
