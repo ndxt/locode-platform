@@ -28,19 +28,25 @@ interface TimelineStep {
   duration: number | null;
 }
 
-interface TimelineScopeGroup {
-  scopeId: string;
-  scopeKind: string;
-  scopeLabel: string;
+/** A complete execution flow (one executionId), displayed as a group. */
+interface ExecutionGroup {
+  executionId: string;
+  rootScopeId: string;
+  rootScopeKind: string;
+  rootScopeLabel: string;
   timestamp: number;
+  /** Steps in execution order, each with its depth for indentation. */
   steps: TimelineStep[];
+  /** Scope transitions — maps step.id → new scope label when scope changes. */
+  scopeTransitions: Map<string, { kind: string; label: string }>;
+  totalDuration: number;
 }
 
 // ---------------------------------------------------------------------------
 // Data Processing
 // ---------------------------------------------------------------------------
 
-function buildScopeGroups(entries: PageDebugTraceEntry[]): TimelineScopeGroup[] {
+function buildExecutionGroups(entries: PageDebugTraceEntry[]): ExecutionGroup[] {
   // Step 1: Merge before/after into steps
   const stepMap = new Map<string, TimelineStep>();
   const stepOrder: string[] = [];
@@ -76,29 +82,55 @@ function buildScopeGroups(entries: PageDebugTraceEntry[]): TimelineScopeGroup[] 
 
   const allSteps = stepOrder.map((key) => stepMap.get(key)!);
 
-  // Step 2: Group by scope
-  const scopeGroupMap = new Map<string, TimelineScopeGroup>();
-  const scopeOrder: string[] = [];
+  // Step 2: Group by executionId (maintains order within each execution)
+  const execGroupMap = new Map<string, TimelineStep[]>();
+  const execOrder: string[] = [];
 
   for (const step of allSteps) {
-    const scope = step.primary.scope;
-    const scopeId = scope.id;
-    let group = scopeGroupMap.get(scopeId);
-    if (!group) {
-      group = {
-        scopeId,
-        scopeKind: scope.kind,
-        scopeLabel: scope.label ?? scopeId,
-        timestamp: step.primary.timestamp,
-        steps: [],
-      };
-      scopeGroupMap.set(scopeId, group);
-      scopeOrder.push(scopeId);
+    const execId = step.primary.executionId;
+    let arr = execGroupMap.get(execId);
+    if (!arr) {
+      arr = [];
+      execGroupMap.set(execId, arr);
+      execOrder.push(execId);
     }
-    group.steps.push(step);
+    arr.push(step);
   }
 
-  return scopeOrder.map((id) => scopeGroupMap.get(id)!);
+  // Step 3: Build ExecutionGroup for each
+  return execOrder.map((execId) => {
+    const steps = execGroupMap.get(execId)!;
+    const first = steps[0]!.primary;
+
+    // Detect scope transitions
+    const scopeTransitions = new Map<string, { kind: string; label: string }>();
+    let prevScopeId = first.scope.id;
+    for (const step of steps) {
+      const curScopeId = step.primary.scope.id;
+      if (curScopeId !== prevScopeId) {
+        scopeTransitions.set(step.id, {
+          kind: step.primary.scope.kind,
+          label: step.primary.scope.label ?? curScopeId,
+        });
+        prevScopeId = curScopeId;
+      }
+    }
+
+    const totalDuration = steps
+      .filter((s) => s.primary.depth === 0)
+      .reduce((sum, s) => sum + (s.duration ?? 0), 0);
+
+    return {
+      executionId: execId,
+      rootScopeId: first.scope.id,
+      rootScopeKind: first.scope.kind,
+      rootScopeLabel: first.scope.label ?? first.scope.id,
+      timestamp: first.timestamp,
+      steps,
+      scopeTransitions,
+      totalDuration,
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -110,20 +142,20 @@ function formatTimestamp(timestamp: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
 }
 
-function scopeKindIcon(kind: string) {
+function scopeKindIcon(kind: string, size = 12) {
   switch (kind) {
     case 'lifecycle':
-      return <Rocket size={12} className="text-emerald-400" />;
+      return <Rocket size={size} className="text-emerald-400" />;
     case 'method':
-      return <Zap size={12} className="text-violet-400" />;
+      return <Zap size={size} className="text-violet-400" />;
     case 'watcher':
-      return <Eye size={12} className="text-amber-400" />;
+      return <Eye size={size} className="text-amber-400" />;
     case 'datasource':
-      return <Globe size={12} className="text-sky-400" />;
+      return <Globe size={size} className="text-sky-400" />;
     case 'event':
-      return <Activity size={12} className="text-pink-400" />;
+      return <Activity size={size} className="text-pink-400" />;
     default:
-      return <Activity size={12} className="text-text-muted" />;
+      return <Activity size={size} className="text-text-muted" />;
   }
 }
 
@@ -154,7 +186,6 @@ function stepStatusIcon(status: TimelineStep['status']) {
 function formatActionLabel(step: TimelineStep): string {
   const meta = step.primary.actionMeta;
   if (meta?.summary) return meta.summary;
-  // Fallback: just the type
   return step.primary.actionType;
 }
 
@@ -186,9 +217,9 @@ interface DebugTimelineProps {
 }
 
 export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: DebugTimelineProps) {
-  const groups = React.useMemo(() => buildScopeGroups(entries), [entries]);
+  const groups = React.useMemo(() => buildExecutionGroups(entries), [entries]);
   const listRef = React.useRef<HTMLDivElement>(null);
-  const [collapsedScopes, setCollapsedScopes] = React.useState<Set<string>>(new Set());
+  const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(new Set());
 
   // Auto-scroll on new entries
   React.useEffect(() => {
@@ -197,14 +228,11 @@ export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: Debug
     }
   }, [entries.length]);
 
-  const toggleScope = (scopeId: string) => {
-    setCollapsedScopes((prev) => {
+  const toggleGroup = (execId: string) => {
+    setCollapsedGroups((prev) => {
       const next = new Set(prev);
-      if (next.has(scopeId)) {
-        next.delete(scopeId);
-      } else {
-        next.add(scopeId);
-      }
+      if (next.has(execId)) next.delete(execId);
+      else next.add(execId);
       return next;
     });
   };
@@ -230,18 +258,17 @@ export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: Debug
         </span>
       </div>
 
-      {groups.map((group) => {
-        const isCollapsed = collapsedScopes.has(group.scopeId);
-        const totalDuration = group.steps.reduce((sum, s) => sum + (s.duration ?? 0), 0);
+      {groups.map((group, groupIndex) => {
+        const isCollapsed = collapsedGroups.has(group.executionId);
         const hasError = group.steps.some((s) => s.status === 'error');
         const hasPaused = group.steps.some((s) => s.status === 'paused');
 
         return (
-          <div key={group.scopeId}>
-            {/* Scope Header */}
+          <div key={group.executionId}>
+            {/* Execution group header */}
             <button
               type="button"
-              onClick={() => toggleScope(group.scopeId)}
+              onClick={() => toggleGroup(group.executionId)}
               className={`flex w-full items-center gap-2 border-b border-border-ide/40 px-4 py-1.5 text-left transition-colors hover:bg-hover-bg ${
                 hasError ? 'bg-red-500/5' : hasPaused ? 'bg-amber-500/5' : 'bg-bg-activity-bar/50'
               }`}
@@ -251,12 +278,12 @@ export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: Debug
               ) : (
                 <ChevronDown size={12} className="text-text-muted shrink-0" />
               )}
-              {scopeKindIcon(group.scopeKind)}
+              {scopeKindIcon(group.rootScopeKind)}
               <span className="text-[11px] font-bold text-text-primary">
-                {group.scopeLabel}
+                {group.rootScopeLabel}
               </span>
               <span className="text-[9px] text-text-muted bg-bg-panel px-1 rounded border border-border-ide/30">
-                {scopeKindLabel(group.scopeKind)}
+                {scopeKindLabel(group.rootScopeKind)}
               </span>
               <span className="text-[10px] font-mono text-text-muted">
                 {formatTimestamp(group.timestamp)}
@@ -265,58 +292,77 @@ export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: Debug
               <span className="text-[10px] text-text-muted">
                 {group.steps.length} step{group.steps.length > 1 ? 's' : ''}
               </span>
-              {totalDuration > 0 && (
+              {group.totalDuration > 0 && (
                 <span className="rounded bg-bg-panel px-1.5 text-[9px] font-bold text-text-secondary border border-border-ide/30">
-                  {totalDuration}ms
+                  {group.totalDuration}ms
                 </span>
               )}
             </button>
 
-            {/* Steps inside scope */}
+            {/* Steps in this execution (with depth-based indentation) */}
             {!isCollapsed && (
               <div>
                 {group.steps.map((step) => {
                   const active = step.entries.some((e) => e.id === selectedEntryId);
                   const lastEntry = step.entries[step.entries.length - 1]!;
-                  const depthIndent = Math.max(0, step.primary.depth - 1) * 14;
+                  const depthIndent = step.primary.depth * 16;
+                  const scopeTransition = group.scopeTransitions.get(step.id);
 
                   return (
-                    <button
-                      key={step.id}
-                      type="button"
-                      onClick={() => onSelectEntry(lastEntry.id)}
-                      className={`flex w-full items-center gap-2 border-b border-border-ide/20 px-4 py-[5px] text-left text-[11px] transition-colors ${
-                        active
-                          ? 'bg-primary/10 border-l-[3px] border-l-primary'
-                          : 'hover:bg-hover-bg/50 border-l-[3px] border-l-transparent'
-                      } ${step.status === 'paused' ? 'bg-amber-500/5' : ''}`}
-                      style={{ paddingLeft: `${depthIndent + 28}px` }}
-                    >
-                      {/* Status icon */}
-                      <div className="shrink-0 w-4 flex items-center justify-center">
-                        {stepStatusIcon(step.status)}
-                      </div>
+                    <React.Fragment key={step.id}>
+                      {/* Inline scope transition label */}
+                      {scopeTransition && (
+                        <div
+                          className="flex items-center gap-1.5 border-b border-border-ide/10 px-4 py-[3px] bg-bg-activity-bar/30"
+                          style={{ paddingLeft: `${depthIndent + 28}px` }}
+                        >
+                          {scopeKindIcon(scopeTransition.kind, 10)}
+                          <span className="text-[10px] font-bold text-text-muted">
+                            {scopeTransition.label}
+                          </span>
+                          <span className="text-[9px] text-text-muted/60">
+                            {scopeKindLabel(scopeTransition.kind)}
+                          </span>
+                        </div>
+                      )}
 
-                      {/* Action type badge */}
-                      <span className="shrink-0 rounded bg-bg-activity-bar px-1.5 py-[1px] text-[10px] font-bold text-text-secondary border border-border-ide/30">
-                        {step.primary.actionType}
-                      </span>
+                      {/* Step row */}
+                      <button
+                        type="button"
+                        onClick={() => onSelectEntry(lastEntry.id)}
+                        className={`flex w-full items-center gap-2 border-b border-border-ide/20 px-4 py-[5px] text-left text-[11px] transition-colors ${
+                          active
+                            ? 'bg-primary/10 border-l-[3px] border-l-primary'
+                            : 'hover:bg-hover-bg/50 border-l-[3px] border-l-transparent'
+                        } ${step.status === 'paused' ? 'bg-amber-500/5' : ''}`}
+                        style={{ paddingLeft: `${depthIndent + 28}px` }}
+                      >
+                        {/* Status icon */}
+                        <div className="shrink-0 w-4 flex items-center justify-center">
+                          {stepStatusIcon(step.status)}
+                        </div>
 
-                      {/* Action description from meta */}
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-sky-400/80">
-                        {formatActionLabel(step)}
-                      </span>
-
-                      {/* Duration / status badge (right-aligned) */}
-                      {durationBadge(step)}
-
-                      {/* Error inline */}
-                      {step.status === 'error' && step.entries.find((e) => e.error) ? (
-                        <span className="max-w-[120px] truncate text-[9px] text-red-400">
-                          {String(step.entries.find((e) => e.error)!.error)}
+                        {/* Action type badge */}
+                        <span className="shrink-0 rounded bg-bg-activity-bar px-1.5 py-[1px] text-[10px] font-bold text-text-secondary border border-border-ide/30">
+                          {step.primary.actionType}
                         </span>
-                      ) : null}
-                    </button>
+
+                        {/* Action description from meta */}
+                        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-sky-400/80">
+                          {formatActionLabel(step)}
+                        </span>
+
+                        {/* Duration / status badge */}
+                        {durationBadge(step)}
+
+                        {/* Error inline */}
+                        {step.status === 'error' && step.entries.find((e) => e.error) ? (
+                          <span className="max-w-[120px] truncate text-[9px] text-red-400">
+                            {String(step.entries.find((e) => e.error)!.error)}
+                          </span>
+                        ) : null}
+                      </button>
+                    </React.Fragment>
                   );
                 })}
               </div>
