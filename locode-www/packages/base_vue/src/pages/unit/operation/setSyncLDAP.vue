@@ -4,8 +4,18 @@
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" class="inline_form" :items="setSyncLDAPItem" :data="formData" :disabled="loading"
-      :labelCol="{ span: 8 }" />
+    <Form
+      ref="FormRef"
+      class="inline_form"
+      :items="setSyncLDAPItem"
+      :data="formData"
+      :disabled="loading"
+      :labelCol="{ span: 8 }"
+    >
+      <template #extProps>
+        <Codemirror v-model:value="formData.extProps" :options="cmOptions" :height="200" border />
+      </template>
+    </Form>
   </Modal>
 </template>
 
@@ -16,6 +26,11 @@ import { message } from 'ant-design-vue';
 import { ldapApi } from '@/api';
 import { Modal, Form } from '@/components';
 import { setSyncLDAPItem } from '../form_items';
+import Codemirror from 'codemirror-editor-vue3';
+import 'codemirror/lib/codemirror.css';
+import 'codemirror/mode/javascript/javascript.js';
+import 'codemirror/addon/selection/active-line';
+import 'codemirror/theme/idea.css';
 
 const props = defineProps({
   row: Object,
@@ -26,10 +41,23 @@ const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false);
 const formData = reactive({});
+const cmOptions = {
+  mode: 'application/json',
+  theme: 'idea',
+  lineNumbers: true,
+  smartIndent: true,
+  indentUnit: 2,
+  styleActiveLine: true,
+  lineWrapping: true,
+};
 const after = async (read) => {
   read();
   if (props.row) {
-    Object.assign(formData, props.row);
+    const row = { ...props.row };
+    if (row.extProps && typeof row.extProps === 'object') {
+      row.extProps = JSON.stringify(row.extProps, null, 2);
+    }
+    Object.assign(formData, row);
   } else {
     formData.topUnit = topUnit.value;
   }
@@ -37,7 +65,13 @@ const after = async (read) => {
 const submit = async () => {
   await FormRef.value.Form.validateFields();
   loading.value = true;
-  const { code } = await (props.row ? ldapApi.set(formData) : ldapApi.add(formData));
+  const data = { ...formData };
+  if (data.extProps && typeof data.extProps === 'string') {
+    try {
+      data.extProps = JSON.parse(data.extProps);
+    } catch (e) {}
+  }
+  const { code } = await (props.row ? ldapApi.set(data) : ldapApi.add(data));
   if (code === 0) {
     message.success('保存成功');
     emits('ok');
