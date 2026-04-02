@@ -16,11 +16,12 @@ import { CanvasToolRail } from './CanvasToolRail';
 import { CanvasZoomHud } from './CanvasZoomHud';
 import { DevicePreviewBar } from './DevicePreviewBar';
 import { PageDebugRuntimeProvider } from '../context/pageDebugRuntimeContext';
+import { usePageDebugStore } from '../store/pageDebugStore';
 
 export interface PageCanvasRendererProps extends CanvasRendererRenderContext {}
 
 export function PageCanvasRenderer(props: PageCanvasRendererProps) {
-  const { surface, canvasHost } = props;
+  const { surface, canvasHost, file } = props;
   const {
     children,
     renderMode = 'direct',
@@ -59,6 +60,15 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     onRuntimeReady: onCanvasRuntimeReady,
   } = interaction;
 
+  // Debug paused state from store
+  const activeFileId = (file as { id?: string } | undefined)?.id ?? '';
+  const debugPaused = usePageDebugStore(
+    (state) => Boolean(activeFileId && state.files[activeFileId]?.currentPauseFrame),
+  );
+  const debugPauseActionKey = usePageDebugStore(
+    (state) => (activeFileId ? state.files[activeFileId]?.currentActionKey ?? null : null),
+  );
+
   const [canvasSurface, setCanvasSurface] = React.useState<CanvasSurfaceHandle | null>(null);
   const canvasScrollRef = React.useRef<HTMLElement | null>(null);
   const stageRef = React.useRef<HTMLDivElement | null>(null);
@@ -91,17 +101,41 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     };
   }, [debugActive]);
 
-  const stageViewportClassName = `relative z-10 stage-viewport rounded-sm overflow-hidden border border-border-ide${debugVisualActive ? ' stage-viewport--debug' : ''}${!debugActive && debugVisualActive ? ' stage-viewport--debug-exit' : ''}`;
+  // Build viewport class: amber for running, red for paused
+  const stageViewportDebugClass = debugVisualActive
+    ? debugPaused
+      ? ' stage-viewport--debug-paused'
+      : ' stage-viewport--debug'
+    : '';
+  const stageViewportExitClass =
+    !debugActive && debugVisualActive ? ' stage-viewport--debug-exit' : '';
+  const stageViewportClassName = `relative z-10 stage-viewport rounded-sm overflow-hidden border border-border-ide${stageViewportDebugClass}${stageViewportExitClass}`;
+
+  // Debug indicator badge
   const stageDebugIndicator = debugVisualActive ? (
     <div
-      className={`stage-debug-indicator${debugActive ? '' : ' stage-debug-indicator--exit'}`}
-      aria-label="Debug Running"
+      className={`stage-debug-indicator${debugPaused ? ' stage-debug-indicator--paused' : ''}${debugActive ? '' : ' stage-debug-indicator--exit'}`}
+      aria-label={debugPaused ? 'Debug Paused' : 'Debug Running'}
     >
       <span className="stage-debug-indicator__dot" />
-      <span>DEBUG RUNNING</span>
+      <span>{debugPaused ? 'PAUSED' : 'DEBUG RUNNING'}</span>
       <span className="stage-debug-indicator__epoch">#{debugRunEpoch}</span>
     </div>
   ) : null;
+
+  // Pause overlay (shown when breakpoint is hit)
+  const stagePauseOverlay =
+    debugActive && debugPaused ? (
+      <div className="stage-pause-overlay">
+        <div className="stage-pause-overlay__card">
+          <div className="stage-pause-overlay__title">⏸ Paused on Breakpoint</div>
+          {debugPauseActionKey ? (
+            <div className="stage-pause-overlay__scope">{debugPauseActionKey}</div>
+          ) : null}
+        </div>
+      </div>
+    ) : null;
+
   const runtimeChildren = React.useMemo(
     () => (
       <PageDebugRuntimeProvider value={{ debugActive, debugRunEpoch }}>
@@ -391,6 +425,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                   style={{ width: `${stageWidth}px`, minHeight: `${STAGE_MIN_HEIGHT}px` }}
                 >
                   {stageDebugIndicator}
+                  {stagePauseOverlay}
                   <CanvasSurface
                     mode={renderMode}
                     themeClassName={`theme-${theme}`}
@@ -422,6 +457,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                 style={{ width: `${stageWidth}px`, minHeight: `${STAGE_MIN_HEIGHT}px` }}
               >
                 {stageDebugIndicator}
+                {stagePauseOverlay}
                 <CanvasSurface
                   mode={renderMode}
                   themeClassName={`theme-${theme}`}

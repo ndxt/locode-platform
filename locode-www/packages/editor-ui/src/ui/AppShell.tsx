@@ -1608,12 +1608,12 @@ export function AppShell({
         ...(!pageDebugLockActive && onCanvasDeselectNode
           ? { onDeselectNode: onCanvasDeselectNode }
           : {}),
-        ...(selectedNodeSchemaId ? { selectedNodeSchemaId } : {}),
-        ...(selectedNodeTreeId ? { selectedNodeTreeId } : {}),
-        ...(hoveredNodeSchemaId !== undefined ? { hoveredNodeSchemaId } : {}),
-        ...(breadcrumbItems ? { breadcrumbItems } : {}),
-        ...(onBreadcrumbSelect ? { onBreadcrumbSelect } : {}),
-        ...(onBreadcrumbHover ? { onBreadcrumbHover } : {}),
+        ...(!pageDebugLockActive && selectedNodeSchemaId ? { selectedNodeSchemaId } : {}),
+        ...(!pageDebugLockActive && selectedNodeTreeId ? { selectedNodeTreeId } : {}),
+        ...(!pageDebugLockActive && hoveredNodeSchemaId !== undefined ? { hoveredNodeSchemaId } : {}),
+        ...(!pageDebugLockActive && breadcrumbItems ? { breadcrumbItems } : {}),
+        ...(!pageDebugLockActive && onBreadcrumbSelect ? { onBreadcrumbSelect } : {}),
+        ...(!pageDebugLockActive && onBreadcrumbHover ? { onBreadcrumbHover } : {}),
       },
       editing: {
         ...(!pageDebugLockActive && canCanvasDropInsideNode

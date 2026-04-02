@@ -82,6 +82,16 @@
   --danger-hover: #f87171;
   --danger-bg: rgba(239, 68, 68, 0.1);
 
+  /* Debug Accents */
+  --debug-accent: #f59e0b;
+  --debug-accent-bright: #fbbf24;
+  --debug-glow: rgba(245, 158, 11, 0.25);
+  --debug-glow-strong: rgba(245, 158, 11, 0.45);
+  --debug-pause-accent: #ef4444;
+  --debug-pause-bright: #f87171;
+  --debug-pause-glow: rgba(239, 68, 68, 0.3);
+  --debug-pause-glow-strong: rgba(239, 68, 68, 0.55);
+
   /* Interactive */
   --hover-bg: rgba(255, 255, 255, 0.08);
   --active-bg: rgba(255, 255, 255, 0.12);
@@ -129,6 +139,16 @@
   --danger-hover: #ef4444;
   --danger-bg: rgba(220, 38, 38, 0.1);
 
+  /* Debug Accents */
+  --debug-accent: #d97706;
+  --debug-accent-bright: #f59e0b;
+  --debug-glow: rgba(217, 119, 6, 0.2);
+  --debug-glow-strong: rgba(217, 119, 6, 0.4);
+  --debug-pause-accent: #dc2626;
+  --debug-pause-bright: #ef4444;
+  --debug-pause-glow: rgba(220, 38, 38, 0.2);
+  --debug-pause-glow-strong: rgba(220, 38, 38, 0.45);
+
   --hover-bg: rgba(15, 23, 42, 0.05);
   --active-bg: rgba(15, 23, 42, 0.1);
 
@@ -173,6 +193,16 @@
   --danger: #ef4444;
   --danger-hover: #f87171;
   --danger-bg: rgba(239, 68, 68, 0.1);
+
+  /* Debug Accents */
+  --debug-accent: #f59e0b;
+  --debug-accent-bright: #fbbf24;
+  --debug-glow: rgba(245, 158, 11, 0.25);
+  --debug-glow-strong: rgba(245, 158, 11, 0.45);
+  --debug-pause-accent: #ef4444;
+  --debug-pause-bright: #f87171;
+  --debug-pause-glow: rgba(239, 68, 68, 0.3);
+  --debug-pause-glow-strong: rgba(239, 68, 68, 0.55);
 
   --hover-bg: rgba(255, 255, 255, 0.08);
   --active-bg: rgba(255, 255, 255, 0.12);
@@ -219,6 +249,16 @@
   --danger: #e06a64;
   --danger-hover: #e57c76;
   --danger-bg: rgba(224, 106, 100, 0.1);
+
+  /* Debug Accents */
+  --debug-accent: #f59e0b;
+  --debug-accent-bright: #fbbf24;
+  --debug-glow: rgba(245, 158, 11, 0.25);
+  --debug-glow-strong: rgba(245, 158, 11, 0.45);
+  --debug-pause-accent: #ef4444;
+  --debug-pause-bright: #f87171;
+  --debug-pause-glow: rgba(239, 68, 68, 0.3);
+  --debug-pause-glow-strong: rgba(239, 68, 68, 0.55);
 
   --hover-bg: rgba(255, 255, 255, 0.08);
   --active-bg: rgba(255, 255, 255, 0.12);
@@ -285,16 +325,30 @@ body {
   transition: box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* ---- Debug Running (amber glow) ---- */
 .stage-viewport--debug {
-  border-color: var(--color-primary) !important;
+  border-color: var(--debug-accent) !important;
   box-shadow:
-    inset 0 0 0 3px color-mix(in srgb, var(--color-primary) 85%, white 15%),
-    inset 0 0 56px color-mix(in srgb, var(--color-primary-bg) 85%, transparent 15%),
-    0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, transparent 45%),
-    0 0 24px color-mix(in srgb, var(--color-primary-bg) 80%, transparent 20%),
+    inset 0 0 0 3px color-mix(in srgb, var(--debug-accent) 80%, white 20%),
+    inset 0 0 140px var(--debug-glow-strong),
+    0 0 0 1px color-mix(in srgb, var(--debug-accent) 60%, transparent 40%),
+    0 0 48px var(--debug-glow),
     0 40px 80px -20px rgba(0, 0, 0, 0.6),
     0 0 1px 1px rgba(0, 0, 0, 0.1);
-  animation: stage-debug-glow 1.6s ease-in-out infinite alternate;
+  animation: stage-debug-glow 2s ease-in-out infinite alternate;
+}
+
+/* ---- Debug Paused (red glow — more dramatic) ---- */
+.stage-viewport--debug-paused {
+  border-color: var(--debug-pause-accent) !important;
+  box-shadow:
+    inset 0 0 0 3px color-mix(in srgb, var(--debug-pause-accent) 85%, white 15%),
+    inset 0 0 180px var(--debug-pause-glow-strong),
+    0 0 0 1px color-mix(in srgb, var(--debug-pause-accent) 65%, transparent 35%),
+    0 0 64px var(--debug-pause-glow),
+    0 40px 80px -20px rgba(0, 0, 0, 0.6),
+    0 0 1px 1px rgba(0, 0, 0, 0.1);
+  animation: stage-debug-pause-glow 1.2s ease-in-out infinite alternate;
 }
 
 .stage-viewport--debug-exit {
@@ -305,6 +359,7 @@ body {
     box-shadow 0.3s ease;
 }
 
+/* ---- Debug Indicator Badge (amber) ---- */
 .stage-debug-indicator {
   position: absolute;
   top: 10px;
@@ -313,21 +368,33 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 9px;
+  padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 65%, transparent 35%);
-  background: color-mix(in srgb, var(--color-primary-bg) 78%, white 22%);
-  color: color-mix(in srgb, var(--color-primary) 86%, black 14%);
-  font-size: 10px;
+  border: 1px solid color-mix(in srgb, var(--debug-accent) 70%, transparent 30%);
+  background: color-mix(in srgb, var(--debug-accent) 18%, #09090b 82%);
+  color: var(--debug-accent-bright);
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   pointer-events: none;
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--color-primary) 26%, transparent 74%),
-    0 0 16px color-mix(in srgb, var(--color-primary-bg) 80%, transparent 20%);
+    0 0 0 1px color-mix(in srgb, var(--debug-accent) 30%, transparent 70%),
+    0 0 24px var(--debug-glow);
   transition:
     opacity 0.3s ease,
-    transform 0.3s ease;
+    transform 0.3s ease,
+    background 0.3s ease,
+    border-color 0.3s ease,
+    color 0.3s ease;
+}
+
+.stage-debug-indicator--paused {
+  border-color: color-mix(in srgb, var(--debug-pause-accent) 75%, transparent 25%);
+  background: color-mix(in srgb, var(--debug-pause-accent) 18%, #09090b 82%);
+  color: var(--debug-pause-bright);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--debug-pause-accent) 35%, transparent 65%),
+    0 0 24px var(--debug-pause-glow);
 }
 
 .stage-debug-indicator--exit {
@@ -340,14 +407,22 @@ body {
 }
 
 .stage-debug-indicator__dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-primary) 92%, white 8%);
+  background: var(--debug-accent-bright);
   box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--color-primary-bg) 65%, transparent 35%),
-    0 0 12px color-mix(in srgb, var(--color-primary) 65%, transparent 35%);
+    0 0 0 4px var(--debug-glow),
+    0 0 16px color-mix(in srgb, var(--debug-accent) 70%, transparent 30%);
   animation: stage-debug-dot-pulse 1s ease-in-out infinite;
+}
+
+.stage-debug-indicator--paused .stage-debug-indicator__dot {
+  background: var(--debug-pause-bright);
+  box-shadow:
+    0 0 0 4px var(--debug-pause-glow),
+    0 0 16px color-mix(in srgb, var(--debug-pause-accent) 70%, transparent 30%);
+  animation: stage-debug-dot-pulse 0.6s ease-in-out infinite;
 }
 
 .stage-debug-indicator__epoch {
@@ -357,22 +432,102 @@ body {
   opacity: 0.9;
 }
 
+/* ---- Pause Overlay (covers the page preview) ---- */
+.stage-pause-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+  animation: stage-pause-overlay-fade-in 0.25s ease-out;
+}
+
+.stage-pause-overlay__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 28px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--debug-pause-accent) 55%, transparent 45%);
+  background: color-mix(in srgb, var(--debug-pause-accent) 10%, #09090b 90%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--debug-pause-accent) 25%, transparent 75%),
+    0 0 40px var(--debug-pause-glow),
+    0 24px 48px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.stage-pause-overlay__title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--debug-pause-bright);
+}
+
+.stage-pause-overlay__scope {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--color-text-secondary);
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes stage-pause-overlay-fade-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(2px);
+  }
+}
+
+/* ---- Animations ---- */
 @keyframes stage-debug-glow {
   from {
     box-shadow:
-      inset 0 0 0 3px color-mix(in srgb, var(--color-primary) 85%, white 15%),
-      inset 0 0 38px color-mix(in srgb, var(--color-primary-bg) 85%, transparent 15%),
-      0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, transparent 45%),
-      0 0 20px color-mix(in srgb, var(--color-primary-bg) 78%, transparent 22%),
+      inset 0 0 0 3px color-mix(in srgb, var(--debug-accent) 80%, white 20%),
+      inset 0 0 80px var(--debug-glow),
+      0 0 0 1px color-mix(in srgb, var(--debug-accent) 50%, transparent 50%),
+      0 0 32px var(--debug-glow),
       0 40px 80px -20px rgba(0, 0, 0, 0.6),
       0 0 1px 1px rgba(0, 0, 0, 0.1);
   }
   to {
     box-shadow:
-      inset 0 0 0 3px color-mix(in srgb, var(--color-primary) 85%, white 15%),
-      inset 0 0 66px color-mix(in srgb, var(--color-primary-bg) 85%, transparent 15%),
-      0 0 0 1px color-mix(in srgb, var(--color-primary) 60%, transparent 40%),
-      0 0 30px color-mix(in srgb, var(--color-primary-bg) 82%, transparent 18%),
+      inset 0 0 0 3px color-mix(in srgb, var(--debug-accent) 80%, white 20%),
+      inset 0 0 180px var(--debug-glow-strong),
+      0 0 0 1px color-mix(in srgb, var(--debug-accent) 65%, transparent 35%),
+      0 0 56px var(--debug-glow-strong),
+      0 40px 80px -20px rgba(0, 0, 0, 0.6),
+      0 0 1px 1px rgba(0, 0, 0, 0.1);
+  }
+}
+
+@keyframes stage-debug-pause-glow {
+  from {
+    box-shadow:
+      inset 0 0 0 3px color-mix(in srgb, var(--debug-pause-accent) 80%, white 20%),
+      inset 0 0 120px var(--debug-pause-glow),
+      0 0 0 1px color-mix(in srgb, var(--debug-pause-accent) 55%, transparent 45%),
+      0 0 40px var(--debug-pause-glow),
+      0 40px 80px -20px rgba(0, 0, 0, 0.6),
+      0 0 1px 1px rgba(0, 0, 0, 0.1);
+  }
+  to {
+    box-shadow:
+      inset 0 0 0 4px color-mix(in srgb, var(--debug-pause-accent) 90%, white 10%),
+      inset 0 0 220px var(--debug-pause-glow-strong),
+      0 0 0 2px color-mix(in srgb, var(--debug-pause-accent) 70%, transparent 30%),
+      0 0 72px var(--debug-pause-glow-strong),
       0 40px 80px -20px rgba(0, 0, 0, 0.6),
       0 0 1px 1px rgba(0, 0, 0, 0.1);
   }
@@ -380,12 +535,26 @@ body {
 
 @keyframes stage-debug-dot-pulse {
   0% {
-    transform: scale(0.9);
-    opacity: 0.8;
+    transform: scale(0.85);
+    opacity: 0.7;
   }
   100% {
-    transform: scale(1.08);
+    transform: scale(1.15);
     opacity: 1;
+  }
+}
+
+/* ---- Debug State Inspector Flash ---- */
+.debug-state-flash {
+  animation: debug-state-flash-bg 1.2s ease-out;
+}
+
+@keyframes debug-state-flash-bg {
+  0% {
+    background: var(--debug-glow);
+  }
+  100% {
+    background: transparent;
   }
 }
 
