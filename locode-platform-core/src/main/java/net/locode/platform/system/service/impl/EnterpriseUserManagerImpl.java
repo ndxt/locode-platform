@@ -7,6 +7,7 @@ import com.centit.support.compiler.Pretreatment;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dao.*;
@@ -115,7 +116,6 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         }
     }
 
-
     @Override
     public int synchroniseUserDirectory(TenantUserDirectory directory) {
         if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl()) ){
@@ -129,6 +129,9 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             ctx = new InitialLdapContext(env, null);
             Map<String, UnitInfo> allUnits = synchroniseUnits(ctx, directory, topUnit, now);
             synchroniseUsers(ctx, directory, topUnit, now, allUnits);
+            CodeRepositoryCache.evictCache("userInfo", topUnit);
+            CodeRepositoryCache.evictCache("UnitInfo", topUnit);
+            CodeRepositoryCache.evictCache("UserUnit", topUnit);
             return 0;
         } catch (NamingException e) {
             logger.error("同步LDAP用户目录失败: {}", e.getMessage(), e);
@@ -218,8 +221,9 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                     userRoleDao.saveNewObject(role);
                 }
                 int c = synchroniseUserUnits(attrs, userUnitField, userInfo, topUnit, now, directory, allUnits);
-                if(c == 0 && isNewUser){ // 没有对应的机构，则默认加入租户，供管理员处理
+                if(c == 0 /*&& isNewUser*/){ // 没有对应的机构，则默认加入租户，供管理员处理
                     UserUnit userUnit = new UserUnit();
+                    userUnit.setTopUnit(topUnit);
                     userUnit.setUnitCode(directory.getTopUnit());
                     userUnit.setUserCode(userInfo.getUserCode());
                     userUnit.setLastUpdateTime(now);
@@ -242,6 +246,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                 ReflectionOpt.setFieldValue(unitInfo, ent.getKey(), ent.getValue(), String.class);
             }
             unitInfo.setTopUnit(topUnit);
+            unitInfo.setParentUnit(topUnit);
             unitInfo.setCreateTime(now);
             unitInfoDao.saveNewUnitInfo(unitInfo);
         } else {
@@ -478,6 +483,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                 UnitInfo unit = unitInfoDao.getUnitByWord(topUnit, groupName);
                 if (unit != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(unit.getUnitStatus())) {
                     UserUnit userUnit = new UserUnit();
+                    userUnit.setTopUnit(topUnit);
                     userUnit.setUserUnitId(UuidOpt.getUuidAsString());
                     userUnit.setUnitCode(unit.getUnitCode());
                     userUnit.setUserCode(userInfo.getUserCode());
@@ -493,7 +499,8 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         if(userUnitCount == 0){
             UserUnit userUnit = new UserUnit();
             userUnit.setUserUnitId(UuidOpt.getUuidAsString());
-            userUnit.setUnitCode(directory.getTopUnit());
+            userUnit.setTopUnit(topUnit);
+            userUnit.setUnitCode(topUnit);
             userUnit.setUserCode(userInfo.getUserCode());
             userUnit.setLastUpdateTime(now);
             userUnit.setRelType("T");
@@ -501,6 +508,9 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             userUnit.setUserStation(directory.getDefaultStation());
             userUnitDao.saveNewObject(userUnit);
         }
+        CodeRepositoryCache.evictCache("userInfo", topUnit);
+        CodeRepositoryCache.evictCache("UnitInfo", topUnit);
+        CodeRepositoryCache.evictCache("UserUnit", topUnit);
         return userInfo;
     }
 

@@ -1,9 +1,12 @@
+import { message } from 'ant-design-vue';
+import { getCache } from '@/utils';
+
 const updateUnitItem = [
-  { key: 'depNo', label: '编码', type: 'Input', validate: true },
+  { key: 'depNo', label: '编码', type: 'Input' },
   { key: 'unitName', label: '名称', type: 'Input', validate: true },
-  { key: 'unitShortName', label: '简称', type: 'Input', validate: true },
+  { key: 'unitShortName', label: '简称', type: 'Input' },
   { key: 'englishName', label: '英文名', type: 'Input' },
-  { key: 'unitOrder', label: '排序', type: 'InputNumber', validate: true, property: { min: 1 } },
+  { key: 'unitOrder', label: '排序', type: 'InputNumber', property: { min: 1 } },
   { key: 'unitType', label: '类别', type: 'DictSelect', property: { catalogCode: 'DT' } },
   { key: 'unitTag', label: '标签', type: 'Input' },
   {
@@ -24,16 +27,23 @@ export const addUnitItem = [
   { key: 'parentUnitName', label: '父机构', readonly: true },
   ...updateUnitItem,
 ];
-export const setUnitItem = ({ formData: { unitCode } = {} }) => [
-  {
-    key: 'parentUnit',
-    label: '父机构',
-    type: 'UnitSelect',
-    validate: true,
-    property: { disabledOption: [unitCode] },
-  },
-  ...updateUnitItem,
-];
+export const setUnitItem = ({ formData: { unitCode } = {} }) => {
+  const userInfo = getCache('userInfo');
+  const topUnit = userInfo.topUnit;
+  return [
+    {
+      key: 'parentUnit',
+      label: '父机构',
+      type: 'UnitSelect',
+      validate: (_, value) => {
+        if (unitCode === topUnit) return Promise.resolve();
+        return value ? Promise.resolve() : Promise.reject(new Error('请选择父机构'));
+      },
+      property: { disabledOption: [unitCode] },
+    },
+    ...updateUnitItem,
+  ];
+};
 export const reloadUnitUserItem = ({ reload }) => [
   {
     key: 'userName',
@@ -129,13 +139,7 @@ export const setSyncLDAPItem = [
   { key: 'defaultStation', label: '默认岗位', type: 'DictSelect', property: { catalogCode: 'ST' } },
   { key: 'defaultRank', label: '默认职务', type: 'DictSelect', property: { catalogCode: 'RT' } },
   { key: 'defaultUserRole', label: '默认角色', type: 'RoleSelect' },
-  {
-    key: 'extProps',
-    label: '扩展参数',
-    type: 'Textarea',
-    attrs: { class: 'full-width', labelCol: { span: 4 } },
-    property: { rows: 10 },
-  },
+  { key: 'extProps', label: '扩展参数', attrs: { class: 'full-width', labelCol: { span: 4 } } },
   { key: 'canLogin', label: '可用于登录', type: 'Switch' },
 ];
 export const queryUserItem = [
