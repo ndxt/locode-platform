@@ -6,12 +6,12 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 import com.centit.support.database.ddl.DDLOperations;
 import com.centit.support.database.ddl.GeneralDDLOperations;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.utils.*;
-import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.dao.*;
@@ -49,9 +49,6 @@ public class TableStructManagerImpl implements TableStructManager {
     protected MetaDataCache metaDataCache;
 
     @Autowired
-    protected ModuleInfoDao moduleInfoDao;
-
-    @Autowired
     protected MetaTableDao metaTableDao;
 
     @Autowired
@@ -69,8 +66,8 @@ public class TableStructManagerImpl implements TableStructManager {
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
         if(tableStructDao.isTableNameExist(tableStruct.getResourceId(), tableStruct.getTableName())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "表或者视图 "+
-                    tableStruct.getTableName()+" 已存在。");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
         }
         tableStruct.setPublishStatus("N");
         tableStructDao.saveNewObject(tableStruct);
@@ -87,13 +84,18 @@ public class TableStructManagerImpl implements TableStructManager {
             }
         }
         if(!StringUtils.equals(dbStruct.getTableId(), tableStruct.getTableId())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "表或者视图 "+
-                    tableStruct.getTableName()+" 已存在。");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
         }
         if("N".equals(dbStruct.getPublishStatus())){
             tableStruct.setPublishStatus("N");
         }else {
             ResourceInfo databaseInfo = metaDataCache.getResourceInfo(tableStruct.getResourceId());
+            MetaTable dbTable =  metaDataCache.getTableInfo(dbStruct.getTableId());
+            if(tableStruct.getResourceId() !=null && !StringUtils.equals(dbTable.getResourceId(), dbStruct.getResourceId())){
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.702.table_cannot_change_database", tableStruct.getTableName()));
+            }
             MetaTable pTable = tableStruct.toTableInfo(databaseInfo.getDBType());
             List<String> sqlList = makeAlterTableSqlList(databaseInfo, tableStruct, pTable);
             if (sqlList.isEmpty()) { // 没有变化无需发布
@@ -374,7 +376,8 @@ public class TableStructManagerImpl implements TableStructManager {
     @Override
     public ResponseData publishTable(TableStruct struct, UserInfo recorder) {
         if("S".equals(struct.getPublishStatus())){
-            return ResponseData.makeErrorMessageWithData("信息未变更，无需发布", 2, "信息未变更，无需发布");
+            String noChangeMsg = I18nSupport.getMessage("info.200.publish_no_change");
+            return ResponseData.makeErrorMessageWithData(noChangeMsg, 2, noChangeMsg);
         }
         ResourceInfo databaseInfo = metaDataCache.getResourceInfo(struct.getResourceId());
         MetaTable pTable = struct.toTableInfo(databaseInfo.getDBType());
@@ -383,7 +386,7 @@ public class TableStructManagerImpl implements TableStructManager {
             if (VIEW.equals(pTable.getTableType())) {
                 ret = GeneralDDLOperations.checkViewWellDefined(pTable);
                 if (StringBaseOpt.isNvl(struct.getViewSql())) {
-                    ret = new ImmutablePair<>(-1, "视图" + pTable.getTableName() + "没有定义sql！");
+                    ret = new ImmutablePair<>(-1, I18nSupport.getMessage("error.611.view_sql_not_defined", pTable.getTableName()));
                 }
             } else {
                 ret = GeneralDDLOperations.checkTableWellDefined(pTable);
@@ -396,7 +399,8 @@ public class TableStructManagerImpl implements TableStructManager {
 
             List<String> sqlList = makeAlterTableSqlList(databaseInfo, struct, pTable);
             if (sqlList.isEmpty()) {
-                return ResponseData.makeErrorMessageWithData("信息未变更，无需发布", 2, "信息未变更，无需发布");
+                String noChangeMsg = I18nSupport.getMessage("info.200.publish_no_change");
+                return ResponseData.makeErrorMessageWithData(noChangeMsg, 2, noChangeMsg);
             }
             //检查字段定义一致性，包括：检查是否有时间戳、是否和工作流关联
             TransactionHandler.executeInTransaction(dbc,
@@ -422,14 +426,14 @@ public class TableStructManagerImpl implements TableStructManager {
                         savePendingToMeta(recorder, pTable);
                     }
                 }
-                return ResponseData.makeErrorMessageWithData(chgLog.getPublishId(), 0, "发布成功!");
+                return ResponseData.makeErrorMessageWithData(chgLog.getPublishId(), 0, I18nSupport.getMessage("info.200.publish_success"));
             } else {
-                return ResponseData.makeErrorMessageWithData(errors, 1, "发布失败!");
+                return ResponseData.makeErrorMessageWithData(errors, 1, I18nSupport.getMessage("error.704.publish_failed"));
             }
         } catch (Exception e) {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             logger.error(e.getMessage());
-            return ResponseData.makeErrorMessageWithData(e.getMessage(), 1, "发布失败!" + e.getMessage());
+            return ResponseData.makeErrorMessageWithData(e.getMessage(), 1, I18nSupport.getMessage("error.704.publish_failed") + e.getMessage());
         }
     }
 
@@ -485,7 +489,7 @@ public class TableStructManagerImpl implements TableStructManager {
                         "successRelations", successRel,
                         "failRelations", failRel
                         ), 0,
-                String.format("发布成功，成功发布表%d个，失败表%d个，成功发布关系%d个，失败关系%d个",
+                I18nSupport.getMessage("info.200.publish_module_summary",
                         successTable, failTable, successRel, failRel));
     }
 
@@ -505,7 +509,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 CollectionsOpt.createHashMap("successTables", successTable,
                         "failTables", failTable
                 ), 0,
-                String.format("发布成功，成功发布表%d个，失败表%d个。",
+                I18nSupport.getMessage("info.200.publish_database_summary",
                         successTable, failTable));
     }
 

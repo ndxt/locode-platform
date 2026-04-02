@@ -69,7 +69,7 @@ public interface ApplicationManager {
      * @param pageDesc 分页信息
      * @return 数据服务资源列表
      */
-    JSONArray listApplicationDataServices(String applicationId, PageDesc pageDesc);
+    JSONArray listApplicationDataServices(String applicationId, String resourceType, PageDesc pageDesc);
 
     /**
      * 获取应用的数据字典资源列表

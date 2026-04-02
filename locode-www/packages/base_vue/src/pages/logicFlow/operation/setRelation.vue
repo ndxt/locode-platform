@@ -1,23 +1,39 @@
 <template>
-  <Modal ref="ModalRef" :title="`${edge?.id ? '修改' : '新增'}引用关系`" :width="1000" :after="after" :submit="submit"
-    :close="close">
+  <Modal
+    ref="ModalRef"
+    :title="`${edge?.id ? '修改' : '新增'}引用关系`"
+    :width="1000"
+    :after="after"
+    :submit="submit"
+    :close="close"
+  >
     <div class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="setRelationItem" :data="formData" :labelCol="{ span: 6 }" />
       </div>
       <div class="right">
-        <div style="margin-bottom: 10px;">
+        <div style="margin-bottom: 10px">
           <a-button size="small" @click="addRow">新增</a-button>
         </div>
         <Table ref="TableRef" column="lfRelationColumn" :data="formData.referenceColumns">
           <template #parentColumn="row">
             <a-form-item-rest>
-              <a-select v-model:value="row.parentColumn" :options="sourceFields" size="small" style="width: 100%" />
+              <a-select
+                v-model:value="row.parentColumn"
+                :options="sourceFields"
+                size="small"
+                style="width: 100%"
+              />
             </a-form-item-rest>
           </template>
           <template #childColumn="row">
             <a-form-item-rest>
-              <a-select v-model:value="row.childColumn" :options="targetFields" size="small" style="width: 100%" />
+              <a-select
+                v-model:value="row.childColumn"
+                :options="targetFields"
+                size="small"
+                style="width: 100%"
+              />
             </a-form-item-rest>
           </template>
           <template #action="row">
@@ -30,110 +46,124 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick } from 'vue'
-import { message } from 'ant-design-vue'
-import { Modal, Form, Table } from '@/components'
-import { setRelationItem } from '../form_items'
+import { ref, reactive, nextTick } from 'vue';
+import { message } from 'ant-design-vue';
+import { Modal, Form, Table } from '@/components';
+import { setRelationItem } from '../form_items';
 
 const props = defineProps({
   edge: Object,
-})
-const emits = defineEmits(['ok', 'cancel'])
+});
+const emits = defineEmits(['ok', 'cancel']);
 
-const ModalRef = ref(null)
-const FormRef = ref(null)
-const TableRef = ref(null)
+const ModalRef = ref(null);
+const FormRef = ref(null);
+const TableRef = ref(null);
 const formData = reactive({
   parentTable: '',
   childTable: '',
   relationsName: '',
   relationsDesc: '',
+  syncToMetadata: false,
   referenceColumns: [],
-})
+});
 
-const sourceFields = ref([])
-const targetFields = ref([])
+const sourceFields = ref([]);
+const targetFields = ref([]);
 
 const addRow = () => {
-  formData.referenceColumns.push({ parentColumn: undefined, childColumn: undefined })
-  TableRef.value?.reload()
-}
+  formData.referenceColumns.push({ parentColumn: undefined, childColumn: undefined });
+  TableRef.value?.reload();
+};
 
 const removeRow = (row) => {
-  const idx = formData.referenceColumns.indexOf(row)
-  if (idx > -1) formData.referenceColumns.splice(idx, 1)
-  TableRef.value?.reload()
-}
+  const idx = formData.referenceColumns.indexOf(row);
+  if (idx > -1) formData.referenceColumns.splice(idx, 1);
+  TableRef.value?.reload();
+};
 
 const getFieldOptions = (properties) => {
-  const { metadataJson } = properties || {}
-  const { columns } = metadataJson || {}
-  if (!columns) return []
+  const { metadataJson } = properties || {};
+  const { columns } = metadataJson || {};
+  if (!columns) return [];
   return columns
-    .filter(c => c.columnName)
-    .map(c => ({ value: c.columnName, label: c.columnName, data: c }))
-}
+    .filter((c) => c.columnName)
+    .map((c) => ({ value: c.columnName, label: c.columnName, data: c }));
+};
 
 const after = async (read) => {
-  const { edge } = props
+  const { edge } = props;
   if (edge) {
-    const { sourceNode, targetNode, properties } = edge
-    const srcProps = sourceNode?.properties || {}
-    const tgtProps = targetNode?.properties || {}
-    sourceFields.value = getFieldOptions(srcProps)
-    targetFields.value = getFieldOptions(tgtProps)
+    const { sourceNode, targetNode, properties } = edge;
+    const srcProps = sourceNode?.properties || {};
+    const tgtProps = targetNode?.properties || {};
+    sourceFields.value = getFieldOptions(srcProps);
+    targetFields.value = getFieldOptions(tgtProps);
     Object.assign(formData, {
       parentTable: srcProps.tableName || '',
       childTable: tgtProps.tableName || '',
-      relationsName: properties?.relationsName || `${srcProps.tableName || ''} - ${tgtProps.tableName || ''}`,
+      relationsName:
+        properties?.relationsName || `${srcProps.tableName || ''} - ${tgtProps.tableName || ''}`,
       relationsDesc: properties?.relationsDesc || '',
+      syncToMetadata: properties?.syncToMetadata || false,
       referenceColumns: properties?.referenceColumns ? [...properties.referenceColumns] : [],
-    })
+    });
   }
-  read()
-  await nextTick()
-  TableRef.value?.reload()
-}
+  read();
+  await nextTick();
+  TableRef.value?.reload();
+};
 
 const submit = async () => {
-  await FormRef.value.Form.validateFields()
-  const { relationsName, relationsDesc, referenceColumns } = formData
+  await FormRef.value.Form.validateFields();
+  const { relationsName, relationsDesc, syncToMetadata, referenceColumns } = formData;
   if (!referenceColumns.length) {
-    message.error('请至少配置一条字段映射')
-    return
+    message.error('请至少配置一条字段映射');
+    return;
   }
-  const hasInvalidRow = referenceColumns.some(({ parentColumn, childColumn }) => !parentColumn || !childColumn)
+  const hasInvalidRow = referenceColumns.some(
+    ({ parentColumn, childColumn }) => !parentColumn || !childColumn,
+  );
   if (hasInvalidRow) {
-    message.error('字段映射存在未填写项')
-    return
+    message.error('字段映射存在未填写项');
+    return;
   }
-  const duplicateKeys = new Set()
+  const duplicateKeys = new Set();
   const hasDuplicate = referenceColumns.some(({ parentColumn, childColumn }) => {
-    const key = `${parentColumn}__${childColumn}`
-    if (duplicateKeys.has(key)) return true
-    duplicateKeys.add(key)
-    return
-  })
+    const key = `${parentColumn}__${childColumn}`;
+    if (duplicateKeys.has(key)) return true;
+    duplicateKeys.add(key);
+    return;
+  });
   if (hasDuplicate) {
-    message.error('字段映射存在重复项')
-    return
+    message.error('字段映射存在重复项');
+    return;
   }
-  emits('ok', { relationsName, relationsDesc, referenceColumns: [...referenceColumns] })
-  message.success('保存成功')
-  return true
-}
+  emits('ok', {
+    relationsName,
+    relationsDesc,
+    syncToMetadata,
+    referenceColumns: [...referenceColumns],
+  });
+  message.success('保存成功');
+  return true;
+};
 
 const close = () => {
-  FormRef.value?.Form.resetFields()
+  FormRef.value?.Form.resetFields();
   Object.assign(formData, {
-    parentTable: '', childTable: '',
-    relationsName: '', relationsDesc: '', referenceColumns: [],
-  })
-  emits('cancel')
-}
+    parentTable: '',
+    childTable: '',
+    relationsName: '',
+    relationsDesc: '',
+    syncToMetadata: false,
+    referenceColumns: [],
+  });
+  emits('cancel');
+};
 
-const open = () => ModalRef.value?.open()
-defineExpose({ open })
+const open = () => ModalRef.value?.open();
+defineExpose({ open });
 </script>
 
 <style scoped lang="less">

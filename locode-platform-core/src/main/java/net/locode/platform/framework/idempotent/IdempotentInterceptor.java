@@ -3,15 +3,16 @@ package net.locode.platform.framework.idempotent;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Part;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
-import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.Set;
 
 /**
@@ -65,16 +66,64 @@ public class IdempotentInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 获取请求体内容 TODO 这个函数永远返回 空字符串，需要修复
+     * 获取请求体内容用于 hash 计算
+     * 普通请求：从 CachedBodyRequestWrapper 获取缓存的 body
+     * multipart 请求：用文件名+大小+query string 作为标识
      */
     private String getRequestBody(HttpServletRequest request) throws IOException {
-        if (request instanceof ContentCachingRequestWrapper wrapper) {
-            byte[] content = wrapper.getContentAsByteArray();
-            if (content.length > 0) {
-                return new String(content, StandardCharsets.UTF_8);
+        // 普通请求：从 CachedBodyRequestWrapper 获取
+        if (request instanceof CachedBodyRequestWrapper wrapper) {
+            byte[] body = wrapper.getCachedBody();
+            if (body.length > 0) {
+                return new String(body, StandardCharsets.UTF_8);
             }
+            return "";
         }
+
+        // multipart 请求：用文件元信息生成标识
+        if (isMultipart(request)) {
+            return buildMultipartIdentifier(request);
+        }
+
         return "";
+    }
+
+    /**
+     * 从 multipart 请求中提取文件元信息作为幂等标识
+     */
+    private String buildMultipartIdentifier(HttpServletRequest request) {
+        StringBuilder sb = new StringBuilder();
+        String queryString = request.getQueryString();
+        if (StringUtils.isNotBlank(queryString)) {
+            sb.append("q=").append(queryString).append(";");
+        }
+        try {
+            Collection<Part> parts = request.getParts();
+            for (Part part : parts) {
+                sb.append(part.getName()).append(":");
+                if (part.getSubmittedFileName() != null) {
+                    sb.append(part.getSubmittedFileName()).append(",").append(part.getSize());
+                } else {
+                    // 普通表单字段，取值（限制长度避免过大）
+                    if (part.getSize() <= 1024) {
+                        byte[] bytes = part.getInputStream().readAllBytes();
+                        sb.append(new String(bytes, StandardCharsets.UTF_8));
+                    } else {
+                        sb.append("size=").append(part.getSize());
+                    }
+                }
+                sb.append(";");
+            }
+        } catch (Exception e) {
+            // 无法解析 parts 时回退到仅用 URI + identifier
+            return "";
+        }
+        return sb.toString();
+    }
+
+    private boolean isMultipart(HttpServletRequest request) {
+        String contentType = request.getContentType();
+        return contentType != null && contentType.toLowerCase().startsWith("multipart/");
     }
 
     /**

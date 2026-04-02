@@ -29,7 +29,7 @@ public class ResourceInfo implements IDatabaseInfo, Serializable {
     public static final String KAFKA="K";
     public static final String RABBIT_MQ="B";
     public static final String HTTP="H";
-
+    public static final String ALL="A";
     @Serial
     private static final long serialVersionUID = 1L;
 

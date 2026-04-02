@@ -25,6 +25,7 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -238,7 +239,11 @@ public class ApplicationController  extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        JSONArray resources = applicationManager.listApplicationDataServices(applicationId, pageDesc);
+        String resourceType = request.getParameter("resourceType");
+        if(StringUtils.isBlank(resourceType)){
+            resourceType = "A";
+        }
+        JSONArray resources = applicationManager.listApplicationDataServices(applicationId, resourceType, pageDesc);
         return PageQueryResult.createJSONArrayResult(resources, pageDesc);
     }
 
