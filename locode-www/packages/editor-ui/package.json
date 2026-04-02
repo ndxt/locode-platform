@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@shenbi/editor-core": "workspace:*",
+    "@shenbi/expression-input": "workspace:*",
     "@shenbi/editor-plugin-ai-chat": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/editor-plugin-files": "workspace:*",

@@ -24,6 +24,7 @@ import type {
   SyncToUrlDef,
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
+import { ExpressionInput } from '@shenbi/expression-input';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -255,16 +256,13 @@ export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
                     }}
                     className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
                   />
-                  <input
-                    type="text"
-                    placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
+                  <ExpressionInput
                     value={newParamDefault}
-                    onChange={(e) => setNewParamDefault(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleAddParam();
-                      if (e.key === 'Escape') setAddingParam(false);
-                    }}
-                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                    onChange={(text) => setNewParamDefault(text)}
+                    schema={schema}
+                    singleLine={true}
+                    placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
+                    className="w-full"
                   />
                   <div className="flex gap-1 justify-end mt-1">
                     <button
@@ -322,16 +320,13 @@ export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
                     }}
                     className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
                   />
-                  <input
-                    type="text"
-                    placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
+                  <ExpressionInput
                     value={newStateDefault}
-                    onChange={(e) => setNewStateDefault(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleAddState();
-                      if (e.key === 'Escape') setAddingState(false);
-                    }}
-                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                    onChange={(text) => setNewStateDefault(text)}
+                    schema={schema}
+                    singleLine={true}
+                    placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
+                    className="w-full"
                   />
                   <div className="flex gap-1 justify-end mt-1">
                     <button
@@ -608,11 +603,14 @@ function VariableEditorPanel({
 
         <div className="flex-1 flex flex-col gap-1.5 min-h-[200px]">
           <label className="text-[11px] font-medium text-text-secondary">Default Value</label>
-          <textarea
+          <ExpressionInput
             value={localDefault}
-            onChange={(e) => { dirtyRef.current = true; setLocalDefault(e.target.value); }}
+            onChange={(text) => { dirtyRef.current = true; setLocalDefault(text); }}
+            schema={schema}
+            singleLine={false}
             placeholder="Enter default value..."
-            className="flex-1 bg-bg-sidebar border border-border-ide rounded p-2 text-[12px] font-mono outline-none focus:border-primary resize-none"
+            debounceMs={300}
+            className="flex-1"
           />
         </div>
       </div>

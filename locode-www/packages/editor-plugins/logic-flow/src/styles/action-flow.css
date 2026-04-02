@@ -932,6 +932,17 @@
   background: color-mix(in srgb, var(--color-primary) 3%, var(--color-bg-panel));
 }
 
+/* ExpressionInput (Lexical) wrapper inside the setter */
+.af-setter__expr-input {
+  width: 100%;
+}
+
+.af-setter__expr-input .expression-editor {
+  font-size: 11px;
+  border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border-ide));
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-bg-panel));
+}
+
 .af-setter__select {
   width: 100%;
   padding: 5px 8px;

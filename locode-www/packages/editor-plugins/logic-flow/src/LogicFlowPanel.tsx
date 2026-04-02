@@ -25,6 +25,8 @@ import { ACTION_CONTRACTS } from '@shenbi/schema';
 
 import './styles/action-flow.css';
 
+import { ExpressionInput, ExpressionSchemaProvider } from '@shenbi/expression-input';
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -455,6 +457,18 @@ function InlineActionSetter({
               <input type="number" value={val}
                 onChange={(e) => onChange({ ...action, [param.name]: Number(e.target.value) } as Action)}
                 className="af-setter__input" placeholder={param.default ? String(param.default) : ''} />
+            ) : param.allowExpression !== false ? (
+              <ExpressionInput
+                value={typeof val === 'object' ? JSON.stringify(val) : String(val)}
+                onChange={(text) => {
+                  let v: any = text;
+                  if (param.type === 'object' || param.type === 'array') { try { v = JSON.parse(text); } catch { /* keep */ } }
+                  onChange({ ...action, [param.name]: v } as Action);
+                }}
+                singleLine={true}
+                placeholder={param.descriptionEn ?? param.name}
+                className="af-setter__expr-input"
+              />
             ) : (
               <input type="text"
                 value={typeof val === 'object' ? JSON.stringify(val) : String(val)}
@@ -463,7 +477,7 @@ function InlineActionSetter({
                   if (param.type === 'object' || param.type === 'array') { try { v = JSON.parse(e.target.value); } catch { /* keep */ } }
                   onChange({ ...action, [param.name]: v } as Action);
                 }}
-                className={`af-setter__input${param.allowExpression !== false ? ' af-setter__input--expression' : ''}`}
+                className="af-setter__input"
                 placeholder={param.descriptionEn ?? param.name} />
             )}
           </div>
@@ -975,6 +989,7 @@ export function LogicOverlay({
   const activeDragAction = activeDragId ? sortableItems.find((s) => s.id === activeDragId)?.action : undefined;
 
   return (
+    <ExpressionSchemaProvider schema={schema}>
     <div className="action-flow">
       <div className="action-flow__header">
         <div className="action-flow__header-left">
@@ -1069,6 +1084,7 @@ export function LogicOverlay({
         )}
       </div>
     </div>
+    </ExpressionSchemaProvider>
   );
 }
 
