@@ -36,7 +36,7 @@
                         </a-menu>
                     </template>
                 </a-dropdown>
-                <a-dropdown>
+                <!-- <a-dropdown>
                     <a-button style="margin-left: 10px;">导入
                         <DownOutlined />
                     </a-button>
@@ -55,7 +55,7 @@
                             <a-menu-item>PDM</a-menu-item>
                         </a-menu>
                     </template>
-                </a-dropdown>
+                </a-dropdown> -->
                 <a download :href="serviceApi.get(database.resourceId)">
                     <a-button style="margin-left: 10px;">导出</a-button>
                 </a>

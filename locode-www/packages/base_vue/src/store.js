@@ -180,7 +180,13 @@ export default createStore({
         },
     },
     getters: {
-        userInfo: ({ userInfo }) => userInfo || getCache('userInfo') || {},
+        userInfo: ({ userInfo }) => {
+            const info = userInfo || getCache('userInfo') || {}
+            return {
+                ...info,
+                topUnit: info.appSet?.locode?.topUnit || info.topUnit,
+            }
+        },
         getDict: ({ dict }) => catalogCode => dict[catalogCode] || [],
         useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
         useHeader: () => {
@@ -208,26 +214,35 @@ export default createStore({
                 { code: appSetCode, data: appSetData },
                 { code: tenantsCode, data: tenantsData },
             ] = await Promise.all([
-                mode === 'info' && authApi.currentUser(),      // 当前用户信息
-                mode === 'info' && authApi.loginInfo(),        // 当前登录信息
-                ['info', 'appSet'].includes(mode) && personalApi.getAppSet(),                    // 应用设置信息（locode）
-                ['info', 'tenants'].includes(mode) && userApi.listTenant(),                       // 用户租户列表
+                mode === 'info' && authApi.currentUser(),   // 当前用户信息
+                mode === 'info' && authApi.loginInfo(), // 当前登录信息
+                ['info', 'appSet'].includes(mode) && personalApi.getAppSet(),   // 应用设置信息（locode）
+                ['info', 'tenants'].includes(mode) && userApi.listTenant(), // 用户租户列表
             ])
             const userInfo = { ...getters.userInfo }
             if (userCode === 0) {
                 Object.assign(userInfo, userData)
             }
             if (loginCode === 0) {
-                Object.assign(userInfo, { loginInfo: loginData }, { topUnit: loginData.topUnit })
+                Object.assign(
+                    userInfo,
+                    { loginInfo: loginData },
+                    { appSet: { locode: { topUnit: loginData.topUnit } } }
+                )
             }
             if (appSetCode === 0 && appSetData.topUnit) {
-                Object.assign(userInfo, { topUnit: appSetData.topUnit })
+                Object.assign(
+                    userInfo,
+                    { loginInfo: loginData },
+                    { appSet: { locode: appSetData } }
+                )
             }
             if (tenantsCode === 0) {
                 Object.assign(userInfo, { tenants: tenantsData })
             }
-            if (userInfo.topUnit) {
-                const { code, data } = await tenantApi.get(userInfo.topUnit)    // 当前租户信息
+            const topUnit = userInfo.appSet?.locode?.topUnit || userInfo.topUnit
+            if (topUnit) {
+                const { code, data } = await tenantApi.get(topUnit)    // 当前租户信息
                 if (code === 0) {
                     Object.assign(userInfo, { tenant: data })
                 }

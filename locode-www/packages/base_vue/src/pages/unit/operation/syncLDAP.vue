@@ -9,13 +9,13 @@
     <Table ref="TableRef" column="systemSyncLDAPColumn" :query="ldapApi.list">
       <template #operation="row">
         <SetSyncLDAP :row="row" @ok="reload" />
-        <a-popconfirm v-if="!loading" :title="`同步（${row.name}）？`" @confirm="sync(row)">
+        <a-popconfirm v-if="!loading" :title="`同步（${row.directoryName}）？`" @confirm="sync(row)">
           <a-tooltip title="同步" placement="right">
             <SyncOutlined class="orange" />
           </a-tooltip>
         </a-popconfirm>
         <LoadingOutlined v-else style="cursor: wait;" />
-        <a-popconfirm :title="`删除（${row.name}）？`" @confirm="remove(row)">
+        <a-popconfirm :title="`删除（${row.directoryName}）？`" @confirm="remove(row)">
           <DeleteOutlined class="red" />
         </a-popconfirm>
       </template>

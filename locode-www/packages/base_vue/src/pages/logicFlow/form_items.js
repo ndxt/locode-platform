@@ -3,13 +3,13 @@ export const setModuleItem = [
   { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ];
 
-export const setTableItem = ({ applicationId }) => [
+export const setTableItem = ({ applicationId, isEdit }) => [
   {
     key: 'resourceId',
     label: '资源库',
     type: 'ResourceSelect',
-    validate: true,
-    property: { applicationId, resourceType: '1', allowClear: false },
+    validate: !isEdit,
+    property: { applicationId, resourceType: '1', allowClear: false, readonly: isEdit },
   },
   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
   { key: 'tableName', label: '代码', type: 'Input', validate: true },
