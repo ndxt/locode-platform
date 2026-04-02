@@ -6,7 +6,11 @@ import type {
   StateFieldDef,
   WatcherDef,
 } from '@shenbi/schema';
-import { ACTION_CONTRACTS } from '@shenbi/schema';
+import {
+  ACTION_CONTRACTS,
+  extractExpressionDependencies,
+  isExpressionString,
+} from '@shenbi/schema';
 import type {
   DiagnosticProviderContext,
   DiagnosticProviderContribution,
@@ -19,13 +23,11 @@ interface PageReferenceIndex {
   statePaths: Set<string>;
   paramRoots: Set<string>;
   paramPaths: Set<string>;
+  methodParamRoots: Record<string, Set<string>>;
   computedRoots: Set<string>;
   dsRoots: Set<string>;
   methodNames: Set<string>;
 }
-
-const EXPRESSION_RE = /^\s*\{\{([\s\S]*)\}\}\s*$/;
-const PATH_DEP_RE = /\b(state|params|computed|ds)(?:(?:\.|\?\.)[A-Za-z_$][\w$]*)+/g;
 
 export const PAGE_SCHEMA_DIAGNOSTIC_PROVIDER_ID = 'shenbi.diagnostics.page-schema';
 
@@ -95,64 +97,29 @@ function buildReferenceIndex(schema: PageSchema): PageReferenceIndex {
     }
   }
 
+  const methodParamRoots: Record<string, Set<string>> = {};
+  for (const [methodName, methodDef] of Object.entries(schema.methods ?? {})) {
+    const methodParams = new Set<string>();
+    for (const methodParam of methodDef.params ?? []) {
+      const candidate = methodParam.trim();
+      if (!candidate) {
+        continue;
+      }
+      methodParams.add(candidate);
+    }
+    methodParamRoots[methodName] = methodParams;
+  }
+
   return {
     stateRoots,
     statePaths,
     paramRoots,
     paramPaths,
+    methodParamRoots,
     computedRoots: new Set(Object.keys(schema.computed ?? {})),
     dsRoots: new Set(Object.keys(schema.dataSources ?? {})),
     methodNames: new Set(Object.keys(schema.methods ?? {})),
   };
-}
-
-function normalizeExpressionPath(path: string): string {
-  return path.replace(/\?\./g, '.');
-}
-
-function trimCalledSegment(path: string, source: string, sourceIndex: number): string {
-  let output = path;
-  while (output.includes('.')) {
-    const nextChar = source[sourceIndex + output.length];
-    if (nextChar !== '(') {
-      break;
-    }
-    const lastDotIndex = output.lastIndexOf('.');
-    if (lastDotIndex <= 0) {
-      break;
-    }
-    output = output.slice(0, lastDotIndex);
-  }
-  return output;
-}
-
-function extractExpressionDeps(raw: string): string[] {
-  const match = raw.match(EXPRESSION_RE);
-  if (!match) {
-    return [];
-  }
-  const source = (match[1] ?? '').trim();
-  if (!source) {
-    return [];
-  }
-  const output = new Set<string>();
-  for (const depMatch of source.matchAll(PATH_DEP_RE)) {
-    const fullPath = depMatch[0];
-    const index = depMatch.index;
-    if (!fullPath || index == null) {
-      continue;
-    }
-    const normalized = normalizeExpressionPath(fullPath);
-    const trimmed = trimCalledSegment(normalized, source, index);
-    if (trimmed.includes('.')) {
-      output.add(trimmed);
-    }
-  }
-  return [...output];
-}
-
-function isExpression(value: unknown): value is string {
-  return typeof value === 'string' && EXPRESSION_RE.test(value);
 }
 
 function normalizeSetStateKey(raw: string): string {
@@ -231,6 +198,22 @@ function hasParamPath(index: PageReferenceIndex, paramPath: string): boolean {
   }
   const root = paramPath.split('.')[0];
   return root ? index.paramRoots.has(root) : false;
+}
+
+function hasMethodParamPath(
+  index: PageReferenceIndex,
+  methodKey: string | undefined,
+  paramPath: string,
+): boolean {
+  if (!methodKey || !paramPath) {
+    return false;
+  }
+  const methodParamRoots = index.methodParamRoots[methodKey];
+  if (!methodParamRoots || methodParamRoots.size === 0) {
+    return false;
+  }
+  const root = paramPath.split('.')[0];
+  return Boolean(root && methodParamRoots.has(root));
 }
 
 function hasComputedPath(index: PageReferenceIndex, computedPath: string): boolean {
@@ -370,12 +353,14 @@ function createDiagnostic(
 function validateReference(
   index: PageReferenceIndex,
   depPath: string,
+  methodKey: string | undefined,
 ): boolean {
   if (depPath.startsWith('state.')) {
     return hasStatePath(index, depPath.slice('state.'.length));
   }
   if (depPath.startsWith('params.')) {
-    return hasParamPath(index, depPath.slice('params.'.length));
+    const paramPath = depPath.slice('params.'.length);
+    return hasParamPath(index, paramPath) || hasMethodParamPath(index, methodKey, paramPath);
   }
   if (depPath.startsWith('computed.')) {
     return hasComputedPath(index, depPath.slice('computed.'.length));
@@ -397,10 +382,10 @@ function scanExpressions(
   index: PageReferenceIndex,
   output: Map<string, EditorDiagnostic>,
 ): void {
-  if (isExpression(value)) {
-    const deps = extractExpressionDeps(value);
+  if (isExpressionString(value)) {
+    const deps = extractExpressionDependencies(value);
     for (const dep of deps) {
-      if (validateReference(index, dep)) {
+      if (validateReference(index, dep, methodKey)) {
         continue;
       }
       addDiagnostic(
@@ -522,7 +507,7 @@ function walkActionChain(
 
     if (action.type === 'fetch' && typeof action.datasource === 'string') {
       const datasource = action.datasource.trim();
-      if (datasource && !isExpression(datasource) && !index.dsRoots.has(datasource)) {
+      if (datasource && !isExpressionString(datasource) && !index.dsRoots.has(datasource)) {
         addDiagnostic(
           output,
           createDiagnostic(

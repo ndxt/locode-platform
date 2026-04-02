@@ -26,6 +26,7 @@ export interface EditorTabsProps {
   onCloseAllTabs?: (() => void) | undefined;
   onCloseSavedTabs?: (() => void) | undefined;
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
+  problemCountByFileId?: Record<string, number> | undefined;
 }
 
 /* ─── Context menu state ─── */
@@ -42,6 +43,7 @@ function TabItem({
   icon: Icon,
   active = false,
   isDirty = false,
+  problemCount = 0,
   dragging = false,
   dropSide,
   onClose,
@@ -59,6 +61,7 @@ function TabItem({
   icon: React.ComponentType<{ size: number; className?: string }>;
   active?: boolean;
   isDirty?: boolean;
+  problemCount?: number;
   dragging?: boolean;
   dropSide?: 'left' | 'right' | null;
   onClose?: () => void;
@@ -94,6 +97,14 @@ function TabItem({
       {dropSide === 'right' && <div className="absolute right-0 top-1 bottom-1 w-[2px] bg-primary z-10" />}
       <Icon size={14} className={active ? 'text-primary' : 'text-text-secondary'} />
       <span className={`text-[12px] truncate flex-1 ${isDirty ? 'italic' : ''}`}>{label}</span>
+      {problemCount > 0 ? (
+        <span
+          className="inline-flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-red-500/20 px-1 text-[10px] text-red-500 border border-red-500/40 shrink-0"
+          title={`${problemCount} problems`}
+        >
+          {problemCount > 99 ? '99+' : problemCount}
+        </span>
+      ) : null}
       {onClose ? (
         <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
           {isDirty && (
@@ -134,6 +145,7 @@ export function EditorTabs({
   onCloseAllTabs,
   onCloseSavedTabs,
   onMoveTab,
+  problemCountByFileId,
 }: EditorTabsProps) {
   const { t } = useTranslation('editorUi');
   /* ── Context menu ── */
@@ -255,6 +267,7 @@ export function EditorTabs({
                 icon={Icon}
                 active={tab.fileId === activeTabId}
                 isDirty={tab.isDirty}
+                problemCount={problemCountByFileId?.[tab.fileId] ?? 0}
                 dragging={dragIndex === index}
                 dropSide={ds}
                 onClick={() => onActivateTab?.(tab.fileId)}

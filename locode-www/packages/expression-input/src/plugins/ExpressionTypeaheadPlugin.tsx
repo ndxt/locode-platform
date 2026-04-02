@@ -79,7 +79,7 @@ export function ExpressionTypeaheadPlugin() {
       option: ExpressionMenuOption,
       textNodeContainingQuery: TextNode | null,
       closeMenu: () => void,
-      matchingString: string,
+      _matchingString: string,
     ) => {
       editor.update(() => {
         const selection = $getSelection();
@@ -102,11 +102,41 @@ export function ExpressionTypeaheadPlugin() {
           return;
         }
 
-        // Split the text node: keep text before `{{`, replace the rest with ExpressionNode
+        // Replace only from `{{` to current caret, preserving text after caret.
+        if (
+          selection.anchor.key === textNodeContainingQuery.getKey() &&
+          selection.focus.key === textNodeContainingQuery.getKey()
+        ) {
+          const caretOffset = Math.max(
+            selection.anchor.offset,
+            selection.focus.offset,
+          );
+
+          if (caretOffset >= triggerIdx) {
+            selection.setTextNodeRange(
+              textNodeContainingQuery,
+              triggerIdx,
+              textNodeContainingQuery,
+              caretOffset,
+            );
+            const exprNode = $createExpressionNode(
+              option.variable.path,
+              option.variable.category,
+            );
+            selection.insertNodes([exprNode]);
+            exprNode.selectNext();
+            closeMenu();
+            return;
+          }
+        }
+
+        // Fallback: replace from `{{` to end of node.
         if (triggerIdx > 0) {
-          const beforeNode = textNodeContainingQuery.splitText(triggerIdx);
-          const targetNode = beforeNode[1] ?? beforeNode[0];
-          if (!targetNode) return;
+          const splitNodes = textNodeContainingQuery.splitText(triggerIdx);
+          const targetNode = splitNodes[1] ?? splitNodes[0];
+          if (!targetNode) {
+            return;
+          }
           const exprNode = $createExpressionNode(
             option.variable.path,
             option.variable.category,

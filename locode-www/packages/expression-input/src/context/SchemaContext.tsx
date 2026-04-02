@@ -25,14 +25,42 @@ const ExpressionSchemaContext = createContext<ExpressionSchemaContextValue>({
 
 export interface ExpressionSchemaProviderProps {
   schema: PageSchema | undefined;
+  extraVariables?: VariableOption[] | undefined;
   children: React.ReactNode;
+}
+
+function mergeVariables(
+  baseVariables: VariableOption[],
+  extraVariables: VariableOption[] | undefined,
+): VariableOption[] {
+  if (!extraVariables || extraVariables.length === 0) {
+    return baseVariables;
+  }
+
+  const merged = [...baseVariables];
+  const seen = new Set(baseVariables.map((item) => `${item.category}:${item.path}`));
+
+  for (const variable of extraVariables) {
+    const key = `${variable.category}:${variable.path}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    merged.push(variable);
+  }
+
+  return merged;
 }
 
 export function ExpressionSchemaProvider({
   schema,
+  extraVariables,
   children,
 }: ExpressionSchemaProviderProps) {
-  const variables = useMemo(() => extractVariables(schema), [schema]);
+  const variables = useMemo(
+    () => mergeVariables(extractVariables(schema), extraVariables),
+    [schema, extraVariables],
+  );
   const value = useMemo<ExpressionSchemaContextValue>(
     () => ({ schema, variables }),
     [schema, variables],

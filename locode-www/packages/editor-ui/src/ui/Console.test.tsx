@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Console } from './Console';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 
 function resetStores() {
   useExecutionStore.setState({
@@ -19,6 +20,10 @@ function resetStores() {
   usePageDebugStore.setState({
     files: {},
     nextFocusToken: 1,
+  });
+
+  useDiagnosticStore.setState({
+    files: {},
   });
 }
 
@@ -55,5 +60,38 @@ describe('Console', () => {
     });
 
     expect(screen.getByText(/No action trace yet.|暂无动作轨迹/)).toBeInTheDocument();
+  });
+
+  it('Problems 页会展示当前文件诊断链路与计数', () => {
+    useDiagnosticStore.getState().replaceFileDiagnostics('page-1', {
+      'provider.page': [
+        {
+          id: 'diag-1',
+          level: 'error',
+          code: 'SET_STATE_KEY_NOT_FOUND',
+          message: 'setState key does not exist: loadingX',
+          file: {
+            id: 'page-1',
+            type: 'page',
+            name: 'Page 1',
+          },
+          schemaPath: 'methods.query.body[0].key',
+          chain: {
+            reference: 'state.loadingX',
+            scope: 'method:query',
+            page: 'Page 1',
+          },
+        },
+      ],
+    });
+
+    render(
+      <Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />,
+    );
+
+    expect(screen.getByText('Problems')).toBeInTheDocument();
+    expect(screen.getByText('state.loadingX -> method:query -> Page 1')).toBeInTheDocument();
+    expect(screen.getByText('setState key does not exist: loadingX')).toBeInTheDocument();
+    expect(screen.getByText('methods.query.body[0].key')).toBeInTheDocument();
   });
 });

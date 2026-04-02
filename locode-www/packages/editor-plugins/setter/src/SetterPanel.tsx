@@ -10,6 +10,7 @@ import type {
   WatcherDef,
 } from '@shenbi/schema';
 import { i18n, useTranslation } from '@shenbi/i18n';
+import { ExpressionInput } from '@shenbi/expression-input';
 import { Code, GripVertical, Link2, Plus } from 'lucide-react';
 
 export interface SetterPanelProps {
@@ -42,6 +43,7 @@ export function SetterPanel({
       <PropsSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(contract ? { contract } : {})}
+        {...(schema ? { schema } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
       />
@@ -311,11 +313,12 @@ function updateRulesRequiredMessage(rulesValue: unknown, message: string): RuleO
 interface PropsSetterProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
+  schema?: PageSchema | undefined;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
 }
 
-function PropsSetter({ selectedNode, contract, onPatchProps, onPatchColumns }: PropsSetterProps) {
+function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColumns }: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -440,6 +443,7 @@ function PropsSetter({ selectedNode, contract, onPatchProps, onPatchColumns }: P
                 title={t('panel.basicProps')}
                 entries={groupedPropEntries.basic}
                 selectedNode={selectedNode}
+                schema={schema}
                 drafts={drafts}
                 errors={errors}
                 onChangeDraft={(propName, next) => {
@@ -454,6 +458,7 @@ function PropsSetter({ selectedNode, contract, onPatchProps, onPatchColumns }: P
                 title={t('panel.structuralProps')}
                 entries={groupedPropEntries.structured}
                 selectedNode={selectedNode}
+                schema={schema}
                 drafts={drafts}
                 errors={errors}
                 onChangeDraft={(propName, next) => {
@@ -520,6 +525,7 @@ interface PropsGroupProps {
   title: string;
   entries: PropEntry[];
   selectedNode: SchemaNode;
+  schema?: PageSchema | undefined;
   drafts: Record<string, string>;
   errors: Record<string, string | undefined>;
   onChangeDraft: (propName: string, next: string) => void;
@@ -530,6 +536,7 @@ function PropsGroup({
   title,
   entries,
   selectedNode,
+  schema,
   drafts,
   errors,
   onChangeDraft,
@@ -569,6 +576,7 @@ function PropsGroup({
                 <PropertyField
                   label={propName}
                   value={rawName}
+                  schema={schema}
                   isExpression={Boolean(propMeta.allowExpression)}
                   controlType="input"
                   canReset={canReset}
@@ -619,6 +627,7 @@ function PropsGroup({
               <PropertyField
                 label={propName}
                 value={controlType === 'checkbox' ? Boolean(currentValue) : rawValue}
+                schema={schema}
                 isExpression={Boolean(propMeta.allowExpression)}
                 controlType={controlType}
                 canReset={canReset}
@@ -979,15 +988,32 @@ function parseActionChain(raw: string): ActionChain {
   return parsed as ActionChain;
 }
 
+function normalizeWatchPathInput(raw: string, fallbackKind: 'state' | 'params'): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return `${fallbackKind}.`;
+  }
+
+  const expressionMatch = trimmed.match(/^\{\{\s*([\w.]+)\s*\}\}$/);
+  const candidate = (expressionMatch?.[1] ?? trimmed).trim();
+  if (!candidate) {
+    return `${fallbackKind}.`;
+  }
+  if (candidate.startsWith('state.') || candidate.startsWith('params.')) {
+    return candidate;
+  }
+  return `${fallbackKind}.${candidate}`;
+}
+
 function normalizeWatchPath(watcher: WatcherDef): string {
   if (watcher.sourcePath && watcher.sourcePath.trim()) {
-    return watcher.sourcePath.trim();
+    return normalizeWatchPathInput(watcher.sourcePath, 'state');
   }
   if (typeof watcher.watch === 'string') {
-    return watcher.watch;
+    return normalizeWatchPathInput(watcher.watch, 'state');
   }
   if (Array.isArray(watcher.watch) && watcher.watch.length > 0) {
-    return String(watcher.watch[0] ?? '');
+    return normalizeWatchPathInput(String(watcher.watch[0] ?? ''), 'state');
   }
   return '';
 }
@@ -1210,9 +1236,6 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
           {watchers.map((watcher, index) => {
             const path = normalizeWatchPath(watcher);
             const sourceKind = path.startsWith('params.') ? 'params' : 'state';
-            const sourceSuffix = sourceKind === 'params'
-              ? path.slice('params.'.length)
-              : path.replace(/^state\./, '');
             const methodName = normalizeWatcherMethod(watcher);
             return (
               <div key={watcher.id ?? `watcher-${index}`} className="border border-border-ide rounded p-2 bg-bg-canvas flex flex-col gap-2">
@@ -1247,19 +1270,20 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
                   >
                     {renderWatchSourceOptions()}
                   </select>
-                  <input
-                    className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
-                    placeholder={t('pageEvents.watchPathPlaceholder')}
-                    value={sourceSuffix}
-                    onChange={(event) => {
-                      const nextSuffix = event.target.value.trim();
-                      const fullPath = `${sourceKind}.${nextSuffix}`;
+                  <ExpressionInput
+                    value={path}
+                    onChange={(text) => {
+                      const fullPath = normalizeWatchPathInput(text, sourceKind);
                       patchWatcherAt(index, (current) => ({
                         ...current,
                         sourcePath: fullPath,
                         watch: fullPath,
                       }));
                     }}
+                    schema={schema}
+                    singleLine={true}
+                    placeholder={t('pageEvents.watchPathPlaceholder')}
+                    className="col-span-1"
                   />
                   <select
                     className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] col-span-2"
@@ -1381,16 +1405,16 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
                   </select>
                 </div>
               )}
-              <textarea
-                aria-label={`${eventName} actions`}
+              <ExpressionInput
                 value={rawValue}
-                onChange={(event) => {
-                  const nextValue = event.target.value;
-                  setDrafts((prev) => ({ ...prev, [eventName]: nextValue }));
+                ariaLabel={`${eventName} actions`}
+                onChange={(text) => {
+                  setDrafts((prev) => ({ ...prev, [eventName]: text }));
                 }}
-                onBlur={(event) => {
+                onBlur={() => {
+                  const currentText = drafts[eventName] ?? rawValue;
                   try {
-                    const nextChain = parseActionChain(event.target.value);
+                    const nextChain = parseActionChain(currentText);
                     onPatchEvents?.({ [eventName]: nextChain });
                     setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
                   } catch (error) {
@@ -1398,6 +1422,8 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
                     setErrorByEvent((prev) => ({ ...prev, [eventName]: message }));
                   }
                 }}
+                schema={schema}
+                singleLine={false}
                 className="w-full min-h-[104px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
               />
               {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
@@ -1512,6 +1538,7 @@ function SetterGroup({ title, children }: { title: string; children: React.React
 interface PropertyFieldProps {
   label: string;
   value: string | boolean;
+  schema?: PageSchema | undefined;
   controlType?: PropControlType;
   options?: string[];
   isColor?: boolean;
@@ -1527,6 +1554,7 @@ interface PropertyFieldProps {
 function PropertyField({
   label,
   value,
+  schema,
   controlType = 'input',
   options = [],
   isColor = false,
@@ -1541,9 +1569,14 @@ function PropertyField({
   const { t } = useTranslation('pluginSetter');
   const inputId = `setter-${label}`;
   const displayValue = typeof value === 'boolean' ? String(value) : value;
+  const expressionDraftRef = React.useRef(displayValue);
+  useEffect(() => {
+    expressionDraftRef.current = displayValue;
+  }, [displayValue]);
   const selectOptions = options.includes(displayValue) || !displayValue
     ? options
     : [displayValue, ...options];
+  const useExpressionInput = isExpression && (controlType === 'input' || controlType === 'textarea');
   return (
     <div className="flex flex-col">
       <label
@@ -1593,7 +1626,7 @@ function PropertyField({
           />
         ) : null}
 
-        {controlType === 'input' ? (
+        {controlType === 'input' && !useExpressionInput ? (
           <input
             id={inputId}
             aria-label={label}
@@ -1606,6 +1639,30 @@ function PropertyField({
               }
             }}
             className={`flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+              isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+            }`}
+          />
+        ) : null}
+
+        {controlType === 'input' && useExpressionInput ? (
+          <ExpressionInput
+            value={displayValue}
+            ariaLabel={label}
+            schema={schema}
+            singleLine={true}
+            onChange={(text) => {
+              expressionDraftRef.current = text;
+              onChange?.(text);
+            }}
+            onBlur={() => {
+              onCommit?.(expressionDraftRef.current);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                onCommit?.(expressionDraftRef.current);
+              }
+            }}
+            className={`flex-1 w-full min-w-0 ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -1644,7 +1701,7 @@ function PropertyField({
           </select>
         ) : null}
 
-        {controlType === 'textarea' ? (
+        {controlType === 'textarea' && !useExpressionInput ? (
           <textarea
             id={inputId}
             aria-label={label}
@@ -1652,6 +1709,25 @@ function PropertyField({
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
             className={`flex-1 min-h-[88px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+              isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+            }`}
+          />
+        ) : null}
+
+        {controlType === 'textarea' && useExpressionInput ? (
+          <ExpressionInput
+            value={displayValue}
+            ariaLabel={label}
+            schema={schema}
+            singleLine={false}
+            onChange={(text) => {
+              expressionDraftRef.current = text;
+              onChange?.(text);
+            }}
+            onBlur={() => {
+              onCommit?.(expressionDraftRef.current);
+            }}
+            className={`flex-1 min-h-[88px] w-full min-w-0 ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />

@@ -200,6 +200,31 @@ function getScopedSuggestions(
   return null;
 }
 
+function buildMethodParamVariableOptions(methodParams: string[] | undefined): VariableOption[] {
+  if (!Array.isArray(methodParams) || methodParams.length === 0) {
+    return [];
+  }
+
+  const output: VariableOption[] = [];
+  const seen = new Set<string>();
+
+  for (const rawParam of methodParams) {
+    const param = rawParam.trim();
+    if (!param || seen.has(param)) {
+      continue;
+    }
+    seen.add(param);
+    output.push({
+      label: param,
+      path: `params.${param}`,
+      category: 'params',
+      typeHint: 'method param',
+    });
+  }
+
+  return output;
+}
+
 interface ScopedSuggestInputProps {
   value: string;
   suggestions: string[];
@@ -740,6 +765,7 @@ function InlineActionSetter({
 function ActionCard({
   action, index, dragProps, onDelete, isActive, onClick,
   nested, onInsertInSubChain, onDeleteInSubChain, onChange, isOverlay,
+  actionUid,
   flowId,
   actionPath,
   actionErrorCountMap,
@@ -758,6 +784,7 @@ function ActionCard({
   onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
   onChange?: ((newAction: Action) => void) | undefined;
   isOverlay?: boolean | undefined;
+  actionUid?: string | undefined;
   flowId?: string | undefined;
   actionPath?: string | undefined;
   actionErrorCountMap?: Record<string, number> | undefined;
@@ -894,8 +921,9 @@ function ActionCard({
                 const isFinal = def.name.includes('Finally') || def.name === 'finally';
                 const subColor = isError ? '#ef4444' : isFinal ? '#94a3b8' : meta.color;
                 // Only top-level cards register sub-chains as droppable targets
-                const actionUid = !nested && !isOverlay ? (action as any)._id : undefined;
-                const laneDropId = actionUid ? `lane:${actionUid}:${def.name}` : undefined;
+                const laneDropId = !nested && !isOverlay && actionUid
+                  ? `lane:${actionUid}:${def.name}`
+                  : undefined;
                 return (
                   <SubChainLane
                     key={def.name}
@@ -964,6 +992,7 @@ export function SortableActionCard({
     <div ref={setNodeRef} style={style} className={isDragging ? 'af-card--dragging' : ''}>
       <ActionCard
         action={action} index={index}
+        actionUid={id}
         dragProps={{ ...attributes, ...listeners }}
         isActive={!isDragging && (isActive ?? false)}
         onClick={onClick ?? undefined}
@@ -1138,9 +1167,20 @@ export function LogicOverlay({
   const [editingJson, setEditingJson] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const actionIdMapRef = useRef<WeakMap<object, string>>(new WeakMap<object, string>());
+  const nextActionIdRef = useRef(1);
+  const lastFlowIdRef = useRef<string | undefined>(undefined);
 
   const flowList = useMemo(() => buildActionFlowList(schema), [schema]);
   const selectedFlow = useMemo(() => flowList.find((f) => f.id === selectedId), [flowList, selectedId]);
+  const selectedMethodParamVariables = useMemo(
+    () => (
+      selectedFlow?.category === 'method'
+        ? buildMethodParamVariableOptions(selectedFlow.params)
+        : []
+    ),
+    [selectedFlow?.category, selectedFlow?.params],
+  );
   const [sortableItems, setSortableItems] = useState<{ id: string; action: Action }[]>([]);
   const selectedMethodKey = selectedFlow?.category === 'method' ? selectedFlow.name : undefined;
   const selectedMethodErrorCount = selectedMethodKey
@@ -1155,6 +1195,25 @@ export function LogicOverlay({
   const selectedFieldFirstMessageMap = selectedMethodKey
     ? (diagnostics?.fieldFirstMessage?.[selectedMethodKey] ?? {})
     : {};
+
+  const getActionUid = useCallback((action: Action): string => {
+    const actionObject = action as unknown as object;
+    const existing = actionIdMapRef.current.get(actionObject);
+    if (existing) {
+      return existing;
+    }
+    const created = `af-action-${nextActionIdRef.current++}`;
+    actionIdMapRef.current.set(actionObject, created);
+    return created;
+  }, []);
+
+  const getActionSignature = useCallback((action: Action): string => {
+    try {
+      return JSON.stringify(action);
+    } catch (_error) {
+      return String(action.type ?? 'unknown');
+    }
+  }, []);
 
   useEffect(() => { setSelectedActionIndex(null); }, [selectedFlow?.id]);
 
@@ -1181,15 +1240,57 @@ export function LogicOverlay({
       setEditingJson(JSON.stringify(selectedFlow.body, null, 2));
       setEditError(null);
       setSortableItems((prev) => {
-        return selectedFlow.body.map((action, i) => {
-          if (prev[i]?.action === action) return prev[i];
-          const uid = (action as any)._id || Math.random().toString(36).substr(2, 9);
-          if (!(action as any)._id) (action as any)._id = uid;
-          return { id: uid, action };
+        const flowChanged = lastFlowIdRef.current !== selectedFlow.id;
+        lastFlowIdRef.current = selectedFlow.id;
+        if (flowChanged) {
+          return selectedFlow.body.map((action) => ({ id: getActionUid(action), action }));
+        }
+
+        const usedPrev = new Set<number>();
+        const next = selectedFlow.body.map((action, index) => {
+          const nextSignature = getActionSignature(action);
+          const prevAtIndex = prev[index];
+          if (prevAtIndex && !usedPrev.has(index)) {
+            if (prevAtIndex.action === action) {
+              usedPrev.add(index);
+              return prevAtIndex;
+            }
+            const prevSignature = getActionSignature(prevAtIndex.action);
+            if (prevSignature === nextSignature) {
+              usedPrev.add(index);
+              return { id: prevAtIndex.id, action };
+            }
+          }
+
+          const byRefIndex = prev.findIndex((item, prevIndex) => (
+            !usedPrev.has(prevIndex) && item.action === action
+          ));
+          if (byRefIndex >= 0) {
+            usedPrev.add(byRefIndex);
+            return { id: prev[byRefIndex]!.id, action };
+          }
+
+          const bySignatureIndex = prev.findIndex((item, prevIndex) => (
+            !usedPrev.has(prevIndex) && getActionSignature(item.action) === nextSignature
+          ));
+          if (bySignatureIndex >= 0) {
+            usedPrev.add(bySignatureIndex);
+            return { id: prev[bySignatureIndex]!.id, action };
+          }
+
+          return { id: getActionUid(action), action };
         });
+
+        if (next.length === prev.length && next.every((item, idx) => item === prev[idx])) {
+          return prev;
+        }
+        return next;
       });
+      return;
     }
-  }, [selectedFlow?.id, selectedFlow?.body]);
+    lastFlowIdRef.current = undefined;
+    setSortableItems([]);
+  }, [getActionSignature, getActionUid, selectedFlow?.id, selectedFlow?.body]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -1241,15 +1342,17 @@ export function LogicOverlay({
       const targetActionUid = parts[1];
       const targetSubChain = parts.slice(2).join(':'); // handles colons in name
       const draggedIdx = sortableItems.findIndex((s) => s.id === active.id);
+      const targetIdx = sortableItems.findIndex((s) => s.id === targetActionUid);
       if (draggedIdx < 0) return;
+      if (targetIdx < 0) return;
 
       const draggedAction = selectedFlow.body[draggedIdx];
       const newBody = [...selectedFlow.body];
       // Remove from root
       newBody.splice(draggedIdx, 1);
-      // Find target parent by _id (stable across index shifts)
-      const parentIdx = newBody.findIndex((a) => (a as any)._id === targetActionUid);
-      if (parentIdx < 0) return;
+      // Compute parent index from sortable order (stable even when action objects are cloned)
+      const parentIdx = draggedIdx < targetIdx ? targetIdx - 1 : targetIdx;
+      if (parentIdx < 0 || parentIdx >= newBody.length) return;
       // Insert into sub-chain
       const parentCopy = { ...newBody[parentIdx] } as any;
       const chain = Array.isArray(parentCopy[targetSubChain]) ? [...parentCopy[targetSubChain]] : [];
@@ -1296,7 +1399,7 @@ export function LogicOverlay({
   const activeDragAction = activeDragId ? sortableItems.find((s) => s.id === activeDragId)?.action : undefined;
 
   return (
-    <ExpressionSchemaProvider schema={schema}>
+    <ExpressionSchemaProvider schema={schema} extraVariables={selectedMethodParamVariables}>
     <div className="action-flow">
       <div className="action-flow__header">
         <div className="action-flow__header-left">

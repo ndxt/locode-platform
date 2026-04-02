@@ -11,7 +11,7 @@ import { ExpressionTypeaheadPlugin } from './plugins/ExpressionTypeaheadPlugin';
 import { OnChangePlugin } from './plugins/OnChangePlugin';
 import { SingleLinePlugin } from './plugins/SingleLinePlugin';
 import { ExpressionSchemaProvider } from './context/SchemaContext';
-import { CATEGORY_META, type VariableCategory } from './utils/schema-extractor';
+import type { VariableCategory } from './utils/schema-extractor';
 
 import './styles/expression-input.css';
 
@@ -28,6 +28,8 @@ export interface ExpressionInputProps {
   schema?: PageSchema | undefined;
   /** Placeholder text */
   placeholder?: string;
+  /** Optional accessible label for the editable area */
+  ariaLabel?: string;
   /** If true, restricts to single line (input mode). If false, allows multi-line (textarea mode). */
   singleLine?: boolean;
   /** Additional CSS class for the container */
@@ -36,6 +38,10 @@ export interface ExpressionInputProps {
   debounceMs?: number;
   /** Disable editing */
   disabled?: boolean;
+  /** Blur callback for host integrations that commit on blur */
+  onBlur?: React.FocusEventHandler<HTMLDivElement>;
+  /** KeyDown callback for host integrations that commit on Enter, etc. */
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
 }
 
 // ---------------------------------------------------------------------------
@@ -171,6 +177,16 @@ function ExternalValueSync({ value }: { value: string }) {
   return null;
 }
 
+function EditableSync({ disabled }: { disabled: boolean }) {
+  const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    editor.setEditable(!disabled);
+  }, [editor, disabled]);
+
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Main Component
 // ---------------------------------------------------------------------------
@@ -180,10 +196,13 @@ export function ExpressionInput({
   onChange,
   schema,
   placeholder = '输入值或 {{ 引用变量...',
+  ariaLabel,
   singleLine = true,
   className = '',
   debounceMs = 0,
   disabled = false,
+  onBlur,
+  onKeyDown,
 }: ExpressionInputProps) {
   const initialConfig = useMemo(
     () => ({
@@ -212,30 +231,39 @@ export function ExpressionInput({
     .filter(Boolean)
     .join(' ');
 
-  return (
-    <ExpressionSchemaProvider schema={schema}>
-      <LexicalComposer initialConfig={initialConfig}>
-        <div className={containerClasses}>
-          <RichTextPlugin
-            contentEditable={
-              <ContentEditable
-                aria-placeholder={placeholder}
-                placeholder={
-                  <div className="expression-editor__placeholder">
-                    {placeholder}
-                  </div>
-                }
-                className="expression-editor__editable"
-              />
-            }
-            ErrorBoundary={LexicalErrorBoundary}
-          />
-          <OnChangePlugin onChange={onChange} debounceMs={debounceMs} />
-          <ExpressionTypeaheadPlugin />
-          {singleLine && <SingleLinePlugin />}
-          <ExternalValueSync value={value} />
-        </div>
-      </LexicalComposer>
-    </ExpressionSchemaProvider>
+  const content = (
+    <LexicalComposer initialConfig={initialConfig}>
+      <div className={containerClasses}>
+        <RichTextPlugin
+          contentEditable={
+            <ContentEditable
+              aria-placeholder={placeholder}
+              aria-label={ariaLabel}
+              onBlur={onBlur}
+              onKeyDown={onKeyDown}
+              placeholder={
+                <div className="expression-editor__placeholder">
+                  {placeholder}
+                </div>
+              }
+              className="expression-editor__editable"
+            />
+          }
+          ErrorBoundary={LexicalErrorBoundary}
+        />
+        <OnChangePlugin onChange={onChange} debounceMs={debounceMs} />
+        <ExpressionTypeaheadPlugin />
+        {singleLine && <SingleLinePlugin />}
+        <ExternalValueSync value={value} />
+        <EditableSync disabled={disabled} />
+      </div>
+    </LexicalComposer>
   );
+
+  // If parent already provides schema context, don't overwrite it with undefined.
+  if (schema === undefined) {
+    return content;
+  }
+
+  return <ExpressionSchemaProvider schema={schema}>{content}</ExpressionSchemaProvider>;
 }

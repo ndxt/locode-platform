@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
 import { useExecutionStore } from '../store/executionStore';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ExecutionOutput } from './ExecutionOutput';
 import { PageDebugPanel } from './PageDebugPanel';
 import { i18n } from '@shenbi/i18n';
@@ -9,6 +11,7 @@ type ConsoleTabId = 'problems' | 'output' | 'debug' | 'terminal';
 export function Console({
   activeFile,
   debugFocusTick = 0,
+  problemFocusTick = 0,
 }: {
   activeFile?: {
     fileId: string;
@@ -16,9 +19,28 @@ export function Console({
     fileName?: string;
   };
   debugFocusTick?: number;
+  problemFocusTick?: number;
 }) {
   const [activeTab, setActiveTab] = useState<ConsoleTabId>('problems');
   const { lastResult, isRunning } = useExecutionStore();
+  const diagnosticFiles = useDiagnosticStore((state) => state.files);
+  const currentFileDiagnostics = React.useMemo(() => {
+    if (!activeFile?.fileId) {
+      return [];
+    }
+    const fileState = diagnosticFiles[activeFile.fileId];
+    if (!fileState) {
+      return [];
+    }
+    const deduped = new Map<string, EditorDiagnostic>();
+    for (const providerState of Object.values(fileState.providers)) {
+      for (const diagnostic of providerState.diagnostics) {
+        deduped.set(diagnostic.id, diagnostic);
+      }
+    }
+    return [...deduped.values()].sort((left, right) => left.id.localeCompare(right.id));
+  }, [activeFile?.fileId, diagnosticFiles]);
+  const problemCount = currentFileDiagnostics.length;
 
   // Auto-switch to Debug tab when a result arrives or execution starts
   useEffect(() => {
@@ -33,13 +55,19 @@ export function Console({
     }
   }, [debugFocusTick]);
 
+  useEffect(() => {
+    if (problemFocusTick > 0) {
+      setActiveTab('problems');
+    }
+  }, [problemFocusTick]);
+
   return (
     <div className="w-full h-full bg-bg-panel border-t border-border-ide flex flex-col shrink-0">
       <div className="h-9 px-4 border-b border-border-ide flex items-center shrink-0">
         <div className="flex gap-4 h-full">
           <ConsoleTab
             label={i18n.t('console.problems', { ns: 'editorUi', defaultValue: 'Problems' })}
-            count={0}
+            count={problemCount}
             active={activeTab === 'problems'}
             onClick={() => setActiveTab('problems')}
           />
@@ -61,7 +89,9 @@ export function Console({
         </div>
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
-        {activeTab === 'debug' ? (
+        {activeTab === 'problems' ? (
+          <ProblemsPanel diagnostics={currentFileDiagnostics} hasActiveFile={Boolean(activeFile?.fileId)} />
+        ) : activeTab === 'debug' ? (
           activeFile?.fileType === 'api' ? (
             <ExecutionOutput />
           ) : activeFile?.fileId ? (
@@ -91,6 +121,58 @@ export function Console({
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function ProblemsPanel({
+  diagnostics,
+  hasActiveFile,
+}: {
+  diagnostics: EditorDiagnostic[];
+  hasActiveFile: boolean;
+}) {
+  if (!hasActiveFile) {
+    return (
+      <div className="h-full overflow-y-auto p-3 text-[12px] text-text-secondary bg-bg-panel">
+        {i18n.t('console.problems.noActiveFile', {
+          ns: 'editorUi',
+          defaultValue: 'No active file selected.',
+        })}
+      </div>
+    );
+  }
+
+  if (diagnostics.length === 0) {
+    return (
+      <div className="h-full overflow-y-auto p-3 text-[12px] text-text-secondary bg-bg-panel">
+        {i18n.t('console.problems.empty', {
+          ns: 'editorUi',
+          defaultValue: 'No problems in current file.',
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full overflow-y-auto p-2 bg-bg-panel">
+      <div className="flex flex-col gap-2">
+        {diagnostics.map((diagnostic) => (
+          <div
+            key={diagnostic.id}
+            className="rounded border border-border-ide bg-bg-canvas p-2 text-[12px]"
+          >
+            <div className="font-mono text-[11px] text-red-500">{diagnostic.level.toUpperCase()}</div>
+            <div className="mt-1 text-text-primary">
+              {`${diagnostic.chain.reference} -> ${diagnostic.chain.scope} -> ${diagnostic.chain.page}`}
+            </div>
+            <div className="mt-1 text-text-secondary">{diagnostic.message}</div>
+            {diagnostic.schemaPath ? (
+              <div className="mt-1 font-mono text-[11px] text-text-muted">{diagnostic.schemaPath}</div>
+            ) : null}
+          </div>
+        ))}
       </div>
     </div>
   );

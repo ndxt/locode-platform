@@ -18,6 +18,7 @@ export * from './ui/PageCanvasRenderer';
 export * from './ui/NewProjectWizard';
 export * from './ui/PagePreviewRenderer';
 export * from './store/executionStore';
+export * from './store/diagnosticStore';
 export * from './store/pageDebugStore';
 export * from './store/runtimeLogStore';
 
@@ -54,3 +55,4 @@ export * from './commands/generation-lock';
 export * from './plugins';
 export * from './plugins/host-plugin-registrations';
 export * from './plugins/use-plugin-context';
+export * from './diagnostics/semanticDiagnosticProvider';

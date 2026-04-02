@@ -1,4 +1,11 @@
-import type { ExpressionContext, JSFunctionDef, PropValue } from '@shenbi/schema';
+import {
+  extractExpressionDependencies,
+  getExpressionSource,
+  isExpressionString,
+  type ExpressionContext,
+  type JSFunctionDef,
+  type PropValue,
+} from '@shenbi/schema';
 import type { CompiledExpression } from '../types/contracts';
 
 type LegacyJSExpressionDef = { __type: 'JSExpression'; value: string };
@@ -7,37 +14,7 @@ type LegacyJSFunctionDef = { __type: 'JSFunction'; params?: string[]; body: stri
 type MaybeJSExpressionDef = LegacyJSExpressionDef | { type: 'JSExpression'; value: string };
 type MaybeJSFunctionDef = LegacyJSFunctionDef | JSFunctionDef;
 
-const EXPRESSION_RE = /^\s*\{\{([\s\S]*)\}\}\s*$/;
-const PATH_DEP_RE = /\b(state|params|computed|ds|refs|utils|event|watch)(?:(?:\.|\?\.)[A-Za-z_$][\w$]*)+/g;
 const VALID_IDENTIFIER_RE = /^[A-Za-z_$][\w$]*$/;
-
-function pickExpressionSource(raw: string): string {
-  const match = raw.match(EXPRESSION_RE);
-  if (match) {
-    return match[1]?.trim() ?? '';
-  }
-  return raw.trim();
-}
-
-function normalizeDepPath(path: string): string {
-  return path.replace(/\?\./g, '.');
-}
-
-function trimCalledSegment(path: string, source: string, sourceIndex: number): string {
-  let output = path;
-  while (output.includes('.')) {
-    const nextChar = source[sourceIndex + output.length];
-    if (nextChar !== '(') {
-      break;
-    }
-    const lastDotIndex = output.lastIndexOf('.');
-    if (lastDotIndex <= 0) {
-      break;
-    }
-    output = output.slice(0, lastDotIndex);
-  }
-  return output;
-}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object';
@@ -75,7 +52,7 @@ function normalizeFunctionBody(body: string): string {
 }
 
 export function isExpression(value: unknown): value is string {
-  return typeof value === 'string' && EXPRESSION_RE.test(value);
+  return isExpressionString(value);
 }
 
 function isJSExpressionDef(value: unknown): value is MaybeJSExpressionDef {
@@ -97,27 +74,7 @@ function isJSFunctionDef(value: unknown): value is MaybeJSFunctionDef {
 }
 
 export function extractDeps(rawExpr: string): string[] {
-  const expr = pickExpressionSource(rawExpr);
-  if (!expr) {
-    return [];
-  }
-
-  const output = new Set<string>();
-  const matches = expr.matchAll(PATH_DEP_RE);
-  for (const match of matches) {
-    const fullPath = match[0];
-    const index = match.index;
-    if (!fullPath || index == null) {
-      continue;
-    }
-    const normalized = normalizeDepPath(fullPath);
-    const trimmed = trimCalledSegment(normalized, expr, index);
-    if (trimmed.includes('.')) {
-      output.add(trimmed);
-    }
-  }
-
-  return [...output];
+  return extractExpressionDependencies(rawExpr);
 }
 
 function createExpressionExecutor(expr: string): (ctx: ExpressionContext) => any {
@@ -153,7 +110,7 @@ function createExpressionExecutor(expr: string): (ctx: ExpressionContext) => any
 }
 
 export function compileExpression(raw: string): CompiledExpression {
-  const expr = pickExpressionSource(raw);
+  const expr = getExpressionSource(raw);
   return {
     raw,
     deps: extractDeps(raw),

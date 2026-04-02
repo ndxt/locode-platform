@@ -34,6 +34,7 @@ import { useResize } from '../hooks/useResize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
 import { useCanvasRuntime } from '../hooks/useCanvasRuntime';
 import { pageSchemaDiagnosticProvider } from '../diagnostics/pageDiagnosticProvider';
+import { semanticDiagnosticProvider } from '../diagnostics/semanticDiagnosticProvider';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
   createWorkspacePersistenceService,
@@ -531,7 +532,10 @@ export function AppShell({
   // Height grows dynamically only when content is very tall.
   const pluginContributes = React.useMemo(() => collectPluginContributes(plugins), [plugins]);
   const diagnosticProviders = React.useMemo(
-    () => mergeContributions([pageSchemaDiagnosticProvider], pluginContributes.diagnosticProviders),
+    () => mergeContributions(
+      [pageSchemaDiagnosticProvider, semanticDiagnosticProvider],
+      pluginContributes.diagnosticProviders,
+    ),
     [pluginContributes.diagnosticProviders],
   );
   const activityItems = React.useMemo(

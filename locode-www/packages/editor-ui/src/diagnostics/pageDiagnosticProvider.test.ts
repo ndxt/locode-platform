@@ -101,6 +101,51 @@ describe('collectPageSchemaDiagnostics', () => {
     });
   });
 
+  it('method.params 在方法作用域内应视为合法 params 引用', () => {
+    const context = createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      state: {
+        filterValues: { type: 'object', default: {} },
+      },
+      methods: {
+        handleSearch: {
+          params: ['values'],
+          body: [
+            { type: 'setState', key: 'filterValues', value: '{{ params.values }}' },
+            { type: 'setState', key: 'filterValues', value: '{{ params.values.list }}' },
+            { type: 'setState', key: 'filterValues', value: '{{ params.unknown }}' },
+          ],
+        },
+      },
+      lifecycle: {
+        onLoad: [{ type: 'setState', key: 'filterValues', value: '{{ params.values }}' }],
+      },
+      body: [],
+    });
+
+    const diagnostics = collectPageSchemaDiagnostics(context);
+    const methodValueDiagnostic = diagnostics.find(
+      (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.values',
+    );
+    const methodNestedValueDiagnostic = diagnostics.find(
+      (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.values.list',
+    );
+    const methodUnknownDiagnostic = diagnostics.find(
+      (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.unknown',
+    );
+
+    expect(methodValueDiagnostic?.chain.scope).toBe('lifecycle:onLoad');
+    expect(methodNestedValueDiagnostic).toBeUndefined();
+    expect(methodUnknownDiagnostic?.chain.scope).toBe('method:handleSearch');
+    expect(methodUnknownDiagnostic?.anchors).toEqual({
+      fileId: 'page-file-1',
+      methodKey: 'handleSearch',
+      actionPath: '2',
+      fieldKey: 'value',
+    });
+  });
+
   it('会覆盖 watcher/lifecycle/event action chain 并附带 scope', () => {
     const context = createContext({
       id: 'page-demo',
