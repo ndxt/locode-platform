@@ -17,7 +17,10 @@ class EdgeModel extends PolylineEdgeModel {
 
   getEdgeStyle() {
     const style = super.getEdgeStyle();
-    style.stroke = this.properties.syncToMetadata ? '#1668dc' : '#555555';
+    if (this.properties.syncToMetadata) {
+      style.stroke = '#1668dc';
+    }
+    // 非 syncToMetadata 时，保留 super.getEdgeStyle 提供的主题自适应颜色字段
     return style;
   }
 

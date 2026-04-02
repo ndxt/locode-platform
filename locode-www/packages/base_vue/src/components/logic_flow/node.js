@@ -50,10 +50,7 @@ class NodeView extends HtmlNode {
       }
     }
     const head = document.createElement('div');
-    head.className = `title ${this.props.model.type || ''}`;
-    if (publishStatus === 'S') {
-      head.style.background = '#bae0ff';
-    }
+    head.className = `title ${this.props.model.type || ''} ${publishStatus === 'S' ? 'published' : ''}`;
     head.innerHTML = `
         <div class="table_name">${tableName || ''}</div>
         <div class="table_name">（${tableLabelName || ''}）</div>
