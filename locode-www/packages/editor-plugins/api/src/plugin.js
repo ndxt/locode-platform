@@ -10,6 +10,7 @@ export function collectPluginContributes(plugins) {
     const inspectorTabs = [];
     const auxiliaryPanels = [];
     const canvasRenderers = [];
+    const diagnosticProviders = [];
     const menus = [];
     const contextMenus = [];
     const commands = [];
@@ -26,6 +27,7 @@ export function collectPluginContributes(plugins) {
         inspectorTabs.push(...(contributes.inspectorTabs ?? []));
         auxiliaryPanels.push(...(contributes.auxiliaryPanels ?? []));
         canvasRenderers.push(...(contributes.canvasRenderers ?? []));
+        diagnosticProviders.push(...(contributes.diagnosticProviders ?? []));
         menus.push(...(contributes.menus ?? []));
         contextMenus.push(...(contributes.contextMenus ?? []));
         commands.push(...(contributes.commands ?? []));
@@ -39,6 +41,7 @@ export function collectPluginContributes(plugins) {
         inspectorTabs: mergeContributions([], inspectorTabs),
         auxiliaryPanels: mergeContributions([], auxiliaryPanels),
         canvasRenderers: mergeContributions([], canvasRenderers),
+        diagnosticProviders: mergeContributions([], diagnosticProviders),
         menus: mergeContributions([], menus),
         contextMenus: mergeContributions([], contextMenus),
         commands: mergeContributions([], commands),
