@@ -363,6 +363,10 @@ export function App() {
     window.URL.revokeObjectURL(downloadUrl);
   }, [activeSchema, shellSchemaName]);
 
+  const gatewayLoader = useCallback(async (gatewayFileId: string) => {
+    return await vfs.readFile(runtimeProjectId, gatewayFileId) as Record<string, unknown>;
+  }, [runtimeProjectId, vfs]);
+
   const canvasState = usePreviewCanvasState({
     appMode,
     activeSchema,
@@ -647,6 +651,7 @@ export function App() {
           fileId={
             workspaceState.tabSnapshot.activeTabId ?? shellSnapshot.currentFileId ?? activeScenario
           }
+          gatewayLoader={gatewayLoader}
         />
 
         <ProjectManagerDialog

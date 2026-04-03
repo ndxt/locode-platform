@@ -11,6 +11,7 @@ interface PreviewCanvasStageProps {
   fileId?: string;
   debugActive?: boolean;
   debugRunEpoch?: number;
+  gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
 }
 
 export function PreviewCanvasStage({
@@ -22,6 +23,7 @@ export function PreviewCanvasStage({
   fileId,
   debugActive,
   debugRunEpoch,
+  gatewayLoader,
 }: PreviewCanvasStageProps) {
   const runtimeDebugContext = usePageDebugRuntimeContext();
   const effectiveDebugActive = debugActive ?? runtimeDebugContext.debugActive;
@@ -41,6 +43,7 @@ export function PreviewCanvasStage({
           {...(fileId !== undefined ? { fileId } : {})}
           debugActive={effectiveDebugActive}
           debugRunEpoch={effectiveDebugRunEpoch}
+          {...(gatewayLoader ? { gatewayLoader } : {})}
         />
       </div>
     </div>
