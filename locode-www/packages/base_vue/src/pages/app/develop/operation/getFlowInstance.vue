@@ -1,6 +1,6 @@
 <template>
   <Modal :title="`流程（${row.flowName}）实例`" wrapClassName="full-modal" :footer="false" :after="after"
-    :bodyStyle="{ flexDirection: 'column' }">
+    :bodyStyle="{ flexDirection: 'column', height: 'calc(100vh - 120px)' }">
     <template #icon>
       <a-tooltip title="实例">
         <DeploymentUnitOutlined class="orange" />

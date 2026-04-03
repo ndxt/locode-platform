@@ -22,4 +22,7 @@ export { default as ModuleSelect } from './ModuleSelect.vue'
 export { default as ResourceSelect } from './ResourceSelect.vue'
 export { default as CodeEditor } from './CodeEditor.vue'
 export { default as MonacoEditor } from './MonacoEditor.vue'
+
+export { default as ResetTable } from './meta_data/resetTable.vue'
+export { default as UpdateTable } from './meta_data/updateTable.vue'
 export { default as LogicFlow } from './logic_flow/index.vue'

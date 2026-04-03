@@ -1,6 +1,6 @@
 <template>
   <Modal :title="`数据库（${database.serviceName}）元数据`" wrapClassName="full-modal" :footer="false" :after="after"
-    :bodyStyle="{ flexDirection: 'column' }">
+    :bodyStyle="{ flexDirection: 'column', height: 'calc(100vh - 120px)' }">
     <template #icon>
       <a-tooltip title="元数据">
         <HddOutlined class="orange" />
@@ -9,7 +9,7 @@
     <Form layout="inline" :items="reloadTableItem({ reload })" :data="params" @finish="reload"
       style="margin-bottom: 10px">
       <template #operation>
-        <SetTable :database="database" @ok="reload" />
+        <SetTable :serviceId="database.serviceId" @ok="reload" />
         <a-dropdown>
           <a-button style="margin-left: 5px">批量
             <DownOutlined />
@@ -71,8 +71,8 @@
         </a-tag>
       </template>
       <template #operation="row">
-        <EditTable v-if="row.publishStatus !== 'N'" :database="database" :row="row" @ok="reload" />
-        <SetTable v-if="row.tableType === 'T'" :database="database" :row="row" @ok="reload" />
+        <EditTable v-if="row.publishStatus !== 'N'" :row="row" @ok="reload" />
+        <SetTable v-if="row.tableType === 'T'" :row="row" @ok="reload" />
         <PublishTable v-if="['N', 'W'].includes(row.publishStatus)" :database="database" :row="row" @ok="reload" />
         <a-popconfirm :title="`删除表（${row.tableLabelName}）？`" @confirm="remove(row)" placement="topRight">
           <DeleteOutlined v-if="row.publishStatus === 'N'" class="red" />

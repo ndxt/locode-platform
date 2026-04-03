@@ -50,7 +50,7 @@ const metaJson = computed(() => props.formData.metadataJson || {})
 const fieldsOption = computed(() => {
   return metaJson.value.columns
     .filter(f => f.columnName !== undefined)
-    .map(m => ({ value: m.columnName, label: m.columnName }))
+    .map(m => ({ value: m.columnName, label: `${m.columnName}（${m.fieldLabelName || m.columnName}）` }))
 })
 const reload = async () => {
   await nextTick()

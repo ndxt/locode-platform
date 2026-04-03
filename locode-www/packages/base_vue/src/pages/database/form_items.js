@@ -97,12 +97,12 @@ export const reloadTableItem = ({ reload }) => [
   { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
   { key: 'operation' },
 ];
-export const setTableItem = [
-  { key: 'serviceName', label: '资源库', readonly: true },
-  { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
-  { key: 'tableName', label: '代码', type: 'Input', validate: true },
-  { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
-];
+// export const setTableItem = [
+//   { key: 'serviceName', label: '资源库', readonly: true },
+//   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
+//   { key: 'tableName', label: '代码', type: 'Input', validate: true },
+//   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+// ];
 export const editTableItem = [
   { key: 'serviceName', label: '资源库', readonly: true },
   { key: 'tableName', label: '代码', readonly: true },

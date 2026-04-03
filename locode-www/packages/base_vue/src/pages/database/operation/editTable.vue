@@ -3,15 +3,10 @@
     <template #icon>
       <EditOutlined class="blue" />
     </template>
-    <div class="panel_div">
+    <UpdateTable :loading="loading" :data="formData" />
+    <!-- <div class="panel_div">
       <div class="left">
-        <Form
-          ref="FormRef"
-          :items="editTableItem"
-          :data="formData"
-          :disabled="loading"
-          :labelCol="{ span: 6 }"
-        />
+        <Form ref="FormRef" :items="editTableItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
       </div>
       <div class="right">
         <a-tabs v-model:activeKey="active" @change="reloadRight">
@@ -21,12 +16,7 @@
             <SetTableRel v-if="active === '2'" :parant="formData" @ok="reloadRight" />
           </template>
         </a-tabs>
-        <Table
-          v-if="active === '1'"
-          ref="FieldRef"
-          column="resourceTableField2Column"
-          :query="metaApi.listField"
-        >
+        <Table v-if="active === '1'" ref="FieldRef" column="resourceTableField2Column" :query="metaApi.listField">
           <template #mandatory="row">
             <CheckOutlined v-if="row.mandatory" class="mark_check" />
           </template>
@@ -34,7 +24,7 @@
             <CheckOutlined v-if="row.primaryKey" class="mark_check" />
           </template>
           <template #autoCreateRule="row">
-            {{ AUTO_RULE_TYPE.find((f) => f.dataCode === row.autoCreateRule)?.dataValue }}
+            {{AUTO_RULE_TYPE.find((f) => f.dataCode === row.autoCreateRule)?.dataValue}}
           </template>
           <template #operation="row">
             <EditTableField :database="database" :row="row" @ok="reloadRight" />
@@ -43,17 +33,13 @@
         <Table v-else ref="RelRef" column="resourceTableRelColumn" :query="metaApi.listRel">
           <template #operation="row">
             <SetTableRel :parant="formData" :row="row" @ok="reloadRight" />
-            <a-popconfirm
-              :title="`删除关联（${row.relationName}）？`"
-              @confirm="removeRel(row)"
-              placement="topRight"
-            >
+            <a-popconfirm :title="`删除关联（${row.relationName}）？`" @confirm="removeRel(row)" placement="topRight">
               <DeleteOutlined class="red" />
             </a-popconfirm>
           </template>
         </Table>
       </div>
-    </div>
+    </div> -->
   </Modal>
 </template>
 
@@ -61,7 +47,7 @@
 import { ref, reactive, nextTick } from 'vue';
 import { useStore } from 'vuex';
 import { tableApi, metaApi } from '@/api';
-import { Modal, Form, Table } from '@/components';
+import { Modal, Form, Table, UpdateTable } from '@/components';
 import { editTableItem } from '../form_items';
 import EditTableField from './editTableField.vue';
 import SetTableRel from './setTableRel.vue';
@@ -105,7 +91,7 @@ const reloadRight = async () => {
     await RelRef.value.reload(params);
   }
 };
-const removeRel = async () => {};
+const removeRel = async () => { };
 const submit = async () => {
   await FormRef.value.Form.validateFields();
   loading.value = true;

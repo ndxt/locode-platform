@@ -1,12 +1,19 @@
 <template>
-  <Modal ref="ModalRef" :title="`${row ? '修改' : '新建'}表`" wrapClassName="full-modal" :after="after" :submit="submit"
-    :close="close">
+  <Modal ref="ModalRef" wrapClassName="full-modal" :after="after" :submit="submit" :close="close"
+    :bodyStyle="{ flexDirection: 'column', height: 'calc(100vh - 175px)' }">
     <template #icon>
       <a-tooltip v-if="!row" title="添加表节点">
         <TableOutlined />
       </a-tooltip>
     </template>
-    <div class="panel_div">
+    <template #title>
+      <a-tabs v-model:activeKey="mode" :tabBarStyle="{ margin: 0 }">
+        <a-tab-pane key="1" tab="表结构设计" />
+        <a-tab-pane key="2" tab="元数据维护" />
+        <a-tab-pane key="3" tab="数据管理" disabled />
+      </a-tabs>
+    </template>
+    <div v-if="mode === '1'" class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="setTableItem({ applicationId, isEdit: !!row })" :data="formData" :disabled="loading"
           :labelCol="{ span: 4 }">
@@ -32,8 +39,14 @@
         <SetTableFieldCode v-else-if="active === '3'" :formData="formData" language="sql" />
       </div>
     </div>
+    <div v-else-if="mode === '2'" class="panel_div">
+
+    </div>
+    <div v-else-if="mode === '3'" class="panel_div">
+
+    </div>
     <template #footer>
-      <a-button @click="close">取消</a-button>
+      <a-button @click="ModalRef?.cancel()">取消</a-button>
       <a-button class="orange" :loading="loading" @click="ModalRef?.ok({ publish: true })">确定并发布</a-button>
       <a-button type="primary" :loading="loading" @click="ModalRef?.ok()">确定</a-button>
     </template>
@@ -63,22 +76,19 @@ const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false);
 const translateLoading = ref(false);
+const mode = ref('1');
 const active = ref('1');
 const formData = reactive({});
 const after = async (read) => {
-  active.value = '1';
-  Object.keys(formData).forEach((key) => delete formData[key]);
   const { row } = props;
   if (row) {
     const { code, data } = await tableApi.get(row.tableId);
-    if (code === 0 && data) {
+    if (code === 0) {
       Object.assign(formData, data);
-    } else {
-      Object.assign(formData, row);
+      const { metadataJson } = formData;
+      !metadataJson?.columns && (metadataJson.columns = []);
+      !metadataJson?.indexes && (metadataJson.indexes = []);
     }
-    const { metadataJson } = formData;
-    !metadataJson?.columns && (metadataJson.columns = []);
-    !metadataJson?.indexes && (metadataJson.indexes = []);
   } else {
     formData.metadataJson = {
       columns: [
@@ -121,7 +131,6 @@ const submit = async ({ publish } = {}) => {
     } else {
       message.success('保存成功');
     }
-    Object.assign(formData, data);
     emits('ok', { ...formData });
     return true;
   }
@@ -129,10 +138,7 @@ const submit = async ({ publish } = {}) => {
 };
 const close = () => {
   FormRef.value?.Form.resetFields();
-  active.value = '1';
-  Object.keys(formData).forEach((key) => delete formData[key]);
   loading.value = false;
-  ModalRef.value.visible = false
 };
 const open = () => ModalRef.value?.open();
 
