@@ -86,6 +86,10 @@ const loadDirectoryOptions = async () => {
         label: item.directoryName || item.name,
         value: item.directoryId || item.id,
       }));
+      const savedDirectoryId = getCache('lastDirectoryId');
+      if (savedDirectoryId) {
+        formData.directoryId = savedDirectoryId;
+      }
     }
   } catch (e) {
     console.error('Failed to load directory options:', e);
@@ -112,6 +116,7 @@ const ok = async () => {
         directoryId,
       });
       if (code === 0) {
+        setCache('lastDirectoryId', directoryId);
         const { loginInfo } = await store.dispatch('reloadUser');
         if (loginInfo) {
           saveMe({ formData, loginInfo });
