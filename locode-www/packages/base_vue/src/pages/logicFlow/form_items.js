@@ -9,7 +9,7 @@ export const setTableItem = ({ applicationId, isEdit }) => [
     label: '资源库',
     type: 'ResourceSelect',
     validate: !isEdit,
-    property: { applicationId, resourceType: '1', allowClear: false, readonly: isEdit },
+    property: { applicationId, readonly: isEdit },
   },
   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
   { key: 'tableName', label: '代码', type: 'Input', validate: true },

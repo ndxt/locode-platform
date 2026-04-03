@@ -7,7 +7,6 @@
     v-bind="$attrs"
     v-model:value="selectValue"
     showSearch
-    :allowClear="allowClear"
     :options="options"
     optionFilterProp="serviceName"
     :dropdownMatchSelectWidth="false"
@@ -25,9 +24,7 @@ const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
   disabledOption: { type: Array, default: [] },
   readonly: { type: Boolean, default: false },
-  allowClear: { type: Boolean, default: true },
   applicationId: { type: String, default: '' },
-  resourceType: { type: String, default: '1' },
 });
 const emits = defineEmits(['update:value', 'change']);
 const store = useStore();

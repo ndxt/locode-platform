@@ -224,23 +224,20 @@ export default createStore({
                 Object.assign(userInfo, userData)
             }
             if (loginCode === 0) {
-                Object.assign(
-                    userInfo,
-                    { loginInfo: loginData },
-                    { appSet: { locode: { topUnit: loginData.topUnit } } }
-                )
+                Object.assign(userInfo, { loginInfo: loginData })
+                // { appSet: { locode: { topUnit: loginData.topUnit } } }
             }
-            if (appSetCode === 0 && appSetData?.topUnit) {
-                Object.assign(
-                    userInfo,
-                    { loginInfo: loginData },
-                    { appSet: { locode: appSetData } }
-                )
+            if (appSetCode === 0) {
+                Object.assign(userInfo, { appSet: { locode: appSetData } })
             }
+            let topUnit = userInfo.appSet.locode?.topUnit
             if (tenantsCode === 0) {
                 Object.assign(userInfo, { tenants: tenantsData })
+                if (!topUnit) {
+                    topUnit = tenantsData?.[0].topUnit || ''
+                    Object.assign(userInfo, { appSet: { locode: { topUnit } } })
+                }
             }
-            const topUnit = userInfo.appSet?.locode?.topUnit || userInfo.topUnit
             if (topUnit) {
                 const { code, data } = await tenantApi.get(topUnit)    // 当前租户信息
                 if (code === 0) {
@@ -278,7 +275,7 @@ export default createStore({
         async logout({ commit }) {
             const { code } = await authApi.logout()
             // if (code === 0) {
-            commit('clearState')
+            // commit('clearState')
             delCache('accessToken')
             delCache('userInfo')
             window.location.href = '/'
