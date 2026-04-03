@@ -28,7 +28,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { translate } from '@/utils'
 import { Form } from '@/components'
@@ -39,29 +39,32 @@ import SetFieldCode from './operation/setFieldCode.vue'
 
 const props = defineProps({
   loading: { type: Boolean, default: false },
-  data: { type: Object, default: () => { } },
+  formData: { type: Object, default: () => { } },
 })
 const FormRef = ref(null)
 const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
-const formData = reactive({})
 const translateLoading = ref(false)
 const active = ref('1')
 const init = () => {
-  Object.assign(formData, {
-    metadataJson: {
-      columns: [
-        { index: 1, fieldType: 'string', maxLength: '32' },
-        { index: 2, fieldType: 'string', maxLength: '32' },
-        { index: 3, fieldType: 'string', maxLength: '32' },
-        { index: 4, fieldType: 'string', maxLength: '32' },
-        { index: 5, fieldType: 'string', maxLength: '32' },
-      ],
-      indexes: [],
-    }
-  }, props.data)
+  const { formData } = props
+  if (!formData?.metadataJson) {
+    Object.assign(formData, {
+      metadataJson: {
+        columns: [
+          { index: 1, fieldType: 'string', maxLength: '32' },
+          { index: 2, fieldType: 'string', maxLength: '32' },
+          { index: 3, fieldType: 'string', maxLength: '32' },
+          { index: 4, fieldType: 'string', maxLength: '32' },
+          { index: 5, fieldType: 'string', maxLength: '32' },
+        ],
+        indexes: [],
+      }
+    })
+  }
 }
 const translateEn = async () => {
+  const { formData } = props
   if (!formData.tableLabelName) return
   translateLoading.value = true
   const en = await translate(formData.tableLabelName, topUnit.value)

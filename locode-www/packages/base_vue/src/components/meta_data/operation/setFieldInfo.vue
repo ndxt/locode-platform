@@ -45,7 +45,7 @@ import { setFieldInfoItem } from '../form_items'
 import EditExpression from './setExpression.vue'
 
 const props = defineProps({
-    database: Object,
+    parant: Object,
     row: Object,
     useBatch: Boolean,
     tables: Array,
@@ -55,20 +55,18 @@ const FormRef = ref(null)
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
-    read()
-    const { database, row, useBatch, tables } = props
-    const { serviceId, serviceName } = database
-    Object.assign(formData, { serviceId, serviceName })
+    const { parant: { serviceId }, row, useBatch, tables } = props
+    Object.assign(formData, { serviceId })
     if (useBatch) {
         Object.assign(formData, {
             filterType: tables.length ? 'select' : 'database',
             tableIds: tables.map(m => m.tableId),
         })
-    } else {
-        if (row) {
-            Object.assign(formData, row)
-        }
     }
+    if (row) {
+        Object.assign(formData, row)
+    }
+    read()
 }
 const onRuleChange = (value, { ruleParamDesc } = {}) => {
     formData.checkRuleParams = {}

@@ -3,7 +3,7 @@
     <template #icon>
       <EditOutlined class="blue" />
     </template>
-    <UpdateTable :loading="loading" :data="formData" />
+    <UpdateTable ref="UpdateTableRef"  :loading="loading" :formData="formData" />
     <!-- <div class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="editTableItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
@@ -45,32 +45,30 @@
 
 <script setup>
 import { ref, reactive, nextTick } from 'vue';
-import { useStore } from 'vuex';
+// import { useStore } from 'vuex';
 import { tableApi, metaApi } from '@/api';
 import { Modal, Form, Table, UpdateTable } from '@/components';
-import { editTableItem } from '../form_items';
-import EditTableField from './editTableField.vue';
-import SetTableRel from './setTableRel.vue';
+// import { editTableItem } from '../form_items';
+// import EditTableField from './editTableField.vue';
+// import SetTableRel from './setTableRel.vue';
 
 const props = defineProps({
-  database: Object,
+  // database: Object,
   row: Object,
 });
 const emits = defineEmits(['ok']);
-const FormRef = ref(null);
-const FieldRef = ref(null);
-const RelRef = ref(null);
-const store = useStore();
-const AUTO_RULE_TYPE = store.getters.getDict('AUTO_RULE_TYPE');
+const UpdateTableRef = ref(null);
+// const FieldRef = ref(null);
+// const RelRef = ref(null);
+// const store = useStore();
+// const AUTO_RULE_TYPE = store.getters.getDict('AUTO_RULE_TYPE');
 const loading = ref(false);
-const active = ref('1');
-const formData = reactive({
-  metaColumns: [],
-});
+// const active = ref('1');
+const formData = reactive({});
 const after = async (read) => {
   const { database, row } = props;
-  const { serviceId, serviceName } = database;
-  Object.assign(formData, { serviceId, serviceName });
+  // const { serviceId, serviceName } = database;
+  // Object.assign(formData, { serviceId, serviceName });
   if (row) {
     const { code, data } = await metaApi.getTable(row.tableId);
     if (code === 0) {
@@ -78,22 +76,22 @@ const after = async (read) => {
     }
   }
   read();
-  reloadRight();
+  // reloadRight();
 };
-const reloadRight = async () => {
-  await nextTick();
-  const params = {
-    tableId: props.row.tableId,
-  };
-  if (active.value === '1') {
-    await FieldRef.value.reload(params);
-  } else {
-    await RelRef.value.reload(params);
-  }
-};
-const removeRel = async () => { };
+// const reloadRight = async () => {
+//   await nextTick();
+//   const params = {
+//     tableId: props.row.tableId,
+//   };
+//   if (active.value === '1') {
+//     await FieldRef.value.reload(params);
+//   } else {
+//     await RelRef.value.reload(params);
+//   }
+// };
+// const removeRel = async () => { };
 const submit = async () => {
-  await FormRef.value.Form.validateFields();
+  await UpdateTableRef.value.Form().validateFields();
   loading.value = true;
   const { code } = await metaApi.setTable(formData);
   if (code === 0) {
@@ -104,35 +102,35 @@ const submit = async () => {
   loading.value = false;
 };
 const close = () => {
-  FormRef.value?.Form.resetFields();
-  formData.metaColumns = [];
+  UpdateTableRef.value.Form().resetFields();
+  // formData.metaColumns = [];
   loading.value = false;
 };
 </script>
 
 <style scoped lang="less">
-.panel_div {
-  flex: auto;
-  display: flex;
-  overflow: hidden;
+// .panel_div {
+//   flex: auto;
+//   display: flex;
+//   overflow: hidden;
 
-  .title {
-    margin-bottom: 10px;
-  }
+//   .title {
+//     margin-bottom: 10px;
+//   }
 
-  .left {
-    width: 400px;
-    flex: none;
-    padding-right: 10px;
-    overflow: hidden auto;
-  }
+//   .left {
+//     width: 400px;
+//     flex: none;
+//     padding-right: 10px;
+//     overflow: hidden auto;
+//   }
 
-  .right {
-    flex: auto;
-    display: flex;
-    flex-direction: column;
-    padding-left: 10px;
-    overflow: hidden;
-  }
-}
+//   .right {
+//     flex: auto;
+//     display: flex;
+//     flex-direction: column;
+//     padding-left: 10px;
+//     overflow: hidden;
+//   }
+// }
 </style>

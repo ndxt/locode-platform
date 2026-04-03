@@ -103,14 +103,14 @@ export const reloadTableItem = ({ reload }) => [
 //   { key: 'tableName', label: '代码', type: 'Input', validate: true },
 //   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
 // ];
-export const editTableItem = [
-  { key: 'serviceName', label: '资源库', readonly: true },
-  { key: 'tableName', label: '代码', readonly: true },
-  { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
-  { key: 'deleteTagField', label: '逻辑删除标识', type: 'Input' },
-  { key: 'checkVersionField', label: '更新版本标识', type: 'Input' },
-  { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
-];
+// export const editTableItem = [
+//   { key: 'serviceName', label: '资源库', readonly: true },
+//   { key: 'tableName', label: '代码', readonly: true },
+//   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
+//   { key: 'deleteTagField', label: '逻辑删除标识', type: 'Input' },
+//   { key: 'checkVersionField', label: '更新版本标识', type: 'Input' },
+//   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+// ];
 export const setTableAttrItem = [
   { key: 'serviceName', label: '资源库', readonly: true },
   { key: 'tables', label: '已选表' },

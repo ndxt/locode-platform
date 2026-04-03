@@ -227,15 +227,16 @@ export default createStore({
                 Object.assign(userInfo, { loginInfo: loginData })
                 // { appSet: { locode: { topUnit: loginData.topUnit } } }
             }
+            Object.assign(userInfo, { appSet: { locode: {} } })
             if (appSetCode === 0) {
-                Object.assign(userInfo, { appSet: { locode: appSetData } })
+                userInfo.appSet.locode = appSetData
             }
             let topUnit = userInfo.appSet.locode?.topUnit
             if (tenantsCode === 0) {
                 Object.assign(userInfo, { tenants: tenantsData })
                 if (!topUnit) {
                     topUnit = tenantsData?.[0].topUnit || ''
-                    Object.assign(userInfo, { appSet: { locode: { topUnit } } })
+                    Object.assign(userInfo, { appSet: { locode: { ...userInfo.appSet.locode, topUnit } } })
                 }
             }
             if (topUnit) {

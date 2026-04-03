@@ -23,7 +23,7 @@
           {{AUTO_RULE_TYPE.find(f => f.dataCode === row.autoCreateRule)?.dataValue}}
         </template>
         <template #operation="row">
-          <SetFieldInfo :database="database" :row="row" @ok="reload" />
+          <SetFieldInfo :parant="formData" :row="row" @ok="reload" />
         </template>
       </Table>
       <Table v-else ref="RelRef" column="resourceTableRelColumn" :query="metaApi.listRel">
@@ -39,7 +39,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick, onMounted } from 'vue'
+import { ref, nextTick, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { metaApi } from '@/api'
 import { Form, Table } from '@/components'
@@ -49,8 +49,7 @@ import SetFieldRel from './operation/setFieldRel.vue'
 
 const props = defineProps({
   loading: { type: Boolean, default: false },
-  data: { type: Object, default: () => { } },
-  database: { type: Object, default: () => { } },
+  formData: { type: Object, default: () => { } },
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -59,18 +58,13 @@ const RelRef = ref(null)
 const store = useStore()
 const AUTO_RULE_TYPE = store.getters.getDict('AUTO_RULE_TYPE')
 const active = ref('1')
-const formData = reactive({})
 const init = () => {
-  const { data, database } = props
-  debugger
-  const { serviceId, serviceName } = database
-  Object.assign(formData, { metaColumns: [] }, data, { serviceId, serviceName })
   reload()
 }
 const reload = async () => {
   await nextTick()
   const params = {
-    tableId: formData.tableId,
+    tableId: props.formData.tableId,
   }
   if (active.value === '1') {
     await FieldRef.value.reload(params)
@@ -84,7 +78,7 @@ const removeRel = async () => {
 
 onMounted(init)
 defineExpose({
-  Form: FormRef.value?.Form,
+  Form: () => FormRef.value?.Form,
 })
 </script>
 
