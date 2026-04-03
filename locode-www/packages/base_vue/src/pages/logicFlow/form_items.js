@@ -5,7 +5,7 @@ export const setModuleItem = [
 
 export const setTableItem = ({ applicationId, isEdit }) => [
   {
-    key: 'resourceId',
+    key: 'serviceId',
     label: '资源库',
     type: 'ResourceSelect',
     validate: !isEdit,

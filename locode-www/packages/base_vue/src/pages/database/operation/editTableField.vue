@@ -1,145 +1,164 @@
 <template>
-    <Modal :title="`${useBatch ? '批量' : ''}修改表字段`" :width="700" :after="after" :submit="submit" :close="close">
-        <template #icon>
-            <div v-if="useBatch" style="width: 75px; padding: 5px 10px;">修改表字段</div>
-            <EditOutlined v-else class="blue" />
+  <Modal
+    :title="`${useBatch ? '批量' : ''}修改表字段`"
+    :width="700"
+    :after="after"
+    :submit="submit"
+    :close="close"
+  >
+    <template #icon>
+      <div v-if="useBatch" style="width: 75px; padding: 5px 10px">修改表字段</div>
+      <EditOutlined v-else class="blue" />
+    </template>
+    <Form
+      ref="FormRef"
+      class="inline_form"
+      :items="editTableFieldItem({ useBatch, formData, onRuleChange, ruleParamsItems })"
+      :data="formData"
+      :disabled="loading"
+      :labelCol="{ span: 6 }"
+    >
+      <template #tables>
+        <template v-if="useBatch">
+          <ul v-if="tables.length">
+            <li v-for="v in tables">{{ v.tableName }}（{{ v.tableLabelName }}）</li>
+          </ul>
+          <div v-else>全部表</div>
         </template>
-        <Form ref="FormRef" class="inline_form"
-            :items="editTableFieldItem({ useBatch, formData, onRuleChange, ruleParamsItems })" :data="formData"
-            :disabled="loading" :labelCol="{ span: 6 }">
-            <template #tables>
-                <template v-if="useBatch">
-                    <ul v-if="tables.length">
-                        <li v-for="v in tables">{{ v.tableName }}（{{ v.tableLabelName }}）</li>
-                    </ul>
-                    <div v-else>全部表</div>
-                </template>
-            </template>
-            <template #autoCreateRule>
-                <a-input-group compact>
-                    <DictSelect v-model:value="formData.autoCreateRule" catalogCode="AUTO_RULE_TYPE"
-                        @change="formData.autoCreateParam = ''" />
-                    <a-form-item-rest>
-                        <a-select v-model:value="formData.autoCreateCondition">
-                            <a-select-option value="N">空时生成</a-select-option>
-                            <a-select-option value="A">总是生成</a-select-option>
-                        </a-select>
-                    </a-form-item-rest>
-                </a-input-group>
-            </template>
-            <template #autoCreateParam>
-                <SetExpression v-if="formData?.autoCreateRule === 'F'" :value="formData.autoCreateParam"
-                    @ok="value => formData.autoCreateParam = value" />
-                <a-input v-else v-model:value="formData.autoCreateParam" />
-            </template>
-        </Form>
-    </Modal>
+      </template>
+      <template #autoCreateRule>
+        <a-input-group compact>
+          <DictSelect
+            v-model:value="formData.autoCreateRule"
+            catalogCode="AUTO_RULE_TYPE"
+            @change="formData.autoCreateParam = ''"
+          />
+          <a-form-item-rest>
+            <a-select v-model:value="formData.autoCreateCondition">
+              <a-select-option value="N">空时生成</a-select-option>
+              <a-select-option value="A">总是生成</a-select-option>
+            </a-select>
+          </a-form-item-rest>
+        </a-input-group>
+      </template>
+      <template #autoCreateParam>
+        <SetExpression
+          v-if="formData?.autoCreateRule === 'F'"
+          :value="formData.autoCreateParam"
+          @ok="(value) => (formData.autoCreateParam = value)"
+        />
+        <a-input v-else v-model:value="formData.autoCreateParam" />
+      </template>
+    </Form>
+  </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { message } from 'ant-design-vue'
-import { metaApi } from '@/api'
-import { Modal, Form, DictSelect } from '@/components'
-import { editTableFieldItem } from '../form_items'
-import SetExpression from './setExpression.vue'
+import { ref, reactive, computed } from 'vue';
+import { message } from 'ant-design-vue';
+import { metaApi } from '@/api';
+import { Modal, Form, DictSelect } from '@/components';
+import { editTableFieldItem } from '../form_items';
+import SetExpression from './setExpression.vue';
 
 const props = defineProps({
-    database: Object,
-    row: Object,
-    useBatch: Boolean,
-    tables: Array,
-})
-const emits = defineEmits(['ok'])
-const FormRef = ref(null)
-const loading = ref(false)
-const formData = reactive({})
-const after = async read => {
-    read()
-    const { database, row, useBatch, tables } = props
-    const { resourceId, resourceName } = database
-    Object.assign(formData, { resourceId, resourceName })
-    if (useBatch) {
-        Object.assign(formData, {
-            filterType: tables.length ? 'select' : 'database',
-            tableIds: tables.map(m => m.tableId),
-        })
-    } else {
-        if (row) {
-            Object.assign(formData, row)
-        }
+  database: Object,
+  row: Object,
+  useBatch: Boolean,
+  tables: Array,
+});
+const emits = defineEmits(['ok']);
+const FormRef = ref(null);
+const loading = ref(false);
+const formData = reactive({});
+const after = async (read) => {
+  read();
+  const { database, row, useBatch, tables } = props;
+  const { serviceId, serviceName } = database;
+  Object.assign(formData, { serviceId, serviceName });
+  if (useBatch) {
+    Object.assign(formData, {
+      filterType: tables.length ? 'select' : 'database',
+      tableIds: tables.map((m) => m.tableId),
+    });
+  } else {
+    if (row) {
+      Object.assign(formData, row);
     }
-}
+  }
+};
 const onRuleChange = (value, { ruleParamDesc } = {}) => {
-    formData.checkRuleParams = {}
-    if (ruleParamDesc) {
-        if (typeof ruleParamDesc === 'string') {
-            ruleParamDesc = JSON.parse(ruleParamDesc)
-        }
-        formData.checkRuleParams = ruleParamDesc
+  formData.checkRuleParams = {};
+  if (ruleParamDesc) {
+    if (typeof ruleParamDesc === 'string') {
+      ruleParamDesc = JSON.parse(ruleParamDesc);
     }
-}
+    formData.checkRuleParams = ruleParamDesc;
+  }
+};
 const ruleParamsItems = computed(() => {
-    const result = []
-    delete formData.param1
-    delete formData.param2
-    for (const [key, { name, value }] of Object.entries(formData?.checkRuleParams || {})) {
-        result.push({
-            key,
-            label: name,
-            type: 'Input',
-        })
-        formData[key] = value
-    }
-    return result
-})
+  const result = [];
+  delete formData.param1;
+  delete formData.param2;
+  for (const [key, { name, value }] of Object.entries(formData?.checkRuleParams || {})) {
+    result.push({
+      key,
+      label: name,
+      type: 'Input',
+    });
+    formData[key] = value;
+  }
+  return result;
+});
 const submit = async () => {
-    const { resourceId: databaseId, filterType, tableIds, checkRuleParams } = formData
-    await FormRef.value.Form.validateFields()
-    loading.value = true
-    if (checkRuleParams && Object.keys(checkRuleParams).length) {
-        for (const [key, node] of Object.entries(formData?.checkRuleParams || {})) {
-            node.value = formData[key]
-            delete formData[key]
-        }
+  const { serviceId: databaseId, filterType, tableIds, checkRuleParams } = formData;
+  await FormRef.value.Form.validateFields();
+  loading.value = true;
+  if (checkRuleParams && Object.keys(checkRuleParams).length) {
+    for (const [key, node] of Object.entries(formData?.checkRuleParams || {})) {
+      node.value = formData[key];
+      delete formData[key];
     }
-    const { code } = await (props.useBatch ? metaApi.batchTableField({
+  }
+  const { code } = await (props.useBatch
+    ? metaApi.batchTableField({
         filter: { databaseId, filterType, tableIds },
         props: formData,
-    }) : metaApi.setField(formData))
-    if (code === 0) {
-        message.success('保存成功')
-        emits('ok')
-        return true
-    }
-    loading.value = false
-}
+      })
+    : metaApi.setField(formData));
+  if (code === 0) {
+    message.success('保存成功');
+    emits('ok');
+    return true;
+  }
+  loading.value = false;
+};
 const close = () => {
-    FormRef.value?.Form.resetFields()
-    loading.value = false
-}
+  FormRef.value?.Form.resetFields();
+  loading.value = false;
+};
 </script>
 
 <style lang="less" scoped>
 ul {
-    max-height: 300px;
-    overflow: hidden auto;
-    font-size: 12px;
+  max-height: 300px;
+  overflow: hidden auto;
+  font-size: 12px;
 }
 
 .ant-input-group {
-    display: flex;
+  display: flex;
 
-    .ant-select {
-        min-width: auto;
+  .ant-select {
+    min-width: auto;
 
-        &:first-of-type {
-            flex: 3;
-        }
-
-        &:last-of-type {
-            flex: 2;
-        }
+    &:first-of-type {
+      flex: 3;
     }
+
+    &:last-of-type {
+      flex: 2;
+    }
+  }
 }
 </style>

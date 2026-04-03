@@ -15,7 +15,7 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue';
-import { useStore } from 'vuex'
+import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
 import { appApi } from '@/api';
 import { Modal, Form } from '@/components';
@@ -28,11 +28,11 @@ const props = defineProps({
 });
 const emits = defineEmits(['ok']);
 const FormRef = ref(null);
-const store = useStore()
-const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const store = useStore();
+const topUnit = computed(() => store.getters.userInfo?.topUnit);
 const loading = ref(false);
 const formData = reactive({});
-const disabledOption = computed(() => props.disabledData.map((m) => m.resourceId));
+const disabledOption = computed(() => props.disabledData.map((m) => m.serviceId));
 const after = (read) => {
   read();
   const { applicationId, appName } = props.app;
@@ -41,11 +41,11 @@ const after = (read) => {
 const submit = async () => {
   await FormRef.value.Form.validateFields();
   loading.value = true;
-  const { applicationId, resourceId, resourceType } = formData;
+  const { applicationId, serviceId, resourceType } = formData;
   const { code } = await appApi.addDispense({
     topUnit: topUnit.value,
     applicationId,
-    resourceId,
+    resourceId: serviceId,
     resourceType,
     associationType: 'W',
   });

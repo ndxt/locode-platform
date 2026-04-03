@@ -211,14 +211,14 @@ export const fileApi = {
 const service = '/apis/res/service';
 export const serviceApi = {
   list: (params = {}) => axios.get(service, { params }),
-  get: (resourceId = '') => axios.get(`${service}/${resourceId}`),
+  get: (serviceId = '') => axios.get(`${service}/${serviceId}`),
   add: (data = {}) => axios.post(service, data),
   set: (data = {}) => axios.put(service, data),
   piece: (params = {}) => axios.get(`${service}/dictionaryPiece/${params.type}`, { params }),
   soap: (params = {}) => axios.get(`${service}/soapnamespace`, { params }),
   test: (data = {}) => axios.post(`${service}/testConnect`, data),
   create: (data = {}) => axios.post(`${service}/createH2/${data.applicationId}`, data),
-  remove: (resourceId = '') => axios.delete(`${service}/${resourceId}`),
+  remove: (serviceId = '') => axios.delete(`${service}/${serviceId}`),
 };
 
 const table = '/apis/res/table';

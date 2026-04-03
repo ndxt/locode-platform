@@ -5,11 +5,21 @@
         <DatabaseOutlined class="blue" />
       </a-tooltip>
     </template>
-    <Form ref="FormRef" class="inline_form" :items="setDispenseItem" :data="formData" :disabled="loading"
-      :labelCol="{ span: 4 }">
+    <Form
+      ref="FormRef"
+      class="inline_form"
+      :items="setDispenseItem"
+      :data="formData"
+      :disabled="loading"
+      :labelCol="{ span: 4 }"
+    >
       <template #creator>
         <a-input-group compact>
-          <UserSelect v-model:value="formData.creator" :allowClear="false" :disabledOption="[formData.creator]" />
+          <UserSelect
+            v-model:value="formData.creator"
+            :allowClear="false"
+            :disabledOption="[formData.creator]"
+          />
           <a-button class="blue" :loading="loading" @click="transfer">保存</a-button>
         </a-input-group>
       </template>
@@ -17,16 +27,26 @@
     <div class="title">
       资源配置
       <div>
-        <PullDispense :app="app" resourceType="1" :disabledData="databaseList" @ok="reloadDatabase" />
-        <SetDatabase @ok="({ resourceId }) => dispense({ resourceId, resourceType: '1', reloadDatabase })" />
+        <PullDispense
+          :app="app"
+          resourceType="1"
+          :disabledData="databaseList"
+          @ok="reloadDatabase"
+        />
+        <SetDatabase
+          @ok="({ serviceId }) => dispense({ serviceId, resourceType: '1', reloadDatabase })"
+        />
       </div>
     </div>
     <Table ref="DatabaseRef" column="appDatabaseColumn" :query="appApi.listServices">
-      <template #resourceType="row">
-        <DictSelect v-model:value="row.resourceType" readonly catalogCode="DATABASE_CATEGORY" />
+      <template #serviceType="row">
+        <DictSelect v-model:value="row.serviceType" readonly catalogCode="DATABASE_CATEGORY" />
       </template>
       <template #operation="row">
-        <a-popconfirm :title="`解除关联资源（${row.resourceName}）？`" @confirm="unlock(row, reloadDatabase)">
+        <a-popconfirm
+          :title="`解除关联资源（${row.serviceName}）？`"
+          @confirm="unlock(row, reloadDatabase)"
+        >
           <a-tooltip title="解除关联" placement="right">
             <UnlockOutlined class="red" />
           </a-tooltip>
@@ -37,15 +57,20 @@
       字典配置
       <div>
         <PullDispense :app="app" resourceType="2" :disabledData="dictList" @ok="reloadDict" />
-        <SetDict @ok="
-          ({ catalogCode }) =>
-            dispense({ resourceId: catalogCode, resourceType: '2', reloadDict })
-        " />
+        <SetDict
+          @ok="
+            ({ catalogCode }) =>
+              dispense({ resourceId: catalogCode, resourceType: '2', reloadDict })
+          "
+        />
       </div>
     </div>
     <Table ref="DictRef" column="appDictColumn" :query="appApi.listDictionaries">
       <template #operation="row">
-        <a-popconfirm :title="`解除关联字典（${row.catalogName}）？`" @confirm="unlock(row, reloadDict)">
+        <a-popconfirm
+          :title="`解除关联字典（${row.catalogName}）？`"
+          @confirm="unlock(row, reloadDict)"
+        >
           <a-tooltip title="解除关联" placement="right">
             <UnlockOutlined class="red" />
           </a-tooltip>
@@ -57,7 +82,7 @@
 
 <script setup>
 import { ref, reactive, computed, nextTick } from 'vue';
-import { useStore } from 'vuex'
+import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
 import { appApi } from '@/api';
 import { Modal, Form, Table, UserSelect, DictSelect } from '@/components';
@@ -73,8 +98,8 @@ const emits = defineEmits(['ok']);
 const FormRef = ref(null);
 const DatabaseRef = ref(null);
 const DictRef = ref(null);
-const store = useStore()
-const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const store = useStore();
+const topUnit = computed(() => store.getters.userInfo?.topUnit);
 const loading = ref(false);
 const formData = reactive({});
 const databaseList = ref([]);
@@ -116,11 +141,11 @@ const reloadDict = async () => {
     applicationId: props.app.applicationId,
   });
 };
-const dispense = async ({ resourceId, resourceType, reload = () => null }) => {
+const dispense = async ({ serviceId, resourceType, reload = () => null }) => {
   const { code } = await appApi.addDispense({
     topUnit: topUnit.value,
     applicationId: props.app.applicationId,
-    resourceId,
+    resourceId: serviceId,
     resourceType,
     associationType: 'W',
   });

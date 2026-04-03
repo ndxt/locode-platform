@@ -1,6 +1,6 @@
 <template>
   <template v-if="readonly">
-    {{ options.find((f) => f.resourceId === internalValue)?.resourceName || internalValue }}
+    {{ options.find((f) => f.serviceId === internalValue)?.serviceName || internalValue }}
   </template>
   <a-select
     v-else
@@ -9,16 +9,16 @@
     showSearch
     :allowClear="allowClear"
     :options="options"
-    optionFilterProp="resourceName"
+    optionFilterProp="serviceName"
     :dropdownMatchSelectWidth="false"
-    :fieldNames="{ value: 'resourceId', label: 'resourceName' }"
+    :fieldNames="{ value: 'serviceId', label: 'serviceName' }"
     @change="change"
   />
 </template>
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
-import { useStore } from 'vuex'
+import { useStore } from 'vuex';
 import { serviceApi, appApi } from '@/api';
 
 const props = defineProps({
@@ -30,8 +30,8 @@ const props = defineProps({
   resourceType: { type: String, default: '1' },
 });
 const emits = defineEmits(['update:value', 'change']);
-const store = useStore()
-const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const store = useStore();
+const topUnit = computed(() => store.getters.userInfo?.topUnit);
 const internalValue = ref(props.value);
 const selectValue = computed({
   get: () => internalValue.value,
@@ -57,7 +57,7 @@ const reload = async () => {
   const { code, data } = result;
   if (code === 0) {
     const list = Array.isArray(data) ? data : data?.objList || [];
-    list.forEach((v) => (v.disabled = props.disabledOption.includes(v.resourceId)));
+    list.forEach((v) => (v.disabled = props.disabledOption.includes(v.serviceId)));
     options.value = list;
   }
 };

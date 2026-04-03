@@ -1,6 +1,11 @@
 <template>
-  <Modal :title="`发布表 ${row.tableName}（${row.tableLabelName}）`" :width="800" :after="after" :submit="submit"
-    :close="close">
+  <Modal
+    :title="`发布表 ${row.tableName}（${row.tableLabelName}）`"
+    :width="800"
+    :after="after"
+    :submit="submit"
+    :close="close"
+  >
     <template #icon>
       <a-tooltip title="发布" placement="right">
         <SendOutlined class="orange" />
@@ -11,40 +16,40 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { message } from 'ant-design-vue'
-import { tableApi } from '@/api'
-import { Modal } from '@/components'
+import { ref } from 'vue';
+import { message } from 'ant-design-vue';
+import { tableApi } from '@/api';
+import { Modal } from '@/components';
 
 const props = defineProps({
   database: Object,
   row: Object,
-})
-const emits = defineEmits(['ok'])
-const loading = ref(false)
-const sql = ref('')
-const after = async read => {
-  const { database, row } = props
+});
+const emits = defineEmits(['ok']);
+const loading = ref(false);
+const sql = ref('');
+const after = async (read) => {
+  const { database, row } = props;
   const { code, data } = await tableApi.sql({
     tableId: row.tableId,
-    dbtype: database.resourceType,
-  })
-  read()
+    dbtype: database.serviceType,
+  });
+  read();
   if (code === 0) {
-    sql.value = data
+    sql.value = data;
   }
-}
+};
 const submit = async () => {
-  loading.value = true
-  const { code } = await tableApi.publish({ tableId: props.row.tableId })
+  loading.value = true;
+  const { code } = await tableApi.publish({ tableId: props.row.tableId });
   if (code === 0) {
-    message.success('发布成功')
-    emits('ok')
-    return true
+    message.success('发布成功');
+    emits('ok');
+    return true;
   }
-  loading.value = false
-}
+  loading.value = false;
+};
 const close = () => {
-  loading.value = false
-}
+  loading.value = false;
+};
 </script>
