@@ -31,16 +31,16 @@ public class DataServiceDao extends BaseDaoImpl<DataService, String> {
         return filterField;
     }
 
-    public List<DataService> listResourcesByAppId(String applicationId) {
+    public List<DataService> listServicesByAppId(String applicationId) {
         return this.listObjectsByProperties(
             CollectionsOpt.createHashMap("applicationId", applicationId));
     }
 
-    public DataService getResourceInfoById(String resourceId) {
+    public DataService getDataServiceById(String resourceId) {
         return this.getObjectById(resourceId);
     }
 
-    public JSONArray queryResourceAsJson(String databaseName, PageDesc pageDesc) {
+    public JSONArray queryServicesAsJson(String databaseName, PageDesc pageDesc) {
         if (StringUtils.isBlank(databaseName)) {
             return super.listObjectsByPropertiesAsJson(new HashMap<>(1), pageDesc);
         }
@@ -55,7 +55,7 @@ public class DataServiceDao extends BaseDaoImpl<DataService, String> {
      * @param serviceType 资源类别
      * @return 统计租户下数据个数
      */
-    public int countResourcesByUnit(String topUnit, String serviceType){
+    public int countServicesByUnit(String topUnit, String serviceType){
         String sql = "  SELECT COUNT(1) COUNT FROM f_data_service WHERE TOP_UNIT = ?";
         if(StringUtils.isBlank(serviceType)){
             return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(

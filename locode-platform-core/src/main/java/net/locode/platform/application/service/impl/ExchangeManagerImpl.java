@@ -221,12 +221,12 @@ public class ExchangeManagerImpl implements ExchangeManager {
      * 这个不需要导入，这个导入应用时需要手动配置对应关系，因为一般情况开发环境和正式环境的资源配置完全不一样，导入没有意义。
      *
      * @param appId 应用ID
-     * @return resources: List of ResourceInfo
+     * @return services: List of DataService
      */
     @Override
-    public JSONObject exportResourceInfo(String appId) {
+    public JSONObject exportDataService(String appId) {
         JSONObject json = new JSONObject();
-        json.put("resources", dataServiceDao.listResourcesByAppId(appId));
+        json.put("services", dataServiceDao.listServicesByAppId(appId));
         return json;
     }
 

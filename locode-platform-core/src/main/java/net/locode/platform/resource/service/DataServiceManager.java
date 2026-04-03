@@ -8,13 +8,13 @@ import java.util.Map;
 
 public interface DataServiceManager {
 
-    void saveNewResource(DataService dataService);
+    void saveNewService(DataService dataService);
 
-    DataService getResourceInfo(String resourceId);
+    DataService getDataService(String serviceId);
 
-    int updateResource(DataService dataService);
+    void updateService(DataService dataService);
 
-    int deleteResource(String resourceId);
+    void deleteService(String resourceId);
 
     List<DataService> listResources(Map<String, Object> filterMap, PageDesc pageDesc);
 }

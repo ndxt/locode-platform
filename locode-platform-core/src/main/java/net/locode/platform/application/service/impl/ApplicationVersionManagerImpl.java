@@ -68,7 +68,7 @@ import java.util.zip.ZipFile;
  * + apis/ - API相关文件夹， 一个接口一个文件
  * + pages/ - 页面相关文件夹， 一个页面一个文件
  * + flows/ - 流程相关文件夹， 一个流程一个文件
- * resources.json / - 数据与服务定义文件
+ * services.json / - 数据与服务定义文件
  * checkRules.json / - 校验规则文件
  * roleFormulas.json/ - 权限表达式文件
  * dictionaries / - 字典相关文件夹，一个数据字典一个文件
@@ -159,8 +159,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         try {
             saveJsonToFile(appData.getLeft(), repPath + File.separator + "application.json");
             // 4. 导出资源信息
-            JSONObject resourceData = exchangeManager.exportResourceInfo(appId);
-            saveJsonToFile(resourceData, repPath + File.separator + "resources.json");
+            JSONObject resourceData = exchangeManager.exportDataService(appId);
+            saveJsonToFile(resourceData, repPath + File.separator + "services.json");
             // 5. 导出数据字典
             JSONArray dictionaries = exchangeManager.exportDataDictionary(appId);
             if(dictionaries != null) {
@@ -438,7 +438,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             String topUnit = applicationInfo.getTopUnit();
 
             // 构建资源ID映射关系，并验证映射完整性
-            Map<String, String> resourceIdMap = buildResourceIdMap(localRepoPath, resourceMapping);
+            Map<String, String> resourceIdMap = buildServiceIdMap(localRepoPath, resourceMapping);
 
             // 收集所有主键映射关系
             Map<String, String> pageIdMap = new HashMap<>();
@@ -1208,13 +1208,13 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     }
 
     /**
-     * 构建资源ID映射，并验证 resourceMapping 覆盖了 resources.json 中所有有效资源ID
+     * 构建资源ID映射，并验证 resourceMapping 覆盖了 services.json 中所有有效资源ID
      */
-    private Map<String, String> buildResourceIdMap(String localRepoPath, JSONArray resourceMapping) throws IOException {
-        Map<String, String> resourceIdMap = new HashMap<>();
+    private Map<String, String> buildServiceIdMap(String localRepoPath, JSONArray resourceMapping) throws IOException {
+        Map<String, String> serviceIdMap = new HashMap<>();
         if (resourceMapping == null || resourceMapping.isEmpty()) {
             log.warn("未提供 resourceMapping 参数，跳过资源映射验证");
-            return resourceIdMap;
+            return serviceIdMap;
         }
 
         // 构建映射表
@@ -1223,34 +1223,34 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             String oldId = mapping.getString("oldResourceId");
             String newId = mapping.getString("newResourceId");
             if (StringUtils.isNotBlank(oldId) && StringUtils.isNotBlank(newId)) {
-                resourceIdMap.put(oldId, newId);
+                serviceIdMap.put(oldId, newId);
             }
         }
-        log.info("资源ID映射数量: {}", resourceIdMap.size());
+        log.info("资源ID映射数量: {}", serviceIdMap.size());
 
         // 验证覆盖完整性（只检查有 resourceId 的资源）
-        File resourcesJsonFile = new File(localRepoPath, "resources.json");
+        File resourcesJsonFile = new File(localRepoPath, "services.json");
         if (!resourcesJsonFile.exists()) {
-            log.warn("resources.json 文件不存在，跳过资源验证");
-            return resourceIdMap;
+            log.warn("services.json 文件不存在，跳过资源验证");
+            return serviceIdMap;
         }
-        JSONObject resourcesJson = JSON.parseObject(Files.readString(resourcesJsonFile.toPath()));
-        JSONArray resourcesArray = resourcesJson.getJSONArray("resources");
-        if (resourcesArray == null) {
-            log.warn("resources.json 中没有 resources 数组");
-            return resourceIdMap;
+        JSONObject servicesJson = JSON.parseObject(Files.readString(resourcesJsonFile.toPath()));
+        JSONArray servicesArray = servicesJson.getJSONArray("services");
+        if (servicesArray == null) {
+            log.warn("services.json 中没有 resources 数组");
+            return serviceIdMap;
         }
         Set<String> unmapped = new HashSet<>();
-        for (int i = 0; i < resourcesArray.size(); i++) {
-            String resourceId = resourcesArray.getJSONObject(i).getString("resourceId");
-            if (StringUtils.isNotBlank(resourceId) && !resourceIdMap.containsKey(resourceId)) {
-                unmapped.add(resourceId);
+        for (int i = 0; i < servicesArray.size(); i++) {
+            String serviceId = servicesArray.getJSONObject(i).getString("serviceId");
+            if (StringUtils.isNotBlank(serviceId) && !serviceIdMap.containsKey(serviceId)) {
+                unmapped.add(serviceId);
             }
         }
         if (!unmapped.isEmpty()) {
             log.warn("以下资源没有提供映射关系: {}", unmapped);
         }
-        return resourceIdMap;
+        return serviceIdMap;
     }
 
     /**

@@ -43,7 +43,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         if (StringUtils.isBlank(resourceId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
         }
-        DataService dataService = dataServiceDao.getResourceInfoById(resourceId);
+        DataService dataService = dataServiceDao.getDataServiceById(resourceId);
         if (dataService == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源信息不存在");
         }
