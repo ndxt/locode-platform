@@ -6,7 +6,7 @@
       </a-tooltip>
       <a-button v-else class="green">新建</a-button>
     </template>
-    <ResetTable ref="ResetTableRef" :loading="loading" :data="formData" />
+    <ResetTable ref="ResetTableRef" :loading="loading" :formData="formData" />
     <!-- <div class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="setTableItem" :data="formData" :disabled="loading" :labelCol="{ span: 4 }">
@@ -65,9 +65,9 @@ const after = async (read) => {
     const { code, data } = await tableApi.get(row.tableId);
     if (code === 0) {
       Object.assign(formData, data);
-      const { metadataJson } = formData;
-      !metadataJson?.columns && (metadataJson.columns = []);
-      !metadataJson?.indexes && (metadataJson.indexes = []);
+      // const { metadataJson } = formData;
+      // !metadataJson?.columns && (metadataJson.columns = []);
+      // !metadataJson?.indexes && (metadataJson.indexes = []);
     }
     // } else {
     //   formData.metadataJson = {
@@ -96,7 +96,7 @@ const after = async (read) => {
 //   translateLoading.value = false;
 // };
 const submit = async () => {
-  await ResetTableRef.value.Form.validateFields();
+  await ResetTableRef.value.Form().validateFields();
   const { metadataJson: { columns } = {} } = formData;
   if (!columns || !columns.length) {
     message.error('表字段不能为空');

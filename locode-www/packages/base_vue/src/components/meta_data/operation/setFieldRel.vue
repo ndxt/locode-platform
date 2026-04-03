@@ -26,11 +26,9 @@ const loading = ref(false)
 const formData = reactive({})
 const tableOptions = ref([])
 const after = async read => {
-  const { parant, row } = props
-  const { serviceId, serviceName, tableId } = parant
-  Object.assign(formData, { serviceId, serviceName, tableId })
+  const { parant: { serviceId, tableId }, row } = props
+  Object.assign(formData, { serviceId, tableId })
   const { code, data } = await metaApi.listTable(serviceId)
-  read()
   if (code === 0 && data && data.length) {
     tableOptions.value = data.map(m => {
       const { tableName, tableLabelName } = m
@@ -44,6 +42,7 @@ const after = async read => {
   if (row) {
     Object.assign(formData, row)
   }
+  read()
 }
 const submit = async () => {
   await FormRef.value.Form.validateFields()
