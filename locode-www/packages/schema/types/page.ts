@@ -19,8 +19,12 @@ export interface MethodDef {
 }
 
 export interface WatcherDef {
-  watch: string | string[];
-  handler: ActionChain;
+  id?: string;
+  sourcePath?: string;
+  methodName?: string;
+  enabled?: boolean;
+  watch?: string | string[];
+  handler?: ActionChain;
   immediate?: boolean;
   debounce?: number;
   throttle?: number;

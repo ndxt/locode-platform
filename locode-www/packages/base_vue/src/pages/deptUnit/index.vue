@@ -71,16 +71,18 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { orgApi } from '@/api'
-import { getCache, searchTree, buildTree } from '@/utils'
+import { searchTree, buildTree } from '@/utils'
 import { Form, Table, Empty, DictSelect } from '@/components'
 import { reloadUnitUserItem } from './form_items'
 import SetUnit from '../unit/operation/setUnit.vue'
 import SetUnitUser from '../unit/operation/setUnitUser.vue'
 
 const UserTableRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const active = ref('1')
 const reloadRight = async () => {
     await nextTick()
@@ -109,7 +111,7 @@ const unitMenu = reactive({
         unitMenu.data = []
         unitMenu.selected = {}
         const { code, data: { objList } = {} } = await orgApi.listUnit({
-            topUnit: userInfo.topUnit,
+            topUnit: topUnit.value,
             pageSize: -1,
         })
         if (code === 0 && objList && objList?.length) {
@@ -123,7 +125,7 @@ const unitMenu = reactive({
     },
     select: async ({ unitCode }) => {
         const { code, data } = await orgApi.getUnit({
-            topUnit: userInfo.topUnit,
+            topUnit: topUnit.value,
             unitCode,
         })
         if (code === 0 && data) {
@@ -141,7 +143,7 @@ const unitMenu = reactive({
 })
 const unitUser = reactive({
     params: {
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
     },
     reload: async () => {
         unitUser.params.unitCode = unitMenu.selected.unitCode

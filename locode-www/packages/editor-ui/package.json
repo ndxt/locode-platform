@@ -14,14 +14,17 @@
   },
   "dependencies": {
     "@shenbi/editor-core": "workspace:*",
-    "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/expression-input": "workspace:*",
     "@shenbi/editor-plugin-ai-chat": "workspace:*",
+    "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/editor-plugin-files": "workspace:*",
+    "@shenbi/editor-plugin-logic-flow": "workspace:*",
     "@shenbi/editor-plugin-setter": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "lucide-react": "^0.575.0",
-    "tailwindcss": "^4.0.0"
+    "tailwindcss": "^4.0.0",
+    "zustand": "^5.0.12"
   },
   "peerDependencies": {
     "react": "^19.0.0",

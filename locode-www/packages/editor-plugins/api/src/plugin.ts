@@ -2,6 +2,7 @@ import {
   type AuxiliaryPanelContribution,
   type CanvasRendererContribution,
   type ContextMenuContribution,
+  type DiagnosticProviderContribution,
   type FileContextPanelContribution,
   type MenuContribution,
   mergeContributions,
@@ -45,6 +46,7 @@ export interface PluginContributes {
   inspectorTabs?: InspectorTabContribution[];
   auxiliaryPanels?: AuxiliaryPanelContribution[];
   canvasRenderers?: CanvasRendererContribution[];
+  diagnosticProviders?: DiagnosticProviderContribution[];
   menus?: MenuContribution[];
   contextMenus?: ContextMenuContribution[];
   commands?: PluginCommandContribution[];
@@ -67,6 +69,7 @@ export interface ResolvedPluginContributes {
   inspectorTabs: InspectorTabContribution[];
   auxiliaryPanels: AuxiliaryPanelContribution[];
   canvasRenderers: CanvasRendererContribution[];
+  diagnosticProviders: DiagnosticProviderContribution[];
   menus: MenuContribution[];
   contextMenus: ContextMenuContribution[];
   commands: PluginCommandContribution[];
@@ -87,6 +90,7 @@ export function collectPluginContributes(
   const inspectorTabs: InspectorTabContribution[] = [];
   const auxiliaryPanels: AuxiliaryPanelContribution[] = [];
   const canvasRenderers: CanvasRendererContribution[] = [];
+  const diagnosticProviders: DiagnosticProviderContribution[] = [];
   const menus: MenuContribution[] = [];
   const contextMenus: ContextMenuContribution[] = [];
   const commands: PluginCommandContribution[] = [];
@@ -104,6 +108,7 @@ export function collectPluginContributes(
     inspectorTabs.push(...(contributes.inspectorTabs ?? []));
     auxiliaryPanels.push(...(contributes.auxiliaryPanels ?? []));
     canvasRenderers.push(...(contributes.canvasRenderers ?? []));
+    diagnosticProviders.push(...(contributes.diagnosticProviders ?? []));
     menus.push(...(contributes.menus ?? []));
     contextMenus.push(...(contributes.contextMenus ?? []));
     commands.push(...(contributes.commands ?? []));
@@ -118,6 +123,7 @@ export function collectPluginContributes(
     inspectorTabs: mergeContributions([], inspectorTabs),
     auxiliaryPanels: mergeContributions([], auxiliaryPanels),
     canvasRenderers: mergeContributions([], canvasRenderers),
+    diagnosticProviders: mergeContributions([], diagnosticProviders),
     menus: mergeContributions([], menus),
     contextMenus: mergeContributions([], contextMenus),
     commands: mergeContributions([], commands),

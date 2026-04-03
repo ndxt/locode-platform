@@ -41,7 +41,7 @@ import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { dictApi } from '@/api'
-import { flatTree, buildTree, getCache } from '@/utils'
+import { flatTree, buildTree } from '@/utils'
 import { Modal, Table, Upload, Form } from '@/components'
 import { addDictItem, setDictItem, setDictFieldDescItem } from '../form_items'
 import SyncDict from './syncDict.vue'
@@ -56,11 +56,11 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const isSystem = computed(() => store.state.isSystem)
 const loading = ref(false)
 const formData = reactive({
-  topUnit: userInfo.topUnit,
+  topUnit: topUnit.value,
   catalogStyle: 'F',
   catalogType: 'L',
   dataDictionaries: [],
@@ -78,7 +78,7 @@ const after = async read => {
   const { row, appInfo } = props
   if (row) {
     const { code, data } = await dictApi.get({
-      topUnit: userInfo.topUnit,
+      topUnit: topUnit.value,
       catalogCode: row.catalogCode,
     })
     if (code === 0) {
@@ -95,7 +95,7 @@ const after = async read => {
 }
 const download = async () => {
   window.open(dictApi.export({
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     catalogCode: props.row.catalogCode,
   }))
 }

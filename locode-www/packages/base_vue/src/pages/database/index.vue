@@ -28,7 +28,6 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { serviceApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form, Table, DictSelect } from '@/components'
 import { reloadDatabaseItem } from './form_items'
 import SetDatabase from './operation/setDatabase.vue'
@@ -36,13 +35,13 @@ import GetTable from './operation/getTable.vue'
 
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     const { resourceName, resourceType, applicationId } = params
     await TableRef.value.reload({
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
         resourceType,
         applicationId,
         '(like)resourceName_lk': resourceName,

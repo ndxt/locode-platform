@@ -12,10 +12,10 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { groupApi } from '@/api'
 import { Modal, Form } from '@/components'
-import { getCache } from '@/utils'
 import { toolbarItems } from '../../form_items'
 
 const props = defineProps({
@@ -24,7 +24,8 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false)
 const formData = reactive({
   appName: '',
@@ -42,7 +43,7 @@ const submit = async () => {
 
   loading.value = true
   const { code } = await groupApi.add({
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     groupId: props.appInfo?.applicationId,
     userCode: formData.userCode,
   })

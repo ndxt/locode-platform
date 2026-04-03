@@ -41,10 +41,11 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue';
+import { ref, reactive, computed } from 'vue';
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue';
 import { tableApi } from '@/api';
-import { getCache, translate } from '@/utils';
+import { translate } from '@/utils';
 import { Modal, Form } from '@/components';
 import { setTableItem } from '../form_items';
 import SetTableFieldList from '@/pages/database/operation/setTableFieldList.vue';
@@ -58,7 +59,8 @@ const props = defineProps({
 const emits = defineEmits(['ok']);
 const ModalRef = ref(null);
 const FormRef = ref(null);
-const userInfo = getCache('userInfo');
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false);
 const translateLoading = ref(false);
 const active = ref('1');
@@ -94,7 +96,7 @@ const after = async (read) => {
 const translateEn = async () => {
   if (!formData.tableLabelName) return;
   translateLoading.value = true;
-  const en = await translate(formData.tableLabelName, userInfo.topUnit);
+  const en = await translate(formData.tableLabelName, topUnit.value);
   if (en) {
     formData.tableName = en;
     await FormRef.value.Form.validateFields(['tableName']);

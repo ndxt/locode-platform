@@ -1,5 +1,6 @@
 import { ScenarioRuntimeView } from '../runtime/ScenarioRuntimeView';
 import type { PageSchema } from '@shenbi/schema';
+import { usePageDebugRuntimeContext } from '@shenbi/editor-ui';
 
 interface PreviewCanvasStageProps {
   appMode: string;
@@ -7,6 +8,9 @@ interface PreviewCanvasStageProps {
   schema: PageSchema;
   shellGenerationLock: boolean;
   shellGenerationReason: string;
+  fileId?: string;
+  debugActive?: boolean;
+  debugRunEpoch?: number;
 }
 
 export function PreviewCanvasStage({
@@ -15,7 +19,14 @@ export function PreviewCanvasStage({
   schema,
   shellGenerationLock,
   shellGenerationReason,
+  fileId,
+  debugActive,
+  debugRunEpoch,
 }: PreviewCanvasStageProps) {
+  const runtimeDebugContext = usePageDebugRuntimeContext();
+  const effectiveDebugActive = debugActive ?? runtimeDebugContext.debugActive;
+  const effectiveDebugRunEpoch = debugRunEpoch ?? runtimeDebugContext.debugRunEpoch;
+
   return (
     <div className="relative min-h-full">
       {shellGenerationLock ? (
@@ -24,7 +35,13 @@ export function PreviewCanvasStage({
         </div>
       ) : null}
       <div className={shellGenerationLock ? 'pointer-events-none select-none' : undefined}>
-        <ScenarioRuntimeView key={`${appMode}:${activeScenario}`} schema={schema} />
+        <ScenarioRuntimeView
+          key={`${appMode}:${fileId ?? activeScenario}:${effectiveDebugRunEpoch}`}
+          schema={schema}
+          {...(fileId !== undefined ? { fileId } : {})}
+          debugActive={effectiveDebugActive}
+          debugRunEpoch={effectiveDebugRunEpoch}
+        />
       </div>
     </div>
   );

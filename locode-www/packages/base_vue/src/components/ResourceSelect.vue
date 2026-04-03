@@ -18,8 +18,8 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
+import { useStore } from 'vuex'
 import { serviceApi, appApi } from '@/api';
-import { getCache } from '@/utils';
 
 const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
@@ -30,7 +30,8 @@ const props = defineProps({
   resourceType: { type: String, default: '1' },
 });
 const emits = defineEmits(['update:value', 'change']);
-const userInfo = getCache('userInfo');
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const internalValue = ref(props.value);
 const selectValue = computed({
   get: () => internalValue.value,
@@ -42,14 +43,14 @@ const reload = async () => {
   let result = { code: 0, data: { objList: [] } };
   if (props.applicationId) {
     result = await appApi.listServices({
-      topUnit: userInfo.topUnit,
+      topUnit: topUnit.value,
       applicationId: props.applicationId,
       resourceType: 'D',
       pageSize: -1,
     });
   } else {
     result = await serviceApi.list({
-      topUnit: userInfo.topUnit,
+      topUnit: topUnit.value,
       pageSize: -1,
     });
   }

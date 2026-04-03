@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import {
   createWorkspaceFilesHostAdapter,
   type FilesHostAdapter,
+  useDiagnosticStore,
 } from '@shenbi/editor-ui';
 import { createPreviewGitLabSyncAdapter } from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
 import { resolvePreviewPlugins } from '../preview-plugin-registry';
@@ -75,11 +76,33 @@ export function usePreviewPlugins({
   const canvasProxy = useMemo(() => createRefProxy(canvasRef), []);
   const projectProxy = useMemo(() => createRefProxy(projectRef), []);
 
+  const diagnosticFiles = useDiagnosticStore((state) => state.files);
+  const problemCountByFileId = useMemo(() => {
+    const output: Record<string, number> = {};
+    for (const [fileId, fileState] of Object.entries(diagnosticFiles)) {
+      const deduped = new Set<string>();
+      let count = 0;
+      for (const providerState of Object.values(fileState.providers)) {
+        for (const diagnostic of providerState.diagnostics) {
+          if (diagnostic.level !== 'error' || deduped.has(diagnostic.id)) {
+            continue;
+          }
+          deduped.add(diagnostic.id);
+          count += 1;
+        }
+      }
+      if (count > 0) {
+        output[fileId] = count;
+      }
+    }
+    return output;
+  }, [diagnosticFiles]);
+
   // Stable ref for the files host adapter — updated each render.
   const filesHostAdapterRef = useRef<FilesHostAdapter>(
-    createWorkspaceFilesHostAdapter(workspace),
+    createWorkspaceFilesHostAdapter(workspace, { problemCountByFileId }),
   );
-  filesHostAdapterRef.current = createWorkspaceFilesHostAdapter(workspace);
+  filesHostAdapterRef.current = createWorkspaceFilesHostAdapter(workspace, { problemCountByFileId });
 
   // Only recreate plugins when truly structural properties change:
   // - appMode (shell vs scenarios)

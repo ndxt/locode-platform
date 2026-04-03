@@ -1,8 +1,26 @@
-import type { ActionChain, ExpressionContext } from '@shenbi/schema';
+import type { Action, ActionChain, ExpressionContext } from '@shenbi/schema';
 import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
 import type { StateAction } from '../types/contracts';
 import { compileExpression, compileJSFunction, isExpression } from '../compiler/expression';
 import { appendQuery, isObject } from './shared';
+import { createGatewayRuntime } from '../gateway/gateway-runtime';
+import type { GatewayDocument, GatewayRequest } from '../gateway/types';
+import {
+  createRuntimeActionContextSnapshot,
+  createRuntimeActionExecutionId,
+  type RuntimeActionDebugController,
+  type RuntimeActionDebugEvent,
+  type RuntimeActionDebugEventHandler,
+  type RuntimeActionExecutionOptions,
+  type RuntimeActionFrame,
+  type RuntimeActionMeta,
+  type RuntimeActionScope,
+} from './action-debug';
+import {
+  createRuntimeDebugRequestId,
+  type RuntimeDebugEvent,
+  type RuntimeDebugEventHandler,
+} from './debug-events';
 
 interface RouterAdapter {
   push?: (to: any) => void | Promise<void>;
@@ -52,14 +70,22 @@ export interface ExecutorOptions {
   notification?: NotificationAdapter;
   confirm?: ConfirmAdapter;
   fetcher?: typeof fetch;
-  /** 将 Modal.confirm 挂载到页面容器而非 body */
+  /** Load a Gateway document by file ID (for callGateway actions) */
+  gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   getPopupContainer?: () => HTMLElement;
+  onDebugEvent?: RuntimeDebugEventHandler;
+  onActionDebugEvent?: RuntimeActionDebugEventHandler;
+  actionDebugController?: RuntimeActionDebugController;
 }
 
 const expressionCache = new Map<string, ReturnType<typeof compileExpression>>();
 const debounceStateMap = new WeakMap<object, { timer: ReturnType<typeof setTimeout>; resolve: () => void }>();
 const throttleTimeMap = new WeakMap<object, number>();
 const throttleTimerMap = new WeakMap<object, ReturnType<typeof setTimeout>>();
+const DEFAULT_ACTION_SCOPE: RuntimeActionScope = {
+  kind: 'unknown',
+  id: 'root',
+};
 
 type JSFunctionLike = { type?: string; __type?: string; params?: string[]; body?: string };
 type JSExpressionLike = { type?: string; __type?: string; value?: string };
@@ -92,6 +118,130 @@ function getFetcher(options: ExecutorOptions): typeof fetch {
     return fetch;
   }
   throw new Error('Fetch API 不可用');
+}
+
+function emitRuntimeDebugEvent(
+  options: ExecutorOptions,
+  event: RuntimeDebugEvent,
+) {
+  options.onDebugEvent?.(event);
+}
+
+function emitRuntimeActionDebugEvent(
+  options: ExecutorOptions,
+  event: RuntimeActionDebugEvent,
+) {
+  options.onActionDebugEvent?.(event);
+}
+
+function hasActionDebug(options: ExecutorOptions): boolean {
+  return Boolean(options.onActionDebugEvent || options.actionDebugController);
+}
+
+function buildActionPath(pathPrefix: string | undefined, index: number): string {
+  if (!pathPrefix) {
+    return String(index);
+  }
+  return `${pathPrefix}.${index}`;
+}
+
+function buildActionKey(scope: RuntimeActionScope, actionPath: string): string {
+  return `${scope.id}@${actionPath}`;
+}
+
+function truncateStr(str: string, maxLength: number): string {
+  if (str.length <= maxLength) return str;
+  return `${str.slice(0, maxLength)}…`;
+}
+
+function stringifyPropValue(value: unknown): string {
+  if (value === null || value === undefined) return String(value);
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (isObject(value)) {
+    const obj = value as Record<string, unknown>;
+    if (obj.type === 'JSExpression' || obj.__type === 'JSExpression') {
+      return String(obj.value ?? '');
+    }
+  }
+  try {
+    return truncateStr(JSON.stringify(value), 40);
+  } catch {
+    return '...';
+  }
+}
+
+function extractActionMeta(action: Action): RuntimeActionMeta {
+  switch (action.type) {
+    case 'setState': {
+      const keyStr = stringifyPropValue(action.key);
+      const valueStr = truncateStr(stringifyPropValue(action.value), 30);
+      return { key: keyStr, summary: `${keyStr} ← ${valueStr}` };
+    }
+    case 'callMethod':
+      return { name: action.name, summary: `→ ${action.name}()` };
+    case 'fetch': {
+      if (action.datasource) {
+        return { datasource: action.datasource, summary: `fetch:${action.datasource}` };
+      }
+      const urlStr = truncateStr(stringifyPropValue(action.url), 40);
+      return { url: urlStr, summary: `${action.method ?? 'GET'} ${urlStr}` };
+    }
+    case 'condition': {
+      const cond = truncateStr(stringifyPropValue(action.if), 40);
+      return { condition: cond, summary: `if (${cond})` };
+    }
+    case 'script':
+      return { codePreview: truncateStr(action.code, 60), summary: truncateStr(action.code, 40) };
+    case 'tryCatch':
+      return { summary: `try { ${action.body.length} action${action.body.length > 1 ? 's' : ''} }` };
+    case 'loop': {
+      const dataStr = truncateStr(stringifyPropValue(action.data), 30);
+      return { summary: `loop(${dataStr})` };
+    }
+    case 'navigate':
+      return { summary: action.back ? 'navigate.back()' : `navigate(${stringifyPropValue(action.to)})` };
+    case 'message':
+      return { summary: `message.${action.level ?? 'info'}()` };
+    case 'callGateway':
+      return { summary: `callGateway(${stringifyPropValue(action.gatewayFileId)})` };
+    default:
+      return { summary: action.type };
+  }
+}
+
+function createActionFrame(
+  ctx: ExpressionContext,
+  executionId: string,
+  scope: RuntimeActionScope,
+  action: Action,
+  actionPath: string,
+  depth: number,
+): RuntimeActionFrame {
+  return {
+    executionId,
+    scope,
+    actionType: action.type,
+    actionPath,
+    actionKey: buildActionKey(scope, actionPath),
+    depth,
+    timestamp: Date.now(),
+    contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+    actionMeta: extractActionMeta(action),
+  };
+}
+
+function createNestedExecutionOptions(
+  parent: RuntimeActionExecutionOptions,
+  patch: Partial<RuntimeActionExecutionOptions>,
+): RuntimeActionExecutionOptions {
+  return {
+    ...(parent.executionId !== undefined ? { executionId: parent.executionId } : {}),
+    ...(parent.scope !== undefined ? { scope: parent.scope } : {}),
+    ...(parent.pathPrefix !== undefined ? { pathPrefix: parent.pathPrefix } : {}),
+    ...(parent.depth !== undefined ? { depth: parent.depth } : {}),
+    ...patch,
+  };
 }
 
 function getCompiledExpression(raw: string) {
@@ -156,11 +306,12 @@ async function executeIfPresent(
   ctx: ExpressionContext,
   dispatch: (action: StateAction) => void,
   options: ExecutorOptions,
+  executionOptions: RuntimeActionExecutionOptions,
 ) {
   if (!actions || actions.length === 0) {
     return;
   }
-  await executeActions(actions, ctx, dispatch, options);
+  await executeActions(actions, ctx, dispatch, options, executionOptions);
 }
 
 function createMethodContext(
@@ -249,9 +400,53 @@ export async function executeActions(
   ctx: ExpressionContext,
   dispatch: (action: StateAction) => void,
   options: ExecutorOptions,
+  executionOptions: RuntimeActionExecutionOptions = {},
 ): Promise<void> {
-  for (const action of actions) {
-    switch (action.type) {
+  const executionId = executionOptions.executionId ?? createRuntimeActionExecutionId();
+  const scope = executionOptions.scope ?? DEFAULT_ACTION_SCOPE;
+  const pathPrefix = executionOptions.pathPrefix;
+  const depth = executionOptions.depth ?? 0;
+  const nestedBaseOptions: RuntimeActionExecutionOptions = {
+    executionId,
+    scope,
+    depth,
+    ...(pathPrefix !== undefined ? { pathPrefix } : {}),
+  };
+
+  for (let index = 0; index < actions.length; index += 1) {
+    const action = actions[index]!;
+    const actionPath = buildActionPath(pathPrefix, index);
+    const actionDebugEnabled = hasActionDebug(options);
+
+    let beforeFrame: RuntimeActionFrame | null = null;
+    let actionStartedAt = 0;
+
+    if (actionDebugEnabled) {
+      beforeFrame = createActionFrame(ctx, executionId, scope, action, actionPath, depth);
+      actionStartedAt = beforeFrame.timestamp;
+      emitRuntimeActionDebugEvent(options, {
+        ...beforeFrame,
+        phase: 'before',
+      });
+
+      const pauseControl = await options.actionDebugController?.beforeAction?.(beforeFrame);
+      if (pauseControl?.pause) {
+        emitRuntimeActionDebugEvent(options, {
+          ...beforeFrame,
+          phase: 'pause',
+          ...(pauseControl.reason !== undefined ? { reason: pauseControl.reason } : {}),
+        });
+        await options.actionDebugController?.waitForResume?.(beforeFrame);
+        emitRuntimeActionDebugEvent(options, {
+          ...beforeFrame,
+          phase: 'resume',
+          ...(pauseControl.reason !== undefined ? { reason: pauseControl.reason } : {}),
+        });
+      }
+    }
+
+    try {
+      switch (action.type) {
       case 'setState': {
         const key = resolveValue(action.key, ctx);
         const value = resolveValue(action.value, ctx);
@@ -267,15 +462,40 @@ export async function executeActions(
         const resolvedParams = resolveValue(action.params ?? {}, ctx);
         const methodCtx = createMethodContext(ctx, resolvedParams);
 
-        await executeActions(method.body, methodCtx, dispatch, options);
+        await executeActions(method.body, methodCtx, dispatch, options, {
+          executionId,
+          scope: {
+            kind: 'method',
+            id: `method:${action.name}`,
+            label: action.name,
+          },
+          depth: depth + 1,
+        });
         break;
       }
       case 'fetch': {
         const { dataSourceDef, method, url, headers, data } = resolveFetchConfig(action, ctx, options);
         const fetcher = getFetcher(options);
+        const requestId = createRuntimeDebugRequestId('fetch');
+        const startedAt = Date.now();
 
         let responseData: any;
         let fetchError: any;
+        let responseStatus: number | undefined;
+
+        emitRuntimeDebugEvent(options, {
+          source: 'fetch',
+          phase: 'start',
+          requestId,
+          timestamp: startedAt,
+          request: {
+            method,
+            url,
+            headers,
+            ...(dataSourceDef ? { dataSource: action.datasource } : {}),
+            ...(method !== 'GET' ? { data } : {}),
+          },
+        });
 
         try {
           const requestInit: RequestInit = {
@@ -287,6 +507,7 @@ export async function executeActions(
           }
 
           const response = await fetcher(url, requestInit);
+          responseStatus = response.status;
 
           const contentType = response.headers.get('content-type') ?? '';
           responseData = contentType.includes('application/json')
@@ -298,17 +519,104 @@ export async function executeActions(
           }
 
           const successCtx: ExpressionContext = { ...ctx, response: responseData };
-          await executeIfPresent(action.onSuccess, successCtx, dispatch, options);
-          await executeIfPresent(dataSourceDef?.onSuccess, successCtx, dispatch, options);
+          await executeIfPresent(
+            action.onSuccess,
+            successCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onSuccess`,
+              depth: depth + 1,
+            }),
+          );
+          await executeIfPresent(
+            dataSourceDef?.onSuccess,
+            successCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.datasourceOnSuccess`,
+              depth: depth + 1,
+            }),
+          );
+          emitRuntimeDebugEvent(options, {
+            source: 'fetch',
+            phase: 'success',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            ...(responseStatus !== undefined ? { status: responseStatus } : {}),
+            request: {
+              method,
+              url,
+              headers,
+              ...(dataSourceDef ? { dataSource: action.datasource } : {}),
+              ...(method !== 'GET' ? { data } : {}),
+            },
+            response: responseData,
+          });
         } catch (error) {
           fetchError = error;
           const errorCtx: ExpressionContext = { ...ctx, error };
-          await executeIfPresent(action.onError, errorCtx, dispatch, options);
-          await executeIfPresent(dataSourceDef?.onError, errorCtx, dispatch, options);
+          await executeIfPresent(
+            action.onError,
+            errorCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onError`,
+              depth: depth + 1,
+            }),
+          );
+          await executeIfPresent(
+            dataSourceDef?.onError,
+            errorCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.datasourceOnError`,
+              depth: depth + 1,
+            }),
+          );
+          emitRuntimeDebugEvent(options, {
+            source: 'fetch',
+            phase: 'error',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            ...(responseStatus !== undefined ? { status: responseStatus } : {}),
+            request: {
+              method,
+              url,
+              headers,
+              ...(dataSourceDef ? { dataSource: action.datasource } : {}),
+              ...(method !== 'GET' ? { data } : {}),
+            },
+            ...(responseData !== undefined ? { response: responseData } : {}),
+            error,
+          });
         } finally {
           const finalCtx: ExpressionContext = { ...ctx, response: responseData, error: fetchError };
-          await executeIfPresent(action.onFinally, finalCtx, dispatch, options);
-          await executeIfPresent(dataSourceDef?.onFinally, finalCtx, dispatch, options);
+          await executeIfPresent(
+            action.onFinally,
+            finalCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onFinally`,
+              depth: depth + 1,
+            }),
+          );
+          await executeIfPresent(
+            dataSourceDef?.onFinally,
+            finalCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.datasourceOnFinally`,
+              depth: depth + 1,
+            }),
+          );
         }
         break;
       }
@@ -358,12 +666,22 @@ export async function executeActions(
         const content = resolveValue(action.content, ctx);
         const onOk = action.onOk
           ? async () => {
-              await executeActions(action.onOk ?? [], ctx, dispatch, options);
+              await executeActions(action.onOk ?? [], ctx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onOk`,
+                depth: depth + 1,
+              });
             }
           : undefined;
         const onCancel = action.onCancel
           ? async () => {
-              await executeActions(action.onCancel ?? [], ctx, dispatch, options);
+              await executeActions(action.onCancel ?? [], ctx, dispatch, options, {
+                executionId,
+                scope,
+                pathPrefix: `${actionPath}.onCancel`,
+                depth: depth + 1,
+              });
             }
           : undefined;
 
@@ -411,10 +729,28 @@ export async function executeActions(
         try {
           const validateResult = await form.validateFields();
           const successCtx: ExpressionContext = { ...ctx, validateResult, values: validateResult };
-          await executeIfPresent(action.onSuccess, successCtx, dispatch, options);
+          await executeIfPresent(
+            action.onSuccess,
+            successCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onSuccess`,
+              depth: depth + 1,
+            }),
+          );
         } catch (error) {
           const errorCtx: ExpressionContext = { ...ctx, error, errorInfo: error };
-          await executeIfPresent(action.onError, errorCtx, dispatch, options);
+          await executeIfPresent(
+            action.onError,
+            errorCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.onError`,
+              depth: depth + 1,
+            }),
+          );
         }
         break;
       }
@@ -426,9 +762,27 @@ export async function executeActions(
       case 'condition': {
         const condition = resolveValue(action.if, ctx);
         if (condition) {
-          await executeIfPresent(action.then, ctx, dispatch, options);
+          await executeIfPresent(
+            action.then,
+            ctx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.then`,
+              depth: depth + 1,
+            }),
+          );
         } else {
-          await executeIfPresent(action.else, ctx, dispatch, options);
+          await executeIfPresent(
+            action.else,
+            ctx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.else`,
+              depth: depth + 1,
+            }),
+          );
         }
         break;
       }
@@ -446,7 +800,12 @@ export async function executeActions(
             [indexKey]: index,
             loop: { item, index },
           };
-          await executeActions(action.body, loopCtx, dispatch, options);
+          await executeActions(action.body, loopCtx, dispatch, options, {
+            executionId,
+            scope,
+            pathPrefix: `${actionPath}.body`,
+            depth: depth + 1,
+          });
         }
         break;
       }
@@ -476,7 +835,12 @@ export async function executeActions(
 
           const timer = setTimeout(async () => {
             debounceStateMap.delete(action);
-            await executeActions(action.body, ctx, dispatch, options);
+            await executeActions(action.body, ctx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.body`,
+              depth: depth + 1,
+            });
             resolve();
           }, action.wait);
           debounceStateMap.set(action, { timer, resolve });
@@ -490,7 +854,12 @@ export async function executeActions(
 
         if (remaining <= 0) {
           throttleTimeMap.set(action, now);
-          await executeActions(action.body, ctx, dispatch, options);
+          await executeActions(action.body, ctx, dispatch, options, {
+            executionId,
+            scope,
+            pathPrefix: `${actionPath}.body`,
+            depth: depth + 1,
+          });
           break;
         }
 
@@ -504,7 +873,12 @@ export async function executeActions(
           const timer = setTimeout(async () => {
             throttleTimeMap.set(action, Date.now());
             throttleTimerMap.delete(action);
-            await executeActions(action.body, ctx, dispatch, options);
+            await executeActions(action.body, ctx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.body`,
+              depth: depth + 1,
+            });
             resolve();
           }, remaining);
           throttleTimerMap.set(action, timer);
@@ -512,7 +886,12 @@ export async function executeActions(
         break;
       }
       case 'batch': {
-        await executeActions(action.actions, ctx, dispatch, options);
+        await executeActions(action.actions, ctx, dispatch, options, {
+          executionId,
+          scope,
+          pathPrefix: `${actionPath}.actions`,
+          depth: depth + 1,
+        });
         break;
       }
       case 'emit': {
@@ -548,8 +927,197 @@ export async function executeActions(
         }
         break;
       }
+      case 'callGateway': {
+        const fileId = String(resolveValue(action.gatewayFileId, ctx) ?? '');
+        const requestId = createRuntimeDebugRequestId('callGateway');
+        const startedAt = Date.now();
+        if (!options.gatewayLoader) {
+          console.warn('callGateway: gatewayLoader is not configured, skipping.');
+          break;
+        }
+        let request: GatewayRequest | undefined;
+        emitRuntimeDebugEvent(options, {
+          source: 'callGateway',
+          phase: 'start',
+          requestId,
+          timestamp: startedAt,
+          request: {
+            gatewayFileId: fileId,
+          },
+        });
+        try {
+          const doc = await options.gatewayLoader(fileId);
+          const runtime = createGatewayRuntime(doc as unknown as GatewayDocument);
+          const gwRequest: GatewayRequest = {
+            method: runtime.httpMethod,
+            path: runtime.path,
+            query: (resolveValue(action.params ?? {}, ctx) ?? {}) as Record<string, string>,
+            body: resolveValue(action.data, ctx),
+            params: {},
+            headers: {},
+          };
+          request = gwRequest;
+          const result = runtime.execute(gwRequest);
+          if (result.error) {
+            throw new Error(result.error);
+          }
+          const successCtx: ExpressionContext = { ...ctx, response: result.data };
+          if (action.onSuccess) {
+            await executeActions(action.onSuccess, successCtx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.onSuccess`,
+              depth: depth + 1,
+            });
+          }
+          emitRuntimeDebugEvent(options, {
+            source: 'callGateway',
+            phase: 'success',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            status: result.status,
+            request: {
+              gatewayFileId: fileId,
+              ...(request ? {
+                method: request.method,
+                path: request.path,
+                query: request.query as Record<string, unknown>,
+                headers: request.headers,
+                data: request.body,
+              } : {}),
+            },
+            response: result.data,
+            traceLogs: result.logs,
+          });
+        } catch (error: any) {
+          const errorCtx: ExpressionContext = { ...ctx, error };
+          if (action.onError) {
+            await executeActions(action.onError, errorCtx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.onError`,
+              depth: depth + 1,
+            });
+          }
+          emitRuntimeDebugEvent(options, {
+            source: 'callGateway',
+            phase: 'error',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            request: {
+              gatewayFileId: fileId,
+              ...(request ? {
+                method: request.method,
+                path: request.path,
+                query: request.query as Record<string, unknown>,
+                headers: request.headers,
+                data: request.body,
+              } : {}),
+            },
+            error,
+          });
+        } finally {
+          if (action.onFinally) {
+            await executeActions(action.onFinally, ctx, dispatch, options, {
+              executionId,
+              scope,
+              pathPrefix: `${actionPath}.onFinally`,
+              depth: depth + 1,
+            });
+          }
+        }
+        break;
+      }
+      // ─── P0 New Actions ─────────────────────────────────────────────
+      case 'delay': {
+        const wait = Number(resolveValue(action.wait, ctx)) || 0;
+        await new Promise<void>((resolve) => setTimeout(resolve, wait));
+        break;
+      }
+      case 'tryCatch': {
+        try {
+          await executeIfPresent(
+            action.body,
+            ctx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.body`,
+              depth: depth + 1,
+            }),
+          );
+        } catch (error: any) {
+          const catchCtx: ExpressionContext = { ...ctx, error };
+          await executeIfPresent(
+            action.catch,
+            catchCtx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.catch`,
+              depth: depth + 1,
+            }),
+          );
+        } finally {
+          await executeIfPresent(
+            action.finally,
+            ctx,
+            dispatch,
+            options,
+            createNestedExecutionOptions(nestedBaseOptions, {
+              pathPrefix: `${actionPath}.finally`,
+              depth: depth + 1,
+            }),
+          );
+        }
+        break;
+      }
+      case 'setFormField': {
+        const formRef = resolveFormRef(action.formRef, options, ctx);
+        const field = String(resolveValue(action.field, ctx) ?? '');
+        const value = resolveValue(action.value, ctx);
+        if (formRef && typeof formRef.setFieldValue === 'function') {
+          formRef.setFieldValue(field, value);
+        } else if (formRef && typeof formRef.setFieldsValue === 'function') {
+          formRef.setFieldsValue({ [field]: value });
+        }
+        break;
+      }
+      case 'openUrl': {
+        const url = String(resolveValue(action.url, ctx) ?? '');
+        const newTab = action.newTab !== false;
+        if (typeof window !== 'undefined' && url) {
+          window.open(url, newTab ? '_blank' : '_self');
+        }
+        break;
+      }
       default:
         break;
+      }
+    } catch (error) {
+      if (beforeFrame) {
+        emitRuntimeActionDebugEvent(options, {
+          ...beforeFrame,
+          phase: 'error',
+          timestamp: Date.now(),
+          duration: Date.now() - actionStartedAt,
+          error,
+          contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+        });
+      }
+      throw error;
+    }
+
+    if (beforeFrame) {
+      emitRuntimeActionDebugEvent(options, {
+        ...beforeFrame,
+        phase: 'after',
+        timestamp: Date.now(),
+        duration: Date.now() - actionStartedAt,
+        contextSnapshot: createRuntimeActionContextSnapshot(ctx),
+      });
     }
   }
 }

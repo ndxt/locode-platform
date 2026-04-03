@@ -20,7 +20,6 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { powerApi } from '@/api'
-import { getCache } from '@/utils'
 import { Form, Table } from '@/components'
 import { settingItems } from '../form_items'
 import SetRole from '../../role/operation/setRole.vue'
@@ -28,13 +27,13 @@ import SetRole from '../../role/operation/setRole.vue'
 const emits = defineEmits(['ok'])
 const TableRef = ref(null)
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const appInfo = computed(() => store.state.appInfo)
 const params = reactive({})
 const list = ref([])
 const reload = async () => {
     const { code, data } = await powerApi.listAppRole({
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
         applicationId: appInfo.value.applicationId,
         '(like)roleName_lk': params.roleName,
     })

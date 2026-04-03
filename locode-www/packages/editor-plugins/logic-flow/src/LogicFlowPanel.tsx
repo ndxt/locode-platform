@@ -1,0 +1,1524 @@
+import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from '@shenbi/i18n';
+import * as LucideIcons from 'lucide-react';
+import {
+  ChevronRight, Code, Play, Terminal, Eye, Search, Plus,
+  Trash2, Edit3, X, Zap, Check, Globe,
+} from 'lucide-react';
+import { type PaletteAssetGroup } from '@shenbi/editor-ui';
+import type {
+  PageSchema, Action, ActionChain, MethodDef, WatcherDef,
+  ActionContract, ActionParamDef,
+} from '@shenbi/schema';
+import {
+  DndContext, closestCenter, pointerWithin, KeyboardSensor, PointerSensor,
+  useSensor, useSensors, DragEndEvent, DragStartEvent, DragOverlay,
+  useDroppable, CollisionDetection,
+} from '@dnd-kit/core';
+import {
+  arrayMove, SortableContext, sortableKeyboardCoordinates,
+  verticalListSortingStrategy, useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { ACTION_CONTRACTS } from '@shenbi/schema';
+
+import './styles/action-flow.css';
+
+import {
+  ExpressionInput,
+  ExpressionSchemaProvider,
+  VariableSelectInput,
+  useExpressionSchema,
+  type VariableOption,
+} from '@shenbi/expression-input';
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function renderIcon(iconName?: string, size = 18, color?: string) {
+  if (!iconName) return <LucideIcons.Box size={size} color={color} />;
+  const IconComponent = (LucideIcons as any)[iconName];
+  if (!IconComponent) return <LucideIcons.Box size={size} color={color} />;
+  return <IconComponent size={size} strokeWidth={1.5} color={color} />;
+}
+
+function stringifySummaryValue(value: unknown): string {
+  return String(value ?? '');
+}
+
+// ---------------------------------------------------------------------------
+// Action type → icon/color mapping
+// ---------------------------------------------------------------------------
+
+const ACTION_TYPE_META: Record<string, {
+  icon: string; color: string; group: string; description?: string;
+}> = Object.fromEntries(
+  Object.entries(ACTION_CONTRACTS).map(([type, c]) => [
+    type,
+    { icon: c.icon, color: c.color, group: c.group, description: c.description },
+  ]),
+);
+
+// ---------------------------------------------------------------------------
+// Props & Types
+// ---------------------------------------------------------------------------
+
+export interface LogicFlowPanelProps {
+  schema?: PageSchema | undefined;
+  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+}
+
+export type ActionFlowCategory = 'method' | 'lifecycle' | 'watcher' | 'datasource';
+
+export interface ActionFlowDef {
+  id: string;
+  name: string;
+  category: ActionFlowCategory;
+  body: ActionChain;
+  params?: any;
+  extra?: string | undefined;
+}
+
+export interface LogicFlowDiagnosticProjection {
+  methodErrorCount?: Record<string, number> | undefined;
+  actionErrorCount?: Record<string, Record<string, number>> | undefined;
+  fieldErrorCount?: Record<string, Record<string, Record<string, number>>> | undefined;
+  fieldFirstMessage?: Record<string, Record<string, Record<string, string>>> | undefined;
+  firstActionPathByMethod?: Record<string, string> | undefined;
+}
+
+export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
+  if (!schema) return [];
+  const list: ActionFlowDef[] = [];
+  for (const [name, def] of Object.entries(schema.methods ?? {})) {
+    const method = def as MethodDef;
+    list.push({ id: `method:${name}`, name, category: 'method', body: method.body ?? [], params: method.params });
+  }
+  if (schema.lifecycle) {
+    const lc = schema.lifecycle;
+    if (lc.onLoad) list.push({ id: 'lifecycle:onLoad', name: 'onLoad', category: 'lifecycle', body: lc.onLoad, extra: '页面加载' });
+    if (lc.onMount) list.push({ id: 'lifecycle:onMount', name: 'onMount', category: 'lifecycle', body: lc.onMount, extra: '组件挂载' });
+    if (lc.onUnmount) list.push({ id: 'lifecycle:onUnmount', name: 'onUnmount', category: 'lifecycle', body: lc.onUnmount, extra: '组件卸载' });
+  }
+  for (const [i, w] of (schema.watchers ?? []).entries()) {
+    const watcher = w as WatcherDef;
+    const watch = Array.isArray(watcher.watch) ? watcher.watch.join(', ') : watcher.watch;
+    list.push({ id: `watcher:${i}`, name: `watch(${watch})`, category: 'watcher', body: watcher.handler ?? [], extra: watcher.immediate ? 'immediate' : undefined });
+  }
+  return list;
+}
+
+// ---------------------------------------------------------------------------
+// getActionSummary
+// ---------------------------------------------------------------------------
+
+function getActionSummary(action: Action): string {
+  const a = action as any;
+  switch (action.type) {
+    case 'setState': return `${a.key} = ${stringifySummaryValue(a.value)}`;
+    case 'callMethod': return `${a.name}()`;
+    case 'callProp': return `props.${a.name}()`;
+    case 'fetch': return `${a.method ?? 'GET'} ${stringifySummaryValue(a.url ?? a.datasource)}`;
+    case 'callGateway': return `Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
+    case 'navigate': return a.back ? '← back' : `→ ${stringifySummaryValue(a.to)}`;
+    case 'setQuery': return `?${Object.keys(a.query ?? {}).join('&')}`;
+    case 'message': return `[${a.level ?? 'info'}] ${stringifySummaryValue(a.content)}`;
+    case 'notification': return `[${a.level ?? 'info'}] ${stringifySummaryValue(a.message)}`;
+    case 'confirm': return `确认: ${stringifySummaryValue(a.title)}`;
+    case 'modal': return `Modal#${a.id} ${a.open ? 'open' : 'close'}`;
+    case 'drawer': return `Drawer#${a.id} ${a.open ? 'open' : 'close'}`;
+    case 'validate': return `验证 ${a.formRef}`;
+    case 'resetForm': return `重置 ${a.formRef}`;
+    case 'setFormField': return `${a.formRef}.${a.field} = ${stringifySummaryValue(a.value)}`;
+    case 'condition': return `if … then${a.else ? ' / else' : ''}`;
+    case 'loop': return `循环 (${stringifySummaryValue(a.data)})`;
+    case 'batch': return `批量 (${a.actions?.length ?? 0})`;
+    case 'debounce': return `防抖 ${a.wait}ms`;
+    case 'throttle': return `节流 ${a.wait}ms`;
+    case 'delay': return `等待 ${a.wait}ms`;
+    case 'tryCatch': return `try { ${a.body?.length ?? 0} } catch { ${a.catch?.length ?? 0} }`;
+    case 'script': return `脚本 (${a.code?.length ?? 0} chars)`;
+    case 'copy': return `复制: ${stringifySummaryValue(a.text)}`;
+    case 'download': return `下载: ${stringifySummaryValue(a.url)}`;
+    case 'emit': return `事件: ${a.event}`;
+    case 'openUrl': return `${a.newTab !== false ? '🔗' : '→'} ${stringifySummaryValue(a.url)}`;
+    default: return String(a.type ?? 'unknown');
+  }
+}
+
+/** Determine if a sub-chain is a "primary" branch (shown expanded by default) */
+function isPrimaryBranch(name: string): boolean {
+  return ['body', 'then', 'onSuccess', 'actions'].includes(name);
+}
+
+function normalizeSetStateKeyInput(raw: string): string {
+  const trimmed = raw.trim();
+  const expressionMatch = trimmed.match(/^\{\{\s*state\.([\w.]+)\s*\}\}$/);
+  const stateExpr = expressionMatch?.[1];
+  if (stateExpr) {
+    return stateExpr;
+  }
+  if (trimmed.startsWith('state.')) {
+    return trimmed.slice('state.'.length);
+  }
+  return raw;
+}
+
+function getScopedSuggestions(
+  actionType: string,
+  paramName: string,
+  schema: PageSchema | undefined,
+): string[] | null {
+  if (actionType === 'callMethod' && paramName === 'name') {
+    return Object.keys(schema?.methods ?? {});
+  }
+  if (actionType === 'fetch' && paramName === 'datasource') {
+    return Object.keys(schema?.dataSources ?? {});
+  }
+  return null;
+}
+
+function buildMethodParamVariableOptions(methodParams: string[] | undefined): VariableOption[] {
+  if (!Array.isArray(methodParams) || methodParams.length === 0) {
+    return [];
+  }
+
+  const output: VariableOption[] = [];
+  const seen = new Set<string>();
+
+  for (const rawParam of methodParams) {
+    const param = rawParam.trim();
+    if (!param || seen.has(param)) {
+      continue;
+    }
+    seen.add(param);
+    output.push({
+      label: param,
+      path: `params.${param}`,
+      category: 'params',
+      typeHint: 'method param',
+    });
+  }
+
+  return output;
+}
+
+interface ScopedSuggestInputProps {
+  value: string;
+  suggestions: string[];
+  placeholder?: string | undefined;
+  ariaLabel: string;
+  onCommit: (value: string) => void;
+  normalizeOnCommit?: ((value: string) => string) | undefined;
+  inputClassName?: string | undefined;
+}
+
+function ScopedSuggestInput({
+  value,
+  suggestions,
+  placeholder,
+  ariaLabel,
+  onCommit,
+  normalizeOnCommit,
+  inputClassName,
+}: ScopedSuggestInputProps) {
+  const [draft, setDraft] = useState(value);
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listIdRef = useRef(`af-scoped-suggest-${Math.random().toString(36).slice(2, 10)}`);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const filteredSuggestions = useMemo(() => {
+    const query = draft.trim().toLowerCase();
+    if (!query) {
+      return suggestions;
+    }
+    return suggestions.filter((item) => item.toLowerCase().includes(query));
+  }, [draft, suggestions]);
+
+  useEffect(() => {
+    if (activeIndex >= filteredSuggestions.length) {
+      setActiveIndex(0);
+    }
+  }, [activeIndex, filteredSuggestions.length]);
+
+  const commit = useCallback((next: string) => {
+    const normalized = normalizeOnCommit ? normalizeOnCommit(next) : next;
+    onCommit(normalized);
+  }, [normalizeOnCommit, onCommit]);
+
+  const hasPopup = open && filteredSuggestions.length > 0;
+  const activeDescendant = hasPopup ? `${listIdRef.current}-opt-${activeIndex}` : undefined;
+
+  return (
+    <div className="af-setter__suggest">
+      <input
+        value={draft}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => {
+          setOpen(true);
+        }}
+        onBlur={() => {
+          commit(draft);
+          setOpen(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            if (filteredSuggestions.length > 0) {
+              event.preventDefault();
+              setOpen(true);
+              setActiveIndex((prev) => (prev + 1) % filteredSuggestions.length);
+            }
+            return;
+          }
+          if (event.key === 'ArrowUp') {
+            if (filteredSuggestions.length > 0) {
+              event.preventDefault();
+              setOpen(true);
+              setActiveIndex((prev) => (prev - 1 + filteredSuggestions.length) % filteredSuggestions.length);
+            }
+            return;
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            if (hasPopup && filteredSuggestions[activeIndex]) {
+              const selected = filteredSuggestions[activeIndex]!;
+              setDraft(selected);
+              commit(selected);
+              setOpen(false);
+              return;
+            }
+            commit(draft);
+            setOpen(false);
+            return;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}
+        className={`af-setter__input${inputClassName ? ` ${inputClassName}` : ''}`}
+        placeholder={placeholder}
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-autocomplete="list"
+        aria-expanded={hasPopup}
+        aria-controls={listIdRef.current}
+        {...(activeDescendant ? { 'aria-activedescendant': activeDescendant } : {})}
+      />
+      {hasPopup && (
+        <ul id={listIdRef.current} role="listbox" className="af-setter__suggest-list">
+          {filteredSuggestions.map((option, index) => {
+            const isActive = index === activeIndex;
+            return (
+              <li
+                id={`${listIdRef.current}-opt-${index}`}
+                key={option}
+                role="option"
+                aria-selected={isActive}
+                className={`af-setter__suggest-item${isActive ? ' af-setter__suggest-item--active' : ''}`}
+                onMouseEnter={() => setActiveIndex(index)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  setDraft(option);
+                  commit(option);
+                  setOpen(false);
+                }}
+              >
+                {option}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+
+// ===========================================================================
+// ConnectorInsertPoint — hover-reveal horizontal line + centered ⊕
+// No visible element in resting state → no alignment issues at any depth
+// ===========================================================================
+
+const GROUP_NAMES: Record<string, string> = {
+  state: '状态与属性', data: '数据加载', nav: '路由导航', feedback: '消息反馈',
+  overlay: '视图覆盖', form: '表单控制', flow: '逻辑控制', advanced: '高级能力',
+};
+const GROUP_ORDER = ['state', 'data', 'nav', 'feedback', 'overlay', 'form', 'flow', 'advanced'];
+
+function ConnectorInsertPoint({
+  onInsert, compact,
+}: {
+  onInsert: (type: string) => void; compact?: boolean;
+}) {
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const btnRef = React.useRef<HTMLButtonElement>(null);
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
+
+  useEffect(() => {
+    if (showSearch && btnRef.current) {
+      const rect = btnRef.current.getBoundingClientRect();
+      const dw = 420;
+      let left = rect.left + rect.width / 2 - dw / 2;
+      if (left < 8) left = 8;
+      if (left + dw > window.innerWidth - 8) left = window.innerWidth - dw - 8;
+      let top = rect.bottom + 6;
+      // Flip above if too close to bottom
+      if (top + 440 > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - 440 - 6);
+      }
+      setDropdownPos({ top, left });
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [showSearch]);
+
+  // Group filtered results by category
+  const groupedResults = useMemo(() => {
+    if (!showSearch) return [];
+    const q = searchQuery.toLowerCase();
+    const groups: Record<string, { actionType: string; displayName: string; icon: string; color: string }[]> = {};
+    for (const [type, c] of Object.entries(ACTION_CONTRACTS)) {
+      if (q && !type.toLowerCase().includes(q) && !c.displayName.includes(q) &&
+          !c.displayNameEn.toLowerCase().includes(q) && !c.description.includes(q)) continue;
+      const g = c.group;
+      if (!groups[g]) groups[g] = [];
+      groups[g].push({ actionType: type, displayName: c.displayName, icon: c.icon, color: c.color });
+    }
+    return GROUP_ORDER
+      .filter((g) => groups[g] && groups[g].length > 0)
+      .map((g) => ({ groupId: g, groupName: GROUP_NAMES[g] || g, items: groups[g]! }));
+  }, [showSearch, searchQuery]);
+
+  const totalResults = useMemo(() => groupedResults.reduce((n, g) => n + g.items.length, 0), [groupedResults]);
+
+  const handleSelect = useCallback((type: string) => {
+    onInsert(type);
+    setShowSearch(false);
+    setSearchQuery('');
+  }, [onInsert]);
+
+  const rootClasses = [
+    'af-connector',
+    compact && 'af-connector--compact',
+    showSearch && 'af-connector--active',
+  ].filter(Boolean).join(' ');
+
+  return (
+    <div className={rootClasses}>
+      <div className="af-connector__rule" />
+      <button
+        ref={btnRef}
+        onClick={() => { setShowSearch(!showSearch); setSearchQuery(''); }}
+        className="af-connector__btn"
+        title="插入 Action"
+      >
+        {showSearch ? <X size={8} strokeWidth={3} /> : <Plus size={8} strokeWidth={3} />}
+      </button>
+
+      {showSearch && createPortal(
+        <>
+          <div className="af-picker-backdrop" onClick={() => setShowSearch(false)} />
+          <div className="af-picker" style={{ top: dropdownPos.top, left: dropdownPos.left }}>
+            <div className="af-picker__search">
+              <Search size={14} />
+              <input
+                ref={inputRef}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setShowSearch(false);
+                  if (e.key === 'Enter' && totalResults > 0 && groupedResults[0]?.items[0]) {
+                    handleSelect(groupedResults[0].items[0].actionType);
+                  }
+                }}
+                placeholder="搜索 Action..."
+                className="af-picker__search-input"
+              />
+            </div>
+            <div className="af-picker__body">
+              {groupedResults.map((group) => (
+                <div key={group.groupId} className="af-picker__group">
+                  <div className="af-picker__group-title">{group.groupName}</div>
+                  <div className="af-picker__grid">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.actionType}
+                        onClick={() => handleSelect(item.actionType)}
+                        className="af-picker__tile"
+                      >
+                        <div className="af-picker__tile-icon" style={{ backgroundColor: `${item.color}18` }}>
+                          {renderIcon(item.icon, 14, item.color)}
+                        </div>
+                        <div className="af-picker__tile-text">
+                          <span className="af-picker__tile-name">{item.displayName}</span>
+                          <span className="af-picker__tile-type">{item.actionType}</span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {totalResults === 0 && <div className="af-picker__empty">无匹配结果</div>}
+            </div>
+          </div>
+        </>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+
+// ===========================================================================
+// SubChainLane — lightweight collapsible lane with left accent bar
+// Registers as a dnd-kit droppable zone when droppableId is provided.
+// ===========================================================================
+
+function SubChainLane({
+  droppableId,
+  label,
+  color,
+  chain,
+  onInsertAction,
+  onDeleteAction,
+  onChangeAction,
+  isPrimary,
+  flowId,
+  parentActionPath,
+  actionErrorCountMap,
+  fieldErrorCountMap,
+  fieldFirstMessageMap,
+  isBreakpoint,
+  onToggleBreakpoint,
+  currentActionKey,
+}: {
+  droppableId?: string | undefined;
+  label: string; color: string; chain: ActionChain;
+  onInsertAction: (index: number, type: string) => void;
+  onDeleteAction: (index: number) => void;
+  onChangeAction?: ((index: number, newAction: Action) => void) | undefined;
+  isPrimary: boolean;
+  flowId?: string | undefined;
+  parentActionPath: string;
+  actionErrorCountMap?: Record<string, number> | undefined;
+  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
+  isBreakpoint?: ((actionKey: string) => boolean) | undefined;
+  onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  currentActionKey?: string | null | undefined;
+}) {
+  // Primary branches or non-empty branches start expanded
+  const [expanded, setExpanded] = useState(isPrimary || chain.length > 0);
+  const [selectedNestedActionPath, setSelectedNestedActionPath] = useState<string | null>(null);
+
+  // Register as droppable zone (disabled when collapsed or no droppableId)
+  const { isOver, setNodeRef } = useDroppable({
+    id: droppableId || `_lane_${label}`,
+    disabled: !droppableId || !expanded,
+  });
+
+  // Auto-expand when items are added
+  useEffect(() => {
+    if (chain.length > 0 && !expanded) setExpanded(true);
+  }, [chain.length]);
+
+  // Auto-expand when something is dragged over the toggle
+  useEffect(() => {
+    if (isOver && !expanded) setExpanded(true);
+  }, [isOver]);
+
+  const bodyClasses = [
+    'af-lane__body',
+    isOver && 'af-lane__body--drop-target',
+  ].filter(Boolean).join(' ');
+
+  return (
+    <div className="af-lane" style={{ '--af-lane-color': color } as React.CSSProperties}>
+      {/* Collapsible header — always visible, single line */}
+      <button
+        className="af-lane__toggle"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <ChevronRight
+          size={10}
+          strokeWidth={2.5}
+          className={`af-lane__arrow${expanded ? ' af-lane__arrow--open' : ''}`}
+        />
+        <span className="af-lane__label">{label}</span>
+        <span className="af-lane__count">({chain.length})</span>
+        {!expanded && (
+          <span className="af-lane__add-inline">
+            <Plus size={10} strokeWidth={2} />
+          </span>
+        )}
+      </button>
+
+      {/* Expandable content with left accent bar */}
+      {expanded && (
+        <div className="af-lane__content">
+          <div className="af-lane__bar" />
+          <div ref={setNodeRef} className={bodyClasses}>
+            {chain.length === 0 ? (
+              <div className="af-lane__empty">
+                <ConnectorInsertPoint
+                  onInsert={(type) => onInsertAction(0, type)}
+                  compact
+                />
+              </div>
+            ) : (
+              <>
+                {chain.map((action, idx) => {
+                  const actionPath = `${parentActionPath}.${label}.${idx}`;
+                  return (
+                    <React.Fragment key={idx}>
+                      <ConnectorInsertPoint
+                        onInsert={(type) => onInsertAction(idx, type)}
+                        compact
+                      />
+                      <div className="af-card-wrapper" style={{ width: '100%' }}>
+                        <ActionCard
+                          action={action}
+                          index={idx}
+                          {...(flowId ? { flowId } : {})}
+                          actionPath={actionPath}
+                          actionErrorCountMap={actionErrorCountMap}
+                          fieldErrorCountMap={fieldErrorCountMap}
+                          fieldFirstMessageMap={fieldFirstMessageMap}
+                          nested
+                          isActive={selectedNestedActionPath === actionPath}
+                          onClick={() => {
+                            setSelectedNestedActionPath((prev) => (prev === actionPath ? null : actionPath));
+                          }}
+                          onDelete={() => onDeleteAction(idx)}
+                          onChange={onChangeAction ? (newAction) => onChangeAction(idx, newAction) : undefined}
+                          isBreakpoint={isBreakpoint}
+                          onToggleBreakpoint={onToggleBreakpoint}
+                          currentActionKey={currentActionKey}
+                        />
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
+                <ConnectorInsertPoint
+                  onInsert={(type) => onInsertAction(chain.length, type)}
+                  compact
+                />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+// ===========================================================================
+// InlineActionSetter — property form
+// ===========================================================================
+
+function InlineActionSetter({
+  action,
+  contract,
+  onChange,
+  fieldErrorCount,
+  fieldFirstMessage,
+}: {
+  action: Action; contract: ActionContract | undefined;
+  onChange: (newAction: Action) => void;
+  fieldErrorCount?: Record<string, number> | undefined;
+  fieldFirstMessage?: Record<string, string> | undefined;
+}) {
+  const { schema, variables } = useExpressionSchema();
+
+  if (!contract) {
+    return <div className="af-setter__no-contract">No contract for <code>{action.type}</code></div>;
+  }
+  const params = (Object.values(contract.params || {}) as ActionParamDef[]) || [];
+  if (params.length === 0) {
+    return <div className="af-setter__no-params">此操作无需配置参数</div>;
+  }
+  return (
+    <div className="af-setter" onClick={(e) => e.stopPropagation()}>
+      {params.map((param) => {
+        const val = (action as any)[param.name] ?? param.default ?? '';
+        const scopedSuggestions = getScopedSuggestions(action.type, param.name, schema);
+        const useScopedSuggest = scopedSuggestions !== null;
+        const currentFieldErrorCount = fieldErrorCount?.[param.name] ?? 0;
+        const currentFieldErrorMessage = fieldFirstMessage?.[param.name];
+        const hasFieldError = currentFieldErrorCount > 0;
+        const fieldClassName = hasFieldError ? 'af-setter__field af-setter__field--error' : 'af-setter__field';
+        const inputErrorClass = hasFieldError ? 'af-setter__input--error' : '';
+        return (
+          <div key={param.name} className={fieldClassName}>
+            <div className="af-setter__field-header">
+              <span className="af-setter__field-label">{param.name}</span>
+              {param.required && <span className="af-setter__field-required">*</span>}
+              <span className="af-setter__field-desc">{param.description}</span>
+              {hasFieldError ? (
+                <span className="af-setter__field-badge">
+                  {currentFieldErrorCount > 99 ? '99+' : currentFieldErrorCount}
+                </span>
+              ) : null}
+            </div>
+            {param.type === 'boolean' ? (
+              <label className="af-setter__checkbox-row">
+                <input type="checkbox" checked={Boolean(val)}
+                  onChange={(e) => onChange({ ...action, [param.name]: e.target.checked } as Action)} />
+                {param.description || `启用 ${param.name}`}
+              </label>
+            ) : param.type === 'enum' && param.enum ? (
+              <select value={String(val)}
+                onChange={(e) => onChange({ ...action, [param.name]: e.target.value } as Action)}
+                className={`af-setter__select${hasFieldError ? ' af-setter__select--error' : ''}`}>
+                {param.enum.map((opt) => (
+                  <option key={String(opt.value)} value={String(opt.value)}>{opt.label} ({String(opt.value)})</option>
+                ))}
+              </select>
+            ) : param.type === 'number' ? (
+              <input type="number" value={val}
+                onChange={(e) => onChange({ ...action, [param.name]: Number(e.target.value) } as Action)}
+                className={`af-setter__input${inputErrorClass ? ` ${inputErrorClass}` : ''}`} placeholder={param.default ? String(param.default) : ''} />
+            ) : action.type === 'setState' && param.name === 'key' ? (
+              <VariableSelectInput
+                mode="single"
+                schema={schema}
+                value={String(val)}
+                placeholder={param.descriptionEn ?? param.name}
+                ariaLabel={`${action.type}.${param.name}`}
+                allowedCategories={['state']}
+                allowMissingSelections={true}
+                showTypeHint={false}
+                mapOptionToValue={(option) => (
+                  option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
+                )}
+                mapOptionToLabel={(option) => (
+                  option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
+                )}
+                normalizeOnCommit={normalizeSetStateKeyInput}
+                onChange={(nextValue) => {
+                  onChange({ ...action, [param.name]: nextValue } as Action);
+                }}
+              />
+            ) : useScopedSuggest ? (
+              <ScopedSuggestInput
+                value={String(val)}
+                suggestions={scopedSuggestions ?? []}
+                placeholder={param.descriptionEn ?? param.name}
+                ariaLabel={`${action.type}.${param.name}`}
+                inputClassName={inputErrorClass}
+                onCommit={(nextValue) => {
+                  onChange({ ...action, [param.name]: nextValue } as Action);
+                }}
+              />
+            ) : param.allowExpression !== false ? (
+              <ExpressionInput
+                value={typeof val === 'object' ? JSON.stringify(val) : String(val)}
+                onChange={(text) => {
+                  let v: any = text;
+                  if (param.type === 'object' || param.type === 'array') { try { v = JSON.parse(text); } catch { /* keep */ } }
+                  const current = (action as any)[param.name];
+                  if (v === current) return;
+                  if (typeof v === 'object' && typeof current === 'object' && JSON.stringify(v) === JSON.stringify(current)) return;
+                  onChange({ ...action, [param.name]: v } as Action);
+                }}
+                singleLine={true}
+                placeholder={param.descriptionEn ?? param.name}
+                className={`af-setter__expr-input${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
+              />
+            ) : (
+              <input type="text"
+                value={typeof val === 'object' ? JSON.stringify(val) : String(val)}
+                onChange={(e) => {
+                  let v: any = e.target.value;
+                  if (param.type === 'object' || param.type === 'array') { try { v = JSON.parse(e.target.value); } catch { /* keep */ } }
+                  onChange({ ...action, [param.name]: v } as Action);
+                }}
+                className={`af-setter__input${inputErrorClass ? ` ${inputErrorClass}` : ''}`}
+                placeholder={param.descriptionEn ?? param.name} />
+            )}
+            {hasFieldError && currentFieldErrorMessage ? (
+              <div className="af-setter__field-error-message">{currentFieldErrorMessage}</div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+
+// ===========================================================================
+// ActionCard — the core visual block
+// ===========================================================================
+
+function ActionCard({
+  action, index, dragProps, onDelete, isActive, onClick,
+  nested, onInsertInSubChain, onDeleteInSubChain, onChange, isOverlay,
+  actionUid,
+  flowId,
+  actionPath,
+  actionErrorCountMap,
+  fieldErrorCountMap,
+  fieldFirstMessageMap,
+  isBreakpoint,
+  onToggleBreakpoint,
+  currentActionKey,
+}: {
+  action: Action; index: number; dragProps?: any;
+  onDelete?: (() => void) | undefined;
+  isActive?: boolean | undefined;
+  onClick?: (() => void) | undefined;
+  nested?: boolean | undefined;
+  onInsertInSubChain?: ((subChainName: string, subIndex: number, type: string) => void) | undefined;
+  onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
+  onChange?: ((newAction: Action) => void) | undefined;
+  isOverlay?: boolean | undefined;
+  actionUid?: string | undefined;
+  flowId?: string | undefined;
+  actionPath?: string | undefined;
+  actionErrorCountMap?: Record<string, number> | undefined;
+  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
+  isBreakpoint?: ((actionKey: string) => boolean) | undefined;
+  onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  currentActionKey?: string | null | undefined;
+}) {
+  const meta = ACTION_TYPE_META[action.type] ?? { icon: 'Zap', color: '#71717a', group: 'unknown' };
+  const summary = getActionSummary(action);
+  const contract = ACTION_CONTRACTS[action.type];
+  const subChainDefs = contract?.subChains ?? [];
+  const hasBody = !isOverlay && ((isActive && onChange) || subChainDefs.length > 0);
+  const debugActionKey = flowId && actionPath ? `${flowId}@${actionPath}` : null;
+  const breakpointActive = debugActionKey ? Boolean(isBreakpoint?.(debugActionKey)) : false;
+  const executing = Boolean(debugActionKey && currentActionKey === debugActionKey);
+  const resolvedActionPath = actionPath ?? String(index);
+  const errorCount = actionErrorCountMap?.[resolvedActionPath] ?? 0;
+  const hasError = errorCount > 0;
+  const cssVars = { '--af-accent': meta.color } as React.CSSProperties;
+
+  // Derive sub-chain mutation handlers from onChange so they work at ANY nesting depth.
+  // If explicit onInsertInSubChain/onDeleteInSubChain are provided (top-level), use those.
+  // Otherwise, fall back to onChange-based handlers.
+  const effectiveInsertInSubChain = onInsertInSubChain ?? (
+    onChange ? (subName: string, subIdx: number, type: string) => {
+      const tmpl = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
+      const copy = { ...action } as any;
+      const c = Array.isArray(copy[subName]) ? [...copy[subName]] : [];
+      c.splice(subIdx, 0, { ...tmpl });
+      copy[subName] = c;
+      onChange(copy as Action);
+    } : undefined
+  );
+
+  const effectiveDeleteInSubChain = onDeleteInSubChain ?? (
+    onChange ? (subName: string, subIdx: number) => {
+      const copy = { ...action } as any;
+      const c = Array.isArray(copy[subName]) ? [...copy[subName]] : [];
+      c.splice(subIdx, 1);
+      copy[subName] = c;
+      onChange(copy as Action);
+    } : undefined
+  );
+
+  // onChangeAction for SubChainLane: when a nested card is modified,
+  // update that position in the sub-chain and propagate via onChange.
+  const makeChangeAction = onChange
+    ? (subName: string) => (subIdx: number, newSubAction: Action) => {
+        const copy = { ...action } as any;
+        const c = Array.isArray(copy[subName]) ? [...copy[subName]] : [];
+        c[subIdx] = newSubAction;
+        copy[subName] = c;
+        onChange(copy as Action);
+      }
+    : undefined;
+
+  const cardClasses = [
+    'af-card',
+    isActive && 'af-card--active',
+    hasError && 'af-card--error',
+    executing && 'af-card--executing',
+    nested && 'af-card--nested',
+    isOverlay && 'af-card--overlay',
+  ].filter(Boolean).join(' ');
+
+  return (
+    <div
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.();
+      }}
+      className={cardClasses}
+      style={cssVars}
+    >
+      <div className="af-card__accent" />
+
+      <div className="af-card__header">
+        {dragProps && (
+          <div className="af-card__drag-handle" {...dragProps}>
+            <span className="af-card__drag-dot" />
+            <span className="af-card__drag-dot" />
+            <span className="af-card__drag-dot" />
+          </div>
+        )}
+        <div className="af-card__icon" style={{ backgroundColor: `${meta.color}18` }}>
+          {renderIcon(meta.icon, nested ? 11 : 13, meta.color)}
+        </div>
+        <div className="af-card__text">
+          <span className="af-card__type">{action.type}</span>
+          <span className="af-card__summary">{summary}</span>
+        </div>
+        {hasError ? (
+          <span className="af-card__error-badge">{errorCount > 99 ? '99+' : errorCount}</span>
+        ) : null}
+        {debugActionKey && onToggleBreakpoint && !isOverlay && (
+          <button
+            className={`af-card__breakpoint${breakpointActive ? ' af-card__breakpoint--active' : ''}${executing ? ' af-card__breakpoint--executing' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleBreakpoint(debugActionKey);
+            }}
+            title={breakpointActive ? '移除断点' : '添加断点'}
+          >
+            <span className="af-card__breakpoint-dot" />
+          </button>
+        )}
+        {onDelete && !isOverlay && (
+          <button className="af-card__delete" onClick={(e) => { e.stopPropagation(); onDelete(); }} title="删除">
+            <Trash2 size={12} />
+          </button>
+        )}
+      </div>
+
+      {hasBody && (
+        <div className="af-card__body">
+          {isActive && onChange && (
+            <InlineActionSetter
+              action={action}
+              contract={contract}
+              onChange={onChange}
+              fieldErrorCount={fieldErrorCountMap?.[resolvedActionPath]}
+              fieldFirstMessage={fieldFirstMessageMap?.[resolvedActionPath]}
+            />
+          )}
+
+          {subChainDefs.length > 0 && (
+            <div className="af-lanes">
+              {subChainDefs.map((def, defIdx) => {
+                const chainData = (action as any)[def.name];
+                const chain: ActionChain = Array.isArray(chainData) ? chainData : [];
+                const isError = def.name.includes('Error') || def.name.includes('catch') || def.name === 'else' || def.name === 'onCancel';
+                const isFinal = def.name.includes('Finally') || def.name === 'finally';
+                const subColor = isError ? '#ef4444' : isFinal ? '#94a3b8' : meta.color;
+                // Only top-level cards register sub-chains as droppable targets
+                const laneDropId = !nested && !isOverlay && actionUid
+                  ? `lane:${actionUid}:${def.name}`
+                  : undefined;
+                return (
+                  <SubChainLane
+                    key={def.name}
+                    droppableId={laneDropId}
+                    label={def.name}
+                    color={subColor}
+                    chain={chain}
+                    isPrimary={isPrimaryBranch(def.name) || defIdx === 0}
+                    onInsertAction={(subIdx, type) => effectiveInsertInSubChain?.(def.name, subIdx, type)}
+                    onDeleteAction={(subIdx) => effectiveDeleteInSubChain?.(def.name, subIdx)}
+                    onChangeAction={makeChangeAction?.(def.name)}
+                    {...(flowId ? { flowId } : {})}
+                    parentActionPath={actionPath ?? String(index)}
+                    actionErrorCountMap={actionErrorCountMap}
+                    fieldErrorCountMap={fieldErrorCountMap}
+                    fieldFirstMessageMap={fieldFirstMessageMap}
+                    isBreakpoint={isBreakpoint}
+                    onToggleBreakpoint={onToggleBreakpoint}
+                    currentActionKey={currentActionKey}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+// ===========================================================================
+// SortableActionCard
+// ===========================================================================
+
+export function SortableActionCard({
+  id, action, index, onDelete, isActive, onClick,
+  onInsertInSubChain, onDeleteInSubChain, onChange,
+  actionErrorCountMap, fieldErrorCountMap, fieldFirstMessageMap,
+  flowId, actionPath, isBreakpoint, onToggleBreakpoint, currentActionKey,
+}: {
+  id: string; action: Action; index: number;
+  onDelete?: (() => void) | undefined;
+  isActive?: boolean | undefined;
+  onClick?: (() => void) | undefined;
+  onInsertInSubChain?: ((subChainName: string, subIndex: number, type: string) => void) | undefined;
+  onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
+  onChange?: ((newAction: Action) => void) | undefined;
+  actionErrorCountMap?: Record<string, number> | undefined;
+  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
+  flowId?: string | undefined;
+  actionPath: string;
+  isBreakpoint?: ((actionKey: string) => boolean) | undefined;
+  onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  currentActionKey?: string | null | undefined;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 10 : 1,
+    position: 'relative',
+  };
+  return (
+    <div ref={setNodeRef} style={style} className={isDragging ? 'af-card--dragging' : ''}>
+      <ActionCard
+        action={action} index={index}
+        actionUid={id}
+        dragProps={{ ...attributes, ...listeners }}
+        isActive={!isDragging && (isActive ?? false)}
+        onClick={onClick ?? undefined}
+        {...(onDelete ? { onDelete } : {})}
+        onInsertInSubChain={onInsertInSubChain}
+        onDeleteInSubChain={onDeleteInSubChain}
+        onChange={onChange}
+        actionErrorCountMap={actionErrorCountMap}
+        fieldErrorCountMap={fieldErrorCountMap}
+        fieldFirstMessageMap={fieldFirstMessageMap}
+        {...(flowId ? { flowId } : {})}
+        actionPath={actionPath}
+        isBreakpoint={isBreakpoint}
+        onToggleBreakpoint={onToggleBreakpoint}
+        currentActionKey={currentActionKey}
+      />
+    </div>
+  );
+}
+
+
+// ===========================================================================
+// MethodParamsEditor
+// ===========================================================================
+
+function MethodParamsEditor({
+  params = [], onChange,
+}: {
+  params: string[] | undefined;
+  onChange: (newParams: string[]) => void;
+}) {
+  const [editingParams, setEditingParams] = useState<string[]>([...params]);
+  const [isEditing, setIsEditing] = useState(false);
+
+  // Sync when prop changes
+  useEffect(() => { setEditingParams([...params]); }, [params, isEditing]);
+
+  const handleSave = () => {
+    const cleaned = editingParams.map((p) => p.trim()).filter((p) => p.length > 0);
+    onChange(cleaned);
+    setIsEditing(false);
+  };
+
+  if (!isEditing) {
+    return (
+      <div className="af-params">
+        <div className="af-params__label">参数 (Params)</div>
+        <div className="af-params__list">
+          {params.length === 0 ? (
+            <span className="af-params__empty">无参数</span>
+          ) : (
+            params.map((p, i) => <span key={i} className="af-params__tag">{p}</span>)
+          )}
+          <button onClick={() => setIsEditing(true)} className="af-params__edit-btn">编辑</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="af-params af-params--editing">
+      <div className="af-params__label">参数 (Params)</div>
+      <div className="af-params__edit-list">
+        {editingParams.map((p, i) => (
+          <div key={i} className="af-params__input-row">
+            <input
+              autoFocus={i === editingParams.length - 1}
+              value={p}
+              onChange={(e) => {
+                const copy = [...editingParams];
+                copy[i] = e.target.value.replace(/[^a-zA-Z0-9_]/g, '');
+                setEditingParams(copy);
+              }}
+              placeholder="参数名"
+              className="af-params__input"
+            />
+            <button
+              onClick={() => setEditingParams(editingParams.filter((_, idx) => idx !== i))}
+              className="af-params__del-btn"
+            ><X size={12} /></button>
+          </div>
+        ))}
+        <button
+          onClick={() => setEditingParams([...editingParams, ''])}
+          className="af-params__add-btn"
+        >
+          <Plus size={12} /> 添加参数
+        </button>
+      </div>
+      <div className="af-params__actions">
+        <button onClick={() => setIsEditing(false)} className="af-params__btn">取消</button>
+        <button onClick={handleSave} className="af-params__btn af-params__btn--primary">保存</button>
+      </div>
+    </div>
+  );
+}
+
+
+// ===========================================================================
+// CategoryIcon
+// ===========================================================================
+
+function CategoryIcon({ category }: { category: ActionFlowDef['category'] }) {
+  switch (category) {
+    case 'method': return <Terminal size={15} strokeWidth={1.5} className="af-list-item__icon" style={{ color: 'var(--color-primary)' }} />;
+    case 'datasource': return <Globe size={15} strokeWidth={1.5} className="af-list-item__icon" style={{ color: '#22c55e' }} />;
+    case 'lifecycle': return <Play size={15} strokeWidth={1.5} className="af-list-item__icon" style={{ color: '#ec4899' }} />;
+    case 'watcher': return <Eye size={15} strokeWidth={1.5} className="af-list-item__icon" style={{ color: '#06b6d4' }} />;
+    default: return <Code size={15} strokeWidth={1.5} className="af-list-item__icon" style={{ color: 'var(--color-text-muted)' }} />;
+  }
+}
+
+function ActionListItem({
+  name, category, actionCount, extra, isActive = false, onClick, onDelete,
+}: {
+  name: string; category: ActionFlowDef['category']; actionCount: number;
+  extra?: string | undefined; isActive?: boolean | undefined;
+  onClick: () => void; onDelete?: ((e: React.MouseEvent) => void) | undefined;
+}) {
+  return (
+    <div onClick={onClick} className={`af-list-item${isActive ? ' af-list-item--active' : ''}`}>
+      <CategoryIcon category={category} />
+      <div className="af-list-item__text">
+        <span className="af-list-item__name">{name}</span>
+        <div className="af-list-item__meta">
+          <span>{actionCount} actions</span>
+          {extra && <span>{extra}</span>}
+        </div>
+      </div>
+      {onDelete && (
+        <button onClick={onDelete} className="af-list-item__delete" title="删除逻辑流">
+          <Trash2 size={12} />
+        </button>
+      )}
+      <ChevronRight size={14} strokeWidth={1.5} className="af-list-item__chevron" />
+    </div>
+  );
+}
+
+
+// ===========================================================================
+// LogicOverlay — the full Action flow editor panel
+// ===========================================================================
+
+export interface LogicOverlayProps {
+  schema: PageSchema;
+  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+  selectedId: string;
+  onClose: () => void;
+  diagnostics?: LogicFlowDiagnosticProjection | undefined;
+  debugFileId?: string | undefined;
+  isBreakpoint?: ((actionKey: string) => boolean) | undefined;
+  onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
+  currentActionKey?: string | null | undefined;
+}
+
+export function LogicOverlay({
+  schema,
+  onPatchSchema,
+  selectedId,
+  onClose,
+  diagnostics,
+  debugFileId,
+  isBreakpoint,
+  onToggleBreakpoint,
+  currentActionKey,
+}: LogicOverlayProps) {
+  const { t } = useTranslation('pluginSetter');
+
+  const [selectedActionIndex, setSelectedActionIndex] = useState<number | null>(null);
+  const [editingMode, setEditingMode] = useState(false);
+  const [editingJson, setEditingJson] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const actionIdMapRef = useRef<WeakMap<object, string>>(new WeakMap<object, string>());
+  const nextActionIdRef = useRef(1);
+  const lastFlowIdRef = useRef<string | undefined>(undefined);
+
+  const flowList = useMemo(() => buildActionFlowList(schema), [schema]);
+  const selectedFlow = useMemo(() => flowList.find((f) => f.id === selectedId), [flowList, selectedId]);
+  const selectedMethodParamVariables = useMemo(
+    () => (
+      selectedFlow?.category === 'method'
+        ? buildMethodParamVariableOptions(selectedFlow.params)
+        : []
+    ),
+    [selectedFlow?.category, selectedFlow?.params],
+  );
+  const [sortableItems, setSortableItems] = useState<{ id: string; action: Action }[]>([]);
+  const selectedMethodKey = selectedFlow?.category === 'method' ? selectedFlow.name : undefined;
+  const selectedMethodErrorCount = selectedMethodKey
+    ? (diagnostics?.methodErrorCount?.[selectedMethodKey] ?? 0)
+    : 0;
+  const selectedActionErrorCountMap = selectedMethodKey
+    ? (diagnostics?.actionErrorCount?.[selectedMethodKey] ?? {})
+    : {};
+  const selectedFieldErrorCountMap = selectedMethodKey
+    ? (diagnostics?.fieldErrorCount?.[selectedMethodKey] ?? {})
+    : {};
+  const selectedFieldFirstMessageMap = selectedMethodKey
+    ? (diagnostics?.fieldFirstMessage?.[selectedMethodKey] ?? {})
+    : {};
+
+  const getActionUid = useCallback((action: Action): string => {
+    const actionObject = action as unknown as object;
+    const existing = actionIdMapRef.current.get(actionObject);
+    if (existing) {
+      return existing;
+    }
+    const created = `af-action-${nextActionIdRef.current++}`;
+    actionIdMapRef.current.set(actionObject, created);
+    return created;
+  }, []);
+
+  useEffect(() => { setSelectedActionIndex(null); }, [selectedFlow?.id]);
+
+  useEffect(() => {
+    if (selectedActionIndex !== null) {
+      return;
+    }
+    if (!selectedMethodKey) {
+      return;
+    }
+    const firstActionPath = diagnostics?.firstActionPathByMethod?.[selectedMethodKey];
+    if (!firstActionPath) {
+      return;
+    }
+    const rootIndex = Number(firstActionPath.split('.')[0]);
+    if (!Number.isInteger(rootIndex) || rootIndex < 0) {
+      return;
+    }
+    setSelectedActionIndex(rootIndex);
+  }, [diagnostics?.firstActionPathByMethod, selectedActionIndex, selectedMethodKey]);
+
+  useEffect(() => {
+    if (selectedFlow) {
+      setEditingJson(JSON.stringify(selectedFlow.body, null, 2));
+      setEditError(null);
+      setSortableItems((prev) => {
+        const flowChanged = lastFlowIdRef.current !== selectedFlow.id;
+        lastFlowIdRef.current = selectedFlow.id;
+        if (flowChanged) {
+          return selectedFlow.body.map((action) => ({ id: getActionUid(action), action }));
+        }
+
+        const usedPrev = new Set<number>();
+        const allowIndexFallback = prev.length === selectedFlow.body.length;
+        const next = selectedFlow.body.map((action, index) => {
+          const byRefIndex = prev.findIndex((item, prevIndex) => (
+            !usedPrev.has(prevIndex) && item.action === action
+          ));
+          if (byRefIndex >= 0) {
+            usedPrev.add(byRefIndex);
+            return { id: prev[byRefIndex]!.id, action };
+          }
+
+          if (allowIndexFallback) {
+            const prevAtIndex = prev[index];
+            if (prevAtIndex && !usedPrev.has(index)) {
+              usedPrev.add(index);
+              return { id: prevAtIndex.id, action };
+            }
+          }
+
+          return { id: getActionUid(action), action };
+        });
+
+        if (
+          next.length === prev.length &&
+          next.every((item, idx) => {
+            const prevItem = prev[idx];
+            return Boolean(prevItem && prevItem.id === item.id && prevItem.action === item.action);
+          })
+        ) {
+          return prev;
+        }
+        return next;
+      });
+      return;
+    }
+    lastFlowIdRef.current = undefined;
+    setSortableItems([]);
+  }, [getActionUid, selectedFlow?.id, selectedFlow?.body]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  // Custom collision detection: prioritize sub-chain lane droppables
+  // over sortable item slots when the pointer is within a lane.
+  const multiContainerCollision: CollisionDetection = useCallback((args) => {
+    // Check if pointer is within any droppable zone
+    const pointerCollisions = pointerWithin(args);
+    const laneHits = pointerCollisions.filter((c) => String(c.id).startsWith('lane:'));
+    if (laneHits.length > 0) return laneHits;
+    // Fall back to closest-center for normal sortable reordering
+    return closestCenter(args);
+  }, []);
+
+  const patchFlowBody = (newBody: ActionChain) => {
+    if (!onPatchSchema || !schema || !selectedFlow || selectedFlow.category !== 'method') return;
+    onPatchSchema({
+      ...schema,
+      methods: { ...(schema.methods ?? {}), [selectedFlow.name]: { ...schema.methods?.[selectedFlow.name], body: newBody as any } },
+    });
+  };
+
+  const patchFlowParams = (newParams: string[]) => {
+    if (!onPatchSchema || !schema || !selectedFlow || selectedFlow.category !== 'method') return;
+    onPatchSchema({
+      ...schema,
+      methods: { ...(schema.methods ?? {}), [selectedFlow.name]: { ...schema.methods?.[selectedFlow.name], body: selectedFlow.body as any, params: newParams } },
+    });
+  };
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(String(event.active.id));
+    setSelectedActionIndex(null);
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    setActiveDragId(null);
+    const { active, over } = event;
+    if (!over || !selectedFlow || !schema || !onPatchSchema) return;
+
+    const overId = String(over.id);
+
+    // ---- Cross-container drop: root → sub-chain lane ----
+    if (overId.startsWith('lane:')) {
+      const parts = overId.split(':'); // "lane:{actionUid}:{subChainName}"
+      const targetActionUid = parts[1];
+      const targetSubChain = parts.slice(2).join(':'); // handles colons in name
+      const draggedIdx = sortableItems.findIndex((s) => s.id === active.id);
+      const targetIdx = sortableItems.findIndex((s) => s.id === targetActionUid);
+      if (draggedIdx < 0) return;
+      if (targetIdx < 0) return;
+
+      const draggedAction = selectedFlow.body[draggedIdx];
+      const newBody = [...selectedFlow.body];
+      // Remove from root
+      newBody.splice(draggedIdx, 1);
+      // Compute parent index from sortable order (stable even when action objects are cloned)
+      const parentIdx = draggedIdx < targetIdx ? targetIdx - 1 : targetIdx;
+      if (parentIdx < 0 || parentIdx >= newBody.length) return;
+      // Insert into sub-chain
+      const parentCopy = { ...newBody[parentIdx] } as any;
+      const chain = Array.isArray(parentCopy[targetSubChain]) ? [...parentCopy[targetSubChain]] : [];
+      chain.push({ ...draggedAction });
+      parentCopy[targetSubChain] = chain;
+      newBody[parentIdx] = parentCopy;
+      patchFlowBody(newBody);
+      return;
+    }
+
+    // ---- Normal reorder within root ----
+    if (active.id === over.id) return;
+    const oldIndex = sortableItems.findIndex((s) => s.id === active.id);
+    const newIndex = sortableItems.findIndex((s) => s.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+    patchFlowBody(arrayMove(selectedFlow.body, oldIndex, newIndex));
+  };
+
+  const handleSaveActionChain = () => {
+    if (!selectedFlow || !onPatchSchema || !schema) return;
+    try {
+      const parsed = JSON.parse(editingJson);
+      if (!Array.isArray(parsed)) throw new Error('ActionChain must be an Array');
+      patchFlowBody(parsed);
+      setEditingMode(false);
+      setEditError(null);
+    } catch (e: any) {
+      setEditError(e.message);
+    }
+  };
+
+  const insertActionAt = (index: number, type: string) => {
+    if (!selectedFlow || !schema) return;
+    const template = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
+    const newBody = [...selectedFlow.body];
+    newBody.splice(index, 0, { ...template } as unknown as Action);
+    patchFlowBody(newBody);
+  };
+
+  if (!selectedFlow) return null;
+
+  const canEdit = !!onPatchSchema && selectedFlow.category === 'method';
+  const debugFlowId = selectedFlow.category === 'method' && debugFileId ? selectedFlow.id : undefined;
+  const activeDragAction = activeDragId ? sortableItems.find((s) => s.id === activeDragId)?.action : undefined;
+
+  return (
+    <ExpressionSchemaProvider schema={schema} extraVariables={selectedMethodParamVariables}>
+    <div className="action-flow">
+      <div className="action-flow__header">
+        <div className="action-flow__header-left">
+          <CategoryIcon category={selectedFlow.category} />
+          <h3 className={`action-flow__header-title${selectedMethodErrorCount > 0 ? ' action-flow__header-title--error' : ''}`}>
+            {selectedFlow.name}
+          </h3>
+          {selectedMethodErrorCount > 0 ? (
+            <span className="action-flow__header-error-badge">
+              {selectedMethodErrorCount > 99 ? '99+' : selectedMethodErrorCount}
+            </span>
+          ) : null}
+        </div>
+        <div className="action-flow__header-right">
+          {canEdit && (
+            <button
+              onClick={() => { setEditingMode(!editingMode); setEditingJson(JSON.stringify(selectedFlow.body, null, 2)); setEditError(null); }}
+              className={`action-flow__header-btn${editingMode ? ' action-flow__header-btn--active' : ''}`}
+            >
+              <Edit3 size={12} />
+              {editingMode ? '退出编辑' : 'JSON'}
+            </button>
+          )}
+          <button onClick={onClose} className="action-flow__close-btn" title="关闭"><X size={14} /></button>
+        </div>
+      </div>
+
+      <div className="action-flow__body">
+        {canEdit && !editingMode && (
+          <MethodParamsEditor
+            params={selectedFlow.params}
+            onChange={patchFlowParams}
+          />
+        )}
+        
+        {editingMode ? (
+          <div className="action-flow__json-editor">
+            <textarea value={editingJson} onChange={(e) => setEditingJson(e.target.value)} className="action-flow__json-textarea" />
+            {editError && <div className="action-flow__json-error">{editError}</div>}
+            <div className="action-flow__json-actions">
+              <button onClick={handleSaveActionChain} className="action-flow__save-btn"><Check size={14} /> 保存修改</button>
+            </div>
+          </div>
+        ) : selectedFlow.body.length === 0 ? (
+          <div className="action-flow__empty">
+            <div className="action-flow__empty-icon"><Zap size={20} /></div>
+            <span>暂无 Action 定义</span>
+            {canEdit && <ConnectorInsertPoint onInsert={(type) => insertActionAt(0, type)} />}
+          </div>
+        ) : (
+          <div className="action-flow__canvas">
+            <DndContext sensors={sensors} collisionDetection={multiContainerCollision} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+              <SortableContext items={sortableItems.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+                {canEdit && <ConnectorInsertPoint onInsert={(type) => insertActionAt(0, type)} />}
+                {sortableItems.map((item, index) => (
+                  <React.Fragment key={item.id}>
+                    <div style={{ width: '100%' }}>
+                      <SortableActionCard
+                        id={item.id} action={item.action} index={index}
+                        isActive={selectedActionIndex === index}
+                        onClick={() => setSelectedActionIndex(selectedActionIndex === index ? null : index)}
+                        onDelete={canEdit ? () => { const b = [...selectedFlow.body]; b.splice(index, 1); patchFlowBody(b); setSelectedActionIndex(null); } : undefined}
+                        onInsertInSubChain={(sub, subIdx, type) => {
+                          if (!canEdit) return;
+                          const tmpl = ACTION_CONTRACTS[type]?.defaultTemplate ?? { type };
+                          const b = [...selectedFlow.body];
+                          const copy = { ...b[index] } as any;
+                          const c = Array.isArray(copy[sub]) ? [...copy[sub]] : [];
+                          c.splice(subIdx, 0, { ...tmpl });
+                          copy[sub] = c; b[index] = copy;
+                          patchFlowBody(b);
+                        }}
+                        onDeleteInSubChain={(sub, subIdx) => {
+                          if (!canEdit) return;
+                          const b = [...selectedFlow.body];
+                          const copy = { ...b[index] } as any;
+                          const c = Array.isArray(copy[sub]) ? [...copy[sub]] : [];
+                          c.splice(subIdx, 1);
+                          copy[sub] = c; b[index] = copy;
+                          patchFlowBody(b);
+                        }}
+                        onChange={(newAction) => { if (!canEdit) return; const b = [...selectedFlow.body]; b[index] = newAction; patchFlowBody(b); }}
+                        actionErrorCountMap={selectedActionErrorCountMap}
+                        fieldErrorCountMap={selectedFieldErrorCountMap}
+                        fieldFirstMessageMap={selectedFieldFirstMessageMap}
+                        {...(debugFlowId ? { flowId: debugFlowId } : {})}
+                        actionPath={String(index)}
+                        isBreakpoint={isBreakpoint}
+                        onToggleBreakpoint={onToggleBreakpoint}
+                        currentActionKey={currentActionKey}
+                      />
+                    </div>
+                    {canEdit && <ConnectorInsertPoint onInsert={(type) => insertActionAt(index + 1, type)} />}
+                  </React.Fragment>
+                ))}
+              </SortableContext>
+              <DragOverlay dropAnimation={null}>
+                {activeDragAction ? <ActionCard action={activeDragAction} index={0} isOverlay /> : null}
+              </DragOverlay>
+            </DndContext>
+          </div>
+        )}
+      </div>
+    </div>
+    </ExpressionSchemaProvider>
+  );
+}
+
+
+// ===========================================================================
+// Palette helper
+// ===========================================================================
+
+export function buildLogicFlowPaletteAssets(): PaletteAssetGroup[] {
+  const groupNames: Record<string, string> = {
+    state: '状态与属性', data: '数据加载', nav: '路由导航', feedback: '消息反馈',
+    overlay: '视图覆盖', form: '表单控制', flow: '逻辑控制', advanced: '高级能力',
+  };
+  const groupsObj: Record<string, any[]> = {};
+  Object.keys(groupNames).forEach((g) => { groupsObj[g] = []; });
+  Object.entries(ACTION_TYPE_META).forEach(([type, meta]) => {
+    if (groupsObj[meta.group]) {
+      groupsObj[meta.group]!.push({
+        id: type, type, name: type, description: meta.description || type,
+        icon: meta.icon, color: meta.color, sourceType: 'logic-flow',
+        groupId: meta.group, groupName: groupNames[meta.group] || meta.group,
+        insertable: true, draggable: false,
+        visibility: { sidebar: true, 'quick-insert': true, 'edge-insert': true },
+        dragPayload: { kind: 'component', type },
+      });
+    }
+  });
+  return Object.keys(groupsObj)
+    .map((groupId) => ({ id: groupId, name: groupNames[groupId] || groupId, assets: groupsObj[groupId]! }))
+    .filter((g) => g.assets && g.assets.length > 0);
+}

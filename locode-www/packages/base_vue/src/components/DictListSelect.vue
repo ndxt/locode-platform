@@ -8,8 +8,8 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
+import { useStore } from 'vuex'
 import { dictApi } from '@/api'
-import { getCache } from '@/utils'
 
 const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
@@ -17,7 +17,8 @@ const props = defineProps({
   readonly: { type: Boolean, default: false },
 })
 const emits = defineEmits(['update:value', 'change'])
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -27,7 +28,7 @@ const options = ref([])
 const reload = async () => {
   options.value = []
   const { code, data: { objList } = {} } = await dictApi.list({
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     pageSize: -1,
   })
   if (code === 0 && objList && objList.length) {

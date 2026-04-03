@@ -16,7 +16,7 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { cloneDeep } from 'lodash'
 import { helpApi } from '@/api'
-import { getCache, flatTree, buildTree, disabledSubs } from '@/utils'
+import { flatTree, buildTree, disabledSubs } from '@/utils'
 import { Form, Modal } from '@/components'
 import { toolbarItems } from '../../form_items'
 
@@ -29,7 +29,7 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const route = useRoute()
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const appInfo = computed(() => store.state.appInfo)
 const moduleId = computed(() => route.query.moduleId)
 const loading = ref(false)
@@ -39,7 +39,7 @@ const after = async read => {
     const { applicationId, appName } = appInfo.value
     const { row, parent, treeData } = props
     Object.assign(formData, {
-        topUnit: userInfo.topUnit,
+        topUnit: topUnit.value,
         applicationId,
         appName,
         moduleId: moduleId.value,

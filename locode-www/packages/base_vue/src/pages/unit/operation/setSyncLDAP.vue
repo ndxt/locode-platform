@@ -1,11 +1,5 @@
 <template>
-  <Modal
-    :title="`${row ? '修改' : '新建'}同步目录`"
-    :width="700"
-    :after="after"
-    :submit="submit"
-    :close="close"
-  >
+  <Modal :title="`${row ? '修改' : '新建'}同步目录`" :width="700" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
@@ -26,10 +20,10 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue';
+import { ref, reactive, computed } from 'vue';
+import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
 import { ldapApi } from '@/api';
-import { getCache } from '@/utils';
 import { Modal, Form } from '@/components';
 import { setSyncLDAPItem } from '../form_items';
 import Codemirror from 'codemirror-editor-vue3';
@@ -43,7 +37,8 @@ const props = defineProps({
 });
 const emits = defineEmits(['ok']);
 const FormRef = ref(null);
-const userInfo = getCache('userInfo');
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false);
 const formData = reactive({});
 const cmOptions = {
@@ -64,7 +59,7 @@ const after = async (read) => {
     }
     Object.assign(formData, row);
   } else {
-    formData.topUnit = userInfo.topUnit;
+    formData.topUnit = topUnit.value;
   }
 };
 const submit = async () => {

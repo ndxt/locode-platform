@@ -10,6 +10,10 @@ import {
   safeJsonSnapshot,
   toExpressionDataSources,
 } from './shared';
+import {
+  createRuntimeDebugRequestId,
+  type RuntimeDebugEventHandler,
+} from './debug-events';
 
 interface DataSourceRuntimeState {
   data: any;
@@ -18,6 +22,11 @@ interface DataSourceRuntimeState {
 }
 
 type DataSourceRuntimeContext = Pick<ExpressionContext, 'params' | 'computed' | 'refs'>;
+
+interface DataSourceRuntimeOptions {
+  onDebugEvent?: RuntimeDebugEventHandler;
+}
+
 const EMPTY_DS_ENTRY: DataSourceRuntimeState = {
   data: null,
   loading: false,
@@ -66,6 +75,7 @@ export function useDataSources(
   state: Record<string, any>,
   executeActions: (actions: ActionChain, extra?: Record<string, any>) => Promise<void>,
   getRuntimeContext?: () => Partial<DataSourceRuntimeContext>,
+  options?: DataSourceRuntimeOptions,
 ): Record<string, any> {
   const [dsState, setDsState] = useState<Record<string, DataSourceRuntimeState>>(() =>
     createInitialDsState(dataSources),
@@ -119,13 +129,32 @@ export function useDataSources(
       if (controller) {
         requestInit.signal = controller.signal;
       }
+      const requestId = createRuntimeDebugRequestId('datasource');
+      const startedAt = Date.now();
+
+      options?.onDebugEvent?.({
+        source: 'datasource',
+        phase: 'start',
+        requestId,
+        timestamp: startedAt,
+        request: {
+          method,
+          url: requestUrl,
+          headers,
+          ...(params && Object.keys(params).length > 0 ? { query: params as Record<string, unknown> } : {}),
+          ...(method !== 'GET' ? { data } : {}),
+          dataSource: name,
+        },
+      });
 
       let responseData: any = null;
       let error: any = null;
       const isLatestActive = () => mountedRef.current && requestSeqRef.current[name] === currentSeq;
+      let responseStatus: number | undefined;
 
       try {
         const response = await fetch(requestUrl, requestInit);
+        responseStatus = response.status;
         const contentType = response.headers.get('content-type') ?? '';
         responseData = contentType.includes('application/json')
           ? await response.json()
@@ -152,6 +181,26 @@ export function useDataSources(
         if (isLatestActive() && def.onSuccess) {
           await executeActions(def.onSuccess, { dataSource: name, response: responseData });
         }
+
+        if (isLatestActive()) {
+          options?.onDebugEvent?.({
+            source: 'datasource',
+            phase: 'success',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            ...(responseStatus !== undefined ? { status: responseStatus } : {}),
+            request: {
+              method,
+              url: requestUrl,
+              headers,
+              ...(params && Object.keys(params).length > 0 ? { query: params as Record<string, unknown> } : {}),
+              ...(method !== 'GET' ? { data } : {}),
+              dataSource: name,
+            },
+            response: responseData,
+          });
+        }
       } catch (fetchError) {
         if ((fetchError as any)?.name === 'AbortError') {
           return;
@@ -164,6 +213,27 @@ export function useDataSources(
 
         if (isLatestActive() && def.onError) {
           await executeActions(def.onError, { dataSource: name, error: fetchError });
+        }
+
+        if (isLatestActive()) {
+          options?.onDebugEvent?.({
+            source: 'datasource',
+            phase: 'error',
+            requestId,
+            timestamp: Date.now(),
+            duration: Date.now() - startedAt,
+            ...(responseStatus !== undefined ? { status: responseStatus } : {}),
+            request: {
+              method,
+              url: requestUrl,
+              headers,
+              ...(params && Object.keys(params).length > 0 ? { query: params as Record<string, unknown> } : {}),
+              ...(method !== 'GET' ? { data } : {}),
+              dataSource: name,
+            },
+            ...(responseData !== null ? { response: responseData } : {}),
+            error: fetchError,
+          });
         }
       } finally {
         if (abortControllerRef.current[name] === controller) {
@@ -183,7 +253,7 @@ export function useDataSources(
         }
       }
     },
-    [executeActions, getRuntimeContext, state],
+    [executeActions, getRuntimeContext, options?.onDebugEvent, state],
   );
 
   useEffect(() => {

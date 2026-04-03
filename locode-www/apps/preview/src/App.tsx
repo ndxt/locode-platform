@@ -65,7 +65,20 @@ export function App() {
 
   // Don't render anything if we're in the OAuth popup
   if (window.opener && window.name === 'gitlab-oauth') {
-    return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#888', fontSize: 14 }}>授权完成，正在关闭窗口...</div>;
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          height: '100vh',
+          color: '#888',
+          fontSize: 14,
+        }}
+      >
+        授权完成，正在关闭窗口...
+      </div>
+    );
   }
 
   const { t: previewT } = useTranslation('preview');
@@ -76,10 +89,20 @@ export function App() {
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
-  const [projectList, setProjectList] = useState<{ id: string; name: string; gitlabProjectId?: number; branch?: string }[]>([]);
-  const [welcomeInitialMode, setWelcomeInitialMode] = useState<'new' | 'clone' | undefined>(undefined);
-  const [rendererUndoRedoStateByFile, setRendererUndoRedoStateByFile] = useState<Record<string, { canUndo: boolean; canRedo: boolean }>>({});
-  const activeRendererDispatchRef = useRef<{ save: () => void; undo: () => void; redo: () => void } | null>(null);
+  const [projectList, setProjectList] = useState<
+    { id: string; name: string; gitlabProjectId?: number; branch?: string }[]
+  >([]);
+  const [welcomeInitialMode, setWelcomeInitialMode] = useState<'new' | 'clone' | undefined>(
+    undefined,
+  );
+  const [rendererUndoRedoStateByFile, setRendererUndoRedoStateByFile] = useState<
+    Record<string, { canUndo: boolean; canRedo: boolean }>
+  >({});
+  const activeRendererDispatchRef = useRef<{
+    save: () => void;
+    undo: () => void;
+    redo: () => void;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { confirm: dialogConfirm, prompt: dialogPrompt, DialogPortal } = useDialog();
 
@@ -87,7 +110,8 @@ export function App() {
   useEffect(() => {
     const handleOpenProjectManager = () => setShowProjectManager(true);
     window.addEventListener('shenbi:open-project-manager', handleOpenProjectManager);
-    return () => window.removeEventListener('shenbi:open-project-manager', handleOpenProjectManager);
+    return () =>
+      window.removeEventListener('shenbi:open-project-manager', handleOpenProjectManager);
   }, []);
 
   const persistenceAdapter = useMemo(() => new LocalWorkspacePersistenceAdapter(), []);
@@ -114,13 +138,17 @@ export function App() {
   // Load project list for the project switcher dropdown
   useEffect(() => {
     void loadProjectList().then((list) => {
-      const sorted = list.sort((a: ActiveProjectConfig, b: ActiveProjectConfig) => b.lastOpenedAt - a.lastOpenedAt);
-      setProjectList(sorted.map((p: ActiveProjectConfig) => ({
-        id: p.id ?? p.vfsProjectId,
-        name: p.projectName,
-        ...(p.gitlabProjectId !== undefined ? { gitlabProjectId: p.gitlabProjectId } : {}),
-        ...(p.branch !== undefined ? { branch: p.branch } : {}),
-      })));
+      const sorted = list.sort(
+        (a: ActiveProjectConfig, b: ActiveProjectConfig) => b.lastOpenedAt - a.lastOpenedAt,
+      );
+      setProjectList(
+        sorted.map((p: ActiveProjectConfig) => ({
+          id: p.id ?? p.vfsProjectId,
+          name: p.projectName,
+          ...(p.gitlabProjectId !== undefined ? { gitlabProjectId: p.gitlabProjectId } : {}),
+          ...(p.branch !== undefined ? { branch: p.branch } : {}),
+        })),
+      );
     });
   }, [projectState.activeProjectConfig]);
 
@@ -134,16 +162,18 @@ export function App() {
   const initialScenarioSnapshots = useMemo(() => createInitialScenarioSnapshots(), []);
   const initialScenarioSchemas = useMemo(() => createInitialScenarioState(), []);
   const initialShellSchema = useMemo(() => createEmptyShellSchema(), []);
-  const scenarioOptions = useMemo<{ label: string; value: ScenarioKey }[]>(() => ([
-    { label: previewT('scenarios.userManagement'), value: 'user-management' },
-    { label: previewT('scenarios.formList'), value: 'form-list' },
-    { label: previewT('scenarios.tabsDetail'), value: 'tabs-detail' },
-    { label: previewT('scenarios.treeManagement'), value: 'tree-management' },
-    { label: previewT('scenarios.descriptions'), value: 'descriptions' },
-    { label: previewT('scenarios.drawerDetail'), value: 'drawer-detail' },
-    { label: previewT('scenarios.nineGrid'), value: 'nine-grid' },
-  ]), [currentLocale, previewT]);
-
+  const scenarioOptions = useMemo<{ label: string; value: ScenarioKey }[]>(
+    () => [
+      { label: previewT('scenarios.userManagement'), value: 'user-management' },
+      { label: previewT('scenarios.formList'), value: 'form-list' },
+      { label: previewT('scenarios.tabsDetail'), value: 'tabs-detail' },
+      { label: previewT('scenarios.treeManagement'), value: 'tree-management' },
+      { label: previewT('scenarios.descriptions'), value: 'descriptions' },
+      { label: previewT('scenarios.drawerDetail'), value: 'drawer-detail' },
+      { label: previewT('scenarios.nineGrid'), value: 'nine-grid' },
+    ],
+    [currentLocale, previewT],
+  );
 
   const {
     activeScenarioSnapshot,
@@ -167,12 +197,13 @@ export function App() {
     onError: (message) => {
       antd.message.error(message);
     },
-    createEditorInstance: () => createEditor({
-      initialSchema: createEmptyShellSchema(),
-      vfs,
-      tabManager,
-      projectId: runtimeProjectId,
-    }),
+    createEditorInstance: () =>
+      createEditor({
+        initialSchema: createEmptyShellSchema(),
+        vfs,
+        tabManager,
+        projectId: runtimeProjectId,
+      }),
   });
   const documentTabSnapshot = useTabManager(tabManager);
   const activeDocumentTab = useMemo(
@@ -189,7 +220,9 @@ export function App() {
       commands: fileEditor.commands,
     });
   }, [activeDocumentTab, fileEditor.commands, fileEditor.state]);
-  const [pageDocumentState, setPageDocumentState] = useState<ReturnType<PageDocumentProvider['getState']> | undefined>(() => {
+  const [pageDocumentState, setPageDocumentState] = useState<
+    ReturnType<PageDocumentProvider['getState']> | undefined
+  >(() => {
     return pageDocumentProvider?.getState();
   });
   useEffect(() => {
@@ -212,7 +245,10 @@ export function App() {
     }
 
     if (activeDocumentTab.fileType !== 'page') {
-      const undoRedoState = rendererUndoRedoStateByFile[activeDocumentTab.fileId] ?? { canUndo: false, canRedo: false };
+      const undoRedoState = rendererUndoRedoStateByFile[activeDocumentTab.fileId] ?? {
+        canUndo: false,
+        canRedo: false,
+      };
       return {
         state: {
           isDirty: activeDocumentTab.isDirty,
@@ -273,7 +309,8 @@ export function App() {
     activeDocument,
     dialogs: {
       confirmClose: (message: string) => dialogConfirm(message),
-      promptFileName: (defaultName: string) => dialogPrompt(previewT('prompt.enterFileName'), defaultName),
+      promptFileName: (defaultName: string) =>
+        dialogPrompt(previewT('prompt.enterFileName'), defaultName),
     },
   });
 
@@ -300,9 +337,10 @@ export function App() {
   });
 
   const activeSchema = appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema;
-  const shellSchemaName = appMode === 'shell' && workspaceState.tabSnapshot.tabs.length === 0
-    ? undefined
-    : activeSchema.name;
+  const shellSchemaName =
+    appMode === 'shell' && workspaceState.tabSnapshot.tabs.length === 0
+      ? undefined
+      : activeSchema.name;
   const handleExportJSON = useCallback(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
       return;
@@ -338,22 +376,27 @@ export function App() {
     updateScenarioSchema,
   });
 
-  const notifications = useMemo(() => ({
-    info: (message: string) => antd.message.info(message),
-    success: (message: string) => antd.message.success(message),
-    warning: (message: string) => antd.message.warning(message),
-    error: (message: string) => antd.message.error(message),
-  }), []);
-  const promptFileName = useCallback(async (defaultName: string) => {
-    return await dialogPrompt(previewT('prompt.enterFileName'), defaultName);
-  }, [dialogPrompt, previewT]);
+  const notifications = useMemo(
+    () => ({
+      info: (message: string) => antd.message.info(message),
+      success: (message: string) => antd.message.success(message),
+      warning: (message: string) => antd.message.warning(message),
+      error: (message: string) => antd.message.error(message),
+    }),
+    [],
+  );
+  const promptFileName = useCallback(
+    async (defaultName: string) => {
+      return await dialogPrompt(previewT('prompt.enterFileName'), defaultName);
+    },
+    [dialogPrompt, previewT],
+  );
   const { executePluginCommand: executeHostPluginCommand } = useEditorHostBridge({
     mode: appMode,
     shellCommands: fileEditor.commands,
     scenarioCommands: executeScenarioCommand,
-    activeFileId: appMode === 'shell'
-      ? shellSnapshot.currentFileId
-      : activeScenarioSnapshot.currentFileId,
+    activeFileId:
+      appMode === 'shell' ? shellSnapshot.currentFileId : activeScenarioSnapshot.currentFileId,
     schemaName: activeSchema.name,
     promptFileName,
   });
@@ -387,18 +430,20 @@ export function App() {
     updateScenarioSnapshot,
   ]);
 
-  const executeBaseCommand = useCallback((commandId: string, payload?: unknown) => {
-    return Promise.resolve(executeHostPluginCommand(commandId, payload));
-  }, [executeHostPluginCommand]);
+  const executeBaseCommand = useCallback(
+    (commandId: string, payload?: unknown) => {
+      return Promise.resolve(executeHostPluginCommand(commandId, payload));
+    },
+    [executeHostPluginCommand],
+  );
   const { executeCommand: executeAppCommand } = useHostCommandPolicy({
     executeBaseCommand,
     interceptors: [
       {
-        matches: (commandId) => (
-          appMode === 'shell'
-          && workspaceState.shellGenerationLock
-          && isCommandBlockedDuringGeneration(commandId)
-        ),
+        matches: (commandId) =>
+          appMode === 'shell' &&
+          workspaceState.shellGenerationLock &&
+          isCommandBlockedDuringGeneration(commandId),
         handle: () => {
           antd.message.warning(workspaceState.shellGenerationReason);
           return undefined;
@@ -440,157 +485,202 @@ export function App() {
 
   return (
     <>
-    <AppShell
-      workspaceId={PREVIEW_WORKSPACE_ID}
-      persistenceAdapter={persistenceAdapter}
-      renderMode={renderMode}
-      canvasReadOnly={workspaceState.shellGenerationLock}
-      title={getProjectDisplayName(projectState.activeProjectConfig)}
-      subtitle={
-        projectState.activeProjectConfig?.gitlabProjectId
-          ? projectState.activeProjectConfig.branch
-          : undefined
-      }
-      userAvatarUrl={projectState.gitlabUser?.avatarUrl}
-      userName={projectState.gitlabUser?.username}
-      branches={projectState.gitlabBranches.length > 0 ? projectState.gitlabBranches : undefined}
-      onBranchChange={projectState.handleBranchChange}
-      onLogout={projectState.gitlabUser ? projectState.handleLogout : undefined}
-      gitlabUrl={projectState.activeProjectConfig?.gitlabUrl}
-      onOpenProjectManager={() => setShowProjectManager(true)}
-      projectList={projectList}
-      activeProjectId={runtimeProjectId}
-      onSwitchProject={useCallback(async (projectId: string) => {
-        const list = await loadProjectList();
-        const target = list.find((p: ActiveProjectConfig) => (p.id ?? p.vfsProjectId) === projectId);
-        if (target) {
-          projectState.handleSelectProject(target);
+      <AppShell
+        workspaceId={PREVIEW_WORKSPACE_ID}
+        persistenceAdapter={persistenceAdapter}
+        renderMode={renderMode}
+        canvasReadOnly={workspaceState.shellGenerationLock}
+        title={getProjectDisplayName(projectState.activeProjectConfig)}
+        subtitle={
+          projectState.activeProjectConfig?.gitlabProjectId
+            ? projectState.activeProjectConfig.branch
+            : undefined
         }
-      }, [projectState])}
-      onNewProject={useCallback(() => {
-        setShowWelcomeOverride(true);
-        setWelcomeInitialMode('new');
-      }, [])}
-      onCloneRepository={useCallback(() => {
-        setShowWelcomeOverride(true);
-        setWelcomeInitialMode('clone');
-      }, [])}
-      sidebarProps={{
-        contracts: builtinContracts,
-        treeNodes: canvasState.treeNodes,
-        onSelectNode: canvasState.selectTreeNode,
-        ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),
-        onInsertComponent: canvasState.handleInsertComponent,
-      }}
-      inspectorProps={{
-        ...(canvasState.selectedNode ? { selectedNode: canvasState.selectedNode } : {}),
-        ...(canvasState.selectedContract ? { contract: canvasState.selectedContract } : {}),
-      }}
-      plugins={plugins}
-      pluginContext={pluginContext}
-      onCanvasSelectNode={canvasState.handleCanvasSelectNode}
-      onCanvasDeselectNode={canvasState.handleCanvasDeselectNode}
-      {...(canvasState.selectedNodeId ? { selectedNodeTreeId: canvasState.selectedNodeId } : {})}
-      canCanvasDropInsideNode={canvasState.canCanvasDropInsideNode}
-      onCanvasInsertComponent={canvasState.handleCanvasInsertComponent}
-      onCanvasMoveSelectedNode={canvasState.handleCanvasMoveSelectedNode}
-      canDeleteSelectedNode={canvasState.canDeleteSelectedNode && !workspaceState.shellGenerationLock}
-      canDuplicateSelectedNode={canvasState.canDuplicateSelectedNode && !workspaceState.shellGenerationLock}
-      canMoveSelectedNodeUp={canvasState.canMoveSelectedNodeUp && !workspaceState.shellGenerationLock}
-      canMoveSelectedNodeDown={canvasState.canMoveSelectedNodeDown && !workspaceState.shellGenerationLock}
-      {...(canvasState.selectedNode?.id ? { selectedNodeSchemaId: canvasState.selectedNode.id } : {})}
-      {...(canvasState.breadcrumbHoveredSchemaId ? { hoveredNodeSchemaId: canvasState.breadcrumbHoveredSchemaId } : {})}
-      schemaName={shellSchemaName}
-      breadcrumbItems={canvasState.breadcrumbItems}
-      onBreadcrumbSelect={canvasState.handleBreadcrumbSelect}
-      onBreadcrumbHover={canvasState.handleBreadcrumbHover}
-      tabs={appMode === 'shell'
-        ? workspaceState.tabSnapshot.tabs
-        : undefined}
-      activeTabId={workspaceState.tabSnapshot.activeTabId}
-      onActivateTab={workspaceState.handleActivateTab}
-      onCloseTab={workspaceState.handleCloseTab}
-      onCloseOtherTabs={workspaceState.handleCloseOtherTabs}
-      onCloseAllTabs={workspaceState.handleCloseAllTabs}
-      onCloseSavedTabs={workspaceState.handleCloseSavedTabs}
-      onMoveTab={workspaceState.handleMoveTab}
-      onCanvasDocumentDirtyChange={useCallback((fileId: string, dirty: boolean) => {
-        void fileEditor.commands.execute('tab.syncState', { fileId, isDirty: dirty });
-      }, [fileEditor.commands])}
-      onCanvasDocumentSchemaChange={useCallback((fileId: string, schema: Record<string, unknown>) => {
-        void fileEditor.commands.execute('tab.syncState', { fileId, schema });
-      }, [fileEditor.commands])}
-      onCanvasDocumentUndoRedoStateChange={useCallback((fileId: string, state: { canUndo: boolean; canRedo: boolean }) => {
-        setRendererUndoRedoStateByFile((previous) => {
-          const current = previous[fileId];
-          if (current?.canUndo === state.canUndo && current?.canRedo === state.canRedo) {
-            return previous;
-          }
-          return { ...previous, [fileId]: state };
-        });
-      }, [])}
-      onRendererSaveNotify={useCallback((dispatch: () => void) => {
-        return fileEditor.eventBus!.on('file:saved', () => { dispatch(); });
-      }, [fileEditor.eventBus])}
-      onRendererDocumentDispatchChange={useCallback((dispatch: { save: () => void; undo: () => void; redo: () => void } | null) => {
-        activeRendererDispatchRef.current = dispatch;
-      }, [])}
-      getRendererContent={useCallback((fileId: string) => {
-        const session = fileEditor.sessions?.getSession(fileId);
-        return session?.workingContent as Record<string, unknown> | undefined;
-      }, [fileEditor.sessions])}
-      toolbarExtra={(
-        <PreviewToolbar
-          previewT={previewT as (...args: any[]) => string}
+        userAvatarUrl={projectState.gitlabUser?.avatarUrl}
+        userName={projectState.gitlabUser?.username}
+        branches={projectState.gitlabBranches.length > 0 ? projectState.gitlabBranches : undefined}
+        onBranchChange={projectState.handleBranchChange}
+        onLogout={projectState.gitlabUser ? projectState.handleLogout : undefined}
+        gitlabUrl={projectState.activeProjectConfig?.gitlabUrl}
+        onOpenProjectManager={() => setShowProjectManager(true)}
+        projectList={projectList}
+        activeProjectId={runtimeProjectId}
+        onSwitchProject={useCallback(
+          async (projectId: string) => {
+            const list = await loadProjectList();
+            const target = list.find(
+              (p: ActiveProjectConfig) => (p.id ?? p.vfsProjectId) === projectId,
+            );
+            if (target) {
+              projectState.handleSelectProject(target);
+            }
+          },
+          [projectState],
+        )}
+        onNewProject={useCallback(() => {
+          setShowWelcomeOverride(true);
+          setWelcomeInitialMode('new');
+        }, [])}
+        onCloneRepository={useCallback(() => {
+          setShowWelcomeOverride(true);
+          setWelcomeInitialMode('clone');
+        }, [])}
+        sidebarProps={{
+          contracts: builtinContracts,
+          treeNodes: canvasState.treeNodes,
+          onSelectNode: canvasState.selectTreeNode,
+          ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),
+          onInsertComponent: canvasState.handleInsertComponent,
+        }}
+        inspectorProps={{
+          ...(canvasState.selectedNode ? { selectedNode: canvasState.selectedNode } : {}),
+          ...(canvasState.selectedContract ? { contract: canvasState.selectedContract } : {}),
+        }}
+        plugins={plugins}
+        pluginContext={pluginContext}
+        onCanvasSelectNode={canvasState.handleCanvasSelectNode}
+        onCanvasDeselectNode={canvasState.handleCanvasDeselectNode}
+        {...(canvasState.selectedNodeId ? { selectedNodeTreeId: canvasState.selectedNodeId } : {})}
+        canCanvasDropInsideNode={canvasState.canCanvasDropInsideNode}
+        onCanvasInsertComponent={canvasState.handleCanvasInsertComponent}
+        onCanvasMoveSelectedNode={canvasState.handleCanvasMoveSelectedNode}
+        canDeleteSelectedNode={
+          canvasState.canDeleteSelectedNode && !workspaceState.shellGenerationLock
+        }
+        canDuplicateSelectedNode={
+          canvasState.canDuplicateSelectedNode && !workspaceState.shellGenerationLock
+        }
+        canMoveSelectedNodeUp={
+          canvasState.canMoveSelectedNodeUp && !workspaceState.shellGenerationLock
+        }
+        canMoveSelectedNodeDown={
+          canvasState.canMoveSelectedNodeDown && !workspaceState.shellGenerationLock
+        }
+        {...(canvasState.selectedNode?.id
+          ? { selectedNodeSchemaId: canvasState.selectedNode.id }
+          : {})}
+        {...(canvasState.breadcrumbHoveredSchemaId
+          ? { hoveredNodeSchemaId: canvasState.breadcrumbHoveredSchemaId }
+          : {})}
+        schemaName={shellSchemaName}
+        breadcrumbItems={canvasState.breadcrumbItems}
+        onBreadcrumbSelect={canvasState.handleBreadcrumbSelect}
+        onBreadcrumbHover={canvasState.handleBreadcrumbHover}
+        tabs={appMode === 'shell' ? workspaceState.tabSnapshot.tabs : undefined}
+        activeTabId={workspaceState.tabSnapshot.activeTabId}
+        onActivateTab={workspaceState.handleActivateTab}
+        onCloseTab={workspaceState.handleCloseTab}
+        onCloseOtherTabs={workspaceState.handleCloseOtherTabs}
+        onCloseAllTabs={workspaceState.handleCloseAllTabs}
+        onCloseSavedTabs={workspaceState.handleCloseSavedTabs}
+        onMoveTab={workspaceState.handleMoveTab}
+        onCanvasDocumentDirtyChange={useCallback(
+          (fileId: string, dirty: boolean) => {
+            void fileEditor.commands.execute('tab.syncState', { fileId, isDirty: dirty });
+          },
+          [fileEditor.commands],
+        )}
+        onCanvasDocumentSchemaChange={useCallback(
+          (fileId: string, schema: Record<string, unknown>) => {
+            void fileEditor.commands.execute('tab.syncState', { fileId, schema });
+          },
+          [fileEditor.commands],
+        )}
+        onCanvasDocumentUndoRedoStateChange={useCallback(
+          (fileId: string, state: { canUndo: boolean; canRedo: boolean }) => {
+            setRendererUndoRedoStateByFile((previous) => {
+              const current = previous[fileId];
+              if (current?.canUndo === state.canUndo && current?.canRedo === state.canRedo) {
+                return previous;
+              }
+              return { ...previous, [fileId]: state };
+            });
+          },
+          [],
+        )}
+        onRendererSaveNotify={useCallback(
+          (dispatch: () => void) => {
+            return fileEditor.eventBus!.on('file:saved', () => {
+              dispatch();
+            });
+          },
+          [fileEditor.eventBus],
+        )}
+        onRendererDocumentDispatchChange={useCallback(
+          (dispatch: { save: () => void; undo: () => void; redo: () => void } | null) => {
+            activeRendererDispatchRef.current = dispatch;
+          },
+          [],
+        )}
+        getRendererContent={useCallback(
+          (fileId: string) => {
+            const session = fileEditor.sessions?.getSession(fileId);
+            return session?.workingContent as Record<string, unknown> | undefined;
+          },
+          [fileEditor.sessions],
+        )}
+        toolbarExtra={
+          <PreviewToolbar
+            previewT={previewT as (...args: any[]) => string}
+            appMode={appMode}
+            activeScenario={activeScenario}
+            scenarioOptions={scenarioOptions}
+            onActiveScenarioChange={setActiveScenario}
+            fileInputRef={fileInputRef}
+            onImportJSONFile={workspaceState.handleImportJSONFile}
+            onExportJSON={handleExportJSON}
+            isDirty={workspaceState.isDirty}
+            canUndo={workspaceState.canUndo}
+            canRedo={workspaceState.canRedo}
+            shellGenerationLock={workspaceState.shellGenerationLock}
+            onUndo={workspaceState.handleUndoGuarded}
+            onRedo={workspaceState.handleRedoGuarded}
+          />
+        }
+      >
+        <PreviewCanvasStage
           appMode={appMode}
           activeScenario={activeScenario}
-          scenarioOptions={scenarioOptions}
-          onActiveScenarioChange={setActiveScenario}
-          fileInputRef={fileInputRef}
-          onImportJSONFile={workspaceState.handleImportJSONFile}
-          onExportJSON={handleExportJSON}
-          isDirty={workspaceState.isDirty}
-          canUndo={workspaceState.canUndo}
-          canRedo={workspaceState.canRedo}
+          schema={activeSchema}
           shellGenerationLock={workspaceState.shellGenerationLock}
-          onUndo={workspaceState.handleUndoGuarded}
-          onRedo={workspaceState.handleRedoGuarded}
+          shellGenerationReason={workspaceState.shellGenerationReason}
+          fileId={
+            workspaceState.tabSnapshot.activeTabId ?? shellSnapshot.currentFileId ?? activeScenario
+          }
+        />
+
+        <ProjectManagerDialog
+          open={showProjectManager}
+          activeProjectId={runtimeProjectId}
+          gitlabUser={projectState.gitlabUser}
+          gitlabService={services.gitlab}
+          onClose={() => setShowProjectManager(false)}
+          onSelectProject={projectState.handleSelectProject}
+          onDeleteProject={projectState.handleDeleteProject}
+        />
+      </AppShell>
+
+      {DialogPortal}
+      {(projectState.isFirstLaunch || showWelcomeOverride) && (
+        <WelcomeScreen
+          gitlabUser={projectState.gitlabUser}
+          gitlabService={services.gitlab}
+          onSelectProject={(config) => {
+            projectState.handleSelectProject(config);
+            setShowWelcomeOverride(false);
+            setWelcomeInitialMode(undefined);
+          }}
+          initialMode={welcomeInitialMode}
+          onClose={
+            showWelcomeOverride
+              ? () => {
+                  setShowWelcomeOverride(false);
+                  setWelcomeInitialMode(undefined);
+                }
+              : undefined
+          }
         />
       )}
-    >
-      <PreviewCanvasStage
-        appMode={appMode}
-        activeScenario={activeScenario}
-        schema={activeSchema}
-        shellGenerationLock={workspaceState.shellGenerationLock}
-        shellGenerationReason={workspaceState.shellGenerationReason}
-      />
-
-      <ProjectManagerDialog
-        open={showProjectManager}
-        activeProjectId={runtimeProjectId}
-        gitlabUser={projectState.gitlabUser}
-        gitlabService={services.gitlab}
-        onClose={() => setShowProjectManager(false)}
-        onSelectProject={projectState.handleSelectProject}
-        onDeleteProject={projectState.handleDeleteProject}
-      />
-    </AppShell>
-
-    {DialogPortal}
-    {(projectState.isFirstLaunch || showWelcomeOverride) && (
-      <WelcomeScreen
-        gitlabUser={projectState.gitlabUser}
-        gitlabService={services.gitlab}
-        onSelectProject={(config) => {
-          projectState.handleSelectProject(config);
-          setShowWelcomeOverride(false);
-          setWelcomeInitialMode(undefined);
-        }}
-        initialMode={welcomeInitialMode}
-        onClose={showWelcomeOverride ? () => { setShowWelcomeOverride(false); setWelcomeInitialMode(undefined); } : undefined}
-      />
-    )}
     </>
   );
 }

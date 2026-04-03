@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AppShell as RawAppShell } from './AppShell';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
+import { usePageDebugStore } from '../store/pageDebugStore';
 
 const pageCanvasPlugin = createPageCanvasPlugin();
 
@@ -36,6 +37,13 @@ function createPageTab() {
 }
 
 describe('AppShell', () => {
+  beforeEach(() => {
+    usePageDebugStore.setState({
+      files: {},
+      nextFocusToken: 1,
+    });
+  });
+
   it('辅助面板宽度拖拽后会持久化并在重新挂载后恢复', async () => {
     window.localStorage.clear();
     const plugins = [
@@ -159,6 +167,37 @@ describe('AppShell', () => {
     expect(screen.getByText('Run')).toBeInTheDocument();
     expect(screen.getByText('Editor UI Package')).toBeInTheDocument();
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
+  });
+
+  it('当前页面文件命中 Debug 事件时会自动展开底栏并切换到 Debug 页', async () => {
+    render(
+      <AppShell tabs={[createPageTab()]} activeTabId="page-1">
+        <div data-testid="test-content">Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByTitle('Toggle Console'));
+    expect(screen.queryByText(/Actions Trace|动作轨迹/)).not.toBeInTheDocument();
+
+    act(() => {
+      const store = usePageDebugStore.getState();
+      store.recordActionEvent('page-1', {
+        executionId: 'exec:test',
+        scope: { kind: 'method', id: 'method:queryList' },
+        actionType: 'fetch',
+        actionPath: '0',
+        actionKey: 'method:queryList@0',
+        depth: 0,
+        phase: 'error',
+        timestamp: 140,
+        contextSnapshot: { state: {}, computed: {}, ds: {} },
+        error: 'boom',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Actions Trace|动作轨迹/)).toBeInTheDocument();
+    });
   });
 
   it('shows an empty state instead of canvas chrome when the tab workspace has no open tabs', () => {

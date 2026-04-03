@@ -12,10 +12,10 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { orgApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { acceptUserItem, rejectUserItem } from '../form_items'
 
@@ -24,16 +24,16 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const formData = reactive({
   isAccept: true,
 })
 const loading = ref(false)
 const after = async read => {
   read()
-  const { topUnit } = userInfo
   const { userCode, userName } = props.row
-  Object.assign(formData, { topUnit, userCode, userName })
+  Object.assign(formData, { topUnit: topUnit.value, userCode, userName })
 }
 const clearValidate = () => FormRef.value?.Form.clearValidate()
 const submit = async () => {

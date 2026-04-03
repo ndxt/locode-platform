@@ -29,6 +29,10 @@ function areStringArraysEqual(left: string[], right: string[]): boolean {
   return left.every((value, index) => value === right[index]);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 type SaveSource = 'manual' | 'auto';
 
 export interface WorkspaceHostMessages {
@@ -176,6 +180,7 @@ export function useWorkspaceHost({
   const [fileExplorerExpandedIds, setFileExplorerExpandedIds] = useState<string[]>([]);
   const [fileExplorerFocusedId, setFileExplorerFocusedId] = useState<string | undefined>();
   const [shellSaveSources, setShellSaveSources] = useState<Record<string, SaveSource>>({});
+  const [, setRendererSyncTick] = useState(0);
 
   useEffect(() => {
     setVfsInitialized(false);
@@ -481,16 +486,79 @@ export function useWorkspaceHost({
         return;
       }
       const text = await file.text();
-      let schema: PageSchema;
+      let parsedContent: unknown;
 
       try {
-        schema = JSON.parse(text) as PageSchema;
+        parsedContent = JSON.parse(text);
       } catch {
         notifications.error(messages.importInvalidJSON);
         return;
       }
 
-      if (!schema || typeof schema !== 'object' || !('body' in schema)) {
+      const activeTab = tabSnapshot.tabs.find((tab) => tab.fileId === tabSnapshot.activeTabId);
+      (globalThis as any).__gatewayImportDebug = {
+        stage: 'import-triggered',
+        fileName: file.name,
+        activeTabId: tabSnapshot.activeTabId,
+        activeTabType: activeTab?.fileType,
+        at: Date.now(),
+      };
+      console.warn('[gateway-import-debug] import-json triggered', {
+        fileName: file.name,
+        activeTabId: tabSnapshot.activeTabId,
+        activeTabType: activeTab?.fileType,
+      });
+
+      if (activeTab?.fileType === 'api') {
+        if (
+          !isRecord(parsedContent)
+          || parsedContent.type !== 'api-gateway'
+          || !Array.isArray(parsedContent.nodes)
+          || !Array.isArray(parsedContent.edges)
+        ) {
+          console.warn('[gateway-import-debug] import-json rejected invalid gateway payload', {
+            fileName: file.name,
+            payloadType: isRecord(parsedContent) ? parsedContent.type : typeof parsedContent,
+            hasNodes: isRecord(parsedContent) ? Array.isArray(parsedContent.nodes) : false,
+            hasEdges: isRecord(parsedContent) ? Array.isArray(parsedContent.edges) : false,
+          });
+          notifications.error(messages.importInvalidJSON);
+          return;
+        }
+
+        console.warn('[gateway-import-debug] import-json syncState start', {
+          fileId: activeTab.fileId,
+          nodes: parsedContent.nodes.length,
+          edges: parsedContent.edges.length,
+        });
+        const syncResult = await fileEditor.commands.execute('tab.syncState', {
+          fileId: activeTab.fileId,
+          schema: parsedContent,
+          isDirty: true,
+        });
+        (globalThis as any).__gatewayImportDebug = {
+          stage: 'import-sync-done',
+          fileId: activeTab.fileId,
+          result: syncResult,
+          nodes: parsedContent.nodes.length,
+          edges: parsedContent.edges.length,
+          at: Date.now(),
+        };
+        console.warn('[gateway-import-debug] import-json syncState done', {
+          fileId: activeTab.fileId,
+          result: syncResult,
+        });
+        console.warn('[gateway-import-debug] import-json success sentinel', {
+          fileId: activeTab.fileId,
+          now: Date.now(),
+        });
+        setRendererSyncTick((tick) => tick + 1);
+        notifications.success(messages.importSuccess);
+        return;
+      }
+
+      const schema = parsedContent as PageSchema;
+      if (!isRecord(schema) || !('body' in schema)) {
         notifications.error(messages.importMissingBody);
         return;
       }
@@ -505,6 +573,7 @@ export function useWorkspaceHost({
 
       notifications.success(messages.importSuccess);
     } catch {
+      console.error('[gateway-import-debug] import-json unexpected error');
       notifications.error(messages.importReadError);
     }
   }, [
@@ -516,6 +585,9 @@ export function useWorkspaceHost({
     notifications,
     notifyGenerationLock,
     shellSnapshot.currentFileId,
+    setRendererSyncTick,
+    tabSnapshot.activeTabId,
+    tabSnapshot.tabs,
   ]);
 
   const handleSaveGuarded = useCallback(() => {

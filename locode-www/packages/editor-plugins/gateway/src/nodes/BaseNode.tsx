@@ -137,7 +137,7 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
 }
 
 export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
-  const { onAddNode, onNodeMenuAction } = useGatewayCanvasCallbacks();
+  const { onAddNode, onNodeMenuAction, onRunToNode } = useGatewayCanvasCallbacks();
   const [mouseDownTime, setMouseDownTime] = useState<number>(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const contract = NODE_CONTRACTS[data.kind as GatewayNodeKind];
@@ -188,7 +188,12 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           type="button"
           className="gateway-node__toolbar-btn"
           title="运行此步骤"
-          onClick={(e) => { e.stopPropagation(); }}
+          onClick={(e) => { 
+            e.stopPropagation(); 
+            if (id && onRunToNode) {
+              onRunToNode(id);
+            }
+          }}
         >
           <Play size={10} fill="currentColor" />
         </button>

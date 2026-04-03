@@ -19,6 +19,22 @@ import * as gitlab from '../adapters/gitlab-api.ts';
 import { createGitLabAuthMiddleware, getGitLabSession, GITLAB_SESSION_COOKIE } from '../middleware/gitlab-auth.ts';
 import { logger } from '../adapters/logger.ts';
 
+function buildOAuthSuccessUrl(config: GitLabOAuthConfig): string {
+  try {
+    const redirectUri = new URL(config.redirectUri);
+    if (redirectUri.pathname.endsWith('/oauth/callback')) {
+      redirectUri.pathname = redirectUri.pathname.replace(/\/oauth\/callback$/, '/oauth/success');
+      redirectUri.search = '';
+      redirectUri.hash = '';
+      return redirectUri.toString();
+    }
+  } catch {
+    // ignore invalid redirectUri and fallback to default
+  }
+
+  return '/api/gitlab/oauth/success';
+}
+
 export function createGitLabRoute(config: GitLabOAuthConfig): Hono {
   const app = new Hono();
   const authMiddleware = createGitLabAuthMiddleware(config);
@@ -52,8 +68,8 @@ export function createGitLabRoute(config: GitLabOAuthConfig): Hono {
         maxAge: 30 * 24 * 60 * 60,
       });
 
-      // Redirect to success page (for popup flow)
-      return c.redirect('/api/gitlab/oauth/success');
+      // Redirect to success page (for popup flow), preserving deployment base path.
+      return c.redirect(buildOAuthSuccessUrl(config));
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
       logger.error('gitlab.oauth.callback_error', {
@@ -111,21 +127,105 @@ export function createGitLabRoute(config: GitLabOAuthConfig): Hono {
       <html>
         <head>
           <meta charset="utf-8">
-          <title>Login Successful</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>GitLab 授权成功</title>
           <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f9f9f9; color: #333; }
-            .card { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; }
-            h1 { font-size: 1.5rem; margin-bottom: 1rem; color: #2ecc71; }
-            p { color: #666; margin-bottom: 1.5rem; }
-            .loader { border: 3px solid #f3f3f3; border-top: 3px solid #3498db; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; margin: 0 auto; }
-            @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+            :root {
+              --gl-bg: #f5f5f7;
+              --gl-card: #ffffff;
+              --gl-text: #171321;
+              --gl-muted: #6b7280;
+              --gl-border: #d1d5db;
+              --gl-brand: #fc6d26;
+              --gl-brand-deep: #e24329;
+              --gl-link: #1f75cb;
+            }
+            * { box-sizing: border-box; }
+            body {
+              margin: 0;
+              min-height: 100vh;
+              display: grid;
+              place-items: center;
+              padding: 24px;
+              font-family: "GitLab Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+              color: var(--gl-text);
+              background:
+                radial-gradient(circle at 20% 0%, rgba(252,109,38,0.14) 0%, rgba(252,109,38,0) 45%),
+                radial-gradient(circle at 100% 100%, rgba(85,51,255,0.08) 0%, rgba(85,51,255,0) 42%),
+                var(--gl-bg);
+            }
+            .card {
+              width: min(460px, 100%);
+              border-radius: 16px;
+              border: 1px solid var(--gl-border);
+              background: var(--gl-card);
+              box-shadow: 0 16px 40px rgba(23, 19, 33, 0.12);
+              overflow: hidden;
+            }
+            .card-top {
+              height: 6px;
+              background: linear-gradient(90deg, var(--gl-brand), var(--gl-brand-deep));
+            }
+            .card-body {
+              padding: 28px 28px 26px;
+              text-align: center;
+            }
+            .brand {
+              display: inline-flex;
+              align-items: center;
+              gap: 10px;
+              margin-bottom: 16px;
+              color: var(--gl-text);
+              font-weight: 700;
+            }
+            .badge {
+              width: 14px;
+              height: 14px;
+              border-radius: 4px;
+              background: linear-gradient(180deg, var(--gl-brand), var(--gl-brand-deep));
+              transform: rotate(45deg);
+            }
+            h1 {
+              margin: 0;
+              font-size: 26px;
+              letter-spacing: -0.02em;
+            }
+            p {
+              margin: 12px 0 18px;
+              color: var(--gl-muted);
+              font-size: 15px;
+              line-height: 1.6;
+            }
+            .hint {
+              margin-top: 12px;
+              font-size: 13px;
+              color: var(--gl-link);
+            }
+            .loader {
+              width: 28px;
+              height: 28px;
+              margin: 0 auto;
+              border-radius: 50%;
+              border: 3px solid #eceef3;
+              border-top-color: var(--gl-brand);
+              animation: spin 0.85s linear infinite;
+            }
+            @keyframes spin { to { transform: rotate(360deg); } }
           </style>
         </head>
         <body>
           <div class="card">
-            <h1>授权成功</h1>
-            <p>登录成功，正在关闭窗口并返回 IDE...</p>
-            <div class="loader"></div>
+            <div class="card-top"></div>
+            <div class="card-body">
+              <div class="brand">
+                <span class="badge"></span>
+                <span>GitLab</span>
+              </div>
+              <h1>授权成功</h1>
+              <p>登录已完成，正在关闭当前窗口并返回 IDE。</p>
+              <div class="loader"></div>
+              <div class="hint">If the window does not close, you can close it manually.</div>
+            </div>
           </div>
           <script>
             // Notify the parent window (legacy popup logic)

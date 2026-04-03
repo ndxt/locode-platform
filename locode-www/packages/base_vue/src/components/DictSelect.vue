@@ -12,7 +12,6 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useStore } from 'vuex'
 import { cloneDeep } from 'lodash'
 import { dictApi } from '@/api'
-import { getCache } from '@/utils'
 
 const props = defineProps({
   value: { type: [String, Number, Array], default: '', required: true },
@@ -22,8 +21,8 @@ const props = defineProps({
 })
 const emits = defineEmits(['update:value', 'change'])
 const store = useStore()
-const userInfo = getCache('userInfo')
-const catalog_code = computed(() => ['UT', 'DT', 'RT', 'ST', 'PR', 'relType'].includes(props.catalogCode) ? `${userInfo.topUnit}-${props.catalogCode}` : props.catalogCode)
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const catalog_code = computed(() => ['UT', 'DT', 'RT', 'ST', 'PR', 'relType'].includes(props.catalogCode) ? `${topUnit.value}-${props.catalogCode}` : props.catalogCode)
 const storeOptions = computed(() => store.getters.getDict(catalog_code.value))
 const internalValue = ref(props.value)
 const selectValue = computed({
@@ -40,7 +39,7 @@ const reload = async () => {
     options.value = cloneDeep(storeOptions.value)
   } else {
     const { code, data } = await dictApi.getDetail({
-      topUnit: userInfo.topUnit,
+      topUnit: topUnit.value,
       catalogCode: catalog_code.value,
     })
     if (code === 0 && data && data.length) {

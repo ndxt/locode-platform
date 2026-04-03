@@ -8,7 +8,7 @@ import {
   useEditorAIBridge as pluginUseEditorAIBridge,
 } from '@shenbi/editor-plugin-ai-chat';
 import {
-  ActionPanel as hostActionPanel,
+  LogicFlowPanel as hostLogicFlowPanel,
   createFilesSidebarTab as hostCreateFilesSidebarTab,
   FilePanel as hostFilePanel,
   SetterPanel as hostSetterPanel,
@@ -20,9 +20,11 @@ import {
   useFileWorkspace as pluginUseFileWorkspace,
 } from '@shenbi/editor-plugin-files';
 import {
-  ActionPanel as pluginActionPanel,
   SetterPanel as pluginSetterPanel,
 } from '@shenbi/editor-plugin-setter';
+import {
+  LogicFlowPanel as pluginLogicFlowPanel,
+} from '@shenbi/editor-plugin-logic-flow';
 
 describe('editor-ui plugin compatibility re-exports', () => {
   it('re-exports Files plugin APIs', () => {
@@ -37,7 +39,7 @@ describe('editor-ui plugin compatibility re-exports', () => {
   });
 
   it('re-exports Setter plugin APIs', () => {
-    expect(hostActionPanel).toBe(pluginActionPanel);
+    expect(hostLogicFlowPanel).toBe(pluginLogicFlowPanel);
     expect(hostSetterPanel).toBe(pluginSetterPanel);
   });
 });

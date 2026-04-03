@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ComponentContract, SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import {
   resolveInspectorTabs,
   type InspectorTabContribution,
@@ -18,6 +19,7 @@ export interface InspectorProps {
   onPatchEvents?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   tabs?: InspectorTabContribution[];
+  pluginContext?: PluginContext;
 }
 
 export function Inspector({
@@ -29,9 +31,42 @@ export function Inspector({
   onPatchEvents,
   onPatchLogic,
   tabs,
+  pluginContext,
 }: InspectorProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('props');
+  const handlePatchSchema = useMemo(() => {
+    return (patch: Partial<PageSchema>) => {
+      const document = pluginContext?.document;
+      if (!document?.replaceSchema) {
+        return;
+      }
+      const current = document.getSchema?.();
+      if (!current) {
+        return;
+      }
+      document.replaceSchema({
+        ...current,
+        ...patch,
+      });
+    };
+  }, [pluginContext?.document]);
+
+  // Subscribe to live schema from pluginContext.document
+  const [liveSchema, setLiveSchema] = useState<PageSchema | undefined>(
+    () => pluginContext?.document?.getSchema?.(),
+  );
+  useEffect(() => {
+    if (!pluginContext?.document) return undefined;
+    setLiveSchema(pluginContext.document.getSchema?.());
+    const unsub = pluginContext.document.subscribe?.((schema) => setLiveSchema(schema));
+    return unsub;
+  }, [pluginContext?.document]);
+
   const renderContext = useMemo<InspectorTabRenderContext>(() => ({
+    document: {
+      ...(liveSchema ? { schema: liveSchema } : {}),
+      ...(pluginContext?.document?.replaceSchema ? { onPatchSchema: handlePatchSchema } : {}),
+    },
     selection: {
       ...(selectedNode ? { selectedNode } : {}),
       ...(contract ? { contract } : {}),
@@ -45,11 +80,14 @@ export function Inspector({
     },
   }), [
     contract,
+    handlePatchSchema,
+    liveSchema,
     onPatchColumns,
     onPatchEvents,
     onPatchLogic,
     onPatchProps,
     onPatchStyle,
+    pluginContext?.document?.replaceSchema,
     selectedNode,
   ]);
   const resolvedTabs = useMemo(() => resolveInspectorTabs(tabs), [tabs]);

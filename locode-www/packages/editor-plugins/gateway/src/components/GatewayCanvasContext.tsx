@@ -11,6 +11,8 @@ export interface GatewayCanvasCallbacks {
   onAddNode?: (sourceNodeId: string, sourceHandle: string) => void;
   onNodeMenuAction?: (nodeId: string, action: NodeMenuAction) => void;
   onAddNodeFromEdge?: (payload: TypedEdgeAddNodePayload) => void;
+  onUpdateConfig?: (nodeId: string, config: Record<string, unknown>) => void;
+  onRunToNode?: (nodeId: string) => void;
 }
 
 const GatewayCanvasContext = React.createContext<GatewayCanvasCallbacks>({});

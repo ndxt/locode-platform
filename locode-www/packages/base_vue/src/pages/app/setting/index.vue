@@ -12,7 +12,6 @@ import { ref, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi } from '@/api'
-import { getCache } from '@/utils'
 import Info from './info.vue'
 import Database from './database.vue'
 import Dict from './dict.vue'
@@ -22,7 +21,7 @@ import Version from './version.vue'
 // import I18n from './i18n.vue'
 
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const appInfo = computed(() => store.state.appInfo)
 const Widget = computed(() => tabs.find(f => f.key === active.value)?.widget || Info)
 const active = ref('info')
@@ -38,7 +37,7 @@ const tabs = [
 const dispense = async ({ resourceId, resourceType, reload = () => null }) => {
     if (!resourceId) return
     const { code } = appApi.addDispense({
-        // topUnit: userInfo.topUnit,
+        // topUnit: topUnit.value,
         applicationId: appInfo.value.applicationId,
         resourceId,
         resourceType,

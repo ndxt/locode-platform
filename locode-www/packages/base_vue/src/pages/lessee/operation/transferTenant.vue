@@ -9,10 +9,10 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { tenantApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { transferTenantItem } from '../form_items'
 
@@ -21,12 +21,13 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const userInfo = computed(() => store.getters.userInfo)
 const loading = ref(false)
 const formData = reactive({})
 const after = read => {
   read()
-  const { userName } = userInfo
+  const { userName } = userInfo.value
   const { topUnit, tenantName } = props.row
   Object.assign(formData, {
     topUnit,

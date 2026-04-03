@@ -1,10 +1,43 @@
 import type React from 'react';
-import type { ComponentContract, SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import type { PluginContext } from './context';
 
 export interface OrderedContribution {
   id: string;
   order?: number;
+}
+
+export type EditorDiagnosticLevel = 'error' | 'warning' | 'info';
+
+export interface EditorDiagnosticFileContext {
+  id: string;
+  type: string;
+  name?: string | undefined;
+  path?: string | undefined;
+}
+
+export interface EditorDiagnosticChain {
+  reference: string;
+  scope: string;
+  page: string;
+}
+
+export interface EditorDiagnosticAnchor {
+  fileId?: string | undefined;
+  methodKey?: string | undefined;
+  actionPath?: string | undefined;
+  fieldKey?: string | undefined;
+}
+
+export interface EditorDiagnostic {
+  id: string;
+  level: EditorDiagnosticLevel;
+  code: string;
+  message: string;
+  file: EditorDiagnosticFileContext;
+  schemaPath?: string | undefined;
+  anchors?: EditorDiagnosticAnchor | undefined;
+  chain: EditorDiagnosticChain;
 }
 
 export function mergeContributions<T extends OrderedContribution>(
@@ -77,8 +110,14 @@ interface SidebarTabEnvironmentContext extends PluginEnvironmentContext {
   contracts?: ComponentContract[];
 }
 
+export interface SidebarTabDocumentContext {
+  schema?: PageSchema | undefined;
+  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+}
+
 export interface SidebarTabRenderContext {
   file?: FileContributionContext;
+  document?: SidebarTabDocumentContext;
   selection: SidebarTabSelectionContext;
   commands: SidebarTabCommandsContext;
   environment: SidebarTabEnvironmentContext;
@@ -112,6 +151,7 @@ interface InspectorTabEditingContext {
 }
 
 export interface InspectorTabRenderContext {
+  document?: SidebarTabDocumentContext;
   selection: InspectorTabSelectionContext;
   editing: InspectorTabEditingContext;
 }
@@ -162,13 +202,15 @@ interface CanvasRendererEditingContext {
 }
 
 interface CanvasRendererOverlayContext {
-  selectionActions?: Array<{
-    id: string;
-    title: string;
-    icon?: React.ReactNode;
-    disabled?: boolean;
-    onRun?: () => void;
-  }> | undefined;
+  selectionActions?:
+    | Array<{
+        id: string;
+        title: string;
+        icon?: React.ReactNode;
+        disabled?: boolean;
+        onRun?: () => void;
+      }>
+    | undefined;
   onSurfacePointerSelection?: ((target: EventTarget | null) => void) | undefined;
   cursorClassName?: string | undefined;
   onSurfaceReady?: ((surface: unknown) => void) | undefined;
@@ -197,6 +239,10 @@ interface CanvasRendererSurfaceContext {
   theme?: string;
   /** Whether the canvas is read-only */
   readOnly?: boolean;
+  /** Whether page debug runtime mode is currently active */
+  debugActive?: boolean;
+  /** Monotonic run epoch used to force runtime remounts */
+  debugRunEpoch?: number;
 }
 
 export interface CanvasRendererDocumentContext {
@@ -209,11 +255,11 @@ export interface CanvasRendererDocumentContext {
   /** Backward-compatible alias for replaceDocument. */
   syncSchema?: ((schema: Record<string, unknown>) => void) | undefined;
   /** Register callback for host-initiated save (Ctrl+S). Returns unsubscribe. */
-  onSaveRequest: (callback: () => void) => (() => void);
+  onSaveRequest: (callback: () => void) => () => void;
   /** Register callback for host-initiated undo (Ctrl+Z). Returns unsubscribe. */
-  onUndoRequest: (callback: () => void) => (() => void);
+  onUndoRequest: (callback: () => void) => () => void;
   /** Register callback for host-initiated redo (Ctrl+Y). Returns unsubscribe. */
-  onRedoRequest: (callback: () => void) => (() => void);
+  onRedoRequest: (callback: () => void) => () => void;
   /** Report undo/redo availability to the host UI (toolbar buttons) */
   reportUndoRedoState: (state: { canUndo: boolean; canRedo: boolean }) => void;
 }
@@ -232,6 +278,22 @@ export interface CanvasRendererContribution extends OrderedContribution {
   /** File types this renderer handles (e.g. ['api']) */
   fileTypes: string[];
   render: (context: CanvasRendererRenderContext) => React.ReactNode;
+}
+
+export interface DiagnosticProviderContext {
+  file: EditorDiagnosticFileContext;
+  content?: Record<string, unknown> | undefined;
+  pluginContext?: PluginContext | undefined;
+}
+
+export interface DiagnosticProviderContribution extends OrderedContribution {
+  /**
+   * Optional file type filter. If omitted, the provider runs for every file type.
+   */
+  fileTypes?: string[] | undefined;
+  provide: (
+    context: DiagnosticProviderContext,
+  ) => EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
 }
 
 export interface MenuContribution extends OrderedContribution {

@@ -15,7 +15,6 @@ import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { ddeApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { developDdeItems } from '../../form_items'
 
@@ -26,7 +25,7 @@ const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const route = useRoute()
 const store = useStore()
-const userInfo = getCache('userInfo')
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const appInfo = computed(() => store.state.appInfo)
 const loading = ref(false)
 const formData = reactive({})
@@ -34,7 +33,7 @@ const after = async read => {
   const { row } = props
   const { applicationId, appName } = appInfo.value
   Object.assign(formData, {
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     applicationId,
     appName,
     moduleId: route.query.moduleId || '',

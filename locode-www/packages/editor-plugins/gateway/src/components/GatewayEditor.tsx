@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
+import { useExecutionStore, useRuntimeLogStore } from '@shenbi/editor-ui';
+import { createGatewayRuntime, type GatewayRequest } from '@shenbi/engine';
+
 import type { CanvasRendererHostRuntime, CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
+import { GatewayTestPanel } from './GatewayTestPanel';
 import { GatewayCanvas } from './GatewayCanvas';
 import type {
   GatewayDocumentSchema,
@@ -13,6 +17,19 @@ import {
 } from '../gateway-document';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
 import { useGatewayHistory } from '../hooks/useGatewayHistory';
+
+function getDocumentSignature(document: GatewayDocumentSchema): string {
+  return JSON.stringify(document);
+}
+
+function summarizeGatewayDocument(document: GatewayDocumentSchema) {
+  return {
+    id: document.id,
+    type: document.type,
+    nodes: document.nodes.length,
+    edges: document.edges.length,
+  };
+}
 
 export interface GatewayEditorProps {
   /** Document schema from .api.json (if existing file) */
@@ -62,6 +79,75 @@ export function GatewayEditor({
   const [viewport, setViewport] = useState(initialGraph.viewport);
   const historyCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLocalDocumentRef = useRef<GatewayDocumentSchema | null>(null);
+  
+  const [testPanelOpen, setTestPanelOpen] = useState(false);
+  const executionStore = useExecutionStore();
+  const recordGatewayExecutionResult = useRuntimeLogStore((state) => state.recordGatewayExecutionResult);
+  
+  const prevOpenTestPanelIdRef = useRef(executionStore.openTestPanelId);
+  const prevDirectExecuteIdRef = useRef(executionStore.directExecuteId);
+  const activeLogFileId = hostAdapter?.fileId ?? documentSchema?.id ?? fallbackDocument.id;
+
+  // Handle opening the initial test modal
+  useEffect(() => {
+    if (executionStore.openTestPanelId > prevOpenTestPanelIdRef.current) {
+      prevOpenTestPanelIdRef.current = executionStore.openTestPanelId;
+      setTestPanelOpen(true);
+    }
+  }, [executionStore.openTestPanelId]);
+
+  // Handle direct background execution (from the debugger panel)
+  useEffect(() => {
+    if (executionStore.directExecuteId > prevDirectExecuteIdRef.current) {
+      prevDirectExecuteIdRef.current = executionStore.directExecuteId;
+      
+      executionStore.startExecution();
+
+      setTimeout(() => {
+        try {
+          const runtime = createGatewayRuntime(history.document as any);
+          const startNode = history.document.nodes.find(n => n.kind === 'start');
+          const method = (startNode?.config?.httpMethod as string) || 'GET';
+          const path = (startNode?.config?.path as string) || '/';
+          
+          let query = {};
+          let body: any = null;
+          try { query = JSON.parse(executionStore.lastRequestParams.query || '{}'); } catch {}
+          try { body = JSON.parse(executionStore.lastRequestParams.body || '{}'); } catch {}
+          
+          const req = {
+            method,
+            path,
+            query,
+            params: {},
+            body,
+            headers: {}
+          };
+          const res = runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
+          executionStore.setExecutionResult(res);
+          recordGatewayExecutionResult(activeLogFileId, res, {
+            gatewayFileId: activeLogFileId,
+            method,
+            path,
+            query: query as Record<string, unknown>,
+            data: body,
+            headers: {},
+          });
+        } catch(err) {
+          const errorResult = {
+            status: 500,
+            data: { error: String(err) },
+            logs: [],
+            duration: 0
+          };
+          executionStore.setExecutionResult(errorResult);
+          recordGatewayExecutionResult(activeLogFileId, errorResult, {
+            gatewayFileId: activeLogFileId,
+          });
+        }
+      }, 50);
+    }
+  }, [activeLogFileId, executionStore.directExecuteId, history.document, executionStore, recordGatewayExecutionResult]);
   // Track the current file to detect real tab switches vs schema echo.
   const currentFileIdRef = useRef(hostAdapter?.fileId ?? documentSchema?.id);
 
@@ -79,6 +165,7 @@ export function GatewayEditor({
         lastLocalDocumentRef.current = null;
         return;
       }
+      console.warn('[gateway-import-debug] gateway-editor apply history->graph', summarizeGatewayDocument(history.document));
       const graph = gatewayDocumentToGraph(history.document);
       setNodes(graph.nodes);
       setEdges(graph.edges);
@@ -86,21 +173,43 @@ export function GatewayEditor({
     }
   }, [history.document]);
 
-  // Only reset document when the FILE changes (real tab switch).
-  // Schema echoes from our own replaceDocument are ignored because
-  // the fileId stays the same — this eliminates circular resets.
+  // Reset when file changes, and also accept same-file external updates
+  // (e.g. toolbar import) while still ignoring local schema echoes.
   const incomingFileId = hostAdapter?.fileId ?? documentSchema?.id;
   useEffect(() => {
-    if (incomingFileId === currentFileIdRef.current) {
-      return; // Same file — ignore schema echo from our own sync
-    }
-    currentFileIdRef.current = incomingFileId;
-    lastLocalDocumentRef.current = null;
     const nextDocument = documentSchema && isGatewayDocumentSchema(documentSchema)
       ? documentSchema
       : fallbackDocument;
+
+    if (incomingFileId === currentFileIdRef.current) {
+      const incomingSignature = getDocumentSignature(nextDocument);
+      const currentSignature = getDocumentSignature(history.document);
+      const lastLocalSignature = lastLocalDocumentRef.current
+        ? getDocumentSignature(lastLocalDocumentRef.current)
+        : undefined;
+
+      if (incomingSignature === currentSignature || incomingSignature === lastLocalSignature) {
+        console.warn('[gateway-import-debug] gateway-editor ignore same-file echo', {
+          fileId: incomingFileId,
+          reason: incomingSignature === currentSignature ? 'same-as-history' : 'same-as-last-local',
+        });
+        return;
+      }
+
+      if (historyCommitTimerRef.current) {
+        clearTimeout(historyCommitTimerRef.current);
+        historyCommitTimerRef.current = null;
+      }
+      lastLocalDocumentRef.current = null;
+      console.warn('[gateway-import-debug] gateway-editor accept same-file external update', summarizeGatewayDocument(nextDocument));
+      history.reset(nextDocument);
+      return;
+    }
+
+    currentFileIdRef.current = incomingFileId;
+    lastLocalDocumentRef.current = null;
+    console.warn('[gateway-import-debug] gateway-editor file switched reset', summarizeGatewayDocument(nextDocument));
     history.reset(nextDocument);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incomingFileId, documentSchema, fallbackDocument, history.reset]);
 
   // Cleanup save timer
@@ -234,6 +343,7 @@ export function GatewayEditor({
 
     lastLocalDocumentRef.current = nextDocument;
     history.pushState(nextDocument);
+    console.warn('[gateway-import-debug] gateway-editor local document changed', summarizeGatewayDocument(nextDocument));
     documentContext?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
 
     // Schedule a fallback commit. For continuous interactions (drag/pan),
@@ -284,6 +394,13 @@ export function GatewayEditor({
         {...(onDirty ? { onDirty } : {})}
         {...(viewport ? { initialViewport: viewport } : {})}
       />
+      {testPanelOpen && (
+        <GatewayTestPanel
+          document={history.document}
+          fileId={activeLogFileId}
+          onClose={() => setTestPanelOpen(false)}
+        />
+      )}
     </ReactFlowProvider>
   );
 }

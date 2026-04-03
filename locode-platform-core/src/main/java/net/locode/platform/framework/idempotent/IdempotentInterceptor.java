@@ -19,7 +19,7 @@ import java.util.Set;
  * 幂等性拦截器
  * 自动拦截所有 POST/PUT/DELETE 请求，防止重复提交
  */
-//@Component
+@Component
 public class IdempotentInterceptor implements HandlerInterceptor {
 
     @Resource

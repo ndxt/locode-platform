@@ -10,10 +10,10 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, powerApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { addRoleItem, setRoleItem } from '../form_items'
 
@@ -23,15 +23,16 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false)
 const formData = reactive({
-  topUnit: userInfo.topUnit,
+  topUnit: topUnit.value,
   isValid: 'T',
 })
 const options = ref([])
 const after = async read => {
-  const { code, data: { objList } = {} } = await appApi.list({ topUnit: userInfo.topUnit })
+  const { code, data: { objList } = {} } = await appApi.list({ topUnit: topUnit.value })
   options.value = [{ applicationId: 'GD', appName: '租户角色' }]
   if (code === 0 && objList && objList.length) {
     options.value.push(...objList)
@@ -39,7 +40,7 @@ const after = async read => {
   const { row, app } = props
   if (row) {
     const { code: code2, data } = await powerApi.getRole({
-      topUnit: userInfo.topUnit,
+      topUnit: topUnit.value,
       roleCode: row.roleCode,
     })
     if (code2 === 0) {

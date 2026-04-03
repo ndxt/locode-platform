@@ -32,6 +32,7 @@ export interface FileExplorerProps {
   tree: FSTreeNode[];
   activeFileId: string | undefined;
   dirtyFileIds?: Set<string> | undefined;
+  problemCountByFileId?: Record<string, number> | undefined;
   statusText?: string | undefined;
   canSaveActiveFile?: boolean | undefined;
   onSaveActiveFile?: (() => void) | undefined;
@@ -339,6 +340,7 @@ interface TreeNodeItemProps {
   activeFileId: string | undefined;
   focusedId: string | undefined;
   dirtyFileIds: Set<string> | undefined;
+  problemCountByFileId?: Record<string, number> | undefined;
   expandedIds: Set<string>;
   renamingId: string | undefined;
   creating: CreatingState | null;
@@ -365,6 +367,7 @@ function TreeNodeItem({
   activeFileId,
   focusedId,
   dirtyFileIds,
+  problemCountByFileId,
   expandedIds,
   renamingId,
   creating,
@@ -389,6 +392,8 @@ function TreeNodeItem({
   const isActive = node.id === activeFileId;
   const isFocused = node.id === focusedId;
   const isDirty = !isDir && dirtyFileIds?.has(node.id);
+  const problemCount = !isDir ? (problemCountByFileId?.[node.id] ?? 0) : 0;
+  const hasProblems = problemCount > 0;
   const isRenaming = renamingId === node.id;
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -460,7 +465,9 @@ function TreeNodeItem({
     ? 'var(--color-hover-bg)'
     : 'transparent';
 
-  const textColor = isActive
+  const textColor = hasProblems
+    ? '#ef4444'
+    : isActive
     ? 'var(--text-primary)'
     : isDirty
     ? 'var(--text-primary)'
@@ -548,6 +555,14 @@ function TreeNodeItem({
             <span className={`truncate ${isDirty ? 'italic' : ''}`}>
               {node.name}
             </span>
+            {hasProblems ? (
+              <span
+                className="inline-flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] text-red-500"
+                title={`${problemCount} errors`}
+              >
+                {problemCount > 99 ? '99+' : problemCount}
+              </span>
+            ) : null}
             {/* Dirty dot */}
             {isDirty && (
               <span
@@ -751,6 +766,7 @@ export function FileExplorer({
   tree,
   activeFileId,
   dirtyFileIds,
+  problemCountByFileId,
   canSaveActiveFile,
   onSaveActiveFile,
   initialExpandedIds,
@@ -1198,6 +1214,7 @@ export function FileExplorer({
                 activeFileId={activeFileId}
                 focusedId={focusedId}
                 dirtyFileIds={dirtyFileIds}
+                problemCountByFileId={problemCountByFileId}
                 expandedIds={expandedIds}
                 renamingId={renamingId}
                 creating={creating}

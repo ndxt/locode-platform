@@ -6,15 +6,17 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
+import { useStore } from 'vuex'
 import { orgApi } from '@/api'
-import { getCache, buildTree, disabledSubs } from '@/utils'
+import { buildTree, disabledSubs } from '@/utils'
 
 const props = defineProps({
   value: { type: [String, Array], default: '', required: true },
   disabledOption: { type: Array, default: [] },
 })
 const emits = defineEmits(['update:value', 'change'])
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const internalValue = ref(props.value)
 const selectValue = computed({
   get: () => internalValue.value,
@@ -25,7 +27,7 @@ const reload = async () => {
   const { disabledOption } = props
   options.value = []
   const { code, data: { objList } = {} } = await orgApi.listUnit({
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     pageSize: -1,
   })
   if (code === 0 && objList && objList?.length) {

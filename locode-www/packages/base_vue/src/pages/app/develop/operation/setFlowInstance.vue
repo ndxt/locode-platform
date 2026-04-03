@@ -50,10 +50,10 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { flowModuleApi, flowEngineApi } from '@/api'
-import { getCache } from '@/utils'
 import { Modal, Form } from '@/components'
 import { developFlowItems } from '../../form_items'
 
@@ -62,9 +62,10 @@ const props = defineProps({
     userOptions: Array,
 })
 const emits = defineEmits(['ok'])
-const route = useRoute()
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const route = useRoute()
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const moduleId = computed(() => route.query.moduleId || '')
 const loading = ref(false)
 const formData = reactive({})

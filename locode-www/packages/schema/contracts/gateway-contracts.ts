@@ -328,6 +328,19 @@ const startContract: ComponentContract = {
   description: 'API 入口节点，接收请求参数',
   version: COMPONENT_CONTRACT_V1_VERSION,
   maxInstances: 1,
+    props: {
+    httpMethod: {
+      type: 'enum',
+      enum: ['GET', 'POST', 'PUT', 'DELETE'],
+      default: 'GET',
+      description: 'HTTP 请求方法',
+    },
+    path: {
+      type: 'string',
+      default: '/',
+      description: 'API 路径（相对于 gateway 根路径）',
+    },
+  },
   ports: {
     inputs: [],
     outputs: [
@@ -344,6 +357,19 @@ const endContract: ComponentContract = {
   color: '#ef4444',
   description: 'API 出口节点，返回执行结果',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: {
+    resultType: {
+      type: 'enum',
+      enum: ['data', 'status', 'error'],
+      default: 'data',
+      description: '返回类型：data=数据集, status=状态码, error=错误信息',
+    },
+    resultDataName: {
+      type: 'string',
+      default: '',
+      description: '返回的数据集名称（空值表示返回输入端口的完整数据）',
+    },
+  },
   ports: {
     inputs: [
       { id: 'result', label: '返回值', dataType: 'any' },
@@ -360,6 +386,20 @@ const dataDefinitionContract: ComponentContract = {
   color: '#a855f7',
   description: '定义变量、常量或数据转换',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: {
+    variableName: {
+      type: 'string',
+      required: true,
+      default: 'data1',
+      description: '数据集名称，后续节点通过此名称引用',
+    },
+    value: {
+      type: 'any',
+      required: true,
+      default: '{}',
+      description: '数据内容（JSON 格式）',
+    },
+  },
   ports: {
     inputs: [
       { id: 'input', label: '输入', dataType: 'any' },
@@ -880,6 +920,20 @@ const scriptContract: ComponentContract = {
   color: '#a855f7',
   description: '利用 Nashorn（Java 嵌入式 JavaScript 引擎）通过 JS 脚本进行处理',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: {
+    variableName: {
+      type: 'string',
+      required: true,
+      default: 'result1',
+      description: '输出数据集名称，后续节点通过此名称引用',
+    },
+    code: {
+      type: 'string',
+      required: true,
+      default: '// 在这里编写处理逻辑\n// 可以通过变量名访问上游数据\nreturn input;',
+      description: 'JavaScript 脚本代码',
+    },
+  },
   ports: {
     inputs: [{ id: 'input', label: '输入', dataType: 'any' }],
     outputs: [{ id: 'output', label: '输出', dataType: 'any' }],

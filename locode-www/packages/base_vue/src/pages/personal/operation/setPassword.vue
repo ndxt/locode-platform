@@ -8,11 +8,10 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { personalApi } from '@/api'
-import { getCache } from '@/utils'
 import { setSecret } from '@/utils'
 import { Modal, Form } from '@/components'
 import { setPasswordItem } from '../form_items'
@@ -20,12 +19,12 @@ import { setPasswordItem } from '../form_items'
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const store = useStore()
-const userInfo = getCache('userInfo')
+const userInfo = computed(() => store.getters.userInfo)
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
-  const { userName, loginName } = userInfo
+  const { userName, loginName } = userInfo.value
   Object.assign(formData, { userName, loginName })
 }
 const submit = async () => {
@@ -34,7 +33,7 @@ const submit = async () => {
   const { password, newPassword } = formData
   const prefix = window.$AESLogin ? 'aescbc:' : 'encode:'
   const { code } = await personalApi.changePassword({
-    username: userInfo.userCode,
+    username: userInfo.value.userCode,
     password: prefix + setSecret(password),
     newPassword: prefix + setSecret(newPassword),
   })

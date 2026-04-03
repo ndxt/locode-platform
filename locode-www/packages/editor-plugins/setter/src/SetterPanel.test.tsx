@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import React, { useState } from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { SchemaNode } from '@shenbi/schema';
+import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import { buttonContract, formItemContract, tableContract } from '@shenbi/schema';
+import { VariableSelectInput } from '@shenbi/expression-input';
 import { SetterPanel } from './SetterPanel';
 
 describe('SetterPanel/Props contract-driven controls', () => {
@@ -363,5 +365,329 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalled();
     const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.rules).toEqual([{ required: true, message: '手机号不能为空' }]);
+  });
+});
+
+describe('SetterPanel/Events watchers', () => {
+  function createPageSchema(): PageSchema {
+    return {
+      state: {
+        loading: { type: 'boolean', default: false },
+        tableData: { type: 'array', default: [] },
+      },
+      params: {
+        values: {},
+      },
+      methods: {
+        query: {
+          body: [],
+        },
+      },
+      body: [],
+    };
+  }
+
+  function findWatcherOption(path: string): HTMLButtonElement {
+    const candidates = Array.from(document.querySelectorAll('button'));
+    const button = candidates.find(
+      (node) => node.textContent?.trim().startsWith(path),
+    ) as HTMLButtonElement | undefined;
+    if (!button) {
+      throw new Error(`watcher option not found: ${path}`);
+    }
+    return button;
+  }
+
+  function getWatcherInput(): HTMLInputElement {
+    return screen.getByLabelText('watcher-1-sources') as HTMLInputElement;
+  }
+
+  it('失效的 state 单选会保留为红色 chip，并支持退格清空', async () => {
+    const onChange = vi.fn();
+
+    render(
+      <VariableSelectInput
+        mode="single"
+        schema={createPageSchema()}
+        value="missingKey"
+        onChange={onChange}
+        ariaLabel="setState.key"
+        allowedCategories={['state']}
+        allowMissingSelections={true}
+        showTypeHint={false}
+        mapOptionToValue={(option) => (
+          option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
+        )}
+        mapOptionToLabel={(option) => (
+          option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
+        )}
+      />,
+    );
+
+    const chip = screen.getByText('missingKey').closest('.var-select__tag');
+    expect(chip).toHaveClass('var-select__tag--missing');
+
+    const input = screen.getByLabelText('setState.key') as HTMLInputElement;
+    fireEvent.focus(input);
+    expect(input.value).toBe('');
+
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(onChange).toHaveBeenCalledWith('');
+  });
+
+  it('生命周期方法选择使用统一分组下拉', async () => {
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>(createPageSchema());
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => setSchema((prev) => ({ ...prev, ...patch }))}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    const input = screen.getByLabelText('onLoad lifecycle handler');
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('METHODS')).toBeInTheDocument();
+      expect(screen.getByText('query()')).toBeInTheDocument();
+    });
+  });
+
+  it('生命周期方法已选中后可以通过 chip 清空', async () => {
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        lifecycle: {
+          onLoad: [{ type: 'callMethod', name: 'query' }],
+        },
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => setSchema((prev) => ({ ...prev, ...patch }))}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    const removeButton = screen.getByLabelText('remove query()');
+    fireEvent.click(removeButton);
+
+    await waitFor(() => {
+      const input = screen.getByLabelText('onLoad lifecycle handler') as HTMLInputElement;
+      expect(input.value).toBe('');
+    });
+  });
+
+  it('生命周期方法聚焦后保持 chip，空输入退格可清空', async () => {
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        lifecycle: {
+          onLoad: [{ type: 'callMethod', name: 'query' }],
+        },
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => setSchema((prev) => ({ ...prev, ...patch }))}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    const input = screen.getByLabelText('onLoad lifecycle handler') as HTMLInputElement;
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('query()').length).toBeGreaterThan(0);
+      expect(input.value).toBe('');
+    });
+
+    fireEvent.keyDown(input, { key: 'Backspace' });
+
+    await waitFor(() => {
+      expect(screen.queryByText('query()')).toBeNull();
+      expect(input.value).toBe('');
+    });
+  });
+
+  it('生命周期方法失效时保留为红色 chip，并可通过删除按钮清空', async () => {
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        lifecycle: {
+          onLoad: [{ type: 'callMethod', name: 'missingMethod' }],
+        },
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => setSchema((prev) => ({ ...prev, ...patch }))}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    const chip = screen.getByText('missingMethod()').closest('.var-select__tag');
+    expect(chip).toHaveClass('var-select__tag--missing');
+
+    fireEvent.click(screen.getByLabelText('remove missingMethod()'));
+
+    await waitFor(() => {
+      expect(screen.queryByText('missingMethod()')).toBeNull();
+    });
+  });
+
+  it('watch 输入框聚焦时会弹出 state/params 下拉', async () => {
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>(createPageSchema());
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => setSchema((prev) => ({ ...prev, ...patch }))}
+        />
+      );
+    }
+
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+
+    const input = getWatcherInput();
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('state.loading')).toBeInTheDocument();
+      expect(screen.getByText('params.values')).toBeInTheDocument();
+    });
+  });
+
+  it('watch 支持连续选择多个变量并写回 watch 数组', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>(createPageSchema());
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+
+    const input = getWatcherInput();
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('state.loading')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(findWatcherOption('state.loading'));
+    await waitFor(() => {
+      expect(screen.getByText('params.values')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(findWatcherOption('params.values'));
+
+    await waitFor(() => {
+      const watcherPatchCall = onPatchSchema.mock.calls
+        .map((call) => call[0] as Partial<PageSchema>)
+        .reverse()
+        .find((patch) => Array.isArray(patch.watchers) && patch.watchers.length > 0 && Array.isArray(patch.watchers[0]?.watch));
+      expect(watcherPatchCall).toBeTruthy();
+      expect(watcherPatchCall?.watchers?.[0]?.watch).toEqual(['state.loading', 'params.values']);
+    });
+  });
+
+  it('watch 输入框在空查询时支持退格删除最后一个已选项', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>(createPageSchema());
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+
+    const input = getWatcherInput();
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('state.loading')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(findWatcherOption('state.loading'));
+    await waitFor(() => {
+      expect(screen.getByText('params.values')).toBeInTheDocument();
+    });
+    fireEvent.mouseDown(findWatcherOption('params.values'));
+    fireEvent.keyDown(input, { key: 'Backspace' });
+
+    await waitFor(() => {
+      const watcherPatchCall = onPatchSchema.mock.calls
+        .map((call) => call[0] as Partial<PageSchema>)
+        .reverse()
+        .find((patch) => Array.isArray(patch.watchers) && patch.watchers.length > 0 && Array.isArray(patch.watchers[0]?.watch));
+      expect(watcherPatchCall?.watchers?.[0]?.watch).toEqual(['state.loading']);
+    });
+  });
+
+  it('watch 会保留失效 source 为红色 tag，并允许与有效 source 混合显示', async () => {
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        watchers: [
+          {
+            watch: ['state.loading', 'params.gone'],
+            handler: [{ type: 'callMethod', name: 'query' }],
+            enabled: true,
+          },
+        ],
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => setSchema((prev) => ({ ...prev, ...patch }))}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    const validChip = screen.getByText('state.loading').closest('.var-select__tag');
+    const missingChip = screen.getByText('params.gone').closest('.var-select__tag');
+
+    expect(validChip).not.toHaveClass('var-select__tag--missing');
+    expect(missingChip).toHaveClass('var-select__tag--missing');
   });
 });

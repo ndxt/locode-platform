@@ -1,11 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ActionChain, ColumnSchema, ComponentContract, ContractProp, SchemaNode } from '@shenbi/schema';
+import {
+  type ActionChain,
+  type ColumnSchema,
+  type ComponentContract,
+  type ContractProp,
+  type LifecycleDef,
+  type PageSchema,
+  type SchemaNode,
+  type WatcherDef,
+} from '@shenbi/schema';
 import { i18n, useTranslation } from '@shenbi/i18n';
-import { Code, GripVertical, Link2, Plus } from 'lucide-react';
+import {
+  ExpressionInput,
+  MethodBindInput,
+  VariableSelectInput,
+} from '@shenbi/expression-input';
+import { ArrowRight, Code, GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
+  schema?: PageSchema;
+  onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
@@ -17,6 +33,8 @@ export interface SetterPanelProps {
 export function SetterPanel({
   selectedNode,
   contract,
+  schema,
+  onPatchSchema,
   onPatchProps,
   onPatchColumns,
   onPatchStyle,
@@ -29,6 +47,7 @@ export function SetterPanel({
       <PropsSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(contract ? { contract } : {})}
+        {...(schema ? { schema } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
       />
@@ -46,6 +65,8 @@ export function SetterPanel({
     return (
       <EventSetter
         {...(selectedNode ? { selectedNode } : {})}
+        {...(schema ? { schema } : {})}
+        {...(onPatchSchema ? { onPatchSchema } : {})}
         {...(onPatchEvents ? { onPatchEvents } : {})}
       />
     );
@@ -296,11 +317,12 @@ function updateRulesRequiredMessage(rulesValue: unknown, message: string): RuleO
 interface PropsSetterProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
+  schema?: PageSchema | undefined;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
 }
 
-function PropsSetter({ selectedNode, contract, onPatchProps, onPatchColumns }: PropsSetterProps) {
+function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColumns }: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -425,6 +447,7 @@ function PropsSetter({ selectedNode, contract, onPatchProps, onPatchColumns }: P
                 title={t('panel.basicProps')}
                 entries={groupedPropEntries.basic}
                 selectedNode={selectedNode}
+                schema={schema}
                 drafts={drafts}
                 errors={errors}
                 onChangeDraft={(propName, next) => {
@@ -439,6 +462,7 @@ function PropsSetter({ selectedNode, contract, onPatchProps, onPatchColumns }: P
                 title={t('panel.structuralProps')}
                 entries={groupedPropEntries.structured}
                 selectedNode={selectedNode}
+                schema={schema}
                 drafts={drafts}
                 errors={errors}
                 onChangeDraft={(propName, next) => {
@@ -505,6 +529,7 @@ interface PropsGroupProps {
   title: string;
   entries: PropEntry[];
   selectedNode: SchemaNode;
+  schema?: PageSchema | undefined;
   drafts: Record<string, string>;
   errors: Record<string, string | undefined>;
   onChangeDraft: (propName: string, next: string) => void;
@@ -515,6 +540,7 @@ function PropsGroup({
   title,
   entries,
   selectedNode,
+  schema,
   drafts,
   errors,
   onChangeDraft,
@@ -554,6 +580,7 @@ function PropsGroup({
                 <PropertyField
                   label={propName}
                   value={rawName}
+                  schema={schema}
                   isExpression={Boolean(propMeta.allowExpression)}
                   controlType="input"
                   canReset={canReset}
@@ -604,6 +631,7 @@ function PropsGroup({
               <PropertyField
                 label={propName}
                 value={controlType === 'checkbox' ? Boolean(currentValue) : rawValue}
+                schema={schema}
                 isExpression={Boolean(propMeta.allowExpression)}
                 controlType={controlType}
                 canReset={canReset}
@@ -940,6 +968,8 @@ function StyleSetter({ selectedNode, onPatchStyle }: StyleSetterProps) {
 
 interface EventSetterProps {
   selectedNode?: SchemaNode;
+  schema?: PageSchema;
+  onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
 }
 
@@ -962,15 +992,399 @@ function parseActionChain(raw: string): ActionChain {
   return parsed as ActionChain;
 }
 
-function EventSetter({ selectedNode, onPatchEvents }: EventSetterProps) {
+function readBoundMethodName(actions: unknown): string {
+  if (!Array.isArray(actions) || actions.length !== 1) {
+    return '';
+  }
+  const first = actions[0];
+  if (!first || typeof first !== 'object') {
+    return '';
+  }
+  const action = first as Record<string, unknown>;
+  if (action.type !== 'callMethod' || typeof action.name !== 'string') {
+    return '';
+  }
+  return action.name.trim();
+}
+
+function normalizeWatchPathInput(raw: string, fallbackKind: 'state' | 'params'): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return `${fallbackKind}.`;
+  }
+
+  const expressionMatch = trimmed.match(/^\{\{\s*([\w.]+)\s*\}\}$/);
+  const candidate = (expressionMatch?.[1] ?? trimmed).trim();
+  if (!candidate) {
+    return `${fallbackKind}.`;
+  }
+  if (candidate.startsWith('state.') || candidate.startsWith('params.')) {
+    return candidate;
+  }
+  return `${fallbackKind}.${candidate}`;
+}
+
+function isSupportedWatchSource(path: string): boolean {
+  return path.startsWith('state.') || path.startsWith('params.');
+}
+
+function isCompleteWatchSource(path: string): boolean {
+  if (!isSupportedWatchSource(path)) {
+    return false;
+  }
+  const suffix = path.startsWith('state.')
+    ? path.slice('state.'.length)
+    : path.slice('params.'.length);
+  return suffix.trim().length > 0;
+}
+
+function normalizeWatchSource(path: string, fallbackKind: 'state' | 'params'): string | null {
+  const normalized = normalizeWatchPathInput(path, fallbackKind);
+  if (!isCompleteWatchSource(normalized)) {
+    return null;
+  }
+  return normalized;
+}
+
+function normalizeWatcherSources(watcher: WatcherDef): string[] {
+  const seen = new Set<string>();
+  const output: string[] = [];
+  const add = (raw: string | undefined | null) => {
+    if (!raw) {
+      return;
+    }
+    const normalized = normalizeWatchSource(String(raw), 'state');
+    if (!normalized || seen.has(normalized)) {
+      return;
+    }
+    seen.add(normalized);
+    output.push(normalized);
+  };
+
+  if (Array.isArray(watcher.watch)) {
+    watcher.watch.forEach((item) => add(typeof item === 'string' ? item : String(item ?? '')));
+    return output;
+  }
+  if (typeof watcher.watch === 'string') {
+    add(watcher.watch);
+    return output;
+  }
+  if (watcher.sourcePath && watcher.sourcePath.trim()) {
+    add(watcher.sourcePath);
+  }
+  return output;
+}
+
+function buildWatcherSourcePatch(sources: string[]): Pick<WatcherDef, 'watch' | 'sourcePath'> {
+  return {
+    watch: sources,
+    sourcePath: sources[0] ?? '',
+  };
+}
+
+function resolveWatcherRowKey(watcher: WatcherDef, index: number): string {
+  const watcherId = watcher.id?.trim();
+  return watcherId ? watcherId : `watcher-${index}`;
+}
+
+function normalizeWatcherMethod(watcher: WatcherDef): string {
+  if (watcher.methodName && watcher.methodName.trim()) {
+    return watcher.methodName.trim();
+  }
+  const first = Array.isArray(watcher.handler) ? watcher.handler[0] : undefined;
+  if (first?.type === 'callMethod' && typeof first.name === 'string') {
+    return first.name;
+  }
+  return '';
+}
+
+function isRootSelection(selectedNode: SchemaNode | undefined, schema: PageSchema | undefined): boolean {
+  if (!schema || !selectedNode) {
+    return !selectedNode;
+  }
+  const rootBody = Array.isArray(schema.body) ? undefined : schema.body;
+  if (rootBody?.id && selectedNode.id === rootBody.id) {
+    return true;
+  }
+  return selectedNode.id === 'root-container';
+}
+
+function hasMethodWriteToPath(methodBody: ActionChain | undefined, sourcePath: string): boolean {
+  if (!sourcePath.startsWith('state.') || !Array.isArray(methodBody)) {
+    return false;
+  }
+  const sourceKey = sourcePath.slice('state.'.length);
+  return methodBody.some((action) => {
+    if (action?.type !== 'setState') {
+      return false;
+    }
+    const key = typeof action.key === 'string' ? action.key : '';
+    return key === sourceKey || key.startsWith(`${sourceKey}.`) || sourceKey.startsWith(`${key}.`);
+  });
+}
+
+function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errorByEvent, setErrorByEvent] = useState<Record<string, string | undefined>>({});
+  const [advancedByEvent, setAdvancedByEvent] = useState<Record<string, boolean>>({});
+  const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
+  const [showPageEvents, setShowPageEvents] = useState(false);
+
+  const availableMethods = Object.keys(schema?.methods ?? {});
+  const rootSelected = isRootSelection(selectedNode, schema);
 
   useEffect(() => {
     setDrafts({});
     setErrorByEvent({});
+    setAdvancedByEvent({});
   }, [selectedNode?.id, selectedNode?.component]);
+
+  useEffect(() => {
+    setShowPageEvents(!selectedNode || rootSelected);
+  }, [rootSelected, selectedNode]);
+
+  useEffect(() => {
+    if (!showPageEvents || !schema) {
+      setWatcherWarnings([]);
+      return;
+    }
+    const warnings: string[] = [];
+    const methodMap = schema.methods ?? {};
+    const watchers = schema.watchers ?? [];
+    const duplicateSet = new Set<string>();
+    watchers.forEach((watcher, index) => {
+      const methodName = normalizeWatcherMethod(watcher);
+      const sources = normalizeWatcherSources(watcher);
+      if (!methodName || sources.length === 0) {
+        return;
+      }
+      const methodBody = methodMap[methodName]?.body;
+      sources.forEach((sourcePath) => {
+        const duplicateKey = `${sourcePath}::${methodName}`;
+        if (duplicateSet.has(duplicateKey)) {
+          warnings.push(
+            t('pageEvents.warningDuplicate', {
+              index: index + 1,
+              sourcePath,
+              methodName,
+            }),
+          );
+        } else {
+          duplicateSet.add(duplicateKey);
+        }
+        if (hasMethodWriteToPath(methodBody, sourcePath)) {
+          warnings.push(
+            t('pageEvents.warningSelfLoop', {
+              index: index + 1,
+              sourcePath,
+              methodName,
+            }),
+          );
+        }
+      });
+    });
+    setWatcherWarnings(warnings);
+  }, [schema, showPageEvents, t]);
+
+  if (showPageEvents) {
+    if (!schema || !onPatchSchema) {
+      return (
+        <div className="p-4 text-[12px] text-text-secondary">
+          {t('panel.selectNodeFirstCanvas')}
+        </div>
+      );
+    }
+    const lifecycle = schema.lifecycle ?? {};
+    const watchers = schema.watchers ?? [];
+    const patchLifecycle = (key: keyof LifecycleDef, methodName: string) => {
+      const trimmed = methodName.trim();
+      const nextLifecycle: LifecycleDef = {
+        ...lifecycle,
+      };
+      if (!trimmed) {
+        delete nextLifecycle[key];
+      } else {
+        nextLifecycle[key] = [{ type: 'callMethod', name: trimmed }];
+      }
+      onPatchSchema({
+        lifecycle: nextLifecycle,
+      });
+    };
+
+    const patchWatcherAt = (
+      index: number,
+      updater: (watcher: WatcherDef) => WatcherDef,
+    ) => {
+      const current = watchers[index] ?? {
+        id: `watcher-${Date.now()}-${index}`,
+        ...buildWatcherSourcePatch([]),
+        methodName: '',
+        enabled: true,
+      };
+      const nextWatchers = watchers.slice();
+      const baseWatcher = watchers[index] ?? current;
+      const nextWatcher = updater(baseWatcher);
+      if (isSameValue(baseWatcher, nextWatcher)) {
+        return;
+      }
+      nextWatchers[index] = nextWatcher;
+      onPatchSchema({ watchers: nextWatchers });
+    };
+
+    const addWatcher = () => {
+      const nextWatchers = [
+        ...watchers,
+        {
+          id: `watcher-${Date.now()}`,
+          ...buildWatcherSourcePatch([]),
+          methodName: '',
+          enabled: true,
+        } satisfies WatcherDef,
+      ];
+      onPatchSchema({ watchers: nextWatchers });
+    };
+
+    const removeWatcher = (index: number) => {
+      const nextWatchers = watchers.filter((_, watcherIndex) => watcherIndex !== index);
+      onPatchSchema({ watchers: nextWatchers });
+    };
+
+    return (
+      <div className="flex flex-col gap-4 p-3 text-text-primary">
+        <div className="rounded-md border border-border-ide/80 overflow-hidden">
+          <div className="px-3 py-2 text-[12px] font-semibold text-text-secondary uppercase border-b border-border-ide/60">
+            {t('pageEvents.lifecycleTitle')}
+          </div>
+          <div className="p-3 flex flex-col gap-2">
+            {(['onLoad', 'onMount', 'onUnmount'] as const).map((key) => {
+              const action = lifecycle[key]?.[0];
+              const methodValue =
+                action?.type === 'callMethod' && typeof action.name === 'string' ? action.name : '';
+              return (
+                <div key={key} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
+                  <label className="text-[12px] text-text-primary/90">
+                    {t(`pageEvents.${key}`)}
+                  </label>
+                  <MethodBindInput
+                    value={methodValue}
+                    methods={availableMethods}
+                    placeholder="bind method..."
+                    ariaLabel={`${key} lifecycle handler`}
+                    onChange={(methodName) => patchLifecycle(key, methodName)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-md border border-border-ide/80 overflow-hidden">
+          <div className="px-3 py-2 flex items-center justify-between border-b border-border-ide/60">
+            <span className="text-[12px] font-semibold text-text-secondary uppercase">
+              {t('pageEvents.watchersTitle')}
+            </span>
+            <button
+              type="button"
+              className="text-[12px] text-primary hover:text-primary/80 transition-colors"
+              onClick={addWatcher}
+            >
+              + {t('events.addNew')}
+            </button>
+          </div>
+          <div className="p-3 flex flex-col gap-2">
+            {watchers.length === 0 ? (
+              <div className="text-[12px] text-text-secondary border border-dashed border-border-ide rounded p-3">
+                {t('pageEvents.emptyWatchers')}
+              </div>
+            ) : null}
+
+            {watchers.map((watcher, index) => {
+              const watcherRowKey = resolveWatcherRowKey(watcher, index);
+              const sources = normalizeWatcherSources(watcher);
+              const methodName = normalizeWatcherMethod(watcher);
+              return (
+                <div key={watcherRowKey} className="rounded-lg border border-primary/60 bg-primary/5 overflow-hidden">
+                  <div className="px-3 py-2 flex flex-col gap-2">
+                    <div className="flex items-center min-w-0">
+                      <VariableSelectInput
+                        mode="multiple"
+                        schema={schema}
+                        value={sources}
+                        placeholder={t('pageEvents.watchPathPlaceholder')}
+                        ariaLabel={`watcher-${index + 1}-sources`}
+                        allowedCategories={['state', 'params']}
+                        allowMissingSelections={true}
+                        onChange={(nextSources) => {
+                          patchWatcherAt(index, (current) => ({
+                            ...current,
+                            ...buildWatcherSourcePatch(nextSources),
+                          }));
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ArrowRight size={14} className="text-text-secondary shrink-0" />
+                      <MethodBindInput
+                        value={methodName}
+                        methods={availableMethods}
+                        placeholder="bind method..."
+                        ariaLabel={`watcher-${index + 1}-handler`}
+                        className="flex-1 min-w-0"
+                        onChange={(nextMethod) => {
+                          patchWatcherAt(index, (current) => ({
+                            ...current,
+                            methodName: nextMethod,
+                            handler: nextMethod ? [{ type: 'callMethod', name: nextMethod }] : [],
+                          }));
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="px-3 py-2 border-t border-border-ide/60 flex items-center justify-between">
+                    <label className="inline-flex items-center gap-2 text-[12px] text-text-primary/90">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-border-ide accent-primary"
+                        checked={watcher.enabled !== false}
+                        onChange={(event) => {
+                          patchWatcherAt(index, (current) => ({
+                            ...current,
+                            enabled: event.target.checked,
+                          }));
+                        }}
+                      />
+                      {t('pageEvents.enabled')}
+                    </label>
+                    <button
+                      type="button"
+                      className="text-text-secondary hover:text-red-400 transition-colors"
+                      onClick={() => removeWatcher(index)}
+                      aria-label={t('columns.delete')}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="text-[12px] text-text-secondary">
+              {t('pageEvents.watchersHint')}
+            </div>
+
+            {watcherWarnings.length > 0 ? (
+              <div className="rounded border border-yellow-500/40 bg-yellow-500/10 p-2 text-[11px] text-yellow-300">
+                {watcherWarnings.map((warning, index) => (
+                  <div key={`${warning}-${index}`}>{warning}</div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!selectedNode) {
     return (
@@ -985,70 +1399,114 @@ function EventSetter({ selectedNode, onPatchEvents }: EventSetterProps) {
 
   return (
     <div className="flex flex-col gap-3 p-3 text-text-primary">
-      <div className="flex justify-between items-center mb-2">
-        <span className="text-[11px] font-bold text-text-secondary uppercase">{t('events.boundEvents')}</span>
-        <button
-          className="text-[10px] bg-primary text-white px-2 py-0.5 rounded flex items-center gap-1 hover:bg-primary transition-colors"
-          onClick={() => {
-            if (eventRecord.onClick) {
-              return;
-            }
-            onPatchEvents?.({ onClick: [] });
-          }}
-        >
-          <Plus size={10} /> {t('events.addNew')}
-        </button>
-      </div>
-
-      {eventEntries.length === 0 ? (
-        <div className="text-[12px] text-text-secondary border border-dashed border-border-ide rounded p-3">
-          {t('empty.noEvents')}
+      <div className="rounded-md border border-border-ide/80 overflow-hidden">
+        <div className="px-3 py-2 flex justify-between items-center border-b border-border-ide/60">
+          <span className="text-[12px] font-semibold text-text-secondary uppercase">{t('events.boundEvents')}</span>
+          <button
+            className="text-[12px] text-primary hover:text-primary/80 transition-colors"
+            onClick={() => {
+              if (eventRecord.onClick) {
+                return;
+              }
+              onPatchEvents?.({ onClick: [] });
+            }}
+          >
+            + {t('events.addNew')}
+          </button>
         </div>
-      ) : null}
+        <div className="p-3 flex flex-col gap-2">
+          {eventEntries.length === 0 ? (
+            <div className="text-[12px] text-text-secondary border border-dashed border-border-ide rounded p-3">
+              {t('empty.noEvents')}
+            </div>
+          ) : null}
 
-      {eventEntries.map(([eventName, actions]) => {
+          {eventEntries.map(([eventName, actions]) => {
         const rawValue = drafts[eventName] ?? formatActions(actions);
         const error = errorByEvent[eventName];
+        const simpleBoundMethod = readBoundMethodName(actions);
+        const hasComplexChain = Array.isArray(actions) && actions.length > 0 && !simpleBoundMethod;
+        const advancedMode = advancedByEvent[eventName] ?? hasComplexChain;
         const actionsCount = Array.isArray(actions)
           ? t('events.actionsCount', { count: actions.length })
           : t('events.oneAction');
         return (
-          <div key={eventName} className="border border-border-ide rounded bg-bg-canvas overflow-hidden">
-            <div className="flex justify-between items-center bg-bg-activity-bar px-2 py-1.5 border-b border-border-ide">
-              <span className="text-[12px] font-semibold text-primary">{eventName}</span>
-              <span className="text-[10px] text-text-secondary">
-                {actionsCount}
-              </span>
-            </div>
+          <div key={eventName} className="rounded border border-border-ide/70 bg-bg-canvas">
             <div className="p-2 flex flex-col gap-2">
-              <textarea
-                aria-label={`${eventName} actions`}
-                value={rawValue}
-                onChange={(event) => {
-                  const nextValue = event.target.value;
-                  setDrafts((prev) => ({ ...prev, [eventName]: nextValue }));
-                }}
-                onBlur={(event) => {
-                  try {
-                    const nextChain = parseActionChain(event.target.value);
-                    onPatchEvents?.({ [eventName]: nextChain });
-                    setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
-                  } catch (error) {
-                    const message = error instanceof Error ? error.message : t('errors.eventJsonParseFailed');
-                    setErrorByEvent((prev) => ({ ...prev, [eventName]: message }));
-                  }
-                }}
-                className="w-full min-h-[104px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-              />
-              {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-              <div className="flex items-center gap-2 text-[11px] text-text-secondary bg-bg-sidebar p-1.5 rounded border border-border-ide border-dashed">
-                <GripVertical size={12} className="text-text-secondary" />
-                <div className="flex-1 truncate">{t('events.editHint')}</div>
+              <div className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-2">
+                <span className="text-[12px] text-text-primary/90">{eventName}</span>
+                {!advancedMode ? (
+                  <MethodBindInput
+                    value={simpleBoundMethod}
+                    methods={availableMethods}
+                    placeholder="bind method..."
+                    ariaLabel={`${eventName} method bind`}
+                    onChange={(method) => {
+                      const methodName = method.trim();
+                      const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
+                      onPatchEvents?.({ [eventName]: nextChain });
+                      setDrafts((prev) => ({ ...prev, [eventName]: formatActions(nextChain) }));
+                      setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
+                    }}
+                  />
+                ) : (
+                  <span className="text-[11px] text-text-secondary">{actionsCount}</span>
+                )}
+                <button
+                  type="button"
+                  className="rounded border border-border-ide px-2 py-0.5 text-[10px] hover:border-primary/50 hover:text-primary transition-colors"
+                  onClick={() => {
+                    setAdvancedByEvent((prev) => ({ ...prev, [eventName]: !advancedMode }));
+                    if (!advancedMode) {
+                      setDrafts((prev) => ({ ...prev, [eventName]: formatActions(actions) }));
+                    } else {
+                      setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
+                    }
+                  }}
+                >
+                  {advancedMode ? t('events.simpleMode', { defaultValue: '简化' }) : 'JSON'}
+                </button>
               </div>
+              {!advancedMode ? (
+                null
+              ) : (
+                <>
+                  <ExpressionInput
+                    value={rawValue}
+                    ariaLabel={`${eventName} actions`}
+                    onChange={(text) => {
+                      setDrafts((prev) => ({ ...prev, [eventName]: text }));
+                    }}
+                    onBlur={() => {
+                      const currentText = drafts[eventName] ?? rawValue;
+                      try {
+                        const nextChain = parseActionChain(currentText);
+                        onPatchEvents?.({ [eventName]: nextChain });
+                        setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
+                      } catch (error) {
+                        const message = error instanceof Error ? error.message : t('errors.eventJsonParseFailed');
+                        setErrorByEvent((prev) => ({ ...prev, [eventName]: message }));
+                      }
+                    }}
+                    schema={schema}
+                    singleLine={false}
+                    className="w-full min-h-[104px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+                  />
+                  {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-text-secondary bg-bg-sidebar p-1.5 rounded border border-border-ide border-dashed">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GripVertical size={12} className="text-text-secondary shrink-0" />
+                      <div className="truncate">{t('events.editHint')}</div>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         );
       })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1152,6 +1610,7 @@ function SetterGroup({ title, children }: { title: string; children: React.React
 interface PropertyFieldProps {
   label: string;
   value: string | boolean;
+  schema?: PageSchema | undefined;
   controlType?: PropControlType;
   options?: string[];
   isColor?: boolean;
@@ -1167,6 +1626,7 @@ interface PropertyFieldProps {
 function PropertyField({
   label,
   value,
+  schema,
   controlType = 'input',
   options = [],
   isColor = false,
@@ -1181,9 +1641,14 @@ function PropertyField({
   const { t } = useTranslation('pluginSetter');
   const inputId = `setter-${label}`;
   const displayValue = typeof value === 'boolean' ? String(value) : value;
+  const expressionDraftRef = React.useRef(displayValue);
+  useEffect(() => {
+    expressionDraftRef.current = displayValue;
+  }, [displayValue]);
   const selectOptions = options.includes(displayValue) || !displayValue
     ? options
     : [displayValue, ...options];
+  const useExpressionInput = isExpression && (controlType === 'input' || controlType === 'textarea');
   return (
     <div className="flex flex-col">
       <label
@@ -1233,7 +1698,7 @@ function PropertyField({
           />
         ) : null}
 
-        {controlType === 'input' ? (
+        {controlType === 'input' && !useExpressionInput ? (
           <input
             id={inputId}
             aria-label={label}
@@ -1246,6 +1711,30 @@ function PropertyField({
               }
             }}
             className={`flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+              isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+            }`}
+          />
+        ) : null}
+
+        {controlType === 'input' && useExpressionInput ? (
+          <ExpressionInput
+            value={displayValue}
+            ariaLabel={label}
+            schema={schema}
+            singleLine={true}
+            onChange={(text) => {
+              expressionDraftRef.current = text;
+              onChange?.(text);
+            }}
+            onBlur={() => {
+              onCommit?.(expressionDraftRef.current);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                onCommit?.(expressionDraftRef.current);
+              }
+            }}
+            className={`flex-1 w-full min-w-0 ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -1284,7 +1773,7 @@ function PropertyField({
           </select>
         ) : null}
 
-        {controlType === 'textarea' ? (
+        {controlType === 'textarea' && !useExpressionInput ? (
           <textarea
             id={inputId}
             aria-label={label}
@@ -1292,6 +1781,25 @@ function PropertyField({
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
             className={`flex-1 min-h-[88px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+              isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+            }`}
+          />
+        ) : null}
+
+        {controlType === 'textarea' && useExpressionInput ? (
+          <ExpressionInput
+            value={displayValue}
+            ariaLabel={label}
+            schema={schema}
+            singleLine={false}
+            onChange={(text) => {
+              expressionDraftRef.current = text;
+              onChange?.(text);
+            }}
+            onBlur={() => {
+              onCommit?.(expressionDraftRef.current);
+            }}
+            className={`flex-1 min-h-[88px] w-full min-w-0 ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />

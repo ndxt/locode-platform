@@ -18,10 +18,11 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { userApi } from '@/api'
-import { getCache, getRandomString } from '@/utils'
+import { getRandomString } from '@/utils'
 import { Modal, Form } from '@/components'
 import { setPasswordItem } from '../form_items'
 
@@ -30,7 +31,8 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
-const userInfo = getCache('userInfo')
+const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
@@ -42,7 +44,7 @@ const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
   const { code } = await userApi.changeUserPassword({
-    topUnit: userInfo.topUnit,
+    topUnit: topUnit.value,
     userCode: props.row.userCode,
     newPassword: formData.newPassword,
   })
