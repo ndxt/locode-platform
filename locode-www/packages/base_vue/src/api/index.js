@@ -129,6 +129,8 @@ export const logApi = {
 const ldap = '/apis/sys/ldap';
 export const ldapApi = {
   list: (params = {}) => axios.get(`${ldap}/list/${params.topUnit}`),
+  listCanLogin: () => axios.get(`${ldap}/listCanLogin`),
+  login: (data = {}) => axios.post(`${ldap}/login`, data),
   add: (data = {}) => axios.post(ldap, data),
   sync: (data = {}) => axios.post(`${ldap}/sync/${data.id}`, data),
   get: (params = {}) => axios.get(`${ldap}/${params.catalogCode}`, { params }),
@@ -305,12 +307,17 @@ export const appApi = {
   chgPM: (data = {}) => axios.put(`${app}/chgPM/${data.applicationId}`, data),
   config: (data = {}) => axios.put(`${app}/config/${data.applicationId}`, data),
   remove: (applicationId = '') => axios.delete(`${app}/${applicationId}`),
-  listServices: (params = {}) => axios.get(`${app}/resources/services/${params.applicationId}`, { params }),
-  listDictionaries: (params = {}) => axios.get(`${app}/resources/dictionaries/${params.applicationId}`, { params }),
-  listRules: (params = {}) => axios.get(`${app}/resources/checkRules/${params.applicationId}`, { params }),
-  listFormulas: (params = {}) => axios.get(`${app}/resources/roleFormulas/${params.applicationId}`, { params }),
+  listServices: (params = {}) =>
+    axios.get(`${app}/resources/services/${params.applicationId}`, { params }),
+  listDictionaries: (params = {}) =>
+    axios.get(`${app}/resources/dictionaries/${params.applicationId}`, { params }),
+  listRules: (params = {}) =>
+    axios.get(`${app}/resources/checkRules/${params.applicationId}`, { params }),
+  listFormulas: (params = {}) =>
+    axios.get(`${app}/resources/roleFormulas/${params.applicationId}`, { params }),
   addDispense: (data = {}) => axios.post(`${app}/resources`, data),
-  removeDispense: (applicationId = '', resourceId = '') => axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
+  removeDispense: (applicationId = '', resourceId = '') =>
+    axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
   preview: (applicationId = '') => (applicationId ? `/page/#/apps/${applicationId}` : ''),
 };
 

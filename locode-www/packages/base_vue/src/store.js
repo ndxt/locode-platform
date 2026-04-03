@@ -230,7 +230,7 @@ export default createStore({
                     { appSet: { locode: { topUnit: loginData.topUnit } } }
                 )
             }
-            if (appSetCode === 0 && appSetData.topUnit) {
+            if (appSetCode === 0 && appSetData?.topUnit) {
                 Object.assign(
                     userInfo,
                     { loginInfo: loginData },

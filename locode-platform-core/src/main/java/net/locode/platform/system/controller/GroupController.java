@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.certification.GroupRole;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -50,12 +51,12 @@ public class GroupController extends BaseController {
     }
 
     private void checkUserCanManagerGroup(String userCode,String topUnit, String groupId) {
-        LeftRightPair<String, String> roleAndParams = SecurityMetadata.getUserGroupRole(
+        GroupRole roleAndParams = SecurityMetadata.getUserGroupRole(
                 topUnit, userCode, groupId);
         if(roleAndParams==null) {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.not_workgroup_member"));
         }
-        if(StringUtils.equalsAny( roleAndParams.getLeft(),
+        if(StringUtils.equalsAny( roleAndParams.getRoleCode(),
                 ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER,
                 // ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER,

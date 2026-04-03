@@ -72,7 +72,7 @@ public class SecurityMetadata {
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
-        return userPowerInfo.userRoles();
+        return userPowerInfo.getUserRoles();
     }
 
     public static Set<String> getUserAppsByTopUnit(String topUnit, String userCode){
@@ -80,27 +80,27 @@ public class SecurityMetadata {
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
-        return userPowerInfo.applications();
+        return userPowerInfo.getApplications();
     }
 
-    public static LeftRightPair<String, String> getUserGroupRole(String topUnit, String userCode, String groupId){
+    public static GroupRole getUserGroupRole(String topUnit, String userCode, String groupId){
         CachedMap<String, UserPowerInfo> cachedMap = fetchUserPowerInfo(userCode);
         if(cachedMap==null) return null;
         UserPowerInfo userPowerInfo = cachedMap.getCachedValue(topUnit);
         if(userPowerInfo==null) return null;
-        return userPowerInfo.userGroupRoles().get(groupId);
+        return userPowerInfo.getUserGroupRoles().get(groupId);
     }
 
     public static String getUserGroupRoleCode(String topUnit, String userCode, String groupId){
-        LeftRightPair<String, String> roleInfo = getUserGroupRole(topUnit, userCode, groupId);
+        GroupRole roleInfo = getUserGroupRole(topUnit, userCode, groupId);
         if(roleInfo==null) return null;
-        return roleInfo.getLeft();
+        return roleInfo.getRoleCode();
     }
 
     public static String getUserGroupRoleParameter(String topUnit, String userCode, String groupId){
-        LeftRightPair<String, String> roleInfo = getUserGroupRole(topUnit, userCode, groupId);
+        GroupRole roleInfo = getUserGroupRole(topUnit, userCode, groupId);
         if(roleInfo==null) return null;
-        return roleInfo.getRight();
+        return roleInfo.getParams();
     }
 
     public static void releaseUserRoles(String userCode){
@@ -111,11 +111,11 @@ public class SecurityMetadata {
     public static UserPowerInfo fetchUserRoles(String topUnit, String userCode){
         JSONArray roles = SecurityMetadata.cachedDataSupplier.listUserRolesByTenant(topUnit, userCode);
         List<WorkGroup> groups = SecurityMetadata.cachedDataSupplier.listUserGroupsByTenant(topUnit, userCode);
-        Map<String, LeftRightPair<String, String>> userGroupRoles = new HashMap<>();
+        Map<String, GroupRole> userGroupRoles = new HashMap<>();
         if(groups != null && !groups.isEmpty()){
             for(WorkGroup group : groups){
                 userGroupRoles.put(group.getGroupId(),
-                        LeftRightPair.of(group.getRoleCode(), group.getAuthParams()));
+                        GroupRole.of(group.getRoleCode(), group.getAuthParams()));
             }
         }
         List<String> userRoles = new ArrayList<>();
@@ -214,8 +214,8 @@ public class SecurityMetadata {
 
     public static void assertAnyTeamMember(String topUnit, String userCode){
         UserPowerInfo userPowerInfo = SecurityMetadata.getUserPowerInfo(topUnit, userCode);
-        if(userPowerInfo!=null && userPowerInfo.userGroupRoles() != null
-                && !userPowerInfo.userGroupRoles().isEmpty()){
+        if(userPowerInfo!=null && userPowerInfo.getUserGroupRoles() != null
+                && !userPowerInfo.getUserGroupRoles().isEmpty()){
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
