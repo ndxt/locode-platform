@@ -43,41 +43,33 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
         return sQuery.toString();
     }
 
-    public boolean isTableNameExist(String resourceId, String tableName) {
-        String sql = " SELECT COUNT(1) FROM F_TABLE_STRUCT WHERE RESOURCE_ID = ? and LOWER(TABLE_NAME) = ? ";
+    public boolean isTableNameExist(String serviceId, String tableName) {
+        String sql = " SELECT COUNT(1) FROM F_TABLE_STRUCT WHERE service_id = ? and LOWER(TABLE_NAME) = ? ";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
-                this, sql, new Object[]{resourceId, tableName.toLowerCase()})) > 0;
+                this, sql, new Object[]{serviceId, tableName.toLowerCase()})) > 0;
     }
 
-    public JSONArray statTables(String keyWords){
-        return DatabaseOptUtils.listObjectsBySqlAsJson(this,
-                "select a.INDUSTRY_CATEGORY, count(1) as TABLE_SUM " +
-                        "from TS_PROJECT_INFO a join F_TABLE_STRUCT b on a.RESOURCE_ID=b.RESOURCE_ID " +
-                        "where a.VISIBILITY ='P' and match(b.FULLTEXT_INDEX) against(? IN BOOLEAN MODE) " + // against(? IN BOOLEAN MODE)
-                        "group by a.INDUSTRY_CATEGORY" ,
-                new Object[] {pretreatmentQueryWord(keyWords)});
-    }
 
     // 这个tableName 就是 tableCode 需要忽略大小写
     // listObjectsBySql 默认不包括lob字段
-    public TableStruct getTableByName(String resourceId, String tableName){
+    public TableStruct getTableByName(String serviceId, String tableName){
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
                 JpaMetadata.fetchTableMapInfo(this.getPoClass()),
-                null, false, "RESOURCE_ID = ? and LOWER(TABLE_NAME) = ?", false, null);
+                null, false, "service_id = ? and LOWER(TABLE_NAME) = ?", false, null);
 
         List<TableStruct> tables = this.listObjectsBySql(querySql.getLeft(),
-                new Object[] {resourceId, tableName.toLowerCase()});
+                new Object[] {serviceId, tableName.toLowerCase()});
         if(tables==null || tables.isEmpty())
             return null;
         return tables.get(0);
     }
 
-    public List<TableStruct> listNeedPublishedTables(String resourceId){
+    public List<TableStruct> listNeedPublishedTables(String serviceId){
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(
                 JpaMetadata.fetchTableMapInfo(TableStruct.class),
-                null, false, "RESOURCE_ID = ? and PUBLISH_STATUS <> 'S' ", false, null);
+                null, false, "service_id = ? and PUBLISH_STATUS <> 'S' ", false, null);
 
-        return this.listObjectsBySql(querySql.getLeft(), new Object[] {resourceId});
+        return this.listObjectsBySql(querySql.getLeft(), new Object[] {serviceId});
     }
 
 }

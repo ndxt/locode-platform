@@ -10,7 +10,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.resource.dao.MetaColumnDao;
 import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
-import net.locode.platform.resource.dao.ResourceInfoDao;
+import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
@@ -44,7 +44,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private static final String CONTAIN_ORACLE = "oracle";
 
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
 
     @Autowired
     private MetaTableDao metaTableDao;
@@ -61,13 +61,13 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public List<DataService> listDatabase(String applicationId) {
-        return resourceInfoDao.listResourcesByAppId(applicationId);
+        return dataServiceDao.listResourcesByAppId(applicationId);
     }
 
     @Override
     public List<DataService> listDatabase(Map<String, Object> map) {
         assert map.containsKey("topUnit") : "筛选条件中必须包含topUnit";
-        return resourceInfoDao.listObjectsByProperties(map);
+        return dataServiceDao.listObjectsByProperties(map);
     }
 
     @Override
@@ -77,7 +77,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public DataService getDatabaseInfo(String databaseCode) {
-        return resourceInfoDao.getResourceInfoById(databaseCode);
+        return dataServiceDao.getResourceInfoById(databaseCode);
     }
 
     @Override
@@ -105,10 +105,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<MetaTable> metaTables;
         if (tableNames != null) {
             dbTables = getJdbcMetadata(databaseCode, true, tableNames);
-            metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode, "tableNames", tableNames));
+            metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("serviceId", databaseCode, "tableNames", tableNames));
         } else {
             dbTables = getJdbcMetadata(databaseCode, true, null);
-            metaTables = metaTableDao.listObjectsByFilter("where resource_id = ?", new Object[]{databaseCode});
+            metaTables = metaTableDao.listObjectsByFilter("where service_id = ?", new Object[]{databaseCode});
         }
         Comparator<TableInfo> comparator = (o1, o2) ->
             StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());
@@ -131,7 +131,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public void syncSingleTable(String databaseCode, String recorder, String tableName, String tableId){
         List<SimpleTableInfo> dbTables = getJdbcMetadata(databaseCode, true, new String[] {tableName});
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap(
-            "resourceId", databaseCode, "tableNames", new String[] {tableName}));
+            "serviceId", databaseCode, "tableNames", new String[] {tableName}));
         if (dbTables != null && !dbTables.isEmpty()) {
             if(metaTables != null && !metaTables.isEmpty()){
                 updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(metaTables.get(0), dbTables.get(0))));
@@ -146,7 +146,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
-        DataService sourceInfo = resourceInfoDao.getResourceInfoById(databaseCode);
+        DataService sourceInfo = dataServiceDao.getResourceInfoById(databaseCode);
         JdbcMetadata jdbcMetadata = new JdbcMetadata();
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             jdbcMetadata.setDBConfig(conn);
@@ -493,7 +493,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         tableCascade.setTableInfo(metaTable);
         String tableToken = StringUtils.isBlank(token) ? "T" : token;
 
-        DataService dbInfo = resourceInfoDao.getResourceInfoById(metaTable.getServiceId());
+        DataService dbInfo = dataServiceDao.getResourceInfoById(metaTable.getServiceId());
         DBType dbType = DBType.mapDBType(dbInfo.getDatabaseUrl());
         tableCascade.setDatabaseType(dbType.toString());
         tableCascade.setTableAlias(tableToken);

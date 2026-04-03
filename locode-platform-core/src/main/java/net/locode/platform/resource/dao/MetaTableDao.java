@@ -15,9 +15,9 @@ import java.util.Map;
 @Repository("metaTableDao")
 public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
 
-    public MetaTable getMetaTableByName(String resourceId, String tableName) {
+    public MetaTable getMetaTableByName(String serviceId, String tableName) {
         return this.getObjectByProperties(CollectionsOpt.createHashMap(
-                "resourceId", resourceId, "tableName", tableName));
+                "serviceId", serviceId, "tableName", tableName));
     }
 
     public MetaTable getMetaTableWithColumnsById(String tableId) {
@@ -27,16 +27,17 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
     }
 
     public JSONArray listMetaTable(Map<String, Object> parameters) {
-        String sql = " SELECT A.DATABASE_NAME, A.SOURCE_TYPE, B.TABLE_ID, B.TABLE_LABEL_NAME, B.RESOURCE_ID, B.TABLE_NAME, B.TABLE_TYPE, B.ACCESS_TYPE," +
+        String sql = " SELECT A.DATABASE_NAME, A.SERVICE_TYPE, B.TABLE_ID, B.TABLE_LABEL_NAME, B.SERVICE_ID, " +
+                " B.TABLE_NAME, B.TABLE_TYPE, B.ACCESS_TYPE," +
                 " B.TABLE_COMMENT, B.WORKFLOW_OPT_TYPE AS WORK_FLOW_OPT_TYPE, B.RECORD_DATE, " +
                 " B.RECORDER, B.UPDATE_CHECK_TIMESTAMP, B.FULLTEXT_SEARCH, B.WRITE_OPT_LOG, B.OBJECT_TITLE " +
-                "  FROM F_RESOURCE_INFO A JOIN F_META_TABLE B ON A.RESOURCE_ID = B.RESOURCE_ID " +
+                "  FROM f_data_service A JOIN F_META_TABLE B ON A.SERVICE_ID = B.SERVICE_ID " +
                 "  WHERE  1 = 1 [ :topUnit | AND A.TOP_UNIT = :topUnit ] " +
-                " [ :resourceId | AND A.RESOURCE_ID = :resourceId ] " +
-                " [ :resourceId_in | AND A.RESOURCE_ID in (:resourceId_in) ] " +
+                " [ :serviceId | AND A.SERVICE_ID = :serviceId ] " +
+                " [ :serviceId_in | AND A.SERVICE_ID in (:serviceId_in) ] " +
                 " [ :(like)tableName | AND B.TABLE_NAME LIKE :tableName ] " +
                 " [ :(like)tableLabelName | AND B.TABLE_LABEL_NAME LIKE :tableLabelName ] " +
-                " [ :sourceType | AND A.SOURCE_TYPE = :sourceType ] " +
+                " [ :serviceType | AND A.SERVICE_TYPE = :serviceType ] " +
                 " [ :(like)likeTableNameOrLabel | AND ( lower(B.TABLE_NAME) LIKE lower(:likeTableNameOrLabel) OR lower(B.TABLE_LABEL_NAME) LIKE lower(:likeTableNameOrLabel)  ) ]  ";
         return DatabaseOptUtils.listObjectsByParamsDriverSqlAsJson(this, sql, parameters);
     }
@@ -47,10 +48,10 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
                 this, sql, new Object[]{tableId})) >0;
     }
 
-    public boolean isTableNameExist(String resourceId, String tableName) {
-        String sql = " SELECT COUNT(1) FROM F_META_TABLE WHERE TABLE_NAME = ? AND RESOURCE_ID = ?  ";
+    public boolean isTableNameExist(String serviceId, String tableName) {
+        String sql = " SELECT COUNT(1) FROM F_META_TABLE WHERE TABLE_NAME = ? AND SERVICE_ID = ?  ";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
-                this, sql, new Object[]{tableName, resourceId})) >0;
+                this, sql, new Object[]{tableName, serviceId})) >0;
     }
 
     public void updateOrmConfigField(MetaTable metaTable){
@@ -78,7 +79,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
 
     public JSONArray listTableSummary(String databaseId){
         return DatabaseOptUtils.listObjectsBySqlAsJson(this,
-                "select TABLE_ID, TABLE_NAME, TABLE_SUMMARY from f_meta_table where resource_id = ?",
+                "select TABLE_ID, TABLE_NAME, TABLE_SUMMARY from f_meta_table where service_id = ?",
                 new Object[]{databaseId});
     }
 

@@ -270,14 +270,10 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public List<TableStruct> listDatabaseTables(String databaseId, Map<String, Object> filterMap, PageDesc pageDesc) {
-        filterMap.put("resourceId", databaseId);
+        filterMap.put("serviceId", databaseId);
         return tableStructDao.listObjectsByProperties(filterMap, pageDesc);
     }
 
-    @Override
-    public JSONArray statTables(String keyWord){
-        return tableStructDao.statTables(keyWord);
-    }
 
     @Override
     public String makeCreateSql(String tableId, DBType dbType) {

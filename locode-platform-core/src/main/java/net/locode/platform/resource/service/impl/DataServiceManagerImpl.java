@@ -1,9 +1,9 @@
 package net.locode.platform.resource.service.impl;
 
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.resource.dao.ResourceInfoDao;
+import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
-import net.locode.platform.resource.service.ResourceInfoManager;
+import net.locode.platform.resource.service.DataServiceManager;
 import net.locode.platform.system.service.TenantManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -14,10 +14,10 @@ import java.util.Map;
 
 @Service("resourceInfoManager")
 @Transactional
-public class ResourceInfoManagerImpl implements ResourceInfoManager {
+public class DataServiceManagerImpl implements DataServiceManager {
 
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
 
     @Autowired
     private TenantManager tenantManager;
@@ -25,26 +25,26 @@ public class ResourceInfoManagerImpl implements ResourceInfoManager {
     @Override
     public void saveNewResource(DataService dataService) {
         tenantManager.assertCanCreateResource(dataService.getTopUnit(), "S");
-        resourceInfoDao.saveNewObject(dataService);
+        dataServiceDao.saveNewObject(dataService);
     }
 
     @Override
     public DataService getResourceInfo(String resourceId) {
-        return resourceInfoDao.getResourceInfoById(resourceId);
+        return dataServiceDao.getResourceInfoById(resourceId);
     }
 
     @Override
     public int updateResource(DataService dataService) {
-        return resourceInfoDao.updateObject(dataService);
+        return dataServiceDao.updateObject(dataService);
     }
 
     @Override
     public int deleteResource(String resourceId) {
-        return resourceInfoDao.deleteObjectById(resourceId);
+        return dataServiceDao.deleteObjectById(resourceId);
     }
 
     @Override
     public List<DataService> listResources(Map<String, Object> filterMap, PageDesc pageDesc) {
-        return resourceInfoDao.listObjectsByProperties(filterMap, pageDesc);
+        return dataServiceDao.listObjectsByProperties(filterMap, pageDesc);
     }
 }

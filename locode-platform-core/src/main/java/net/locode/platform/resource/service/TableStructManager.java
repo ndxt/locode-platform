@@ -1,6 +1,5 @@
 package net.locode.platform.resource.service;
 
-import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ModuleInfo;
@@ -30,8 +29,6 @@ public interface TableStructManager {
     TableStruct retrieveTableStruct(String tableId);
 
     List<TableStruct> listDatabaseTables(String databaseId, Map<String, Object> filterMap, PageDesc pageDesc);
-
-    JSONArray statTables(String keyWord);
 
     ResponseData publishTable(TableStruct struct, UserInfo recorder);
 

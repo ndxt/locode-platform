@@ -61,7 +61,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Autowired
     private ModuleInfoDao moduleInfoDao;
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
     @Autowired
     private ApplicationResourcesDao applicationResourcesDao;
     @Autowired
@@ -226,7 +226,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Override
     public JSONObject exportResourceInfo(String appId) {
         JSONObject json = new JSONObject();
-        json.put("resources", resourceInfoDao.listResourcesByAppId(appId));
+        json.put("resources", dataServiceDao.listResourcesByAppId(appId));
         return json;
     }
 

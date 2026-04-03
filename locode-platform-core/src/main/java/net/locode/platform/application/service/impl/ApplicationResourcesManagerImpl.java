@@ -12,7 +12,7 @@ import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.resource.dao.ResourceInfoDao;
+import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -36,14 +36,14 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     private ApplicationInfoDao applicationInfoDao;
 
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
 
     @Override
     public void assertResourcePower(String resourceId, String userCode) {
         if (StringUtils.isBlank(resourceId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
         }
-        DataService dataService = resourceInfoDao.getResourceInfoById(resourceId);
+        DataService dataService = dataServiceDao.getResourceInfoById(resourceId);
         if (dataService == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源信息不存在");
         }

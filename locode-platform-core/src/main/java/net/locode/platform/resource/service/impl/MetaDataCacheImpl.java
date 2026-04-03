@@ -4,7 +4,7 @@ import com.centit.support.common.CachedMap;
 import com.centit.support.common.CachedObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.resource.dao.MetaTableDao;
-import net.locode.platform.resource.dao.ResourceInfoDao;
+import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
@@ -30,7 +30,7 @@ public class MetaDataCacheImpl implements MetaDataCache {
             30);
 
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
 
     @Autowired
     private MetaTableDao metaTableDao;
@@ -42,7 +42,7 @@ public class MetaDataCacheImpl implements MetaDataCache {
     }
 
     protected DataService loadResourceInfo(String resourceId) {
-        return resourceInfoDao.getResourceInfoById(resourceId);
+        return dataServiceDao.getResourceInfoById(resourceId);
     }
 
     @Override

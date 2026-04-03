@@ -6,7 +6,7 @@ import net.locode.platform.resource.po.DataService;
 import java.util.List;
 import java.util.Map;
 
-public interface ResourceInfoManager {
+public interface DataServiceManager {
 
     void saveNewResource(DataService dataService);
 

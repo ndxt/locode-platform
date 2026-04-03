@@ -19,7 +19,7 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataService;
-import net.locode.platform.resource.service.ResourceInfoManager;
+import net.locode.platform.resource.service.DataServiceManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -35,13 +35,13 @@ import java.util.Map;
 @Tag(name = "数据资源维护接口", description = "数据资源包括：数据库、文件服务器、消息队列、第三方服务等等")
 @Controller
 @RequestMapping("/res/service")
-public class ResourceController extends BaseController {
+public class DataServiceController extends BaseController {
 
     @Autowired
     private ApplicationProperties applicationProperties;
 
     @Autowired
-    private ResourceInfoManager resourceInfoManager;
+    private DataServiceManager dataServiceManager;
 
     @Autowired
     private ApplicationManager applicationManager;
@@ -56,7 +56,7 @@ public class ResourceController extends BaseController {
             HttpServletRequest request) {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         filterMap.put("topUnit", topUnit);
-        List<DataService> resources = resourceInfoManager.listResources(filterMap, pageDesc);
+        List<DataService> resources = dataServiceManager.listResources(filterMap, pageDesc);
         return PageQueryResult.createResult(resources, pageDesc);
     }
 
@@ -66,7 +66,7 @@ public class ResourceController extends BaseController {
     public DataService getResourceInfo(
             @Parameter(description = "资源ID", required = true) @PathVariable String resourceId,
             HttpServletRequest request) {
-        DataService dataService = resourceInfoManager.getResourceInfo(resourceId);
+        DataService dataService = dataServiceManager.getResourceInfo(resourceId);
         if (dataService == null) {
             return null;
         }
@@ -83,14 +83,14 @@ public class ResourceController extends BaseController {
             @Parameter(description = "资源信息", required = true) @RequestBody DataService dataService,
             HttpServletRequest request) {
         if (StringUtils.isNotBlank(dataService.getServiceId())) {
-            if (resourceInfoManager.getResourceInfo(dataService.getServiceId()) != null) {
+            if (dataServiceManager.getResourceInfo(dataService.getServiceId()) != null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码已存在");
             }
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         dataService.setCreator(currentUser.getUserCode());
         dataService.setCreateTime(DatetimeOpt.currentUtilDate());
-        resourceInfoManager.saveNewResource(dataService);
+        dataServiceManager.saveNewResource(dataService);
         return dataService;
     }
 
@@ -104,7 +104,7 @@ public class ResourceController extends BaseController {
         if (StringUtils.isBlank(dataService.getServiceId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
         }
-        DataService dbResource = resourceInfoManager.getResourceInfo(dataService.getServiceId());
+        DataService dbResource = dataServiceManager.getResourceInfo(dataService.getServiceId());
         if (dbResource == null || !dbResource.getTopUnit().equals(dataService.getTopUnit())) {
             return ResponseData.makeErrorMessage(604,
                     getI18nMessage("error.604.object_not_found", request,
@@ -134,7 +134,7 @@ public class ResourceController extends BaseController {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());
             }
         }
-        resourceInfoManager.updateResource(dataService);
+        dataServiceManager.updateResource(dataService);
         if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
             AbstractDBConnectPools.refreshDataSource(dataService);
         }
@@ -147,7 +147,7 @@ public class ResourceController extends BaseController {
     public ResponseData deleteResourceInfo(
             @Parameter(description = "资源ID", required = true) @PathVariable String resourceId,
             HttpServletRequest request) {
-        DataService dataService = resourceInfoManager.getResourceInfo(resourceId);
+        DataService dataService = dataServiceManager.getResourceInfo(resourceId);
         if (dataService == null) {
             return ResponseData.makeErrorMessage(604,
                     getI18nMessage("error.604.object_not_found", request,
@@ -155,7 +155,7 @@ public class ResourceController extends BaseController {
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertResourceAdmin(dataService.getTopUnit(), currentUser.getUserCode());
-        resourceInfoManager.deleteResource(resourceId);
+        dataServiceManager.deleteResource(resourceId);
         if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
             AbstractDBConnectPools.delDataSource(dataService);
         }
@@ -169,7 +169,7 @@ public class ResourceController extends BaseController {
     public ResponseData testConnect(
             @Parameter(description = "资源信息", required = true) @RequestBody DataService dataService) {
         if (StringUtils.isNotBlank(dataService.getServiceId())) {
-            DataService dbResource = resourceInfoManager.getResourceInfo(dataService.getServiceId());
+            DataService dbResource = dataServiceManager.getResourceInfo(dataService.getServiceId());
             if (dbResource != null) {
                 if (StringUtils.isBlank(dataService.getServiceUrl())) {
                     dataService.setServiceUrl(dbResource.getServiceUrl());
@@ -211,7 +211,7 @@ public class ResourceController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
-        if (resourceInfoManager.getResourceInfo(applicationId) != null) {
+        if (dataServiceManager.getResourceInfo(applicationId) != null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
                     "此应用已创建过文件数据库，不能再次创建!");
         }
@@ -233,7 +233,7 @@ public class ResourceController extends BaseController {
         dataService.setPassword("");
         try {
             AbstractDBConnectPools.testConnect(dataService);
-            resourceInfoManager.saveNewResource(dataService);
+            dataServiceManager.saveNewResource(dataService);
             return ResponseData.makeResponseData(dataService.getServiceId());
         } catch (SQLException e) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());
