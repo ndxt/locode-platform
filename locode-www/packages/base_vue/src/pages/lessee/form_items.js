@@ -19,6 +19,7 @@ export const setAdminItem = ({ disabledAdmin, isEdit }) => [
       ],
     },
   },
+  { key: 'authParams', label: '部门' },
   { key: 'authDesc', label: '授权说明', type: 'Textarea', property: { rows: 3 } },
 ];
 export const removeTenantItem = [

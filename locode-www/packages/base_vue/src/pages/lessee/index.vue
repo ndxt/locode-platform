@@ -31,7 +31,13 @@
     <Empty v-else class="center" />
     <div class="title">
       管理员
-      <SetAdmin :row="current" :admins="admins" :edit-row="editRow" @ok="reloadAdmin" />
+      <SetAdmin
+        ref="SetAdminRef"
+        :row="current"
+        :admins="admins"
+        :edit-row="editRow"
+        @ok="reloadAdmin"
+      />
     </div>
     <Table
       ref="TableRef"
@@ -39,7 +45,7 @@
       :query="() => tenantApi.listAdmin(userInfo.topUnit)"
     >
       <template #operation="row">
-        <a @click="editRow = row" v-if="row.roleCode !== 'tenantOwner'">修改</a>
+        <a @click="handleEdit(row)" v-if="row.roleCode !== 'tenantOwner'">修改</a>
         <span v-else class="disabled-text">修改</span>
         <a-divider type="vertical" />
         <a-popconfirm
@@ -70,6 +76,7 @@ import TransferTenant from './operation/transferTenant.vue';
 import RemoveTenant from './operation/removeTenant.vue';
 
 const TableRef = ref(null);
+const SetAdminRef = ref(null);
 const store = useStore();
 const userInfo = computed(() => store.getters.userInfo);
 const current = ref({});
@@ -100,6 +107,10 @@ const removeAdmin = async ({ userCode }) => {
     message.success('删除成功');
     await reloadAdmin();
   }
+};
+const handleEdit = (row) => {
+  editRow.value = row;
+  SetAdminRef.value?.open();
 };
 
 watch(

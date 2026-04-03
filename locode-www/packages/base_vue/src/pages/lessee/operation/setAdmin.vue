@@ -1,24 +1,26 @@
 <template>
   <Modal
-    :title="isEdit ? '修改管理员' : '新建管理员'"
+    ref="ModalRef"
+    :title="modalTitle"
     :width="400"
-    :after="after"
+    :before="beforeOpen"
+    :after="afterOpen"
     :submit="submit"
     :close="close"
   >
     <template #icon>
-      <a-button class="green" @click="open">{{ isEdit ? '修改' : '新建' }}</a-button>
+      <a-button class="green">新建</a-button>
     </template>
     <Form
       ref="FormRef"
-      :items="setAdminItem({ disabledAdmin: admins.map((m) => m.userCode), isEdit })"
+      :items="currentItems"
       :data="formData"
       :disabled="loading"
       :labelCol="{ span: 5 }"
     >
       <template #authParams>
         <a-form-item v-if="formData.roleCode === 'orgAdmin'" label="部门" name="authParams">
-          <UnitSelect v-model:value="authParamsValue" mode="multiple" />
+          <UnitSelect v-model:value="authParamsValue" tree-checkable :show-search="true" />
         </a-form-item>
       </template>
     </Form>
@@ -38,11 +40,43 @@ const props = defineProps({
   editRow: Object,
 });
 const emits = defineEmits(['ok']);
+const ModalRef = ref(null);
 const FormRef = ref(null);
 const loading = ref(false);
 const formData = reactive({});
 const authParamsValue = ref([]);
-const isEdit = computed(() => !!props.editRow);
+const isEdit = ref(false);
+
+const modalTitle = computed(() => (isEdit.value ? '修改管理员' : '新建管理员'));
+const currentItems = computed(() =>
+  setAdminItem({ disabledAdmin: props.admins.map((m) => m.userCode), isEdit: isEdit.value }),
+);
+
+defineExpose({
+  open: () => ModalRef.value?.open(),
+});
+
+const beforeOpen = async () => {
+  if (props.editRow) {
+    isEdit.value = true;
+  } else {
+    isEdit.value = false;
+  }
+  return true;
+};
+
+const afterOpen = (read) => {
+  read();
+  if (isEdit.value && props.editRow) {
+    Object.keys(formData).forEach((key) => delete formData[key]);
+    Object.assign(formData, { ...props.editRow });
+    authParamsValue.value = parseAuthParams(props.editRow.authParams);
+  } else {
+    Object.keys(formData).forEach((key) => delete formData[key]);
+    Object.assign(formData, { topUnit: props.row.topUnit, tenantName: props.row.tenantName });
+    authParamsValue.value = [];
+  }
+};
 
 watch(
   () => formData.roleCode,
@@ -64,21 +98,6 @@ const formatAuthParams = (value) => {
   return Array.isArray(value) ? value.join(',') : value;
 };
 
-const open = () => {
-  if (isEdit.value) {
-    Object.assign(formData, { ...props.editRow });
-    authParamsValue.value = parseAuthParams(props.editRow.authParams);
-  }
-};
-
-const after = (read) => {
-  read();
-  const { topUnit, tenantName } = props.row;
-  if (!isEdit.value) {
-    Object.assign(formData, { topUnit, tenantName });
-  }
-};
-
 const submit = async () => {
   await FormRef.value.Form.validateFields();
   loading.value = true;
@@ -98,8 +117,9 @@ const submit = async () => {
 };
 
 const close = () => {
-  FormRef.value?.Form.resetFields();
+  Object.keys(formData).forEach((key) => delete formData[key]);
   authParamsValue.value = [];
+  isEdit.value = false;
   loading.value = false;
 };
 </script>
