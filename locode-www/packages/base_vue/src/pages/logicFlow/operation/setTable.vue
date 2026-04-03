@@ -121,6 +121,7 @@ const submit = async ({ publish } = {}) => {
     } else {
       message.success('保存成功');
     }
+    Object.assign(formData, data);
     emits('ok', { ...formData });
     return true;
   }

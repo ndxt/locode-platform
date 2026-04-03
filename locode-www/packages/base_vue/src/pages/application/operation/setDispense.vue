@@ -5,21 +5,11 @@
         <DatabaseOutlined class="blue" />
       </a-tooltip>
     </template>
-    <Form
-      ref="FormRef"
-      class="inline_form"
-      :items="setDispenseItem"
-      :data="formData"
-      :disabled="loading"
-      :labelCol="{ span: 4 }"
-    >
+    <Form ref="FormRef" class="inline_form" :items="setDispenseItem" :data="formData" :disabled="loading"
+      :labelCol="{ span: 4 }">
       <template #creator>
         <a-input-group compact>
-          <UserSelect
-            v-model:value="formData.creator"
-            :allowClear="false"
-            :disabledOption="[formData.creator]"
-          />
+          <UserSelect v-model:value="formData.creator" :allowClear="false" :disabledOption="[formData.creator]" />
           <a-button class="blue" :loading="loading" @click="transfer">保存</a-button>
         </a-input-group>
       </template>
@@ -27,15 +17,9 @@
     <div class="title">
       资源配置
       <div>
-        <PullDispense
-          :app="app"
-          resourceType="1"
-          :disabledData="databaseList"
-          @ok="reloadDatabase"
-        />
-        <SetDatabase
-          @ok="({ serviceId }) => dispense({ serviceId, resourceType: '1', reloadDatabase })"
-        />
+        <PullDispense :app="app" resourceType="1" :disabledData="databaseList.map(m => m.serviceId)"
+          @ok="reloadDatabase" />
+        <SetDatabase @ok="({ serviceId }) => dispense({ resourceId: serviceId, resourceType: '1', reloadDatabase })" />
       </div>
     </div>
     <Table ref="DatabaseRef" column="appDatabaseColumn" :query="appApi.listServices">
@@ -43,10 +27,7 @@
         <DictSelect v-model:value="row.serviceType" readonly catalogCode="DATABASE_CATEGORY" />
       </template>
       <template #operation="row">
-        <a-popconfirm
-          :title="`解除关联资源（${row.serviceName}）？`"
-          @confirm="unlock(row, reloadDatabase)"
-        >
+        <a-popconfirm :title="`解除关联资源（${row.serviceName}）？`" @confirm="unlock(row, reloadDatabase)">
           <a-tooltip title="解除关联" placement="right">
             <UnlockOutlined class="red" />
           </a-tooltip>
@@ -56,21 +37,16 @@
     <div class="title">
       字典配置
       <div>
-        <PullDispense :app="app" resourceType="2" :disabledData="dictList" @ok="reloadDict" />
-        <SetDict
-          @ok="
-            ({ catalogCode }) =>
-              dispense({ resourceId: catalogCode, resourceType: '2', reloadDict })
-          "
-        />
+        <PullDispense :app="app" resourceType="2" :disabledData="dictList.map(m => m.catalogCode)" @ok="reloadDict" />
+        <SetDict @ok="
+          ({ catalogCode }) =>
+            dispense({ resourceId: catalogCode, resourceType: '2', reloadDict })
+        " />
       </div>
     </div>
     <Table ref="DictRef" column="appDictColumn" :query="appApi.listDictionaries">
       <template #operation="row">
-        <a-popconfirm
-          :title="`解除关联字典（${row.catalogName}）？`"
-          @confirm="unlock(row, reloadDict)"
-        >
+        <a-popconfirm :title="`解除关联字典（${row.catalogName}）？`" @confirm="unlock(row, reloadDict)">
           <a-tooltip title="解除关联" placement="right">
             <UnlockOutlined class="red" />
           </a-tooltip>
@@ -141,11 +117,11 @@ const reloadDict = async () => {
     applicationId: props.app.applicationId,
   });
 };
-const dispense = async ({ serviceId, resourceType, reload = () => null }) => {
+const dispense = async ({ resourceId, resourceType, reload = () => null }) => {
   const { code } = await appApi.addDispense({
     topUnit: topUnit.value,
     applicationId: props.app.applicationId,
-    resourceId: serviceId,
+    resourceId,
     resourceType,
     associationType: 'W',
   });

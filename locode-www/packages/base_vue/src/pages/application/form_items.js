@@ -22,29 +22,29 @@ export const pullDispenseItem = ({ resourceType, disabledOption }) => [
   { key: 'appName', label: '名称', readonly: true },
   resourceType === '1'
     ? {
-        key: 'serviceId',
-        label: '资源',
-        type: 'ResourceSelect',
-        validate: true,
-        property: { disabledOption },
-      }
+      key: 'resourceId',
+      label: '资源',
+      type: 'ResourceSelect',
+      validate: true,
+      property: { disabledOption },
+    }
     : '',
   resourceType === '2'
     ? {
-        key: 'serviceId',
-        label: '字典',
-        type: 'DictListSelect',
-        validate: true,
-        property: { disabledOption },
-      }
+      key: 'resourceId',
+      label: '字典',
+      type: 'DictListSelect',
+      validate: true,
+      property: { disabledOption },
+    }
     : '',
   resourceType === '3'
     ? {
-        key: 'serviceId',
-        label: '规则',
-        type: 'RuleSelect',
-        validate: true,
-        property: { disabledOption },
-      }
+      key: 'resourceId',
+      label: '规则',
+      type: 'RuleSelect',
+      validate: true,
+      property: { disabledOption },
+    }
     : '',
 ];

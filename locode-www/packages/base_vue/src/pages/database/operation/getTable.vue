@@ -1,28 +1,17 @@
 <template>
-  <Modal
-    :title="`数据库（${database.serviceName}）元数据`"
-    wrapClassName="full-modal"
-    :footer="false"
-    :after="after"
-    :bodyStyle="{ flexDirection: 'column' }"
-  >
+  <Modal :title="`数据库（${database.serviceName}）元数据`" wrapClassName="full-modal" :footer="false" :after="after"
+    :bodyStyle="{ flexDirection: 'column' }">
     <template #icon>
-      <a-tooltip title="元数据" placement="left">
+      <a-tooltip title="元数据">
         <HddOutlined class="orange" />
       </a-tooltip>
     </template>
-    <Form
-      layout="inline"
-      :items="reloadTableItem({ reload })"
-      :data="params"
-      @finish="reload"
-      style="margin-bottom: 10px"
-    >
+    <Form layout="inline" :items="reloadTableItem({ reload })" :data="params" @finish="reload"
+      style="margin-bottom: 10px">
       <template #operation>
         <SetTable :database="database" @ok="reload" />
         <a-dropdown>
-          <a-button style="margin-left: 5px"
-            >批量
+          <a-button style="margin-left: 5px">批量
             <DownOutlined />
           </a-button>
           <template #overlay>
@@ -73,13 +62,8 @@
         <SetRollback :database="database" @ok="reload" />
       </template>
     </Form>
-    <Table
-      ref="TableRef"
-      column="resourceTableColumn"
-      :query="tableApi.list"
-      :selection="{ type: 'checkbox' }"
-      @select="(rows) => (tables = rows)"
-    >
+    <Table ref="TableRef" column="resourceTableColumn" :query="tableApi.list" :selection="{ type: 'checkbox' }"
+      @select="(rows) => (tables = rows)">
       <template #tableType="row">{{ tableType[row.tableType] }}</template>
       <template #publishStatus="row">
         <a-tag :bordered="false" :color="tableStatus[row.publishStatus]?.color">
@@ -89,17 +73,8 @@
       <template #operation="row">
         <EditTable v-if="row.publishStatus !== 'N'" :database="database" :row="row" @ok="reload" />
         <SetTable v-if="row.tableType === 'T'" :database="database" :row="row" @ok="reload" />
-        <PublishTable
-          v-if="['N', 'W'].includes(row.publishStatus)"
-          :database="database"
-          :row="row"
-          @ok="reload"
-        />
-        <a-popconfirm
-          :title="`删除表（${row.tableLabelName}）？`"
-          @confirm="remove(row)"
-          placement="topRight"
-        >
+        <PublishTable v-if="['N', 'W'].includes(row.publishStatus)" :database="database" :row="row" @ok="reload" />
+        <a-popconfirm :title="`删除表（${row.tableLabelName}）？`" @confirm="remove(row)" placement="topRight">
           <DeleteOutlined v-if="row.publishStatus === 'N'" class="red" />
         </a-popconfirm>
       </template>

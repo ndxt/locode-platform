@@ -239,7 +239,7 @@ export const tableApi = {
 
 const meta = '/apis/res/meta';
 export const metaApi = {
-  listTable: (resourceId = '') => axios.get(`${meta}/database/${resourceId}`),
+  listTable: (serviceId = '') => axios.get(`${meta}/database/${serviceId}`),
   getTable: (tableId = '') => axios.get(`${meta}/table/${tableId}`),
   setTable: (data = {}) => axios.put(`${meta}/table/${data.tableId}`, data),
   listField: (params = {}) => axios.get(`${meta}/columns/${params.tableId}`, { params }),
@@ -305,14 +305,12 @@ export const appApi = {
   chgPM: (data = {}) => axios.put(`${app}/chgPM/${data.applicationId}`, data),
   config: (data = {}) => axios.put(`${app}/config/${data.applicationId}`, data),
   remove: (applicationId = '') => axios.delete(`${app}/${applicationId}`),
-  listDispense: (params = {}) => axios.get(`${app}/resources/${params.applicationId}`, { params }),
-  listServices: (params = {}) =>
-    axios.get(`${app}/resources/services/${params.applicationId}`, { params }),
-  listDictionaries: (params = {}) =>
-    axios.get(`${app}/resources/dictionaries/${params.applicationId}`, { params }),
+  listServices: (params = {}) => axios.get(`${app}/resources/services/${params.applicationId}`, { params }),
+  listDictionaries: (params = {}) => axios.get(`${app}/resources/dictionaries/${params.applicationId}`, { params }),
+  listRules: (params = {}) => axios.get(`${app}/resources/checkRules/${params.applicationId}`, { params }),
+  listFormulas: (params = {}) => axios.get(`${app}/resources/roleFormulas/${params.applicationId}`, { params }),
   addDispense: (data = {}) => axios.post(`${app}/resources`, data),
-  removeDispense: (applicationId = '', resourceId = '') =>
-    axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
+  removeDispense: (applicationId = '', resourceId = '') => axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
   preview: (applicationId = '') => (applicationId ? `/page/#/apps/${applicationId}` : ''),
 };
 

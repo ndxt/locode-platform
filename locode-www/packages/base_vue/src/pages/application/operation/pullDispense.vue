@@ -5,7 +5,7 @@
     </template>
     <Form
       ref="FormRef"
-      :items="pullDispenseItem({ resourceType, disabledOption })"
+      :items="pullDispenseItem({ resourceType, disabledOption:disabledData })"
       :data="formData"
       :disabled="loading"
       :labelCol="{ span: 4 }"
@@ -32,7 +32,6 @@ const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
 const loading = ref(false);
 const formData = reactive({});
-const disabledOption = computed(() => props.disabledData.map((m) => m.serviceId));
 const after = (read) => {
   read();
   const { applicationId, appName } = props.app;
@@ -41,11 +40,11 @@ const after = (read) => {
 const submit = async () => {
   await FormRef.value.Form.validateFields();
   loading.value = true;
-  const { applicationId, serviceId, resourceType } = formData;
+  const { applicationId, resourceId, resourceType } = formData;
   const { code } = await appApi.addDispense({
     topUnit: topUnit.value,
     applicationId,
-    resourceId: serviceId,
+    resourceId,
     resourceType,
     associationType: 'W',
   });

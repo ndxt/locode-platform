@@ -10,7 +10,7 @@
       <a-button class="orange" style="margin-right: 5px" @click="create"
         >一键生成文件数据库</a-button
       >
-      <SetDatabase @ok="({ serviceId }) => dispense({ serviceId })" />
+      <SetDatabase @ok="({ serviceId }) => dispense({ resourceId: serviceId })" />
     </template>
   </Form>
   <Table ref="TableRef" column="settingDatabaseColumn" :query="appApi.listServices">
@@ -44,7 +44,6 @@ const reload = async () => {
   await TableRef.value.reload({
     topUnit: topUnit.value,
     applicationId: appInfo.value.applicationId,
-    resourceType: 'D',
     pageSize: -1,
     '(like)serviceName_lk': serviceName,
     serviceType,
@@ -56,8 +55,8 @@ const create = async () => {
     await dispense({ serviceId: data?.id });
   }
 };
-const dispense = async ({ serviceId }) => {
-  emits('ok', { serviceId, resourceType: '1', reload });
+const dispense = async ({ resourceId }) => {
+  emits('ok', { resourceId, resourceType: '1', reload });
 };
 
 onMounted(reload);
