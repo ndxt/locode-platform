@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.DictionaryMap;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -28,6 +29,7 @@ public class WorkGroup implements Serializable {
     @Id
     @Column(name = "user_code")
     @Schema(title = "用户代码", description = "用户代码")
+    @DictionaryMap(value = "userCode", fieldName = "userName")
     private String userCode;
 
     @Column(name = "TOP_UNIT")

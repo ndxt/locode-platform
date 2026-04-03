@@ -14,6 +14,7 @@ import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -89,7 +90,18 @@ public class TenantController extends BaseController {
         tenantManager.setTenantAdmin(workGroup);
     }
 
-
+    @Operation(summary = "查询租户管理员")
+    @GetMapping("/admin/{topUnit}")
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "topUnit")
+    public PageQueryResult<Object> listTenantAdmin(
+            @Parameter(description = "租户机构代码") @PathVariable String topUnit,
+            HttpServletRequest request, PageDesc pageDesc) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        List<WorkGroup> workGroups = tenantManager.listTenantAdmin(topUnit, filterMap, pageDesc);
+        return PageQueryResult.createJSONArrayResult(
+                DictionaryMapUtils.objectsToJSONArray(topUnit, workGroups), pageDesc);
+    }
     /**
      * 删除租户管理员
      */

@@ -241,6 +241,14 @@ public class TenantManagerImpl implements TenantManager {
     }
 
     @Override
+    public List<WorkGroup> listTenantAdmin(String topUnit, Map<String, Object> filterMap, PageDesc pageDesc) {
+        filterMap.put("topUnit", topUnit);
+        filterMap.put("groupId", topUnit);
+        return workGroupDao.listObjectsByProperties(filterMap, pageDesc);
+    }
+
+
+    @Override
     public void deleteTenantAdmin(String topUnit, String userCode) {
         // 删除租户管理员，即将租户的ownUser字段置空
         WorkGroup workGroup = workGroupDao.getMember(topUnit, userCode);
