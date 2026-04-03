@@ -487,30 +487,6 @@ export function App() {
     project: projectState,
   });
 
-  const gatewayFileOptions = useMemo(() => {
-    const options: any[] = [];
-    const traverse = (nodes: any[]) => {
-      for (const node of nodes) {
-        if (node.type === 'directory' && node.children) {
-          traverse(node.children);
-        } else if (node.type === 'file' && (node.fileType === 'api' || node.name.endsWith('.api.json'))) {
-          options.push({
-            label: node.name,
-            path: `gateway.${node.id}`,
-            rawValue: node.id,
-            category: 'gateway',
-            status: 'available',
-            typeHint: 'api',
-          });
-        }
-      }
-    };
-    if (workspaceState.fsTree) {
-      traverse(workspaceState.fsTree);
-    }
-    return options;
-  }, [workspaceState.fsTree]);
-
   return (
     <>
       <AppShell
@@ -602,7 +578,6 @@ export function App() {
         onCloseAllTabs={workspaceState.handleCloseAllTabs}
         onCloseSavedTabs={workspaceState.handleCloseSavedTabs}
         onMoveTab={workspaceState.handleMoveTab}
-        gatewayFileOptions={gatewayFileOptions}
         onCanvasDocumentDirtyChange={useCallback(
           (fileId: string, dirty: boolean) => {
             void fileEditor.commands.execute('tab.syncState', { fileId, isDirty: dirty });
