@@ -38,7 +38,12 @@ public abstract class AbstractDBConnectPools {
         ds.setUsername(dsDesc.getUsername());
         ds.setPassword(dsDesc.getClearPassword());
 
-        ds.setJdbcUrl(dsDesc.getDatabaseUrl());
+        String jdbcUrl = dsDesc.getDatabaseUrl();
+        // 为 MySQL 连接添加必要的参数以解决 Public Key Retrieval 问题
+        if (dbType == DBType.MySql && !jdbcUrl.contains("allowPublicKeyRetrieval")) {
+            jdbcUrl += (jdbcUrl.contains("?") ? "&" : "?") + "allowPublicKeyRetrieval=true";
+        }
+        ds.setJdbcUrl(jdbcUrl);
 
         ds.setMaximumPoolSize(NumberBaseOpt.castObjectToInteger(
             dsDesc.getExtProp("maxActive"), 50));

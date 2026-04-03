@@ -61,7 +61,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public List<DataService> listDatabase(String applicationId) {
-        return dataServiceDao.listResourcesByAppId(applicationId);
+        return dataServiceDao.listServicesByAppId(applicationId);
     }
 
     @Override
@@ -77,7 +77,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public DataService getDatabaseInfo(String databaseCode) {
-        return dataServiceDao.getResourceInfoById(databaseCode);
+        return dataServiceDao.getDataServiceById(databaseCode);
     }
 
     @Override
@@ -146,7 +146,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
-        DataService sourceInfo = dataServiceDao.getResourceInfoById(databaseCode);
+        DataService sourceInfo = dataServiceDao.getDataServiceById(databaseCode);
         JdbcMetadata jdbcMetadata = new JdbcMetadata();
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             jdbcMetadata.setDBConfig(conn);
@@ -493,7 +493,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         tableCascade.setTableInfo(metaTable);
         String tableToken = StringUtils.isBlank(token) ? "T" : token;
 
-        DataService dbInfo = dataServiceDao.getResourceInfoById(metaTable.getServiceId());
+        DataService dbInfo = dataServiceDao.getDataServiceById(metaTable.getServiceId());
         DBType dbType = DBType.mapDBType(dbInfo.getDatabaseUrl());
         tableCascade.setDatabaseType(dbType.toString());
         tableCascade.setTableAlias(tableToken);

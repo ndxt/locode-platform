@@ -15,8 +15,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class MetaDataCacheImpl implements MetaDataCache {
 
-    private final CachedMap<String, DataService> resourceInfoCache =
-            new CachedMap<>(this::loadResourceInfo, CachedObject.DEFAULT_REFRESH_PERIOD);
+    private final CachedMap<String, DataService> dataServiceCachedMap =
+            new CachedMap<>(this::loadDataServices, CachedObject.DEFAULT_REFRESH_PERIOD);
     /**
      * Integer 11 parent,relation
      */
@@ -41,13 +41,13 @@ public class MetaDataCacheImpl implements MetaDataCache {
         return metaTable;
     }
 
-    protected DataService loadResourceInfo(String resourceId) {
-        return dataServiceDao.getResourceInfoById(resourceId);
+    protected DataService loadDataServices(String serviceId) {
+        return dataServiceDao.getDataServiceById(serviceId);
     }
 
     @Override
     public DataService getDataService(String serviceId) {
-        return resourceInfoCache.getCachedValue(serviceId);
+        return dataServiceCachedMap.getCachedValue(serviceId);
     }
 
     @Override

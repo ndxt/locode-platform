@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 
-@Service("resourceInfoManager")
+@Service("dataServiceManager")
 @Transactional
 public class DataServiceManagerImpl implements DataServiceManager {
 
@@ -23,24 +23,24 @@ public class DataServiceManagerImpl implements DataServiceManager {
     private TenantManager tenantManager;
 
     @Override
-    public void saveNewResource(DataService dataService) {
+    public void saveNewService(DataService dataService) {
         tenantManager.assertCanCreateResource(dataService.getTopUnit(), "S");
         dataServiceDao.saveNewObject(dataService);
     }
 
     @Override
-    public DataService getResourceInfo(String resourceId) {
-        return dataServiceDao.getResourceInfoById(resourceId);
+    public DataService getDataService(String serviceId) {
+        return dataServiceDao.getDataServiceById(serviceId);
     }
 
     @Override
-    public int updateResource(DataService dataService) {
-        return dataServiceDao.updateObject(dataService);
+    public void updateService(DataService dataService) {
+        dataServiceDao.updateObject(dataService);
     }
 
     @Override
-    public int deleteResource(String resourceId) {
-        return dataServiceDao.deleteObjectById(resourceId);
+    public void deleteService(String resourceId) {
+        dataServiceDao.deleteObjectById(resourceId);
     }
 
     @Override

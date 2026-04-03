@@ -48,9 +48,9 @@ public interface ExchangeManager {
      * 导出资源信息 3 数据与服务信息（这个应该只有导出）
      * 这个不需要导入，这个导入应用时需要手动配置对应关系，因为一般情况开发环境和正式环境的资源配置完全不一样，导入没有意义。
      * @param appId 应用ID
-     * @return resources: List of ResourceInfo
+     * @return resources: List of DataService
      */
-    JSONObject exportResourceInfo(String appId);
+    JSONObject exportDataService(String appId);
 
     /**
      * 导出元数据 4 数据库元数据

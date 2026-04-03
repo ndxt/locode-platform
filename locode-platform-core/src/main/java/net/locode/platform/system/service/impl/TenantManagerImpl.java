@@ -323,7 +323,7 @@ public class TenantManagerImpl implements TenantManager {
             }
             break;
             case "S":{
-                if(tenantInfo.getDatabaseNumberLimit() <= dataServiceDao.countResourcesByUnit(topUnit, "")){
+                if(tenantInfo.getDatabaseNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit, "")){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             "租户资源数量已达上限："+tenantInfo.getDatabaseNumberLimit());
                 }
