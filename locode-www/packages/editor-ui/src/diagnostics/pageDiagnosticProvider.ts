@@ -559,21 +559,16 @@ function walkActionChain(
       }
     }
 
-    if (action.type === 'callGateway' && typeof action.gatewayFileId === 'string') {
-      const gatewayFileId = action.gatewayFileId.trim();
-      const gatewayPath = `gateway.${gatewayFileId}`;
-      if (
-        gatewayFileId &&
-        !isExpressionString(gatewayFileId) &&
-        !context.gatewayFileOptions?.some((opt) => opt.rawValue === gatewayFileId || opt.path === gatewayFileId || opt.path === gatewayPath)
-      ) {
+    if (action.type === 'callGateway') {
+      const gatewayFileId = typeof action.gatewayFileId === 'string' ? action.gatewayFileId.trim() : '';
+      if (!gatewayFileId) {
         addDiagnostic(
           output,
           createDiagnostic(
             context,
-            'GATEWAY_FILE_NOT_FOUND',
-            `Gateway file does not exist: ${gatewayFileId}`,
-            gatewayPath,
+            'GATEWAY_FILE_REQUIRED',
+            'Gateway file is required',
+            '',
             scope,
             page,
             `${actionPath}.gatewayFileId`,
@@ -586,6 +581,32 @@ function walkActionChain(
             ),
           ),
         );
+      } else {
+        const gatewayPath = `gateway.${gatewayFileId}`;
+        if (
+          !isExpressionString(gatewayFileId) &&
+          !(context.pluginContext?.filesystem?.queryFileOptions?.('api') ?? []).some((opt) => opt.rawValue === gatewayFileId || opt.path === gatewayFileId || opt.path === gatewayPath)
+        ) {
+          addDiagnostic(
+            output,
+            createDiagnostic(
+              context,
+              'GATEWAY_FILE_NOT_FOUND',
+              `Gateway file does not exist: ${gatewayFileId}`,
+              gatewayPath,
+              scope,
+              page,
+              `${actionPath}.gatewayFileId`,
+              buildAnchors(
+                context.file.id,
+                methodKey,
+                actionPath,
+                `${actionPath}.gatewayFileId`,
+                'gatewayFileId',
+              ),
+            ),
+          );
+        }
       }
     }
 

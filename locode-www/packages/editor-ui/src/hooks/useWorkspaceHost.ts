@@ -405,8 +405,31 @@ export function useWorkspaceHost({
       writeFile: async (fileId: string, content: Record<string, unknown>) => {
         await vfs.writeFile(activeProjectId, fileId, content);
       },
+      queryFileOptions: (type: 'api' | 'flow' | 'page' | 'db' | 'dict') => {
+        const options: any[] = [];
+        const traverse = (nodes: any[]) => {
+          for (const node of nodes) {
+            if (node.type === 'directory' && node.children) {
+              traverse(node.children);
+            } else if (node.type === 'file' && (node.fileType === type || node.name.endsWith(`.${type}.json`) || node.id?.endsWith(`.${type}.json`) || node.path?.endsWith(`.${type}.json`))) {
+              options.push({
+                label: node.name,
+                path: `${type === 'api' ? 'gateway' : type}.${node.id}`,
+                rawValue: node.id,
+                category: type === 'api' ? 'gateway' : type,
+                status: 'available',
+                typeHint: type,
+              });
+            }
+          }
+        };
+        if (fsTree) {
+          traverse(fsTree);
+        }
+        return options;
+      },
     };
-  }, [activeProjectId, refreshFsTree, vfs, vfsInitialized]);
+  }, [activeProjectId, refreshFsTree, vfs, vfsInitialized, fsTree]);
 
   const handleActivateTab = useCallback((fileId: string) => {
     void fileEditor.commands.execute('tab.activate', { fileId });

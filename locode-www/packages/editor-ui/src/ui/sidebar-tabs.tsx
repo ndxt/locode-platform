@@ -53,6 +53,7 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
           schema={context.document?.schema}
           onPatchSchema={context.document?.onPatchSchema}
           {...(context.file?.id ? { fileId: context.file.id } : {})}
+          pluginContext={context.environment?.pluginContext}
         />
       ),
     },

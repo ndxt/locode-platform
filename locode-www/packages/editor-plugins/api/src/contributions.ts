@@ -121,7 +121,6 @@ export interface SidebarTabRenderContext {
   selection: SidebarTabSelectionContext;
   commands: SidebarTabCommandsContext;
   environment: SidebarTabEnvironmentContext;
-  gatewayFileOptions?: any[] | undefined;
 }
 
 interface LabeledRenderContribution<TContext> extends OrderedContribution {
@@ -285,7 +284,6 @@ export interface DiagnosticProviderContext {
   file: EditorDiagnosticFileContext;
   content?: Record<string, unknown> | undefined;
   pluginContext?: PluginContext | undefined;
-  gatewayFileOptions?: any[] | undefined;
 }
 
 export interface DiagnosticProviderContribution extends OrderedContribution {

@@ -35,7 +35,7 @@ export interface PagePanelProps {
   schema?: PageSchema | undefined;
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
   fileId?: string | undefined;
-  gatewayFileOptions?: VariableOption[] | undefined;
+  pluginContext?: any | undefined;
 }
 
 const EMPTY_BREAKPOINTS: Record<string, true> = {};
@@ -44,7 +44,7 @@ const EMPTY_BREAKPOINTS: Record<string, true> = {};
 // Component
 // ---------------------------------------------------------------------------
 
-export function PagePanel({ schema, onPatchSchema, fileId, gatewayFileOptions }: PagePanelProps) {
+export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: PagePanelProps) {
   const { t } = useTranslation('editorUi');
   const debugFileId = fileId ?? schema?.id ?? '__page-debug__';
   const diagnosticFileId = fileId ?? schema?.id ?? '';
@@ -505,7 +505,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, gatewayFileOptions }:
                 isBreakpoint={handleQueryBreakpoint}
                 onToggleBreakpoint={handleToggleBreakpoint}
                 currentActionKey={currentActionKey}
-                gatewayFileOptions={gatewayFileOptions}
+                pluginContext={pluginContext}
               />
             </React.Suspense>
           ) : (
