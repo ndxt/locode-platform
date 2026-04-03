@@ -59,7 +59,7 @@ export const tenantApi = {
   remove: (data = {}) => axios.post(`${tenant}/blankOut`, data),
   transfer: (data = {}) => axios.post(`${tenant}/transferOwner`, data),
   config: (data = {}) => axios.post(`${tenant}/configResources`, data),
-  listAdmin: (params = {}) => axios.get(`${tenant}/list`, { params }),
+  listAdmin: (topUnit = '') => axios.get(`${tenant}/admin/${topUnit}`),
   setAdmin: (data = {}) => axios.post(`${tenant}/admin`, data),
   removeAdmin: (topUnit = '', userCode = '') =>
     axios.delete(`${tenant}/admin/${topUnit}/${userCode}`),

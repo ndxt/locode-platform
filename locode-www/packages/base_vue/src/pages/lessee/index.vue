@@ -17,25 +17,39 @@
         <a-tag :bordered="false" :color="tenantStatus.color">{{ tenantStatus.text }}</a-tag>
       </a-descriptions-item>
       <a-descriptions-item label="应用数量">{{ current.appNumberLimit || 0 }}</a-descriptions-item>
-      <a-descriptions-item label="数据库数量">{{ current.databaseNumberLimit || 0 }}</a-descriptions-item>
+      <a-descriptions-item label="数据库数量">{{
+        current.databaseNumberLimit || 0
+      }}</a-descriptions-item>
       <a-descriptions-item label="用户数量">{{ current.userNumberLimit || 0 }}</a-descriptions-item>
       <a-descriptions-item label="机构数量">{{ current.unitNumberLimit || 0 }}</a-descriptions-item>
       <a-descriptions-item label="数据空间">{{ current.dataSpaceLimit || 0 }}</a-descriptions-item>
-      <a-descriptions-item label="文件空间" :span="2">{{ current.fileSpaceLimit || 0 }}</a-descriptions-item>
+      <a-descriptions-item label="文件空间" :span="2">{{
+        current.fileSpaceLimit || 0
+      }}</a-descriptions-item>
       <a-descriptions-item label="描述">{{ current.remarks }}</a-descriptions-item>
     </a-descriptions>
     <Empty v-else class="center" />
-    <div class="title">管理员
-      <SetAdmin :row="current" :admins="admins" @ok="reloadAdmin" />
+    <div class="title">
+      管理员
+      <SetAdmin :row="current" :admins="admins" :edit-row="editRow" @ok="reloadAdmin" />
     </div>
-    <!-- <Table ref="TableRef" column="systemLesseeAdminColumn" :query="tenantApi.listAdmin">
+    <Table
+      ref="TableRef"
+      column="systemLesseeAdminColumn"
+      :query="() => tenantApi.listAdmin(userInfo.topUnit)"
+    >
       <template #operation="row">
-        <a-popconfirm :title="`删除管理员（${row.userName}）？`" @confirm="removeAdmin(row)">
-          <DeleteOutlined class="red" />
+        <a @click="editRow = row" :disabled="row.roleCode === 'tenantOwner'">修改</a>
+        <a-divider type="vertical" />
+        <a-popconfirm
+          :title="`删除管理员（${row.userName}）？`"
+          @confirm="removeAdmin(row)"
+          :disabled="row.roleCode === 'tenantOwner'"
+        >
+          <a :class="{ disabled: row.roleCode === 'tenantOwner' }">删除</a>
         </a-popconfirm>
       </template>
-    </Table> -->
-    <!-- <div v-if="userInfo.tenantRole === 'OWN'" class="warn"> -->
+    </Table>
     <div class="warn">
       <TransferTenant :row="current" @ok="reload" />
       <RemoveTenant :row="current" />
@@ -44,54 +58,53 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
-import { useStore } from 'vuex'
-import { message } from 'ant-design-vue'
-import { fileApi, tenantApi } from '@/api'
-import { Empty, Table, UserSelect } from '@/components'
-import SetAdmin from './operation/setAdmin.vue'
-import TransferTenant from './operation/transferTenant.vue'
-import RemoveTenant from './operation/removeTenant.vue'
+import { ref, computed, watch } from 'vue';
+import { useStore } from 'vuex';
+import { message } from 'ant-design-vue';
+import { fileApi, tenantApi } from '@/api';
+import { Empty, Table, UserSelect } from '@/components';
+import SetAdmin from './operation/setAdmin.vue';
+import TransferTenant from './operation/transferTenant.vue';
+import RemoveTenant from './operation/removeTenant.vue';
 
-const TableRef = ref(null)
-const store = useStore()
-const userInfo = computed(() => store.getters.userInfo)
-const current = ref({})
-const admins = ref([])
+const TableRef = ref(null);
+const store = useStore();
+const userInfo = computed(() => store.getters.userInfo);
+const current = ref({});
+const admins = ref([]);
+const editRow = ref(null);
 const tenantStatus = computed(() => {
   switch (current.value.tenantStatus) {
     case 'T':
-      return { text: '正常', color: 'green' }
+      return { text: '正常', color: 'green' };
     case 'F':
-      return { text: '异常', color: 'red' }
+      return { text: '异常', color: 'red' };
   }
-})
+});
 const reload = async () => {
-  const { code, data } = await tenantApi.get(userInfo.value.topUnit)
+  const { code, data } = await tenantApi.get(userInfo.value.topUnit);
   if (code === 0) {
-    current.value = data
+    current.value = data;
   }
-  await reloadAdmin()
-}
+  await reloadAdmin();
+};
 const reloadAdmin = async () => {
-  admins.value = await TableRef.value.reload()
-}
+  editRow.value = null;
+  admins.value = await TableRef.value.reload();
+};
 const removeAdmin = async ({ userCode }) => {
-  const { code } = await tenantApi.removeAdmin({
-    topUnit: userInfo.value.topUnit,
-    userCode,
-  })
+  const { code } = await tenantApi.removeAdmin(userInfo.value.topUnit, userCode);
   if (code === 0) {
-    message.success('删除成功')
-    await reloadAdmin()
+    message.success('删除成功');
+    await reloadAdmin();
   }
-}
+};
 
 watch(
   () => userInfo.value.topUnit,
-  async value => value && await reload(),
+  async (value) => value && (await reload()),
   { immediate: true },
-)
+);
 </script>
 
 <style scoped lang="less">
