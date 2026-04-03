@@ -12,9 +12,41 @@ import {
 import { ComponentPanel } from '../panels/ComponentPanel';
 import { PagePanel } from '../panels/PagePanel';
 import { SchemaTree } from '../panels/SchemaTree';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 
 export type { SidebarTabContribution, SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 export type { CreateFilesSidebarTabOptions } from '@shenbi/editor-plugin-files';
+
+function getProjectionFileId(context: SidebarTabRenderContext): string | undefined {
+  const activeFileId = context.file?.id?.trim();
+  if (activeFileId) {
+    return activeFileId;
+  }
+  const schemaId =
+    context.document?.schema && 'id' in context.document.schema
+      ? String(context.document.schema.id ?? '').trim()
+      : '';
+  return schemaId || undefined;
+}
+
+function getComponentErrorCount(context: SidebarTabRenderContext): number {
+  const fileId = getProjectionFileId(context);
+  if (!fileId) {
+    return 0;
+  }
+  const projection = useDiagnosticStore.getState().getFileProjection(fileId);
+  return Object.values(projection.nodeErrorCount).reduce((sum, count) => sum + count, 0);
+}
+
+function getContextErrorCount(context: SidebarTabRenderContext): number {
+  const fileId = getProjectionFileId(context);
+  if (!fileId) {
+    return 0;
+  }
+  const projection = useDiagnosticStore.getState().getFileProjection(fileId);
+  const componentErrors = getComponentErrorCount(context);
+  return Math.max(0, projection.fileErrorCount - componentErrors);
+}
 
 export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
   return [
@@ -35,27 +67,36 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
       id: 'outline',
       label: i18n.t('workbench.outline', { ns: 'editorUi' }),
       order: 20,
-      render: ({ selection, environment }) => (
-        <SchemaTree
-          {...(selection.treeNodes ? { nodes: selection.treeNodes } : {})}
-          {...(selection.selectedNodeId ? { selectedNodeId: selection.selectedNodeId } : {})}
-          {...(selection.onSelectNode ? { onSelect: selection.onSelectNode } : {})}
-          {...(environment.contracts ? { contracts: environment.contracts } : {})}
-        />
-      ),
+      badgeCount: (context) => getComponentErrorCount(context),
+      render: (context) => {
+        const fileId = getProjectionFileId(context);
+        return (
+          <SchemaTree
+            {...(context.selection.treeNodes ? { nodes: context.selection.treeNodes } : {})}
+            {...(context.selection.selectedNodeId ? { selectedNodeId: context.selection.selectedNodeId } : {})}
+            {...(context.selection.onSelectNode ? { onSelect: context.selection.onSelectNode } : {})}
+            {...(context.environment.contracts ? { contracts: context.environment.contracts } : {})}
+            {...(fileId ? { fileId } : {})}
+          />
+        );
+      },
     },
     {
       id: 'sidebar-data',
       label: i18n.t('workbench.data', { ns: 'editorUi' }),
       order: 30,
-      render: (context) => (
-        <PagePanel
-          schema={context.document?.schema}
-          onPatchSchema={context.document?.onPatchSchema}
-          {...(context.file?.id ? { fileId: context.file.id } : {})}
-          pluginContext={context.environment?.pluginContext}
-        />
-      ),
+      badgeCount: (context) => getContextErrorCount(context),
+      render: (context) => {
+        const fileId = getProjectionFileId(context);
+        return (
+          <PagePanel
+            schema={context.document?.schema}
+            onPatchSchema={context.document?.onPatchSchema}
+            {...(fileId ? { fileId } : {})}
+            pluginContext={context.environment?.pluginContext}
+          />
+        );
+      },
     },
   ];
 }

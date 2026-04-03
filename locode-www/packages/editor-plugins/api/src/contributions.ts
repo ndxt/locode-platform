@@ -27,6 +27,7 @@ export interface EditorDiagnosticAnchor {
   methodKey?: string | undefined;
   actionPath?: string | undefined;
   fieldKey?: string | undefined;
+  nodeId?: string | undefined;
 }
 
 export interface EditorDiagnostic {
@@ -125,6 +126,7 @@ export interface SidebarTabRenderContext {
 
 interface LabeledRenderContribution<TContext> extends OrderedContribution {
   label: string;
+  badgeCount?: (context: TContext) => number | undefined;
   render: (context: TContext) => React.ReactNode;
 }
 

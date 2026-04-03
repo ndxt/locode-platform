@@ -6,6 +6,7 @@ import {
   type SidebarTabContribution,
   type SidebarTabRenderContext,
 } from './sidebar-tabs';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 export type {
   CreateFilesSidebarTabOptions,
   SidebarTabContribution,
@@ -54,6 +55,23 @@ export function Sidebar({
     const unsub = pluginContext.document.subscribe?.((schema) => setLiveSchema(schema));
     return unsub;
   }, [pluginContext?.document]);
+
+  const diagnosticFileId = React.useMemo(() => {
+    const resolvedActiveFileId = activeFile?.id?.trim();
+    if (resolvedActiveFileId) {
+      return resolvedActiveFileId;
+    }
+    const resolvedSchemaId =
+      liveSchema && typeof liveSchema === 'object' && 'id' in liveSchema
+        ? String(liveSchema.id ?? '').trim()
+        : '';
+    return resolvedSchemaId || undefined;
+  }, [activeFile?.id, liveSchema]);
+
+  // Force rerender when diagnostics change so badge counts update across tabs
+  useDiagnosticStore((state) =>
+    diagnosticFileId ? state.files[diagnosticFileId]?.updatedAt : undefined
+  );
 
   const renderContext = useMemo<SidebarTabRenderContext>(() => ({
     ...(activeFile ? { file: { id: activeFile.id, name: activeFile.name, type: activeFile.type } } : {}),
@@ -119,6 +137,7 @@ export function Sidebar({
           <TabItem
             key={tab.id}
             label={tab.label}
+            badgeCount={tab.badgeCount?.(renderContext)}
             active={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
           />
@@ -136,7 +155,7 @@ export function Sidebar({
   );
 }
 
-function TabItem({ label, active, onClick }: { label: string, active: boolean, onClick: () => void }) {
+function TabItem({ label, active, badgeCount, onClick }: { label: string, active: boolean, badgeCount?: number | undefined, onClick: () => void }) {
   return (
     <div 
       onClick={onClick}
@@ -145,7 +164,17 @@ function TabItem({ label, active, onClick }: { label: string, active: boolean, o
         ${active ? 'border-primary text-text-primary bg-bg-sidebar' : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}
       `}
     >
-      {label}
+      <div className="flex items-center gap-1.5">
+        <span>{label}</span>
+        {badgeCount != null && badgeCount > 0 ? (
+          <span
+            className="inline-flex h-[16px] min-w-[16px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] font-bold leading-none text-red-500"
+            title={`${badgeCount} problems`}
+          >
+            {badgeCount > 99 ? '99+' : badgeCount}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }

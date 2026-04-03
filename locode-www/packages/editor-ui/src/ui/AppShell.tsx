@@ -663,6 +663,19 @@ export function AppShell({
         id: panel.id,
         label: panel.label,
         ...(panel.order !== undefined ? { order: panel.order } : {}),
+        ...(panel.badgeCount
+          ? {
+              badgeCount: (context: Parameters<NonNullable<typeof panel.badgeCount>>[0]) =>
+                panel.badgeCount?.({
+                  ...context,
+                  file: {
+                    id: activeEditorTab.fileId,
+                    name: activeEditorTab.fileName,
+                    type: activeEditorTab.fileType,
+                  },
+                }),
+            }
+          : {}),
         render: (context: Parameters<typeof panel.render>[0]) =>
           panel.render({
             ...context,

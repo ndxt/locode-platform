@@ -114,6 +114,37 @@ describe('AppShell primary panels', () => {
     expect(screen.getByText('Assets Compatibility Panel')).toBeInTheDocument();
   });
 
+  it('preserves fileContextPanels badgeCount for page file context tabs', () => {
+    render(
+      <AppShell
+        plugins={[
+          defineEditorPlugin({
+            id: 'plugin.file-context-badge',
+            name: 'File Context Badge',
+            contributes: {
+              fileContextPanels: [
+                {
+                  id: 'plugin-diagnostics',
+                  label: 'PluginDiagnostics',
+                  order: 1,
+                  badgeCount: ({ file }) => (file?.id === 'page-1' ? 7 : 0),
+                  render: () => <div>Plugin diagnostics panel</div>,
+                },
+              ],
+            },
+          }),
+        ]}
+        tabs={[createTab('page')]}
+        activeTabId="page-1"
+      >
+        <div>Canvas</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('PluginDiagnostics')).toBeInTheDocument();
+    expect(screen.getByText('7')).toBeInTheDocument();
+  });
+
   it('does not show the page file context panel for non-page files', () => {
     render(
       <AppShell
