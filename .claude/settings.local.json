@@ -49,7 +49,8 @@
       "Bash(for file in locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/*Operation.java)",
       "Bash(python3 compare_params.py)",
       "mcp__ide__getDiagnostics",
-      "Bash(xargs:*)"
+      "Bash(xargs:*)",
+      "WebFetch(domain:discuss.elastic.co)"
     ],
     "deny": [],
     "ask": []

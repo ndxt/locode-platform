@@ -5,7 +5,7 @@ import com.centit.search.service.ElasticConfig;
 import com.centit.search.service.ElasticsearchClientFactory;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 
 
 /**
@@ -17,9 +17,9 @@ public abstract class AbstractEsClientPools {
         throw new IllegalAccessError("Utility class");
     }
 
-    public static ElasticsearchClient fetchElasticClient(ResourceInfo dsDesc) {
+    public static ElasticsearchClient fetchElasticClient(DataService dsDesc) {
         ElasticConfig config = new ElasticConfig();
-        String[] hostAndIp = dsDesc.getResourceUrl().split(":");
+        String[] hostAndIp = dsDesc.getServiceUrl().split(":");
         config.setServerHostIp(hostAndIp[0]);
         if(hostAndIp.length>1) {
             config.setServerHostPort(hostAndIp[1]);//env.getProperty("elasticsearch.server.port"));

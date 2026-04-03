@@ -3,7 +3,7 @@ package net.locode.platform.resource.transaction;
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import com.centit.support.network.HttpExecutorContext;
 import io.lettuce.core.api.StatefulRedisConnection;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -27,22 +27,22 @@ public abstract class AbstractSourceConnectThreadHolder {
         return wrapper;
     }
 
-    public static Connection fetchConnect(ResourceInfo description) throws SQLException {
+    public static Connection fetchConnect(DataService description) throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         return wrapper.fetchConnect(description);
     }
 
-    public static StatefulRedisConnection<String, String> fetchRedisConnect(ResourceInfo description)  {
+    public static StatefulRedisConnection<String, String> fetchRedisConnect(DataService description)  {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         return wrapper.fetchRedisClient(description);
     }
 
-    public static HttpExecutorContext fetchHttpContext(ResourceInfo description) throws Exception {
+    public static HttpExecutorContext fetchHttpContext(DataService description) throws Exception {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         return wrapper.fetchHttpContext(description);
     }
 
-    public static ElasticsearchClient fetchESClient(ResourceInfo description) throws Exception {
+    public static ElasticsearchClient fetchESClient(DataService description) throws Exception {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         return wrapper.fetchESClient(description);
     }
@@ -62,7 +62,7 @@ public abstract class AbstractSourceConnectThreadHolder {
         wrapper.commitAllWork();
     }
 
-    public static void commit(ResourceInfo description) throws SQLException {
+    public static void commit(DataService description) throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         Connection conn = wrapper.fetchConnect(description);
         conn.commit();
@@ -73,7 +73,7 @@ public abstract class AbstractSourceConnectThreadHolder {
         wrapper.rollbackAllWork();
     }
 
-    public static void rollback(ResourceInfo description) throws SQLException {
+    public static void rollback(DataService description) throws SQLException {
         SourceConnectThreadWrapper wrapper = getConnectThreadWrapper();
         Connection conn = wrapper.fetchConnect(description);
         conn.rollback();

@@ -5,7 +5,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.DBType;
 import com.zaxxer.hikari.HikariDataSource;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,14 +22,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public abstract class AbstractDBConnectPools {
     private static final Logger logger = LoggerFactory.getLogger(AbstractDBConnectPools.class);
     private static final
-    ConcurrentHashMap<ResourceInfo, HikariDataSource> DATABASE_SOURCE_POOLS
+    ConcurrentHashMap<DataService, HikariDataSource> DATABASE_SOURCE_POOLS
         = new ConcurrentHashMap<>();
 
     private AbstractDBConnectPools() {
         throw new IllegalAccessError("Utility class");
     }
 
-    private static HikariDataSource createDataSource(ResourceInfo dsDesc) {
+    private static HikariDataSource createDataSource(DataService dsDesc) {
         HikariDataSource ds = new HikariDataSource();
         //ds.setConnectionErrorRetryAttempts(3);
         DBType dbType=DBType.mapDBType(dsDesc.getDatabaseUrl());
@@ -69,7 +69,7 @@ public abstract class AbstractDBConnectPools {
         return ds;
     }
 
-    public static synchronized void refreshDataSource(ResourceInfo dsDesc) {
+    public static synchronized void refreshDataSource(DataService dsDesc) {
         if(DATABASE_SOURCE_POOLS.containsKey(dsDesc)){
             HikariDataSource ds = createDataSource(dsDesc);
             HikariDataSource oldDs = DATABASE_SOURCE_POOLS.put(dsDesc, ds);
@@ -78,14 +78,14 @@ public abstract class AbstractDBConnectPools {
             }
         }
     }
-    public static synchronized void delDataSource(ResourceInfo dsDesc) {
+    public static synchronized void delDataSource(DataService dsDesc) {
         HikariDataSource oldDs = DATABASE_SOURCE_POOLS.remove(dsDesc);
         if(oldDs!=null) {
             oldDs.close();
         }
     }
 
-    public static synchronized Connection getDbcpConnect(ResourceInfo dsDesc) throws SQLException {
+    public static synchronized Connection getDbcpConnect(DataService dsDesc) throws SQLException {
         HikariDataSource ds = DATABASE_SOURCE_POOLS.get(dsDesc);
         if (ds == null) {
             ds = createDataSource(dsDesc);
@@ -123,7 +123,7 @@ public abstract class AbstractDBConnectPools {
         }
     }
 
-    public static void testConnect(ResourceInfo sourceInfo) throws SQLException {
+    public static void testConnect(DataService sourceInfo) throws SQLException {
         HikariDataSource ds = createDataSource(sourceInfo);
         Connection conn=null;
         try  {

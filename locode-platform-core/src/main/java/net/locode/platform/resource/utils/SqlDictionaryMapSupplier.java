@@ -2,7 +2,7 @@ package net.locode.platform.resource.utils;
 
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.DatabaseAccess;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,10 +19,10 @@ public class SqlDictionaryMapSupplier implements Supplier<Map<String, String>> {
 
     private static final Logger logger = LoggerFactory.getLogger(SqlDictionaryMapSupplier.class);
 
-    private final ResourceInfo sourceInfo;
+    private final DataService sourceInfo;
     private final String sqlSen;
 
-    public SqlDictionaryMapSupplier(ResourceInfo sourceInfo, String sqlSen) {
+    public SqlDictionaryMapSupplier(DataService sourceInfo, String sqlSen) {
         this.sourceInfo = sourceInfo;
         this.sqlSen = sqlSen;
     }

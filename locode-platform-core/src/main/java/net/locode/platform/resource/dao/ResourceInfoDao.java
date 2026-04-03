@@ -8,7 +8,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryUtils;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 @Repository("resourceInfoDao")
-public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
+public class ResourceInfoDao extends BaseDaoImpl<DataService, String> {
 
     @Override
     public Map<String, String> getFilterField() {
@@ -31,12 +31,12 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
         return filterField;
     }
 
-    public List<ResourceInfo> listResourcesByAppId(String applicationId) {
+    public List<DataService> listResourcesByAppId(String applicationId) {
         return this.listObjectsByProperties(
             CollectionsOpt.createHashMap("applicationId", applicationId));
     }
 
-    public ResourceInfo getResourceInfoById(String resourceId) {
+    public DataService getResourceInfoById(String resourceId) {
         return this.getObjectById(resourceId);
     }
 

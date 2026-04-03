@@ -21,7 +21,7 @@ import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import net.locode.platform.system.po.UserInfo;
@@ -46,7 +46,7 @@ public class QuerySqlOperation implements BizOperation {
 
     @Autowired
     private MetaDataCache metaDataCache;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -139,7 +139,7 @@ public class QuerySqlOperation implements BizOperation {
                           final boolean isPaging, final boolean isReturnPageInfo,
                          final OptNode bizOptNode, final DataOptContext dataOptContext) throws Exception {
 
-        ResourceInfo databaseInfo = metaDataCache.getResourceInfo(databaseCode);
+        DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         UserInfo userDetails = dataOptContext.getCurrentUser();
         String topUnit = dataOptContext.fetchTopUnit();

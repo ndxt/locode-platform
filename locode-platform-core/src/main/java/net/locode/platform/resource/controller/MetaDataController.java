@@ -21,7 +21,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
@@ -121,8 +121,8 @@ public class MetaDataController extends BaseController {
             return null;
         }
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-        ResourceInfo resourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
-        String topUnit = resourceInfo.getTopUnit();
+        DataService dataService = metaDataCache.getDataService(tableInfo.getServiceId());
+        String topUnit = dataService.getTopUnit();
         String lang = WebOptUtils.getCurrentLang(request);
         switch (col.getReferenceType()) {
             case "1":
@@ -132,7 +132,7 @@ public class MetaDataController extends BaseController {
                     JSON.parse(col.getReferenceData())));
             case "3":
                 Map<String, Object> searchColumn = collectRequestParameters(request);
-                try (Connection conn = AbstractDBConnectPools.getDbcpConnect(resourceInfo)) {
+                try (Connection conn = AbstractDBConnectPools.getDbcpConnect(dataService)) {
                     QueryAndNamedParams qAp = QueryUtils.translateQuery(col.getReferenceData(), searchColumn);
                     List<Object[]> objects = DatabaseAccess.findObjectsBySql(
                         conn, qAp.getQuery(), qAp.getParams());
@@ -190,9 +190,9 @@ public class MetaDataController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         assertTablePower(tableId, currentUser);
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
-        ResourceInfo resourceInfo = metaDataManager.getDatabaseInfo(tableInfo.getResourceId());
+        DataService dataService = metaDataManager.getDatabaseInfo(tableInfo.getServiceId());
         JSONObject json = new JSONObject();
-        json.put("databaseType", DBType.mapDBType(resourceInfo.getDatabaseUrl()).name());
+        json.put("databaseType", DBType.mapDBType(dataService.getDatabaseUrl()).name());
         JSONArray tableList = new JSONArray();
         JSONObject tableJson = new JSONObject();
         tableJson.put("table", tableInfo.getTableName());
@@ -389,7 +389,7 @@ public class MetaDataController extends BaseController {
     private void assertTablePower(String tableId, UserInfo currentUser) {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         applicationResourcesManager.assertResourcePower(
-            tableInfo.getResourceId(), currentUser.getUserCode());
+            tableInfo.getServiceId(), currentUser.getUserCode());
     }
 
     private void assertTableListPower(List<MetaTable> tables, UserInfo currentUser) {
@@ -397,9 +397,9 @@ public class MetaDataController extends BaseController {
             return;
         }
         for (MetaTable table : tables) {
-            if (table != null && StringUtils.isNotBlank(table.getResourceId())) {
+            if (table != null && StringUtils.isNotBlank(table.getServiceId())) {
                 applicationResourcesManager.assertResourcePower(
-                    table.getResourceId(), currentUser.getUserCode());
+                    table.getServiceId(), currentUser.getUserCode());
             }
         }
     }

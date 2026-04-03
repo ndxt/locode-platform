@@ -14,7 +14,7 @@ import net.locode.platform.resource.dao.ResourceInfoDao;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
@@ -60,12 +60,12 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     @Override
-    public List<ResourceInfo> listDatabase(String applicationId) {
+    public List<DataService> listDatabase(String applicationId) {
         return resourceInfoDao.listResourcesByAppId(applicationId);
     }
 
     @Override
-    public List<ResourceInfo> listDatabase(Map<String, Object> map) {
+    public List<DataService> listDatabase(Map<String, Object> map) {
         assert map.containsKey("topUnit") : "筛选条件中必须包含topUnit";
         return resourceInfoDao.listObjectsByProperties(map);
     }
@@ -76,7 +76,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     @Override
-    public ResourceInfo getDatabaseInfo(String databaseCode) {
+    public DataService getDatabaseInfo(String databaseCode) {
         return resourceInfoDao.getResourceInfoById(databaseCode);
     }
 
@@ -146,7 +146,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
-        ResourceInfo sourceInfo = resourceInfoDao.getResourceInfoById(databaseCode);
+        DataService sourceInfo = resourceInfoDao.getResourceInfoById(databaseCode);
         JdbcMetadata jdbcMetadata = new JdbcMetadata();
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             jdbcMetadata.setDBConfig(conn);
@@ -232,7 +232,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     private void addSyncSingleTable(String databaseCode, String recorder, SimpleTableInfo insertNewTable, String tableId) {
         MetaTable metaTable = new MetaTable().convertFromDbTable(insertNewTable);
-        metaTable.setResourceId(databaseCode);
+        metaTable.setServiceId(databaseCode);
         if (metaTable.getTableLabelName() == null || "".equals(metaTable.getTableLabelName())) {
             metaTable.setTableLabelName(insertNewTable.getTableName());
         }
@@ -493,7 +493,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         tableCascade.setTableInfo(metaTable);
         String tableToken = StringUtils.isBlank(token) ? "T" : token;
 
-        ResourceInfo dbInfo = resourceInfoDao.getResourceInfoById(metaTable.getResourceId());
+        DataService dbInfo = resourceInfoDao.getResourceInfoById(metaTable.getServiceId());
         DBType dbType = DBType.mapDBType(dbInfo.getDatabaseUrl());
         tableCascade.setDatabaseType(dbType.toString());
         tableCascade.setTableAlias(tableToken);

@@ -11,7 +11,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 public class RedisWriteOperation implements BizOperation {
     @Autowired
     private MetaDataCache metaDataCache;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -48,7 +48,7 @@ public class RedisWriteOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         String databaseId = bizOptNode.getStringParam(varTrans,"databaseId",  null);
-        ResourceInfo redisInfo = metaDataCache.getResourceInfo(databaseId);
+        DataService redisInfo = metaDataCache.getDataService(databaseId);
         if (redisInfo == null ) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,

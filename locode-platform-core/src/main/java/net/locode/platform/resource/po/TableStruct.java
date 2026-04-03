@@ -39,9 +39,9 @@ public class TableStruct implements Serializable {
     @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String tableId;
 
-    @Column(name = "resource_id")
-    @Schema(title = "资源代码", description = "关系数据库类别的资源")
-    private String resourceId;
+    @Column(name = "service_id")
+    @Schema(title = "数据库服务id")
+    private String serviceId;
 
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "COLUMN_FIELD_JSON")
@@ -125,7 +125,7 @@ public class TableStruct implements Serializable {
         tableInfo.setTableName(this.tableName.trim());
         tableInfo.setTableLabelName(this.tableLabelName);
         tableInfo.setTableComment(this.tableComment);
-        tableInfo.setResourceId(this.resourceId);
+        tableInfo.setServiceId(this.serviceId);
         tableInfo.setTableType(this.tableType);
         if(metadataJson!=null) {
             Object columns = metadataJson.get("columns");
@@ -255,7 +255,7 @@ public class TableStruct implements Serializable {
             return;
         }
         this.setTableId(metaTable.getTableId());
-        this.setResourceId(metaTable.getResourceId());
+        this.setServiceId(metaTable.getServiceId());
         this.setTableName(metaTable.getTableName());
         this.setTableLabelName(metaTable.getTableLabelName());
         this.setTableComment(metaTable.getTableComment());

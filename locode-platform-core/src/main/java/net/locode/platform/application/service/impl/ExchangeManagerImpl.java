@@ -268,7 +268,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         //这个地方无法精确判断表结构是否更改，统一修改为更改，发布的时候会再次检查的
         if (tableStruct != null) {
             //同一个库 更新
-            if (StringUtils.equals(tableStruct.getResourceId(), metaTable.getResourceId())) {
+            if (StringUtils.equals(tableStruct.getServiceId(), metaTable.getServiceId())) {
                 isNew = false;
                 tableStruct.copyMetaTable(metaTable);
                 tableStruct.setPublishStatus("W");
@@ -285,7 +285,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
             tableStruct.copyMetaTable(metaTable);
             MetaTable dbMetaTable = metaTableDao.getObjectById(metaTable.getTableId());
             if (dbMetaTable != null) {
-                if (StringUtils.equals(dbMetaTable.getResourceId(), metaTable.getResourceId())) {
+                if (StringUtils.equals(dbMetaTable.getServiceId(), metaTable.getServiceId())) {
                     isNew = true;
                     tableStruct.setPublishStatus("W");
                     newTableId = metaTable.getTableId();

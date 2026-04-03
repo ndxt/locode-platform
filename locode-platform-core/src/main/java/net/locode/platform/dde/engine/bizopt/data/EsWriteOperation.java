@@ -20,7 +20,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
@@ -68,7 +68,7 @@ public class EsWriteOperation implements BizOperation {
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseId"}, dataOptContext.getLocale()));
 
-        ResourceInfo esInfo = metaDataCache.getResourceInfo(esDatabaseId);
+        DataService esInfo = metaDataCache.getDataService(esDatabaseId);
         String indexName = bizOptNode.getStringParam(varTrans, "index", null);
         if (StringUtils.isBlank(indexName)) return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

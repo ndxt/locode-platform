@@ -1,20 +1,20 @@
 package net.locode.platform.resource.service;
 
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 
 import java.util.List;
 import java.util.Map;
 
 public interface ResourceInfoManager {
 
-    void saveNewResource(ResourceInfo resourceInfo);
+    void saveNewResource(DataService dataService);
 
-    ResourceInfo getResourceInfo(String resourceId);
+    DataService getResourceInfo(String resourceId);
 
-    int updateResource(ResourceInfo resourceInfo);
+    int updateResource(DataService dataService);
 
     int deleteResource(String resourceId);
 
-    List<ResourceInfo> listResources(Map<String, Object> filterMap, PageDesc pageDesc);
+    List<DataService> listResources(Map<String, Object> filterMap, PageDesc pageDesc);
 }

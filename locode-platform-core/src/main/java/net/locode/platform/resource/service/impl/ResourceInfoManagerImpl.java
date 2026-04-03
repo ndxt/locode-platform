@@ -2,7 +2,7 @@ package net.locode.platform.resource.service.impl;
 
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.resource.dao.ResourceInfoDao;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.ResourceInfoManager;
 import net.locode.platform.system.service.TenantManager;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,19 +23,19 @@ public class ResourceInfoManagerImpl implements ResourceInfoManager {
     private TenantManager tenantManager;
 
     @Override
-    public void saveNewResource(ResourceInfo resourceInfo) {
-        tenantManager.assertCanCreateResource(resourceInfo.getTopUnit(), "S");
-        resourceInfoDao.saveNewObject(resourceInfo);
+    public void saveNewResource(DataService dataService) {
+        tenantManager.assertCanCreateResource(dataService.getTopUnit(), "S");
+        resourceInfoDao.saveNewObject(dataService);
     }
 
     @Override
-    public ResourceInfo getResourceInfo(String resourceId) {
+    public DataService getResourceInfo(String resourceId) {
         return resourceInfoDao.getResourceInfoById(resourceId);
     }
 
     @Override
-    public int updateResource(ResourceInfo resourceInfo) {
-        return resourceInfoDao.updateObject(resourceInfo);
+    public int updateResource(DataService dataService) {
+        return resourceInfoDao.updateObject(dataService);
     }
 
     @Override
@@ -44,7 +44,7 @@ public class ResourceInfoManagerImpl implements ResourceInfoManager {
     }
 
     @Override
-    public List<ResourceInfo> listResources(Map<String, Object> filterMap, PageDesc pageDesc) {
+    public List<DataService> listResources(Map<String, Object> filterMap, PageDesc pageDesc) {
         return resourceInfoDao.listObjectsByProperties(filterMap, pageDesc);
     }
 }

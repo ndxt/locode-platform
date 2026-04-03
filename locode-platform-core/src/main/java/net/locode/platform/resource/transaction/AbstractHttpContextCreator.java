@@ -4,7 +4,7 @@ import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.network.HttpExecutor;
 import com.centit.support.network.HttpExecutorContext;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +21,7 @@ public abstract class AbstractHttpContextCreator {
         throw new IllegalAccessError("Utility class");
     }
 
-    private static void loginOpt(ResourceInfo dsDesc, HttpExecutorContext context) throws IOException {
+    private static void loginOpt(DataService dsDesc, HttpExecutorContext context) throws IOException {
         if (dsDesc.getExtProps() != null && dsDesc.getExtProps().get("loginUrl")!=null) {
             HttpExecutor.formPost(context,
                 (String) dsDesc.getExtProps().get("loginUrl"),
@@ -29,7 +29,7 @@ public abstract class AbstractHttpContextCreator {
         }
     }
 
-    static synchronized HttpExecutorContext createHttpConnect(ResourceInfo dsDesc) throws Exception {
+    static synchronized HttpExecutorContext createHttpConnect(DataService dsDesc) throws Exception {
         Map<String, Object> extProps = dsDesc.getExtProps();
         HttpExecutorContext context =  HttpExecutorContext.create();
 

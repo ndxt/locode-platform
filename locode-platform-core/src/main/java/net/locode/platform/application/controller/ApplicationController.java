@@ -11,10 +11,6 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
-import net.locode.platform.resource.po.DataCatalog;
-import net.locode.platform.resource.po.DataCheckRule;
-import net.locode.platform.resource.po.ResourceInfo;
-import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -239,11 +235,11 @@ public class ApplicationController  extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        String resourceType = request.getParameter("resourceType");
-        if(StringUtils.isBlank(resourceType)){
-            resourceType = "A";
+        String serviceType = request.getParameter("serviceType");
+        if(StringUtils.isBlank(serviceType)){
+            serviceType = "A";
         }
-        JSONArray resources = applicationManager.listApplicationDataServices(applicationId, resourceType, pageDesc);
+        JSONArray resources = applicationManager.listApplicationDataServices(applicationId, serviceType, pageDesc);
         return PageQueryResult.createJSONArrayResult(resources, pageDesc);
     }
 

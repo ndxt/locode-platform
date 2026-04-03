@@ -65,7 +65,7 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
-        if(tableStructDao.isTableNameExist(tableStruct.getResourceId(), tableStruct.getTableName())){
+        if(tableStructDao.isTableNameExist(tableStruct.getServiceId(), tableStruct.getTableName())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
         }
@@ -75,7 +75,7 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public void updateTableStruct(TableStruct tableStruct) {
-        TableStruct dbStruct = tableStructDao.getTableByName(tableStruct.getResourceId(), tableStruct.getTableName());
+        TableStruct dbStruct = tableStructDao.getTableByName(tableStruct.getServiceId(), tableStruct.getTableName());
         if(dbStruct == null) {
             dbStruct = tableStructDao.getObjectById(tableStruct.getTableId());
             if (dbStruct == null) {
@@ -90,9 +90,9 @@ public class TableStructManagerImpl implements TableStructManager {
         if("N".equals(dbStruct.getPublishStatus())){
             tableStruct.setPublishStatus("N");
         }else {
-            ResourceInfo databaseInfo = metaDataCache.getResourceInfo(tableStruct.getResourceId());
+            DataService databaseInfo = metaDataCache.getDataService(tableStruct.getServiceId());
             MetaTable dbTable =  metaDataCache.getTableInfo(dbStruct.getTableId());
-            if(tableStruct.getResourceId() !=null && !StringUtils.equals(dbTable.getResourceId(), dbStruct.getResourceId())){
+            if(tableStruct.getServiceId() !=null && !StringUtils.equals(dbTable.getServiceId(), dbStruct.getServiceId())){
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         I18nSupport.getMessage("error.702.table_cannot_change_database", tableStruct.getTableName()));
             }
@@ -160,7 +160,7 @@ public class TableStructManagerImpl implements TableStructManager {
 
         Map<String, List<MetaColumn>> fromTables = new HashMap<>();
         for(Map.Entry<String, String> table : viewQueryStruct.getRight().entrySet()){
-            TableStruct struct = tableStructDao.getTableByName(tableStruct.getResourceId(), table.getKey());
+            TableStruct struct = tableStructDao.getTableByName(tableStruct.getServiceId(), table.getKey());
             if(struct!=null && struct.getMetadataJson()!=null){
                 fromTables.put(table.getValue().toUpperCase(), struct.toTableInfo(DBType.MySql).getColumns());
             }
@@ -293,7 +293,7 @@ public class TableStructManagerImpl implements TableStructManager {
      * @param pendingTable 表结构中的字段信息
      */
     private void savePendingToMeta(UserInfo currentUser, MetaTable pendingTable) {
-        MetaTable metaTable = metaTableDao.getMetaTableByName(pendingTable.getResourceId(), pendingTable.getTableName());
+        MetaTable metaTable = metaTableDao.getMetaTableByName(pendingTable.getServiceId(), pendingTable.getTableName());
         if (metaTable != null) {
             metaTable = metaTableDao.getMetaTableWithColumnsById(metaTable.getTableId());
             metaTable.setLastUpdator(currentUser.getUserCode());
@@ -333,8 +333,8 @@ public class TableStructManagerImpl implements TableStructManager {
        }
     }
 
-    public List<String> makeAlterTableSqlList(ResourceInfo databaseInfo, TableStruct struct, MetaTable pendingMetaTable) {
-        MetaTable metaTable = metaTableDao.getMetaTableByName(struct.getResourceId(), pendingMetaTable.getTableName());
+    public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable) {
+        MetaTable metaTable = metaTableDao.getMetaTableByName(struct.getServiceId(), pendingMetaTable.getTableName());
         if (metaTable != null) {
             metaTable = metaTableDao.fetchObjectReferences(metaTable);
         }
@@ -379,7 +379,7 @@ public class TableStructManagerImpl implements TableStructManager {
             String noChangeMsg = I18nSupport.getMessage("info.200.publish_no_change");
             return ResponseData.makeErrorMessageWithData(noChangeMsg, 2, noChangeMsg);
         }
-        ResourceInfo databaseInfo = metaDataCache.getResourceInfo(struct.getResourceId());
+        DataService databaseInfo = metaDataCache.getDataService(struct.getServiceId());
         MetaTable pTable = struct.toTableInfo(databaseInfo.getDBType());
         try {
             Pair<Integer, String> ret;
@@ -406,8 +406,8 @@ public class TableStructManagerImpl implements TableStructManager {
             TransactionHandler.executeInTransaction(dbc,
                     (conn) -> runDdlSql(sqlList, errors, conn));
             //记录日志
-            MetaPublishLog chgLog = new MetaPublishLog();
-            chgLog.setResourceId(struct.getResourceId());
+            TablePublishLog chgLog = new TablePublishLog();
+            chgLog.setServiceId(struct.getServiceId());
             chgLog.setChangeScript(JSON.toJSONString(sqlList));
             chgLog.setPublishComment(JSON.toJSONString(errors));
             chgLog.setTableId(struct.getTableId());
@@ -421,7 +421,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 tableStructDao.mergeObject(struct);
                 if (!sqlList.isEmpty()) {
                     if (VIEW.equals(pTable.getTableType())) {
-                        metaDataManager.syncSingleTable(struct.getResourceId(), recorder.getUserCode(), pTable.getTableName(), struct.getTableId());
+                        metaDataManager.syncSingleTable(struct.getServiceId(), recorder.getUserCode(), pTable.getTableName(), struct.getTableId());
                     } else {
                         savePendingToMeta(recorder, pTable);
                     }

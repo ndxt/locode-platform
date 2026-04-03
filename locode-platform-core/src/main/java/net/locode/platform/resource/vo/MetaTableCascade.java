@@ -24,7 +24,7 @@ public class MetaTableCascade {
     private List<Table> relationTable;
 
     public void setTableInfo(MetaTable metaTable){
-        this.resourceId = metaTable.getResourceId();
+        this.resourceId = metaTable.getServiceId();
         this.table = metaTable.getTableName();
         this.tableId = metaTable.getTableId();
         this.title = metaTable.getTableLabelName();

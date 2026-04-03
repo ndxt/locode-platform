@@ -6,7 +6,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.resource.dao.MetaTableDao;
 import net.locode.platform.resource.dao.ResourceInfoDao;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class MetaDataCacheImpl implements MetaDataCache {
 
-    private final CachedMap<String, ResourceInfo> resourceInfoCache =
+    private final CachedMap<String, DataService> resourceInfoCache =
             new CachedMap<>(this::loadResourceInfo, CachedObject.DEFAULT_REFRESH_PERIOD);
     /**
      * Integer 11 parent,relation
@@ -41,13 +41,13 @@ public class MetaDataCacheImpl implements MetaDataCache {
         return metaTable;
     }
 
-    protected ResourceInfo loadResourceInfo(String resourceId) {
+    protected DataService loadResourceInfo(String resourceId) {
         return resourceInfoDao.getResourceInfoById(resourceId);
     }
 
     @Override
-    public ResourceInfo getResourceInfo(String resourceId) {
-        return resourceInfoCache.getCachedValue(resourceId);
+    public DataService getDataService(String serviceId) {
+        return resourceInfoCache.getCachedValue(serviceId);
     }
 
     @Override

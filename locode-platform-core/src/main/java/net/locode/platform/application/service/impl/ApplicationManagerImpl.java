@@ -302,8 +302,8 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     //"1 数据与服务 2 数据字典 3 规则引擎 4 权限表达式"
     @Override
-    public JSONArray listApplicationDataServices(String applicationId, String resourceType, PageDesc pageDesc) {
-        if(StringUtils.isBlank(resourceType) || "A".equals(resourceType)){
+    public JSONArray listApplicationDataServices(String applicationId, String serviceType, PageDesc pageDesc) {
+        if(StringUtils.isBlank(serviceType) || "A".equals(serviceType)){
         return resourceInfoDao.listObjectsByFilterAsJson(
                 " where resource_id in (select resource_id from f_application_resources" +
                         " where APPLICATION_ID= ? and resource_type = '1') ",  new Object[]{applicationId}, pageDesc);
@@ -311,9 +311,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
         }
         return resourceInfoDao.listObjectsByFilterAsJson(
-                " where resource_type = ? and resource_id in (select resource_id from f_application_resources" +
+                " where service_type = ? and resource_id in (select resource_id from f_application_resources" +
                         " where APPLICATION_ID= ? and resource_type = '1') ",
-                new Object[]{resourceType, applicationId}, pageDesc);
+                new Object[]{serviceType, applicationId}, pageDesc);
     }
 
     @Override

@@ -7,7 +7,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +48,7 @@ public class CommitTransactionOperation implements BizOperation {
             }
             List<String> databaseCodeArr = bizOptNode.getStringListParam(varTrans, "databaseCodes");
             for (String databaseCode : databaseCodeArr) {//回滚选中库的事物
-                ResourceInfo sourceInfo = metaDataCache.getResourceInfo(databaseCode);
+                DataService sourceInfo = metaDataCache.getDataService(databaseCode);
                 AbstractSourceConnectThreadHolder.rollback(sourceInfo);
             }
             return BizOptUtil.createResponseSuccessData(databaseCodeArr.size());
@@ -59,7 +59,7 @@ public class CommitTransactionOperation implements BizOperation {
             }
             List<String> databaseCodeArr = bizOptNode.getStringListParam(varTrans, "databaseCodes");
             for (String databaseCode : databaseCodeArr) {//回滚选中库的事物
-                ResourceInfo sourceInfo = metaDataCache.getResourceInfo(databaseCode);
+                DataService sourceInfo = metaDataCache.getDataService(databaseCode);
                 AbstractSourceConnectThreadHolder.commit(sourceInfo);
             }
             return BizOptUtil.createResponseSuccessData(databaseCodeArr.size());
