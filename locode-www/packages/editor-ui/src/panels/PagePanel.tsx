@@ -25,7 +25,7 @@ import type {
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { ExpressionInput } from '@shenbi/expression-input';
+import { ExpressionInput, type VariableOption } from '@shenbi/expression-input';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -35,6 +35,7 @@ export interface PagePanelProps {
   schema?: PageSchema | undefined;
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
   fileId?: string | undefined;
+  gatewayFileOptions?: VariableOption[] | undefined;
 }
 
 const EMPTY_BREAKPOINTS: Record<string, true> = {};
@@ -43,7 +44,7 @@ const EMPTY_BREAKPOINTS: Record<string, true> = {};
 // Component
 // ---------------------------------------------------------------------------
 
-export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
+export function PagePanel({ schema, onPatchSchema, fileId, gatewayFileOptions }: PagePanelProps) {
   const { t } = useTranslation('editorUi');
   const debugFileId = fileId ?? schema?.id ?? '__page-debug__';
   const diagnosticFileId = fileId ?? schema?.id ?? '';
@@ -62,6 +63,8 @@ export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
   const currentActionKey = usePageDebugStore((state) => {
     return state.files[debugFileId]?.currentActionKey ?? null;
   });
+
+
 
   const [addingState, setAddingState] = useState(false);
   const [newStateKey, setNewStateKey] = useState('');
@@ -502,6 +505,7 @@ export function PagePanel({ schema, onPatchSchema, fileId }: PagePanelProps) {
                 isBreakpoint={handleQueryBreakpoint}
                 onToggleBreakpoint={handleToggleBreakpoint}
                 currentActionKey={currentActionKey}
+                gatewayFileOptions={gatewayFileOptions}
               />
             </React.Suspense>
           ) : (

@@ -174,6 +174,8 @@ interface AppShellProps {
   onCreateProject?: ((categoryId: string, templateId: string) => void) | undefined;
   /** Custom project categories for the new project wizard */
   projectCategories?: ProjectCategory[] | undefined;
+  /** Options for selecting a gateway file */
+  gatewayFileOptions?: any[] | undefined;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'cursor' | 'webstorm-dark';
@@ -392,6 +394,7 @@ export function AppShell({
   onCloneRepository,
   onCreateProject,
   projectCategories,
+  gatewayFileOptions,
 }: AppShellProps) {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const {
@@ -1047,6 +1050,7 @@ export function AppShell({
     }
     return undefined;
   }, [activeDiagnosticFile?.type, activeEditorTab, resolvedPluginContext.document]);
+
   const panelRenderContext = React.useMemo(
     () => ({
       selection: {
@@ -1069,6 +1073,7 @@ export function AppShell({
         ...(sidebarProps?.contracts ? { contracts: sidebarProps.contracts } : {}),
         pluginContext: resolvedPluginContext,
       },
+      gatewayFileOptions,
     }),
     [
       resolvedPluginContext,
@@ -1079,6 +1084,7 @@ export function AppShell({
       sidebarProps?.onStartDragComponent,
       sidebarProps?.selectedNodeId,
       sidebarProps?.treeNodes,
+      gatewayFileOptions,
     ],
   );
   const resolvedPluginContextRef = React.useRef(resolvedPluginContext);
@@ -1867,6 +1873,7 @@ export function AppShell({
               file: activeDiagnosticFile,
               content,
               pluginContext: resolvedPluginContext,
+              gatewayFileOptions,
             });
             diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
           } catch (error) {
