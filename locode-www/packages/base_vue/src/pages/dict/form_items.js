@@ -50,7 +50,7 @@ export const syncDictItem = ({ tableOptions, keyOptions, changeRes, changeTable 
         label: '资源库',
         type: 'ResourceSelect',
         validate: true,
-        property: { allowClear: false, onChange: changeRes },
+        property: { onChange: changeRes },
     },
     { key: 'tableId', label: '表', ...fields(tableOptions, changeTable) },
     { key: 'valueKey', label: '值字段', ...fields(keyOptions) },

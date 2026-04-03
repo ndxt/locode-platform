@@ -5,7 +5,7 @@
             <SetDict @ok="({ catalogCode }) => dispense({ resourceId: catalogCode })" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingDictColumn" :query="appApi.listDispense">
+    <Table ref="TableRef" column="settingDictColumn" :query="appApi.listDictionaries">
         <template #catalogType="row">{{ row.catalogType === 'L' ? '列表' : '树型' }}</template>
         <template #operation="row">
             <SetDict :row="row" @ok="reload" />
@@ -32,7 +32,6 @@ const reload = async () => {
     await TableRef.value.reload({
         topUnit: topUnit.value,
         applicationId: appInfo.value.applicationId,
-        resourceType: '2',
         '(like)catalogCode_lk': catalogCode,
         '(like)catalogName_lk': catalogName,
         catalogType,

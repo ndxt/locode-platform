@@ -3,7 +3,8 @@
     <template #icon>
       <EditOutlined class="blue" />
     </template>
-    <div class="panel_div">
+    <UpdateTable ref="UpdateTableRef"  :loading="loading" :formData="formData" />
+    <!-- <div class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="editTableItem" :data="formData" :disabled="loading" :labelCol="{ span: 6 }" />
       </div>
@@ -23,7 +24,7 @@
             <CheckOutlined v-if="row.primaryKey" class="mark_check" />
           </template>
           <template #autoCreateRule="row">
-            {{AUTO_RULE_TYPE.find(f => f.dataCode === row.autoCreateRule)?.dataValue}}
+            {{AUTO_RULE_TYPE.find((f) => f.dataCode === row.autoCreateRule)?.dataValue}}
           </template>
           <template #operation="row">
             <EditTableField :database="database" :row="row" @ok="reloadRight" />
@@ -38,102 +39,98 @@
           </template>
         </Table>
       </div>
-    </div>
+    </div> -->
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, nextTick } from 'vue'
-import { useStore } from 'vuex'
-import { tableApi, metaApi } from '@/api'
-import { Modal, Form, Table } from '@/components'
-import { editTableItem } from '../form_items'
-import EditTableField from './editTableField.vue'
-import SetTableRel from './setTableRel.vue'
+import { ref, reactive, nextTick } from 'vue';
+// import { useStore } from 'vuex';
+import { tableApi, metaApi } from '@/api';
+import { Modal, Form, Table, UpdateTable } from '@/components';
+// import { editTableItem } from '../form_items';
+// import EditTableField from './editTableField.vue';
+// import SetTableRel from './setTableRel.vue';
 
 const props = defineProps({
-  database: Object,
+  // database: Object,
   row: Object,
-})
-const emits = defineEmits(['ok'])
-const FormRef = ref(null)
-const FieldRef = ref(null)
-const RelRef = ref(null)
-const store = useStore()
-const AUTO_RULE_TYPE = store.getters.getDict('AUTO_RULE_TYPE')
-const loading = ref(false)
-const active = ref('1')
-const formData = reactive({
-  metaColumns: [],
-})
-const after = async read => {
-  const { database, row } = props
-  const { resourceId, resourceName } = database
-  Object.assign(formData, { resourceId, resourceName })
+});
+const emits = defineEmits(['ok']);
+const UpdateTableRef = ref(null);
+// const FieldRef = ref(null);
+// const RelRef = ref(null);
+// const store = useStore();
+// const AUTO_RULE_TYPE = store.getters.getDict('AUTO_RULE_TYPE');
+const loading = ref(false);
+// const active = ref('1');
+const formData = reactive({});
+const after = async (read) => {
+  const { database, row } = props;
+  // const { serviceId, serviceName } = database;
+  // Object.assign(formData, { serviceId, serviceName });
   if (row) {
-    const { code, data } = await metaApi.getTable(row.tableId)
+    const { code, data } = await metaApi.getTable(row.tableId);
     if (code === 0) {
-      Object.assign(formData, data)
+      Object.assign(formData, data);
     }
   }
-  read()
-  reloadRight()
-}
-const reloadRight = async () => {
-  await nextTick()
-  const params = {
-    tableId: props.row.tableId,
-  }
-  if (active.value === '1') {
-    await FieldRef.value.reload(params)
-  } else {
-    await RelRef.value.reload(params)
-  }
-}
-const removeRel = async () => {
-
-}
+  read();
+  // reloadRight();
+};
+// const reloadRight = async () => {
+//   await nextTick();
+//   const params = {
+//     tableId: props.row.tableId,
+//   };
+//   if (active.value === '1') {
+//     await FieldRef.value.reload(params);
+//   } else {
+//     await RelRef.value.reload(params);
+//   }
+// };
+// const removeRel = async () => { };
 const submit = async () => {
-  await FormRef.value.Form.validateFields()
-  loading.value = true
-  const { code } = await metaApi.setTable(formData)
+  await UpdateTableRef.value.Form().validateFields();
+  loading.value = true;
+  const { code } = await metaApi.setTable(formData);
   if (code === 0) {
-    message.success('保存成功')
-    emits('ok')
-    return true
+    message.success('保存成功');
+    emits('ok');
+    return true;
   }
-  loading.value = false
-}
+  loading.value = false;
+};
 const close = () => {
-  FormRef.value?.Form.resetFields()
-  formData.metaColumns = []
-  loading.value = false
-}
+  UpdateTableRef.value.Form().resetFields();
+  // formData.metaColumns = [];
+  loading.value = false;
+};
 </script>
 
 <style scoped lang="less">
-.panel_div {
-  flex: auto;
-  display: flex;
-  overflow: hidden;
+// .panel_div {
+//   flex: auto;
+//   display: flex;
+//   overflow: hidden;
 
-  .title {
-    margin-bottom: 10px;
-  }
+//   .title {
+//     margin-bottom: 10px;
+//   }
 
-  .left {
-    width: 400px;
-    flex: none;
-    padding-right: 10px;
-    overflow: hidden auto;
-  }
+//   .left {
+//     width: 400px;
+//     flex: none;
+//     padding-right: 10px;
+//     overflow: hidden auto;
+//   }
 
-  .right {
-    flex: auto;
-    display: flex;
-    flex-direction: column;
-    padding-left: 10px;
-    overflow: hidden;
-  }
-}
+//   .right {
+//     flex: auto;
+//     display: flex;
+//     flex-direction: column;
+//     padding-left: 10px;
+//     overflow: hidden;
+//   }
+// }
 </style>

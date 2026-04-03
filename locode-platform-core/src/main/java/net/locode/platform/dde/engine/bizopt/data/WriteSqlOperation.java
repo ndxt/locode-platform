@@ -22,7 +22,7 @@ import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.slf4j.Logger;
@@ -56,7 +56,7 @@ public class WriteSqlOperation implements BizOperation {
 
     @Autowired
     private MetaDataCache metaDataCache;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -97,7 +97,7 @@ public class WriteSqlOperation implements BizOperation {
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.metadata_not_found", new String[]{databaseCode, tableId}, dataOptContext.getLocale()));
         }
-        ResourceInfo databaseInfo = metaDataCache.getResourceInfo(databaseCode);
+        DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         if (databaseInfo == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -212,8 +212,8 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     private static int batchInsertObjects(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
-                                         final ResourceInfo databaseInfo, final MetaTable tableInfo,
-                                         final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
+                                          final DataService databaseInfo, final MetaTable tableInfo,
+                                          final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
         String insertSql = GeneralJsonObjectDao.buildInsertSql(tableInfo, fieldMap.keySet());
         Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         LeftRightPair<String, List<String>> sqlPair = QueryUtils.transNamedParamSqlToParamSql(insertSql);
@@ -307,8 +307,8 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     private static LeftRightPair<Integer, String> insertObjectOneByOne(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
-                                           final ResourceInfo databaseInfo, final MetaTable tableInfo,
-                                           final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
+                                                                       final DataService databaseInfo, final MetaTable tableInfo,
+                                                                       final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
         String resultMsgTag = bizOptNode.getStringParam(varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
         String resultTag = bizOptNode.getStringParam(varTrans,"resultTag", WRITER_RESULT_TAG);
         String insertSql = GeneralJsonObjectDao.buildInsertSql(tableInfo, fieldMap.keySet());
@@ -386,7 +386,7 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     private static LeftRightPair<Integer, String> mergeObjectOneByOne(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
-                                                                      final ResourceInfo databaseInfo, final MetaTable tableInfo,
+                                                                      final DataService databaseInfo, final MetaTable tableInfo,
                                                                       final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
         String sql = "select count(*) as checkExists from " + tableInfo.getTableName()
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(tableInfo, null);
@@ -421,7 +421,7 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     private static int batchMergeObjects(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
-                                         final ResourceInfo databaseInfo, final MetaTable tableInfo,
+                                         final DataService databaseInfo, final MetaTable tableInfo,
                                          final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
 
         String sql = GeneralJsonObjectDao.buildInsertSql(tableInfo, fieldMap.keySet());
@@ -534,8 +534,8 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     private static LeftRightPair<Integer, String> updateObjectOneByOne(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
-                                                                      final ResourceInfo databaseInfo, final MetaTable tableInfo,
-                                                                      final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
+                                                                       final DataService databaseInfo, final MetaTable tableInfo,
+                                                                       final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
         String sql = GeneralJsonObjectDao.buildUpdateSql(tableInfo, fieldMap.keySet()) +
                 " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(tableInfo, null);
         LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
@@ -566,8 +566,8 @@ public class WriteSqlOperation implements BizOperation {
     }
 
     private static int batchUpdateObjects(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
-                                         final ResourceInfo databaseInfo, final MetaTable tableInfo,
-                                         final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
+                                          final DataService databaseInfo, final MetaTable tableInfo,
+                                          final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
 
         String sql = GeneralJsonObjectDao.buildUpdateSql(tableInfo, fieldMap.keySet())
                 + " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(tableInfo, null);

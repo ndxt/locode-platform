@@ -13,7 +13,7 @@ import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
-import net.locode.platform.resource.dao.ResourceInfoDao;
+import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.system.dao.TenantInfoDao;
@@ -62,7 +62,7 @@ public class TenantManagerImpl implements TenantManager {
     private ApplicationInfoDao applicationInfoDao;
 
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
 
     @Override
     public List<TenantInfo> listTenants(Map<String, Object> filterMap, PageDesc pageDesc) {
@@ -241,6 +241,14 @@ public class TenantManagerImpl implements TenantManager {
     }
 
     @Override
+    public List<WorkGroup> listTenantAdmin(String topUnit, Map<String, Object> filterMap, PageDesc pageDesc) {
+        filterMap.put("topUnit", topUnit);
+        filterMap.put("groupId", topUnit);
+        return workGroupDao.listObjectsByProperties(filterMap, pageDesc);
+    }
+
+
+    @Override
     public void deleteTenantAdmin(String topUnit, String userCode) {
         // 删除租户管理员，即将租户的ownUser字段置空
         WorkGroup workGroup = workGroupDao.getMember(topUnit, userCode);
@@ -323,7 +331,7 @@ public class TenantManagerImpl implements TenantManager {
             }
             break;
             case "S":{
-                if(tenantInfo.getDatabaseNumberLimit() <= resourceInfoDao.countResourcesByUnit(topUnit, "")){
+                if(tenantInfo.getDatabaseNumberLimit() <= dataServiceDao.countServicesByUnit(topUnit, "")){
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             "租户资源数量已达上限："+tenantInfo.getDatabaseNumberLimit());
                 }

@@ -45,6 +45,14 @@ public interface TenantManager {
     void setTenantAdmin(WorkGroup workGroup);
 
     /**
+     * 查询租户管理员列表
+     * @param topUnit 租户代码
+     * @param filterMap 筛选条件
+     * @param pageDesc 分页信息
+     * @return 租户管理员列表
+     */
+    List<WorkGroup> listTenantAdmin(String topUnit, Map<String, Object> filterMap, PageDesc pageDesc);
+    /**
      * 删除租户管理员
      * @param topUnit 租户代码
      * @param userCode 用户代码

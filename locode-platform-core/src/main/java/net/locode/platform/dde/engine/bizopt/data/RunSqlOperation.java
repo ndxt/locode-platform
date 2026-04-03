@@ -29,7 +29,7 @@ public class RunSqlOperation implements BizOperation {
 
     @Autowired
     private MetaDataCache metaDataCache;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -63,7 +63,7 @@ public class RunSqlOperation implements BizOperation {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"runParams"}, dataOptContext.getLocale()));
             }
-            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getResourceInfo(databaseCode));
+            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
             int count = 0;
             for(Object object : queryParams){
                 count += DatabaseAccess.doExecuteNamedSql(conn, runSql, CollectionsOpt.objectToMap( object));
@@ -81,7 +81,7 @@ public class RunSqlOperation implements BizOperation {
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"runParams"}, dataOptContext.getLocale()));
             }
             QueryAndNamedParams qap = QueryUtils.translateQuery(runSql, queryParams);
-            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getResourceInfo(databaseCode));
+            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect( metaDataCache.getDataService(databaseCode));
             QueryAndParams q = QueryAndParams.createFromQueryAndNamedParams(qap);
             bizModel.putDataSet(bizOptNode.getId(), qap);
             int count = DatabaseAccess.doExecuteSql(conn, q.getQuery(), q.getParams());

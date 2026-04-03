@@ -5,7 +5,7 @@
     </template>
     <Form
       ref="FormRef"
-      :items="pullDispenseItem({ resourceType, disabledOption })"
+      :items="pullDispenseItem({ resourceType, disabledOption:disabledData })"
       :data="formData"
       :disabled="loading"
       :labelCol="{ span: 4 }"
@@ -15,7 +15,7 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue';
-import { useStore } from 'vuex'
+import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
 import { appApi } from '@/api';
 import { Modal, Form } from '@/components';
@@ -28,11 +28,10 @@ const props = defineProps({
 });
 const emits = defineEmits(['ok']);
 const FormRef = ref(null);
-const store = useStore()
-const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const store = useStore();
+const topUnit = computed(() => store.getters.userInfo?.topUnit);
 const loading = ref(false);
 const formData = reactive({});
-const disabledOption = computed(() => props.disabledData.map((m) => m.resourceId));
 const after = (read) => {
   read();
   const { applicationId, appName } = props.app;

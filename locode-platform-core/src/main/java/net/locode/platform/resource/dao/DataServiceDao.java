@@ -8,7 +8,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryUtils;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 
@@ -16,31 +16,31 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-@Repository("resourceInfoDao")
-public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
+@Repository("dataServiceDao")
+public class DataServiceDao extends BaseDaoImpl<DataService, String> {
 
     @Override
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("databaseName", CodeBook.LIKE_HQL_ID);
-        filterField.put("applicationId", "resource_id in (select resource_id from f_application_resources " +
+        filterField.put("applicationId", "service_id in (select service_id from f_application_resources " +
             "where application_id=:applicationId)");
         filterField.put("databaseUrl", CodeBook.LIKE_HQL_ID);
         filterField.put("dataDesc", CodeBook.LIKE_HQL_ID);
-        filterField.put("resourceIds","resource_id in (:resourceIds)");
+        filterField.put("serviceIds","service_id in (:serviceIds)");
         return filterField;
     }
 
-    public List<ResourceInfo> listResourcesByAppId(String applicationId) {
+    public List<DataService> listServicesByAppId(String applicationId) {
         return this.listObjectsByProperties(
             CollectionsOpt.createHashMap("applicationId", applicationId));
     }
 
-    public ResourceInfo getResourceInfoById(String resourceId) {
+    public DataService getDataServiceById(String resourceId) {
         return this.getObjectById(resourceId);
     }
 
-    public JSONArray queryResourceAsJson(String databaseName, PageDesc pageDesc) {
+    public JSONArray queryServicesAsJson(String databaseName, PageDesc pageDesc) {
         if (StringUtils.isBlank(databaseName)) {
             return super.listObjectsByPropertiesAsJson(new HashMap<>(1), pageDesc);
         }
@@ -52,17 +52,17 @@ public class ResourceInfoDao extends BaseDaoImpl<ResourceInfo, String> {
     /**
      * 统计租户下数据个数
      * @param topUnit 用户租户
-     * @param resourceType 资源类别
+     * @param serviceType 资源类别
      * @return 统计租户下数据个数
      */
-    public int countResourcesByUnit(String topUnit, String resourceType){
-        String sql = "  SELECT COUNT(1) COUNT FROM f_resource_info WHERE  TOP_UNIT = ?";
-        if(StringUtils.isBlank(resourceType)){
+    public int countServicesByUnit(String topUnit, String serviceType){
+        String sql = "  SELECT COUNT(1) COUNT FROM f_data_service WHERE TOP_UNIT = ?";
+        if(StringUtils.isBlank(serviceType)){
             return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
                     this, sql, new Object[]{topUnit}));
         }
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(
-                this, sql + " AND resource_type  =  ?", new Object[]{topUnit, resourceType}));
+                this, sql + " AND SERVICE_TYPE  =  ?", new Object[]{topUnit, serviceType}));
     }
 
     public JSONArray listRelativeAppInfo(String databaseId) {

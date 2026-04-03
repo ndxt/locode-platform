@@ -10,16 +10,16 @@
       <a-button class="orange" style="margin-right: 5px" @click="create"
         >一键生成文件数据库</a-button
       >
-      <SetDatabase @ok="({ resourceId }) => dispense({ resourceId })" />
+      <SetDatabase @ok="({ serviceId }) => dispense({ resourceId: serviceId })" />
     </template>
   </Form>
   <Table ref="TableRef" column="settingDatabaseColumn" :query="appApi.listServices">
-    <template #resourceType="row">
-      <DictSelect v-model:value="row.sourceType" readonly catalogCode="DATABASE_CATEGORY" />
+    <template #serviceType="row">
+      <DictSelect v-model:value="row.serviceType" readonly catalogCode="DATABASE_CATEGORY" />
     </template>
     <template #operation="row">
       <SetDatabase :row="row" @ok="reload" />
-      <GetTable v-if="row.sourceType === 'D'" :database="row" />
+      <GetTable v-if="row.serviceType === 'D'" :database="row" />
     </template>
   </Table>
 </template>
@@ -36,24 +36,23 @@ import GetTable from '../../database/operation/getTable.vue';
 const emits = defineEmits(['ok']);
 const TableRef = ref(null);
 const store = useStore();
-const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const topUnit = computed(() => store.getters.userInfo?.topUnit);
 const appInfo = computed(() => store.state.appInfo);
 const params = reactive({});
 const reload = async () => {
-  const { resourceName, sourceType } = params;
+  const { serviceName, serviceType } = params;
   await TableRef.value.reload({
     topUnit: topUnit.value,
     applicationId: appInfo.value.applicationId,
-    resourceType: 'D',
     pageSize: -1,
-    '(like)resourceName_lk': resourceName,
-    sourceType,
+    '(like)serviceName_lk': serviceName,
+    serviceType,
   });
 };
 const create = async () => {
   const { code, data } = await serviceApi.create(appInfo.value.applicationId);
   if (code === 0) {
-    await dispense({ resourceId: data?.id });
+    await dispense({ serviceId: data?.id });
   }
 };
 const dispense = async ({ resourceId }) => {

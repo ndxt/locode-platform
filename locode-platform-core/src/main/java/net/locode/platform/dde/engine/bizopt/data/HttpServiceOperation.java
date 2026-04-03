@@ -23,7 +23,7 @@ import net.locode.platform.dde.utils.DataSetOptUtil;
 import net.locode.platform.file.service.FileInfoOpt;
 import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import org.apache.commons.lang3.StringUtils;
@@ -123,7 +123,7 @@ public class HttpServiceOperation implements BizOperation {
         if (StringUtils.isBlank(interfaceAddress))
             return BizOptUtil.createResponseData(0, 1, 500,
                     messageSource.getMessage("dde.611.interface_url_required", null, dataOptContext.getLocale()));
-        ResourceInfo sourceInfo = metaDataCache.getResourceInfo(serverIpAddressId);
+        DataService sourceInfo = metaDataCache.getDataService(serverIpAddressId);
         if (sourceInfo == null)
             return ResponseData.makeErrorMessage(ResponseData.ERROR_PRECONDITION_FAILED,
                     messageSource.getMessage("dde.611.invalid_restful_service", null, dataOptContext.getLocale()));
@@ -370,7 +370,7 @@ public class HttpServiceOperation implements BizOperation {
         return SoapWsdlParser.buildSoapXml(soapNameSpace, actionName, requestParams);
     }
 
-    private HttpExecutorContext getHttpClientContext(ResourceInfo databaseInfo) throws Exception {
+    private HttpExecutorContext getHttpClientContext(DataService databaseInfo) throws Exception {
         if (databaseInfo != null) {
             HttpExecutorContext executorContext = AbstractSourceConnectThreadHolder.fetchHttpContext(databaseInfo);
             if (executorContext != null) {

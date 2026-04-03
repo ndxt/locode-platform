@@ -36,9 +36,9 @@ public class MetaTable implements TableInfo, Serializable {
     @Schema(title = "表名称")
     private String tableLabelName;
 
-    @Column(name = "resource_id")
+    @Column(name = "service_id")
     @Schema(title = "数据库代码", description = "元数据中的资源代码、数据库代码")
-    private String resourceId;
+    private String serviceId;
 
     @Column(name = "TABLE_NAME")
     @Schema(title = "数据表面名")

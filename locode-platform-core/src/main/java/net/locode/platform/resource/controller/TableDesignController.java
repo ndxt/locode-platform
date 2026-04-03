@@ -87,7 +87,7 @@ public class TableDesignController extends BaseController {
             return null;
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         return tableStruct;
     }
 
@@ -103,7 +103,7 @@ public class TableDesignController extends BaseController {
                     getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStructManager.deleteTableStruct(tableId);
         return ResponseData.makeSuccessResponse();
     }
@@ -115,7 +115,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStruct.setLastUpdator(currentUser.getUserCode());
         tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         tableStructManager.saveTableStruct(tableStruct);
@@ -129,7 +129,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         return tableStructManager.updateViewSql(tableStruct);
     }
 
@@ -140,7 +140,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStruct.setLastUpdator(currentUser.getUserCode());
         tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         tableStructManager.updateTableStruct(tableStruct);
@@ -154,7 +154,7 @@ public class TableDesignController extends BaseController {
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         return tableStructManager.updateFromSql(tableStruct);
     }
 
@@ -170,7 +170,7 @@ public class TableDesignController extends BaseController {
             return null;
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         return tableStructManager.makeCreateSql(tableId, DBType.mapDBType(dbtype, DBType.MySql));
     }
 
@@ -187,7 +187,7 @@ public class TableDesignController extends BaseController {
             return ResponseData.makeErrorMessage(604,
                     getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
         }
-        applicationResourcesManager.assertResourcePower(tableStruct.getResourceId(), currentUser.getUserCode());
+        applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         return tableStructManager.publishTable(tableStruct, currentUser);
     }
 

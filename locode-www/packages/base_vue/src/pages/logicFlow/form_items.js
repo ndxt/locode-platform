@@ -5,11 +5,11 @@ export const setModuleItem = [
 
 export const setTableItem = ({ applicationId, isEdit }) => [
   {
-    key: 'resourceId',
+    key: 'serviceId',
     label: '资源库',
     type: 'ResourceSelect',
     validate: !isEdit,
-    property: { applicationId, resourceType: '1', allowClear: false, readonly: isEdit },
+    property: { applicationId, readonly: isEdit },
   },
   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
   { key: 'tableName', label: '代码', type: 'Input', validate: true },

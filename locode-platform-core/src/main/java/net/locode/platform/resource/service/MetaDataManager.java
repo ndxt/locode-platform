@@ -7,7 +7,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.vo.MetaTableCascade;
 
 import java.util.List;
@@ -44,21 +44,21 @@ public interface MetaDataManager {
      * @param databaseCode 数据库id
      * @return 数据源信息
      */
-    ResourceInfo getDatabaseInfo(String databaseCode);
+    DataService getDatabaseInfo(String databaseCode);
 
     /**
      * 列举业务系统关联的数据源信息
      * @param applicationId 业务系统id
      * @return 数据源信息
      */
-    List<ResourceInfo> listDatabase(String applicationId);
+    List<DataService> listDatabase(String applicationId);
 
     /**
      * 根据传入的过滤条件获取资源库信息
      * @param map 过滤条件
      * @return 数据源列表信息
      */
-    List<ResourceInfo> listDatabase(Map<String,Object> map);
+    List<DataService> listDatabase(Map<String,Object> map);
 
     /**
      * 获取数据源中的数据库列表，反向工程

@@ -6,6 +6,9 @@
         @cancel="cancel">
         <slot v-if="reading" />
         <a-skeleton v-else active />
+        <template v-if="$slots.title" #title>
+            <slot name="title" />
+        </template>
         <template v-if="$slots.footer" #footer>
             <slot name="footer" />
         </template>
@@ -95,7 +98,7 @@ defineExpose({
     }
 
     .ant-modal-body {
-        height: calc(100vh - 120px);
+        height: calc(100vh - 160px);
         overflow: hidden;
         display: flex;
     }

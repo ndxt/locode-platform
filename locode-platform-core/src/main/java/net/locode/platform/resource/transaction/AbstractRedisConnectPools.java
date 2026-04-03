@@ -4,7 +4,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.api.StatefulRedisConnection;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,13 +18,13 @@ import java.util.concurrent.ConcurrentHashMap;
 public abstract class AbstractRedisConnectPools {
     private static final Logger logger = LoggerFactory.getLogger(AbstractRedisConnectPools.class);
     private static final
-    Map<ResourceInfo, RedisClient> REDIS_CLIENT_POOLS = new ConcurrentHashMap<>();
+    Map<DataService, RedisClient> REDIS_CLIENT_POOLS = new ConcurrentHashMap<>();
 
     private AbstractRedisConnectPools() {
         throw new IllegalAccessError("Utility class");
     }
 
-    private static RedisClient createRedisClient(ResourceInfo dsDesc)  {
+    private static RedisClient createRedisClient(DataService dsDesc)  {
         int databaseNumber = NumberBaseOpt.castObjectToInteger(dsDesc.getExtProp("database"), 0);
         RedisURI uri = RedisURI.builder().withHost(dsDesc.getDatabaseUrl())
                 .withDatabase(databaseNumber)
@@ -32,7 +32,7 @@ public abstract class AbstractRedisConnectPools {
         return RedisClient.create(uri);
     }
 
-    static synchronized StatefulRedisConnection<String, String> getRedisConnect(ResourceInfo dsDesc) {
+    static synchronized StatefulRedisConnection<String, String> getRedisConnect(DataService dsDesc) {
         RedisClient redisClient = REDIS_CLIENT_POOLS.get(dsDesc);
         if (redisClient == null) {
             redisClient = createRedisClient(dsDesc);

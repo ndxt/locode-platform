@@ -4,7 +4,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.net.ftp.FTP;
@@ -23,12 +23,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class FtpOperationUtil {
 
-    private static final Map<ResourceInfo, FTPClient> ftpClientPools = new ConcurrentHashMap<>(16);
+    private static final Map<DataService, FTPClient> ftpClientPools = new ConcurrentHashMap<>(16);
 
     @Autowired
     protected MetaDataCache metaDataCache;
 
-    public FTPClient getFtp(ResourceInfo ftpService) throws IOException {
+    public FTPClient getFtp(DataService ftpService) throws IOException {
         FTPClient ftpClient = ftpClientPools.computeIfAbsent(ftpService, this::connectFtp);
         if (!ftpClient.isConnected()) {
             reconnect(ftpClient, ftpService);
@@ -42,8 +42,8 @@ public abstract class FtpOperationUtil {
         return ftpClient;
     }
 
-    private void reconnect(FTPClient ftp, ResourceInfo ftpService) throws IOException {
-        String ftpUrl = ftpService.getResourceUrl();
+    private void reconnect(FTPClient ftp, DataService ftpService) throws IOException {
+        String ftpUrl = ftpService.getServiceUrl();
         int ftpPort = NumberBaseOpt.castObjectToInteger(
             ftpService.getExtProp("ftpPort"), 21);
         String proxyHost = StringBaseOpt.castObjectToString(ftpService.getExtProp("proxyHost"));
@@ -89,7 +89,7 @@ public abstract class FtpOperationUtil {
         ftp.enterLocalPassiveMode();
     }
 
-    private FTPClient connectFtp(ResourceInfo ftpService) {
+    private FTPClient connectFtp(DataService ftpService) {
         if (ftpService == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("dde.604.ftp_service_not_found"));
@@ -104,7 +104,7 @@ public abstract class FtpOperationUtil {
         }
     }
 
-    public static String mergeFileName(final ResourceInfo ftpService, final String filePath, final String fileName) {
+    public static String mergeFileName(final DataService ftpService, final String filePath, final String fileName) {
         String pathEncoding = StringBaseOpt.castObjectToString(ftpService.getExtProp("pathEncoding"));
         String enFileName, enFilePath=null;
         if (StringUtils.isNotBlank(pathEncoding)) {

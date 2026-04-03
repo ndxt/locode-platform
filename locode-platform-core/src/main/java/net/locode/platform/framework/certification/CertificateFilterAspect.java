@@ -141,8 +141,8 @@ public class CertificateFilterAspect {
 
             case ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER: {
                 UserPowerInfo userPowerInfo = SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode());
-                if(userPowerInfo!=null && userPowerInfo.userGroupRoles() != null
-                         && !userPowerInfo.userGroupRoles().isEmpty()){
+                if(userPowerInfo!=null && userPowerInfo.getUserGroupRoles() != null
+                         && !userPowerInfo.getUserGroupRoles().isEmpty()){
                     return;
                 }
             }

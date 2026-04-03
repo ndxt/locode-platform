@@ -5,7 +5,7 @@
             <SetRule @ok="({ ruleId }) => dispense({ resourceId: ruleId })" />
         </template>
     </Form>
-    <Table ref="TableRef" column="settingRuleColumn" :query="appApi.listDispense">
+    <Table ref="TableRef" column="settingRuleColumn" :query="appApi.listRules">
         <template #ruleType="row">
             <DictSelect v-model:value="row.ruleType" readonly catalogCode="RULE_TYPE" />
         </template>
@@ -34,9 +34,8 @@ const reload = async () => {
     await TableRef.value.reload({
         topUnit: topUnit.value,
         applicationId: appInfo.value.applicationId,
-        resourceType: '3',
-        ruleType: ruleType,
         '(like)ruleName_lk': ruleName,
+        ruleType,
     })
 }
 const dispense = async ({ resourceId }) => {

@@ -61,7 +61,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Autowired
     private ModuleInfoDao moduleInfoDao;
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
     @Autowired
     private ApplicationResourcesDao applicationResourcesDao;
     @Autowired
@@ -221,12 +221,12 @@ public class ExchangeManagerImpl implements ExchangeManager {
      * 这个不需要导入，这个导入应用时需要手动配置对应关系，因为一般情况开发环境和正式环境的资源配置完全不一样，导入没有意义。
      *
      * @param appId 应用ID
-     * @return resources: List of ResourceInfo
+     * @return services: List of DataService
      */
     @Override
-    public JSONObject exportResourceInfo(String appId) {
+    public JSONObject exportDataService(String appId) {
         JSONObject json = new JSONObject();
-        json.put("resources", resourceInfoDao.listResourcesByAppId(appId));
+        json.put("services", dataServiceDao.listServicesByAppId(appId));
         return json;
     }
 
@@ -268,7 +268,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         //这个地方无法精确判断表结构是否更改，统一修改为更改，发布的时候会再次检查的
         if (tableStruct != null) {
             //同一个库 更新
-            if (StringUtils.equals(tableStruct.getResourceId(), metaTable.getResourceId())) {
+            if (StringUtils.equals(tableStruct.getServiceId(), metaTable.getServiceId())) {
                 isNew = false;
                 tableStruct.copyMetaTable(metaTable);
                 tableStruct.setPublishStatus("W");
@@ -285,7 +285,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
             tableStruct.copyMetaTable(metaTable);
             MetaTable dbMetaTable = metaTableDao.getObjectById(metaTable.getTableId());
             if (dbMetaTable != null) {
-                if (StringUtils.equals(dbMetaTable.getResourceId(), metaTable.getResourceId())) {
+                if (StringUtils.equals(dbMetaTable.getServiceId(), metaTable.getServiceId())) {
                     isNew = true;
                     tableStruct.setPublishStatus("W");
                     newTableId = metaTable.getTableId();

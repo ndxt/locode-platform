@@ -10,11 +10,11 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.resource.dao.MetaColumnDao;
 import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
-import net.locode.platform.resource.dao.ResourceInfoDao;
+import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
@@ -44,7 +44,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private static final String CONTAIN_ORACLE = "oracle";
 
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
 
     @Autowired
     private MetaTableDao metaTableDao;
@@ -60,14 +60,14 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     @Override
-    public List<ResourceInfo> listDatabase(String applicationId) {
-        return resourceInfoDao.listResourcesByAppId(applicationId);
+    public List<DataService> listDatabase(String applicationId) {
+        return dataServiceDao.listServicesByAppId(applicationId);
     }
 
     @Override
-    public List<ResourceInfo> listDatabase(Map<String, Object> map) {
+    public List<DataService> listDatabase(Map<String, Object> map) {
         assert map.containsKey("topUnit") : "筛选条件中必须包含topUnit";
-        return resourceInfoDao.listObjectsByProperties(map);
+        return dataServiceDao.listObjectsByProperties(map);
     }
 
     @Override
@@ -76,8 +76,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     @Override
-    public ResourceInfo getDatabaseInfo(String databaseCode) {
-        return resourceInfoDao.getResourceInfoById(databaseCode);
+    public DataService getDatabaseInfo(String databaseCode) {
+        return dataServiceDao.getDataServiceById(databaseCode);
     }
 
     @Override
@@ -105,10 +105,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<MetaTable> metaTables;
         if (tableNames != null) {
             dbTables = getJdbcMetadata(databaseCode, true, tableNames);
-            metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode, "tableNames", tableNames));
+            metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("serviceId", databaseCode, "tableNames", tableNames));
         } else {
             dbTables = getJdbcMetadata(databaseCode, true, null);
-            metaTables = metaTableDao.listObjectsByFilter("where resource_id = ?", new Object[]{databaseCode});
+            metaTables = metaTableDao.listObjectsByFilter("where service_id = ?", new Object[]{databaseCode});
         }
         Comparator<TableInfo> comparator = (o1, o2) ->
             StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());
@@ -131,7 +131,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public void syncSingleTable(String databaseCode, String recorder, String tableName, String tableId){
         List<SimpleTableInfo> dbTables = getJdbcMetadata(databaseCode, true, new String[] {tableName});
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap(
-            "resourceId", databaseCode, "tableNames", new String[] {tableName}));
+            "serviceId", databaseCode, "tableNames", new String[] {tableName}));
         if (dbTables != null && !dbTables.isEmpty()) {
             if(metaTables != null && !metaTables.isEmpty()){
                 updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(metaTables.get(0), dbTables.get(0))));
@@ -146,7 +146,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
-        ResourceInfo sourceInfo = resourceInfoDao.getResourceInfoById(databaseCode);
+        DataService sourceInfo = dataServiceDao.getDataServiceById(databaseCode);
         JdbcMetadata jdbcMetadata = new JdbcMetadata();
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             jdbcMetadata.setDBConfig(conn);
@@ -159,7 +159,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             return jdbcMetadata.listTables(withColumn, tableNames);
         } catch (SQLException  e) {
             logger.error("连接数据库【{}】出错", sourceInfo.getDatabaseName());
-            throw new ObjectException("连接数据库出错" + e.getMessage());
+            throw new ObjectException("连接数据库出错：" + e.getMessage());
         }
     }
 
@@ -232,7 +232,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     private void addSyncSingleTable(String databaseCode, String recorder, SimpleTableInfo insertNewTable, String tableId) {
         MetaTable metaTable = new MetaTable().convertFromDbTable(insertNewTable);
-        metaTable.setResourceId(databaseCode);
+        metaTable.setServiceId(databaseCode);
         if (metaTable.getTableLabelName() == null || "".equals(metaTable.getTableLabelName())) {
             metaTable.setTableLabelName(insertNewTable.getTableName());
         }
@@ -493,7 +493,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         tableCascade.setTableInfo(metaTable);
         String tableToken = StringUtils.isBlank(token) ? "T" : token;
 
-        ResourceInfo dbInfo = resourceInfoDao.getResourceInfoById(metaTable.getResourceId());
+        DataService dbInfo = dataServiceDao.getDataServiceById(metaTable.getServiceId());
         DBType dbType = DBType.mapDBType(dbInfo.getDatabaseUrl());
         tableCascade.setDatabaseType(dbType.toString());
         tableCascade.setTableAlias(tableToken);

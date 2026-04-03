@@ -15,9 +15,9 @@ import java.util.Date;
 
 @Data
 @Entity
-@Table(name = "f_meta_publish_log")
+@Table(name = "f_table_publish_log")
 @Schema(title = "表结构发布记录", description="表结构发布记录")
-public class MetaPublishLog implements Serializable {
+public class TablePublishLog implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -28,9 +28,9 @@ public class MetaPublishLog implements Serializable {
     @ValueGenerator(strategy = GeneratorType.UUID22)
     private String publishId;
 
-    @Column(name = "resource_id")
-    @Schema(title = "资源代码")
-    private String resourceId;
+    @Column(name = "service_id")
+    @Schema(title = "数据库服务id")
+    private String serviceId;
 
     @Column(name = "Table_ID")
     @Schema(title = "表单主键", description = "表单主键")

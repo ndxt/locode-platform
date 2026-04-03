@@ -4,7 +4,7 @@ import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import com.centit.search.service.ElasticsearchClientFactory;
 import com.centit.support.network.HttpExecutorContext;
 import io.lettuce.core.api.StatefulRedisConnection;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 
 import java.io.Serializable;
 import java.sql.Connection;
@@ -16,14 +16,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author zhf
  */
 class SourceConnectThreadWrapper implements Serializable {
-    private final Map<ResourceInfo, Object> connectPools;
+    private final Map<DataService, Object> connectPools;
 
     SourceConnectThreadWrapper() {
         this.connectPools = new ConcurrentHashMap<>(4);
     }
 
-    Connection fetchConnect(ResourceInfo description) throws SQLException {
-        if (ResourceInfo.DATABASE.equals(description.getResourceType())) {
+    Connection fetchConnect(DataService description) throws SQLException {
+        if (DataService.TYPE_DATABASE.equals(description.getServiceType())) {
             Connection conn = (Connection) connectPools.get(description);
             if (conn == null || conn.isClosed()) {
                 conn = AbstractDBConnectPools.getDbcpConnect(description);
@@ -34,8 +34,8 @@ class SourceConnectThreadWrapper implements Serializable {
         return null;
     }
 
-    StatefulRedisConnection<String, String> fetchRedisClient(ResourceInfo description)  {
-        if (ResourceInfo.REDIS.equals(description.getResourceType())) {
+    StatefulRedisConnection<String, String> fetchRedisClient(DataService description)  {
+        if (DataService.TYPE_REDIS.equals(description.getServiceType())) {
             //noinspection unchecked
             StatefulRedisConnection<String, String> client =
                 (StatefulRedisConnection<String, String>) connectPools.get(description);
@@ -48,8 +48,8 @@ class SourceConnectThreadWrapper implements Serializable {
         return null;
     }
 
-    HttpExecutorContext fetchHttpContext(ResourceInfo description) throws Exception {
-        if (ResourceInfo.HTTP.equals(description.getResourceType())) {
+    HttpExecutorContext fetchHttpContext(DataService description) throws Exception {
+        if (DataService.TYPE_HTTP.equals(description.getServiceType())) {
             HttpExecutorContext conn = (HttpExecutorContext) connectPools.get(description);
             if (conn == null) {
                 conn = AbstractHttpContextCreator.createHttpConnect(description);
@@ -60,8 +60,8 @@ class SourceConnectThreadWrapper implements Serializable {
         return null;
     }
 
-    ElasticsearchClient fetchESClient(ResourceInfo description) throws Exception {
-        if (ResourceInfo.ES.equals(description.getResourceType())) {
+    ElasticsearchClient fetchESClient(DataService description) throws Exception {
+        if (DataService.TYPE_ES.equals(description.getServiceType())) {
             ElasticsearchClient conn = (ElasticsearchClient) connectPools.get(description);
             if (conn == null) {
                 conn = AbstractEsClientPools.fetchElasticClient(description);
@@ -76,8 +76,8 @@ class SourceConnectThreadWrapper implements Serializable {
         if (connectPools.isEmpty()) {
             return;
         }
-        for (Map.Entry<ResourceInfo, Object> map : connectPools.entrySet()) {
-            if (ResourceInfo.DATABASE.equals(map.getKey().getResourceType())) {
+        for (Map.Entry<DataService, Object> map : connectPools.entrySet()) {
+            if (DataService.TYPE_DATABASE.equals(map.getKey().getServiceType())) {
                 Connection conn = (Connection) map.getValue();
                 if(!conn.isClosed())
                     conn.commit();
@@ -89,8 +89,8 @@ class SourceConnectThreadWrapper implements Serializable {
         if (connectPools.isEmpty()) {
             return;
         }
-        for (Map.Entry<ResourceInfo, Object> map : connectPools.entrySet()) {
-            if (ResourceInfo.DATABASE.equals(map.getKey().getResourceType())) {
+        for (Map.Entry<DataService, Object> map : connectPools.entrySet()) {
+            if (DataService.TYPE_DATABASE.equals(map.getKey().getServiceType())) {
                 Connection conn = (Connection) map.getValue();
                 if(!conn.isClosed())
                     conn.rollback();
@@ -102,17 +102,17 @@ class SourceConnectThreadWrapper implements Serializable {
         if (connectPools.isEmpty()) {
             return;
         }
-        for (Map.Entry<ResourceInfo, Object> map : connectPools.entrySet()) {
-            if (ResourceInfo.DATABASE.equals(map.getKey().getResourceType())) {
+        for (Map.Entry<DataService, Object> map : connectPools.entrySet()) {
+            if (DataService.TYPE_DATABASE.equals(map.getKey().getServiceType())) {
                 Connection conn = (Connection) map.getValue();
                 AbstractDBConnectPools.closeConnect(conn);
-            } else if (ResourceInfo.HTTP.equals(map.getKey().getResourceType())) {
+            } else if (DataService.TYPE_HTTP.equals(map.getKey().getServiceType())) {
                 HttpExecutorContext conn = (HttpExecutorContext) map.getValue();
                 AbstractHttpContextCreator.closeHttpConnect(conn);
-            } else if (ResourceInfo.REDIS.equals(map.getKey().getResourceType())) {
+            } else if (DataService.TYPE_REDIS.equals(map.getKey().getServiceType())) {
                 StatefulRedisConnection<String, String> conn = (StatefulRedisConnection<String, String>) map.getValue();
                 AbstractRedisConnectPools.closeConnect(conn);
-            } else if (ResourceInfo.ES.equals(map.getKey().getResourceType())) {
+            } else if (DataService.TYPE_ES.equals(map.getKey().getServiceType())) {
                 //释放ESClient
                 ElasticsearchClient conn = (ElasticsearchClient) map.getValue();
                 ElasticsearchClientFactory.closeClient(conn);

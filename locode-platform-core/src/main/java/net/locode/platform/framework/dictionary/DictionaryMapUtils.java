@@ -323,7 +323,7 @@ public final class DictionaryMapUtils {
      * @param objs Collection Object
      * @return Po对象列表转换为JSONArray
      */
-    public static JSONArray objectsToJSONArray(String topUnit, Collection<? extends Object> objs){
+    public static JSONArray objectsToJSONArray(String topUnit, Collection<?> objs){
         JSONArray ja = new JSONArray();
         if(objs==null||objs.isEmpty())
             return ja;
@@ -344,7 +344,7 @@ public final class DictionaryMapUtils {
      *
      */
     static public class DictionaryMapBuilder{
-        private Map<String,LeftRightPair<String,String>> dictionaryMap;
+        private final Map<String,LeftRightPair<String,String>> dictionaryMap;
         private DictionaryMapBuilder(){
             dictionaryMap = new HashMap<>();
         }

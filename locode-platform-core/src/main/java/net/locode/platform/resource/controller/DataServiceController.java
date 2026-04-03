@@ -18,8 +18,8 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.resource.po.ResourceInfo;
-import net.locode.platform.resource.service.ResourceInfoManager;
+import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.service.DataServiceManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -35,13 +35,13 @@ import java.util.Map;
 @Tag(name = "数据资源维护接口", description = "数据资源包括：数据库、文件服务器、消息队列、第三方服务等等")
 @Controller
 @RequestMapping("/res/service")
-public class ResourceController extends BaseController {
+public class DataServiceController extends BaseController {
 
     @Autowired
     private ApplicationProperties applicationProperties;
 
     @Autowired
-    private ResourceInfoManager resourceInfoManager;
+    private DataServiceManager dataServiceManager;
 
     @Autowired
     private ApplicationManager applicationManager;
@@ -50,93 +50,93 @@ public class ResourceController extends BaseController {
     @GetMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    public PageQueryResult<ResourceInfo> listResources(
+    public PageQueryResult<DataService> listResources(
             @Parameter(description = "租户ID", required = true) String topUnit,
             @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         filterMap.put("topUnit", topUnit);
-        List<ResourceInfo> resources = resourceInfoManager.listResources(filterMap, pageDesc);
+        List<DataService> resources = dataServiceManager.listResources(filterMap, pageDesc);
         return PageQueryResult.createResult(resources, pageDesc);
     }
 
     @Operation(summary = "获取资源详情", description = "根据资源ID获取资源详情")
     @GetMapping("/{resourceId}")
     @WrapUpResponseBody
-    public ResourceInfo getResourceInfo(
+    public DataService getDataService(
             @Parameter(description = "资源ID", required = true) @PathVariable String resourceId,
             HttpServletRequest request) {
-        ResourceInfo resourceInfo = resourceInfoManager.getResourceInfo(resourceId);
-        if (resourceInfo == null) {
+        DataService dataService = dataServiceManager.getDataService(resourceId);
+        if (dataService == null) {
             return null;
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertTenantUser(resourceInfo.getTopUnit(), currentUser.getUserCode());
-        return resourceInfo;
+        SecurityMetadata.assertTenantUser(dataService.getTopUnit(), currentUser.getUserCode());
+        return dataService;
     }
 
     @Operation(summary = "新增资源", description = "创建新的资源信息")
     @PostMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "resourceInfo.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    public ResourceInfo createResourceInfo(
-            @Parameter(description = "资源信息", required = true) @RequestBody ResourceInfo resourceInfo,
+    @CertificateFilter(topUnit = "dataService.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
+    public DataService createDataService(
+            @Parameter(description = "资源信息", required = true) @RequestBody DataService dataService,
             HttpServletRequest request) {
-        if (StringUtils.isNotBlank(resourceInfo.getResourceId())) {
-            if (resourceInfoManager.getResourceInfo(resourceInfo.getResourceId()) != null) {
+        if (StringUtils.isNotBlank(dataService.getServiceId())) {
+            if (dataServiceManager.getDataService(dataService.getServiceId()) != null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码已存在");
             }
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        resourceInfo.setCreator(currentUser.getUserCode());
-        resourceInfo.setCreateTime(DatetimeOpt.currentUtilDate());
-        resourceInfoManager.saveNewResource(resourceInfo);
-        return resourceInfo;
+        dataService.setCreator(currentUser.getUserCode());
+        dataService.setCreateTime(DatetimeOpt.currentUtilDate());
+        dataServiceManager.saveNewService(dataService);
+        return dataService;
     }
 
     @Operation(summary = "修改资源", description = "更新已有的资源信息")
     @PutMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "resourceInfo.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    public ResponseData updateResourceInfo(
-            @Parameter(description = "资源信息", required = true) @RequestBody ResourceInfo resourceInfo,
+    @CertificateFilter(topUnit = "dataService.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
+    public ResponseData updateDataService(
+            @Parameter(description = "资源信息", required = true) @RequestBody DataService dataService,
             HttpServletRequest request) {
-        if (StringUtils.isBlank(resourceInfo.getResourceId())) {
+        if (StringUtils.isBlank(dataService.getServiceId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
         }
-        ResourceInfo dbResource = resourceInfoManager.getResourceInfo(resourceInfo.getResourceId());
-        if (dbResource == null || !dbResource.getTopUnit().equals(resourceInfo.getTopUnit())) {
+        DataService dbResource = dataServiceManager.getDataService(dataService.getServiceId());
+        if (dbResource == null || !dbResource.getTopUnit().equals(dataService.getTopUnit())) {
             return ResponseData.makeErrorMessage(604,
                     getI18nMessage("error.604.object_not_found", request,
-                            "ResourceInfo", resourceInfo.getResourceId()));
+                            "DataService", dataService.getServiceId()));
         }
-        if (StringUtils.isBlank(resourceInfo.getPassword())) {
-            resourceInfo.setPassword(dbResource.getPassword());
+        if (StringUtils.isBlank(dataService.getPassword())) {
+            dataService.setPassword(dbResource.getPassword());
         }
-        if (StringUtils.isBlank(resourceInfo.getResourceUrl())) {
-            resourceInfo.setResourceUrl(dbResource.getResourceUrl());
+        if (StringUtils.isBlank(dataService.getServiceUrl())) {
+            dataService.setServiceUrl(dbResource.getServiceUrl());
         }
-        if (StringUtils.isBlank(resourceInfo.getResourceType())) {
-            resourceInfo.setResourceType(dbResource.getResourceType());
+        if (StringUtils.isBlank(dataService.getServiceType())) {
+            dataService.setServiceType(dbResource.getServiceType());
         }
-        if (resourceInfo.getExtProps() == null) {
-            resourceInfo.setExtProps(dbResource.getExtProps());
+        if (dataService.getExtProps() == null) {
+            dataService.setExtProps(dbResource.getExtProps());
         }
-        resourceInfo.setCreator(dbResource.getCreator());
-        resourceInfo.setCreateTime(dbResource.getCreateTime());
-        if (ResourceInfo.DATABASE.equals(resourceInfo.getResourceType())
-                && (!StringUtils.equals(resourceInfo.getResourceUrl(), dbResource.getResourceUrl())
-                || !StringUtils.equals(resourceInfo.getUsername(), dbResource.getUsername())
-                || !StringUtils.equals(resourceInfo.getPassword(), dbResource.getPassword()))) {
+        dataService.setCreator(dbResource.getCreator());
+        dataService.setCreateTime(dbResource.getCreateTime());
+        if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())
+                && (!StringUtils.equals(dataService.getServiceUrl(), dbResource.getServiceUrl())
+                || !StringUtils.equals(dataService.getUsername(), dbResource.getUsername())
+                || !StringUtils.equals(dataService.getPassword(), dbResource.getPassword()))) {
             try {
-                AbstractDBConnectPools.testConnect(resourceInfo);
+                AbstractDBConnectPools.testConnect(dataService);
             } catch (SQLException e) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());
             }
         }
-        resourceInfoManager.updateResource(resourceInfo);
-        if (ResourceInfo.DATABASE.equals(resourceInfo.getResourceType())) {
-            AbstractDBConnectPools.refreshDataSource(resourceInfo);
+        dataServiceManager.updateService(dataService);
+        if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
+            AbstractDBConnectPools.refreshDataSource(dataService);
         }
         return ResponseData.makeSuccessResponse();
     }
@@ -144,20 +144,20 @@ public class ResourceController extends BaseController {
     @Operation(summary = "删除资源", description = "删除指定资源")
     @DeleteMapping("/{resourceId}")
     @WrapUpResponseBody
-    public ResponseData deleteResourceInfo(
+    public ResponseData deleteDataService(
             @Parameter(description = "资源ID", required = true) @PathVariable String resourceId,
             HttpServletRequest request) {
-        ResourceInfo resourceInfo = resourceInfoManager.getResourceInfo(resourceId);
-        if (resourceInfo == null) {
+        DataService dataService = dataServiceManager.getDataService(resourceId);
+        if (dataService == null) {
             return ResponseData.makeErrorMessage(604,
                     getI18nMessage("error.604.object_not_found", request,
-                            "ResourceInfo", resourceId));
+                            "DataService", resourceId));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertResourceAdmin(resourceInfo.getTopUnit(), currentUser.getUserCode());
-        resourceInfoManager.deleteResource(resourceId);
-        if (ResourceInfo.DATABASE.equals(resourceInfo.getResourceType())) {
-            AbstractDBConnectPools.delDataSource(resourceInfo);
+        SecurityMetadata.assertResourceAdmin(dataService.getTopUnit(), currentUser.getUserCode());
+        dataServiceManager.deleteService(resourceId);
+        if (DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
+            AbstractDBConnectPools.delDataSource(dataService);
         }
         return ResponseData.makeSuccessResponse();
     }
@@ -165,34 +165,34 @@ public class ResourceController extends BaseController {
     @Operation(summary = "资源连接测试", description = "测试资源连接是否可用")
     @PostMapping("/testConnect")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "resourceInfo.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
+    @CertificateFilter(topUnit = "dataService.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
     public ResponseData testConnect(
-            @Parameter(description = "资源信息", required = true) @RequestBody ResourceInfo resourceInfo) {
-        if (StringUtils.isNotBlank(resourceInfo.getResourceId())) {
-            ResourceInfo dbResource = resourceInfoManager.getResourceInfo(resourceInfo.getResourceId());
+            @Parameter(description = "资源信息", required = true) @RequestBody DataService dataService) {
+        if (StringUtils.isNotBlank(dataService.getServiceId())) {
+            DataService dbResource = dataServiceManager.getDataService(dataService.getServiceId());
             if (dbResource != null) {
-                if (StringUtils.isBlank(resourceInfo.getResourceUrl())) {
-                    resourceInfo.setResourceUrl(dbResource.getResourceUrl());
+                if (StringUtils.isBlank(dataService.getServiceUrl())) {
+                    dataService.setServiceUrl(dbResource.getServiceUrl());
                 }
-                if (StringUtils.isBlank(resourceInfo.getResourceType())) {
-                    resourceInfo.setResourceType(dbResource.getResourceType());
+                if (StringUtils.isBlank(dataService.getServiceType())) {
+                    dataService.setServiceType(dbResource.getServiceType());
                 }
-                if (StringUtils.isBlank(resourceInfo.getUsername())) {
-                    resourceInfo.setUsername(dbResource.getUsername());
+                if (StringUtils.isBlank(dataService.getUsername())) {
+                    dataService.setUsername(dbResource.getUsername());
                 }
-                if (StringUtils.isBlank(resourceInfo.getPassword())) {
-                    resourceInfo.setPassword(dbResource.getPassword());
+                if (StringUtils.isBlank(dataService.getPassword())) {
+                    dataService.setPassword(dbResource.getPassword());
                 }
-                if (resourceInfo.getExtProps() == null) {
-                    resourceInfo.setExtProps(dbResource.getExtProps());
+                if (dataService.getExtProps() == null) {
+                    dataService.setExtProps(dbResource.getExtProps());
                 }
             }
         }
-        if (!ResourceInfo.DATABASE.equals(resourceInfo.getResourceType())) {
+        if (!DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, "暂不支持该资源类型连接测试");
         }
         try {
-            AbstractDBConnectPools.testConnect(resourceInfo);
+            AbstractDBConnectPools.testConnect(dataService);
             return ResponseData.makeSuccessResponse("连接测试成功");
         } catch (SQLException e) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());
@@ -211,7 +211,7 @@ public class ResourceController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
-        if (resourceInfoManager.getResourceInfo(applicationId) != null) {
+        if (dataServiceManager.getDataService(applicationId) != null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
                     "此应用已创建过文件数据库，不能再次创建!");
         }
@@ -221,20 +221,20 @@ public class ResourceController extends BaseController {
         }
         String dbPath = fileDbDir + File.separatorChar + "h2" + File.separatorChar + applicationId;
         String url = "jdbc:h2:file:" + dbPath;
-        ResourceInfo resourceInfo = new ResourceInfo();
-        resourceInfo.setResourceId(applicationId);
-        resourceInfo.setResourceName(applicationInfo.getAppName() + "【内置文件数据库】");
-        resourceInfo.setResourceType(ResourceInfo.DATABASE);
-        resourceInfo.setResourceUrl(url);
-        resourceInfo.setTopUnit(applicationInfo.getTopUnit());
-        resourceInfo.setCreator(currentUser.getUserCode());
-        resourceInfo.setCreateTime(DatetimeOpt.currentUtilDate());
-        resourceInfo.setUsername("sa");
-        resourceInfo.setPassword("");
+        DataService dataService = new DataService();
+        dataService.setServiceId(applicationId);
+        dataService.setServiceName(applicationInfo.getAppName() + "【内置文件数据库】");
+        dataService.setServiceType(DataService.TYPE_DATABASE);
+        dataService.setServiceUrl(url);
+        dataService.setTopUnit(applicationInfo.getTopUnit());
+        dataService.setCreator(currentUser.getUserCode());
+        dataService.setCreateTime(DatetimeOpt.currentUtilDate());
+        dataService.setUsername("sa");
+        dataService.setPassword("");
         try {
-            AbstractDBConnectPools.testConnect(resourceInfo);
-            resourceInfoManager.saveNewResource(resourceInfo);
-            return ResponseData.makeResponseData(resourceInfo.getResourceId());
+            AbstractDBConnectPools.testConnect(dataService);
+            dataServiceManager.saveNewService(dataService);
+            return ResponseData.makeResponseData(dataService.getServiceId());
         } catch (SQLException e) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());
         }

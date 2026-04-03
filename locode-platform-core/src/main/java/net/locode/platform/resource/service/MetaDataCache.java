@@ -2,7 +2,7 @@ package net.locode.platform.resource.service;
 
 
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 
 /**
  * 元数据缓存接口
@@ -12,10 +12,10 @@ public interface MetaDataCache {
 
     /**
      * 获取缓存的资源信息
-     * @param resourceId 资源id
+     * @param serviceId 资源id
      * @return 资源信息
      */
-    ResourceInfo getResourceInfo(String resourceId);
+    DataService getDataService(String serviceId);
     /**
      * 获取元数据
      * @param tableId 表id

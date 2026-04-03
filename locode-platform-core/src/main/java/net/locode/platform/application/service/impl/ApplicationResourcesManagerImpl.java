@@ -12,8 +12,8 @@ import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.resource.dao.ResourceInfoDao;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.dao.DataServiceDao;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,18 +36,18 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     private ApplicationInfoDao applicationInfoDao;
 
     @Autowired
-    private ResourceInfoDao resourceInfoDao;
+    private DataServiceDao dataServiceDao;
 
     @Override
     public void assertResourcePower(String resourceId, String userCode) {
         if (StringUtils.isBlank(resourceId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
         }
-        ResourceInfo resourceInfo = resourceInfoDao.getResourceInfoById(resourceId);
-        if (resourceInfo == null) {
+        DataService dataService = dataServiceDao.getDataServiceById(resourceId);
+        if (dataService == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源信息不存在");
         }
-        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(resourceInfo.getTopUnit(), userCode, resourceInfo.getTopUnit());
+        String userGroupRole = SecurityMetadata.getUserGroupRoleCode(dataService.getTopUnit(), userCode, dataService.getTopUnit());
         if(StringUtils.equalsAny(userGroupRole,
                 ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN,
@@ -57,13 +57,13 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         List<String> resourceApps = applicationResourcesDao.listResourceApps(resourceId);
         if(resourceApps !=null && !resourceApps.isEmpty()){
             for(String appId : resourceApps) {
-                if (SecurityMetadata.isApplicationDeveloper(resourceInfo.getTopUnit(),appId, userCode)){
+                if (SecurityMetadata.isApplicationDeveloper(dataService.getTopUnit(),appId, userCode)){
                     return ;
                 }
             }
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+resourceInfo.getTopUnit()+"下，既不是开发人员、也不是管理员！ ");
+                "用户在租户："+ dataService.getTopUnit()+"下，既不是开发人员、也不是管理员！ ");
     }
 
 

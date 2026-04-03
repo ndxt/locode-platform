@@ -13,7 +13,7 @@
     <div class="title">参数描述
       <PlusOutlined class="green" @click="addParam" />
     </div>
-    <template v-if="formData.paramsTemp.length">
+    <template v-if="formData?.paramsTemp?.length">
       <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
         <a-form-item label="名称" :name="['paramsTemp', i, 'name']" :labelCol="{ span: 6 }">
           <a-input v-model:value="v.name" size="small" />
@@ -110,7 +110,7 @@ const close = () => {
 }
 
 watch(() => formData.paramsTemp, value => {
-  formData.ruleParamSum = value.length
+  formData.ruleParamSum = value?.length || 0
 })
 </script>
 

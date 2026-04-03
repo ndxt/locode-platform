@@ -19,7 +19,7 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.ResourceInfo;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaObjectService;
 import net.locode.platform.resource.transaction.MetadataJdbcTransaction;
@@ -201,16 +201,16 @@ public class MetaObjectController extends BaseController {
 
 
     private String resolveTopUnit(HttpServletRequest request, MetaTable tableInfo) {
-        ResourceInfo resourceInfo = tableInfo == null ? null : metaDataCache.getResourceInfo(tableInfo.getResourceId());
-        return resolveTopUnit(request, resourceInfo);
+        DataService dataService = tableInfo == null ? null : metaDataCache.getDataService(tableInfo.getServiceId());
+        return resolveTopUnit(request, dataService);
     }
 
-    private String resolveTopUnit(HttpServletRequest request, ResourceInfo resourceInfo) {
+    private String resolveTopUnit(HttpServletRequest request, DataService dataService) {
         LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
         if (loginInfo != null && StringUtils.isNotBlank(loginInfo.getTopUnit())) {
             return loginInfo.getTopUnit();
         }
-        return resourceInfo == null ? null : resourceInfo.getTopUnit();
+        return dataService == null ? null : dataService.getTopUnit();
     }
 
 
@@ -220,11 +220,11 @@ public class MetaObjectController extends BaseController {
         if (tableInfo == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "元数据表不存在");
         }
-        ResourceInfo resourceInfo = metaDataCache.getResourceInfo(tableInfo.getResourceId());
-        if (resourceInfo == null) {
+        DataService dataService = metaDataCache.getDataService(tableInfo.getServiceId());
+        if (dataService == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "资源信息不存在");
         }
-        applicationResourcesManager.assertResourcePower(resourceInfo.getResourceId(), userInfo.getUserCode());
+        applicationResourcesManager.assertResourcePower(dataService.getServiceId(), userInfo.getUserCode());
         return tableInfo;
     }
 
@@ -233,8 +233,8 @@ public class MetaObjectController extends BaseController {
         if (StringUtils.isBlank(databaseCode)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "数据库代码不能为空");
         }
-        ResourceInfo resourceInfo = metaDataCache.getResourceInfo(databaseCode);
-        if (resourceInfo == null) {
+        DataService dataService = metaDataCache.getDataService(databaseCode);
+        if (dataService == null) {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "资源信息不存在");
         }
         applicationResourcesManager.assertResourcePower(databaseCode, userInfo.getUserCode());
