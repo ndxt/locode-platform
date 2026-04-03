@@ -39,15 +39,17 @@
       :query="() => tenantApi.listAdmin(userInfo.topUnit)"
     >
       <template #operation="row">
-        <a @click="editRow = row" :disabled="row.roleCode === 'tenantOwner'">修改</a>
+        <a @click="editRow = row" v-if="row.roleCode !== 'tenantOwner'">修改</a>
+        <span v-else class="disabled-text">修改</span>
         <a-divider type="vertical" />
         <a-popconfirm
+          v-if="row.roleCode !== 'tenantOwner'"
           :title="`删除管理员（${row.userName}）？`"
           @confirm="removeAdmin(row)"
-          :disabled="row.roleCode === 'tenantOwner'"
         >
-          <a :class="{ disabled: row.roleCode === 'tenantOwner' }">删除</a>
+          <a class="red">删除</a>
         </a-popconfirm>
+        <span v-else class="disabled-text">删除</span>
       </template>
     </Table>
     <div class="warn">
@@ -126,5 +128,10 @@ watch(
     justify-content: space-evenly;
     display: flex;
   }
+}
+
+.disabled-text {
+  color: #ccc;
+  cursor: not-allowed;
 }
 </style>
