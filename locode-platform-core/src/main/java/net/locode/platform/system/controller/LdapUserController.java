@@ -100,7 +100,7 @@ public class LdapUserController extends BaseController {
         ResponseSingleData response = ResponseData.makeResponseData(result);
         if (result < 0) {
             response.setCode(ResponseData.ERROR_PROCESS_FAILED);
-            response.setMessage("用户目录同步失败");
+            response.setMessage(getI18nMessage("error.704.ldap_sync_failed", request));
         }
         return response;
     }

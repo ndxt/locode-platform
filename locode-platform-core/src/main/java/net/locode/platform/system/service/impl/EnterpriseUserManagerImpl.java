@@ -6,6 +6,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.Pretreatment;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -379,12 +380,12 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
     public UserInfo enterpriseLogin(LoginDto loginInfo, HttpServletRequest request) {
         TenantUserDirectory directory = tenantUserDirectoryDao.getObjectById(loginInfo.getDirectoryId());
         if(directory == null || StringUtils.isBlank(directory.getDirectoryUrl())){
-            throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "用户目录不存在！");
+            throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, I18nSupport.getMessage("error.604.ldap_directory_not_found"));
         }
 
         boolean authenticated = authenticateUserByLdap(directory, loginInfo.getUsername(), loginInfo.getPassword());
         if(!authenticated){
-            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "用户名和密码不匹配！");
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, I18nSupport.getMessage("error.611.ldap_auth_failed"));
         }
 
         String topUnit = directory.getTopUnit();
@@ -394,7 +395,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         if(userInfo == null){
             Map<String, String> ldapUserInfo = fetchUserLdapInfoByAdmin(directory, loginInfo.getUsername());
             if(ldapUserInfo == null || StringUtils.isBlank(ldapUserInfo.get("loginName"))){
-                throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, "无法从LDAP获取用户信息！");
+                throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND, I18nSupport.getMessage("error.604.ldap_user_info_not_found"));
             }
             userInfo = createUserFromLdap(directory, ldapUserInfo, topUnit, now);
         }
@@ -460,7 +461,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         if(StringUtils.isBlank(ldapUserInfo.get("userName")) ||
            StringUtils.isBlank(ldapUserInfo.get("loginName"))){
             throw new ObjectException(ResponseData.ERROR_USER_NOTFOUND,
-                    "LDAP用户信息不完整，缺少必要字段（userName或loginName）！");
+                    I18nSupport.getMessage("error.611.ldap_user_info_incomplete"));
         }
         UserInfo userInfo = createUser(directory, ldapUserInfo, now);
         setUserFieldValue(userInfo, ldapUserInfo);

@@ -1,5 +1,5 @@
 <template>
-  <Modal :title="'同步用户和机构'" :footer="null" :after="after">
+  <Modal :title="'同步用户和机构'" :width="700" :footer="null" :after="after">
     <template #icon>
       <a-button class="orange">同步用户和机构</a-button>
     </template>
