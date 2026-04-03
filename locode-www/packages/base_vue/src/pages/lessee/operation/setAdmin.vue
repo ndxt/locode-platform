@@ -15,15 +15,21 @@
       :data="formData"
       :disabled="loading"
       :labelCol="{ span: 5 }"
-    />
+    >
+      <template #authParams>
+        <a-form-item v-if="formData.roleCode === 'orgAdmin'" label="部门" name="authParams">
+          <UnitSelect v-model:value="authParamsValue" mode="multiple" />
+        </a-form-item>
+      </template>
+    </Form>
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { tenantApi } from '@/api';
-import { Modal, Form } from '@/components';
+import { Modal, Form, UnitSelect } from '@/components';
 import { setAdminItem } from '../form_items';
 
 const props = defineProps({
@@ -35,11 +41,33 @@ const emits = defineEmits(['ok']);
 const FormRef = ref(null);
 const loading = ref(false);
 const formData = reactive({});
+const authParamsValue = ref([]);
 const isEdit = computed(() => !!props.editRow);
+
+watch(
+  () => formData.roleCode,
+  (val) => {
+    if (val !== 'orgAdmin') {
+      formData.authParams = '';
+      authParamsValue.value = [];
+    }
+  },
+);
+
+const parseAuthParams = (value) => {
+  if (!value) return [];
+  return typeof value === 'string' ? value.split(',').filter(Boolean) : value;
+};
+
+const formatAuthParams = (value) => {
+  if (!value || !value.length) return '';
+  return Array.isArray(value) ? value.join(',') : value;
+};
 
 const open = () => {
   if (isEdit.value) {
     Object.assign(formData, { ...props.editRow });
+    authParamsValue.value = parseAuthParams(props.editRow.authParams);
   }
 };
 
@@ -58,6 +86,7 @@ const submit = async () => {
     ...formData,
     groupId: props.row.topUnit,
     topUnit: props.row.topUnit,
+    authParams: formData.roleCode === 'orgAdmin' ? formatAuthParams(authParamsValue.value) : '',
   };
   const { code } = await tenantApi.setAdmin(submitData);
   if (code === 0) {
@@ -70,6 +99,7 @@ const submit = async () => {
 
 const close = () => {
   FormRef.value?.Form.resetFields();
+  authParamsValue.value = [];
   loading.value = false;
 };
 </script>
