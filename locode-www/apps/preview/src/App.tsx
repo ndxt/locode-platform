@@ -6,6 +6,7 @@ import {
   PageDocumentProvider,
   TabManager,
   createEditor,
+  getSchemaNodeByTreeId,
 } from '@shenbi/editor-core';
 import {
   AppShell,
@@ -649,8 +650,14 @@ export function App() {
           schema={activeSchema}
           {...(canvasState.activeSubviewScope?.treeId ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId } : {})}
           {...(
-            activeSchema.dialogs?.find(dialog => canvasState.breadcrumbItems?.some(item => item.id === dialog.id))?.id
-            ? { forcedOpenDialogId: activeSchema.dialogs.find(dialog => canvasState.breadcrumbItems?.some(item => item.id === dialog.id))!.id }
+            activeSchema.dialogs?.find(dialog => canvasState.breadcrumbItems?.some(item => {
+              const treeId = item.id.replace(/^__subview_scope__/, '');
+              return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
+            }))?.id
+            ? { forcedOpenDialogId: activeSchema.dialogs.find(dialog => canvasState.breadcrumbItems?.some(item => {
+              const treeId = item.id.replace(/^__subview_scope__/, '');
+              return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
+            }))!.id }
             : {}
           )}
           shellGenerationLock={workspaceState.shellGenerationLock}
