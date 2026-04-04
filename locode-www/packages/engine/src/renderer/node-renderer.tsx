@@ -18,6 +18,7 @@ import type {
 import { setByPathMutable } from '../utils';
 export { ShenbiContext, useShenbi } from './shenbi-context';
 import { ShenbiContext, useShenbi } from './shenbi-context';
+import { Model as BuiltinModel } from './builtins/model';
 
 /**
  * Ant Design 内部使用 `{...node.props}` 从 JSX children 提取 item 数据的容器组件。
@@ -227,9 +228,7 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
   // Resolve component
   let Comp = node.Component ?? resolver.resolve(node.componentType);
   if (node.componentType === 'Model') {
-    // Lazy import to avoid circular dependency (model.tsx imports from this file)
-    const { Model } = require('./builtins/model');
-    Comp = Model;
+    Comp = BuiltinModel;
   }
   if (Comp === null || Comp === undefined) {
     return createElement('div', {
