@@ -22,6 +22,7 @@ import type { SchemaNode } from '@shenbi/schema';
 import type { CanvasDropTarget } from '../canvas/types';
 import { useNodePatchDispatch } from './useNodePatchDispatch';
 import { useSelectionSync } from './useSelectionSync';
+import { useSubviewScope, findTreeNodeById, type SubviewScope } from './useSubviewScope';
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message) {
@@ -60,6 +61,18 @@ export interface CanvasEditingState {
   handleCanvasInsertComponent: (componentType: string, target: CanvasDropTarget) => void;
   handleCanvasMoveSelectedNode: (target: CanvasDropTarget) => void;
   canCanvasDropInsideNode: (schemaNodeId: string | undefined) => boolean;
+  /** Full (unscoped) tree nodes for the entire page — used by the Modules/Subview panel. */
+  fullTreeNodes: ReturnType<typeof buildEditorTree>;
+  /** Current subview scope stack. */
+  subviewScopeStack: SubviewScope[];
+  /** The deepest active subview scope, or null if at root page level. */
+  activeSubviewScope: SubviewScope | null;
+  /** Drill into a subview (Drawer/Modal) for editing. */
+  enterSubview: (treeId: string) => void;
+  /** Jump to a specific scope level via breadcrumb. Pass empty string to exit all. */
+  exitToSubview: (treeId: string) => void;
+  /** Go up one subview level. Returns true if exited, false if already at root. */
+  exitOneSubview: () => boolean;
 }
 
 export interface UseCanvasEditingCommandsOptions {
@@ -91,7 +104,18 @@ export function useCanvasEditingCommands({
   updateScenarioSchema,
   onError,
 }: UseCanvasEditingCommandsOptions): CanvasEditingState {
-  const treeNodes = useMemo(() => buildEditorTree(activeSchema), [activeSchema]);
+  const fullTreeNodes = useMemo(() => buildEditorTree(activeSchema), [activeSchema]);
+
+  const subviewScope = useSubviewScope();
+
+  // When a subview scope is active, show only that scope's children.
+  // Otherwise show the full tree.
+  const treeNodes = useMemo(() => {
+    if (!subviewScope.activeScope) return fullTreeNodes;
+    const scopeNode = findTreeNodeById(fullTreeNodes, subviewScope.activeScope.treeId);
+    return scopeNode?.children ?? [];
+  }, [fullTreeNodes, subviewScope.activeScope]);
+
   const executeShellCommand = useCallback((commandId: string, payload: Record<string, unknown>) => {
     void shellCommands.execute(commandId, payload).catch((error) => {
       onError?.(`节点更新失败: ${getErrorMessage(error)}`);
@@ -139,10 +163,22 @@ export function useCanvasEditingCommands({
   const canMoveSelectedNodeDown = Boolean(
     selectedNodePosition && selectedNodePosition.index < selectedNodeSiblingCount - 1,
   );
-  const breadcrumbItems = useMemo(
+  // Build breadcrumb: scope prefix + normal ancestor chain
+  const rawBreadcrumbItems = useMemo(
     () => getAncestorChain(treeNodes, selectedNodeId),
     [treeNodes, selectedNodeId],
   );
+  const breadcrumbItems = useMemo(() => {
+    if (subviewScope.scopeStack.length === 0) return rawBreadcrumbItems;
+    const scopePrefix = [
+      { id: '__subview_root__', label: '🏠 主页面' },
+      ...subviewScope.scopeStack.map((scope) => ({
+        id: `__subview_scope__${scope.treeId}`,
+        label: `${scope.type}: ${scope.label}`,
+      })),
+    ];
+    return [...scopePrefix, ...rawBreadcrumbItems];
+  }, [rawBreadcrumbItems, subviewScope.scopeStack]);
 
   const {
     handlePatchProps,
@@ -210,8 +246,18 @@ export function useCanvasEditingCommands({
   }, [notifyCommandLocked, selectTreeNode, treeNodes]);
 
   const handleBreadcrumbSelect = useCallback((treeNodeId: string) => {
+    // Handle subview scope breadcrumb clicks
+    if (treeNodeId === '__subview_root__') {
+      subviewScope.exitAll();
+      return;
+    }
+    if (treeNodeId.startsWith('__subview_scope__')) {
+      const scopeTreeId = treeNodeId.replace('__subview_scope__', '');
+      subviewScope.exitToScope(scopeTreeId);
+      return;
+    }
     selectTreeNode(treeNodeId);
-  }, [selectTreeNode]);
+  }, [selectTreeNode, subviewScope]);
 
   const [breadcrumbHoveredSchemaId, setBreadcrumbHoveredSchemaId] = useState<string | null>(null);
   const handleBreadcrumbHover = useCallback((treeNodeId: string | null) => {
@@ -363,8 +409,27 @@ export function useCanvasEditingCommands({
     return canSchemaNodeAcceptCanvasChildren(activeSchema, schemaNodeId, getBuiltinContract);
   }, [activeSchema]);
 
+  const enterSubview = useCallback((treeId: string) => {
+    const node = findTreeNodeById(fullTreeNodes, treeId);
+    if (!node) return;
+    subviewScope.enterScope(treeId, node.name, node.type);
+    // Auto-select the first child inside the entered scope
+    if (node.children && node.children.length > 0) {
+      selectTreeNode(node.children[0]!.id);
+    }
+  }, [fullTreeNodes, selectTreeNode, subviewScope]);
+
+  const exitToSubview = useCallback((treeId: string) => {
+    if (!treeId) {
+      subviewScope.exitAll();
+    } else {
+      subviewScope.exitToScope(treeId);
+    }
+  }, [subviewScope]);
+
   return {
     treeNodes,
+    fullTreeNodes,
     selectedNodeId,
     selectedNode,
     selectedContract,
@@ -387,5 +452,10 @@ export function useCanvasEditingCommands({
     handleCanvasInsertComponent,
     handleCanvasMoveSelectedNode,
     canCanvasDropInsideNode,
+    subviewScopeStack: subviewScope.scopeStack,
+    activeSubviewScope: subviewScope.activeScope,
+    enterSubview,
+    exitToSubview,
+    exitOneSubview: subviewScope.exitOne,
   };
 }

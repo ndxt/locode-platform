@@ -83,6 +83,18 @@ function createCanvasEditingPlugin(
             context.canvas.moveSelectedNode(1);
           },
         },
+        {
+          id: 'canvas.handleEscape',
+          title: 'Handle Escape (Exit Subview or Deselect)',
+          category: 'Canvas',
+          execute: () => {
+            if (context.canvas.activeSubviewScope) {
+              context.canvas.exitOneSubview();
+            } else {
+              context.canvas.handleCanvasDeselectNode();
+            }
+          },
+        },
       ],
       shortcuts: [
         {
@@ -107,6 +119,12 @@ function createCanvasEditingPlugin(
           id: 'canvas.moveSelectedNodeDown.shortcut',
           commandId: 'canvas.moveSelectedNodeDown',
           keybinding: 'Alt+ArrowDown',
+          when: 'editorFocused && !inputFocused',
+        },
+        {
+          id: 'canvas.handleEscape.shortcut',
+          commandId: 'canvas.handleEscape',
+          keybinding: 'Escape',
           when: 'editorFocused && !inputFocused',
         },
       ],

@@ -91,9 +91,10 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
         const fileId = getProjectionFileId(context);
         return (
           <ModulePanel
-            {...(context.selection.treeNodes ? { treeNodes: context.selection.treeNodes } : {})}
+            {...((context.selection.fullTreeNodes ?? context.selection.treeNodes) ? { treeNodes: context.selection.fullTreeNodes ?? context.selection.treeNodes } : {})}
             {...(context.selection.selectedNodeId ? { selectedNodeId: context.selection.selectedNodeId } : {})}
             {...(context.selection.onSelectNode ? { onSelectNode: context.selection.onSelectNode } : {})}
+            {...(context.selection.onEnterSubview ? { onEnterSubview: context.selection.onEnterSubview } : {})}
             {...(context.environment.contracts ? { contracts: context.environment.contracts } : {})}
             {...(fileId ? { fileId } : {})}
           />

@@ -97,8 +97,12 @@ interface PluginEnvironmentContext {
 
 interface SidebarTabSelectionContext {
   treeNodes?: SchemaTreeNode[];
+  /** Unscoped tree nodes for the entire page (always shows all body + dialogs). */
+  fullTreeNodes?: SchemaTreeNode[];
   selectedNodeId?: string | undefined;
   onSelectNode?: ((nodeId: string) => void) | undefined;
+  /** Drill into a Drawer/Modal subview for scoped editing. */
+  onEnterSubview?: ((treeId: string) => void) | undefined;
 }
 
 interface SidebarTabCommandsContext {

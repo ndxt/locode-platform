@@ -535,6 +535,7 @@ export function App() {
           onSelectNode: canvasState.selectTreeNode,
           ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),
           onInsertComponent: canvasState.handleInsertComponent,
+          onEnterSubview: canvasState.enterSubview,
         }}
         inspectorProps={{
           ...(canvasState.selectedNode ? { selectedNode: canvasState.selectedNode } : {}),

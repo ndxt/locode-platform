@@ -62,13 +62,15 @@ export interface SchemaTreeProps {
   nodes?: SchemaNode[];
   selectedNodeId?: string;
   onSelect?: (nodeId: string) => void;
+  /** Fired when a node is double-clicked (used for drill-in editing). */
+  onDoubleClick?: (nodeId: string) => void;
   contracts?: ComponentContract[];
   fileId?: string;
   /** When true, Drawer and Modal nodes are hidden (they appear in the Modules tab instead). */
   hideModules?: boolean;
 }
 
-export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, contracts = [], fileId, hideModules = false }: SchemaTreeProps) {
+export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, onDoubleClick, contracts = [], fileId, hideModules = false }: SchemaTreeProps) {
   const { t } = useTranslation('editorUi');
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const internalSelectedId = selectedNodeId ?? nodes[0]?.id;
@@ -153,6 +155,7 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, c
           `}
           style={{ paddingLeft: `${depth * 14 + 6}px` }}
           onClick={() => onSelect?.(node.id)}
+          onDoubleClick={() => onDoubleClick?.(node.id)}
           title={errorMessage}
         >
           <div

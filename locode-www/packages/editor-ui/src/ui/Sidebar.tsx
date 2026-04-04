@@ -17,8 +17,11 @@ export { createFilesSidebarTab } from './sidebar-tabs';
 export interface SidebarProps {
   contracts?: ComponentContract[];
   treeNodes?: SchemaTreeNode[];
+  /** Unscoped full tree (for the subview panel). */
+  fullTreeNodes?: SchemaTreeNode[];
   selectedNodeId?: string;
   onSelectNode?: (nodeId: string) => void;
+  onEnterSubview?: (treeId: string) => void;
   onInsertComponent?: (componentType: string) => void;
   onStartDragComponent?: (componentType: string) => void;
   onEndDragComponent?: () => void;
@@ -32,8 +35,10 @@ export interface SidebarProps {
 export function Sidebar({
   contracts,
   treeNodes,
+  fullTreeNodes,
   selectedNodeId,
   onSelectNode,
+  onEnterSubview,
   onInsertComponent,
   onStartDragComponent,
   onEndDragComponent,
@@ -84,8 +89,10 @@ export function Sidebar({
     },
     selection: {
       ...(treeNodes ? { treeNodes } : {}),
+      ...(fullTreeNodes ? { fullTreeNodes } : {}),
       ...(selectedNodeId ? { selectedNodeId } : {}),
       ...(onSelectNode ? { onSelectNode } : {}),
+      ...(onEnterSubview ? { onEnterSubview } : {}),
     },
     commands: {
       ...(onInsertComponent ? { onInsertComponent } : {}),
@@ -99,8 +106,10 @@ export function Sidebar({
   }), [
     activeFile,
     contracts,
+    fullTreeNodes,
     liveSchema,
     onEndDragComponent,
+    onEnterSubview,
     onInsertComponent,
     onSelectNode,
     onStartDragComponent,

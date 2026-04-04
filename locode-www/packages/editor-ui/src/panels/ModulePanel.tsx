@@ -10,6 +10,8 @@ export interface ModulePanelProps {
   treeNodes?: TreeNode[];
   selectedNodeId?: string;
   onSelectNode?: (nodeId: string) => void;
+  /** Double-click a Drawer/Modal node to drill into it for editing. */
+  onEnterSubview?: (treeId: string) => void;
   contracts?: ComponentContract[];
   fileId?: string;
 }
@@ -33,7 +35,7 @@ function filterModuleNodes(nodes: TreeNode[]): TreeNode[] {
   return result;
 }
 
-export function ModulePanel({ treeNodes, selectedNodeId, onSelectNode, contracts, fileId }: ModulePanelProps) {
+export function ModulePanel({ treeNodes, selectedNodeId, onSelectNode, onEnterSubview, contracts, fileId }: ModulePanelProps) {
   const { t } = useTranslation('editorUi');
 
   const moduleNodes = useMemo(() => {
@@ -68,6 +70,7 @@ export function ModulePanel({ treeNodes, selectedNodeId, onSelectNode, contracts
       nodes={moduleNodes}
       {...(selectedNodeId ? { selectedNodeId } : {})}
       {...(onSelectNode ? { onSelect: onSelectNode } : {})}
+      {...(onEnterSubview ? { onDoubleClick: onEnterSubview } : {})}
       {...(contracts ? { contracts } : {})}
       {...(fileId ? { fileId } : {})}
     />
