@@ -630,6 +630,7 @@ function PropsGroup({
                   value={String(rawValue)}
                   placeholder={propMeta.description ?? propName}
                   ariaLabel={`Model.${propName}`}
+                  allowedCategories={['page']}
                   allowMissingSelections={true}
                   showTypeHint={false}
                   mapOptionToValue={(option) => (
