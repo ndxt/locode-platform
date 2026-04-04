@@ -293,6 +293,32 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
     resolvedProps['data-shenbi-component-type'] = node.componentType;
   }
 
+  // ----- 钻入模式极简渲染代理 -----
+  // 在钻入 Drawer / Modal 等覆盖组件时，如果直接用 antd 渲染可能会带来极其复杂的
+  // 尺寸覆盖问题甚至 infinite render loop (比如 Drawer 强行 100% 导致的调整)。
+  // drill-in 的业务本质是“编辑这块独立画布”，所以干脆把它当作普通容器挂载！
+  if (extraContext?.__isDrillIn && OVERLAY_COMPONENTS.has(node.componentType)) {
+    return createElement(
+      'div',
+      {
+        'data-shenbi-node-id': node.id,
+        'data-shenbi-component-type': node.componentType,
+        style: {
+          width: '100%',
+          height: '100%',
+          minHeight: '400px',
+          backgroundColor: 'var(--color-bg-container, #ffffff)',
+          position: 'relative',
+          padding: '24px',
+          overflow: 'auto',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+          borderRadius: node.componentType === 'Modal' ? 8 : 0,
+        },
+      },
+      children,
+    );
+  }
+
   // 强制 Modal/Drawer 不使用 Portal，直接在当前 DOM 位置渲染（即页面容器内），
   // 而非默认挂载到 <body>。getContainer={false} 是 Ant Design 的标准用法。
   if (OVERLAY_COMPONENTS.has(node.componentType)) {
@@ -328,17 +354,12 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
     }
 
     // ----- 编辑模式特殊对待 (放在最后，防止被前面的 state 或默认逻辑覆盖) -----
-    if (extraContext?.__isForcedOpen || extraContext?.__isDrillIn) {
+    if (extraContext?.__isForcedOpen) {
       resolvedProps.open = true;
-      // 钻入或强制展开时，去除蒙层避免遮挡编辑操作，并强制相对画布定位
+      // 强制展开且非钻入时，保留抽屉原始外观但在当前位置渲染
       resolvedProps.mask = false;
       if (node.componentType === 'Drawer') {
         resolvedProps.rootStyle = { position: 'absolute', ...resolvedProps.rootStyle };
-        if (extraContext?.__isDrillIn) {
-          resolvedProps.width = '100%';
-          resolvedProps.height = '100%';
-        }
-        // Drawer 在 antd 中若挂载在内部容器，默认可能渲染不正确，特别是在无遮罩下
         resolvedProps.forceRender = true;
       }
     }
