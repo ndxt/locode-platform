@@ -468,18 +468,11 @@
       },
       "children": [
         {
-          "component": "Descriptions",
-          "props": { "bordered": true, "column": 2 },
-          "children": [
-            { "component": "Descriptions.Item", "props": { "label": "员工姓名" }, "children": "{{ state.__dialogPayloads?.['attendance-detail']?.employeeName }}" },
-            { "component": "Descriptions.Item", "props": { "label": "部门" },     "children": "{{ state.__dialogPayloads?.['attendance-detail']?.department }}" },
-            { "component": "Descriptions.Item", "props": { "label": "考勤类型" }, "children": "{{ state.__dialogPayloads?.['attendance-detail']?.attendanceType }}" },
-            { "component": "Descriptions.Item", "props": { "label": "开始时间" }, "children": "{{ state.__dialogPayloads?.['attendance-detail']?.startTime }}" },
-            { "component": "Descriptions.Item", "props": { "label": "结束时间" }, "children": "{{ state.__dialogPayloads?.['attendance-detail']?.endTime }}" },
-            { "component": "Descriptions.Item", "props": { "label": "时长(小时)" }, "children": "{{ state.__dialogPayloads?.['attendance-detail']?.duration }}" },
-            { "component": "Descriptions.Item", "props": { "label": "事由", "span": 2 },  "children": "{{ state.__dialogPayloads?.['attendance-detail']?.reason }}" },
-            { "component": "Descriptions.Item", "props": { "label": "审批状态" }, "children": "{{ state.__dialogPayloads?.['attendance-detail']?.approvalStatus }}" }
-          ]
+          "component": "Model",
+          "props": {
+            "fileId": "attendance-approval-detail",
+            "params": "{{ { id: state.__dialogPayloads?.['attendance-detail']?.id } }}"
+          }
         }
       ]
     }

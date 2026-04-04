@@ -219,7 +219,8 @@ export interface GatewayDocumentSchema {
     target: string;
     targetHandle: string;
   }>;
-  viewport?: { x: number; y: number; zoom: number };
+  params?: Record<string, unknown> | undefined;
+  viewport?: { x: number; y: number; zoom: number } | undefined;
 }
 
 // ---------------------------------------------------------------------------

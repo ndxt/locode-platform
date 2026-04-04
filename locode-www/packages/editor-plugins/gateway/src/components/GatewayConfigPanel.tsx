@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Variable, Code, Square, Info, Play } from 'lucide-react';
+import { X, Variable, Code, Square, Info, Play, Plus, Trash2, Check, Database } from 'lucide-react';
 import type { ContractProp } from '@shenbi/schema';
 import type { GatewayNode, GatewayNodeKind } from '../types';
 import { NODE_CONTRACTS } from '../types';
@@ -11,8 +11,12 @@ import { NODE_CONTRACTS } from '../types';
 export interface GatewayConfigPanelProps {
   selectedNode: GatewayNode | null;
   onUpdateConfig: (nodeId: string, config: Record<string, unknown>) => void;
-  onClose?: () => void;
-  upstreamVariables?: string[];
+  onClose?: (() => void) | undefined;
+  upstreamVariables?: string[] | undefined;
+  /** Root-level document params (shown on start node) */
+  documentParams?: Record<string, unknown> | undefined;
+  /** Callback to update root-level document params */
+  onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -42,6 +46,180 @@ interface EditorProps {
   props: Record<string, ContractProp>;
   onCommit: (patch: Record<string, unknown>) => void;
   upstreamVariables: string[];
+}
+
+/** Start editor: path, httpMethod */
+function StartEditor({ config, props, onCommit }: EditorProps) {
+  const methodDefault = (props.httpMethod?.default as string) ?? 'GET';
+  const pathDefault = (props.path?.default as string) ?? '/';
+
+  const [httpMethod, setHttpMethod] = useState((config.httpMethod as string) ?? methodDefault);
+  const [path, setPath] = useState((config.path as string) ?? pathDefault);
+
+  useEffect(() => {
+    setHttpMethod((config.httpMethod as string) ?? methodDefault);
+    setPath((config.path as string) ?? pathDefault);
+  }, [config, methodDefault, pathDefault]);
+
+  const commitMethod = useCallback((next: string) => onCommit({ httpMethod: next }), [onCommit]);
+  const commitPath = useCallback((next: string) => onCommit({ path: next.trim() || pathDefault }), [onCommit, pathDefault]);
+
+  const enumValues = (props.httpMethod?.enum ?? ['GET', 'POST', 'PUT', 'DELETE']) as string[];
+
+  return (
+    <>
+      <FieldGroup label="HTTP 方法" {...descProp(props.httpMethod)}>
+        <select
+          className="gateway-config__select"
+          value={httpMethod}
+          onChange={(e) => {
+            setHttpMethod(e.target.value);
+            commitMethod(e.target.value);
+          }}
+        >
+          {enumValues.map((v) => (
+            <option key={v} value={v}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </FieldGroup>
+      <FieldGroup label="API 路径" required {...descProp(props.path)}>
+        <input
+          type="text"
+          className="gateway-config__input"
+          value={path}
+          onChange={(e) => setPath(e.target.value)}
+          onBlur={(e) => commitPath(e.target.value)}
+          placeholder={pathDefault}
+        />
+      </FieldGroup>
+    </>
+  );
+}
+
+/** Params editor for the Start node — mirrors PagePanel's Page Params style */
+function StartParamsEditor({ params, onCommit }: {
+  params: Record<string, unknown>;
+  onCommit: (params: Record<string, unknown>) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [newKey, setNewKey] = useState('');
+  const [newVal, setNewVal] = useState('');
+
+  const handleAdd = () => {
+    if (!newKey.trim()) return;
+    let parsed: unknown = newVal;
+    try {
+      parsed = JSON.parse(newVal);
+    } catch {
+      // keep as string
+    }
+    onCommit({ ...params, [newKey.trim()]: parsed });
+    setAdding(false);
+    setNewKey('');
+    setNewVal('');
+  };
+
+  const handleDelete = (k: string) => {
+    const next = { ...params };
+    delete next[k];
+    onCommit(next);
+  };
+
+  const entries = Object.entries(params);
+
+  return (
+    <div className="gateway-config__params-section">
+      <div className="gateway-config__params-header">
+        <div className="gateway-config__params-title">
+          <Database size={13} strokeWidth={1.5} className="text-primary" />
+          <span>API 参数 (Params)</span>
+          {entries.length > 0 && (
+            <span className="gateway-config__params-badge">{entries.length}</span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="gateway-config__params-add"
+        >
+          <Plus size={14} strokeWidth={2} />
+        </button>
+      </div>
+
+      {entries.length === 0 && !adding ? (
+        <div className="gateway-config__params-empty">
+          暂无接口参数，点击 + 添加
+        </div>
+      ) : (
+        <div className="gateway-config__params-list">
+          {entries.map(([k, v]) => (
+            <div key={k} className="gateway-config__param-item group">
+              <div className="gateway-config__param-item-header">
+                <div className="gateway-config__param-item-meta">
+                  <span className="gateway-config__param-item-name">{k}</span>
+                  <span className="gateway-config__param-item-type">object</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(k)}
+                  className="gateway-config__param-item-delete"
+                >
+                  <Trash2 size={12} strokeWidth={2} />
+                </button>
+              </div>
+              <div className="gateway-config__param-item-value">
+                {typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '')}
+              </div>
+            </div>
+          ))}
+
+          {adding && (
+            <div className="gateway-config__param-add-form">
+              <input
+                autoFocus
+                type="text"
+                placeholder="Param Name (e.g., id)"
+                value={newKey}
+                onChange={(e) => setNewKey(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleAdd();
+                  if (e.key === 'Escape') setAdding(false);
+                }}
+                className="gateway-config__input"
+              />
+              <textarea
+                value={newVal}
+                onChange={(e) => setNewVal(e.target.value)}
+                placeholder='{"type": "string", "description": "..."}'
+                rows={2}
+                className="gateway-config__textarea gateway-config__textarea--json"
+                spellCheck={false}
+              />
+              <div className="gateway-config__param-add-actions">
+                <button
+                  type="button"
+                  onClick={() => setAdding(false)}
+                  className="gateway-config__param-add-cancel"
+                >
+                  <X size={12} strokeWidth={2} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAdd}
+                  disabled={!newKey.trim()}
+                  className="gateway-config__param-add-confirm"
+                >
+                  <Check size={12} strokeWidth={2} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** DataDefinition editor: variableName input + JSON value textarea */
@@ -299,6 +477,7 @@ function FieldGroup({ label, required, description, children }: FieldGroupProps)
 // ---------------------------------------------------------------------------
 
 const kindIcons: Record<string, React.ElementType> = {
+  start: Play,
   'data-definition': Variable,
   script: Code,
   end: Square,
@@ -313,6 +492,8 @@ export function GatewayConfigPanel({
   onUpdateConfig,
   onClose,
   upstreamVariables = [],
+  documentParams,
+  onDocumentParamsChange,
 }: GatewayConfigPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -344,6 +525,18 @@ export function GatewayConfigPanel({
     };
 
     switch (kind) {
+      case 'start':
+        return (
+          <>
+            <StartEditor {...editorProps} />
+            {onDocumentParamsChange && (
+              <StartParamsEditor
+                params={documentParams ?? {}}
+                onCommit={onDocumentParamsChange}
+              />
+            )}
+          </>
+        );
       case 'data-definition':
         return <DataDefinitionEditor {...editorProps} />;
       case 'script':
@@ -353,7 +546,7 @@ export function GatewayConfigPanel({
       default:
         return null;
     }
-  }, [kind, config, contractProps, handleCommit, upstreamVariables]);
+  }, [kind, config, contractProps, handleCommit, upstreamVariables, documentParams, onDocumentParamsChange]);
 
   if (!selectedNode || !contract) {
     return null;

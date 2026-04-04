@@ -115,9 +115,11 @@ export function gatewayGraphToDocument({
   nodes,
   edges,
   viewport,
+  params,
 }: {
   id: string;
   name: string;
+  params?: Record<string, unknown> | undefined;
 } & GatewayGraphState): GatewayDocumentSchema {
   return {
     id,
@@ -137,6 +139,7 @@ export function gatewayGraphToDocument({
       target: edge.target ?? '',
       targetHandle: edge.targetHandle ?? '',
     })),
+    ...(params && Object.keys(params).length > 0 ? { params } : {}),
     ...(viewport ? { viewport } : {}),
   };
 }

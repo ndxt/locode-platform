@@ -393,6 +393,16 @@ export function GatewayEditor({
         onInteractionEnd={flushPendingDocument}
         {...(onDirty ? { onDirty } : {})}
         {...(viewport ? { initialViewport: viewport } : {})}
+        documentParams={history.document.params}
+        onDocumentParamsChange={(nextParams) => {
+          const currentDoc = lastLocalDocumentRef.current ?? history.document;
+          const nextDocument: GatewayDocumentSchema = {
+            ...currentDoc,
+            params: Object.keys(nextParams).length > 0 ? nextParams : undefined,
+          };
+          persistDocument(nextDocument);
+          onDirty?.();
+        }}
       />
       {testPanelOpen && (
         <GatewayTestPanel
