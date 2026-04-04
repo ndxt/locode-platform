@@ -50,6 +50,7 @@ export function SetterPanel({
         {...(schema ? { schema } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
+        {...(onPatchLogic ? { onPatchLogic } : {})}
       />
     );
   }
@@ -71,14 +72,7 @@ export function SetterPanel({
       />
     );
   }
-  if (activeTab === 'logic') {
-    return (
-      <LogicSetter
-        {...(selectedNode ? { selectedNode } : {})}
-        {...(onPatchLogic ? { onPatchLogic } : {})}
-      />
-    );
-  }
+
 
   return null;
 }
@@ -320,9 +314,10 @@ interface PropsSetterProps {
   schema?: PageSchema | undefined;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
+  onPatchLogic?: (patch: Record<string, unknown>) => void;
 }
 
-function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColumns }: PropsSetterProps) {
+function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColumns, onPatchLogic }: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -474,6 +469,8 @@ function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColu
           </div>
         )}
       </SetterGroup>
+
+      <LogicSetter selectedNode={selectedNode} {...(onPatchLogic ? { onPatchLogic } : {})} />
 
       <SetterGroup title={t('panel.advancedProps')}>
         <button
@@ -1562,39 +1559,29 @@ function LogicSetter({ selectedNode, onPatchLogic }: LogicSetterProps) {
     setError(undefined);
   }, [selectedNode?.id, selectedNode?.if, selectedNode?.show, selectedNode?.loop]);
 
-  if (!selectedNode) {
-    return (
-      <div className="p-4 text-[12px] text-text-secondary">
-        {t('panel.selectNodeFirstCanvas')}
-      </div>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-4 p-3 text-text-primary">
-      <SetterGroup title="Logic JSON">
-        <textarea
-          aria-label="logic json"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={(event) => {
-            try {
-              const patch = parseLogicPatch(event.target.value);
-              onPatchLogic?.(patch);
-              setError(undefined);
-            } catch (err) {
-              const message = err instanceof Error ? err.message : t('errors.logicJsonParseFailed');
-              setError(message);
-            }
-          }}
-          className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-        />
-        {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-        <div className="text-[11px] text-text-secondary">
-          {t('logic.editHint')}
-        </div>
-      </SetterGroup>
-    </div>
+    <SetterGroup title="Logic JSON">
+      <textarea
+        aria-label="logic json"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={(event) => {
+          try {
+            const patch = parseLogicPatch(event.target.value);
+            onPatchLogic?.(patch);
+            setError(undefined);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : t('errors.logicJsonParseFailed');
+            setError(message);
+          }
+        }}
+        className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+      />
+      {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+      <div className="text-[11px] text-text-secondary">
+        {t('logic.editHint')}
+      </div>
+    </SetterGroup>
   );
 }
 
