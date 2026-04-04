@@ -334,6 +334,10 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
       resolvedProps.mask = false;
       if (node.componentType === 'Drawer') {
         resolvedProps.rootStyle = { position: 'absolute', ...resolvedProps.rootStyle };
+        if (extraContext?.__isDrillIn) {
+          resolvedProps.width = '100%';
+          resolvedProps.height = '100%';
+        }
         // Drawer 在 antd 中若挂载在内部容器，默认可能渲染不正确，特别是在无遮罩下
         resolvedProps.forceRender = true;
       }
@@ -544,7 +548,26 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
           runtime,
         },
     )
-    : createElement(Comp, resolvedProps, children);
+    : (
+      (() => {
+        if (node.componentType === 'Drawer') {
+          console.log('Shenbi NodeRenderer rendering Drawer', {
+            nodeId: node.id,
+            open: resolvedProps.open,
+            mask: resolvedProps.mask,
+            getContainer: resolvedProps.getContainer,
+            forceRender: resolvedProps.forceRender,
+            rootStyle: resolvedProps.rootStyle,
+            __isDrillIn: extraContext?.__isDrillIn,
+            __isForcedOpen: extraContext?.__isForcedOpen,
+            childrenCount: Array.isArray(children) ? children.length : (children ? 1 : 0),
+            children
+          });
+        }
+        return createElement(Comp, resolvedProps, children);
+      })()
+    );
+
   if (node.errorBoundary) {
     element = createElement(
       ErrorBoundary,

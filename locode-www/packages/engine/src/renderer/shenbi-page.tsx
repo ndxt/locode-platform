@@ -54,7 +54,15 @@ export function ShenbiPage({
   if (activeSubviewTreeId) {
     let subviewNode: CompiledNode | null = null;
     if (resolvedDialogs) {
-      subviewNode = resolvedDialogs.find((d) => d.id === activeSubviewTreeId) ?? null;
+      if (activeSubviewTreeId.startsWith('dialogs.')) {
+        const indexStr = activeSubviewTreeId.split('.')[1];
+        const index = parseInt(indexStr || '', 10);
+        const schemaNode = schema.dialogs?.[index];
+        const realId = typeof schemaNode === 'object' && schemaNode !== null && 'id' in schemaNode ? String(schemaNode.id) : undefined;
+        if (realId) {
+          subviewNode = resolvedDialogs.find((d) => d.id === realId) ?? null;
+        }
+      }
     }
     if (!subviewNode) return null; // 正常情况下必然在 dialog 里面
 
