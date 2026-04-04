@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
-import { builtinContracts } from '@shenbi/schema';
+import { builtinContracts, type PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
   PageDocumentProvider,
@@ -370,6 +370,14 @@ export function App() {
     return await vfs.readFile(runtimeProjectId, gatewayFileId) as Record<string, unknown>;
   }, [runtimeProjectId, vfs]);
 
+  const fileLoader = useCallback(async (fileId: string) => {
+    const content = await vfs.readFile(runtimeProjectId, fileId);
+    if (!content) {
+      throw new Error(`File not found: ${fileId}`);
+    }
+    return JSON.parse(content.toString()) as PageSchema;
+  }, [runtimeProjectId, vfs]);
+
   const canvasState = usePreviewCanvasState({
     appMode,
     activeSchema,
@@ -668,6 +676,7 @@ export function App() {
             workspaceState.tabSnapshot.activeTabId ?? shellSnapshot.currentFileId ?? activeScenario
           }
           gatewayLoader={gatewayLoader}
+          fileLoader={fileLoader}
         />
 
 

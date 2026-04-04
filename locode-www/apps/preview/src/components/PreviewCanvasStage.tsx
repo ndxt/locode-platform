@@ -12,6 +12,7 @@ interface PreviewCanvasStageProps {
   debugActive?: boolean;
   debugRunEpoch?: number;
   gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
+  fileLoader?: (fileId: string) => Promise<PageSchema>;
   activeSubviewTreeId?: string;
   forcedOpenDialogId?: string;
 }
@@ -27,6 +28,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
     debugActive,
     debugRunEpoch,
     gatewayLoader,
+    fileLoader,
     activeSubviewTreeId,
     forcedOpenDialogId,
   } = props;
@@ -49,6 +51,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
           debugActive={effectiveDebugActive}
           debugRunEpoch={effectiveDebugRunEpoch}
           {...(gatewayLoader ? { gatewayLoader } : {})}
+          {...(fileLoader ? { fileLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
         />

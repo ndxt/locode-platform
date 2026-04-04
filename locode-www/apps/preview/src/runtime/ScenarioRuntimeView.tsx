@@ -26,6 +26,7 @@ resolver.register('Chart.Gauge', Gauge);
 export interface ScenarioRuntimeViewProps {
   schema: PageSchema;
   gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
+  fileLoader?: (fileId: string) => Promise<PageSchema>;
   fileId?: string;
   debugActive?: boolean;
   debugRunEpoch?: number;
@@ -36,6 +37,7 @@ export interface ScenarioRuntimeViewProps {
 export function ScenarioRuntimeView({
   schema,
   gatewayLoader,
+  fileLoader,
   fileId,
   debugActive = false,
   activeSubviewTreeId,
@@ -160,6 +162,7 @@ export function ScenarioRuntimeView({
           compiledBody={compiledBody}
           compiledDialogs={compiledDialogs as any}
           onRootReady={setPageRoot}
+          {...(fileLoader ? { fileLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
         />

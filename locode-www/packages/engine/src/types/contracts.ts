@@ -4,6 +4,7 @@ import type {
   ColumnSchema,
   ExpressionContext,
   FormRule,
+  PageSchema,
   SchemaNode
 } from '@shenbi/schema';
 
@@ -83,4 +84,6 @@ export interface ShenbiContextValue {
   resolver: ComponentResolver;
   /** 返回页面根容器 DOM 节点，用于将浮层（Modal/Drawer/confirm）挂载到页面容器而非 body */
   getPopupContainer?: () => HTMLElement;
+  /** 加载子页面 Schema 的加载器，由宿主环境（如编辑器或预览桌面）提供 */
+  fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
 }

@@ -1,0 +1,146 @@
+import { createElement, useState, useEffect, useMemo, useCallback, useRef, type ReactElement } from 'react';
+import type { PageSchema } from '@shenbi/schema';
+import { usePageRuntime } from '../../runtime/page-runtime';
+import { compileSchema } from '../../compiler/schema';
+import { NodeRenderer } from '../node-renderer';
+import { useShenbi, ShenbiContext } from '../shenbi-context';
+import type { CompiledNode } from '../../types/contracts';
+
+export interface ModelProps {
+  /** 要引用的子页面文件 ID */
+  fileId?: string;
+  /**
+   * 宿主传入的参数值，覆盖子页面 Schema 中 params 的默认值。
+   * 键名须与子页面 params 定义一致。
+   * 示例：{ projectId: "{{state.currentProjectId}}" }（表达式在宿主侧求值后传入）
+   */
+  params?: Record<string, any>;
+  /**
+   * 其他属性（包括 NodeRenderer 注入的事件处理器，如 onSave、onChange 等）。
+   * 当子页面调用 emit('save', data) 时，会自动触发 onSave(data)。
+   */
+  [key: string]: any;
+}
+
+/**
+ * Model 组件：将另一个页面作为可复用组件嵌入。
+ *
+ * 数据流约定：
+ * - 参数注入：子页面在 Context 中声明 params（含默认值），宿主通过 Model 节点的
+ *   props.params 属性覆盖这些值。
+ * - 事件通信：子页面通过 emit 动作发出事件，宿主在 Model 节点的 events 上
+ *   绑定对应的处理器（如 onSave → 子页面 emit('save', data)）。
+ *   NodeRenderer 会将 events 编译为 props 上的 onXxx 回调函数。
+ */
+export function Model(props: ModelProps): ReactElement | null {
+  const { fileId, params: hostParams, ...eventHandlers } = props;
+  const { fileLoader, resolver } = useShenbi();
+  const [schema, setSchema] = useState<PageSchema | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!fileId) {
+      setSchema(null);
+      return;
+    }
+
+    if (!fileLoader) {
+      console.warn('Model: fileLoader is not configured in ShenbiContext');
+      return;
+    }
+
+    let isMounted = true;
+    setLoading(true);
+    fileLoader(fileId)
+      .then((s) => {
+        if (isMounted) {
+          setSchema(s);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (isMounted) {
+          setError(err instanceof Error ? err : new Error(String(err)));
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [fileId, fileLoader]);
+
+  if (!fileId) return null;
+
+  if (loading) {
+    return createElement('div', { style: { padding: 8, color: '#999' } }, '加载中...');
+  }
+
+  if (error) {
+    return createElement('div', { style: { padding: 8, color: 'red' } }, `加载失败: ${error.message}`);
+  }
+
+  if (!schema) return null;
+
+  return createElement(ModelContent, {
+    schema,
+    hostParams: hostParams ?? {},
+    eventHandlers,
+    resolver,
+  });
+}
+
+interface ModelContentProps {
+  schema: PageSchema;
+  /** 宿主覆盖的参数值 */
+  hostParams: Record<string, any>;
+  /** 宿主绑定的事件处理回调（由 NodeRenderer 编译自 events） */
+  eventHandlers: Record<string, any>;
+  resolver: any;
+}
+
+function ModelContent({ schema, hostParams, eventHandlers, resolver }: ModelContentProps): ReactElement | null {
+  // 保持 eventHandlers 的稳定引用，避免子运行时不必要的重建
+  const handlersRef = useRef(eventHandlers);
+  handlersRef.current = eventHandlers;
+
+  // emit 桥接：子页面 emit('save', data) → 触发宿主 events 中的 onSave(data)
+  const onEmit = useCallback((event: string, data?: any) => {
+    const handlerName = `on${event.charAt(0).toUpperCase()}${event.slice(1)}`;
+    const handler = handlersRef.current[handlerName];
+    if (typeof handler === 'function') {
+      return handler(data);
+    }
+  }, []);
+
+  // 子页面的 params = 子页面 Schema 中声明的默认值 + 宿主传入的覆盖值
+  const runtime = usePageRuntime(schema, {
+    params: hostParams,
+    onEmit,
+  });
+
+  const compiledBody = useMemo(() => {
+    return compileSchema(schema.body, resolver) as CompiledNode | CompiledNode[];
+  }, [schema.body, resolver]);
+
+  const contextValue = useMemo(
+    () => ({ runtime, resolver }),
+    [runtime, resolver],
+  );
+
+  const elements = Array.isArray(compiledBody)
+    ? compiledBody.map((node, i) => createElement(NodeRenderer, { key: node.id ?? i, node }))
+    : createElement(NodeRenderer, { node: compiledBody });
+
+  // 使用嵌套的 ShenbiContext 实现运行时隔离
+  return createElement(
+    ShenbiContext,
+    { value: contextValue as any },
+    elements
+  );
+}

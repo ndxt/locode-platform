@@ -36,6 +36,7 @@ import {
   layoutSiderContract,
 } from './layout';
 import { containerContract, pageEmbedContract } from './container';
+import { modelContract } from './model';
 
 import { rowContract, colContract } from './grid';
 
@@ -213,6 +214,9 @@ export * from './feedback';
 export * from './other';
 export * from './charts';
 
+// ================== Model ==================
+export * from './model';
+
 // ================== Gateway ==================
 export * from './gateway-contracts';
 
@@ -229,6 +233,7 @@ export const builtinContracts: ComponentContract[] = [
   layoutSiderContract,
   containerContract,
   pageEmbedContract,
+  modelContract,
   rowContract,
   colContract,
   spaceContract,

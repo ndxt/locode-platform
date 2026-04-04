@@ -23,6 +23,7 @@ function withDisplayNameKey(contract) {
 // ================== Layout ==================
 import { layoutContract, layoutHeaderContract, layoutContentContract, layoutFooterContract, layoutSiderContract, } from './layout';
 import { containerContract, pageEmbedContract } from './container';
+import { modelContract } from './model';
 import { rowContract, colContract } from './grid';
 import { spaceContract, spaceCompactContract } from './space';
 import { dividerContract, flexContract, masonryContract, splitterContract, splitterPanelContract, } from './divider-flex';
@@ -87,6 +88,8 @@ export * from './drawer';
 export * from './feedback';
 export * from './other';
 export * from './charts';
+// ================== Model ==================
+export * from './model';
 // ================== Gateway ==================
 export * from './gateway-contracts';
 // ================== Action Contracts ==================
@@ -101,6 +104,7 @@ export const builtinContracts = [
     layoutSiderContract,
     containerContract,
     pageEmbedContract,
+    modelContract,
     rowContract,
     colContract,
     spaceContract,

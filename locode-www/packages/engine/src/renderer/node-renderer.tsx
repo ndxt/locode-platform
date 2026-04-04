@@ -4,7 +4,6 @@ import {
   type ReactElement,
   type ReactNode,
   Component,
-  createContext,
   useContext,
   useEffect,
   useRef,
@@ -17,6 +16,8 @@ import type {
   CompiledExpression,
 } from '../types/contracts';
 import { setByPathMutable } from '../utils';
+export { ShenbiContext, useShenbi } from './shenbi-context';
+import { ShenbiContext, useShenbi } from './shenbi-context';
 
 /**
  * Ant Design 内部使用 `{...node.props}` 从 JSX children 提取 item 数据的容器组件。
@@ -35,18 +36,6 @@ const ITEMS_BASED_COMPONENTS = new Set([
  * 避免这些组件默认挂载到 <body>。
  */
 const OVERLAY_COMPONENTS = new Set(['Modal', 'Drawer']);
-
-// ===== Context =====
-
-export const ShenbiContext = createContext<ShenbiContextValue | null>(null);
-
-export function useShenbi(): ShenbiContextValue {
-  const ctx = useContext(ShenbiContext);
-  if (!ctx) {
-    throw new Error('useShenbi must be used within <ShenbiContext>');
-  }
-  return ctx;
-}
 
 export function useGetPopupContainer(): (() => HTMLElement) | undefined {
   const ctx = useContext(ShenbiContext);
@@ -236,7 +225,12 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
   }
 
   // Resolve component
-  const Comp = node.Component ?? resolver.resolve(node.componentType);
+  let Comp = node.Component ?? resolver.resolve(node.componentType);
+  if (node.componentType === 'Model') {
+    // Lazy import to avoid circular dependency (model.tsx imports from this file)
+    const { Model } = require('./builtins/model');
+    Comp = Model;
+  }
   if (Comp === null || Comp === undefined) {
     return createElement('div', {
       style: { color: 'red', border: '1px solid red', padding: 8 },
