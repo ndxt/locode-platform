@@ -12,6 +12,7 @@ import {
 import { ComponentPanel } from '../panels/ComponentPanel';
 import { PagePanel } from '../panels/PagePanel';
 import { SchemaTree } from '../panels/SchemaTree';
+import { ModulePanel } from '../panels/ModulePanel';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 
 export type { SidebarTabContribution, SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
@@ -75,6 +76,24 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
             {...(context.selection.treeNodes ? { nodes: context.selection.treeNodes } : {})}
             {...(context.selection.selectedNodeId ? { selectedNodeId: context.selection.selectedNodeId } : {})}
             {...(context.selection.onSelectNode ? { onSelect: context.selection.onSelectNode } : {})}
+            {...(context.environment.contracts ? { contracts: context.environment.contracts } : {})}
+            {...(fileId ? { fileId } : {})}
+            hideModules
+          />
+        );
+      },
+    },
+    {
+      id: 'subviews',
+      label: i18n.t('workbench.subviews', { ns: 'editorUi', defaultValue: '子视图' }),
+      order: 25,
+      render: (context) => {
+        const fileId = getProjectionFileId(context);
+        return (
+          <ModulePanel
+            {...(context.selection.treeNodes ? { treeNodes: context.selection.treeNodes } : {})}
+            {...(context.selection.selectedNodeId ? { selectedNodeId: context.selection.selectedNodeId } : {})}
+            {...(context.selection.onSelectNode ? { onSelectNode: context.selection.onSelectNode } : {})}
             {...(context.environment.contracts ? { contracts: context.environment.contracts } : {})}
             {...(fileId ? { fileId } : {})}
           />

@@ -64,9 +64,11 @@ export interface SchemaTreeProps {
   onSelect?: (nodeId: string) => void;
   contracts?: ComponentContract[];
   fileId?: string;
+  /** When true, Drawer and Modal nodes are hidden (they appear in the Modules tab instead). */
+  hideModules?: boolean;
 }
 
-export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, contracts = [], fileId }: SchemaTreeProps) {
+export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, contracts = [], fileId, hideModules = false }: SchemaTreeProps) {
   const { t } = useTranslation('editorUi');
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const internalSelectedId = selectedNodeId ?? nodes[0]?.id;
@@ -123,6 +125,11 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, c
   };
 
   const renderNode = (node: SchemaNode, depth: number = 0) => {
+    // When hideModules is true, Drawer and Modal are managed in the Modules tab
+    if (hideModules && (node.type === 'Drawer' || node.type === 'Modal')) {
+      return null;
+    }
+
     const isExpanded = expandedKeys.has(node.id);
     const isSelected = node.id === internalSelectedId;
     const hasChildren = node.children && node.children.length > 0;
