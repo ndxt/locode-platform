@@ -30,6 +30,7 @@ export interface SetterPanelProps {
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   activeTab?: 'props' | 'style' | 'events' | 'logic';
   pluginContext?: PluginContext;
+  currentFileId?: string;
 }
 
 export function SetterPanel({
@@ -44,6 +45,7 @@ export function SetterPanel({
   onPatchLogic,
   activeTab = 'props',
   pluginContext,
+  currentFileId,
 }: SetterPanelProps) {
   if (activeTab === 'props') {
     return (
@@ -55,6 +57,7 @@ export function SetterPanel({
         {...(onPatchColumns ? { onPatchColumns } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(pluginContext ? { pluginContext } : {})}
+        {...(currentFileId ? { currentFileId } : {})}
       />
     );
   }
@@ -320,9 +323,19 @@ interface PropsSetterProps {
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   pluginContext?: PluginContext | undefined;
+  currentFileId?: string;
 }
 
-function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColumns, onPatchLogic, pluginContext }: PropsSetterProps) {
+function PropsSetter({
+  selectedNode,
+  contract,
+  schema,
+  onPatchProps,
+  onPatchColumns,
+  onPatchLogic,
+  pluginContext,
+  currentFileId,
+}: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -451,6 +464,7 @@ function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColu
                 drafts={drafts}
                 errors={errors}
                 pluginContext={pluginContext}
+                currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
                 }}
@@ -467,6 +481,7 @@ function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColu
                 drafts={drafts}
                 errors={errors}
                 pluginContext={pluginContext}
+                currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
                 }}
@@ -539,6 +554,7 @@ interface PropsGroupProps {
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
   pluginContext?: PluginContext | undefined;
+  currentFileId?: string | undefined;
 }
 
 function PropsGroup({
@@ -551,6 +567,7 @@ function PropsGroup({
   onChangeDraft,
   onCommit,
   pluginContext,
+  currentFileId,
 }: PropsGroupProps) {
   return (
     <div className="flex flex-col gap-2">
@@ -633,6 +650,12 @@ function PropsGroup({
                   allowedCategories={['page']}
                   allowMissingSelections={true}
                   showTypeHint={false}
+                  optionFilter={(option) => {
+                    if (currentFileId && (option.rawValue === currentFileId || option.path === `page.${currentFileId}`)) {
+                      return false;
+                    }
+                    return true;
+                  }}
                   mapOptionToValue={(option) => (
                     option.path.startsWith('page.') ? option.path.slice('page.'.length) : option.rawValue ?? option.path
                   )}
