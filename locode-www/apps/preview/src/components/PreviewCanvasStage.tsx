@@ -12,6 +12,8 @@ interface PreviewCanvasStageProps {
   debugActive?: boolean;
   debugRunEpoch?: number;
   gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
+  activeSubviewTreeId?: string;
+  forcedOpenDialogId?: string;
 }
 
 export function PreviewCanvasStage({
@@ -24,6 +26,8 @@ export function PreviewCanvasStage({
   debugActive,
   debugRunEpoch,
   gatewayLoader,
+  activeSubviewTreeId,
+  forcedOpenDialogId,
 }: PreviewCanvasStageProps) {
   const runtimeDebugContext = usePageDebugRuntimeContext();
   const effectiveDebugActive = debugActive ?? runtimeDebugContext.debugActive;
@@ -44,6 +48,8 @@ export function PreviewCanvasStage({
           debugActive={effectiveDebugActive}
           debugRunEpoch={effectiveDebugRunEpoch}
           {...(gatewayLoader ? { gatewayLoader } : {})}
+          {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
+          {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
         />
       </div>
     </div>

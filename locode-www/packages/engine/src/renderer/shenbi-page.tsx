@@ -11,6 +11,8 @@ export interface ShenbiPageProps {
   compiledBody: CompiledNode | CompiledNode[];
   compiledDialogs?: CompiledNode[];
   onRootReady?: (element: HTMLDivElement | null) => void;
+  activeSubviewTreeId?: string;
+  forcedOpenDialogId?: string;
 }
 
 export function ShenbiPage({
@@ -20,6 +22,8 @@ export function ShenbiPage({
   compiledBody,
   compiledDialogs,
   onRootReady,
+  activeSubviewTreeId,
+  forcedOpenDialogId,
 }: ShenbiPageProps): ReactElement | null {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleContainerRef = useCallback((element: HTMLDivElement | null) => {
@@ -36,12 +40,6 @@ export function ShenbiPage({
     [runtime, resolver, getPopupContainer],
   );
 
-  const bodyElements = Array.isArray(compiledBody)
-    ? compiledBody.map((node, i) =>
-      createElement(NodeRenderer, { key: node.id ?? i, node }),
-    )
-    : createElement(NodeRenderer, { node: compiledBody });
-
   const resolvedDialogs = useMemo<CompiledNode[] | undefined>(() => {
     if (compiledDialogs && compiledDialogs.length > 0) {
       return compiledDialogs;
@@ -52,11 +50,57 @@ export function ShenbiPage({
     return compileSchema(schema.dialogs, resolver) as CompiledNode[];
   }, [compiledDialogs, resolver, schema.dialogs]);
 
+  // 如果处于 drill-in 模式，只需渲染该 node
+  if (activeSubviewTreeId) {
+    let subviewNode: CompiledNode | null = null;
+    if (resolvedDialogs) {
+      subviewNode = resolvedDialogs.find((d) => d.id === activeSubviewTreeId) ?? null;
+    }
+    if (!subviewNode) return null; // 正常情况下必然在 dialog 里面
+
+    const isDrawer = subviewNode.componentType === 'Drawer';
+    const dialogId = subviewNode.id ?? '';
+    const visibleKey = isDrawer ? `__drawer_${dialogId}` : `__dialog_${dialogId}`;
+    const payload = runtime.dialogPayloads[dialogId];
+
+    // 在钻入模式下强制其渲染且开启，不渲染主干 body
+    return createElement(
+      PageErrorBoundary,
+      null,
+      createElement(
+        ShenbiContext,
+        { value: contextValue },
+        createElement(
+          'div',
+          { ref: handleContainerRef, style: { width: '100%', height: '100%' }, 'data-shenbi-page-root': true },
+          createElement(NodeRenderer, {
+            key: dialogId,
+            node: subviewNode,
+            extraContext: { dialogPayload: payload, dialogId },
+            open: true,
+            ...(isDrawer
+              ? { onClose: () => { runtime.dispatch({ type: 'SET', key: visibleKey, value: false }) } }
+              : { onCancel: () => { runtime.dispatch({ type: 'SET', key: visibleKey, value: false }) } }),
+          })
+        ),
+      ),
+    );
+  }
+
+  const bodyElements = Array.isArray(compiledBody)
+    ? compiledBody.map((node, i) =>
+      createElement(NodeRenderer, { key: node.id ?? i, node }),
+    )
+    : createElement(NodeRenderer, { node: compiledBody });
+
+
+
   const dialogElements = resolvedDialogs?.map((dialog, i) => {
     const dialogId = dialog.id ?? `dialog_${i}`;
     const isDrawer = dialog.componentType === 'Drawer';
     const visibleKey = isDrawer ? `__drawer_${dialogId}` : `__dialog_${dialogId}`;
-    const isOpen = runtime.state[visibleKey] === true;
+    const isForcedOpen = forcedOpenDialogId === dialogId;
+    const isOpen = isForcedOpen || runtime.state[visibleKey] === true;
     const payload = runtime.dialogPayloads[dialogId];
 
     if (!isOpen) {

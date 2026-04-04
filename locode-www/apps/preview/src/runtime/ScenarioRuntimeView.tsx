@@ -29,6 +29,8 @@ export interface ScenarioRuntimeViewProps {
   fileId?: string;
   debugActive?: boolean;
   debugRunEpoch?: number;
+  activeSubviewTreeId?: string;
+  forcedOpenDialogId?: string;
 }
 
 export function ScenarioRuntimeView({
@@ -36,6 +38,8 @@ export function ScenarioRuntimeView({
   gatewayLoader,
   fileId,
   debugActive = false,
+  activeSubviewTreeId,
+  forcedOpenDialogId,
 }: ScenarioRuntimeViewProps) {
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
@@ -154,6 +158,8 @@ export function ScenarioRuntimeView({
           runtime={runtime}
           compiledBody={compiledBody}
           onRootReady={setPageRoot}
+          {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
+          {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
         />
       </antd.App>
     </antd.ConfigProvider>

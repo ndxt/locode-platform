@@ -647,6 +647,12 @@ export function App() {
           appMode={appMode}
           activeScenario={activeScenario}
           schema={activeSchema}
+          {...(canvasState.activeSubviewScope?.treeId ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId } : {})}
+          {...(
+            activeSchema.dialogs?.find(dialog => canvasState.breadcrumbItems?.some(item => item.id === dialog.id))?.id
+            ? { forcedOpenDialogId: activeSchema.dialogs.find(dialog => canvasState.breadcrumbItems?.some(item => item.id === dialog.id))!.id }
+            : {}
+          )}
           shellGenerationLock={workspaceState.shellGenerationLock}
           shellGenerationReason={workspaceState.shellGenerationReason}
           fileId={
