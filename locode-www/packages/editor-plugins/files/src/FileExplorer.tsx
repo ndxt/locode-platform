@@ -1156,10 +1156,7 @@ export function FileExplorer({
         className="flex items-center px-3 gap-0.5"
         style={{ paddingTop: 10, paddingBottom: 4 }}
       >
-        <span className="flex-1 select-none" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-secondary)', opacity: 0.7, minWidth: 24 }}>
-          {t('title')}
-        </span>
-        <span className="flex items-center gap-0.5">
+        <span className="flex items-center gap-0.5 w-full">
           <ToolbarBtn
             icon={FilePlus}
             title={t('toolbar.newFile')}

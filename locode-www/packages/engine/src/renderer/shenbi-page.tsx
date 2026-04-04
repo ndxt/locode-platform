@@ -76,7 +76,7 @@ export function ShenbiPage({
           createElement(NodeRenderer, {
             key: dialogId,
             node: subviewNode,
-            extraContext: { dialogPayload: payload, dialogId },
+            extraContext: { dialogPayload: payload, dialogId, __isDrillIn: true },
             open: true,
             ...(isDrawer
               ? { onClose: () => { runtime.dispatch({ type: 'SET', key: visibleKey, value: false }) } }
@@ -110,7 +110,7 @@ export function ShenbiPage({
     return createElement(NodeRenderer, {
       key: dialogId,
       node: dialog,
-      extraContext: { dialogPayload: payload, dialogId },
+      extraContext: { dialogPayload: payload, dialogId, __isForcedOpen: isForcedOpen },
       open: isOpen,
       ...(isDrawer
         ? { onClose: () => { runtime.dispatch({ type: 'SET', key: visibleKey, value: false }) } }
