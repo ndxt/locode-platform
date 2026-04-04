@@ -640,6 +640,7 @@ function PropsGroup({
                     option.label ?? option.rawValue ?? option.path
                   )}
                   onChange={(nextValue) => {
+                    onChangeDraft(propName, nextValue);
                     onCommit(propName, propMeta, nextValue);
                   }}
                 />
