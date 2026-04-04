@@ -16,19 +16,20 @@ interface PreviewCanvasStageProps {
   forcedOpenDialogId?: string;
 }
 
-export function PreviewCanvasStage({
-  appMode,
-  activeScenario,
-  schema,
-  shellGenerationLock,
-  shellGenerationReason,
-  fileId,
-  debugActive,
-  debugRunEpoch,
-  gatewayLoader,
-  activeSubviewTreeId,
-  forcedOpenDialogId,
-}: PreviewCanvasStageProps) {
+export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
+  const {
+    appMode,
+    activeScenario,
+    schema,
+    shellGenerationLock,
+    shellGenerationReason,
+    fileId,
+    debugActive,
+    debugRunEpoch,
+    gatewayLoader,
+    activeSubviewTreeId,
+    forcedOpenDialogId,
+  } = props;
   const runtimeDebugContext = usePageDebugRuntimeContext();
   const effectiveDebugActive = debugActive ?? runtimeDebugContext.debugActive;
   const effectiveDebugRunEpoch = debugRunEpoch ?? runtimeDebugContext.debugRunEpoch;

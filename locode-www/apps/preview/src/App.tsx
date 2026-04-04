@@ -296,6 +296,12 @@ export function App() {
     shellSnapshot.isDirty,
   ]);
 
+  const workspaceDialogs = useMemo(() => ({
+    confirmClose: (message: string) => dialogConfirm(message),
+    promptFileName: (defaultName: string) =>
+      dialogPrompt(previewT('prompt.enterFileName'), defaultName),
+  }), [dialogConfirm, dialogPrompt, previewT]);
+
   const workspaceState = usePreviewWorkspaceState({
     appMode,
     activeProjectId: runtimeProjectId,
@@ -308,11 +314,7 @@ export function App() {
     tabManager,
     vfs,
     activeDocument,
-    dialogs: {
-      confirmClose: (message: string) => dialogConfirm(message),
-      promptFileName: (defaultName: string) =>
-        dialogPrompt(previewT('prompt.enterFileName'), defaultName),
-    },
+    dialogs: workspaceDialogs,
   });
 
   usePreviewPersistence({
@@ -667,6 +669,7 @@ export function App() {
           }
           gatewayLoader={gatewayLoader}
         />
+
 
         <ProjectManagerDialog
           open={showProjectManager}

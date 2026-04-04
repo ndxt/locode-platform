@@ -548,25 +548,28 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
           runtime,
         },
     )
-    : (
-      (() => {
-        if (node.componentType === 'Drawer') {
-          console.log('Shenbi NodeRenderer rendering Drawer', {
-            nodeId: node.id,
-            open: resolvedProps.open,
-            mask: resolvedProps.mask,
-            getContainer: resolvedProps.getContainer,
-            forceRender: resolvedProps.forceRender,
-            rootStyle: resolvedProps.rootStyle,
-            __isDrillIn: extraContext?.__isDrillIn,
-            __isForcedOpen: extraContext?.__isForcedOpen,
-            childrenCount: Array.isArray(children) ? children.length : (children ? 1 : 0),
-            children
-          });
+    : (() => {
+        // Edit-mode overlay stabilization: render the real Antd Drawer/Modal
+        // but with all animations disabled. Antd's internal CSS transitions
+        // and setTimeout callbacks cause infinite re-render loops when
+        // rendered inline with open=true + getContainer=false.
+        if (OVERLAY_COMPONENTS.has(node.componentType)
+          && (extraContext?.__isForcedOpen || extraContext?.__isDrillIn)) {
+          // Disable all motion/animation to prevent callback cascades
+          resolvedProps.motion = false;
+          // Suppress CSS transition on the wrapper element
+          resolvedProps.styles = {
+            ...resolvedProps.styles,
+            wrapper: {
+              ...(resolvedProps.styles?.wrapper ?? {}),
+              transition: 'none',
+            },
+          };
+          // No-op afterOpenChange to prevent post-animation state updates
+          resolvedProps.afterOpenChange = undefined;
         }
         return createElement(Comp, resolvedProps, children);
-      })()
-    );
+      })();
 
   if (node.errorBoundary) {
     element = createElement(
