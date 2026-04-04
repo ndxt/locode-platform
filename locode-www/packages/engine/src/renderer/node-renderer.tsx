@@ -335,8 +335,18 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
       if (node.componentType === 'Drawer') {
         resolvedProps.rootStyle = { position: 'absolute', ...resolvedProps.rootStyle };
         if (extraContext?.__isDrillIn) {
-          resolvedProps.width = '100%';
-          resolvedProps.height = '100%';
+          // Use size="large" to tell antd to fill the primary orientation,
+          // which avoids the "height is deprecated" warning when placement is horizontal.
+          resolvedProps.size = 'large';
+          // Also set explicit 100% styles to ensure it fills the absolute container
+          resolvedProps.styles = {
+            ...resolvedProps.styles,
+            wrapper: {
+              ...(resolvedProps.styles?.wrapper ?? {}),
+              width: '100%',
+              height: '100%',
+            },
+          };
         }
         // Drawer 在 antd 中若挂载在内部容器，默认可能渲染不正确，特别是在无遮罩下
         resolvedProps.forceRender = true;

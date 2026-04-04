@@ -146,6 +146,7 @@ export function ScenarioRuntimeView({
   ]);
 
   const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema]);
+  const compiledDialogs = useMemo(() => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined), [schema]);
 
   return (
     <antd.ConfigProvider getPopupContainer={getPopupContainer}>
@@ -157,6 +158,7 @@ export function ScenarioRuntimeView({
           resolver={resolver}
           runtime={runtime}
           compiledBody={compiledBody}
+          compiledDialogs={compiledDialogs as any}
           onRootReady={setPageRoot}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}

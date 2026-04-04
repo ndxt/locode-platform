@@ -57,10 +57,16 @@ export function ShenbiPage({
       if (activeSubviewTreeId.startsWith('dialogs.')) {
         const indexStr = activeSubviewTreeId.split('.')[1];
         const index = parseInt(indexStr || '', 10);
-        const schemaNode = schema.dialogs?.[index];
-        const realId = typeof schemaNode === 'object' && schemaNode !== null && 'id' in schemaNode ? String(schemaNode.id) : undefined;
-        if (realId) {
-          subviewNode = resolvedDialogs.find((d) => d.id === realId) ?? null;
+        // Fallback to direct index access on resolvedDialogs to support nodes without explicit IDs
+        if (resolvedDialogs[index]) {
+          subviewNode = resolvedDialogs[index];
+        } else {
+          // If indexing failed, try identifying via schema node ID comparison
+          const schemaNode = schema.dialogs?.[index];
+          const realId = typeof schemaNode === 'object' && schemaNode !== null && 'id' in schemaNode ? String(schemaNode.id) : undefined;
+          if (realId) {
+            subviewNode = resolvedDialogs.find((d) => d.id === realId) ?? null;
+          }
         }
       }
     }
@@ -80,7 +86,18 @@ export function ShenbiPage({
         { value: contextValue },
         createElement(
           'div',
-          { ref: handleContainerRef, style: { width: '100%', height: '100%' }, 'data-shenbi-page-root': true },
+          {
+            ref: handleContainerRef,
+            style: {
+              width: '100%',
+              minHeight: '100vh', // Fallback for absolute children in drill-in mode
+              position: 'relative',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+            },
+            'data-shenbi-page-root': true
+          },
           createElement(NodeRenderer, {
             key: dialogId,
             node: subviewNode,
