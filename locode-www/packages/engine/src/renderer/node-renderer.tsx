@@ -298,16 +298,6 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
   if (OVERLAY_COMPONENTS.has(node.componentType)) {
     resolvedProps.getContainer = false;
 
-    // ----- 编辑模式特殊对待 -----
-    if (extraContext?.__isForcedOpen || extraContext?.__isDrillIn) {
-      resolvedProps.open = true;
-      // 钻入或强制展开时，去除蒙层避免遮挡编辑操作，并强制相对画布定位
-      resolvedProps.mask = false;
-      if (node.componentType === 'Drawer') {
-        resolvedProps.rootStyle = { position: 'absolute', ...resolvedProps.rootStyle };
-      }
-    }
-
     // 自动注入关闭回调：如果 open 绑定了 state 表达式且没有 onClose/onCancel，
     // 则自动生成一个将对应 state 设为 false 的处理器。
     const isDrawer = node.componentType === 'Drawer';
@@ -334,6 +324,18 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
         resolvedProps[closeEvent] = () => {
           runtime.dispatch({ type: 'SET', key: autoKey, value: false });
         };
+      }
+    }
+
+    // ----- 编辑模式特殊对待 (放在最后，防止被前面的 state 或默认逻辑覆盖) -----
+    if (extraContext?.__isForcedOpen || extraContext?.__isDrillIn) {
+      resolvedProps.open = true;
+      // 钻入或强制展开时，去除蒙层避免遮挡编辑操作，并强制相对画布定位
+      resolvedProps.mask = false;
+      if (node.componentType === 'Drawer') {
+        resolvedProps.rootStyle = { position: 'absolute', ...resolvedProps.rootStyle };
+        // Drawer 在 antd 中若挂载在内部容器，默认可能渲染不正确，特别是在无遮罩下
+        resolvedProps.forceRender = true;
       }
     }
   }
