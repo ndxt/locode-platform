@@ -38,6 +38,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
             {...(handlers.onPatchProps ? { onPatchProps: handlers.onPatchProps } : {})}
             {...(handlers.onPatchColumns ? { onPatchColumns: handlers.onPatchColumns } : {})}
             {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
+            {...(context.environment?.pluginContext ? { pluginContext: context.environment.pluginContext } : {})}
           />
         );
       },

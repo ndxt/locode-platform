@@ -9,6 +9,7 @@ import {
   type SchemaNode,
   type WatcherDef,
 } from '@shenbi/schema';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { i18n, useTranslation } from '@shenbi/i18n';
 import {
   ExpressionInput,
@@ -28,6 +29,7 @@ export interface SetterPanelProps {
   onPatchEvents?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   activeTab?: 'props' | 'style' | 'events' | 'logic';
+  pluginContext?: PluginContext;
 }
 
 export function SetterPanel({
@@ -41,6 +43,7 @@ export function SetterPanel({
   onPatchEvents,
   onPatchLogic,
   activeTab = 'props',
+  pluginContext,
 }: SetterPanelProps) {
   if (activeTab === 'props') {
     return (
@@ -51,6 +54,7 @@ export function SetterPanel({
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
+        {...(pluginContext ? { pluginContext } : {})}
       />
     );
   }
@@ -315,9 +319,10 @@ interface PropsSetterProps {
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
+  pluginContext?: PluginContext | undefined;
 }
 
-function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColumns, onPatchLogic }: PropsSetterProps) {
+function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColumns, onPatchLogic, pluginContext }: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -445,6 +450,7 @@ function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColu
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
+                pluginContext={pluginContext}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
                 }}
@@ -460,6 +466,7 @@ function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColu
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
+                pluginContext={pluginContext}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
                 }}
@@ -531,6 +538,7 @@ interface PropsGroupProps {
   errors: Record<string, string | undefined>;
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
+  pluginContext?: PluginContext | undefined;
 }
 
 function PropsGroup({
@@ -542,6 +550,7 @@ function PropsGroup({
   errors,
   onChangeDraft,
   onCommit,
+  pluginContext,
 }: PropsGroupProps) {
   return (
     <div className="flex flex-col gap-2">
@@ -597,6 +606,44 @@ function PropsGroup({
                   }}
                 />
                 {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+              </div>
+            );
+          }
+
+          // --- Model.fileId: file picker ---
+          const isModelFileIdField = selectedNode.component === 'Model' && propName === 'fileId';
+          if (isModelFileIdField) {
+            const fileOptions = pluginContext?.filesystem?.queryFileOptions?.('page') ?? [];
+            const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
+            const error = errors[propName];
+            return (
+              <div key={propName} className="flex flex-col gap-1">
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] uppercase text-text-secondary">{propName}</span>
+                  {propMeta.required && <span className="text-red-400 text-[10px]">*</span>}
+                  <span className="text-[9px] text-text-muted ml-auto">EXPRESSION</span>
+                </div>
+                <VariableSelectInput
+                  mode="single"
+                  schema={undefined}
+                  externalOptions={fileOptions}
+                  value={String(rawValue)}
+                  placeholder={propMeta.description ?? propName}
+                  ariaLabel={`Model.${propName}`}
+                  allowMissingSelections={true}
+                  showTypeHint={false}
+                  mapOptionToValue={(option) => (
+                    option.path.startsWith('page.') ? option.path.slice('page.'.length) : option.rawValue ?? option.path
+                  )}
+                  mapOptionToLabel={(option) => (
+                    option.label ?? option.rawValue ?? option.path
+                  )}
+                  onChange={(nextValue) => {
+                    onCommit(propName, propMeta, nextValue);
+                  }}
+                />
+                {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+                {propMeta.description ? <div className="text-[10px] text-text-muted">{propMeta.description}</div> : null}
               </div>
             );
           }

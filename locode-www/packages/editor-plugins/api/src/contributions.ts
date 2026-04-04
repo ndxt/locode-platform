@@ -160,6 +160,7 @@ export interface InspectorTabRenderContext {
   document?: SidebarTabDocumentContext;
   selection: InspectorTabSelectionContext;
   editing: InspectorTabEditingContext;
+  environment?: PluginEnvironmentContext | undefined;
 }
 
 export type InspectorTabContribution = LabeledRenderContribution<InspectorTabRenderContext>;

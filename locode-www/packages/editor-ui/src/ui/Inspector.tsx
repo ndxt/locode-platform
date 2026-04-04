@@ -78,6 +78,7 @@ export function Inspector({
       ...(onPatchEvents ? { onPatchEvents } : {}),
       ...(onPatchLogic ? { onPatchLogic } : {}),
     },
+    ...(pluginContext ? { environment: { pluginContext } } : {}),
   }), [
     contract,
     handlePatchSchema,
@@ -87,7 +88,7 @@ export function Inspector({
     onPatchLogic,
     onPatchProps,
     onPatchStyle,
-    pluginContext?.document?.replaceSchema,
+    pluginContext,
     selectedNode,
   ]);
   const resolvedTabs = useMemo(() => resolveInspectorTabs(tabs), [tabs]);
