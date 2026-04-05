@@ -487,7 +487,7 @@ describe('NodeRenderer', () => {
     render(
       createElement(
         ShenbiContext,
-        { value: { runtime: view.runtime, resolver: view.resolver } },
+        { value: { runtime: view.runtime, resolver: view.resolver, mode: 'runtime' as const } },
         createElement(NodeRenderer, {
           node,
           value: 'injected-value',
@@ -918,7 +918,7 @@ describe('NodeRenderer', () => {
     view.rerender(
       createElement(
         ShenbiContext,
-        { value: { runtime: view.runtime, resolver: view.resolver } },
+        { value: { runtime: view.runtime, resolver: view.resolver, mode: 'runtime' as const } },
         createElement(NodeRenderer, { node }),
       ),
     );

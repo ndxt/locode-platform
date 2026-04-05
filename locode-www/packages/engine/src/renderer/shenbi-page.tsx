@@ -1,6 +1,6 @@
 import { createElement, useMemo, useRef, useCallback, type ReactElement } from 'react';
 import type { PageSchema } from '@shenbi/schema';
-import type { ComponentResolver, PageRuntime, CompiledNode } from '../types/contracts';
+import type { ComponentResolver, PageRuntime, CompiledNode, ShenbiRenderMode } from '../types/contracts';
 import { compileSchema } from '../compiler/schema';
 import { ShenbiContext, NodeRenderer, PageErrorBoundary } from './node-renderer';
 
@@ -15,6 +15,8 @@ export interface ShenbiPageProps {
   forcedOpenDialogId?: string;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
+  /** 渲染模式：'design'（编辑画布，无副作用）或 'runtime'（完整运行），默认 'runtime' */
+  mode?: ShenbiRenderMode;
 }
 
 export function ShenbiPage({
@@ -28,6 +30,7 @@ export function ShenbiPage({
   forcedOpenDialogId,
   fileLoader,
   gatewayLoader,
+  mode = 'runtime',
 }: ShenbiPageProps): ReactElement | null {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleContainerRef = useCallback((element: HTMLDivElement | null) => {
@@ -43,11 +46,12 @@ export function ShenbiPage({
     () => ({
       runtime,
       resolver,
+      mode,
       getPopupContainer,
       ...(fileLoader ? { fileLoader } : {}),
       ...(gatewayLoader ? { gatewayLoader } : {}),
     }),
-    [runtime, resolver, getPopupContainer, fileLoader, gatewayLoader],
+    [runtime, resolver, mode, getPopupContainer, fileLoader, gatewayLoader],
   );
 
   const resolvedDialogs = useMemo<CompiledNode[] | undefined>(() => {

@@ -60,6 +60,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
           {...(fileId !== undefined ? { fileId } : {})}
           debugActive={effectiveDebugActive}
           debugRunEpoch={effectiveDebugRunEpoch}
+          designMode={!effectiveDebugActive}
           {...(gatewayLoader ? { gatewayLoader } : {})}
           {...(fileLoader ? { fileLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}

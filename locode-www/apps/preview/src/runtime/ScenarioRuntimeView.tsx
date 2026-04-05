@@ -9,6 +9,7 @@ import {
   ShenbiPage,
   type RuntimeActionDebugEvent,
   usePageRuntime,
+  useDesignRuntime,
 } from '@shenbi/engine';
 import { usePageDebugStore } from '@shenbi/editor-ui';
 import { installMockFetch } from '../mock/mock-fetch';
@@ -33,6 +34,8 @@ export interface ScenarioRuntimeViewProps {
   activeSubviewTreeId?: string;
   forcedOpenDialogId?: string;
   mockParams?: Record<string, unknown>;
+  /** 编辑画布模式：使用惰性 runtime，不执行副作用 */
+  designMode?: boolean;
 }
 
 export function ScenarioRuntimeView({
@@ -44,6 +47,7 @@ export function ScenarioRuntimeView({
   activeSubviewTreeId,
   forcedOpenDialogId,
   mockParams,
+  designMode = false,
 }: ScenarioRuntimeViewProps) {
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
@@ -92,7 +96,9 @@ export function ScenarioRuntimeView({
     [createActionDebugController, runtimeFileId],
   );
 
-  const runtime = usePageRuntime(schema, {
+  // ----- Runtime selection: design mode uses inert runtime -----
+  const designRuntime = useDesignRuntime(schema);
+  const fullRuntime = usePageRuntime(schema, designMode ? {} : {
     message: messageApi,
     notification: notificationApi,
     getPopupContainer,
@@ -105,6 +111,7 @@ export function ScenarioRuntimeView({
     gatewayLoader,
     ...(mockParams ? { params: mockParams } : {}),
   });
+  const runtime = designMode ? designRuntime : fullRuntime;
 
   useEffect(() => {
     if (!debugActive) {
@@ -165,6 +172,7 @@ export function ScenarioRuntimeView({
           compiledBody={compiledBody}
           compiledDialogs={compiledDialogs as any}
           onRootReady={setPageRoot}
+          mode={designMode ? 'design' : 'runtime'}
           {...(fileLoader ? { fileLoader } : {})}
           {...(gatewayLoader ? { gatewayLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}

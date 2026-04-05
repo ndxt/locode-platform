@@ -79,9 +79,17 @@ export interface ComponentResolver {
   has(componentType: string): boolean;
 }
 
+export type ShenbiRenderMode = 'design' | 'runtime';
+
 export interface ShenbiContextValue {
   runtime: PageRuntime;
   resolver: ComponentResolver;
+  /**
+   * 渲染模式：
+   * - `'runtime'`（默认）: 完整运行时，执行生命周期/watchers/datasources/events
+   * - `'design'`: 编辑画布，跳过副作用，组件只渲染结构骨架
+   */
+  mode: ShenbiRenderMode;
   /** 返回页面根容器 DOM 节点，用于将浮层（Modal/Drawer/confirm）挂载到页面容器而非 body */
   getPopupContainer?: () => HTMLElement;
   /** 加载子页面 Schema 的加载器，由宿主环境（如编辑器或预览桌面）提供 */

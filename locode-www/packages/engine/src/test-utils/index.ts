@@ -25,7 +25,7 @@ export function renderWithContext(
     runtime,
     resolver,
     ...render(
-      createElement(ShenbiContext, { value: { runtime, resolver } },
+      createElement(ShenbiContext, { value: { runtime, resolver, mode: 'runtime' as const } },
         createElement(NodeRenderer, { node, extraContext }),
       ),
     ),

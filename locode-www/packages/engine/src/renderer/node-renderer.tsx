@@ -187,7 +187,8 @@ function renderChild(
 }
 
 export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRendererProps): ReactElement | null {
-  const { runtime, resolver, getPopupContainer } = useShenbi();
+  const { runtime, resolver, getPopupContainer, mode } = useShenbi();
+  const isDesign = mode === 'design';
   const ctx: ExpressionContext = runtime.getContext(extraContext);
 
   // Step 2: 权限检查
@@ -201,6 +202,22 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
 
   // Step 3: loop 展开
   if (node.loop) {
+    if (isDesign) {
+      // 设计模式：只渲染 1 个迭代，使用 placeholder 数据
+      const placeholderItem = { __designPlaceholder: true };
+      const loopCtx: Record<string, any> = {
+        ...extraContext,
+        [node.loop!.itemKey]: placeholderItem,
+        [node.loop!.indexKey]: 0,
+      };
+      const body = renderChild(node.loop!.body, 'design-loop-0', loopCtx);
+      // 用一个带 loop 标记的容器包裹
+      return createElement('div', {
+        'data-shenbi-design-loop': node.loop.dataFn.raw || 'loop',
+        style: { position: 'relative' },
+      }, body);
+    }
+
     const dataArr = evalExpr(node.loop.dataFn, ctx);
     if (!Array.isArray(dataArr)) return null;
     const elements = dataArr.map((item: any, index: number) => {
@@ -221,8 +238,21 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
 
   // Step 1: if 条件（非 loop 节点）
   if (node.ifFn) {
-    const ifResult = evalExpr(node.ifFn, ctx);
-    if (!ifResult) return null;
+    if (isDesign) {
+      // 设计模式：条件节点始终显示，但加半透明标记
+      const ifResult = evalExpr(node.ifFn, ctx);
+      if (!ifResult) {
+        // 标记为 if-hidden，让编辑器知道运行时会隐藏
+        injectedProps = {
+          ...injectedProps,
+          style: { ...(injectedProps.style as any), opacity: 0.45 },
+          'data-shenbi-design-if-hidden': 'true',
+        };
+      }
+    } else {
+      const ifResult = evalExpr(node.ifFn, ctx);
+      if (!ifResult) return null;
+    }
   }
 
   // Resolve component
@@ -243,8 +273,8 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
   }
   Object.assign(resolvedProps, injectedProps);
 
-  // Step 6: 绑定 events
-  if (node.events) {
+  // Step 6: 绑定 events — 编辑模式不绑定事件处理器
+  if (!isDesign && node.events) {
     for (const [eventName, chain] of Object.entries(node.events)) {
       const handler = (...args: any[]) => {
         const eventData = args.length > 1 ? args : args[0];
@@ -349,14 +379,23 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
 
   // Step 8: show 条件
   if (node.showFn) {
-    const showResult = evalExpr(node.showFn, ctx);
-    if (!showResult) {
-      resolvedProps.style = { ...resolvedProps.style, display: 'none' };
+    if (isDesign) {
+      // 设计模式：show=false 节点仍然显示，但加标记
+      const showResult = evalExpr(node.showFn, ctx);
+      if (!showResult) {
+        resolvedProps.style = { ...resolvedProps.style, opacity: 0.45 };
+        resolvedProps['data-shenbi-design-show-hidden'] = 'true';
+      }
+    } else {
+      const showResult = evalExpr(node.showFn, ctx);
+      if (!showResult) {
+        resolvedProps.style = { ...resolvedProps.style, display: 'none' };
+      }
     }
   }
 
-  // ref 绑定 (React 19: ref 是普通 prop)
-  if (node.id && Comp !== Fragment && node.componentType !== 'Form') {
+  // ref 绑定 (React 19: ref 是普通 prop) — 编辑模式不注册 ref
+  if (!isDesign && node.id && Comp !== Fragment && node.componentType !== 'Form') {
     resolvedProps.ref = (el: any) => {
       runtime.registerRef(node.id!, el);
     };
@@ -385,51 +424,92 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
 
   // Step 10: columns
   if (node.compiledColumns) {
-    const rowKey = resolvedProps.rowKey ?? 'key';
-    const editingKey = resolvedProps.editable?.editingKey;
-
-    const resolveRowId = (record: any, index: number) => {
-      if (typeof rowKey === 'function') {
-        return rowKey(record, index);
-      }
-      return record?.[rowKey];
-    };
-
-    resolvedProps.columns = node.compiledColumns
-      .filter((col) => !col.ifFn || evalExpr(col.ifFn, ctx))
-      .map((col: CompiledColumn) => {
+    if (isDesign) {
+      // ----- 设计模式：1 行 skeleton 数据 + 列显示绑定 key / 组件标签 -----
+      const skeletonRow: Record<string, any> = { key: '__design_row_0' };
+      const designColumns = node.compiledColumns.map((col: CompiledColumn) => {
         const colConfig: Record<string, any> = { ...col.config };
-        if (col.dynamicConfig) {
-          for (const [key, expr] of Object.entries(col.dynamicConfig)) {
-            colConfig[key] = evalExpr(expr, ctx);
-          }
+        // 填充 skeleton 行的对应字段
+        const dataIdx = colConfig.dataIndex ?? colConfig.key ?? '';
+        if (dataIdx) {
+          skeletonRow[dataIdx] = dataIdx; // 显示字段名作为占位值
         }
-        if (col.compiledRender || col.compiledEditRender) {
-          const renderNode = col.compiledRender;
-          const editRenderNode = col.compiledEditRender;
-          colConfig.render = (text: any, record: any, index: number) => {
-            const rowId = resolveRowId(record, index);
-            const useEditRender = editRenderNode != null
-              && editingKey != null
-              && Object.is(rowId, editingKey);
-            const renderTarget = useEditRender
-              ? editRenderNode
-              : renderNode;
-
-            if (!renderTarget) {
-              return text;
-            }
-
-            return renderChild(renderTarget, `col_${index}`, {
-              ...extraContext,
-              text,
-              record,
-              index,
-            });
-          };
+        // 自定义 render 列：显示组件类型标签而非执行完整渲染
+        if (col.compiledRender) {
+          const componentLabel = col.compiledRender.componentType || 'Custom';
+          colConfig.render = () => createElement(
+            'span',
+            {
+              style: {
+                display: 'inline-block',
+                padding: '0 6px',
+                fontSize: 11,
+                lineHeight: '20px',
+                borderRadius: 3,
+                background: 'rgba(22,119,255,0.08)',
+                color: 'rgba(22,119,255,0.85)',
+                border: '1px dashed rgba(22,119,255,0.3)',
+              },
+            },
+            `<${componentLabel}>`,
+          );
         }
         return colConfig;
       });
+      resolvedProps.columns = designColumns;
+      resolvedProps.dataSource = [skeletonRow];
+      resolvedProps.pagination = false;
+      resolvedProps.loading = false;
+      // 禁用选择等交互
+      resolvedProps.rowSelection = undefined;
+    } else {
+      // ----- 运行时模式：完整逻辑 -----
+      const rowKey = resolvedProps.rowKey ?? 'key';
+      const editingKey = resolvedProps.editable?.editingKey;
+
+      const resolveRowId = (record: any, index: number) => {
+        if (typeof rowKey === 'function') {
+          return rowKey(record, index);
+        }
+        return record?.[rowKey];
+      };
+
+      resolvedProps.columns = node.compiledColumns
+        .filter((col) => !col.ifFn || evalExpr(col.ifFn, ctx))
+        .map((col: CompiledColumn) => {
+          const colConfig: Record<string, any> = { ...col.config };
+          if (col.dynamicConfig) {
+            for (const [key, expr] of Object.entries(col.dynamicConfig)) {
+              colConfig[key] = evalExpr(expr, ctx);
+            }
+          }
+          if (col.compiledRender || col.compiledEditRender) {
+            const renderNode = col.compiledRender;
+            const editRenderNode = col.compiledEditRender;
+            colConfig.render = (text: any, record: any, index: number) => {
+              const rowId = resolveRowId(record, index);
+              const useEditRender = editRenderNode != null
+                && editingKey != null
+                && Object.is(rowId, editingKey);
+              const renderTarget = useEditRender
+                ? editRenderNode
+                : renderNode;
+
+              if (!renderTarget) {
+                return text;
+              }
+
+              return renderChild(renderTarget, `col_${index}`, {
+                ...extraContext,
+                text,
+                record,
+                index,
+              });
+            };
+          }
+          return colConfig;
+        });
+    }
   }
 
   // Step 10.5: Items-based 组件特殊处理
@@ -563,7 +643,7 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
   }
 
   // Step 12: 错误边界
-  let element = node.componentType === 'Form'
+  let element = (node.componentType === 'Form' && !isDesign)
     ? createElement(
       FormRuntimeBinder,
       node.id
