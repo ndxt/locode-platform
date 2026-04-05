@@ -110,9 +110,10 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
       <div
         className="relative z-10 flex flex-col rounded-lg overflow-hidden"
         style={{
-          width: '680px',
+          width: '800px',
+          height: '80vh',
           maxWidth: '90vw',
-          maxHeight: '80vh',
+          minHeight: '400px',
           background: 'var(--color-bg-panel)',
           border: '1px solid var(--color-border-ide)',
           boxShadow: '0 16px 64px rgba(0,0,0,0.5)',
