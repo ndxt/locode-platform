@@ -2313,6 +2313,47 @@ export function AppShell({
             ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
             : undefined
         }
+        onSave={(newJson) => {
+          if (activeEditorTab?.fileType !== 'page') return;
+          const doc = resolvedPluginContext.document;
+          const currentSchema = doc?.getSchema?.() as any;
+          if (!currentSchema) return;
+
+          const selectedNode = resolvedPluginContext.selection?.getSelectedNode?.();
+          const isRootNode = !selectedNode || (currentSchema.body?.id === selectedNode.id) || selectedNode.id === 'root-container';
+
+          if (isRootNode) {
+            doc?.replaceSchema?.(newJson);
+          } else {
+            // Find and replace inside the schema tree
+            const newSchema = JSON.parse(JSON.stringify(currentSchema));
+            const traverse = (obj: any): boolean => {
+              if (Array.isArray(obj)) {
+                for (let i = 0; i < obj.length; i++) {
+                  if (obj[i] && typeof obj[i] === 'object' && obj[i].id === selectedNode.id) {
+                    obj[i] = newJson;
+                    return true;
+                  }
+                  if (traverse(obj[i])) return true;
+                }
+              } else if (obj && typeof obj === 'object') {
+                for (const key of Object.keys(obj)) {
+                  const val = obj[key];
+                  if (val && typeof val === 'object' && val.id === selectedNode.id) {
+                    obj[key] = newJson;
+                    return true;
+                  }
+                  if (traverse(val)) return true;
+                }
+              }
+              return false;
+            };
+            traverse(newSchema);
+            doc?.replaceSchema?.(newSchema);
+          }
+          setShowJsonViewer(false);
+          resolvedPluginContext.notifications?.success?.('页面配置已更新');
+        }}
         schemaName={activeEditorTab?.fileName}
       />
     </div>

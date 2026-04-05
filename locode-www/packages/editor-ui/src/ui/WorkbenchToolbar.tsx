@@ -94,7 +94,17 @@ export function WorkbenchToolbar({
   );
 }
 
-function ToolbarButton({ icon: Icon, active = false, onClick, title }: { icon: any; active?: boolean; onClick?: () => void; title?: string }) {
+function ToolbarButton({
+  icon: Icon,
+  active = false,
+  onClick,
+  title,
+}: {
+  icon: any;
+  active?: boolean;
+  onClick?: (() => void) | undefined;
+  title?: string | undefined;
+}) {
   return (
     <div
       className={`

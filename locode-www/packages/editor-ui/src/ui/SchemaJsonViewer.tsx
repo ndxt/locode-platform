@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Copy, Check, FileJson, BoxSelect } from 'lucide-react';
+import { X, Copy, Check, FileJson, BoxSelect, Save, AlertCircle } from 'lucide-react';
 import type { SchemaNode, PageSchema } from '@shenbi/schema';
 
 export interface SchemaJsonViewerProps {
@@ -9,6 +9,7 @@ export interface SchemaJsonViewerProps {
   schema: PageSchema | undefined;
   selectedNode: SchemaNode | undefined;
   schemaName?: string | undefined;
+  onSave?: (newJson: any) => void;
 }
 
 function findNodeById(body: unknown, targetId: string): SchemaNode | undefined {
@@ -34,35 +35,62 @@ function isRootNode(node: SchemaNode | undefined, schema: PageSchema | undefined
   return node.id === 'root-container';
 }
 
-export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaName }: SchemaJsonViewerProps) {
+export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaName, onSave }: SchemaJsonViewerProps) {
   const [copied, setCopied] = useState(false);
-  const contentRef = useRef<HTMLPreElement>(null);
+  const [editValue, setEditValue] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const showFullSchema = !selectedNode || isRootNode(selectedNode, schema);
   const jsonData = showFullSchema ? schema : selectedNode;
-  const jsonText = jsonData ? JSON.stringify(jsonData, null, 2) : '{}';
+  const originalJsonText = jsonData ? JSON.stringify(jsonData, null, 2) : '{}';
+  const isDirty = editValue !== originalJsonText;
+
   const title = showFullSchema
     ? (schemaName || '页面 JSON')
     : `${selectedNode?.component ?? '节点'} (${selectedNode?.id ?? ''})`;
 
+  useEffect(() => {
+    if (open) {
+      setEditValue(originalJsonText);
+      setErrorMsg('');
+      setCopied(false);
+    }
+  }, [open, originalJsonText]);
+
   const handleCopy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(jsonText);
+      await navigator.clipboard.writeText(editValue);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // fallback
     }
-  }, [jsonText]);
+  }, [editValue]);
+
+  const handleSave = useCallback(() => {
+    try {
+      const parsed = JSON.parse(editValue);
+      setErrorMsg('');
+      onSave?.(parsed);
+    } catch (e: any) {
+      setErrorMsg(e.message || 'JSON 格式错误');
+    }
+  }, [editValue, onSave]);
 
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
+      // Allow escape only if not editing or not dirty? Probably just always close and maybe lose changes (it's a debug tool)
       if (e.key === 'Escape') onClose();
+      // Cmd/Ctrl + S to save
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+        e.preventDefault();
+        handleSave();
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+  }, [open, onClose, handleSave]);
 
   useEffect(() => {
     setCopied(false);
@@ -119,7 +147,32 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
+            {errorMsg && (
+              <div className="flex items-center gap-1 text-red-500 text-[11px] px-2">
+                <AlertCircle size={12} />
+                <span className="max-w-[200px] truncate" title={errorMsg}>{errorMsg}</span>
+              </div>
+            )}
+            
+            {onSave && (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={!isDirty}
+                className="flex items-center gap-1.5 px-3 py-1 rounded text-[12px] transition-colors font-medium"
+                style={{
+                  color: isDirty ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)',
+                  background: isDirty ? 'var(--color-primary)' : 'rgba(100,100,100,0.1)',
+                  opacity: isDirty ? 1 : 0.6,
+                  cursor: isDirty ? 'pointer' : 'not-allowed',
+                }}
+              >
+                <Save size={13} />
+                保存
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleCopy}
@@ -133,6 +186,7 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
               {copied ? <Check size={13} /> : <Copy size={13} />}
               {copied ? '已复制' : '复制'}
             </button>
+            <div className="w-[1px] h-4 bg-border-ide mx-1" />
             <button
               type="button"
               onClick={onClose}
@@ -145,19 +199,37 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-auto min-h-0">
-          <pre
-            ref={contentRef}
-            className="p-4 text-[12px] leading-[1.6] font-mono whitespace-pre select-all"
+        <div className="flex-1 min-h-0 flex flex-col relative">
+          <textarea
+            value={editValue}
+            onChange={(e) => {
+              setEditValue(e.target.value);
+              setErrorMsg('');
+            }}
+            spellCheck="false"
+            className="flex-1 w-full p-4 text-[13px] leading-[1.6] font-mono outline-none resize-none"
             style={{
               color: 'var(--color-text-primary)',
               background: 'var(--color-bg-canvas)',
               margin: 0,
               minHeight: '200px',
+              border: 'none',
+              tabSize: 2,
             }}
-          >
-            {jsonText}
-          </pre>
+            onKeyDown={(e) => {
+              if (e.key === 'Tab') {
+                e.preventDefault();
+                const target = e.target as HTMLTextAreaElement;
+                const start = target.selectionStart;
+                const end = target.selectionEnd;
+                const value = target.value;
+                setEditValue(value.substring(0, start) + '  ' + value.substring(end));
+                setTimeout(() => {
+                  target.selectionStart = target.selectionEnd = start + 2;
+                }, 0);
+              }
+            }}
+          />
         </div>
 
         {/* Footer */}
@@ -171,7 +243,7 @@ export function SchemaJsonViewer({ open, onClose, schema, selectedNode, schemaNa
           <span>
             {showFullSchema ? '显示完整页面 JSON' : `选中组件: ${selectedNode?.component}`}
           </span>
-          <span>{jsonText.split('\n').length} 行</span>
+          <span>{editValue.split('\n').length} 行</span>
         </div>
       </div>
     </div>,
