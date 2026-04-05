@@ -74,6 +74,7 @@ import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../c
 import { createBuiltinSidebarTabs } from './sidebar-tabs';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
+import { SchemaJsonViewer } from './SchemaJsonViewer';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -428,6 +429,7 @@ export function AppShell({
   const [theme, setTheme] = React.useState<ThemeMode>('dark');
   const currentLocale = useCurrentLocale();
   const currentLocaleRef = React.useRef(currentLocale);
+  const [showJsonViewer, setShowJsonViewer] = React.useState(false);
   currentLocaleRef.current = currentLocale;
   const { t } = useTranslation('editorUi');
   const replaceFileDiagnostics = useDiagnosticStore((state) => state.replaceFileDiagnostics);
@@ -2140,6 +2142,7 @@ export function AppShell({
                 void runCommand(commandId);
               }}
               onRun={handleGlobalRun}
+              onShowCode={() => setShowJsonViewer(true)}
             />
           ) : null}
 
@@ -2295,6 +2298,23 @@ export function AppShell({
           {...(projectCategories ? { categories: projectCategories } : {})}
         />
       )}
+
+      {/* Schema JSON Viewer */}
+      <SchemaJsonViewer
+        open={showJsonViewer}
+        onClose={() => setShowJsonViewer(false)}
+        schema={
+          activeEditorTab?.fileType === 'page'
+            ? (resolvedPluginContext.document?.getSchema?.() as any)
+            : undefined
+        }
+        selectedNode={
+          activeEditorTab?.fileType === 'page'
+            ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
+            : undefined
+        }
+        schemaName={activeEditorTab?.fileName}
+      />
     </div>
   );
 }

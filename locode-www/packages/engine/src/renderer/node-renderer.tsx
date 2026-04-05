@@ -507,8 +507,15 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
       resolvedProps.dataSource = [skeletonRow];
       resolvedProps.pagination = false;
       resolvedProps.loading = false;
-      // 禁用选择等交互
-      resolvedProps.rowSelection = undefined;
+      // 设计模式下保留选择框视觉但禁用交互
+      if (resolvedProps.rowSelection) {
+        resolvedProps.rowSelection = {
+          type: resolvedProps.rowSelection.type ?? 'checkbox',
+          selectedRowKeys: [],
+          onChange: () => {},
+          getCheckboxProps: () => ({ disabled: true }),
+        };
+      }
     } else {
       // ----- 运行时模式：完整逻辑 -----
       const rowKey = resolvedProps.rowKey ?? 'key';

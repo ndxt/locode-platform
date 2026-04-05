@@ -311,7 +311,9 @@
       ]
     },
     "handleApproveRow": {
-      "params": ["record"],
+      "params": [
+        "record"
+      ],
       "body": [
         {
           "type": "confirm",
@@ -346,7 +348,9 @@
       ]
     },
     "handleRejectRow": {
-      "params": ["record"],
+      "params": [
+        "record"
+      ],
       "body": [
         {
           "type": "confirm",
@@ -375,7 +379,9 @@
       ]
     },
     "handleDeleteRow": {
-      "params": ["record"],
+      "params": [
+        "record"
+      ],
       "body": [
         {
           "type": "confirm",
