@@ -33,6 +33,29 @@ function buildTreeNode(node: SchemaNode, path: string): EditorTreeNode {
         .map((child, index) => buildTreeNode(child, `${path}.children.${index}`))
     : [];
 
+  if (Array.isArray(node.columns)) {
+    node.columns.forEach((col, index) => {
+      const colPath = `${path}.columns.${index}`;
+      const colChildren: EditorTreeNode[] = [];
+
+      if (isSchemaNode(col.render)) {
+        colChildren.push(buildTreeNode(col.render, `${colPath}.render`));
+      }
+      if (isSchemaNode(col.editRender)) {
+        colChildren.push(buildTreeNode(col.editRender, `${colPath}.editRender`));
+      }
+
+      const rawTitle = col.title ?? col.dataIndex ?? `列 ${index}`;
+      children.push({
+        id: colPath,
+        type: 'Column',
+        name: typeof rawTitle === 'string' ? rawTitle : `列 ${index}`,
+        isHidden: false,
+        ...(colChildren.length > 0 ? { children: colChildren } : {}),
+      });
+    });
+  }
+
   const treeNode: EditorTreeNode = {
     id: path,
     type: node.component,
@@ -49,19 +72,36 @@ function findTreePathBySchemaId(node: SchemaNode, path: string, schemaNodeId: st
   if (node.id === schemaNodeId) {
     return path;
   }
-  if (!Array.isArray(node.children)) {
-    return undefined;
-  }
-  for (let index = 0; index < node.children.length; index += 1) {
-    const child = node.children[index];
-    if (!isSchemaNode(child)) {
-      continue;
+
+  if (Array.isArray(node.columns)) {
+    for (let index = 0; index < node.columns.length; index += 1) {
+      const col = node.columns[index];
+      if (!col) continue;
+      const colPath = `${path}.columns.${index}`;
+      if (isSchemaNode(col.render)) {
+        const matched = findTreePathBySchemaId(col.render, `${colPath}.render`, schemaNodeId);
+        if (matched) return matched;
+      }
+      if (isSchemaNode(col.editRender)) {
+        const matched = findTreePathBySchemaId(col.editRender, `${colPath}.editRender`, schemaNodeId);
+        if (matched) return matched;
+      }
     }
-    const matched = findTreePathBySchemaId(child, `${path}.children.${index}`, schemaNodeId);
-    if (matched) {
-      return matched;
+  }
+
+  if (Array.isArray(node.children)) {
+    for (let index = 0; index < node.children.length; index += 1) {
+      const child = node.children[index];
+      if (!isSchemaNode(child)) {
+        continue;
+      }
+      const matched = findTreePathBySchemaId(child, `${path}.children.${index}`, schemaNodeId);
+      if (matched) {
+        return matched;
+      }
     }
   }
+
   return undefined;
 }
 
@@ -190,6 +230,41 @@ export function appendSchemaNode(
     return nextSchema;
   }
 
+  if (parentTreeId.includes('.columns.')) {
+    const isRenderSlot = parentTreeId.endsWith('.render') || parentTreeId.endsWith('.editRender');
+    const isColumnNode = !Number.isNaN(Number(parentTreeId.split('.').pop()));
+    
+    if (isRenderSlot || isColumnNode) {
+      const colTreeId = isRenderSlot ? parentTreeId.split('.').slice(0, -1).join('.') : parentTreeId;
+      const column = getValueByPath(nextSchema, colTreeId) as Record<string, any>;
+      
+      if (column && typeof column === 'object') {
+        const slotName = isRenderSlot ? parentTreeId.split('.').pop()! : 'render';
+        const existingNode = column[slotName];
+
+        if (!existingNode) {
+          column[slotName] = node;
+          return nextSchema;
+        }
+
+        if (isSchemaNode(existingNode)) {
+          if (existingNode.component === 'Space' || existingNode.component === 'Container') {
+            existingNode.children = Array.isArray(existingNode.children) ? existingNode.children : [];
+            (existingNode.children as SchemaNode[]).push(node);
+          } else {
+            column[slotName] = {
+              id: `node-${Math.random().toString(36).slice(2, 10)}`,
+              component: 'Space',
+              props: { wrap: true, size: 'small' },
+              children: [existingNode, node],
+            } as SchemaNode;
+          }
+          return nextSchema;
+        }
+      }
+    }
+  }
+
   const parentNode = getSchemaNodeByTreeId(nextSchema, parentTreeId);
   if (!parentNode) {
     return schema;
@@ -229,6 +304,43 @@ export function insertSchemaNodeAt(
     return nextSchema;
   }
 
+  if (parentTreeId.includes('.columns.')) {
+    const isRenderSlot = parentTreeId.endsWith('.render') || parentTreeId.endsWith('.editRender');
+    const isColumnNode = !Number.isNaN(Number(parentTreeId.split('.').pop()));
+    
+    if (isRenderSlot || isColumnNode) {
+      const colTreeId = isRenderSlot ? parentTreeId.split('.').slice(0, -1).join('.') : parentTreeId;
+      const column = getValueByPath(nextSchema, colTreeId) as Record<string, any>;
+      
+      if (column && typeof column === 'object') {
+        const slotName = isRenderSlot ? parentTreeId.split('.').pop()! : 'render';
+        const existingNode = column[slotName];
+
+        if (!existingNode) {
+          column[slotName] = node;
+          return nextSchema;
+        }
+
+        if (isSchemaNode(existingNode)) {
+          if (existingNode.component === 'Space' || existingNode.component === 'Container') {
+            existingNode.children = Array.isArray(existingNode.children) ? existingNode.children : [];
+            const targetIdx = clampIndex(index, existingNode.children.length);
+            (existingNode.children as SchemaNode[]).splice(targetIdx, 0, node);
+          } else {
+            const children = index <= 0 ? [node, existingNode] : [existingNode, node];
+            column[slotName] = {
+              id: `node-${Math.random().toString(36).slice(2, 10)}`,
+              component: 'Space',
+              props: { wrap: true, size: 'small' },
+              children,
+            } as SchemaNode;
+          }
+          return nextSchema;
+        }
+      }
+    }
+  }
+
   const parentNode = getSchemaNodeByTreeId(nextSchema, parentTreeId);
   if (!parentNode) {
     return schema;
@@ -257,6 +369,16 @@ export function removeSchemaNode(schema: PageSchema, treeId: string | undefined)
   const tokens = treeId.split('.').filter(Boolean);
   const lastToken = tokens[tokens.length - 1];
   const parentPath = tokens.slice(0, -1).join('.');
+  
+  if (lastToken === 'render' || lastToken === 'editRender') {
+    const parentValue = getValueByPath(nextSchema, parentPath);
+    if (parentValue && typeof parentValue === 'object') {
+       delete (parentValue as any)[lastToken];
+       return nextSchema;
+    }
+    return schema;
+  }
+
   const index = Number(lastToken);
   if (!Number.isInteger(index)) {
     return schema;
@@ -281,45 +403,46 @@ export function moveSchemaNode(
     return schema;
   }
 
-  const sourceInfo = getParentArrayInfo(sourceTreeId);
-  if (!sourceInfo) {
-    return schema;
-  }
-
   const nextSchema = deepCloneSchema(schema);
-  const sourceContainer = getValueByPath(nextSchema, sourceInfo.parentPath);
-  if (!Array.isArray(sourceContainer) || sourceInfo.index < 0 || sourceInfo.index >= sourceContainer.length) {
-    return schema;
+
+  const tokens = sourceTreeId.split('.').filter(Boolean);
+  const lastToken = tokens[tokens.length - 1];
+  let movedNode: SchemaNode | undefined;
+
+  // 1. Extract the node
+  if (lastToken === 'render' || lastToken === 'editRender') {
+    const parentPath = tokens.slice(0, -1).join('.');
+    const parentValue = getValueByPath(nextSchema, parentPath);
+    if (parentValue && typeof parentValue === 'object') {
+      movedNode = (parentValue as any)[lastToken];
+      delete (parentValue as any)[lastToken];
+    }
+  } else {
+    const sourceInfo = getParentArrayInfo(sourceTreeId);
+    if (!sourceInfo) {
+      return schema;
+    }
+    const sourceContainer = getValueByPath(nextSchema, sourceInfo.parentPath);
+    if (Array.isArray(sourceContainer) && sourceInfo.index >= 0 && sourceInfo.index < sourceContainer.length) {
+      movedNode = sourceContainer.splice(sourceInfo.index, 1)[0] as SchemaNode;
+    }
   }
 
-  const [movedNode] = sourceContainer.splice(sourceInfo.index, 1);
   if (!isSchemaNode(movedNode)) {
     return schema;
   }
 
-  let targetContainer: SchemaNode[] | undefined;
-  if (!targetParentTreeId) {
-    targetContainer = getRootContainer(nextSchema, 'body');
-  } else if (targetParentTreeId === 'dialogs') {
-    targetContainer = getRootContainer(nextSchema, 'dialogs');
-  } else {
-    const targetParentNode = getSchemaNodeByTreeId(nextSchema, targetParentTreeId);
-    if (!targetParentNode) {
-      return schema;
-    }
-    targetContainer = getNodeChildrenContainer(targetParentNode, true);
+  // 2. Insert the node using updated insert logic
+  // We determine whether the source and target containers are the same to adjust index if dragging forward
+  let finalTargetIndex = targetIndex;
+  if (lastToken !== 'render' && lastToken !== 'editRender') {
+     const sourceInfo = getParentArrayInfo(sourceTreeId);
+     if (sourceInfo && targetParentTreeId === sourceInfo.parentPath && sourceInfo.index < targetIndex) {
+         finalTargetIndex = targetIndex - 1;
+     }
   }
 
-  if (!targetContainer) {
-    return schema;
-  }
-
-  const sameContainer = sourceContainer === targetContainer;
-  const resolvedTargetIndex = sameContainer && sourceInfo.index < targetIndex
-    ? targetIndex - 1
-    : targetIndex;
-  targetContainer.splice(clampIndex(resolvedTargetIndex, targetContainer.length), 0, movedNode);
-  return nextSchema;
+  return insertSchemaNodeAt(nextSchema, movedNode, finalTargetIndex, targetParentTreeId);
 }
 
 export function getTreeIdBySchemaNodeId(
@@ -328,6 +451,23 @@ export function getTreeIdBySchemaNodeId(
 ): string | undefined {
   if (!schemaNodeId) {
     return undefined;
+  }
+
+  if (schemaNodeId.startsWith('__COLUMN_RENDER_')) {
+    const data = schemaNodeId.substring(16);
+    const lastUnderscore = data.lastIndexOf('_');
+    if (lastUnderscore !== -1) {
+      const tableId = data.slice(0, lastUnderscore);
+      const colIdx = data.slice(lastUnderscore + 1);
+      const tableTreeId = getTreeIdBySchemaNodeId(schema, tableId);
+      if (tableTreeId) {
+        return `${tableTreeId}.columns.${colIdx}.render`;
+      }
+    }
+  }
+
+  if ((schemaNodeId.startsWith('body') || schemaNodeId.startsWith('dialogs')) && schemaNodeId.includes('.')) {
+    return schemaNodeId;
   }
 
   if (Array.isArray(schema.body)) {

@@ -427,33 +427,43 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
     if (isDesign) {
       // ----- 设计模式：1 行 skeleton 数据 + 列显示绑定 key / 组件标签 -----
       const skeletonRow: Record<string, any> = { key: '__design_row_0' };
-      const designColumns = node.compiledColumns.map((col: CompiledColumn) => {
+      const designColumns = node.compiledColumns.map((col: CompiledColumn, colIndex: number) => {
         const colConfig: Record<string, any> = { ...col.config };
-        // 填充 skeleton 行的对应字段
         const dataIdx = colConfig.dataIndex ?? colConfig.key ?? '';
         if (dataIdx) {
-          skeletonRow[dataIdx] = dataIdx; // 显示字段名作为占位值
+          skeletonRow[dataIdx] = dataIdx; 
         }
-        // 自定义 render 列：显示组件类型标签而非执行完整渲染
+        
         if (col.compiledRender) {
-          const componentLabel = col.compiledRender.componentType || 'Custom';
+          const rNode = col.compiledRender;
+          colConfig.render = (text: any, record: any, index: number) => renderChild(rNode, `${dataIdx}_render_${colIndex}`, {
+            ...extraContext,
+            text,
+            record,
+            item: record, // Add item alias for backward compatibility
+            index,
+          });
+        } else if (node.id) {
           colConfig.render = () => createElement(
-            'span',
+            'div',
             {
+              'data-shenbi-node-id': `__COLUMN_RENDER_${node.id}_${colIndex}`,
               style: {
-                display: 'inline-block',
-                padding: '0 6px',
-                fontSize: 11,
-                lineHeight: '20px',
-                borderRadius: 3,
-                background: 'rgba(22,119,255,0.08)',
-                color: 'rgba(22,119,255,0.85)',
+                minHeight: '28px',
+                padding: '4px',
                 border: '1px dashed rgba(22,119,255,0.3)',
-              },
+                background: 'rgba(22,119,255,0.02)',
+                borderRadius: 2,
+                color: 'rgba(0,0,0,0.25)',
+                fontSize: 12,
+                textAlign: 'center',
+                cursor: 'pointer'
+              }
             },
-            `<${componentLabel}>`,
+            '拖入内容'
           );
         }
+        
         return colConfig;
       });
       resolvedProps.columns = designColumns;
@@ -503,6 +513,7 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
                 ...extraContext,
                 text,
                 record,
+                item: record, // Add item alias
                 index,
               });
             };
