@@ -375,7 +375,7 @@ export function App() {
     if (!content) {
       throw new Error(`File not found: ${fileId}`);
     }
-    return JSON.parse(content.toString()) as PageSchema;
+    return content as PageSchema;
   }, [runtimeProjectId, vfs]);
 
   const canvasState = usePreviewCanvasState({
@@ -551,6 +551,11 @@ export function App() {
         inspectorProps={{
           ...(canvasState.selectedNode ? { selectedNode: canvasState.selectedNode } : {}),
           ...(canvasState.selectedContract ? { contract: canvasState.selectedContract } : {}),
+          onPatchProps: canvasState.patchSelectedNode.props,
+          onPatchColumns: canvasState.patchSelectedNode.columns,
+          onPatchStyle: canvasState.patchSelectedNode.style,
+          onPatchEvents: canvasState.patchSelectedNode.events,
+          onPatchLogic: canvasState.patchSelectedNode.logic,
         }}
         plugins={plugins}
         pluginContext={pluginContext}
