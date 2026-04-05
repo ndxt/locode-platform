@@ -1,0 +1,181 @@
+{
+  "id": "attendance-approval-detail",
+  "name": "考勤审批详情页面",
+  "type": "page",
+  "params": {
+    "id": {
+      "type": "string",
+      "description": "审批单ID"
+    }
+  },
+  "state": {
+    "loading": {
+      "type": "boolean",
+      "default": false
+    },
+    "detail": {
+      "type": "object",
+      "default": {}
+    }
+  },
+  "methods": {
+    "fetchDetail": {
+      "params": [],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ !!params.id }}",
+          "then": [
+            {
+              "type": "setState",
+              "key": "loading",
+              "value": true
+            },
+            {
+              "type": "callGateway",
+              "gatewayFileId": "93643420-f813-4ddf-9649-c7d471b65602",
+              "params": "{{ { id: params.id } }}",
+              "onSuccess": [
+                {
+                  "type": "setState",
+                  "key": "detail",
+                  "value": "{{ response }}"
+                }
+              ],
+              "onError": [
+                {
+                  "type": "message",
+                  "level": "error",
+                  "content": "{{ '查询详情失败: ' + (error.message || '未知错误') }}"
+                }
+              ],
+              "onFinally": [
+                {
+                  "type": "setState",
+                  "key": "loading",
+                  "value": false
+                }
+              ],
+              "data": ""
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "watchers": [
+    {
+      "watch": "params.id",
+      "handler": [
+        {
+          "type": "callMethod",
+          "name": "fetchDetail",
+          "params": {
+            "id": "{{ params.id }}"
+          }
+        }
+      ],
+      "immediate": true
+    }
+  ],
+  "lifecycle": {
+    "onMount": []
+  },
+  "body": [
+    {
+      "id": "root-container",
+      "component": "Container",
+      "props": {
+        "style": {
+          "padding": "24px"
+        }
+      },
+      "children": [
+        {
+          "component": "Spin",
+          "props": {
+            "spinning": "{{ state.loading }}"
+          },
+          "children": [
+            {
+              "component": "Descriptions",
+              "props": {
+                "bordered": true,
+                "column": 2
+              },
+              "children": [
+                {
+                  "component": "Descriptions.Item",
+                  "props": {
+                    "label": "员工姓名"
+                  },
+                  "children": "{{ state.detail.employeeName }}",
+                  "id": "node-34f9ba00"
+                },
+                {
+                  "component": "Descriptions.Item",
+                  "props": {
+                    "label": "部门"
+                  },
+                  "children": "{{ state.detail.department }}",
+                  "id": "node-0f94d565"
+                },
+                {
+                  "component": "Descriptions.Item",
+                  "props": {
+                    "label": "考勤类型"
+                  },
+                  "children": "{{ state.detail.attendanceType }}",
+                  "id": "node-650c063b"
+                },
+                {
+                  "component": "Descriptions.Item",
+                  "props": {
+                    "label": "开始时间"
+                  },
+                  "children": "{{ state.detail.startTime }}",
+                  "id": "node-de3c63b8"
+                },
+                {
+                  "component": "Descriptions.Item",
+                  "props": {
+                    "label": "结束时间"
+                  },
+                  "children": "{{ state.detail.endTime }}",
+                  "id": "node-3b298719"
+                },
+                {
+                  "component": "Descriptions.Item",
+                  "props": {
+                    "label": "时长(小时)"
+                  },
+                  "children": "{{ state.detail.duration }}",
+                  "id": "node-6ef421af"
+                },
+                {
+                  "component": "Descriptions.Item",
+                  "props": {
+                    "label": "事由",
+                    "span": 2
+                  },
+                  "children": "{{ state.detail.reason }}",
+                  "id": "node-8cd2f917"
+                },
+                {
+                  "component": "Descriptions.Item",
+                  "props": {
+                    "label": "审批状态"
+                  },
+                  "children": "{{ state.detail.approvalStatus }}",
+                  "id": "node-d9e557d9"
+                }
+              ],
+              "id": "node-057fc3fb"
+            }
+          ],
+          "id": "node-5ae808be"
+        }
+      ]
+    }
+  ]
+}

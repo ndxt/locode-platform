@@ -474,6 +474,20 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
       // 确保有 key
       resolvedItemProps.key = resolvedItemProps.key ?? itemNode.id ?? `item-${i}`;
 
+      if (itemNode.id) {
+        resolvedItemProps['data-shenbi-node-id'] = itemNode.id;
+        resolvedItemProps['data-shenbi-component-type'] = itemNode.componentType;
+        resolvedItemProps.children = (
+          <span
+            style={{ display: 'block', width: '100%', height: '100%', minHeight: '1.2em' }}
+            data-shenbi-node-id={itemNode.id}
+            data-shenbi-component-type={itemNode.componentType}
+          >
+            {resolvedItemProps.children}
+          </span>
+        );
+      }
+
       return resolvedItemProps;
     });
 
@@ -505,11 +519,27 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
                   const itemChildren = Array.isArray(c.children)
                     ? c.children.map((gc: any) =>
                       gc && typeof gc === 'object' && typeof gc.component === 'string'
-                        ? createElement(resolver.resolve(gc.component) ?? Fragment, { key: gc.id ?? j, ...gc.props }, ...(Array.isArray(gc.children) ? gc.children.filter((x: any) => typeof x === 'string') : typeof gc.children === 'string' ? [gc.children] : []))
+                        ? createElement(
+                          resolver.resolve(gc.component) ?? Fragment,
+                          {
+                            key: gc.id ?? j,
+                            ...(gc.id ? { 'data-shenbi-node-id': gc.id, 'data-shenbi-component-type': gc.component } : {}),
+                            ...gc.props
+                          },
+                          ...(Array.isArray(gc.children) ? gc.children.filter((x: any) => typeof x === 'string') : typeof gc.children === 'string' ? [gc.children] : [])
+                        )
                         : gc,
                     )
                     : typeof c.children === 'string' ? [c.children] : [];
-                  return createElement(Comp, { key: c.id ?? `schema-item-${i}-${j}`, ...c.props }, ...itemChildren);
+                  return createElement(
+                    Comp,
+                    {
+                      key: c.id ?? `schema-item-${i}-${j}`,
+                      ...(c.id && Comp !== Fragment ? { 'data-shenbi-node-id': c.id, 'data-shenbi-component-type': c.component } : {}),
+                      ...c.props
+                    },
+                    ...itemChildren
+                  );
                 }
               }
               return c;
@@ -552,27 +582,27 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
         },
     )
     : (() => {
-        // Edit-mode overlay stabilization: render the real Antd Drawer/Modal
-        // but with all animations disabled. Antd's internal CSS transitions
-        // and setTimeout callbacks cause infinite re-render loops when
-        // rendered inline with open=true + getContainer=false.
-        if (OVERLAY_COMPONENTS.has(node.componentType)
-          && (extraContext?.__isForcedOpen || extraContext?.__isDrillIn)) {
-          // Disable all motion/animation to prevent callback cascades
-          resolvedProps.motion = false;
-          // Suppress CSS transition on the wrapper element
-          resolvedProps.styles = {
-            ...resolvedProps.styles,
-            wrapper: {
-              ...(resolvedProps.styles?.wrapper ?? {}),
-              transition: 'none',
-            },
-          };
-          // No-op afterOpenChange to prevent post-animation state updates
-          resolvedProps.afterOpenChange = undefined;
-        }
-        return createElement(Comp, resolvedProps, children);
-      })();
+      // Edit-mode overlay stabilization: render the real Antd Drawer/Modal
+      // but with all animations disabled. Antd's internal CSS transitions
+      // and setTimeout callbacks cause infinite re-render loops when
+      // rendered inline with open=true + getContainer=false.
+      if (OVERLAY_COMPONENTS.has(node.componentType)
+        && (extraContext?.__isForcedOpen || extraContext?.__isDrillIn)) {
+        // Disable all motion/animation to prevent callback cascades
+        resolvedProps.motion = false;
+        // Suppress CSS transition on the wrapper element
+        resolvedProps.styles = {
+          ...resolvedProps.styles,
+          wrapper: {
+            ...(resolvedProps.styles?.wrapper ?? {}),
+            transition: 'none',
+          },
+        };
+        // No-op afterOpenChange to prevent post-animation state updates
+        resolvedProps.afterOpenChange = undefined;
+      }
+      return createElement(Comp, resolvedProps, children);
+    })();
 
   if (node.errorBoundary) {
     element = createElement(
