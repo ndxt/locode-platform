@@ -436,31 +436,68 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
         
         if (col.compiledRender) {
           const rNode = col.compiledRender;
-          colConfig.render = (text: any, record: any, index: number) => renderChild(rNode, `${dataIdx}_render_${colIndex}`, {
-            ...extraContext,
-            text,
-            record,
-            item: record, // Add item alias for backward compatibility
-            index,
-          });
+          colConfig.render = (text: any, record: any, index: number) => createElement(
+            'div',
+            {
+              style: { position: 'relative' },
+            },
+            renderChild(rNode, `${dataIdx}_render_${colIndex}`, {
+              ...extraContext,
+              text,
+              record,
+              item: record,
+              index,
+            }),
+            // 绑定字段徽章
+            dataIdx ? createElement('div', {
+              style: {
+                fontSize: 10,
+                lineHeight: '14px',
+                color: 'rgba(22,119,255,0.5)',
+                marginTop: 2,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                pointerEvents: 'none',
+              },
+            }, `· ${dataIdx}`) : null,
+          );
         } else if (node.id) {
+          // 空列占位符：同时显示绑定字段名 + 拖入提示
           colConfig.render = () => createElement(
             'div',
             {
               'data-shenbi-node-id': `__COLUMN_RENDER_${node.id}_${colIndex}`,
               style: {
                 minHeight: '28px',
-                padding: '4px',
+                padding: '4px 6px',
                 border: '1px dashed rgba(22,119,255,0.3)',
                 background: 'rgba(22,119,255,0.02)',
                 borderRadius: 2,
-                color: 'rgba(0,0,0,0.25)',
-                fontSize: 12,
                 textAlign: 'center',
-                cursor: 'pointer'
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 1,
               }
             },
-            '拖入内容'
+            dataIdx ? createElement('span', {
+              style: {
+                fontSize: 11,
+                color: 'rgba(22,119,255,0.6)',
+                fontFamily: 'monospace',
+                lineHeight: '14px',
+              },
+            }, dataIdx) : null,
+            createElement('span', {
+              style: {
+                fontSize: 11,
+                color: 'rgba(0,0,0,0.2)',
+                lineHeight: '14px',
+              },
+            }, '拖入内容'),
           );
         }
         

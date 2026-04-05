@@ -466,6 +466,34 @@ export function getTreeIdBySchemaNodeId(
     }
   }
 
+  // 编译器自动生成的列 render 节点 ID：__col_render_{tableId}_{colIndex}
+  if (schemaNodeId.startsWith('__col_render_')) {
+    const data = schemaNodeId.substring(13); // '__col_render_'.length
+    const lastUnderscore = data.lastIndexOf('_');
+    if (lastUnderscore !== -1) {
+      const tableId = data.slice(0, lastUnderscore);
+      const colIdx = data.slice(lastUnderscore + 1);
+      const tableTreeId = getTreeIdBySchemaNodeId(schema, tableId);
+      if (tableTreeId) {
+        return `${tableTreeId}.columns.${colIdx}.render`;
+      }
+    }
+  }
+
+  // 编译器自动生成的列 editRender 节点 ID：__col_editrender_{tableId}_{colIndex}
+  if (schemaNodeId.startsWith('__col_editrender_')) {
+    const data = schemaNodeId.substring(17); // '__col_editrender_'.length
+    const lastUnderscore = data.lastIndexOf('_');
+    if (lastUnderscore !== -1) {
+      const tableId = data.slice(0, lastUnderscore);
+      const colIdx = data.slice(lastUnderscore + 1);
+      const tableTreeId = getTreeIdBySchemaNodeId(schema, tableId);
+      if (tableTreeId) {
+        return `${tableTreeId}.columns.${colIdx}.editRender`;
+      }
+    }
+  }
+
   if ((schemaNodeId.startsWith('body') || schemaNodeId.startsWith('dialogs')) && schemaNodeId.includes('.')) {
     return schemaNodeId;
   }

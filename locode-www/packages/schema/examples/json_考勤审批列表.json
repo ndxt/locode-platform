@@ -574,6 +574,7 @@
               "key": "attendanceType",
               "width": 100,
               "render": {
+                "id": "col-tag-attendance-type",
                 "component": "Tag",
                 "props": {
                   "color": "{{ item.attendanceType === 'leave' ? 'blue' : item.attendanceType === 'overtime' ? 'orange' : item.attendanceType === 'business_trip' ? 'green' : 'default' }}"
@@ -620,6 +621,7 @@
               "key": "approvalStatus",
               "width": 100,
               "render": {
+                "id": "col-tag-approval-status",
                 "component": "Tag",
                 "props": {
                   "color": "{{ item.approvalStatus === 'pending' ? 'processing' : item.approvalStatus === 'approved' ? 'success' : item.approvalStatus === 'rejected' ? 'error' : 'default' }}"
@@ -633,9 +635,11 @@
               "width": 150,
               "fixed": "right",
               "render": {
+                "id": "col-action-space",
                 "component": "Space",
                 "children": [
                   {
+                    "id": "col-btn-detail",
                     "component": "Button",
                     "props": {
                       "type": "link",
@@ -655,6 +659,7 @@
                     "children": "详情"
                   },
                   {
+                    "id": "col-btn-approve",
                     "component": "Button",
                     "if": "{{ item.approvalStatus === 'pending' }}",
                     "props": {
@@ -698,6 +703,7 @@
                     "children": "通过"
                   },
                   {
+                    "id": "col-btn-reject",
                     "component": "Button",
                     "if": "{{ item.approvalStatus === 'pending' }}",
                     "props": {
