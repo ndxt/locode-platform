@@ -510,6 +510,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
             </React.Suspense>
           ) : (
             <VariableEditorPanel
+              key={`${activeStateKey ? 'state' : 'param'}:${(activeStateKey || activeParamKey) ?? ''}`}
               type={activeStateKey ? 'state' : 'param'}
               name={(activeStateKey || activeParamKey) ?? ''}
               schema={schema}
@@ -551,13 +552,18 @@ function VariableEditorPanel({
 
   // Track whether user has made any changes (skip auto-save on mount)
   const dirtyRef = useRef(false);
-  // Keep a ref to latest schema so the effect closure doesn't depend on schema.state
+  // Stable refs to break dependency cascades and prevent infinite render loops.
+  // onPatchSchema changes identity on every parent render; putting it in deps
+  // would cause: effect fires → schema updates → parent re-renders → new
+  // onPatchSchema ref → effect fires again → infinite loop.
   const schemaRef = useRef(schema);
   schemaRef.current = schema;
+  const onPatchSchemaRef = useRef(onPatchSchema);
+  onPatchSchemaRef.current = onPatchSchema;
 
   // Auto-save only when user actually modifies values (not on initial mount)
   useEffect(() => {
-    if (!onPatchSchema || !dirtyRef.current) return;
+    if (!onPatchSchemaRef.current || !dirtyRef.current) return;
     let finalValue: any = localDefault;
     try {
       if ((localDefault.trim().startsWith('{') && localDefault.trim().endsWith('}')) ||
@@ -570,8 +576,10 @@ function VariableEditorPanel({
 
     const timer = setTimeout(() => {
       const currentSchema = schemaRef.current;
+      const patch = onPatchSchemaRef.current;
+      if (!patch) return;
       if (type === 'state') {
-        onPatchSchema({
+        patch({
           state: {
             ...currentSchema.state,
             [name]: {
@@ -582,16 +590,16 @@ function VariableEditorPanel({
           }
         });
       } else {
-        onPatchSchema({
+        patch({
           params: {
             ...currentSchema.params,
             [name]: finalValue
           }
         });
       }
-    }, 300); // 300ms debounce
+    }, 400);
     return () => clearTimeout(timer);
-  }, [localDefault, localType, name, type, onPatchSchema]);
+  }, [localDefault, localType, name, type]);
 
   return (
     <div className="flex flex-col h-full bg-bg-panel border-l border-border-ide">
