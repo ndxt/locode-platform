@@ -10,7 +10,19 @@
   },
   "state": {
     "loading": { "type": "boolean", "default": false },
-    "detail": { "type": "object", "default": {} }
+    "detail": { 
+      "type": "object", 
+      "default": {
+        "employeeName": "张三 (硬编码测试)",
+        "department": "技术研发部",
+        "attendanceType": "leave",
+        "startTime": "2026-03-25 09:00",
+        "endTime": "2026-03-26 18:00",
+        "duration": 16,
+        "reason": "家中有事需请假两天",
+        "approvalStatus": "pending"
+      } 
+    }
   },
   "methods": {
     "fetchDetail": {
@@ -40,28 +52,42 @@
       ]
     }
   },
+  "watchers": [
+    {
+      "watch": "params.id",
+      "handler": [
+        { "type": "callMethod", "name": "fetchDetail", "params": { "id": "{{ params.id }}" } }
+      ],
+      "immediate": true
+    }
+  ],
   "lifecycle": {
-    "onMount": [
-      { "type": "callMethod", "name": "fetchDetail" }
-    ]
+    "onMount": []
   },
   "body": [
     {
-      "component": "Spin",
-      "props": { "spinning": "{{ state.loading }}" },
+      "id": "root-container",
+      "component": "Container",
+      "props": { "style": { "padding": "24px" } },
       "children": [
         {
-          "component": "Descriptions",
-          "props": { "bordered": true, "column": 2 },
+          "component": "Spin",
+          "props": { "spinning": "{{ state.loading }}" },
           "children": [
-            { "component": "Descriptions.Item", "props": { "label": "员工姓名" }, "children": "{{ state.detail.employeeName }}" },
-            { "component": "Descriptions.Item", "props": { "label": "部门" },     "children": "{{ state.detail.department }}" },
-            { "component": "Descriptions.Item", "props": { "label": "考勤类型" }, "children": "{{ state.detail.attendanceType }}" },
-            { "component": "Descriptions.Item", "props": { "label": "开始时间" }, "children": "{{ state.detail.startTime }}" },
-            { "component": "Descriptions.Item", "props": { "label": "结束时间" }, "children": "{{ state.detail.endTime }}" },
-            { "component": "Descriptions.Item", "props": { "label": "时长(小时)" }, "children": "{{ state.detail.duration }}" },
-            { "component": "Descriptions.Item", "props": { "label": "事由", "span": 2 },  "children": "{{ state.detail.reason }}" },
-            { "component": "Descriptions.Item", "props": { "label": "审批状态" }, "children": "{{ state.detail.approvalStatus }}" }
+            {
+              "component": "Descriptions",
+              "props": { "bordered": true, "column": 2 },
+              "children": [
+                { "component": "Descriptions.Item", "props": { "label": "员工姓名" }, "children": "{{ state.detail.employeeName }}" },
+                { "component": "Descriptions.Item", "props": { "label": "部门" },     "children": "{{ state.detail.department }}" },
+                { "component": "Descriptions.Item", "props": { "label": "考勤类型" }, "children": "{{ state.detail.attendanceType }}" },
+                { "component": "Descriptions.Item", "props": { "label": "开始时间" }, "children": "{{ state.detail.startTime }}" },
+                { "component": "Descriptions.Item", "props": { "label": "结束时间" }, "children": "{{ state.detail.endTime }}" },
+                { "component": "Descriptions.Item", "props": { "label": "时长(小时)" }, "children": "{{ state.detail.duration }}" },
+                { "component": "Descriptions.Item", "props": { "label": "事由", "span": 2 },  "children": "{{ state.detail.reason }}" },
+                { "component": "Descriptions.Item", "props": { "label": "审批状态" }, "children": "{{ state.detail.approvalStatus }}" }
+              ]
+            }
           ]
         }
       ]

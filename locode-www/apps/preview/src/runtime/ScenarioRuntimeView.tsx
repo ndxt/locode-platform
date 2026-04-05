@@ -32,6 +32,7 @@ export interface ScenarioRuntimeViewProps {
   debugRunEpoch?: number;
   activeSubviewTreeId?: string;
   forcedOpenDialogId?: string;
+  mockParams?: Record<string, unknown>;
 }
 
 export function ScenarioRuntimeView({
@@ -42,6 +43,7 @@ export function ScenarioRuntimeView({
   debugActive = false,
   activeSubviewTreeId,
   forcedOpenDialogId,
+  mockParams,
 }: ScenarioRuntimeViewProps) {
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
@@ -101,6 +103,7 @@ export function ScenarioRuntimeView({
         }
       : {}),
     gatewayLoader,
+    ...(mockParams ? { params: mockParams } : {}),
   });
 
   useEffect(() => {

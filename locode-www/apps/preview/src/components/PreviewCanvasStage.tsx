@@ -1,6 +1,7 @@
 import { ScenarioRuntimeView } from '../runtime/ScenarioRuntimeView';
 import type { PageSchema } from '@shenbi/schema';
-import { usePageDebugRuntimeContext } from '@shenbi/editor-ui';
+import { usePageDebugRuntimeContext, usePageDebugStore } from '@shenbi/editor-ui';
+import { useMemo } from 'react';
 
 interface PreviewCanvasStageProps {
   appMode: string;
@@ -35,6 +36,15 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
   const runtimeDebugContext = usePageDebugRuntimeContext();
   const effectiveDebugActive = debugActive ?? runtimeDebugContext.debugActive;
   const effectiveDebugRunEpoch = debugRunEpoch ?? runtimeDebugContext.debugRunEpoch;
+  const currentFileId = fileId ?? activeScenario;
+  const mockParamsJson = usePageDebugStore((state) => state.files[currentFileId]?.mockParamsJson);
+  const mockParams = useMemo(() => {
+    try {
+      return mockParamsJson ? JSON.parse(mockParamsJson) : undefined;
+    } catch {
+      return undefined;
+    }
+  }, [mockParamsJson]);
 
   return (
     <div className="relative min-h-full">
@@ -45,7 +55,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
       ) : null}
       <div className={shellGenerationLock ? 'pointer-events-none select-none' : undefined}>
         <ScenarioRuntimeView
-          key={`${appMode}:${fileId ?? activeScenario}:${effectiveDebugRunEpoch}`}
+          key={`${appMode}:${currentFileId}:${effectiveDebugRunEpoch}:${mockParamsJson || ''}`}
           schema={schema}
           {...(fileId !== undefined ? { fileId } : {})}
           debugActive={effectiveDebugActive}
@@ -54,6 +64,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
           {...(fileLoader ? { fileLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
+          {...(mockParams ? { mockParams } : {})}
         />
       </div>
     </div>
