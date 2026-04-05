@@ -16,7 +16,7 @@ import {
   MethodBindInput,
   VariableSelectInput,
 } from '@shenbi/expression-input';
-import { ArrowRight, Code, GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Code, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -1042,24 +1042,7 @@ interface EventSetterProps {
   onPatchEvents?: (patch: Record<string, unknown>) => void;
 }
 
-function formatActions(actions: unknown): string {
-  if (!actions) {
-    return '[]';
-  }
-  try {
-    return JSON.stringify(actions, null, 2);
-  } catch {
-    return '[]';
-  }
-}
 
-function parseActionChain(raw: string): ActionChain {
-  const parsed = JSON.parse(raw) as unknown;
-  if (!Array.isArray(parsed)) {
-    throw new Error(i18n.t('pluginSetter:errors.eventActionsMustBeArray'));
-  }
-  return parsed as ActionChain;
-}
 
 function readBoundMethodName(actions: unknown): string {
   if (!Array.isArray(actions) || actions.length !== 1) {
@@ -1194,20 +1177,11 @@ function hasMethodWriteToPath(methodBody: ActionChain | undefined, sourcePath: s
 
 function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [errorByEvent, setErrorByEvent] = useState<Record<string, string | undefined>>({});
-  const [advancedByEvent, setAdvancedByEvent] = useState<Record<string, boolean>>({});
   const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
   const [showPageEvents, setShowPageEvents] = useState(false);
 
   const availableMethods = Object.keys(schema?.methods ?? {});
   const rootSelected = isRootSelection(selectedNode, schema);
-
-  useEffect(() => {
-    setDrafts({});
-    setErrorByEvent({});
-    setAdvancedByEvent({});
-  }, [selectedNode?.id, selectedNode?.component]);
 
   useEffect(() => {
     setShowPageEvents(!selectedNode || rootSelected);
@@ -1491,85 +1465,24 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
           ) : null}
 
           {eventEntries.map(([eventName, actions]) => {
-        const rawValue = drafts[eventName] ?? formatActions(actions);
-        const error = errorByEvent[eventName];
         const simpleBoundMethod = readBoundMethodName(actions);
-        const hasComplexChain = Array.isArray(actions) && actions.length > 0 && !simpleBoundMethod;
-        const advancedMode = advancedByEvent[eventName] ?? hasComplexChain;
-        const actionsCount = Array.isArray(actions)
-          ? t('events.actionsCount', { count: actions.length })
-          : t('events.oneAction');
         return (
           <div key={eventName} className="rounded border border-border-ide/70 bg-bg-canvas">
-            <div className="p-2 flex flex-col gap-2">
-              <div className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-2">
+            <div className="p-2">
+              <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
                 <span className="text-[12px] text-text-primary/90">{eventName}</span>
-                {!advancedMode ? (
-                  <MethodBindInput
-                    value={simpleBoundMethod}
-                    methods={availableMethods}
-                    placeholder="bind method..."
-                    ariaLabel={`${eventName} method bind`}
-                    onChange={(method) => {
-                      const methodName = method.trim();
-                      const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
-                      onPatchEvents?.({ [eventName]: nextChain });
-                      setDrafts((prev) => ({ ...prev, [eventName]: formatActions(nextChain) }));
-                      setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
-                    }}
-                  />
-                ) : (
-                  <span className="text-[11px] text-text-secondary">{actionsCount}</span>
-                )}
-                <button
-                  type="button"
-                  className="rounded border border-border-ide px-2 py-0.5 text-[10px] hover:border-primary/50 hover:text-primary transition-colors"
-                  onClick={() => {
-                    setAdvancedByEvent((prev) => ({ ...prev, [eventName]: !advancedMode }));
-                    if (!advancedMode) {
-                      setDrafts((prev) => ({ ...prev, [eventName]: formatActions(actions) }));
-                    } else {
-                      setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
-                    }
+                <MethodBindInput
+                  value={simpleBoundMethod}
+                  methods={availableMethods}
+                  placeholder="bind method..."
+                  ariaLabel={`${eventName} method bind`}
+                  onChange={(method) => {
+                    const methodName = method.trim();
+                    const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
+                    onPatchEvents?.({ [eventName]: nextChain });
                   }}
-                >
-                  {advancedMode ? t('events.simpleMode', { defaultValue: '简化' }) : 'JSON'}
-                </button>
+                />
               </div>
-              {!advancedMode ? (
-                null
-              ) : (
-                <>
-                  <ExpressionInput
-                    value={rawValue}
-                    ariaLabel={`${eventName} actions`}
-                    onChange={(text) => {
-                      setDrafts((prev) => ({ ...prev, [eventName]: text }));
-                    }}
-                    onBlur={() => {
-                      const currentText = drafts[eventName] ?? rawValue;
-                      try {
-                        const nextChain = parseActionChain(currentText);
-                        onPatchEvents?.({ [eventName]: nextChain });
-                        setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
-                      } catch (error) {
-                        const message = error instanceof Error ? error.message : t('errors.eventJsonParseFailed');
-                        setErrorByEvent((prev) => ({ ...prev, [eventName]: message }));
-                      }
-                    }}
-                    schema={schema}
-                    singleLine={false}
-                    className="w-full min-h-[104px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-                  />
-                  {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-text-secondary bg-bg-sidebar p-1.5 rounded border border-border-ide border-dashed">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <GripVertical size={12} className="text-text-secondary shrink-0" />
-                      <div className="truncate">{t('events.editHint')}</div>
-                    </div>
-                  </div>
-                </>
-              )}
             </div>
           </div>
         );

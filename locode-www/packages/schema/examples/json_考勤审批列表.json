@@ -309,6 +309,70 @@
           "payload": "{{ params.record }}"
         }
       ]
+    },
+    "handleApproveRow": {
+      "params": ["record"],
+      "body": [
+        {
+          "type": "confirm",
+          "title": "审批确认",
+          "content": "{{ '确认通过 ' + params.record.employeeName + ' 的' + (params.record.attendanceType === 'leave' ? '请假' : '考勤') + '申请？' }}",
+          "onOk": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "attendance-approve",
+              "data": "{{ { id: params.record.id } }}",
+              "onSuccess": [
+                {
+                  "type": "message",
+                  "level": "success",
+                  "content": "审批通过"
+                },
+                {
+                  "type": "callMethod",
+                  "name": "query"
+                }
+              ],
+              "onError": [
+                {
+                  "type": "message",
+                  "level": "error",
+                  "content": "{{ '操作失败: ' + error.message }}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "handleRejectRow": {
+      "params": ["record"],
+      "body": [
+        {
+          "type": "confirm",
+          "confirmType": "warning",
+          "title": "驳回确认",
+          "content": "{{ '确认驳回 ' + params.record.employeeName + ' 的申请？' }}",
+          "onOk": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "attendance-reject",
+              "data": "{{ { id: params.record.id } }}",
+              "onSuccess": [
+                {
+                  "type": "message",
+                  "level": "success",
+                  "content": "已驳回"
+                },
+                {
+                  "type": "callMethod",
+                  "name": "query"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   },
   "lifecycle": {
@@ -669,34 +733,11 @@
                     "events": {
                       "onClick": [
                         {
-                          "type": "confirm",
-                          "title": "审批确认",
-                          "content": "{{ '确认通过 ' + item.employeeName + ' 的' + (item.attendanceType === 'leave' ? '请假' : '考勤') + '申请？' }}",
-                          "onOk": [
-                            {
-                              "type": "callGateway",
-                              "gatewayFileId": "attendance-approve",
-                              "data": "{{ { id: item.id } }}",
-                              "onSuccess": [
-                                {
-                                  "type": "message",
-                                  "level": "success",
-                                  "content": "审批通过"
-                                },
-                                {
-                                  "type": "callMethod",
-                                  "name": "query"
-                                }
-                              ],
-                              "onError": [
-                                {
-                                  "type": "message",
-                                  "level": "error",
-                                  "content": "{{ '操作失败: ' + error.message }}"
-                                }
-                              ]
-                            }
-                          ]
+                          "type": "callMethod",
+                          "name": "handleApproveRow",
+                          "params": {
+                            "record": "{{ item }}"
+                          }
                         }
                       ]
                     },
@@ -714,28 +755,11 @@
                     "events": {
                       "onClick": [
                         {
-                          "type": "confirm",
-                          "confirmType": "warning",
-                          "title": "驳回确认",
-                          "content": "{{ '确认驳回 ' + item.employeeName + ' 的申请？' }}",
-                          "onOk": [
-                            {
-                              "type": "callGateway",
-                              "gatewayFileId": "attendance-reject",
-                              "data": "{{ { id: item.id } }}",
-                              "onSuccess": [
-                                {
-                                  "type": "message",
-                                  "level": "success",
-                                  "content": "已驳回"
-                                },
-                                {
-                                  "type": "callMethod",
-                                  "name": "query"
-                                }
-                              ]
-                            }
-                          ]
+                          "type": "callMethod",
+                          "name": "handleRejectRow",
+                          "params": {
+                            "record": "{{ item }}"
+                          }
                         }
                       ]
                     },
