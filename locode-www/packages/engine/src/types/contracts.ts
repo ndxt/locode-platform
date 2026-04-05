@@ -86,4 +86,6 @@ export interface ShenbiContextValue {
   getPopupContainer?: () => HTMLElement;
   /** 加载子页面 Schema 的加载器，由宿主环境（如编辑器或预览桌面）提供 */
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
+  /** 加载 Gateway 文档的加载器，嵌套页面（Model）需继承此配置以支持 callGateway 动作 */
+  gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
 }

@@ -14,6 +14,7 @@ export interface ShenbiPageProps {
   activeSubviewTreeId?: string;
   forcedOpenDialogId?: string;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
+  gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
 }
 
 export function ShenbiPage({
@@ -26,6 +27,7 @@ export function ShenbiPage({
   activeSubviewTreeId,
   forcedOpenDialogId,
   fileLoader,
+  gatewayLoader,
 }: ShenbiPageProps): ReactElement | null {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleContainerRef = useCallback((element: HTMLDivElement | null) => {
@@ -43,8 +45,9 @@ export function ShenbiPage({
       resolver,
       getPopupContainer,
       ...(fileLoader ? { fileLoader } : {}),
+      ...(gatewayLoader ? { gatewayLoader } : {}),
     }),
-    [runtime, resolver, getPopupContainer, fileLoader],
+    [runtime, resolver, getPopupContainer, fileLoader, gatewayLoader],
   );
 
   const resolvedDialogs = useMemo<CompiledNode[] | undefined>(() => {

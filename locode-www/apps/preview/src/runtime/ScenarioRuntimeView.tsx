@@ -163,6 +163,7 @@ export function ScenarioRuntimeView({
           compiledDialogs={compiledDialogs as any}
           onRootReady={setPageRoot}
           {...(fileLoader ? { fileLoader } : {})}
+          {...(gatewayLoader ? { gatewayLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
         />

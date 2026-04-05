@@ -105,6 +105,9 @@ interface ModelContentProps {
 }
 
 function ModelContent({ schema, hostParams, eventHandlers, resolver }: ModelContentProps): ReactElement | null {
+  // 从父级 ShenbiContext 继承 gatewayLoader 和 fileLoader
+  const parentCtx = useShenbi();
+
   // 保持 eventHandlers 的稳定引用，避免子运行时不必要的重建
   const handlersRef = useRef(eventHandlers);
   handlersRef.current = eventHandlers;
@@ -122,6 +125,7 @@ function ModelContent({ schema, hostParams, eventHandlers, resolver }: ModelCont
   const runtime = usePageRuntime(schema, {
     params: hostParams,
     onEmit,
+    ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
   });
 
   const compiledBody = useMemo(() => {
@@ -129,8 +133,13 @@ function ModelContent({ schema, hostParams, eventHandlers, resolver }: ModelCont
   }, [schema.body, resolver]);
 
   const contextValue = useMemo(
-    () => ({ runtime, resolver }),
-    [runtime, resolver],
+    () => ({
+      runtime,
+      resolver,
+      ...(parentCtx.fileLoader ? { fileLoader: parentCtx.fileLoader } : {}),
+      ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
+    }),
+    [runtime, resolver, parentCtx.fileLoader, parentCtx.gatewayLoader],
   );
 
   const elements = Array.isArray(compiledBody)
