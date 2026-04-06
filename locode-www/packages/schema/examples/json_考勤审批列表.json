@@ -310,6 +310,30 @@
         }
       ]
     },
+    "handleOpenForm": {
+      "params": [],
+      "body": [
+        {
+          "type": "modal",
+          "id": "attendance-form",
+          "open": true,
+          "payload": {}
+        }
+      ]
+    },
+    "handleEditRow": {
+      "params": [
+        "record"
+      ],
+      "body": [
+        {
+          "type": "modal",
+          "id": "attendance-form",
+          "open": true,
+          "payload": "{{ params.record }}"
+        }
+      ]
+    },
     "handleApproveRow": {
       "params": [
         "record"
@@ -567,6 +591,22 @@
             "align": "end"
           },
           "children": [
+          {
+            "component": "Button",
+            "props": {
+              "type": "default"
+            },
+            "events": {
+              "onClick": [
+                {
+                  "type": "callMethod",
+                  "name": "handleOpenForm"
+                }
+              ]
+            },
+            "children": "新增",
+            "id": "node-add-attendance"
+          },
             {
               "component": "Button",
               "props": {
@@ -765,6 +805,26 @@
                     "children": "详情"
                   },
                   {
+                    "id": "col-btn-edit",
+                    "component": "Button",
+                    "props": {
+                      "type": "link",
+                      "size": "small"
+                    },
+                    "events": {
+                      "onClick": [
+                        {
+                          "type": "callMethod",
+                          "name": "handleEditRow",
+                          "params": {
+                            "record": "{{ item }}"
+                          }
+                        }
+                      ]
+                    },
+                    "children": "编辑"
+                  },
+                  {
                     "id": "col-btn-approve",
                     "component": "Button",
                     "if": "{{ item.approvalStatus === 'pending' }}",
@@ -837,6 +897,34 @@
     }
   ],
   "dialogs": [
+    {
+      "id": "attendance-form",
+      "component": "Modal",
+      "props": {
+        "title": "{{ state.__dialogPayloads?.['attendance-form']?.id ? '编辑考勤' : '新增考勤' }}",
+        "width": 640,
+        "open": "{{ state.__modal_attendance_form || false }}"
+      },
+      "events": {
+        "onCancel": [
+          {
+            "type": "modal",
+            "id": "attendance-form",
+            "open": false
+          }
+        ]
+      },
+      "children": [
+        {
+          "component": "Model",
+          "props": {
+            "fileId": "attendance-form-page",
+            "params": "{{ state.__dialogPayloads?.['attendance-form'] || {} }}"
+          },
+          "id": "node-attendance-form"
+        }
+      ]
+    },
     {
       "id": "attendance-detail",
       "component": "Drawer",

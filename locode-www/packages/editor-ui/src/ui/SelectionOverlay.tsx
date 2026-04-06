@@ -61,15 +61,33 @@ function computeRelativeRect(
   target: Element,
   surface: CanvasSurfaceHandle,
 ): OverlayRect {
-  const rect = surface.getRelativeRect(target);
+  // Ant Design 的 Modal/Drawer root 容器是全屏定位的，需要找到真正的可见内容元素
+  const resolved = resolveOverlayContent(target);
+  const rect = surface.getRelativeRect(resolved);
   if (rect.width === 0 && rect.height === 0) {
     return EMPTY_RECT;
   }
   return rect;
 }
 
+/**
+ * 对 Modal/Drawer 的 root 容器，向下查找真正的可见内容元素。
+ * 避免选中框覆盖整个画布。
+ */
+function resolveOverlayContent(el: Element): Element {
+  const componentType = el.getAttribute('data-shenbi-component-type');
+  if (componentType === 'Modal') {
+    return el.querySelector('.ant-modal') ?? el;
+  }
+  if (componentType === 'Drawer') {
+    return el.querySelector('.ant-drawer-content-wrapper') ?? el;
+  }
+  return el;
+}
+
 function findNodeElement(surface: CanvasSurfaceHandle, nodeId: string): Element | null {
-  return surface.findNodeElement(nodeId);
+  const el = surface.findNodeElement(nodeId);
+  return el ? resolveOverlayContent(el) : null;
 }
 
 function getComponentType(element: Element): string {

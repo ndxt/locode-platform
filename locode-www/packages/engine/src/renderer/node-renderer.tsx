@@ -350,6 +350,12 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
       }
     }
 
+    // Modal 自动注入 onOk：如果用户未绑定 onOk，默认行为与 onCancel 一致（关闭弹窗）。
+    // 这样 Ant Design Modal 底部的「确定」按钮开箱即用。
+    if (!isDrawer && typeof resolvedProps.onOk !== 'function') {
+      resolvedProps.onOk = resolvedProps.onCancel;
+    }
+
     // ----- 编辑模式特殊对待 (放在最后，防止被前面的 state 或默认逻辑覆盖) -----
     if (extraContext?.__isForcedOpen || extraContext?.__isDrillIn) {
       resolvedProps.open = true;

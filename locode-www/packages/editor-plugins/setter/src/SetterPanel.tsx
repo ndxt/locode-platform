@@ -16,7 +16,7 @@ import {
   MethodBindInput,
   VariableSelectInput,
 } from '@shenbi/expression-input';
-import { ArrowRight, Code, Link2, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, CircleHelp, Code, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -602,6 +602,7 @@ function PropsGroup({
               <div key={propName} className="flex flex-col gap-1">
                 <PropertyField
                   label={propName}
+                  propKey={propName}
                   value={rawName}
                   schema={schema}
                   isExpression={Boolean(propMeta.allowExpression)}
@@ -668,7 +669,6 @@ function PropsGroup({
                   }}
                 />
                 {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-                {propMeta.description ? <div className="text-[10px] text-text-muted">{propMeta.description}</div> : null}
               </div>
             );
           }
@@ -699,6 +699,7 @@ function PropsGroup({
             <div key={propName} className="flex flex-col gap-1">
               <PropertyField
                 label={propName}
+                propKey={propName}
                 value={controlType === 'checkbox' ? Boolean(currentValue) : rawValue}
                 schema={schema}
                 isExpression={Boolean(propMeta.allowExpression)}
@@ -1581,6 +1582,7 @@ function SetterGroup({ title, children }: { title: string; children: React.React
 
 interface PropertyFieldProps {
   label: string;
+  propKey?: string; // 原始英文属性名，用于 hover tooltip
   value: string | boolean;
   schema?: PageSchema | undefined;
   controlType?: PropControlType;
@@ -1597,6 +1599,7 @@ interface PropertyFieldProps {
 
 function PropertyField({
   label,
+  propKey,
   value,
   schema,
   controlType = 'input',
@@ -1611,6 +1614,8 @@ function PropertyField({
   onCommit,
 }: PropertyFieldProps) {
   const { t } = useTranslation('pluginSetter');
+  // 使用翻译后的标签，若没有翻译则回退到原始 label
+  const displayLabel = t(`propLabels.${label}`, label);
   const inputId = `setter-${label}`;
   const displayValue = typeof value === 'boolean' ? String(value) : value;
   const expressionDraftRef = React.useRef(displayValue);
@@ -1625,11 +1630,17 @@ function PropertyField({
     <div className="flex flex-col">
       <label
         htmlFor={inputId}
+        title={propKey ?? label} // hover 显示英文 key
         className="text-[10px] text-text-secondary uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden"
       >
-        <span className="truncate">
-          {label}
+        <span className="truncate flex items-center gap-1">
+          {displayLabel}
           {required ? ' *' : ''}
+          {description ? (
+            <span title={t(`propDescriptions.${label}`, description)} className="text-text-muted cursor-help">
+              <CircleHelp size={10} />
+            </span>
+          ) : null}
         </span>
         {isExpression ? (
           <span className="bg-yellow-500/20 text-yellow-500 rounded px-1 flex items-center gap-0.5 ml-2 shrink-0">
@@ -1640,7 +1651,7 @@ function PropertyField({
         {canReset ? (
           <button
             type="button"
-            aria-label={`${label}-reset`}
+            aria-label={`${displayLabel}-reset`}
             onClick={onReset}
             className="ml-2 rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
           >
@@ -1777,7 +1788,6 @@ function PropertyField({
           />
         ) : null}
       </div>
-      {description ? <span className="text-[10px] text-text-secondary mt-1">{description}</span> : null}
     </div>
   );
 }
