@@ -9,42 +9,13 @@
     <template #title>
       <a-tabs v-model:activeKey="mode" :tabBarStyle="{ margin: 0 }">
         <a-tab-pane key="1" tab="表结构设计" />
-        <a-tab-pane key="2" tab="元数据维护" />
-        <a-tab-pane key="3" tab="数据管理" disabled />
+        <a-tab-pane key="2" tab="元数据维护" :disabled="!row" />
+        <a-tab-pane key="3" tab="数据管理" :disabled="!row" />
       </a-tabs>
     </template>
-    <div v-if="mode === '1'" class="panel_div">
-      <div class="left">
-        <Form ref="FormRef" :items="setTableItem({ applicationId, isEdit: !!row })" :data="formData" :disabled="loading"
-          :labelCol="{ span: 4 }">
-          <template #tableName>
-            <a-input v-model:value="formData.tableName">
-              <template #suffix>
-                <TranslationOutlined v-if="!translateLoading" class="blue" :class="{ ban: !formData.tableLabelName }"
-                  @click="translateEn" style="font-size: 20px" />
-                <LoadingOutlined v-else class="blue" style="font-size: 20px" />
-              </template>
-            </a-input>
-          </template>
-        </Form>
-      </div>
-      <div class="right">
-        <a-tabs v-model:activeKey="active">
-          <a-tab-pane key="1" tab="字段明细" />
-          <a-tab-pane key="2" tab="索引" />
-          <a-tab-pane key="3" tab="DDL" :disabled="!formData.tableId" />
-        </a-tabs>
-        <SetFieldList v-if="active === '1'" :formData="formData" />
-        <SetFieldIndex v-else-if="active === '2'" :formData="formData" />
-        <SetFieldCode v-else-if="active === '3'" :formData="formData" language="sql" />
-      </div>
-    </div>
-    <div v-else-if="mode === '2'" class="panel_div">
-
-    </div>
-    <div v-else-if="mode === '3'" class="panel_div">
-
-    </div>
+    <ResetTable v-if="mode === '1'" ref="ResetTableRef" :loading="loading" :formData="formData" />
+    <UpdateTable v-else-if="mode === '2'" ref="UpdateTableRef" :loading="loading" :formData="formData" />
+    <UpdateMetadata v-else-if="mode === '3'" ref="UpdateMetadataRef" :loading="loading" :formData="formData" />
     <template #footer>
       <a-button @click="ModalRef?.cancel()">取消</a-button>
       <a-button class="orange" :loading="loading" @click="ModalRef?.ok({ publish: true })">确定并发布</a-button>
@@ -54,64 +25,42 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue';
-import { useStore } from 'vuex'
+import { ref, reactive } from 'vue';
 import { message } from 'ant-design-vue';
 import { tableApi } from '@/api';
-import { translate } from '@/utils';
-import { Modal, Form, SetFieldList, SetFieldIndex, SetFieldCode } from '@/components';
-import { setTableItem } from '../form_items';
+import { Modal, ResetTable, UpdateTable, UpdateMetadata } from '@/components';
 
 const props = defineProps({
+  serviceId: String,
   row: Object,
   applicationId: { type: String, default: '' },
 });
 const emits = defineEmits(['ok']);
 const ModalRef = ref(null);
-const FormRef = ref(null);
-const store = useStore()
-const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const ResetTableRef = ref(null);
+const UpdateTableRef = ref(null);
+const UpdateMetadataRef = ref(null);
 const loading = ref(false);
-const translateLoading = ref(false);
 const mode = ref('1');
-const active = ref('1');
 const formData = reactive({});
 const after = async (read) => {
-  const { row } = props;
+  mode.value = '1'
+  const { serviceId, row } = props;
   if (row) {
     const { code, data } = await tableApi.get(row.tableId);
     if (code === 0) {
       Object.assign(formData, data);
-      const { metadataJson } = formData;
-      !metadataJson?.columns && (metadataJson.columns = []);
-      !metadataJson?.indexes && (metadataJson.indexes = []);
     }
   } else {
-    formData.metadataJson = {
-      columns: [
-        { index: 1, fieldType: 'string', maxLength: '32' },
-        { index: 2, fieldType: 'string', maxLength: '32' },
-        { index: 3, fieldType: 'string', maxLength: '32' },
-        { index: 4, fieldType: 'string', maxLength: '32' },
-        { index: 5, fieldType: 'string', maxLength: '32' },
-      ],
-      indexes: [],
-    };
+    Object.assign(formData, {
+      serviceId,
+      databaseId: props.selectedResourceId || undefined,
+    });
   }
   read();
 };
-const translateEn = async () => {
-  if (!formData.tableLabelName) return;
-  translateLoading.value = true;
-  const en = await translate(formData.tableLabelName, topUnit.value);
-  if (en) {
-    formData.tableName = en;
-    await FormRef.value.Form.validateFields(['tableName']);
-  }
-  translateLoading.value = false;
-};
 const submit = async ({ publish } = {}) => {
-  await FormRef.value.Form.validateFields();
+  await ResetTableRef.value?.Form().validateFields();
   const { metadataJson: { columns } = {} } = formData;
   if (!columns || !columns.length) {
     message.error('表字段不能为空');
@@ -134,7 +83,7 @@ const submit = async ({ publish } = {}) => {
   loading.value = false;
 };
 const close = () => {
-  FormRef.value?.Form.resetFields();
+  ResetTableRef.value?.Form().resetFields();
   loading.value = false;
 };
 const open = () => ModalRef.value?.open();
@@ -142,25 +91,4 @@ const open = () => ModalRef.value?.open();
 defineExpose({ open });
 </script>
 
-<style scoped lang="less">
-.panel_div {
-  flex: auto;
-  display: flex;
-  overflow: hidden;
-
-  .left {
-    width: 400px;
-    flex: none;
-    padding-right: 10px;
-    overflow: hidden auto;
-  }
-
-  .right {
-    flex: auto;
-    display: flex;
-    flex-direction: column;
-    padding-left: 10px;
-    overflow: hidden;
-  }
-}
-</style>
+<style scoped lang="less"></style>

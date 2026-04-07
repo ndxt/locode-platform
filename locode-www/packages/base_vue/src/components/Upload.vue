@@ -11,7 +11,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { fileApi } from '@/api'
@@ -28,6 +28,7 @@ const props = defineProps({
 })
 const ImageRef = ref(null)
 const store = useStore()
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const { UPLOAD_SIZE, UPLOAD_IMAGE_SUFFIX, UPLOAD_IMAGE_TYPE } = store.state.config
 const accept = props.listType !== 'text' ? UPLOAD_IMAGE_SUFFIX : ''
 const fileList = ref([])
@@ -76,11 +77,12 @@ const submit = async ({ file, onProgress, onSuccess, onError }) => {
         const { libraryId, folderPath, ok } = props
         const formData = new FormData()
         formData.append('file', file)
-        const { code, data } = await fileApi.whole({
+        const { code, data } = await fileApi.whole(formData, {
+            topUnit: topUnit.value,
+            applicationId: libraryId,
             libraryId,
             folderPath,
             fileName: file.name,
-            formData,
         }, onProgress)
         if (code === 0) {
             onSuccess()
