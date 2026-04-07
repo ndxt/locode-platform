@@ -15,7 +15,7 @@
         {{ record.loginSource || '-' }}
       </template>
       <template v-if="column.dataIndex === 'loginType'">
-        {{ record.loginType || '-' }}
+        {{ loginTypeMap[record.loginType] || record.loginType || '-' }}
       </template>
       <template v-if="column.dataIndex === 'autoLogin'">
         <a-tag :color="record.autoLogin ? 'green' : ''">{{
@@ -48,6 +48,15 @@ import { personalApi } from '@/api';
 
 const loading = ref(false);
 const list = ref([]);
+
+const loginTypeMap = {
+  A: '自动登录',
+  P: '密码',
+  T: '第三方认证',
+  E: '企业认证',
+  K: 'USB_KEY',
+  B: '生物认证',
+};
 
 const columns = [
   { title: '登录时间', dataIndex: 'loginTime', width: 180 },
