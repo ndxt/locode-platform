@@ -11,22 +11,37 @@
       </div>
     </div>
 
-    <a-descriptions>
-      <a-descriptions-item label="姓名">{{ userInfo.userName }}</a-descriptions-item>
-      <a-descriptions-item label="登录名"
-        >{{ userInfo.loginName }}
-        <SetLoginName @ok="refreshUser" />
-      </a-descriptions-item>
-      <a-descriptions-item label="手机"
-        >{{ userInfo.phoneNumber ?? '暂无' }}
-        <SetPhone @ok="refreshUser" />
-      </a-descriptions-item>
-      <a-descriptions-item label="邮箱"
-        >{{ userInfo.emailId ?? '暂无' }}
-        <SetEmail @ok="refreshUser" />
-      </a-descriptions-item>
-      <a-descriptions-item label="描述">{{ userInfo.userDesc ?? '暂无' }}</a-descriptions-item>
-    </a-descriptions>
+    <div class="user-header">
+      <div class="avatar-wrapper">
+        <a-avatar :size="80" :src="avatarUrl">
+          <template #icon><UserOutlined /></template>
+        </a-avatar>
+        <a-upload
+          :beforeUpload="beforeAvatarUpload"
+          :customRequest="uploadAvatar"
+          :showUploadList="false"
+          accept="image/*"
+        >
+          <a-button size="small" class="avatar-btn">更换头像</a-button>
+        </a-upload>
+      </div>
+      <a-descriptions>
+        <a-descriptions-item label="姓名">{{ userInfo.userName }}</a-descriptions-item>
+        <a-descriptions-item label="登录名"
+          >{{ userInfo.loginName }}
+          <SetLoginName @ok="refreshUser" />
+        </a-descriptions-item>
+        <a-descriptions-item label="手机"
+          >{{ userInfo.phoneNumber ?? '暂无' }}
+          <SetPhone @ok="refreshUser" />
+        </a-descriptions-item>
+        <a-descriptions-item label="邮箱"
+          >{{ userInfo.emailId ?? '暂无' }}
+          <SetEmail @ok="refreshUser" />
+        </a-descriptions-item>
+        <a-descriptions-item label="描述">{{ userInfo.userDesc ?? '暂无' }}</a-descriptions-item>
+      </a-descriptions>
+    </div>
 
     <a-card :activeTabKey="orgActive" :tabList="orgTabs" @tabChange="onOrgChange">
       <template #tabBarExtraContent>
@@ -77,7 +92,8 @@
 import { ref, computed, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
-import { userApi, personalApi } from '@/api';
+import { UserOutlined, FrownOutlined } from '@ant-design/icons-vue';
+import { userApi, personalApi, fileApi } from '@/api';
 import { Empty } from '@/components';
 import SetInfo from './operation/setInfo.vue';
 import SetPassword from './operation/setPassword.vue';
@@ -105,6 +121,59 @@ const userTag = computed(() => {
   return { color, text };
 });
 const refreshUser = (mode = 'info') => store.dispatch('reloadUser', mode);
+
+const avatarUrl = computed(() => {
+  const fileId = userInfo.value.avatarImage;
+  return fileId ? fileApi.downloadFile(fileId) : '';
+});
+
+const beforeAvatarUpload = (file) => {
+  const isImage = file.type.startsWith('image/');
+  if (!isImage) {
+    message.error('只能上传图片文件');
+  }
+  const isLt2M = file.size / 1024 / 1024 < 2;
+  if (!isLt2M) {
+    message.error('图片大小不能超过2MB');
+  }
+  return isImage && isLt2M;
+};
+
+const uploadAvatar = async ({ file, onSuccess, onError }) => {
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const { code, data } = await fileApi.whole({
+      topUnit: 'system',
+      applicationId: 'locode',
+      libraryId: 'locode',
+      folderPath: 'avatar',
+      fileName: file.name,
+      formData: fd,
+    });
+    if (code === 0) {
+      const { code: updateCode } = await personalApi.updateSelf({
+        ...userInfo.value,
+        avatarImage: data,
+      });
+      if (updateCode === 0) {
+        message.success('头像更新成功');
+        onSuccess();
+        refreshUser();
+      } else {
+        onError();
+        message.error('头像更新失败');
+      }
+    } else {
+      onError();
+      message.error('上传失败');
+    }
+  } catch (e) {
+    onError(e);
+    message.error('上传失败');
+  }
+};
+
 const orgTabs = [
   { key: 'O', tab: '机构/组织/团队' },
   { key: 'U', tab: '待审核租户' },
@@ -122,7 +191,7 @@ const reloadOrg = async () => {
     const { code, data } = await personalApi.applyList({
       topUnit: userInfo.value.topUnit,
       applyType: orgActive.value,
-      applyStates: orgActive.value === 'U' ? ['A', 'R'] : ['A'], // A-申请中，C-已接受，R-已拒绝，D-已撤销
+      applyStates: orgActive.value === 'U' ? ['A', 'R'] : ['A'],
     });
     code === 0 && (orgList.value = data);
   }
@@ -211,8 +280,27 @@ onMounted(reloadOrg);
     }
   }
 
-  .ant-descriptions {
+  .user-header {
+    display: flex;
+    align-items: flex-start;
     margin-bottom: 20px;
+
+    .avatar-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-right: 20px;
+      flex-shrink: 0;
+
+      .avatar-btn {
+        margin-top: 8px;
+        font-size: 12px;
+      }
+    }
+
+    .ant-descriptions {
+      flex: 1;
+    }
   }
 
   .ant-card {
