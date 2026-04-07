@@ -5,10 +5,6 @@
         <label>基本信息</label>
         <a-tag :bordered="false" :color="userTag.color">{{ userTag.text }}</a-tag>
       </div>
-      <div>
-        <SetInfo @ok="refreshUser" />
-        <SetPassword />
-      </div>
     </div>
 
     <div class="user-header">
@@ -25,22 +21,35 @@
           <a-button size="small" class="avatar-btn">更换头像</a-button>
         </a-upload>
       </div>
-      <a-descriptions>
-        <a-descriptions-item label="姓名">{{ userInfo.userName }}</a-descriptions-item>
-        <a-descriptions-item label="登录名"
-          >{{ userInfo.loginName }}
-          <SetLoginName @ok="refreshUser" />
-        </a-descriptions-item>
-        <a-descriptions-item label="手机"
-          >{{ userInfo.phoneNumber ?? '暂无' }}
-          <SetPhone @ok="refreshUser" />
-        </a-descriptions-item>
-        <a-descriptions-item label="邮箱"
-          >{{ userInfo.emailId ?? '暂无' }}
-          <SetEmail @ok="refreshUser" />
-        </a-descriptions-item>
-        <a-descriptions-item label="描述">{{ userInfo.userDesc ?? '暂无' }}</a-descriptions-item>
-      </a-descriptions>
+      <div class="user-info">
+        <a-descriptions :column="3" size="small">
+          <a-descriptions-item label="姓名">{{ userInfo.userName }}</a-descriptions-item>
+          <a-descriptions-item label="性别">{{ sexText }}</a-descriptions-item>
+          <a-descriptions-item label="生日">{{
+            userInfo.userBirthday || '暂无'
+          }}</a-descriptions-item>
+        </a-descriptions>
+        <a-descriptions :column="3" size="small" class="info-row2">
+          <a-descriptions-item label="手机"
+            >{{ userInfo.phoneNumber ?? '暂无' }}
+            <SetPhone @ok="refreshUser" />
+          </a-descriptions-item>
+          <a-descriptions-item label="邮箱"
+            >{{ userInfo.emailId ?? '暂无' }}
+            <SetEmail @ok="refreshUser" />
+          </a-descriptions-item>
+          <a-descriptions-item label="密码"
+            >******
+            <SetPassword />
+          </a-descriptions-item>
+        </a-descriptions>
+        <a-descriptions :column="1" size="small" class="info-row3">
+          <a-descriptions-item label="描述">{{ userInfo.userDesc ?? '暂无' }}</a-descriptions-item>
+        </a-descriptions>
+        <div class="info-actions" style="text-align: right">
+          <a-button size="small" @click="openSetInfo">修改基本信息</a-button>
+        </div>
+      </div>
     </div>
 
     <a-card :activeTabKey="orgActive" :tabList="orgTabs" @tabChange="onOrgChange">
@@ -85,6 +94,8 @@
       <label>登录信息</label>
     </div>
     <LoginInfos />
+
+    <SetInfo ref="SetInfoRef" @ok="refreshUser" />
   </div>
 </template>
 
@@ -95,13 +106,12 @@ import { message } from 'ant-design-vue';
 import { UserOutlined, FrownOutlined } from '@ant-design/icons-vue';
 import { userApi, personalApi, fileApi } from '@/api';
 import { Empty } from '@/components';
-import SetInfo from './operation/setInfo.vue';
-import SetPassword from './operation/setPassword.vue';
-import SetLoginName from './operation/setLoginName.vue';
-import SetPhone from './operation/setPhone.vue';
-import SetEmail from './operation/setEmail.vue';
 import JoinTenant from './operation/joinTenant.vue';
 import LoginInfos from './operation/loginInfos.vue';
+import SetInfo from './operation/setInfo.vue';
+import SetPassword from './operation/setPassword.vue';
+import SetPhone from './operation/setPhone.vue';
+import SetEmail from './operation/setEmail.vue';
 
 const store = useStore();
 const userInfo = computed(() => store.getters.userInfo);
@@ -120,7 +130,22 @@ const userTag = computed(() => {
   }
   return { color, text };
 });
+const sexText = computed(() => {
+  switch (userInfo.value.userSex) {
+    case 'M':
+      return '男';
+    case 'W':
+      return '女';
+    default:
+      return '暂无';
+  }
+});
 const refreshUser = (mode = 'info') => store.dispatch('reloadUser', mode);
+
+const SetInfoRef = ref(null);
+const SetPasswordRef = ref(null);
+const openSetInfo = () => SetInfoRef.value?.open();
+const openSetPassword = () => SetPasswordRef.value?.open();
 
 const avatarUrl = computed(() => {
   const fileId = userInfo.value.avatarImage;
@@ -298,8 +323,22 @@ onMounted(reloadOrg);
       }
     }
 
-    .ant-descriptions {
+    .user-info {
       flex: 1;
+
+      .info-row2 {
+        margin-top: 8px;
+      }
+
+      .info-row3 {
+        margin-top: 8px;
+      }
+
+      .info-actions {
+        margin-top: 16px;
+        display: flex;
+        gap: 12px;
+      }
     }
   }
 
