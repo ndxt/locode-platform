@@ -32,9 +32,8 @@ const ITEMS_BASED_COMPONENTS = new Set([
 ]);
 
 /**
- * 需要将挂载容器设置为页面根节点的覆盖层组件。
- * 自动注入 getContainer prop 指向 ShenbiPage 的容器 div，
- * 避免这些组件默认挂载到 <body>。
+ * 覆盖层组件：注入 getContainer，将 Modal/Drawer 通过 Portal 挂到 ShenbiPage 根节点
+ *（与 ConfigProvider / Dropdown 的 getPopupContainer 一致），而非 document.body 或内联 false。
  */
 const OVERLAY_COMPONENTS = new Set(['Modal', 'Drawer']);
 
@@ -316,10 +315,10 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
     resolvedProps['data-shenbi-component-type'] = node.componentType;
   }
 
-  // 强制 Modal/Drawer 不使用 Portal，直接在当前 DOM 位置渲染（即页面容器内），
-  // 而非默认挂载到 <body>。getContainer={false} 是 Ant Design 的标准用法。
   if (OVERLAY_COMPONENTS.has(node.componentType)) {
-    resolvedProps.getContainer = false;
+    if (resolvedProps.getContainer === undefined || resolvedProps.getContainer === false) {
+      resolvedProps.getContainer = getPopupContainer ?? (() => document.body);
+    }
 
     // 自动注入关闭回调：如果 open 绑定了 state 表达式且没有 onClose/onCancel，
     // 则自动生成一个将对应 state 设为 false 的处理器。
@@ -362,22 +361,41 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
       // 钻入或强制展开时，去除蒙层避免遮挡编辑操作，并强制相对画布定位
       resolvedProps.mask = false;
       if (node.componentType === 'Drawer') {
-        resolvedProps.rootStyle = { position: 'absolute', ...resolvedProps.rootStyle };
         if (extraContext?.__isDrillIn) {
           // Use size="large" to tell antd to fill the primary orientation,
           // which avoids the "height is deprecated" warning when placement is horizontal.
           resolvedProps.size = 'large';
-          // Also set explicit 100% styles to ensure it fills the absolute container
+          // 废弃 height 若来自旧 schema，会限制侧向抽屉为固定高度
+          delete resolvedProps.height;
+          // antd 6 语义 DOM；getContainer 挂到页面根后由组件自身铺满容器
           resolvedProps.styles = {
             ...resolvedProps.styles,
+            root: {
+              ...(resolvedProps.styles?.root ?? {}),
+              height: '100%',
+              minHeight: '100%',
+            },
             wrapper: {
               ...(resolvedProps.styles?.wrapper ?? {}),
               width: '100%',
               height: '100%',
             },
+            section: {
+              ...(resolvedProps.styles?.section ?? {}),
+              height: '100%',
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+            },
+            body: {
+              ...(resolvedProps.styles?.body ?? {}),
+              flex: 1,
+              minHeight: 0,
+              overflow: 'auto',
+            },
           };
         }
-        // Drawer 在 antd 中若挂载在内部容器，默认可能渲染不正确，特别是在无遮罩下
+        // 设计态无遮罩时预渲染，避免首次打开布局异常
         resolvedProps.forceRender = true;
       }
     }
@@ -725,20 +743,41 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
     : (() => {
       // Edit-mode overlay stabilization: render the real Antd Drawer/Modal
       // but with all animations disabled. Antd's internal CSS transitions
-      // and setTimeout callbacks cause infinite re-render loops when
-      // rendered inline with open=true + getContainer=false.
+      // and setTimeout callbacks can cause callback cascades when open=true.
       if (OVERLAY_COMPONENTS.has(node.componentType)
         && (extraContext?.__isForcedOpen || extraContext?.__isDrillIn)) {
-        // Disable all motion/animation to prevent callback cascades
-        resolvedProps.motion = false;
-        // Suppress CSS transition on the wrapper element
-        resolvedProps.styles = {
-          ...resolvedProps.styles,
-          wrapper: {
-            ...(resolvedProps.styles?.wrapper ?? {}),
-            transition: 'none',
-          },
-        };
+        // Disable all motion/animation to prevent callback cascades.
+        // Drawer: antd motion={false}
+        // Modal: https://ant.design/components/modal-cn — transitionName / maskTransitionName 置空；
+        // antd 6 语义 styles 为 root/mask/wrapper/container/...，无 content；须同步关掉 CSS transition。
+        if (node.componentType === 'Drawer') {
+          resolvedProps.motion = false;
+          resolvedProps.styles = {
+            ...resolvedProps.styles,
+            wrapper: {
+              ...(resolvedProps.styles?.wrapper ?? {}),
+              transition: 'none',
+              animation: 'none',
+            },
+          };
+        } else {
+          resolvedProps.transitionName = '';
+          resolvedProps.maskTransitionName = '';
+          // 避免从鼠标点击位置做 zoom 起点（仍会走 rc-dialog 动效类名）
+          resolvedProps.mousePosition = null;
+          const noMotion = { transition: 'none' as const, animation: 'none' as const };
+          resolvedProps.styles = {
+            ...resolvedProps.styles,
+            root: { ...(resolvedProps.styles?.root ?? {}), ...noMotion },
+            mask: { ...(resolvedProps.styles?.mask ?? {}), ...noMotion },
+            wrapper: { ...(resolvedProps.styles?.wrapper ?? {}), ...noMotion },
+            container: { ...(resolvedProps.styles?.container ?? {}), ...noMotion },
+            header: { ...(resolvedProps.styles?.header ?? {}), ...noMotion },
+            title: { ...(resolvedProps.styles?.title ?? {}), ...noMotion },
+            body: { ...(resolvedProps.styles?.body ?? {}), ...noMotion },
+            footer: { ...(resolvedProps.styles?.footer ?? {}), ...noMotion },
+          };
+        }
         // No-op afterOpenChange to prevent post-animation state updates
         resolvedProps.afterOpenChange = undefined;
       }

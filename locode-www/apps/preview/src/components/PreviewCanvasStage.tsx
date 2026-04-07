@@ -47,7 +47,9 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
   }, [mockParamsJson]);
 
   return (
-    <div className="relative min-h-full">
+    // min-h-full(100%) 依赖父级有明确高度，预览区父链常为 auto，会塌成内容高度；
+    // 钻入 Drawer/Modal 为绝对定位时尤其明显。改用视口最小高度，与 iframe 内 100vh 一致。
+    <div className="relative min-h-screen w-full">
       {shellGenerationLock ? (
         <div className="absolute right-3 top-3 z-20 rounded border border-blue-500/40 bg-bg-panel/90 px-3 py-1.5 text-[11px] text-text-secondary shadow-sm">
           {shellGenerationReason}

@@ -98,17 +98,19 @@ export function ShenbiPage({
       createElement(
         ShenbiContext,
         { value: contextValue },
-        createElement(
+          createElement(
           'div',
           {
             ref: handleContainerRef,
             style: {
               width: '100%',
-              minHeight: '100vh', // Fallback for absolute children in drill-in mode
+              // 钻入模式仅渲染 Drawer/Modal，子节点多为 position:absolute，不参与文档流高度。
+              // 若只用 minHeight + flex，部分环境下包含块高度异常，Drawer 的 height:100% 会塌成内容高度。
+              minHeight: '100vh',
+              height: '100vh',
               position: 'relative',
               overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
+              boxSizing: 'border-box',
             },
             'data-shenbi-page-root': true
           },

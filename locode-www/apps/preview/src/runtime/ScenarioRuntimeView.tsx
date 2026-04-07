@@ -162,7 +162,8 @@ export function ScenarioRuntimeView({
 
   return (
     <antd.ConfigProvider getPopupContainer={getPopupContainer}>
-      <antd.App>
+      {/* App 根节点随内容增高；给 Modal/Drawer 等浮层提供稳定 min 高度，避免 iframe 内百分比链断裂 */}
+      <antd.App style={{ minHeight: '100vh', width: '100%' }}>
         {messageContextHolder}
         {notificationContextHolder}
         <ShenbiPage
