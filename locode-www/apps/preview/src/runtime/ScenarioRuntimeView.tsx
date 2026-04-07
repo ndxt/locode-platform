@@ -127,6 +127,8 @@ export function ScenarioRuntimeView({
         computed: runtime.computed,
         dataSources: runtime.dataSources,
       }),
+      executeActions: runtime.executeActions,
+      getMethodNames: () => Object.keys(schema.methods ?? {}),
     });
     return () => {
       unbindRuntime(runtimeFileId);
