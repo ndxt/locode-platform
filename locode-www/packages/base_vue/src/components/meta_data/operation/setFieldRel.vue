@@ -2,7 +2,7 @@
   <Modal :title="`${row ? '修改' : '新建'}关联关系`" :width="500" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined v-if="row" class="blue" />
-      <a-button v-else class="green">新建</a-button>
+      <a-button v-else size="small">新建</a-button>
     </template>
     <Form ref="FormRef" :items="setFieldRelItem({ tableOptions })" :data="formData" :disabled="loading"
       :labelCol="{ span: 3 }" />

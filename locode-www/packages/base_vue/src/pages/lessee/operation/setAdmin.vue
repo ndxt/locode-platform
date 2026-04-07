@@ -1,101 +1,41 @@
 <template>
-  <Modal
-    ref="ModalRef"
-    :title="isEdit ? '修改管理员' : '新建管理员'"
-    :width="400"
-    :after="afterOpen"
-    :submit="submit"
-    :close="close"
-  >
+  <Modal ref="ModalRef" :title="`${isEdit ? '修改' : '新建'}管理员`" :width="400" :after="after" :submit="submit"
+    :close="close">
     <template #icon>
-      <a-button class="green">新建</a-button>
+      <EditOutlined v-if="isEdit" class="blue" />
+      <a-button v-else class="green">新建</a-button>
     </template>
-    <Form
-      ref="FormRef"
-      :items="currentItems"
-      :data="formData"
-      :disabled="loading"
-      :labelCol="{ span: 5 }"
-    >
-      <template #authParams>
-        <UnitSelect v-model:value="authParamsValue" tree-checkable :show-search="true" />
-      </template>
-    </Form>
+    <Form ref="FormRef" :items="setAdminItem({ disabledAdmin: admins.map((m) => m.userCode), isEdit, formData })"
+      :data="formData" :disabled="loading" :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, reactive } from 'vue';
 import { message } from 'ant-design-vue';
 import { tenantApi } from '@/api';
-import { Modal, Form, UnitSelect } from '@/components';
+import { Modal, Form } from '@/components';
 import { setAdminItem } from '../form_items';
 
 const props = defineProps({
   row: Object,
   admins: Array,
+  isEdit: Boolean,
 });
 const emits = defineEmits(['ok']);
-const ModalRef = ref(null);
 const FormRef = ref(null);
 const loading = ref(false);
 const formData = reactive({});
-const authParamsValue = ref([]);
-const isEdit = ref(false);
-const editData = ref(null);
-
-const currentItems = computed(() => {
-  const items = setAdminItem({
-    disabledAdmin: props.admins.map((m) => m.userCode),
-    isEdit: isEdit.value,
-  });
-  if (formData.roleCode === 'orgAdmin') {
-    const idx = items.findIndex((item) => item.key === 'authDesc');
-    items.splice(idx, 0, { key: 'authParams', label: '部门' });
+const after = (read) => {
+  const { row, isEdit } = props
+  if (isEdit) {
+    Object.assign(formData, row);
+    formData.authParams && (formData.authParams = formData.authParams.split(','))
+  } else {
+    Object.assign(formData, { topUnit: row.topUnit, tenantName: row.tenantName, authParams: [] });
   }
-  return items;
-});
-
-defineExpose({
-  open: (row) => {
-    editData.value = row || null;
-    isEdit.value = !!row;
-    Object.keys(formData).forEach((key) => delete formData[key]);
-    if (row) {
-      Object.assign(formData, { ...row });
-      authParamsValue.value = parseAuthParams(row.authParams);
-    } else {
-      Object.assign(formData, { topUnit: props.row.topUnit, tenantName: props.row.tenantName });
-      authParamsValue.value = [];
-    }
-    ModalRef.value?.open();
-  },
-});
-
-watch(
-  () => formData.roleCode,
-  (val) => {
-    if (val !== 'orgAdmin') {
-      formData.authParams = '';
-      authParamsValue.value = [];
-    }
-  },
-);
-
-const parseAuthParams = (value) => {
-  if (!value) return [];
-  return typeof value === 'string' ? value.split(',').filter(Boolean) : value;
-};
-
-const formatAuthParams = (value) => {
-  if (!value || !value.length) return '';
-  return Array.isArray(value) ? value.join(',') : value;
-};
-
-const afterOpen = (read) => {
   read();
 };
-
 const submit = async () => {
   await FormRef.value.Form.validateFields();
   loading.value = true;
@@ -103,7 +43,7 @@ const submit = async () => {
     ...formData,
     groupId: props.row.topUnit,
     topUnit: props.row.topUnit,
-    authParams: formData.roleCode === 'orgAdmin' ? formatAuthParams(authParamsValue.value) : '',
+    authParams: formData.roleCode === 'orgAdmin' ? formData.authParams?.join(',') : '',
   };
   const { code } = await tenantApi.setAdmin(submitData);
   if (code === 0) {
@@ -115,9 +55,7 @@ const submit = async () => {
 };
 
 const close = () => {
-  Object.keys(formData).forEach((key) => delete formData[key]);
-  authParamsValue.value = [];
-  isEdit.value = false;
+  FormRef.value?.Form.resetFields()
   loading.value = false;
 };
 </script>

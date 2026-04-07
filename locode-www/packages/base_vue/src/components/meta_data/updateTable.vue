@@ -8,9 +8,6 @@
       <a-tabs v-model:activeKey="active" @change="reload">
         <a-tab-pane key="1" tab="字段明细" />
         <a-tab-pane key="2" tab="关联关系" />
-        <template #rightExtra>
-          <SetFieldRel v-if="active === '2'" :parent="formData" @ok="reload" />
-        </template>
       </a-tabs>
       <Table v-if="active === '1'" ref="FieldRef" column="metadataFieldInfoColumn" :query="metaApi.listField">
         <template #mandatory="row">
@@ -26,14 +23,19 @@
           <SetFieldInfo :parent="formData" :row="row" @ok="reload" />
         </template>
       </Table>
-      <Table v-else ref="RelRef" column="metadataFieldRelColumn" :query="metaApi.listRel">
-        <template #operation="row">
-          <SetFieldRel :parent="formData" :row="row" @ok="reload" />
-          <a-popconfirm :title="`删除（${row.relationName}）？`" @confirm="removeRel(row)" placement="topRight">
-            <DeleteOutlined class="red" />
-          </a-popconfirm>
-        </template>
-      </Table>
+      <template v-else>
+        <div style="margin-bottom: 10px;">
+          <SetFieldRel :parent="formData" @ok="reload" />
+        </div>
+        <Table ref="RelRef" column="metadataFieldRelColumn" :query="metaApi.listRel">
+          <template #operation="row">
+            <SetFieldRel :parent="formData" :row="row" @ok="reload" />
+            <a-popconfirm :title="`删除（${row.relationName}）？`" @confirm="removeRel(row)" placement="topRight">
+              <DeleteOutlined class="red" />
+            </a-popconfirm>
+          </template>
+        </Table>
+      </template>
     </div>
   </div>
 </template>

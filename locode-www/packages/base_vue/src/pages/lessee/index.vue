@@ -31,25 +31,17 @@
     <Empty v-else class="center" />
     <div class="title">
       管理员
-      <SetAdmin ref="SetAdminRef" :row="current" :admins="admins" @ok="reloadAdmin" />
+      <SetAdmin :row="current" :admins="admins" @ok="reloadAdmin" />
     </div>
-    <Table
-      ref="TableRef"
-      column="systemLesseeAdminColumn"
-      :query="() => tenantApi.listAdmin(userInfo.topUnit)"
-    >
+    <Table ref="TableRef" column="systemLesseeAdminColumn" :query="() => tenantApi.listAdmin(userInfo.topUnit)">
+      <template #roleCode="row">{{ ROLE_MAP[row.roleCode] || row.roleCode }}</template>
       <template #operation="row">
-        <a @click="handleEdit(row)" v-if="row.roleCode !== 'tenantOwner'">修改</a>
-        <span v-else class="disabled-text">修改</span>
-        <a-divider type="vertical" />
-        <a-popconfirm
-          v-if="row.roleCode !== 'tenantOwner'"
-          :title="`删除管理员（${row.userName}）？`"
-          @confirm="removeAdmin(row)"
-        >
-          <a class="red">删除</a>
-        </a-popconfirm>
-        <span v-else class="disabled-text">删除</span>
+        <!-- <template v-if="row.roleCode !== 'tenantOwner'"> -->
+          <SetAdmin isEdit :row="row" :admins="admins" @ok="reloadAdmin" />
+          <a-popconfirm :title="`删除（${row.userName}）？`" @confirm="removeAdmin(row)">
+            <DeleteOutlined class="red" />
+          </a-popconfirm>
+        <!-- </template> -->
       </template>
     </Table>
     <div class="warn">
@@ -70,7 +62,6 @@ import TransferTenant from './operation/transferTenant.vue';
 import RemoveTenant from './operation/removeTenant.vue';
 
 const TableRef = ref(null);
-const SetAdminRef = ref(null);
 const store = useStore();
 const userInfo = computed(() => store.getters.userInfo);
 const current = ref({});
@@ -83,6 +74,12 @@ const tenantStatus = computed(() => {
       return { text: '异常', color: 'red' };
   }
 });
+const ROLE_MAP = {
+  tenantOwner: '租户拥有者',
+  tenantAdmin: '租户管理员',
+  orgAdmin: '组织管理员',
+  resourceAdmin: '资源管理员',
+}
 const reload = async () => {
   const { code, data } = await tenantApi.get(userInfo.value.topUnit);
   if (code === 0) {
@@ -99,9 +96,6 @@ const removeAdmin = async ({ userCode }) => {
     message.success('删除成功');
     await reloadAdmin();
   }
-};
-const handleEdit = (row) => {
-  SetAdminRef.value?.open(row);
 };
 
 watch(
@@ -130,10 +124,5 @@ watch(
     justify-content: space-evenly;
     display: flex;
   }
-}
-
-.disabled-text {
-  color: #ccc;
-  cursor: not-allowed;
 }
 </style>

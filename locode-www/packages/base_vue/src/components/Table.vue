@@ -39,10 +39,12 @@ for (const [key, module] of Object.entries(colJs)) {
 }
 const slots = useSlots()
 const columns = computed(() => {
-    const { column, trendsColumn } = props
+    const { column, trendsColumn, useOrder } = props
     let col = colData?.[column] ?? []
     if (trendsColumn && trendsColumn.length) {
-        trendsColumn.unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' })
+        if (useOrder) {
+            trendsColumn.unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' })
+        }
         col = trendsColumn
     }
     if (slots && Object.keys(slots).length) {
