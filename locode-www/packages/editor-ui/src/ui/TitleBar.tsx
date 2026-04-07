@@ -407,9 +407,15 @@ export function TitleBar({
             </div>
           )}
         </div>
-        {userAvatarUrl ? (
+        {userAvatarUrl || userName ? (
           <div className="flex items-center gap-1.5 pl-2 border-l border-border-ide ml-1">
-            <img src={userAvatarUrl} alt="" className="w-5 h-5 rounded-full" />
+            {userAvatarUrl ? (
+              <img src={userAvatarUrl} alt="" className="w-5 h-5 rounded-full" />
+            ) : (
+              <div className="w-5 h-5 rounded-full bg-[#4b9efa] text-white text-[10px] font-semibold flex items-center justify-center">
+                {(userName ?? '?').trim().charAt(0).toUpperCase()}
+              </div>
+            )}
             {userName && <span className="text-[11px] text-text-secondary">{userName}</span>}
             {onLogout && (
               <button

@@ -1,0 +1,179 @@
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+const LOCODE_API_PREFIX = '/apis/locode';
+const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
+
+export function getLocodeCache(): Record<string, unknown> {
+  if (typeof localStorage === 'undefined') {
+    return {};
+  }
+  try {
+    return JSON.parse(localStorage.getItem('locode2_store') || '{}') as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+export function setLocodeCache(patch: Record<string, unknown>): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  const cache = getLocodeCache();
+  localStorage.setItem('locode2_store', JSON.stringify({ ...cache, ...patch }));
+}
+
+export function clearLocodeAuthCache(): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  const cache = getLocodeCache();
+  delete cache.accessToken;
+  delete cache.user;
+  delete cache.loginInfo;
+  localStorage.setItem('locode2_store', JSON.stringify(cache));
+}
+
+export function setAccessToken(token: string): void {
+  if (!token || typeof localStorage === 'undefined') {
+    return;
+  }
+  setLocodeCache({ accessToken: token });
+}
+
+export function getAccessToken(): string | undefined {
+  const accessToken = getLocodeCache().accessToken;
+  return typeof accessToken === 'string' && accessToken ? accessToken : undefined;
+}
+
+function appendQuery(url: URL, query?: Record<string, unknown>): void {
+  if (!query) {
+    return;
+  }
+  for (const [key, rawValue] of Object.entries(query)) {
+    if (rawValue === undefined || rawValue === null || rawValue === '') {
+      continue;
+    }
+    if (Array.isArray(rawValue)) {
+      for (const value of rawValue) {
+        url.searchParams.append(key, String(value));
+      }
+      continue;
+    }
+    url.searchParams.set(key, String(rawValue));
+  }
+}
+
+function unwrapResponseBody(payload: unknown): unknown {
+  if (isRecord(payload) && typeof payload.code === 'number') {
+    if (payload.code !== 0) {
+      const error = new Error(
+        typeof payload.message === 'string' ? payload.message : '后台接口调用失败',
+      ) as Error & { status?: number };
+      error.status = Number(payload.code);
+      throw error;
+    }
+    return payload.data;
+  }
+  return payload;
+}
+
+export interface LocodeRequestOptions {
+  method?: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
+
+export class LocodeApiClient {
+  private resolvePath(path: string): string {
+    if (/^https?:\/\//.test(path)) {
+      return path;
+    }
+    if (path.startsWith('/apis/')) {
+      return path;
+    }
+    return `${LOCODE_API_PREFIX}${path.startsWith('/') ? path : `/${path}`}`;
+  }
+
+  async request<T>(path: string, options: LocodeRequestOptions = {}): Promise<T> {
+    const method = (options.method || 'GET').toUpperCase();
+    const url = new URL(this.resolvePath(path), window.location.origin);
+    appendQuery(url, options.query);
+
+    const headers = new Headers({
+      Accept: 'application/json',
+    });
+    const token = getAccessToken();
+    if (token) {
+      headers.set('x-auth-token', token);
+    }
+    if (options.body !== undefined && method !== 'GET' && method !== 'DELETE') {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    const response = await fetch(url.toString(), {
+      method,
+      credentials: 'include',
+      headers,
+      ...(options.body !== undefined && method !== 'GET' && method !== 'DELETE'
+        ? { body: JSON.stringify(options.body) }
+        : {}),
+    });
+
+    const nextToken = response.headers.get('x-auth-token');
+    if (nextToken) {
+      setAccessToken(nextToken);
+    }
+
+    const text = await response.text();
+    let payload: unknown = undefined;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = text;
+      }
+    }
+    const data = unwrapResponseBody(payload);
+
+    if (!response.ok) {
+      const error = new Error(
+        isRecord(payload) && typeof payload.message === 'string'
+          ? payload.message
+          : `请求失败：${response.status}`,
+      ) as Error & { status?: number };
+      error.status = response.status;
+      if (response.status === 401) {
+        clearLocodeAuthCache();
+        window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+      }
+      throw error;
+    }
+
+    return data as T;
+  }
+
+  async createObjectUrl(path: string): Promise<string> {
+    const url = new URL(this.resolvePath(path), window.location.origin);
+    const headers = new Headers();
+    const token = getAccessToken();
+    if (token) {
+      headers.set('x-auth-token', token);
+    }
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      credentials: 'include',
+      headers,
+    });
+    if (!response.ok) {
+      if (response.status === 401) {
+        clearLocodeAuthCache();
+        window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+      }
+      throw new Error(`请求失败：${response.status}`);
+    }
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+  }
+}

@@ -2,14 +2,16 @@ import React, { useState, useMemo } from 'react';
 import { Play, X, Loader2 } from 'lucide-react';
 import { createGatewayRuntime, type GatewayDocument, type GatewayRequest } from '@shenbi/engine';
 import { useExecutionStore, useRuntimeLogStore } from '@shenbi/editor-ui';
+import type { GatewayHostAdapter } from '../gateway-host-adapter';
 
 export interface GatewayTestPanelProps {
   document: GatewayDocument;
   fileId?: string;
+  hostAdapter?: GatewayHostAdapter;
   onClose: () => void;
 }
 
-export function GatewayTestPanel({ document, fileId, onClose }: GatewayTestPanelProps) {
+export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: GatewayTestPanelProps) {
   const { startExecution, setExecutionResult, lastRequestParams, setLastRequestParams, runTargetNodeId } = useExecutionStore();
   const recordGatewayExecutionResult = useRuntimeLogStore((state) => state.recordGatewayExecutionResult);
   const [running, setRunning] = useState(false);
@@ -23,7 +25,7 @@ export function GatewayTestPanel({ document, fileId, onClose }: GatewayTestPanel
   const method = (startNode?.config?.httpMethod as string) || 'GET';
   const path = (startNode?.config?.path as string) || '/';
 
-  const handleRun = () => {
+  const handleRun = async () => {
     let query: Record<string, string> = {};
     let body: any = null;
     const newErrors: Record<string, string> = {};
@@ -47,45 +49,55 @@ export function GatewayTestPanel({ document, fileId, onClose }: GatewayTestPanel
     setRunning(true);
     startExecution();
 
-    // Give UI a tick to show loader, though it's sync
-    setTimeout(() => {
-      try {
-        const runtime = createGatewayRuntime(document as any);
-        const req: GatewayRequest = {
-          method,
-          path,
-          query,
-          params: {},
-          body,
-          headers: {},
-        };
-        const res = runtime.execute(req, runTargetNodeId || undefined);
-        setExecutionResult(res);
-        recordGatewayExecutionResult(fileId ?? document.id, res, {
-          gatewayFileId: fileId ?? document.id,
-          method,
-          path,
-          query: query as Record<string, unknown>,
-          data: body,
-          headers: {},
-        });
-        onClose(); // Close the input dialog once execution is done and results are in global panel
-      } catch (err) {
-        const errorResult = {
-          status: 500,
-          data: { error: String(err) },
-          logs: [],
-          duration: 0,
-        };
-        setExecutionResult(errorResult);
-        recordGatewayExecutionResult(fileId ?? document.id, errorResult, {
-          gatewayFileId: fileId ?? document.id,
-        });
-        onClose();
-      } finally {
-        setRunning(false);
-      }
-    }, 50);
+    try {
+      const req: GatewayRequest = {
+        method,
+        path,
+        query,
+        params: {},
+        body,
+        headers: {},
+      };
+      const res = hostAdapter?.executeDocument
+        ? await hostAdapter.executeDocument(
+            req as unknown as Record<string, unknown>,
+            {
+              mode: 'debug',
+              method,
+              query: query as Record<string, unknown>,
+              headers: {},
+              ...(runTargetNodeId ? { runTargetNodeId } : {}),
+            },
+          )
+        : (() => {
+            const runtime = createGatewayRuntime(document as any);
+            return runtime.execute(req, runTargetNodeId || undefined);
+          })();
+      setExecutionResult(res as any);
+      recordGatewayExecutionResult(fileId ?? document.id, res as any, {
+        gatewayFileId: fileId ?? document.id,
+        method,
+        path,
+        query: query as Record<string, unknown>,
+        data: body,
+        headers: {},
+      });
+      onClose();
+    } catch (err) {
+      const errorResult = {
+        status: 500,
+        data: { error: String(err) },
+        logs: [],
+        duration: 0,
+      };
+      setExecutionResult(errorResult as any);
+      recordGatewayExecutionResult(fileId ?? document.id, errorResult as any, {
+        gatewayFileId: fileId ?? document.id,
+      });
+      onClose();
+    } finally {
+      setRunning(false);
+    }
   };
 
   return (

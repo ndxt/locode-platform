@@ -1,0 +1,655 @@
+import {
+  createDefaultGatewayDocument,
+  type GatewayDocumentSchema,
+} from '@shenbi/editor-plugin-gateway';
+import type {
+  FileContent,
+  FileType,
+  FSNodeMetadata,
+  VirtualFileSystemAdapter,
+} from '@shenbi/editor-core';
+import type { PageSchema } from '@shenbi/schema';
+import type { LocodeShellContext } from './context';
+import { LocodeApiClient } from './client';
+
+type ResourceType = 'module' | 'page' | 'api';
+
+interface ApplicationInfo {
+  applicationId: string;
+  appName?: string;
+  topUnit?: string;
+  projectManager?: string;
+}
+
+interface ModuleInfo {
+  moduleId: string;
+  applicationId: string;
+  preModuleId?: string;
+  moduleName: string;
+  moduleType?: string;
+  iconUri?: string;
+  orderInd?: number;
+  createTime?: unknown;
+  lastUpdateTime?: unknown;
+  topUnit?: string;
+}
+
+interface PageDraft {
+  pageId: string;
+  applicationId: string;
+  moduleId: string;
+  pageName: string;
+  pageDefinition?: unknown;
+  appPageDefinition?: unknown;
+  topUnit?: string;
+  appName?: string;
+  createTime?: unknown;
+  lastUpdateTime?: unknown;
+}
+
+interface OptApiDraft {
+  optApiId: string;
+  applicationId: string;
+  moduleId: string;
+  optName: string;
+  dataOptDescJson?: unknown;
+  topUnit?: string;
+  appName?: string;
+  createTime?: unknown;
+  lastUpdateTime?: unknown;
+}
+
+interface LocodeNodeMetadata extends FSNodeMetadata {
+  resourceType: ResourceType;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function extractList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) {
+    return value as T[];
+  }
+  if (!isRecord(value)) {
+    return [];
+  }
+  if (Array.isArray(value.list)) {
+    return value.list as T[];
+  }
+  if (Array.isArray(value.objList)) {
+    return value.objList as T[];
+  }
+  if (Array.isArray(value.records)) {
+    return value.records as T[];
+  }
+  return [];
+}
+
+function toTimestamp(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value) {
+    const time = Date.parse(value);
+    return Number.isNaN(time) ? Date.now() : time;
+  }
+  return Date.now();
+}
+
+function sortByOrder<T extends { orderInd?: number; moduleName?: string }>(items: T[]): T[] {
+  return items.slice().sort((left, right) => {
+    const orderDiff = (left.orderInd ?? 0) - (right.orderInd ?? 0);
+    if (orderDiff !== 0) {
+      return orderDiff;
+    }
+    return String(left.moduleName ?? '').localeCompare(String(right.moduleName ?? ''));
+  });
+}
+
+function parseJsonObject<T>(value: unknown, fallback: T): T {
+  if (typeof value === 'string' && value) {
+    try {
+      return JSON.parse(value) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  if (isRecord(value)) {
+    return value as T;
+  }
+  return fallback;
+}
+
+function createDefaultPageDocument(fileId: string, name: string): PageSchema {
+  return {
+    id: fileId || 'page',
+    name,
+    body: [],
+  };
+}
+
+export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
+  private readonly client = new LocodeApiClient();
+
+  private applicationInfo: ApplicationInfo | null = null;
+
+  private readonly moduleMap = new Map<string, ModuleInfo>();
+
+  private readonly pageMap = new Map<string, PageDraft>();
+
+  private readonly apiMap = new Map<string, OptApiDraft>();
+
+  private readonly nodeMap = new Map<string, LocodeNodeMetadata>();
+
+  constructor(private readonly context: LocodeShellContext) {}
+
+  async initialize(_projectId: string): Promise<void> {
+    await this.loadTree();
+  }
+
+  async listTree(_projectId: string): Promise<FSNodeMetadata[]> {
+    await this.loadTree();
+    return Array.from(this.nodeMap.values()).map((node) => ({ ...node }));
+  }
+
+  async createFile(
+    _projectId: string,
+    parentId: string | null,
+    name: string,
+    fileType: FileType,
+    content: FileContent,
+  ): Promise<FSNodeMetadata> {
+    const moduleId = this.resolveModuleId(parentId);
+    const appInfo = await this.ensureApplicationInfo();
+
+    if (fileType === 'page') {
+      const pageDefinition = JSON.stringify(content as Record<string, unknown>);
+      await this.client.request<PageDraft>('/page/info/draft', {
+        method: 'POST',
+        body: {
+          applicationId: this.context.applicationId,
+          moduleId,
+          pageName: name,
+          pageDefinition,
+          topUnit: appInfo.topUnit,
+          appName: appInfo.appName,
+        },
+      });
+    } else if (fileType === 'api') {
+      await this.client.request<OptApiDraft>('/dde/info/draft', {
+        method: 'POST',
+        body: {
+          applicationId: this.context.applicationId,
+          moduleId,
+          optName: name,
+          dataOptDescJson: content as Record<string, unknown>,
+          topUnit: appInfo.topUnit,
+          appName: appInfo.appName,
+        },
+      });
+    } else {
+      throw new Error(`locode-shell 暂不支持创建 ${fileType} 文件`);
+    }
+
+    await this.loadTree();
+    const matched = Array.from(this.nodeMap.values()).find(
+      (node) =>
+        node.parentId === moduleId && node.type === 'file' && node.fileType === fileType && node.name === name,
+    );
+    if (!matched) {
+      throw new Error('文件已创建，但未能重新定位到新节点');
+    }
+    return { ...matched };
+  }
+
+  async readFile(_projectId: string, fileId: string): Promise<FileContent> {
+    await this.loadTree();
+    const node = this.nodeMap.get(fileId);
+    if (!node || node.type !== 'file') {
+      throw new Error(`文件不存在: ${fileId}`);
+    }
+
+    if (node.fileType === 'page') {
+      const page = await this.client.request<PageDraft>(`/page/info/draft/${fileId}`);
+      this.pageMap.set(fileId, page);
+      return this.readPageContent(page);
+    }
+
+    if (node.fileType === 'api') {
+      const api = await this.client.request<OptApiDraft>(`/dde/info/draft/${fileId}`);
+      this.apiMap.set(fileId, api);
+      return this.readApiContent(api) as unknown as FileContent;
+    }
+
+    throw new Error(`locode-shell 暂不支持读取 ${node.fileType ?? 'unknown'} 文件`);
+  }
+
+  async writeFile(_projectId: string, fileId: string, content: FileContent): Promise<void> {
+    await this.loadTree();
+    const node = this.nodeMap.get(fileId);
+    if (!node || node.type !== 'file') {
+      throw new Error(`文件不存在: ${fileId}`);
+    }
+
+    if (node.fileType === 'page') {
+      const page = await this.fetchPage(fileId);
+      await this.client.request('/page/info/draft', {
+        method: 'PUT',
+        body: {
+          ...page,
+          pageId: fileId,
+          pageName: this.extractSchemaName(content, node.name),
+          pageDefinition: JSON.stringify(content),
+        },
+      });
+      await this.loadTree();
+      return;
+    }
+
+    if (node.fileType === 'api') {
+      const api = await this.fetchApi(fileId);
+      await this.client.request('/dde/info/draft', {
+        method: 'PUT',
+        body: {
+          ...api,
+          optApiId: fileId,
+          optName: this.extractSchemaName(content, node.name),
+          dataOptDescJson: content as Record<string, unknown>,
+        },
+      });
+      await this.loadTree();
+      return;
+    }
+
+    throw new Error(`locode-shell 暂不支持保存 ${node.fileType ?? 'unknown'} 文件`);
+  }
+
+  async deleteFile(_projectId: string, fileId: string): Promise<void> {
+    await this.loadTree();
+    const node = this.nodeMap.get(fileId);
+    if (!node || node.type !== 'file') {
+      throw new Error(`文件不存在: ${fileId}`);
+    }
+
+    if (node.fileType === 'page') {
+      await this.client.request(`/page/info/recycle/${fileId}`, { method: 'POST' });
+    } else if (node.fileType === 'api') {
+      await this.client.request(`/dde/info/recycle/${fileId}`, { method: 'POST' });
+    } else {
+      throw new Error(`locode-shell 暂不支持删除 ${node.fileType ?? 'unknown'} 文件`);
+    }
+
+    await this.loadTree();
+  }
+
+  async createDirectory(
+    _projectId: string,
+    parentId: string | null,
+    name: string,
+  ): Promise<FSNodeMetadata> {
+    const appInfo = await this.ensureApplicationInfo();
+    await this.client.request<ModuleInfo>('/app/module', {
+      method: 'POST',
+      body: {
+        applicationId: this.context.applicationId,
+        preModuleId: parentId ?? this.context.applicationId,
+        moduleName: name,
+        moduleType: 'O',
+        topUnit: appInfo.topUnit,
+      },
+    });
+
+    await this.loadTree();
+    const matched = Array.from(this.nodeMap.values()).find(
+      (node) =>
+        node.type === 'directory' && node.parentId === (parentId ?? null) && node.name === name,
+    );
+    if (!matched) {
+      throw new Error('模块已创建，但未能重新定位到新节点');
+    }
+    return { ...matched };
+  }
+
+  async deleteDirectory(_projectId: string, dirId: string, recursive = false): Promise<void> {
+    await this.loadTree();
+    const node = this.nodeMap.get(dirId);
+    if (!node || node.type !== 'directory') {
+      throw new Error(`目录不存在: ${dirId}`);
+    }
+
+    const childNodes = Array.from(this.nodeMap.values()).filter((item) => item.parentId === dirId);
+    if (childNodes.length > 0 && !recursive) {
+      throw new Error('目录非空，请先移除子资源');
+    }
+
+    for (const child of childNodes) {
+      if (child.type === 'file') {
+        await this.deleteFile(this.context.projectId, child.id);
+      } else {
+        await this.deleteDirectory(this.context.projectId, child.id, true);
+      }
+    }
+
+    await this.client.request(`/app/module/${dirId}`, { method: 'DELETE' });
+    await this.loadTree();
+  }
+
+  async rename(_projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
+    await this.loadTree();
+    const node = this.nodeMap.get(nodeId);
+    if (!node) {
+      throw new Error(`资源不存在: ${nodeId}`);
+    }
+
+    if (node.type === 'directory') {
+      const module = this.moduleMap.get(nodeId);
+      if (!module) {
+        throw new Error(`模块不存在: ${nodeId}`);
+      }
+      await this.client.request('/app/module', {
+        method: 'PUT',
+        body: {
+          ...module,
+          moduleName: newName,
+        },
+      });
+    } else if (node.fileType === 'page') {
+      const page = await this.fetchPage(nodeId);
+      await this.client.request('/page/info/draft', {
+        method: 'PUT',
+        body: {
+          ...page,
+          pageName: newName,
+        },
+      });
+    } else if (node.fileType === 'api') {
+      const api = await this.fetchApi(nodeId);
+      await this.client.request('/dde/info/draft', {
+        method: 'PUT',
+        body: {
+          ...api,
+          optName: newName,
+        },
+      });
+    }
+
+    await this.loadTree();
+    const nextNode = this.nodeMap.get(nodeId);
+    if (!nextNode) {
+      throw new Error('重命名后未找到资源');
+    }
+    return { ...nextNode };
+  }
+
+  async move(
+    _projectId: string,
+    nodeId: string,
+    newParentId: string | null,
+    _afterNodeId?: string | null,
+  ): Promise<FSNodeMetadata> {
+    await this.loadTree();
+    const node = this.nodeMap.get(nodeId);
+    if (!node) {
+      throw new Error(`资源不存在: ${nodeId}`);
+    }
+
+    if (node.type === 'directory') {
+      const module = this.moduleMap.get(nodeId);
+      if (!module) {
+        throw new Error(`模块不存在: ${nodeId}`);
+      }
+      await this.client.request('/app/module', {
+        method: 'PUT',
+        body: {
+          ...module,
+          preModuleId: newParentId ?? this.context.applicationId,
+        },
+      });
+    } else if (node.fileType === 'page') {
+      const page = await this.fetchPage(nodeId);
+      await this.client.request('/page/info/draft', {
+        method: 'PUT',
+        body: {
+          ...page,
+          moduleId: this.resolveModuleId(newParentId),
+        },
+      });
+    } else if (node.fileType === 'api') {
+      const api = await this.fetchApi(nodeId);
+      await this.client.request('/dde/info/draft', {
+        method: 'PUT',
+        body: {
+          ...api,
+          moduleId: this.resolveModuleId(newParentId),
+        },
+      });
+    }
+
+    await this.loadTree();
+    const nextNode = this.nodeMap.get(nodeId);
+    if (!nextNode) {
+      throw new Error('移动后未找到资源');
+    }
+    return { ...nextNode };
+  }
+
+  async getNode(_projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {
+    await this.loadTree();
+    const node = this.nodeMap.get(nodeId);
+    return node ? { ...node } : undefined;
+  }
+
+  async getNodeByPath(_projectId: string, path: string): Promise<FSNodeMetadata | undefined> {
+    await this.loadTree();
+    const node = Array.from(this.nodeMap.values()).find((item) => item.path === path);
+    return node ? { ...node } : undefined;
+  }
+
+  async executeFile(
+    _projectId: string,
+    fileId: string,
+    request: Record<string, unknown>,
+    options?: {
+      mode?: 'debug' | 'run';
+      method?: string;
+      query?: Record<string, unknown>;
+      headers?: Record<string, unknown>;
+      runTargetNodeId?: string;
+    },
+  ): Promise<{
+    status: number;
+    data: unknown;
+    logs: unknown[];
+    duration: number;
+    error?: unknown;
+  }> {
+    const startedAt = Date.now();
+    const method = (options?.method || 'POST').toUpperCase();
+    const path = `/dde/${options?.mode === 'run' ? 'run' : 'debug'}/${fileId}`;
+    const query = options?.query ?? this.extractQuery(request);
+    const body = this.extractBody(request);
+
+    try {
+      const data = await this.client.request(path, {
+        method,
+        ...(method === 'GET' || method === 'DELETE'
+          ? { query }
+          : { query, body }),
+      });
+      return {
+        status: 200,
+        data,
+        logs: [],
+        duration: Date.now() - startedAt,
+      };
+    } catch (error) {
+      return {
+        status: isRecord(error) && typeof error.status === 'number' ? error.status : 500,
+        data: { error: error instanceof Error ? error.message : String(error) },
+        logs: [],
+        duration: Date.now() - startedAt,
+        error,
+      };
+    }
+  }
+
+  private async ensureApplicationInfo(): Promise<ApplicationInfo> {
+    if (this.applicationInfo) {
+      return this.applicationInfo;
+    }
+    this.applicationInfo = await this.client.request<ApplicationInfo>(
+      `/app/info/${this.context.applicationId}`,
+    );
+    return this.applicationInfo;
+  }
+
+  private async fetchPage(pageId: string): Promise<PageDraft> {
+    const page =
+      this.pageMap.get(pageId)
+      ?? await this.client.request<PageDraft>(`/page/info/draft/${pageId}`);
+    this.pageMap.set(pageId, page);
+    return page;
+  }
+
+  private async fetchApi(optApiId: string): Promise<OptApiDraft> {
+    const api =
+      this.apiMap.get(optApiId)
+      ?? await this.client.request<OptApiDraft>(`/dde/info/draft/${optApiId}`);
+    this.apiMap.set(optApiId, api);
+    return api;
+  }
+
+  private async loadTree(): Promise<void> {
+    const appInfo = await this.ensureApplicationInfo();
+    const modules = sortByOrder(
+      extractList<ModuleInfo>(
+        await this.client.request(`/app/module/list/${this.context.applicationId}`),
+      ),
+    );
+
+    this.moduleMap.clear();
+    this.pageMap.clear();
+    this.apiMap.clear();
+    this.nodeMap.clear();
+
+    for (const module of modules) {
+      this.moduleMap.set(module.moduleId, module);
+    }
+
+    const modulePathCache = new Map<string, string>();
+    const resolveModulePath = (moduleId: string): string => {
+      const cached = modulePathCache.get(moduleId);
+      if (cached) {
+        return cached;
+      }
+      const module = this.moduleMap.get(moduleId);
+      if (!module) {
+        return '';
+      }
+      const parentModule = module.preModuleId ? this.moduleMap.get(module.preModuleId) : undefined;
+      const parentPath = parentModule ? resolveModulePath(parentModule.moduleId) : '';
+      const path = `${parentPath}/${module.moduleName}`;
+      modulePathCache.set(moduleId, path);
+      return path;
+    };
+
+    const moduleResources = await Promise.all(
+      modules.map(async (module) => ({
+        module,
+        pages: await this.client.request(`/page/info/draft/module/${module.moduleId}`, {
+          query: { pageNo: 1, pageSize: 500 },
+        }),
+        apis: await this.client.request(`/dde/info/draft/module/${module.moduleId}`, {
+          query: { pageNo: 1, pageSize: 500 },
+        }),
+      })),
+    );
+
+    for (const { module, pages, apis } of moduleResources) {
+      const modulePath = resolveModulePath(module.moduleId);
+      this.nodeMap.set(module.moduleId, {
+        id: module.moduleId,
+        name: module.moduleName,
+        type: 'directory',
+        parentId: this.moduleMap.has(module.preModuleId || '') ? module.preModuleId || null : null,
+        path: modulePath,
+        createdAt: toTimestamp(module.createTime),
+        updatedAt: toTimestamp(module.lastUpdateTime),
+        sortOrder: module.orderInd ?? 0,
+        resourceType: 'module',
+      });
+
+      for (const page of extractList<PageDraft>(pages)) {
+        this.pageMap.set(page.pageId, page);
+        this.nodeMap.set(page.pageId, {
+          id: page.pageId,
+          name: page.pageName,
+          type: 'file',
+          fileType: 'page',
+          parentId: module.moduleId,
+          path: `${modulePath}/${page.pageName}.page.json`,
+          createdAt: toTimestamp(page.createTime),
+          updatedAt: toTimestamp(page.lastUpdateTime),
+          resourceType: 'page',
+        });
+      }
+
+      for (const api of extractList<OptApiDraft>(apis)) {
+        this.apiMap.set(api.optApiId, api);
+        this.nodeMap.set(api.optApiId, {
+          id: api.optApiId,
+          name: api.optName,
+          type: 'file',
+          fileType: 'api',
+          parentId: module.moduleId,
+          path: `${modulePath}/${api.optName}.api.json`,
+          createdAt: toTimestamp(api.createTime),
+          updatedAt: toTimestamp(api.lastUpdateTime),
+          resourceType: 'api',
+        });
+      }
+    }
+
+    if (!this.context.appName && appInfo.appName) {
+      this.context.appName = appInfo.appName;
+    }
+  }
+
+  private resolveModuleId(parentId: string | null): string {
+    const moduleId = parentId ?? this.context.moduleId;
+    if (!moduleId) {
+      throw new Error('当前操作缺少目标模块，请从应用模块树打开页面或接口');
+    }
+    return moduleId;
+  }
+
+  private readPageContent(page: PageDraft): PageSchema {
+    const fallback = createDefaultPageDocument(page.pageId, page.pageName);
+    return parseJsonObject<PageSchema>(page.pageDefinition ?? page.appPageDefinition, fallback);
+  }
+
+  private readApiContent(api: OptApiDraft): GatewayDocumentSchema {
+    return parseJsonObject<GatewayDocumentSchema>(
+      api.dataOptDescJson,
+      createDefaultGatewayDocument(api.optApiId, api.optName),
+    );
+  }
+
+  private extractSchemaName(content: FileContent, fallback: string): string {
+    return isRecord(content) && typeof content.name === 'string' && content.name.trim()
+      ? content.name.trim()
+      : fallback;
+  }
+
+  private extractQuery(request: Record<string, unknown>): Record<string, unknown> {
+    return isRecord(request.query) ? request.query : {};
+  }
+
+  private extractBody(request: Record<string, unknown>): unknown {
+    if (Object.prototype.hasOwnProperty.call(request, 'body')) {
+      return request.body;
+    }
+    return request;
+  }
+}

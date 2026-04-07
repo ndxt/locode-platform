@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import {
+  type FileType,
   type EditorStateSnapshot,
   type FSTreeNode,
   buildFSTree,
@@ -73,6 +74,24 @@ export interface WorkspaceHostVfsAdapter extends Pick<
 > {
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
+  executeFile?: ((
+    projectId: string,
+    fileId: string,
+    request: Record<string, unknown>,
+    options?: {
+      mode?: 'debug' | 'run';
+      method?: string;
+      query?: Record<string, unknown>;
+      headers?: Record<string, unknown>;
+      runTargetNodeId?: string;
+    },
+  ) => Promise<{
+    status: number;
+    data: unknown;
+    logs: unknown[];
+    duration: number;
+    error?: unknown;
+  }>) | undefined;
 }
 
 export interface WorkspaceHostState {
@@ -407,7 +426,13 @@ export function useWorkspaceHost({
         content: Record<string, unknown>,
         parentId?: string,
       ) => {
-        const node = await vfs.createFile(activeProjectId, parentId ?? null, name, fileType as 'page', content);
+        const node = await vfs.createFile(
+          activeProjectId,
+          parentId ?? null,
+          name,
+          fileType as FileType,
+          content,
+        );
         refreshFsTree();
         return node.id;
       },
@@ -417,6 +442,23 @@ export function useWorkspaceHost({
       writeFile: async (fileId: string, content: Record<string, unknown>) => {
         await vfs.writeFile(activeProjectId, fileId, content);
       },
+      ...(vfs.executeFile
+        ? {
+            executeFile: async (
+              fileId: string,
+              request: Record<string, unknown>,
+              options?: {
+                mode?: 'debug' | 'run';
+                method?: string;
+                query?: Record<string, unknown>;
+                headers?: Record<string, unknown>;
+                runTargetNodeId?: string;
+              },
+            ) => {
+              return await vfs.executeFile!(activeProjectId, fileId, request, options);
+            },
+          }
+        : {}),
       queryFileOptions: (type: 'api' | 'flow' | 'page' | 'db' | 'dict') => {
         const options: any[] = [];
         const traverse = (nodes: any[]) => {

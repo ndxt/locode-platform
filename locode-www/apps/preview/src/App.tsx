@@ -7,6 +7,7 @@ import {
   TabManager,
   createEditor,
   getSchemaNodeByTreeId,
+  type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import {
   AppShell,
@@ -54,7 +55,33 @@ import { createPreviewServiceContainer } from './services';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
-export function App() {
+export interface PreviewShellAppProps {
+  workspaceId?: string;
+  vfsAdapter?: VirtualFileSystemAdapter;
+  projectId?: string;
+  title?: string;
+  subtitle?: string;
+  disableProjectChrome?: boolean;
+  enableGitlabSync?: boolean;
+  autoOpenFileId?: string;
+  userAvatarUrl?: string;
+  userName?: string;
+  onLogout?: () => void;
+}
+
+export function PreviewShellApp({
+  workspaceId = PREVIEW_WORKSPACE_ID,
+  vfsAdapter,
+  projectId,
+  title,
+  subtitle,
+  disableProjectChrome = false,
+  enableGitlabSync = true,
+  autoOpenFileId,
+  userAvatarUrl,
+  userName,
+  onLogout,
+}: PreviewShellAppProps = {}) {
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
   // After GitLab OAuth completes, the redirect_uri points back to our app.
   // The opener (main window) polls popup.closed to detect completion.
@@ -115,10 +142,11 @@ export function App() {
       window.removeEventListener('shenbi:open-project-manager', handleOpenProjectManager);
   }, []);
 
+  const usesEmbeddedProject = Boolean(projectId);
   const persistenceAdapter = useMemo(() => new LocalWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
-    () => createWorkspacePersistenceService(PREVIEW_WORKSPACE_ID, persistenceAdapter),
-    [persistenceAdapter],
+    () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
+    [persistenceAdapter, workspaceId],
   );
   const services = useMemo(() => createPreviewServiceContainer(), []);
   const { urlProjectId, navigateToProject } = useProjectIdFromUrl();
@@ -126,18 +154,33 @@ export function App() {
     gitlabService: services.gitlab,
     urlProjectId,
   });
-  const runtimeProjectId = projectState.activeProjectId ?? urlProjectId ?? '';
+  const runtimeProjectId = projectId ?? projectState.activeProjectId ?? urlProjectId ?? '';
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
   useEffect(() => {
-    if (!urlProjectId && projectState.activeProjectId && !showWelcomeOverride) {
+    if (
+      !usesEmbeddedProject
+      && !urlProjectId
+      && projectState.activeProjectId
+      && !showWelcomeOverride
+    ) {
       navigateToProject(projectState.activeProjectId);
     }
-  }, [urlProjectId, projectState.activeProjectId, showWelcomeOverride, navigateToProject]);
+  }, [
+    navigateToProject,
+    projectState.activeProjectId,
+    showWelcomeOverride,
+    urlProjectId,
+    usesEmbeddedProject,
+  ]);
 
   // Load project list for the project switcher dropdown
   useEffect(() => {
+    if (disableProjectChrome) {
+      setProjectList([]);
+      return;
+    }
     void loadProjectList().then((list) => {
       const sorted = list.sort(
         (a: ActiveProjectConfig, b: ActiveProjectConfig) => b.lastOpenedAt - a.lastOpenedAt,
@@ -151,14 +194,17 @@ export function App() {
         })),
       );
     });
-  }, [projectState.activeProjectConfig]);
+  }, [disableProjectChrome, projectState.activeProjectConfig]);
 
   // Sync browser tab title with project name
   useEffect(() => {
-    const displayName = getProjectDisplayName(projectState.activeProjectConfig);
+    const displayName = title ?? getProjectDisplayName(projectState.activeProjectConfig);
     document.title = displayName ? `${displayName} — 乐扣 IDE` : '乐扣 IDE';
-  }, [projectState.activeProjectConfig]);
-  const vfs = useMemo(() => new IndexedDBFileSystemAdapter(), []);
+  }, [projectState.activeProjectConfig, title]);
+  const vfs = useMemo(
+    () => vfsAdapter ?? new IndexedDBFileSystemAdapter(),
+    [vfsAdapter],
+  );
   const tabManager = useMemo(() => new TabManager(), []);
   const initialScenarioSnapshots = useMemo(() => createInitialScenarioSnapshots(), []);
   const initialScenarioSchemas = useMemo(() => createInitialScenarioState(), []);
@@ -339,6 +385,25 @@ export function App() {
     sessions: fileEditor.sessions!,
   });
 
+  const openedInitialFileRef = useRef(false);
+  useEffect(() => {
+    if (
+      !autoOpenFileId
+      || openedInitialFileRef.current
+      || !workspaceState.vfsInitialized
+      || workspaceState.vfsInitializationFailed
+    ) {
+      return;
+    }
+    openedInitialFileRef.current = true;
+    void fileEditor.commands.execute('tab.open', { fileId: autoOpenFileId });
+  }, [
+    autoOpenFileId,
+    fileEditor.commands,
+    workspaceState.vfsInitializationFailed,
+    workspaceState.vfsInitialized,
+  ]);
+
   const activeSchema = appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema;
   const shellSchemaName =
     appMode === 'shell' && workspaceState.tabSnapshot.tabs.length === 0
@@ -491,6 +556,7 @@ export function App() {
     previewT: previewT as (...args: any[]) => string,
     filesT: filesT as (...args: any[]) => string,
     vfs,
+    gitlabSyncEnabled: enableGitlabSync,
     executeAppCommand,
     services,
     workspace: workspaceState,
@@ -498,48 +564,78 @@ export function App() {
     project: projectState,
   });
 
+  const handleSwitchProject = useCallback(
+    async (nextProjectId: string) => {
+      const list = await loadProjectList();
+      const target = list.find(
+        (p: ActiveProjectConfig) => (p.id ?? p.vfsProjectId) === nextProjectId,
+      );
+      if (target) {
+        projectState.handleSelectProject(target);
+      }
+    },
+    [projectState],
+  );
+  const handleCreateProject = useCallback(() => {
+    setShowWelcomeOverride(true);
+    setWelcomeInitialMode('new');
+  }, []);
+  const handleCloneRepository = useCallback(() => {
+    setShowWelcomeOverride(true);
+    setWelcomeInitialMode('clone');
+  }, []);
+
   return (
     <>
       <AppShell
-        workspaceId={PREVIEW_WORKSPACE_ID}
+        workspaceId={workspaceId}
         persistenceAdapter={persistenceAdapter}
         renderMode={renderMode}
         canvasReadOnly={workspaceState.shellGenerationLock}
-        title={getProjectDisplayName(projectState.activeProjectConfig)}
+        title={title ?? getProjectDisplayName(projectState.activeProjectConfig)}
         subtitle={
-          projectState.activeProjectConfig?.gitlabProjectId
-            ? projectState.activeProjectConfig.branch
-            : undefined
+          subtitle
+          ?? (
+            projectState.activeProjectConfig?.gitlabProjectId
+              ? projectState.activeProjectConfig.branch
+              : undefined
+          )
         }
-        userAvatarUrl={projectState.gitlabUser?.avatarUrl}
-        userName={projectState.gitlabUser?.username}
-        branches={projectState.gitlabBranches.length > 0 ? projectState.gitlabBranches : undefined}
-        onBranchChange={projectState.handleBranchChange}
-        onLogout={projectState.gitlabUser ? projectState.handleLogout : undefined}
-        gitlabUrl={projectState.activeProjectConfig?.gitlabUrl}
-        onOpenProjectManager={() => setShowProjectManager(true)}
-        projectList={projectList}
+        userAvatarUrl={
+          userAvatarUrl
+          ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.avatarUrl)
+        }
+        userName={
+          userName
+          ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.username)
+        }
+        branches={
+          disableProjectChrome
+            ? undefined
+            : projectState.gitlabBranches.length > 0
+              ? projectState.gitlabBranches
+              : undefined
+        }
+        onBranchChange={disableProjectChrome ? undefined : projectState.handleBranchChange}
+        onLogout={
+          onLogout
+          ?? (
+            disableProjectChrome
+              ? undefined
+              : projectState.gitlabUser
+                ? projectState.handleLogout
+                : undefined
+          )
+        }
+        gitlabUrl={disableProjectChrome ? undefined : projectState.activeProjectConfig?.gitlabUrl}
+        onOpenProjectManager={
+          disableProjectChrome ? undefined : () => setShowProjectManager(true)
+        }
+        projectList={disableProjectChrome ? undefined : projectList}
         activeProjectId={runtimeProjectId}
-        onSwitchProject={useCallback(
-          async (projectId: string) => {
-            const list = await loadProjectList();
-            const target = list.find(
-              (p: ActiveProjectConfig) => (p.id ?? p.vfsProjectId) === projectId,
-            );
-            if (target) {
-              projectState.handleSelectProject(target);
-            }
-          },
-          [projectState],
-        )}
-        onNewProject={useCallback(() => {
-          setShowWelcomeOverride(true);
-          setWelcomeInitialMode('new');
-        }, [])}
-        onCloneRepository={useCallback(() => {
-          setShowWelcomeOverride(true);
-          setWelcomeInitialMode('clone');
-        }, [])}
+        onSwitchProject={disableProjectChrome ? undefined : handleSwitchProject}
+        onNewProject={disableProjectChrome ? undefined : handleCreateProject}
+        onCloneRepository={disableProjectChrome ? undefined : handleCloneRepository}
         sidebarProps={{
           contracts: builtinContracts,
           treeNodes: canvasState.treeNodes,
@@ -685,19 +781,21 @@ export function App() {
         />
 
 
-        <ProjectManagerDialog
-          open={showProjectManager}
-          activeProjectId={runtimeProjectId}
-          gitlabUser={projectState.gitlabUser}
-          gitlabService={services.gitlab}
-          onClose={() => setShowProjectManager(false)}
-          onSelectProject={projectState.handleSelectProject}
-          onDeleteProject={projectState.handleDeleteProject}
-        />
+        {!disableProjectChrome && (
+          <ProjectManagerDialog
+            open={showProjectManager}
+            activeProjectId={runtimeProjectId}
+            gitlabUser={projectState.gitlabUser}
+            gitlabService={services.gitlab}
+            onClose={() => setShowProjectManager(false)}
+            onSelectProject={projectState.handleSelectProject}
+            onDeleteProject={projectState.handleDeleteProject}
+          />
+        )}
       </AppShell>
 
       {DialogPortal}
-      {(projectState.isFirstLaunch || showWelcomeOverride) && (
+      {!disableProjectChrome && (projectState.isFirstLaunch || showWelcomeOverride) && (
         <WelcomeScreen
           gitlabUser={projectState.gitlabUser}
           gitlabService={services.gitlab}
@@ -719,4 +817,8 @@ export function App() {
       )}
     </>
   );
+}
+
+export function App() {
+  return <PreviewShellApp />;
 }

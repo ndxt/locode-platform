@@ -103,9 +103,8 @@ export function GatewayEditor({
       
       executionStore.startExecution();
 
-      setTimeout(() => {
+      void (async () => {
         try {
-          const runtime = createGatewayRuntime(history.document as any);
           const startNode = history.document.nodes.find(n => n.kind === 'start');
           const method = (startNode?.config?.httpMethod as string) || 'GET';
           const path = (startNode?.config?.path as string) || '/';
@@ -123,9 +122,25 @@ export function GatewayEditor({
             body,
             headers: {}
           };
-          const res = runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
-          executionStore.setExecutionResult(res);
-          recordGatewayExecutionResult(activeLogFileId, res, {
+          const res = hostAdapter?.executeDocument
+            ? await hostAdapter.executeDocument(
+                req as Record<string, unknown>,
+                {
+                  mode: 'debug',
+                  method,
+                  query: query as Record<string, unknown>,
+                  headers: {},
+                  ...(executionStore.runTargetNodeId
+                    ? { runTargetNodeId: executionStore.runTargetNodeId }
+                    : {}),
+                },
+              )
+            : (() => {
+                const runtime = createGatewayRuntime(history.document as any);
+                return runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
+              })();
+          executionStore.setExecutionResult(res as any);
+          recordGatewayExecutionResult(activeLogFileId, res as any, {
             gatewayFileId: activeLogFileId,
             method,
             path,
@@ -140,14 +155,14 @@ export function GatewayEditor({
             logs: [],
             duration: 0
           };
-          executionStore.setExecutionResult(errorResult);
-          recordGatewayExecutionResult(activeLogFileId, errorResult, {
+          executionStore.setExecutionResult(errorResult as any);
+          recordGatewayExecutionResult(activeLogFileId, errorResult as any, {
             gatewayFileId: activeLogFileId,
           });
         }
-      }, 50);
+      })();
     }
-  }, [activeLogFileId, executionStore.directExecuteId, history.document, executionStore, recordGatewayExecutionResult]);
+  }, [activeLogFileId, executionStore.directExecuteId, executionStore, history.document, hostAdapter, recordGatewayExecutionResult]);
   // Track the current file to detect real tab switches vs schema echo.
   const currentFileIdRef = useRef(hostAdapter?.fileId ?? documentSchema?.id);
 
@@ -408,6 +423,7 @@ export function GatewayEditor({
         <GatewayTestPanel
           document={history.document}
           fileId={activeLogFileId}
+          {...(hostAdapter ? { hostAdapter } : {})}
           onClose={() => setTestPanelOpen(false)}
         />
       )}
