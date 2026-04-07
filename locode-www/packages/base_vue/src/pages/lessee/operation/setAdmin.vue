@@ -19,12 +19,7 @@
       :labelCol="{ span: 5 }"
     >
       <template #authParams>
-        <UnitSelect
-          v-if="formData.roleCode === 'orgAdmin'"
-          v-model:value="authParamsValue"
-          tree-checkable
-          :show-search="true"
-        />
+        <UnitSelect v-model:value="authParamsValue" tree-checkable :show-search="true" />
       </template>
     </Form>
   </Modal>
@@ -51,31 +46,34 @@ const authParamsValue = ref([]);
 const isEdit = ref(false);
 
 const modalTitle = computed(() => (isEdit.value ? '修改管理员' : '新建管理员'));
-const currentItems = computed(() =>
-  setAdminItem({ disabledAdmin: props.admins.map((m) => m.userCode), isEdit: isEdit.value }),
-);
+const currentItems = computed(() => {
+  const items = setAdminItem({
+    disabledAdmin: props.admins.map((m) => m.userCode),
+    isEdit: isEdit.value,
+  });
+  if (formData.roleCode === 'orgAdmin') {
+    const idx = items.findIndex((item) => item.key === 'authDesc');
+    items.splice(idx, 0, { key: 'authParams', label: '部门' });
+  }
+  return items;
+});
 
 defineExpose({
   open: () => ModalRef.value?.open(),
 });
 
 const beforeOpen = async () => {
-  if (props.editRow) {
-    isEdit.value = true;
-  } else {
-    isEdit.value = false;
-  }
+  isEdit.value = !!props.editRow;
   return true;
 };
 
 const afterOpen = (read) => {
   read();
+  Object.keys(formData).forEach((key) => delete formData[key]);
   if (isEdit.value && props.editRow) {
-    Object.keys(formData).forEach((key) => delete formData[key]);
     Object.assign(formData, { ...props.editRow });
     authParamsValue.value = parseAuthParams(props.editRow.authParams);
   } else {
-    Object.keys(formData).forEach((key) => delete formData[key]);
     Object.assign(formData, { topUnit: props.row.topUnit, tenantName: props.row.tenantName });
     authParamsValue.value = [];
   }
