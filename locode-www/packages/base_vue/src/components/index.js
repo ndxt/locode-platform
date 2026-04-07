@@ -25,4 +25,9 @@ export { default as MonacoEditor } from './MonacoEditor.vue'
 
 export { default as ResetTable } from './meta_data/resetTable.vue'
 export { default as UpdateTable } from './meta_data/updateTable.vue'
+export { default as SetFieldList } from './meta_data/operation/setFieldList.vue'
+export { default as SetFieldIndex } from './meta_data/operation/setFieldIndex.vue'
+export { default as SetFieldCode } from './meta_data/operation/setFieldCode.vue'
+export { default as SetFieldInfo } from './meta_data/operation/setFieldInfo.vue'
+
 export { default as LogicFlow } from './logic_flow/index.vue'

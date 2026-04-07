@@ -1,20 +1,12 @@
 <template>
   <div class="noAuth_bg">
-    <div class="login-tabs">
-      <div
-        :class="['tab-item', { active: activeTab === 'password' }]"
-        @click="activeTab = 'password'"
-      >
-        密码登录
-      </div>
-      <div
-        :class="['tab-item', { active: activeTab === 'enterprise' }]"
-        @click="activeTab = 'enterprise'"
-      >
-        企业账号登录
-      </div>
-    </div>
-    <Form ref="FormRef" class="login-form" :items="currentItems" :data="formData" @finish="ok">
+    <Form ref="FormRef" :items="currentItems" :data="formData" @finish="ok">
+      <template #loginTabs>
+        <a-tabs v-model:activeKey="activeTab" :tabBarStyle="{ margin: 0 }">
+          <a-tab-pane key="password" tab="密码登录" />
+          <a-tab-pane key="enterprise" tab="企业账号登录" />
+        </a-tabs>
+      </template>
       <template #checkCode>
         <a-input v-model:value="formData.checkCode" placeholder="验证码">
           <template #suffix>
@@ -184,45 +176,4 @@ const go = () => {
 };
 </script>
 
-<style scoped lang="less">
-.login-tabs {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 24px;
-  border-bottom: 1px solid #e8e8e8;
-
-  .tab-item {
-    padding: 12px 24px;
-    cursor: pointer;
-    color: #666;
-    font-size: 16px;
-    position: relative;
-    transition: all 0.3s;
-
-    &.active {
-      color: #1890ff;
-      font-weight: 500;
-
-      &:after {
-        content: '';
-        position: absolute;
-        bottom: -1px;
-        left: 0;
-        right: 0;
-        height: 2px;
-        background: #1890ff;
-      }
-    }
-
-    &:hover {
-      color: #1890ff;
-    }
-  }
-}
-
-.login-form {
-  &:before {
-    content: '';
-  }
-}
-</style>
+<style scoped lang="less"></style>

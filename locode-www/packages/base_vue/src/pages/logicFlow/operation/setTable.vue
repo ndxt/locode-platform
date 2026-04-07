@@ -34,9 +34,9 @@
           <a-tab-pane key="2" tab="索引" />
           <a-tab-pane key="3" tab="DDL" :disabled="!formData.tableId" />
         </a-tabs>
-        <SetTableFieldList v-if="active === '1'" :formData="formData" />
-        <SetTableFieldIndex v-else-if="active === '2'" :formData="formData" />
-        <SetTableFieldCode v-else-if="active === '3'" :formData="formData" language="sql" />
+        <SetFieldList v-if="active === '1'" :formData="formData" />
+        <SetFieldIndex v-else-if="active === '2'" :formData="formData" />
+        <SetFieldCode v-else-if="active === '3'" :formData="formData" language="sql" />
       </div>
     </div>
     <div v-else-if="mode === '2'" class="panel_div">
@@ -59,11 +59,8 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue';
 import { tableApi } from '@/api';
 import { translate } from '@/utils';
-import { Modal, Form } from '@/components';
+import { Modal, Form, SetFieldList, SetFieldIndex, SetFieldCode } from '@/components';
 import { setTableItem } from '../form_items';
-import SetTableFieldList from '@/pages/database/operation/setTableFieldList.vue';
-import SetTableFieldIndex from '@/pages/database/operation/setTableFieldIndex.vue';
-import SetTableFieldCode from '@/pages/database/operation/setTableFieldCode.vue';
 
 const props = defineProps({
   row: Object,

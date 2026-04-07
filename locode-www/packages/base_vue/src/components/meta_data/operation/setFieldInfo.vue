@@ -28,7 +28,7 @@
                 </a-input-group>
             </template>
             <template #autoCreateParam>
-                <EditExpression v-if="formData?.autoCreateRule === 'F'" :value="formData.autoCreateParam"
+                <SetExpression v-if="formData?.autoCreateRule === 'F'" :value="formData.autoCreateParam"
                     @ok="value => formData.autoCreateParam = value" />
                 <a-input v-else v-model:value="formData.autoCreateParam" />
             </template>
@@ -42,10 +42,10 @@ import { message } from 'ant-design-vue'
 import { metaApi } from '@/api'
 import { Modal, Form, DictSelect } from '@/components'
 import { setFieldInfoItem } from '../form_items'
-import EditExpression from './setExpression.vue'
+import SetExpression from './setExpression.vue'
 
 const props = defineProps({
-    parant: Object,
+    parent: Object,
     row: Object,
     useBatch: Boolean,
     tables: Array,
@@ -55,7 +55,7 @@ const FormRef = ref(null)
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
-    const { parant: { serviceId }, row, useBatch, tables } = props
+    const { parent: { serviceId } = {}, row, useBatch, tables } = props
     Object.assign(formData, { serviceId })
     if (useBatch) {
         Object.assign(formData, {

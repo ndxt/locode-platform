@@ -1,6 +1,7 @@
 import { checkRule } from '@/utils';
 
 export const loginItem = ({ loading, onChangeName }) => [
+  { key: 'loginTabs', type: 'Input', readonly: true },
   {
     key: 'username',
     type: 'Input',
@@ -18,6 +19,7 @@ export const loginItem = ({ loading, onChangeName }) => [
   { key: 'operation' },
 ];
 export const enterpriseLoginItem = ({ loading, onChangeName }) => [
+  { key: 'loginTabs', type: 'Input', readonly: true },
   {
     key: 'directoryId',
     type: 'Select',

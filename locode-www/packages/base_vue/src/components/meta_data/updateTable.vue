@@ -9,7 +9,7 @@
         <a-tab-pane key="1" tab="字段信息" />
         <a-tab-pane key="2" tab="关联关系" />
         <template #rightExtra>
-          <SetFieldRel v-if="active === '2'" :parant="formData" @ok="reload" />
+          <SetFieldRel v-if="active === '2'" :parent="formData" @ok="reload" />
         </template>
       </a-tabs>
       <Table v-if="active === '1'" ref="FieldRef" column="resourceTableField2Column" :query="metaApi.listField">
@@ -23,12 +23,12 @@
           {{AUTO_RULE_TYPE.find(f => f.dataCode === row.autoCreateRule)?.dataValue}}
         </template>
         <template #operation="row">
-          <SetFieldInfo :parant="formData" :row="row" @ok="reload" />
+          <SetFieldInfo :parent="formData" :row="row" @ok="reload" />
         </template>
       </Table>
       <Table v-else ref="RelRef" column="resourceTableRelColumn" :query="metaApi.listRel">
         <template #operation="row">
-          <SetFieldRel :parant="formData" :row="row" @ok="reload" />
+          <SetFieldRel :parent="formData" :row="row" @ok="reload" />
           <a-popconfirm :title="`删除关联（${row.relationName}）？`" @confirm="removeRel(row)" placement="topRight">
             <DeleteOutlined class="red" />
           </a-popconfirm>
