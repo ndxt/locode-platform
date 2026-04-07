@@ -19,9 +19,12 @@
       :labelCol="{ span: 5 }"
     >
       <template #authParams>
-        <a-form-item v-if="formData.roleCode === 'orgAdmin'" label="部门" name="authParams">
-          <UnitSelect v-model:value="authParamsValue" tree-checkable :show-search="true" />
-        </a-form-item>
+        <UnitSelect
+          v-if="formData.roleCode === 'orgAdmin'"
+          v-model:value="authParamsValue"
+          tree-checkable
+          :show-search="true"
+        />
       </template>
     </Form>
   </Modal>
@@ -39,7 +42,7 @@ const props = defineProps({
   admins: Array,
   editRow: Object,
 });
-const emits = defineEmits(['ok']);
+const emits = defineEmits(['ok', 'close']);
 const ModalRef = ref(null);
 const FormRef = ref(null);
 const loading = ref(false);
@@ -121,5 +124,6 @@ const close = () => {
   authParamsValue.value = [];
   isEdit.value = false;
   loading.value = false;
+  emits('close');
 };
 </script>

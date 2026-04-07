@@ -37,6 +37,7 @@
         :admins="admins"
         :edit-row="editRow"
         @ok="reloadAdmin"
+        @close="editRow = null"
       />
     </div>
     <Table
