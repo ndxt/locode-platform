@@ -260,13 +260,7 @@ public class PersonalSettingController extends BaseController {
         return personalSettingManager.getUserBindInfos(userInfo.getUserCode());
     }
 
-    /*---------------------------登录信息管理------------------------------------------
-     * 用户登录信息保存在 net.locode.platform.system.po.LoginInfo 对象中
-     * personalSettingManager 接口中已经有 查询登录信息 listUserLoginInfo 和 关闭登录信息自动登录标记 closeUserAutoLoginClient
-     * 缺少一个 删除登录信息的接口需要添加上
-     * 在 PersonalSettingController 中需要添加三个方法，分别对应上面这三个接口，供前端调用，其中的用户信息
-     * 由 UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);获取当前用户
-    --*/
+    /*---------------------------登录信息管理------------------------------------------*/
 
     @Operation(summary = "查询用户登录信息", description = "获取当前用户的所有登录信息")
     @GetMapping(value = "/loginInfos")
@@ -286,12 +280,11 @@ public class PersonalSettingController extends BaseController {
     }
 
     @Operation(summary = "删除登录信息", description = "删除指定的登录信息")
-    @DeleteMapping(value = "/loginInfo")
+    @DeleteMapping(value = "/loginInfo/{loginSource}")
     @WrapUpResponseBody
-    public void deleteUserLoginInfo(@RequestBody LoginInfo loginInfo, HttpServletRequest request) {
+    public void deleteUserLoginInfo(@PathVariable String loginSource, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        loginInfo.setUserCode(userInfo.getUserCode());
-        personalSettingManager.deleteUserLoginInfo(loginInfo);
+        personalSettingManager.deleteUserLoginInfo(userInfo.getUserCode(), loginSource);
     }
 
     /*---------------------------社区功能------------------------------------------

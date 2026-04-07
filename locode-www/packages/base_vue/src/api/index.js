@@ -97,6 +97,9 @@ export const personalApi = {
   quitTenant: (params = {}) => axios.delete(`${personal}/exitTenant`, { params }),
   blankOut: () => axios.post(`${personal}/blankOut`),
   bindInfos: () => axios.get(`${personal}/bindInfos`),
+  loginInfos: () => axios.get(`${personal}/loginInfos`),
+  cancelAutoLogin: (data = {}) => axios.put(`${personal}/closeAutoLogin`, data),
+  deleteLoginInfo: (loginSource = '') => axios.delete(`${personal}/loginInfo/${loginSource}`),
 };
 
 const power = '/apis/sys/power';

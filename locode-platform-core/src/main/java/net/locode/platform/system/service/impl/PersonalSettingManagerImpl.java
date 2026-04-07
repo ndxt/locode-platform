@@ -113,13 +113,10 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     }
 
     @Override
-    public void deleteUserLoginInfo(LoginInfo loginInfo) {
-        if (loginInfo != null && loginInfo.getUserCode() != null && loginInfo.getLoginSource() != null) {
+    public void deleteUserLoginInfo(String userCode, String loginSource) {
             loginInfoDao.deleteObjectsByProperties(CollectionsOpt.createHashMap(
-                    "userCode", loginInfo.getUserCode(),
-                    "loginSource", loginInfo.getLoginSource()
-            ));
-        }
+                    "userCode", userCode,
+                    "loginSource", loginSource));
     }
 
     @Override

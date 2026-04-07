@@ -28,7 +28,7 @@ public interface PersonalSettingManager {
 
     void closeUserAutoLoginClient(LoginInfo loginInfo);
 
-    void deleteUserLoginInfo(LoginInfo loginInfo);
+    void deleteUserLoginInfo(String userCode, String loginSource);
 
     /**
      * 个人创建社区租户，一用户只能创建一个社区租户

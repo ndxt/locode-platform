@@ -296,7 +296,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Override
     public void acceptUserApplyJoinTenant(TenantMemberApply tenantMemberApply) {
         if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
-            throw new ObjectException("申请信息不完整");
+            throw new ObjectException("申请记录不存在");
         }
         TenantMemberApply existApply = tenantMemberApplyDao.getObjectById(tenantMemberApply);
         if (existApply == null) {
