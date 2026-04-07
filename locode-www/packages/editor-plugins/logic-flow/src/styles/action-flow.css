@@ -379,6 +379,14 @@
   color: var(--color-text-muted);
 }
 
+.action-flow__empty-hint {
+  margin: 0;
+  max-width: 280px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
 /* ---- Flow Canvas (vertical sequence) ---- */
 .action-flow__canvas {
   display: flex;
@@ -478,6 +486,27 @@
 .af-connector--compact .af-connector__btn {
   width: 14px;
   height: 14px;
+}
+
+/* 空白方法 / 空分支：插入点必须始终可见（默认样式为 hover 才显示 ⊕） */
+.af-connector--prominent {
+  min-height: 40px;
+}
+
+.af-connector--prominent .af-connector__rule {
+  opacity: 0.4;
+}
+
+.af-connector--prominent .af-connector__btn {
+  opacity: 1;
+  transform: scale(1);
+  width: 22px;
+  height: 22px;
+}
+
+.af-connector--prominent.af-connector--compact .af-connector__btn {
+  width: 18px;
+  height: 18px;
 }
 
 /* ---- Action Picker (Portal at body level) ---- */

@@ -39,6 +39,29 @@ const callMethod: ActionContract = {
   defaultTemplate: { type: 'callMethod', name: '' },
 };
 
+const callModuleMethod: ActionContract = {
+  type: 'callModuleMethod',
+  displayName: '调用模块方法',
+  displayNameEn: 'Call Module Method',
+  description: '调用嵌套 Model 子页面中定义的方法',
+  descriptionEn: 'Invoke a method on a nested Model sub-page runtime',
+  group: 'state',
+  icon: 'BoxSelect',
+  color: '#3b82f6',
+  params: {
+    moduleNodeId: {
+      name: 'moduleNodeId',
+      type: 'string',
+      required: true,
+      description: 'Model 组件节点 id（与 data-shenbi-node-id 一致）',
+      descriptionEn: 'Model component node id (matches data-shenbi-node-id)',
+    },
+    name: { name: 'name', type: 'string', required: true, description: '子页面方法名', descriptionEn: 'Sub-page method name' },
+    params: { name: 'params', type: 'object', required: false, description: '传入参数', descriptionEn: 'Method parameters', allowExpression: true },
+  },
+  defaultTemplate: { type: 'callModuleMethod', moduleNodeId: '', name: '' },
+};
+
 const callProp: ActionContract = {
   type: 'callProp',
   displayName: '调用属性回调',
@@ -499,6 +522,7 @@ export const ACTION_CONTRACTS: Record<string, ActionContract> = {
   // State & Invocation
   setState,
   callMethod,
+  callModuleMethod,
   callProp,
   // Data
   fetch: fetch_,

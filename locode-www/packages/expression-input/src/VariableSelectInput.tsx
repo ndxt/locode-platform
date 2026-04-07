@@ -158,7 +158,13 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [query, setQuery] = useState('');
-  const [menuRect, setMenuRect] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [menuRect, setMenuRect] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    maxHeight: number;
+    placement: 'below' | 'above';
+  } | null>(null);
 
   const options = useMemo(() => {
     let source = externalOptions ?? extractVariables(schema);
@@ -235,11 +241,44 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
         return;
       }
       const rect = host.getBoundingClientRect();
-      setMenuRect({
-        left: rect.left,
-        top: rect.bottom + 4,
-        width: Math.max(rect.width, 240),
-      });
+      const margin = 8;
+      const gap = 4;
+      const preferredMax = 280;
+      const width = Math.max(rect.width, 240);
+      let left = rect.left;
+      if (left + width > window.innerWidth - margin) {
+        left = Math.max(margin, window.innerWidth - margin - width);
+      }
+
+      const spaceBelow = window.innerHeight - rect.bottom - margin - gap;
+      const spaceAbove = rect.top - margin - gap;
+
+      let placement: 'below' | 'above';
+      let top: number;
+      let maxHeight: number;
+
+      const enoughBelow = spaceBelow >= 120;
+      const enoughAbove = spaceAbove >= 120;
+
+      if (enoughBelow && (!enoughAbove || spaceBelow >= spaceAbove)) {
+        placement = 'below';
+        top = rect.bottom + gap;
+        maxHeight = Math.min(preferredMax, Math.max(spaceBelow, 64));
+      } else if (enoughAbove) {
+        placement = 'above';
+        top = rect.top - gap;
+        maxHeight = Math.min(preferredMax, Math.max(spaceAbove, 64));
+      } else if (spaceBelow >= spaceAbove) {
+        placement = 'below';
+        top = rect.bottom + gap;
+        maxHeight = Math.min(preferredMax, Math.max(spaceBelow, 48));
+      } else {
+        placement = 'above';
+        top = rect.top - gap;
+        maxHeight = Math.min(preferredMax, Math.max(spaceAbove, 48));
+      }
+
+      setMenuRect({ left, top, width, maxHeight, placement });
     };
     updateMenuRect();
     window.addEventListener('resize', updateMenuRect);
@@ -502,15 +541,19 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
       {open && menuRect
         ? createPortal(
           <div
-            className="var-select__menu"
             style={{
               position: 'fixed',
               left: menuRect.left,
               top: menuRect.top,
               width: menuRect.width,
               zIndex: 10020,
+              transform: menuRect.placement === 'above' ? 'translateY(-100%)' : undefined,
             }}
           >
+            <div
+              className="var-select__menu"
+              style={{ maxHeight: menuRect.maxHeight }}
+            >
             {groupedOptions.length > 0 ? (
               groupedOptions.map((group) => {
                 const meta = CATEGORY_META[group.category];
@@ -556,6 +599,7 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
             ) : (
               <div className="var-select__menu-empty">No available options</div>
             )}
+            </div>
           </div>,
           document.body,
         )

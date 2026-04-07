@@ -40,6 +40,11 @@ export interface PagePanelProps {
 
 const EMPTY_BREAKPOINTS: Record<string, true> = {};
 
+/** 侧栏上下文列表按名称字母序展示（Object.entries 默认为插入顺序） */
+function sortEntriesByKey<T>(entries: readonly [string, T][]): [string, T][] {
+  return [...entries].sort((a, b) => a[0].localeCompare(b[0]));
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -126,12 +131,16 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     );
   }
 
-  const paramsEntries = Object.entries(schema.params ?? {});
-  const stateEntries = Object.entries(schema.state ?? {});
-  const computedEntries = Object.entries(schema.computed ?? {});
-  const dataSourceEntries = Object.entries(schema.dataSources ?? {});
-  const syncToUrlEntries = schema.syncToUrl ?? [];
-  const methodEntries = Object.entries(schema.methods ?? {});
+  const paramsEntries = sortEntriesByKey(Object.entries(schema.params ?? {}));
+  const stateEntries = sortEntriesByKey(Object.entries(schema.state ?? {}));
+  const computedEntries = sortEntriesByKey(Object.entries(schema.computed ?? {}));
+  const dataSourceEntries = sortEntriesByKey(Object.entries(schema.dataSources ?? {}));
+  const syncToUrlEntries = [...(schema.syncToUrl ?? [])].sort((a, b) => {
+    const ak = String((a as SyncToUrlDef).stateKey ?? '');
+    const bk = String((b as SyncToUrlDef).stateKey ?? '');
+    return ak.localeCompare(bk);
+  });
+  const methodEntries = sortEntriesByKey(Object.entries(schema.methods ?? {}));
 
   // Handlers for State CRUD
   const handleAddState = () => {

@@ -58,7 +58,7 @@ import {
 } from '../commands/host-command-registry';
 import {
   changeLanguage,
-  detectBrowserLocale,
+  DEFAULT_LOCALE,
   useCurrentLocale,
   useTranslation,
   type SupportedLocale,
@@ -1164,7 +1164,7 @@ export function AppShell({
 
         setTheme(storedPreferences?.theme ?? 'dark');
 
-        const nextLocale = storedPreferences?.locale ?? detectBrowserLocale();
+        const nextLocale = storedPreferences?.locale ?? DEFAULT_LOCALE;
         if (nextLocale !== currentLocaleRef.current) {
           await changeLanguage(nextLocale);
         }
@@ -1425,8 +1425,13 @@ export function AppShell({
     }
   };
 
+  const isDebugInteractionLocked = pageDebugActive === true;
+
   const handleSurfacePointerSelection = React.useCallback(
     (target: EventTarget | null) => {
+      if (isDebugInteractionLocked) {
+        return;
+      }
       if (contextMenuState.open) {
         setContextMenuState((current) => ({ ...current, open: false }));
       }
@@ -1434,6 +1439,24 @@ export function AppShell({
         return;
       }
       if (!isElementTarget(target)) {
+        return;
+      }
+      // 点击表单/下拉等可交互控件时，不触发画布选中切换。
+      // 否则 capture 阶段的选中状态更新会导致组件重渲染，打断 Select/DatePicker 弹层打开流程。
+      if (target.closest([
+        'input',
+        'textarea',
+        'button',
+        'select',
+        '[contenteditable="true"]',
+        '[role="combobox"]',
+        '.ant-select',
+        '.ant-picker',
+        '.ant-cascader-picker',
+        '.ant-input',
+        '.ant-input-number',
+        '.ant-mentions',
+      ].join(','))) {
         return;
       }
       const hit = target.closest('[data-shenbi-node-id]');
@@ -1461,6 +1484,7 @@ export function AppShell({
       onCanvasDeselectNode,
       onCanvasSelectNode,
       showInspector,
+      isDebugInteractionLocked,
     ],
   );
 
@@ -1488,6 +1512,9 @@ export function AppShell({
   };
 
   React.useEffect(() => {
+    if (isDebugInteractionLocked) {
+      return;
+    }
     if (!canvasSurface?.rootElement || !canvasSurface.ownerDocument) {
       return;
     }
@@ -1534,7 +1561,7 @@ export function AppShell({
         rootElement.removeEventListener('contextmenu', handleContextMenuEvent, true);
       }
     };
-  }, [canvasSurface, handleSurfacePointerSelection, openContextMenuAt]);
+  }, [canvasSurface, handleSurfacePointerSelection, openContextMenuAt, isDebugInteractionLocked]);
 
   React.useEffect(() => {
     const root = document.documentElement;

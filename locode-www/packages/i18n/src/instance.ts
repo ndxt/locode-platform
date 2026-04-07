@@ -1,7 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type { LocaleNamespaceResources, SupportedLocale } from './types';
-import { DEFAULT_LOCALE, detectBrowserLocale } from './types';
+import { DEFAULT_LOCALE } from './types';
 import zhCNCommon from '../locales/zh-CN/common.json';
 import zhCNEditorUi from '../locales/zh-CN/editorUi.json';
 import zhCNPreview from '../locales/zh-CN/preview.json';
@@ -24,7 +24,7 @@ export const resources = {
 
 i18n.use(initReactI18next).init({
   resources,
-  lng: detectBrowserLocale(),
+  lng: DEFAULT_LOCALE,
   fallbackLng: DEFAULT_LOCALE,
   defaultNS: 'common',
   interpolation: {

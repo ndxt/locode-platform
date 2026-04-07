@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
-import { type PageSchema } from '@shenbi/schema';
+import { type ActionChain, type PageSchema } from '@shenbi/schema';
 import {
   antdResolver,
   compileSchema,
   Container,
   ShenbiPage,
+  type NestedModuleInvoker,
   type RuntimeActionDebugEvent,
   usePageRuntime,
   useDesignRuntime,
@@ -16,6 +17,34 @@ import { installMockFetch } from '../mock/mock-fetch';
 
 const resolver = antdResolver(antd);
 resolver.register('Container', Container);
+
+const OriginalForm = antd.Form;
+const OriginalSelect = antd.Select;
+const noMotionTheme = { token: { motion: false } };
+const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {
+  return (
+    <antd.ConfigProvider theme={noMotionTheme}>
+      <OriginalForm {...props} ref={ref} />
+    </antd.ConfigProvider>
+  );
+});
+const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
+  const nextProps = { ...props };
+  const mode = nextProps.mode;
+  if ((mode === 'multiple' || mode === 'tags') && !Array.isArray(nextProps.value)) {
+    if (nextProps.value == null || nextProps.value === '') {
+      nextProps.value = [];
+    } else {
+      nextProps.value = [nextProps.value];
+    }
+  }
+  return <OriginalSelect {...nextProps} ref={ref} />;
+});
+Object.assign(SafeForm, OriginalForm);
+Object.assign(SafeSelect, OriginalSelect);
+resolver.register('Form', SafeForm as any);
+resolver.register('Select', SafeSelect as any);
+
 // Ant Design Charts
 resolver.register('Chart.Line', Line);
 resolver.register('Chart.Column', Column);
@@ -51,6 +80,7 @@ export function ScenarioRuntimeView({
 }: ScenarioRuntimeViewProps) {
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
+  const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const recordActionEvent = usePageDebugStore((state) => state.recordActionEvent);
   const createActionDebugController = usePageDebugStore(
     (state) => state.createActionDebugController,
@@ -78,8 +108,8 @@ export function ScenarioRuntimeView({
     };
   }, []);
 
-  const getPopupContainer = useCallback(() => {
-    return pageRoot ?? document.body;
+  const getPopupContainer = useCallback((triggerNode?: HTMLElement) => {
+    return (triggerNode?.ownerDocument?.body as HTMLElement) ?? pageRoot ?? document.body;
   }, [pageRoot]);
 
   const handleRuntimeActionDebugEvent = useCallback(
@@ -102,6 +132,7 @@ export function ScenarioRuntimeView({
     message: messageApi,
     notification: notificationApi,
     getPopupContainer,
+    nestedModuleRegistry: nestedModuleRegistryRef.current,
     ...(debugActive
       ? {
           onActionDebugEvent: handleRuntimeActionDebugEvent,
@@ -112,18 +143,36 @@ export function ScenarioRuntimeView({
     ...(mockParams ? { params: mockParams } : {}),
   });
   const runtime = designMode ? designRuntime : fullRuntime;
+  const runtimeRef = useRef(runtime);
+  runtimeRef.current = runtime;
+  const schemaRef = useRef(schema);
+  schemaRef.current = schema;
+
+  const readRuntimeSnapshot = useCallback(() => ({
+    state: runtimeRef.current.state,
+    computed: runtimeRef.current.computed,
+    dataSources: runtimeRef.current.dataSources,
+  }), []);
+  const executeRuntimeActions = useCallback(
+    (actions: ActionChain, eventData?: any, extraContext?: Record<string, any>) => (
+      runtimeRef.current.executeActions(actions, eventData, extraContext)
+    ),
+    [],
+  );
+  const getRuntimeMethodNames = useCallback(
+    () => Object.keys(schemaRef.current.methods ?? {}),
+    [],
+  );
 
   useEffect(() => {
     if (!debugActive) {
       return;
     }
     bindRuntime(runtimeFileId, {
-      dispatch: runtime.dispatch,
-      readSnapshot: () => ({
-        state: runtime.state,
-        computed: runtime.computed,
-        dataSources: runtime.dataSources,
-      }),
+      dispatch: runtimeRef.current.dispatch,
+      readSnapshot: readRuntimeSnapshot,
+      executeActions: executeRuntimeActions,
+      getMethodNames: getRuntimeMethodNames,
     });
     return () => {
       unbindRuntime(runtimeFileId);
@@ -131,12 +180,11 @@ export function ScenarioRuntimeView({
   }, [
     bindRuntime,
     debugActive,
-    runtime.computed,
-    runtime.dataSources,
-    runtime.dispatch,
-    runtime.state,
     runtimeFileId,
     unbindRuntime,
+    readRuntimeSnapshot,
+    executeRuntimeActions,
+    getRuntimeMethodNames,
   ]);
 
   useEffect(() => {
@@ -161,8 +209,9 @@ export function ScenarioRuntimeView({
   const compiledDialogs = useMemo(() => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined), [schema]);
 
   return (
-    <antd.ConfigProvider getPopupContainer={getPopupContainer}>
-      <antd.App>
+    <antd.ConfigProvider getPopupContainer={getPopupContainer} theme={noMotionTheme}>
+      {/* App 根节点随内容增高；给 Modal/Drawer 等浮层提供稳定 min 高度，避免 iframe 内百分比链断裂 */}
+      <antd.App style={{ minHeight: '100vh', width: '100%' }}>
         {messageContextHolder}
         {notificationContextHolder}
         <ShenbiPage
@@ -173,6 +222,7 @@ export function ScenarioRuntimeView({
           compiledDialogs={compiledDialogs as any}
           onRootReady={setPageRoot}
           mode={designMode ? 'design' : 'runtime'}
+          nestedModuleRegistry={nestedModuleRegistryRef.current}
           {...(fileLoader ? { fileLoader } : {})}
           {...(gatewayLoader ? { gatewayLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}

@@ -6,6 +6,7 @@ import type {
   RuntimeActionPauseControl,
   StateAction,
 } from '@shenbi/engine';
+import type { ActionChain } from '@shenbi/schema';
 
 interface RuntimeBinder {
   dispatch: (action: StateAction) => void;
@@ -14,6 +15,12 @@ interface RuntimeBinder {
     computed: Record<string, any>;
     dataSources: Record<string, any>;
   };
+  executeActions?: (
+    actions: ActionChain,
+    eventData?: any,
+    extraContext?: Record<string, any>,
+  ) => Promise<void>;
+  getMethodNames?: () => string[];
 }
 
 export interface PageDebugRuntimeSnapshot {
@@ -67,6 +74,7 @@ interface PageDebugStoreState {
   refreshRuntimeSnapshot: (fileId: string) => void;
   applyStateJson: (fileId: string, text: string) => { ok: true } | { ok: false; error: string };
   setMockParamsJson: (fileId: string, json: string) => void;
+  executeMethod: (fileId: string, methodName: string, params?: Record<string, any>) => Promise<void>;
   createActionDebugController: (fileId: string) => RuntimeActionDebugController;
 }
 
@@ -371,6 +379,22 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
         },
       })),
     ),
+  executeMethod: async (fileId, methodName, params) => {
+    const runtime = get().files[fileId]?.runtime;
+    if (!runtime?.executeActions) {
+      throw new Error('Runtime executeActions is not available');
+    }
+    const trimmedMethodName = methodName.trim();
+    if (!trimmedMethodName) {
+      throw new Error('Method name is required');
+    }
+    const methodAction: ActionChain = [{
+      type: 'callMethod',
+      name: trimmedMethodName,
+      ...(params !== undefined ? { params } : {}),
+    }];
+    await runtime.executeActions(methodAction);
+  },
   createActionDebugController: (fileId) => ({
     beforeAction: (frame) => get().beforeActionControl(fileId, frame),
     waitForResume: (frame) => get().waitForResume(fileId, frame),

@@ -218,6 +218,29 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     onCanvasSurfaceReady?.(canvasSurface);
   }, [canvasSurface, onCanvasSurfaceReady]);
 
+  // 打开/切换页面文件后自动执行「适应画布」（与工具栏 Fit View / 命令 canvas.fitView 一致），
+  // 避免每次手动点选或按 Shift+1。延后一帧并短延迟：等 scroll 容器有尺寸且 iframe 内容高度同步后再算缩放。
+  React.useEffect(() => {
+    if (!activeFileId || !canvasSurface) {
+      return;
+    }
+    let cancelled = false;
+    const runFit = () => {
+      if (!cancelled) {
+        fitCanvasToViewport();
+      }
+    };
+    const rafId = requestAnimationFrame(() => {
+      requestAnimationFrame(runFit);
+    });
+    const timerId = window.setTimeout(runFit, 150);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [activeFileId, canvasSurface, fitCanvasToViewport]);
+
   // Use refs so the runtime object identity stays stable across renders.
   // This prevents a render loop: runtime changes → useEffect fires →
   // setCanvasRuntime in AppShell → re-render → new runtime → loop.

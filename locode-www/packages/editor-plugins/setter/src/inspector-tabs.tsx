@@ -71,6 +71,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
             {...(context.document?.schema ? { schema: context.document.schema } : {})}
             {...(context.document?.onPatchSchema ? { onPatchSchema: context.document.onPatchSchema } : {})}
             {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
+            {...(context.selection.contract ? { contract: context.selection.contract } : {})}
             {...(handlers.onPatchEvents ? { onPatchEvents: handlers.onPatchEvents } : {})}
           />
         );

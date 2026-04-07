@@ -61,6 +61,11 @@ export type StateAction =
   | { type: 'MERGE'; data: Record<string, any> }
   | { type: 'RESET'; initial: Record<string, any> };
 
+/** 嵌套 Model 子页面向宿主页登记，供 callModuleMethod 转发调用 */
+export interface NestedModuleInvoker {
+  invokeMethod: (name: string, params?: Record<string, unknown>) => Promise<void>;
+}
+
 export interface PageRuntime {
   state: Record<string, any>;
   dispatch: (action: StateAction) => void;
@@ -96,4 +101,9 @@ export interface ShenbiContextValue {
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   /** 加载 Gateway 文档的加载器，嵌套页面（Model）需继承此配置以支持 callGateway 动作 */
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
+  /**
+   * 当前页面内嵌套 Model 实例登记（key = 节点 id），供动作 callModuleMethod 解析。
+   * 由 ShenbiPage 注入，Model 子页面挂载时写入。
+   */
+  nestedModuleRegistry?: Map<string, NestedModuleInvoker> | undefined;
 }

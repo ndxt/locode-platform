@@ -1,6 +1,12 @@
 import { createElement, useMemo, useRef, useCallback, type ReactElement } from 'react';
 import type { PageSchema } from '@shenbi/schema';
-import type { ComponentResolver, PageRuntime, CompiledNode, ShenbiRenderMode } from '../types/contracts';
+import type {
+  ComponentResolver,
+  NestedModuleInvoker,
+  PageRuntime,
+  CompiledNode,
+  ShenbiRenderMode,
+} from '../types/contracts';
 import { compileSchema } from '../compiler/schema';
 import { ShenbiContext, NodeRenderer, PageErrorBoundary } from './node-renderer';
 
@@ -17,6 +23,8 @@ export interface ShenbiPageProps {
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   /** 渲染模式：'design'（编辑画布，无副作用）或 'runtime'（完整运行），默认 'runtime' */
   mode?: ShenbiRenderMode;
+  /** 与 usePageRuntime 共用同一 Map，供嵌套 Model 登记与 callModuleMethod */
+  nestedModuleRegistry?: Map<string, NestedModuleInvoker> | undefined;
 }
 
 export function ShenbiPage({
@@ -31,6 +39,7 @@ export function ShenbiPage({
   fileLoader,
   gatewayLoader,
   mode = 'runtime',
+  nestedModuleRegistry,
 }: ShenbiPageProps): ReactElement | null {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleContainerRef = useCallback((element: HTMLDivElement | null) => {
@@ -50,8 +59,9 @@ export function ShenbiPage({
       getPopupContainer,
       ...(fileLoader ? { fileLoader } : {}),
       ...(gatewayLoader ? { gatewayLoader } : {}),
+      ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
     }),
-    [runtime, resolver, mode, getPopupContainer, fileLoader, gatewayLoader],
+    [runtime, resolver, mode, getPopupContainer, fileLoader, gatewayLoader, nestedModuleRegistry],
   );
 
   const resolvedDialogs = useMemo<CompiledNode[] | undefined>(() => {
@@ -98,17 +108,19 @@ export function ShenbiPage({
       createElement(
         ShenbiContext,
         { value: contextValue },
-        createElement(
+          createElement(
           'div',
           {
             ref: handleContainerRef,
             style: {
               width: '100%',
-              minHeight: '100vh', // Fallback for absolute children in drill-in mode
+              // 钻入模式仅渲染 Drawer/Modal，子节点多为 position:absolute，不参与文档流高度。
+              // 若只用 minHeight + flex，部分环境下包含块高度异常，Drawer 的 height:100% 会塌成内容高度。
+              minHeight: '100vh',
+              height: '100vh',
               position: 'relative',
               overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
+              boxSizing: 'border-box',
             },
             'data-shenbi-page-root': true
           },

@@ -5,7 +5,7 @@ import {
   createWorkspacePersistenceService,
   type WorkspacePersistenceAdapter,
 } from '@shenbi/editor-ui';
-import { changeLanguage, detectBrowserLocale, isSupportedLocale } from '@shenbi/i18n';
+import { changeLanguage, DEFAULT_LOCALE, isSupportedLocale } from '@shenbi/i18n';
 
 interface StoredWorkbenchPreferences {
   locale?: string;
@@ -22,6 +22,6 @@ export async function bootstrapWorkspaceLocale(
   );
   const nextLocale = isSupportedLocale(storedPreferences?.locale)
     ? storedPreferences.locale
-    : detectBrowserLocale();
+    : DEFAULT_LOCALE;
   await changeLanguage(nextLocale);
 }

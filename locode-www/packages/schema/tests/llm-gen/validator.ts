@@ -226,6 +226,7 @@ export class SchemaValidator {
     const validActionTypes = new Set([
       'setState',
       'callMethod',
+      'callModuleMethod',
       'fetch',
       'navigate',
       'message',
@@ -283,6 +284,7 @@ export class SchemaValidator {
     const requiredFields: Record<string, string[]> = {
       setState: ['key', 'value'],
       callMethod: ['name'],
+      callModuleMethod: ['moduleNodeId', 'name'],
       fetch: [],
       navigate: [],
       message: ['content'],

@@ -73,6 +73,7 @@ export function SetterPanel({
     return (
       <EventSetter
         {...(selectedNode ? { selectedNode } : {})}
+        {...(contract ? { contract } : {})}
         {...(schema ? { schema } : {})}
         {...(onPatchSchema ? { onPatchSchema } : {})}
         {...(onPatchEvents ? { onPatchEvents } : {})}
@@ -1038,6 +1039,7 @@ function StyleSetter({ selectedNode, onPatchStyle }: StyleSetterProps) {
 
 interface EventSetterProps {
   selectedNode?: SchemaNode;
+  contract?: ComponentContract;
   schema?: PageSchema;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
@@ -1176,7 +1178,7 @@ function hasMethodWriteToPath(methodBody: ActionChain | undefined, sourcePath: s
   });
 }
 
-function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: EventSetterProps) {
+function EventSetter({ selectedNode, contract, schema, onPatchSchema, onPatchEvents }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
   const [showPageEvents, setShowPageEvents] = useState(false);
@@ -1306,17 +1308,22 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
               const methodValue =
                 action?.type === 'callMethod' && typeof action.name === 'string' ? action.name : '';
               return (
-                <div key={key} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
-                  <label className="text-[12px] text-text-primary/90">
+                <div className="flex items-center gap-2 min-w-0">
+                  <label
+                    className="shrink-0 w-[56px] text-[12px] text-text-primary/90 truncate"
+                    title={t(`pageEvents.${key}`)}
+                  >
                     {t(`pageEvents.${key}`)}
                   </label>
-                  <MethodBindInput
-                    value={methodValue}
-                    methods={availableMethods}
-                    placeholder="bind method..."
-                    ariaLabel={`${key} lifecycle handler`}
-                    onChange={(methodName) => patchLifecycle(key, methodName)}
-                  />
+                  <div className="min-w-0 flex-1">
+                    <MethodBindInput
+                      value={methodValue}
+                      methods={availableMethods}
+                      placeholder="bind method..."
+                      ariaLabel={`${key} lifecycle handler`}
+                      onChange={(methodName) => patchLifecycle(key, methodName)}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -1439,55 +1446,71 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
   }
 
   const eventRecord = selectedNode.events ?? {};
-  const eventEntries = Object.entries(eventRecord).sort((a, b) => a[0].localeCompare(b[0]));
+  const contractEventNames = contract?.events ? Object.keys(contract.events) : [];
+  const schemaEventNames = Object.keys(eventRecord);
+  const eventNamesUnion = Array.from(new Set([...contractEventNames, ...schemaEventNames])).sort((a, b) =>
+    a.localeCompare(b),
+  );
+  const hasContractEvents = contractEventNames.length > 0;
 
   return (
     <div className="flex flex-col gap-3 p-3 text-text-primary">
       <div className="rounded-md border border-border-ide/80 overflow-hidden">
         <div className="px-3 py-2 flex justify-between items-center border-b border-border-ide/60">
           <span className="text-[12px] font-semibold text-text-secondary uppercase">{t('events.boundEvents')}</span>
-          <button
-            className="text-[12px] text-primary hover:text-primary/80 transition-colors"
-            onClick={() => {
-              if (eventRecord.onClick) {
-                return;
-              }
-              onPatchEvents?.({ onClick: [] });
-            }}
-          >
-            + {t('events.addNew')}
-          </button>
+          {!hasContractEvents ? (
+            <button
+              type="button"
+              className="text-[12px] text-primary hover:text-primary/80 transition-colors"
+              onClick={() => {
+                if (eventRecord.onClick) {
+                  return;
+                }
+                onPatchEvents?.({ onClick: [] });
+              }}
+            >
+              + {t('events.addNew')}
+            </button>
+          ) : null}
         </div>
         <div className="p-3 flex flex-col gap-2">
-          {eventEntries.length === 0 ? (
+          {eventNamesUnion.length === 0 ? (
             <div className="text-[12px] text-text-secondary border border-dashed border-border-ide rounded p-3">
               {t('empty.noEvents')}
             </div>
           ) : null}
 
-          {eventEntries.map(([eventName, actions]) => {
-        const simpleBoundMethod = readBoundMethodName(actions);
-        return (
-          <div key={eventName} className="rounded border border-border-ide/70 bg-bg-canvas">
-            <div className="p-2">
-              <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
-                <span className="text-[12px] text-text-primary/90">{eventName}</span>
-                <MethodBindInput
-                  value={simpleBoundMethod}
-                  methods={availableMethods}
-                  placeholder="bind method..."
-                  ariaLabel={`${eventName} method bind`}
-                  onChange={(method) => {
-                    const methodName = method.trim();
-                    const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
-                    onPatchEvents?.({ [eventName]: nextChain });
-                  }}
-                />
+          {eventNamesUnion.map((eventName) => {
+            const actions = eventRecord[eventName];
+            const simpleBoundMethod = readBoundMethodName(actions);
+            return (
+              <div key={eventName} className="rounded border border-border-ide/70 bg-bg-canvas">
+                <div className="p-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="shrink-0 w-[56px] text-[12px] text-text-primary/90 truncate"
+                      title={eventName}
+                    >
+                      {eventName}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <MethodBindInput
+                        value={simpleBoundMethod}
+                        methods={availableMethods}
+                        placeholder="bind method..."
+                        ariaLabel={`${eventName} method bind`}
+                        onChange={(method) => {
+                          const methodName = method.trim();
+                          const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
+                          onPatchEvents?.({ [eventName]: nextChain });
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        );
-      })}
+            );
+          })}
         </div>
       </div>
     </div>
