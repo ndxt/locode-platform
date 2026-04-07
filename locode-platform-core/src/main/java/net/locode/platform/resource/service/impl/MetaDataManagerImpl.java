@@ -7,14 +7,14 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.*;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.dao.MetaColumnDao;
 import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
-import net.locode.platform.resource.dao.DataServiceDao;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
@@ -90,11 +90,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
         for (MetaTable mt : metaTables) {
             metaTableDao.fetchObjectReferences(mt);
-            if (mt.getRelations() != null) {
-                for (MetaRelation mr : mt.getRelations()) {
-                    metaRelationDao.fetchObjectReferences(mr);
-                }
-            }
         }
         return metaTables;
     }
@@ -365,24 +360,16 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return metaTable;
     }
 
-    private void fetchMetaRelationDetail(MetaRelation relation) {
-        metaRelationDao.fetchObjectReferences(relation);
-    }
 
     @Override
     public MetaRelation getMetaRelationById(String relationId) {
-        MetaRelation relation = metaRelationDao.getObjectById(relationId);
-        metaRelationDao.fetchObjectReferences(relation);
-        return relation;
+        return metaRelationDao.getObjectById(relationId);
     }
 
     @Override
     public List<MetaRelation> listMetaRelation(String tableId) {
         List<MetaRelation> list = metaRelationDao.listObjectsByProperties(
             CollectionsOpt.createHashMap("parentTableId", tableId));
-        for (MetaRelation relation : list) {
-            fetchMetaRelationDetail(relation);
-        }
         return list;
     }
 
@@ -402,22 +389,14 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public List<MetaRelation> listMetaRelation(Map<String, Object> condition, PageDesc pageDesc) {
-        List<MetaRelation> list = metaRelationDao.listObjectsByProperties(
+        return metaRelationDao.listObjectsByProperties(
             condition, pageDesc);
-        for (MetaRelation relation : list) {
-            fetchMetaRelationDetail(relation);
-        }
-        return list;
     }
 
     @Override
     public List<MetaRelation> listMetaRelation(String tableId, PageDesc pageDesc) {
-        List<MetaRelation> list = metaRelationDao.listObjectsByProperties(
+        return metaRelationDao.listObjectsByProperties(
             CollectionsOpt.createHashMap("parentTableId", tableId), pageDesc);
-        for (MetaRelation relation : list) {
-            fetchMetaRelationDetail(relation);
-        }
-        return list;
     }
 
     @Override
@@ -429,50 +408,16 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public void createRelation(MetaRelation relation) {
         metaRelationDao.saveNewObject(relation);
-        metaRelationDao.saveObjectReferences(relation);
     }
 
     @Override
-    public void saveRelations(String tableId, List<MetaRelation> relations) {
-        List<MetaRelation> dbRelations = metaRelationDao.listObjectsByProperties(
-            CollectionsOpt.createHashMap("parentTableId", tableId));
+    public void updateRelation(MetaRelation relation) {
+        metaRelationDao.updateObject(relation);
+    }
 
-        Triple<List<MetaRelation>, List<Pair<MetaRelation, MetaRelation>>, List<MetaRelation>> comparedRelation =
-            CollectionsOpt.compareTwoList(dbRelations, relations,
-                (o1, o2) -> StringUtils.compare(o1.getChildTableId(), o2.getChildTableId()));
-
-        if (comparedRelation.getLeft() != null) {
-            //insert
-            for (MetaRelation relation : comparedRelation.getLeft()) {
-                metaRelationDao.saveNewObject(relation);
-                metaRelationDao.saveObjectReference(relation, "relationDetails");
-            }
-        }
-
-        if (comparedRelation.getRight() != null) {
-            //delete
-            for (MetaRelation relation : comparedRelation.getRight()) {
-                relation = metaRelationDao.fetchObjectReferences(relation);
-                metaRelationDao.deleteObject(relation);
-                metaRelationDao.deleteObjectReference(relation, "relationDetails");
-            }
-        }
-
-        if (comparedRelation.getMiddle() != null) {
-            //update
-            for (Pair<MetaRelation, MetaRelation> pair : comparedRelation.getMiddle()) {
-                MetaRelation oldRelation = pair.getLeft();
-                oldRelation = metaRelationDao.fetchObjectReference(oldRelation, "relationDetails");
-                MetaRelation newRelation = pair.getRight();
-                oldRelation.setRelationName(newRelation.getRelationName());
-                oldRelation.setRelationComment(newRelation.getRelationComment());
-                metaRelationDao.updateObject(oldRelation);
-
-                metaRelationDao.deleteObjectReference(oldRelation, "relationDetails");
-                newRelation.setRelationId(oldRelation.getRelationId());
-                metaRelationDao.saveObjectReference(newRelation, "relationDetails");
-            }
-        }
+    @Override
+    public void deleteRelation(String relationId) {
+        metaRelationDao.deleteObjectById(relationId);
     }
 
     @Override
@@ -502,8 +447,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
         for (MetaRelation relation : metaTable.getRelations()) {
             String childTableId = relation.getChildTableId();
             MetaTable childTable = metaTableDao.getObjectById(childTableId);
-
-            metaRelationDao.fetchObjectReferences(relation);
             tableCascade.addRelationTable(childTable, relation, tableToken + "_" + n);
             n++;
         }

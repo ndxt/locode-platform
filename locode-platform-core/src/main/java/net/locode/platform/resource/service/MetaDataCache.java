@@ -1,8 +1,8 @@
 package net.locode.platform.resource.service;
 
 
-import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.po.MetaTable;
 
 /**
  * 元数据缓存接口
