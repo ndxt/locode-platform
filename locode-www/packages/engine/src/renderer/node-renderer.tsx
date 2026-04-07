@@ -36,6 +36,14 @@ const ITEMS_BASED_COMPONENTS = new Set([
  *（与 ConfigProvider / Dropdown 的 getPopupContainer 一致），而非 document.body 或内联 false。
  */
 const OVERLAY_COMPONENTS = new Set(['Modal', 'Drawer']);
+const POPUP_COMPONENTS = new Set([
+  'Select',
+  'TreeSelect',
+  'Cascader',
+  'DatePicker',
+  'TimePicker',
+  'Mentions',
+]);
 
 export function useGetPopupContainer(): (() => HTMLElement) | undefined {
   const ctx = useContext(ShenbiContext);
@@ -183,6 +191,28 @@ function renderChild(
   extra?: Record<string, any>,
 ) {
   return createElement(NodeRenderer, { key, node: child, extraContext: extra });
+}
+
+function tryParseOptions(input: unknown): unknown {
+  if (typeof input !== 'string') return input;
+  const text = input.trim();
+  if (!text) return input;
+  // 优先按标准 JSON 解析；失败后兼容常见的单引号对象数组写法。
+  try {
+    return JSON.parse(text);
+  } catch {
+    if ((text.startsWith('[') && text.endsWith(']')) || (text.startsWith('{') && text.endsWith('}'))) {
+      try {
+        const normalized = text
+          .replace(/([{,]\s*)'([^']+)'\s*:/g, '$1"$2":')
+          .replace(/:\s*'([^']*)'/g, ': "$1"');
+        return JSON.parse(normalized);
+      } catch {
+        return input;
+      }
+    }
+    return input;
+  }
 }
 
 export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRendererProps): ReactElement | null {
@@ -398,6 +428,32 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
         // 设计态无遮罩时预渲染，避免首次打开布局异常
         resolvedProps.forceRender = true;
       }
+    }
+  }
+
+  // Popup 组件（如下拉、日期选择）在运行时模式下将弹出层挂载到 document.body，
+  // 避免被画布预览容器的 overflow:hidden / contain:paint 裁切导致弹框不可见。
+  // getBoundingClientRect() 返回视觉坐标，所以弹框位置在缩放画布中也能正确对齐。
+  // 设计模式下不绑定事件，无需处理弹层。
+  if (POPUP_COMPONENTS.has(node.componentType)) {
+    if (resolvedProps.getPopupContainer === undefined || resolvedProps.getPopupContainer === null) {
+      if (!isDesign) {
+        resolvedProps.getPopupContainer = () => document.body;
+      }
+    }
+  }
+
+  // Select 容错：options 常被误配为字符串，自动解析为数组。
+  if (node.componentType === 'Select') {
+    const parsedOptions = tryParseOptions(resolvedProps.options);
+    if (Array.isArray(parsedOptions)) {
+      resolvedProps.options = parsedOptions;
+    }
+    // mode=multiple/tags 时，值需要是数组；单值字符串自动提升为数组，避免内部状态异常。
+    const mode = resolvedProps.mode;
+    if ((mode === 'multiple' || mode === 'tags') && typeof resolvedProps.value === 'string') {
+      const raw = resolvedProps.value.trim();
+      resolvedProps.value = raw ? [raw] : [];
     }
   }
 

@@ -19,6 +19,7 @@ const resolver = antdResolver(antd);
 resolver.register('Container', Container);
 
 const OriginalForm = antd.Form;
+const OriginalSelect = antd.Select;
 const noMotionTheme = { token: { motion: false } };
 const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {
   return (
@@ -27,8 +28,22 @@ const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {
     </antd.ConfigProvider>
   );
 });
+const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
+  const nextProps = { ...props };
+  const mode = nextProps.mode;
+  if ((mode === 'multiple' || mode === 'tags') && !Array.isArray(nextProps.value)) {
+    if (nextProps.value == null || nextProps.value === '') {
+      nextProps.value = [];
+    } else {
+      nextProps.value = [nextProps.value];
+    }
+  }
+  return <OriginalSelect {...nextProps} ref={ref} />;
+});
 Object.assign(SafeForm, OriginalForm);
+Object.assign(SafeSelect, OriginalSelect);
 resolver.register('Form', SafeForm as any);
+resolver.register('Select', SafeSelect as any);
 
 // Ant Design Charts
 resolver.register('Chart.Line', Line);
