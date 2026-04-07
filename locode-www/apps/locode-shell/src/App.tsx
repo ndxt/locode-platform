@@ -40,7 +40,7 @@ export function App() {
         closable: false,
         maskClosable: false,
         showCloseButton: false,
-        maxWidth: 460,
+        maxWidth: 480,
         content: (
           <LocodeLoginDialog
             open

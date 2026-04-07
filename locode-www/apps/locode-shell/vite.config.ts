@@ -8,6 +8,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/shell/' : '/',
+  server: {
+    proxy: {
+      '/apis/locode': {
+        target: 'http://192.168.134.250:30659',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+      },
+    },
+  },
   plugins: [react(), tailwindcss()],
   appType: 'spa',
   resolve: {
