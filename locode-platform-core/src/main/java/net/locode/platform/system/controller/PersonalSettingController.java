@@ -259,6 +259,14 @@ public class PersonalSettingController extends BaseController {
         return personalSettingManager.getUserBindInfos(userInfo.getUserCode());
     }
 
+    /*---------------------------登录信息管理------------------------------------------
+     * 用户登录信息保存在 net.locode.platform.system.po.LoginInfo 对象中
+     * personalSettingManager 接口中已经有 查询登录信息 listUserLoginInfo 和 关闭登录信息自动登录标记 closeUserAutoLoginClient
+     * 缺少一个 删除登录信息的接口需要添加上
+     * 在 PersonalSettingController 中需要添加三个方法，分别对应上面这三个接口，供前端调用，其中的用户信息
+     * 由 UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);获取当前用户
+    --*/
+
     /*---------------------------社区功能------------------------------------------
      * 社区功能只有自行创建的租户才能使用，系统创建的租户不能使用下面的功能
     --*/
