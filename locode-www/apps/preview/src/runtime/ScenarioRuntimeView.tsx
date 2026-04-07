@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
-import { type PageSchema } from '@shenbi/schema';
+import { type ActionChain, type PageSchema } from '@shenbi/schema';
 import {
   antdResolver,
   compileSchema,
@@ -17,6 +17,19 @@ import { installMockFetch } from '../mock/mock-fetch';
 
 const resolver = antdResolver(antd);
 resolver.register('Container', Container);
+
+const OriginalForm = antd.Form;
+const noMotionTheme = { token: { motion: false } };
+const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {
+  return (
+    <antd.ConfigProvider theme={noMotionTheme}>
+      <OriginalForm {...props} ref={ref} />
+    </antd.ConfigProvider>
+  );
+});
+Object.assign(SafeForm, OriginalForm);
+resolver.register('Form', SafeForm as any);
+
 // Ant Design Charts
 resolver.register('Chart.Line', Line);
 resolver.register('Chart.Column', Column);
@@ -115,20 +128,36 @@ export function ScenarioRuntimeView({
     ...(mockParams ? { params: mockParams } : {}),
   });
   const runtime = designMode ? designRuntime : fullRuntime;
+  const runtimeRef = useRef(runtime);
+  runtimeRef.current = runtime;
+  const schemaRef = useRef(schema);
+  schemaRef.current = schema;
+
+  const readRuntimeSnapshot = useCallback(() => ({
+    state: runtimeRef.current.state,
+    computed: runtimeRef.current.computed,
+    dataSources: runtimeRef.current.dataSources,
+  }), []);
+  const executeRuntimeActions = useCallback(
+    (actions: ActionChain, eventData?: any, extraContext?: Record<string, any>) => (
+      runtimeRef.current.executeActions(actions, eventData, extraContext)
+    ),
+    [],
+  );
+  const getRuntimeMethodNames = useCallback(
+    () => Object.keys(schemaRef.current.methods ?? {}),
+    [],
+  );
 
   useEffect(() => {
     if (!debugActive) {
       return;
     }
     bindRuntime(runtimeFileId, {
-      dispatch: runtime.dispatch,
-      readSnapshot: () => ({
-        state: runtime.state,
-        computed: runtime.computed,
-        dataSources: runtime.dataSources,
-      }),
-      executeActions: runtime.executeActions,
-      getMethodNames: () => Object.keys(schema.methods ?? {}),
+      dispatch: runtimeRef.current.dispatch,
+      readSnapshot: readRuntimeSnapshot,
+      executeActions: executeRuntimeActions,
+      getMethodNames: getRuntimeMethodNames,
     });
     return () => {
       unbindRuntime(runtimeFileId);
@@ -136,12 +165,11 @@ export function ScenarioRuntimeView({
   }, [
     bindRuntime,
     debugActive,
-    runtime.computed,
-    runtime.dataSources,
-    runtime.dispatch,
-    runtime.state,
     runtimeFileId,
     unbindRuntime,
+    readRuntimeSnapshot,
+    executeRuntimeActions,
+    getRuntimeMethodNames,
   ]);
 
   useEffect(() => {
@@ -166,7 +194,7 @@ export function ScenarioRuntimeView({
   const compiledDialogs = useMemo(() => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined), [schema]);
 
   return (
-    <antd.ConfigProvider getPopupContainer={getPopupContainer}>
+    <antd.ConfigProvider getPopupContainer={getPopupContainer} theme={noMotionTheme}>
       {/* App 根节点随内容增高；给 Modal/Drawer 等浮层提供稳定 min 高度，避免 iframe 内百分比链断裂 */}
       <antd.App style={{ minHeight: '100vh', width: '100%' }}>
         {messageContextHolder}

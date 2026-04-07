@@ -1509,16 +1509,24 @@ export function SortableActionCard({
 // ===========================================================================
 
 function MethodParamsEditor({
-  params = [], onChange,
+  params, onChange,
 }: {
   params: string[] | undefined;
   onChange: (newParams: string[]) => void;
 }) {
-  const [editingParams, setEditingParams] = useState<string[]>([...params]);
+  const safeParams = params ?? [];
+  const [editingParams, setEditingParams] = useState<string[]>([...safeParams]);
   const [isEditing, setIsEditing] = useState(false);
+  const prevParamsRef = useRef(safeParams);
 
-  // Sync when prop changes
-  useEffect(() => { setEditingParams([...params]); }, [params, isEditing]);
+  useEffect(() => {
+    const prev = prevParamsRef.current;
+    const next = safeParams;
+    if (prev.length !== next.length || prev.some((v, i) => v !== next[i])) {
+      prevParamsRef.current = next;
+      setEditingParams([...next]);
+    }
+  }, [safeParams]);
 
   const handleSave = () => {
     const cleaned = editingParams.map((p) => p.trim()).filter((p) => p.length > 0);
@@ -1531,10 +1539,10 @@ function MethodParamsEditor({
       <div className="af-params">
         <div className="af-params__label">参数 (Params)</div>
         <div className="af-params__list">
-          {params.length === 0 ? (
+          {safeParams.length === 0 ? (
             <span className="af-params__empty">无参数</span>
           ) : (
-            params.map((p, i) => <span key={i} className="af-params__tag">{p}</span>)
+            safeParams.map((p, i) => <span key={i} className="af-params__tag">{p}</span>)
           )}
           <button onClick={() => setIsEditing(true)} className="af-params__edit-btn">编辑</button>
         </div>
