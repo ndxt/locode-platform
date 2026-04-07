@@ -113,6 +113,13 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     }
 
     @Override
+    public void deleteUserLoginInfo(String userCode, String loginSource) {
+            loginInfoDao.deleteObjectsByProperties(CollectionsOpt.createHashMap(
+                    "userCode", userCode,
+                    "loginSource", loginSource));
+    }
+
+    @Override
     @Transactional
     public void createUserTenant(TenantInfo tenantInfo) {
         if (tenantInfo == null) {

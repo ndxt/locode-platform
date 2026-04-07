@@ -17,7 +17,7 @@ import { Modal, Form } from '@/components'
 import { setFieldRelItem } from '../form_items'
 
 const props = defineProps({
-  parant: Object,
+  parent: Object,
   row: Object,
 })
 const emits = defineEmits(['ok'])
@@ -26,7 +26,7 @@ const loading = ref(false)
 const formData = reactive({})
 const tableOptions = ref([])
 const after = async read => {
-  const { parant: { serviceId, tableId }, row } = props
+  const { parent: { serviceId, tableId }, row } = props
   Object.assign(formData, { serviceId, tableId })
   const { code, data } = await metaApi.listTable(serviceId)
   if (code === 0 && data && data.length) {

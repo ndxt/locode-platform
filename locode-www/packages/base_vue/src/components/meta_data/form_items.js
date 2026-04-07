@@ -19,6 +19,15 @@ export const updateTableItem = [
   { key: 'checkVersionField', label: '更新版本标识', type: 'Input' },
   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ]
+export const updateMetadataItem = ({ fieldOptions } = {}) => [
+  dataService(),
+  { key: 'tableName', label: '代码', readonly: true },
+  { key: 'tableLabelName', label: '名称', type: 'Input', readonly: true },
+  {
+    key: 'fields', label: '表字段', type: 'Select',
+    property: { allowClear: true, showSearch: true, mode: 'multiple', options: fieldOptions },
+  },
+]
 export const setFieldInfoItem = ({ useBatch, formData, onRuleChange, ruleParamsItems }) => [
   dataService(),
   ...(useBatch

@@ -195,8 +195,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
         if (pk.isEmpty()) {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                tableInfo.getTableName() + "没有传入主键,"+
-                    "\n Missing primary key.");
+                tableInfo.getTableName() + "没有传入主键。");
         }
         Map<String, Object> dbObject;
         if (dao.checkHasAllPkColumns(pk)) {
@@ -206,7 +205,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         } else {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
                  "表或者视图 " + tableInfo.getTableName()
-                + " 缺少对应主键:" + JSON.toJSONString(pk) + ", Missing primary key.");
+                + " 没有配置主键:" + JSON.toJSONString(pk) );
         }
         //添加数据字典转换
         return dbObject;//DictionaryMapUtils.mapJsonObject( dbObject, this.fetchDictionaryMapColumns(tableInfo));
@@ -218,7 +217,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
         if (pk.isEmpty()) {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                tableInfo.getTableName() + "没有传入主键,\n Missing primary key.");
+                tableInfo.getTableName() + "没有传入主键。");
         }
         HashSet<String> fieldSet = collectPartFields(tableInfo, fields);
         Pair<String, TableField[]> q = GeneralJsonObjectDao.buildPartFieldSqlWithFields(tableInfo, fieldSet, null, false);
@@ -233,7 +232,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                     pk.get(ConstValueRepo.WORKFLOW_NODE_INST_ID_PROP)));
         } else {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                tableInfo.getTableName() + "没有传入主键,\n Missing primary key.");
+                tableInfo.getTableName() + "没有传入主键。");
         }
 
         String querySql = "select " + q.getLeft() +

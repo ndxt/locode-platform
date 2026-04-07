@@ -74,6 +74,7 @@ const emits = defineEmits([
   'tableDblClick',
   'tableClick',
   'addTables',
+  'resourceChange',
 ])
 
 const collapsed = ref(false)
@@ -181,6 +182,7 @@ const fillTableMetadata = async (table) => {
 
 const onResourceChange = (value) => {
   selectedResourceId.value = value || ''
+  emits('resourceChange', selectedResourceId.value)
   loadTables()
 }
 

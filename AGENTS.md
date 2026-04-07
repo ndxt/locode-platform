@@ -106,6 +106,7 @@ Cross-cutting: `net.locode.platform.framework.*` (base controllers, auth, utils)
 ### Imports
 
 Grouped with blank lines between groups, ordered:
+
 1. Third-party (`com.alibaba.fastjson2.*`, `com.centit.*`)
 2. Swagger/OpenAPI (`io.swagger.v3.*`)
 3. Jakarta (`jakarta.persistence.*`, `jakarta.servlet.*`)
@@ -145,11 +146,11 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
 
 ### Workspace & Build
 
-- pnpm 10 workspaces with three packages: `base` (React 19 / Vite), `base_vue` (Vue 3 / Vite),
-  `materials` (pure TS library, compiled with `tsc`).
+- pnpm 10 workspaces with multiple packages. **重要：`base`（React）已废弃，前端统一使用 `base_vue`（Vue 3 / Ant Design Vue / Vuex / Vite）。所有前端开发只在 `packages/base_vue/` 下进行，不要修改 `packages/base/`。**
+- 其他包：`materials`（纯 TS 库，`tsc` 编译）。
 - Shared `tsconfig.base.json`: `target: ESNext`, `module: ESNext`, `moduleResolution: Bundler`,
   `strict: true`, `isolatedModules: true`.
-- Note: `base/` and `base_vue/` are mostly plain JS/JSX/Vue despite TS tooling being present.
+- Note: `base_vue/` 中主要使用 JS + Vue SFC，尽管有 TS 工具配置。
 
 ### Formatting & Linting
 

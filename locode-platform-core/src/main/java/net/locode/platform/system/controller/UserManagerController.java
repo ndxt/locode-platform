@@ -23,7 +23,6 @@ import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.TenantManager;
-import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,9 +45,6 @@ public class UserManagerController extends BaseController {
 
     @Autowired
     private TenantManager tenantManager;
-
-    @Autowired
-    protected UserAuthManager userAuthManager;
 
     @Autowired
     protected UserInfoManager userInfoManager;

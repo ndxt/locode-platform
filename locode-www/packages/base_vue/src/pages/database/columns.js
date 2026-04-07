@@ -18,40 +18,10 @@ export const resourceTableColumn = [
   { title: '描述', dataIndex: 'tableComment' },
   { title: '操作', dataIndex: 'operation', width: 110 },
 ];
-export const resourceTableFieldColumn = [
-  { title: '序', dataIndex: 'index', align: 'center', width: 50 },
-  { title: '名称', dataIndex: 'fieldLabelName' },
-  { title: '代码', dataIndex: 'columnName' },
-  { title: '类型', dataIndex: 'fieldType', width: 120 },
-  { title: '长度', dataIndex: 'maxLength', width: 80 },
-  { title: '精度', dataIndex: 'scale', width: 80 },
-  { title: '必填', dataIndex: 'mandatory', align: 'center', width: 50 },
-  { title: '主键', dataIndex: 'primaryKey', align: 'center', width: 50 },
-  { title: '描述', dataIndex: 'columnComment' },
-  { title: '操作', dataIndex: 'operation', width: 50 },
-];
 export const resourceTableIndexColumn = [
   { title: '名称', dataIndex: 'indexName' },
   { title: '字段', dataIndex: 'indexFields' },
   { title: '类型', dataIndex: 'indexType', width: 120 },
   { title: '描述', dataIndex: 'indexComment' },
   { title: '操作', dataIndex: 'operation', width: 50 },
-];
-export const resourceTableField2Column = [
-  { title: '代码', dataIndex: 'columnName' },
-  { title: '名称', dataIndex: 'fieldLabelName' },
-  { title: '属性名', dataIndex: 'columnNameDesc' },
-  { title: '长度', dataIndex: 'columnLength', align: 'center', width: 80 },
-  { title: '必填', dataIndex: 'mandatory', align: 'center', width: 80 },
-  { title: '主键', dataIndex: 'primaryKey', align: 'center', width: 80 },
-  { title: '生成规则', dataIndex: 'autoCreateRule' },
-  { title: '引用数据', dataIndex: 'referenceData' },
-  { title: '描述', dataIndex: 'columnComment' },
-  { title: '操作', dataIndex: 'operation', width: 50 },
-];
-export const resourceTableRelColumn = [
-  { title: '表名', dataIndex: 'tableName' },
-  { title: '名称', dataIndex: 'relationName' },
-  { title: '描述', dataIndex: 'relationComment' },
-  { title: '操作', dataIndex: 'operation', width: 110 },
 ];

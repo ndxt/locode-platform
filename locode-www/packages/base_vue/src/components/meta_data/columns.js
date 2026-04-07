@@ -17,7 +17,7 @@ export const metadataFieldIndexColumn = [
   { title: '描述', dataIndex: 'indexComment' },
   { title: '操作', dataIndex: 'operation', width: 50 },
 ]
-export const metadataField2Column = [
+export const metadataFieldInfoColumn = [
   { title: '代码', dataIndex: 'columnName' },
   { title: '名称', dataIndex: 'fieldLabelName' },
   { title: '属性名', dataIndex: 'columnNameDesc' },

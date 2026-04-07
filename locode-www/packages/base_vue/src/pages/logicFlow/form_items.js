@@ -2,20 +2,6 @@ export const setModuleItem = [
   { key: 'moduleName', label: '模块名称', type: 'Input', validate: true },
   { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ];
-
-export const setTableItem = ({ applicationId, isEdit }) => [
-  {
-    key: 'serviceId',
-    label: '资源库',
-    type: 'ResourceSelect',
-    validate: !isEdit,
-    property: { applicationId, readonly: isEdit },
-  },
-  { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
-  { key: 'tableName', label: '代码', type: 'Input', validate: true },
-  { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
-];
-
 export const setRelationItem = [
   { key: 'parentTable', label: '引用表', readonly: true },
   { key: 'childTable', label: '被引用表', readonly: true },
@@ -28,7 +14,6 @@ export const setRelationItem = [
     property: { checkedChildren: '是', unCheckedChildren: '否' },
   },
 ];
-
 export const setVersionItem = [
   { key: 'projectName', label: '项目名称', readonly: true },
   { key: 'versionLabel', label: '标签', type: 'Input', validate: true },

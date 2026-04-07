@@ -26,8 +26,9 @@ public interface PersonalSettingManager {
      */
     List<LoginInfo> listUserLoginInfo(String userCode);
 
-    //关闭用户的自动登录的客户端
     void closeUserAutoLoginClient(LoginInfo loginInfo);
+
+    void deleteUserLoginInfo(String userCode, String loginSource);
 
     /**
      * 个人创建社区租户，一用户只能创建一个社区租户

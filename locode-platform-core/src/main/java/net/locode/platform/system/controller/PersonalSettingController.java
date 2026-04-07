@@ -22,6 +22,7 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
+import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.TenantMemberApply;
 import net.locode.platform.system.po.UserBindInfo;
@@ -98,7 +99,7 @@ public class PersonalSettingController extends BaseController {
         userInfoManager.changeUserPassword(loginDto, 1);
     }
 
-    @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日等等")
+    @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日、头像等等")
     @PutMapping("/updateSelf")
     @WrapUpResponseBody
     @CertificateFilter
@@ -257,6 +258,33 @@ public class PersonalSettingController extends BaseController {
     public List<UserBindInfo> getUserBindInfos(HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         return personalSettingManager.getUserBindInfos(userInfo.getUserCode());
+    }
+
+    /*---------------------------登录信息管理------------------------------------------*/
+
+    @Operation(summary = "查询用户登录信息", description = "获取当前用户的所有登录信息")
+    @GetMapping(value = "/loginInfos")
+    @WrapUpResponseBody
+    public List<LoginInfo> listUserLoginInfo(HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return personalSettingManager.listUserLoginInfo(userInfo.getUserCode());
+    }
+
+    @Operation(summary = "关闭登录信息自动登录", description = "关闭指定登录信息的自动登录标记")
+    @PutMapping(value = "/closeAutoLogin")
+    @WrapUpResponseBody
+    public void closeUserAutoLoginClient(@RequestBody LoginInfo loginInfo, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        loginInfo.setUserCode(userInfo.getUserCode());
+        personalSettingManager.closeUserAutoLoginClient(loginInfo);
+    }
+
+    @Operation(summary = "删除登录信息", description = "删除指定的登录信息")
+    @DeleteMapping(value = "/loginInfo/{loginSource}")
+    @WrapUpResponseBody
+    public void deleteUserLoginInfo(@PathVariable String loginSource, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        personalSettingManager.deleteUserLoginInfo(userInfo.getUserCode(), loginSource);
     }
 
     /*---------------------------社区功能------------------------------------------

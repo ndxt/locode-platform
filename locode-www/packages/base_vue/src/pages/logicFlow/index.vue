@@ -9,6 +9,7 @@
         @tableDblClick="onPanelTableDblClick"
         @tableClick="onPanelTableClick"
         @addTables="onBatchAddTables"
+        @resourceChange="onModuleResourceChange"
       />
     </div>
     <div class="right">
@@ -16,6 +17,7 @@
         :openHistory="openHistory"
         :applicationId="applicationId"
         :currentModuleId="currentModuleId"
+        :serviceId="serviceId"
       />
       <div class="logic_flow_canvas" @dragover.prevent>
         <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
@@ -26,6 +28,7 @@
         ref="EditTableRef"
         :row="editingNode"
         :applicationId="applicationId"
+        :serviceId="serviceId"
         @ok="updateTableNode"
       />
       <SetRelation
@@ -69,6 +72,7 @@ const applicationId = computed(
 
 const ModulePanelRef = ref(null);
 const currentModuleId = ref('');
+const serviceId = ref('');
 const getDbKey = (moduleId) => `${_dbKeyBase}_${moduleId || currentModuleId.value}`;
 
 const graphData = ref({ nodes: [], edges: [] });
@@ -197,6 +201,10 @@ const onPanelTableClick = (tableData) => {
 
 const onBatchAddTables = (tables) => {
   addTableNodes(tables);
+};
+
+const onModuleResourceChange = (value) => {
+  serviceId.value = value || '';
 };
 
 const EditTableRef = ref(null);

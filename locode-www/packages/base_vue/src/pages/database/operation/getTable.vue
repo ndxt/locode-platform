@@ -25,7 +25,7 @@
                 <SetTableAttr :database="database" :tables="tables" @ok="reload" />
               </a-menu-item>
               <a-menu-item>
-                <EditTableField useBatch :database="database" :tables="tables" @ok="reload" />
+                <SetFieldInfo useBatch :parent="{ serviceId: database.serviceId }" :tables="tables" @ok="reload" />
               </a-menu-item>
               <a-menu-item>
                 <SetTableField useBatch :database="database" :tables="tables" @ok="reload" />
@@ -86,13 +86,12 @@
 import { ref, reactive, nextTick } from 'vue';
 import { message } from 'ant-design-vue';
 import { serviceApi, tableApi } from '@/api';
-import { Modal, Form, Table, Upload } from '@/components';
+import { Modal, Form, Table, Upload, SetFieldInfo } from '@/components';
 import { reloadTableItem } from '../form_items';
 import SetTable from './setTable.vue';
 import EditTable from './editTable.vue';
 import SetTableAttr from './setTableAttr.vue';
 import SetTableField from './setTableField.vue';
-import EditTableField from './editTableField.vue';
 import DelTableField from './delTableField.vue';
 import PublishTable from './publishTable.vue';
 import SetRollback from './setRollback.vue';
