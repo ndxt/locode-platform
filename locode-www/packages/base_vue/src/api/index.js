@@ -195,19 +195,31 @@ export const fileApi = {
     search.append('fileName', `${fileName}.zip`);
     return `${file}/download/folder/${folderId}?${search.toString()}`;
   },
-  // downloadFolder: ({ folderId = '', folderName = '乐扣2的文件' }) => (folderId ? `${file}/download/folder/${folderId}?fileName=${encodeURIComponent(folderName)}.zip` : ''),
-  whole: (
-    { libraryId, folderPath, fileName, formData, topUnit, applicationId },
-    onProgress = () => null,
-  ) => {
-    const params = new URLSearchParams({ libraryId, folderPath, fileName });
-    if (topUnit) params.append('topUnit', topUnit);
-    if (applicationId) params.append('applicationId', applicationId);
-    return axios.post(`${file}/upload/whole?${params.toString()}`, formData, {
+  // whole: (
+  //   { libraryId, folderPath, fileName, formData, topUnit, applicationId },
+  //   onProgress = () => null,
+  // ) => {
+  //   const params = new URLSearchParams({ libraryId, folderPath, fileName });
+  //   if (topUnit) params.append('topUnit', topUnit);
+  //   if (applicationId) params.append('applicationId', applicationId);
+  //   return axios.post(`${file}/upload/whole?${params.toString()}`, formData, {
+  //     onUploadProgress: ({ loaded, total }) => {
+  //       if (total) {
+  //         const percent = Math.round((loaded * 100) / total);
+  //         onProgress({ percent });
+  //       }
+  //     },
+  //   });
+  // },
+
+  whole: (formData, params, onProgress = () => null) => {
+    return axios.post(`${file}/upload/whole`, formData, {
+      params,
       onUploadProgress: ({ loaded, total }) => {
         if (total) {
           const percent = Math.round((loaded * 100) / total);
           onProgress({ percent });
+          console.log(`文件上传进度：${percent}%`);
         }
       },
     });

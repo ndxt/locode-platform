@@ -25,7 +25,7 @@ const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
   read()
-  Object.assign(formData, { userInfo: userInfo.value }, { userBirthday: dayjs(userInfo.value.userBirthday) })
+  Object.assign(formData, userInfo.value, { userBirthday: dayjs(userInfo.value.userBirthday) })
 }
 const disabledDate = c => c && c >= dayjs().endOf('day')
 const uploadOk = ({ fileId }) => formData.avatarImage = fileId
