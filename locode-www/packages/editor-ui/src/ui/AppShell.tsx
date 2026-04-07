@@ -58,7 +58,7 @@ import {
 } from '../commands/host-command-registry';
 import {
   changeLanguage,
-  detectBrowserLocale,
+  DEFAULT_LOCALE,
   useCurrentLocale,
   useTranslation,
   type SupportedLocale,
@@ -1164,7 +1164,7 @@ export function AppShell({
 
         setTheme(storedPreferences?.theme ?? 'dark');
 
-        const nextLocale = storedPreferences?.locale ?? detectBrowserLocale();
+        const nextLocale = storedPreferences?.locale ?? DEFAULT_LOCALE;
         if (nextLocale !== currentLocaleRef.current) {
           await changeLanguage(nextLocale);
         }

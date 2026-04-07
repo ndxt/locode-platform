@@ -22,6 +22,17 @@ export interface ModelProps {
   [key: string]: any;
 }
 
+/** NodeRenderer 注入的 DOM 标记，需挂到真实根节点上画布才能用选框命中 */
+const SHENBI_NODE_ID = 'data-shenbi-node-id';
+const SHENBI_COMPONENT_TYPE = 'data-shenbi-component-type';
+
+function stripShenbiDomMarkers(rest: Record<string, any>): Record<string, any> {
+  const next = { ...rest };
+  delete next[SHENBI_NODE_ID];
+  delete next[SHENBI_COMPONENT_TYPE];
+  return next;
+}
+
 /**
  * Model 组件：将另一个页面作为可复用组件嵌入。
  *
@@ -33,11 +44,37 @@ export interface ModelProps {
  *   NodeRenderer 会将 events 编译为 props 上的 onXxx 回调函数。
  */
 export function Model(props: ModelProps): ReactElement | null {
-  const { fileId, params: hostParams, ...eventHandlers } = props;
+  const {
+    fileId,
+    params: hostParams,
+    [SHENBI_NODE_ID]: shenbiNodeId,
+    [SHENBI_COMPONENT_TYPE]: shenbiComponentType,
+    ...restProps
+  } = props;
+  const eventHandlers = stripShenbiDomMarkers(restProps);
   const { fileLoader, resolver } = useShenbi();
   const [schema, setSchema] = useState<PageSchema | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+
+  const shellProps: Record<string, unknown> = {
+    style: {
+      position: 'relative' as const,
+      width: '100%',
+      minWidth: 0,
+      minHeight: 0,
+    },
+  };
+  if (shenbiNodeId !== undefined && shenbiNodeId !== null && shenbiNodeId !== '') {
+    shellProps[SHENBI_NODE_ID] = shenbiNodeId;
+  }
+  if (shenbiComponentType !== undefined && shenbiComponentType !== null && shenbiComponentType !== '') {
+    shellProps[SHENBI_COMPONENT_TYPE] = shenbiComponentType;
+  } else if (shellProps[SHENBI_NODE_ID]) {
+    shellProps[SHENBI_COMPONENT_TYPE] = 'Model';
+  }
+
+  const wrapInShell = (inner: ReactElement) => createElement('div', shellProps as any, inner);
 
   useEffect(() => {
     if (!fileId) {
@@ -78,21 +115,27 @@ export function Model(props: ModelProps): ReactElement | null {
   if (!fileId) return null;
 
   if (loading) {
-    return createElement('div', { style: { padding: 8, color: '#999' } }, '加载中...');
+    return wrapInShell(
+      createElement('div', { style: { padding: 8, color: '#999' } }, '加载中...'),
+    );
   }
 
   if (error) {
-    return createElement('div', { style: { padding: 8, color: 'red' } }, `加载失败: ${error.message}`);
+    return wrapInShell(
+      createElement('div', { style: { padding: 8, color: 'red' } }, `加载失败: ${error.message}`),
+    );
   }
 
   if (!schema) return null;
 
-  return createElement(ModelContent, {
-    schema,
-    hostParams: hostParams ?? {},
-    eventHandlers,
-    resolver,
-  });
+  return wrapInShell(
+    createElement(ModelContent, {
+      schema,
+      hostParams: hostParams ?? {},
+      eventHandlers,
+      resolver,
+    }),
+  );
 }
 
 interface ModelContentProps {

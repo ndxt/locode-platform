@@ -42,9 +42,11 @@ export const modalContract: ComponentContract = {
   },
   events: {
     onOk: {
+      description: '点击底部「确定」按钮时触发',
       params: [{ name: 'event', type: 'MouseEvent' }],
     },
     onCancel: {
+      description: '点击「取消」、遮罩关闭或右上角关闭时触发',
       params: [{ name: 'event', type: 'MouseEvent' }],
     },
   },
