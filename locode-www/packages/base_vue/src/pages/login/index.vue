@@ -31,7 +31,7 @@ import { useRouter } from 'vue-router';
 import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
 import { authApi, ldapApi } from '@/api';
-import { getCache, setCache, delCache, getSecret, setSecret } from '@/utils';
+import { getCache, setCache, delCache, getSecret, setSecret, getDeviceFingerprint } from '@/utils';
 import { Form, Captcha } from '@/components';
 import { loginItem, enterpriseLoginItem } from './form_items';
 import SetPassword from './operation/setPassword.vue';
@@ -99,6 +99,7 @@ const ok = async () => {
   const prefix = window.$AESLogin ? 'aescbc:' : 'encode:';
 
   try {
+    const loginSource = getDeviceFingerprint();
     if (activeTab.value === 'enterprise') {
       const { code, data } = await ldapApi.login({
         username: prefix + setSecret(username),
@@ -106,6 +107,7 @@ const ok = async () => {
         checkCode,
         autoLogin,
         directoryId,
+        loginSource,
       });
       if (code === 0) {
         setCache('lastDirectoryId', directoryId);
@@ -126,6 +128,7 @@ const ok = async () => {
         password: prefix + setSecret(password),
         checkCode,
         autoLogin,
+        loginSource,
       });
       if (code === 0) {
         const { loginInfo } = await store.dispatch('reloadUser');
