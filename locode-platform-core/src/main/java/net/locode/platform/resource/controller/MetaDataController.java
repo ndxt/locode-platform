@@ -18,10 +18,10 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
@@ -93,20 +93,7 @@ public class MetaDataController extends BaseController {
         return PageQueryResult.createResult(list, pageDesc);
     }
 
-    @Operation(summary = "查询关联关系元数据")
-    @GetMapping("/relations/{tableId}")
-    @WrapUpResponseBody
-    public PageQueryResult<MetaRelation> metaRelation(
-            @Parameter(description = "表ID", required = true) @PathVariable String tableId,
-            @Parameter(description = "分页信息") PageDesc pageDesc,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        assertTablePower(tableId, currentUser);
-        List<MetaRelation> list = metaDataManager.listMetaRelation(tableId, pageDesc);
-        return PageQueryResult.createResult(list, pageDesc);
-    }
-
-    @Operation(summary = "查询单个列关联数据", description = "REFERENCE_TYPE != '0'有效")
+    @Operation(summary = "查询单个字段的关联数据", description = "REFERENCE_TYPE != '0'有效")
     @GetMapping("/reference/{tableId}/{columnName}")
     @WrapUpResponseBody
     public Map<String, String> getColumnReferenceData(
@@ -273,16 +260,51 @@ public class MetaDataController extends BaseController {
         metaDataManager.updateMetaColumn(metaColumn);
     }
 
-    @Operation(summary = "新建关联关系元数据")
-    @PostMapping("/relation/{tableId}")
+    @Operation(summary = "查询关联关系元数据")
+    @GetMapping("/relations/{tableId}")
     @WrapUpResponseBody
-    public void createRelations(
+    public PageQueryResult<MetaRelation> metaRelation(
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
-            @RequestBody MetaTable metaTable,
+            @Parameter(description = "分页信息") PageDesc pageDesc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         assertTablePower(tableId, currentUser);
-        metaDataManager.saveRelations(tableId, metaTable.getRelations());
+        List<MetaRelation> list = metaDataManager.listMetaRelation(tableId, pageDesc);
+        return PageQueryResult.createResult(list, pageDesc);
+    }
+
+    @Operation(summary = "新建关联关系元数据")
+    @PostMapping("/relation")
+    @WrapUpResponseBody
+    public void createTableRelation(
+            @RequestBody MetaRelation metaRelation,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(metaRelation.getParentTableId(), currentUser);
+        metaDataManager.createRelation(metaRelation);
+    }
+
+    @Operation(summary = "更新关联关系元数据, 更新子表")
+    @PutMapping("/relation")
+    @WrapUpResponseBody
+    public void updateTableRelation(
+            @RequestBody MetaRelation metaRelation,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        assertTablePower(metaRelation.getParentTableId(), currentUser);
+        metaDataManager.updateRelation(metaRelation);
+    }
+
+    @Operation(summary = "删除关联关系元数据, 删除子表")
+    @DeleteMapping("/relation/{relationId}")
+    @WrapUpResponseBody
+    public void deleteTableRelation(
+            @Parameter(description = "关联关系ID", required = true) @PathVariable String relationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        MetaRelation metaRelation = metaDataManager.getMetaRelationById(relationId);
+        assertTablePower(metaRelation.getParentTableId(), currentUser);
+        metaDataManager.deleteRelation(relationId);
     }
 
     @Operation(summary = "批量修改表的属性", description = "可修改：fulltextSearch、writeOptLog、deleteTagField、checkVersionField")

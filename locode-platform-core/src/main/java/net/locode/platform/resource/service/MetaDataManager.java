@@ -4,10 +4,10 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaRelation;
 import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.vo.MetaTableCascade;
 
 import java.util.List;
@@ -179,11 +179,17 @@ public interface MetaDataManager {
     void createRelation(MetaRelation relation);
 
     /**
-     * 保存一个表的所有关联信息
-     * @param tableId 表id
-     * @param relations 关联列表
+     * 保存关联信息
+     * @param relation 关联信息
      */
-    void saveRelations(String tableId, List<MetaRelation> relations);
+    void updateRelation(MetaRelation relation);
+
+    /**
+     * 保存关联信息
+     * @param relationId 关联信息
+     */
+    void deleteRelation(String relationId);
+
 
     /**
      * 获取字段详细信息
