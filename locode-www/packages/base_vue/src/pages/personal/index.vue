@@ -10,45 +10,36 @@
     <div class="user-header">
       <div class="avatar-wrapper">
         <a-avatar :size="80" :src="avatarUrl">
-          <template #icon><UserOutlined /></template>
+          <template #icon>
+            <UserOutlined />
+          </template>
         </a-avatar>
-        <a-upload
-          :beforeUpload="beforeAvatarUpload"
-          :customRequest="uploadAvatar"
-          :showUploadList="false"
-          accept="image/*"
-        >
+        <a-upload :beforeUpload="beforeAvatarUpload" :customRequest="uploadAvatar" :showUploadList="false"
+          accept="image/*">
           <a-button size="small" class="avatar-btn">更换头像</a-button>
         </a-upload>
       </div>
       <div class="user-info">
-        <a-descriptions :column="3" size="small">
+        <a-descriptions size="small">
           <a-descriptions-item label="姓名">{{ userInfo.userName }}</a-descriptions-item>
           <a-descriptions-item label="性别">{{ sexText }}</a-descriptions-item>
           <a-descriptions-item label="生日">{{
             userInfo.userBirthday || '暂无'
           }}</a-descriptions-item>
-        </a-descriptions>
-        <a-descriptions :column="3" size="small" class="info-row2">
-          <a-descriptions-item label="手机"
-            >{{ userInfo.phoneNumber ?? '暂无' }}
+          <a-descriptions-item label="手机">{{ userInfo.phoneNumber ?? '暂无' }}
             <SetPhone @ok="refreshUser" />
           </a-descriptions-item>
-          <a-descriptions-item label="邮箱"
-            >{{ userInfo.emailId ?? '暂无' }}
+          <a-descriptions-item label="邮箱">{{ userInfo.emailId ?? '暂无' }}
             <SetEmail @ok="refreshUser" />
           </a-descriptions-item>
-          <a-descriptions-item label="密码"
-            >******
+          <a-descriptions-item label="密码">******
             <SetPassword />
           </a-descriptions-item>
+          <a-descriptions-item label="描述" :span="2">{{ userInfo.userDesc ?? '暂无' }}</a-descriptions-item>
+          <a-descriptions-item>
+            <SetInfo @ok="refreshUser" />
+          </a-descriptions-item>
         </a-descriptions>
-        <a-descriptions :column="1" size="small" class="info-row3">
-          <a-descriptions-item label="描述">{{ userInfo.userDesc ?? '暂无' }}</a-descriptions-item>
-        </a-descriptions>
-        <div class="info-actions" style="text-align: right">
-          <a-button size="small" @click="openSetInfo">修改基本信息</a-button>
-        </div>
       </div>
     </div>
 
@@ -63,20 +54,11 @@
             <b>{{ v.tenantName || '暂无名称' }}</b>
             <p>{{ v.tenantDesc }}</p>
             <div class="operate">
-              <a-tooltip
-                v-if="v.applyState === 'R'"
-                :title="`拒绝：${v.approveRemark}`"
-                placement="bottom"
-              >
+              <a-tooltip v-if="v.applyState === 'R'" :title="`拒绝：${v.approveRemark}`" placement="bottom">
                 <FrownOutlined class="red" style="cursor: default" />
               </a-tooltip>
-              <a-popconfirm
-                v-else
-                v-for="(m, k) in orgOperate[orgActive]"
-                :key="k"
-                :title="`${m.title}（${v.tenantName || '暂无名称'}）?`"
-                @confirm="m.ok(v.topUnit)"
-              >
+              <a-popconfirm v-else v-for="(m, k) in orgOperate[orgActive]" :key="k"
+                :title="`${m.title}（${v.tenantName || '暂无名称'}）?`" @confirm="m.ok(v.topUnit)">
                 <a-tooltip :title="m.tip" placement="bottom">
                   <component :is="m.icon" :class="m.class" />
                 </a-tooltip>
@@ -94,8 +76,6 @@
       <label>登录信息</label>
     </div>
     <LoginInfos />
-
-    <SetInfo ref="SetInfoRef" @ok="refreshUser" />
   </div>
 </template>
 
@@ -141,12 +121,6 @@ const sexText = computed(() => {
   }
 });
 const refreshUser = (mode = 'info') => store.dispatch('reloadUser', mode);
-
-const SetInfoRef = ref(null);
-const SetPasswordRef = ref(null);
-const openSetInfo = () => SetInfoRef.value?.open();
-const openSetPassword = () => SetPasswordRef.value?.open();
-
 const avatarUrl = computed(() => {
   const fileId = userInfo.value.avatarImage;
   return fileId ? fileApi.downloadFile(fileId) : '';
@@ -166,15 +140,14 @@ const beforeAvatarUpload = (file) => {
 
 const uploadAvatar = async ({ file, onSuccess, onError }) => {
   try {
-    const fd = new FormData();
-    fd.append('file', file);
-    const { code, data } = await fileApi.whole({
+    const formData = new FormData();
+    formData.append('file', file);
+    const { code, data } = await fileApi.whole(formData, {
       topUnit: 'system',
       applicationId: 'locode',
       libraryId: 'locode',
       folderPath: 'avatar',
       fileName: file.name,
-      formData: fd,
     });
     if (code === 0) {
       const { code: updateCode } = await personalApi.updateSelf({
@@ -307,7 +280,7 @@ onMounted(reloadOrg);
 
   .user-header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     margin-bottom: 20px;
 
     .avatar-wrapper {
@@ -320,24 +293,6 @@ onMounted(reloadOrg);
       .avatar-btn {
         margin-top: 8px;
         font-size: 12px;
-      }
-    }
-
-    .user-info {
-      flex: 1;
-
-      .info-row2 {
-        margin-top: 8px;
-      }
-
-      .info-row3 {
-        margin-top: 8px;
-      }
-
-      .info-actions {
-        margin-top: 16px;
-        display: flex;
-        gap: 12px;
       }
     }
   }

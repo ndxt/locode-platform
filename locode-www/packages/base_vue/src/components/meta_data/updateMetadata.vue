@@ -2,14 +2,14 @@
   <!--  字段数据  -->
   <div class="panel_div">
     <div class="left">
-      <Form :items="updateMetadataItem({ fieldOptions, onChange })" :data="formData" :disabled="loading"
+      <Form :items="updateMetadataItem({ fieldOptions })" :data="formData" :disabled="loading"
         :labelCol="{ span: 4 }" />
     </div>
     <div class="right">
-      <SetFieldData />
-      <Table ref="TableRef" column="metadataFieldInfoColumn" :query="metaDataApi.list">
+      <SetFieldData :fieldOptions="fieldOptions" />
+      <Table ref="TableRef" :trendsColumn="fieldColumns" :query="metaDataApi.list">
         <template #operation="row">
-          <SetFieldData :parent="formData" :row="row" @ok="reload" />
+          <SetFieldData :fieldOptions="fieldOptions" :row="row" @ok="reload" />
           <a-popconfirm :title="`删除（${row.relationName}）？`" @confirm="remove(row)" placement="topRight">
             <DeleteOutlined class="red" />
           </a-popconfirm>
@@ -21,7 +21,6 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
-import { useStore } from 'vuex'
 import { metaDataApi } from '@/api'
 import { Form, Table } from '@/components'
 import { updateMetadataItem } from './form_items'
@@ -33,13 +32,20 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const TableRef = ref(null)
-const store = useStore()
-const AUTO_RULE_TYPE = store.getters.getDict('AUTO_RULE_TYPE')
-const metaJson = computed(() => props.formData.metadataJson || {})
 const fieldOptions = computed(() => {
-  return metaJson.value.columns
+  return (props.formData?.metadataJson?.columns || [])
     .filter(f => f.columnName !== undefined)
-    .map(m => ({ value: m.columnName, label: `${m.columnName}（${m.fieldLabelName || m.columnName}）` }))
+    .map(m => ({ ...m, value: m.columnName, label: `${m.columnName}（${m.fieldLabelName || m.columnName}）` }))
+})
+const fieldColumns = computed(() => {
+  let columns = [...fieldOptions.value]
+  const { formData: { fields = [] } = {} } = props
+  if (fields && fields.length) {
+    columns = columns.filter(f => fields.includes(f.columnName))
+  }
+  return columns
+    .map(({ columnName }) => ({ title: columnName, dataIndex: columnName }))
+    .concat({ title: '操作', dataIndex: 'operation', width: 50 })
 })
 const init = () => {
   reload()

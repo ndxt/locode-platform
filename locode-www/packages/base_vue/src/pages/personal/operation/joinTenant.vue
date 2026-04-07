@@ -6,7 +6,7 @@
     <Form ref="FormRef" layout="inline" :items="reloadJoinTenantItem" :data="formData" @finish="reload"
       style="margin-bottom: 10px" />
     <Table ref="TableRef" column="personalTenantColumn" :query="tenantApi.listTopUnit">
-      <template #operate="row">
+      <template #operation="row">
         <a-tooltip title="已申请" placement="right">
           <CheckOutlined v-if="row.applied" class="mark_check green" />
         </a-tooltip>

@@ -1,13 +1,10 @@
 <template>
-  <Modal ref="ModalRef" title="修改基本信息" :after="after" :submit="submit" :close="close">
-    <Form
-      ref="FormRef"
-      class="inline_form"
-      :items="setInfoItem({ disabledDate })"
-      :data="formData"
-      :disabled="loading"
-      :labelCol="{ span: 6 }"
-    />
+  <Modal title="修改基本信息" :after="after" :submit="submit" :close="close">
+    <template #icon>
+      <a-button size="small" style="margin-left: 30px;">修改基本信息</a-button>
+    </template>
+    <Form ref="FormRef" class="inline_form" :items="setInfoItem({ disabledDate })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 6 }" />
   </Modal>
 </template>
 
@@ -20,10 +17,7 @@ import { personalApi } from '@/api';
 import { Modal, Form } from '@/components';
 import { setInfoItem } from '../form_items';
 
-import { EditOutlined } from '@ant-design/icons-vue';
-
 const emits = defineEmits(['ok']);
-const ModalRef = ref(null);
 const FormRef = ref(null);
 const store = useStore();
 const userInfo = computed(() => store.getters.userInfo);
@@ -60,7 +54,6 @@ const close = () => {
   FormRef.value?.Form.resetFields();
   loading.value = false;
 };
-defineExpose({ open: () => ModalRef.value?.open() });
 </script>
 
 <style scoped lang="less"></style>

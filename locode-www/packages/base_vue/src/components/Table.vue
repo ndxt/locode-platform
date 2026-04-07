@@ -17,7 +17,8 @@
 import { ref, reactive, computed, watch, useSlots } from 'vue'
 
 const props = defineProps({
-    column: { type: String, default: '', required: true },
+    column: { type: String, default: '' },
+    trendsColumn: { type: Array, default: () => [] },
     query: { type: Function, default: async () => [] },
     data: { type: Array, default: null },
     selection: { type: Object, default: null },
@@ -38,7 +39,12 @@ for (const [key, module] of Object.entries(colJs)) {
 }
 const slots = useSlots()
 const columns = computed(() => {
-    const col = colData?.[props.column] ?? []
+    const { column, trendsColumn } = props
+    let col = colData?.[column] ?? []
+    if (trendsColumn && trendsColumn.length) {
+        trendsColumn.unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' })
+        col = trendsColumn
+    }
     if (slots && Object.keys(slots).length) {
         Object.keys(slots).forEach(key => {
             const c = col.find(f => key === f.dataIndex)
