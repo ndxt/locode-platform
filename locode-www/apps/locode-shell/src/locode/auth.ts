@@ -100,10 +100,6 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
   }, []);
 
   const refreshSession = useCallback(async () => {
-    if (!context?.applicationId) {
-      setState({ status: 'unauthenticated' });
-      return false;
-    }
     const ticket = Date.now();
     refreshTicketRef.current = ticket;
     setState((previous) => ({
@@ -148,17 +144,10 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
   }, [markUnauthenticated]);
 
   const login = useCallback(async (payload: LocodeLoginPayload) => {
-    if (!context?.applicationId) {
-      throw new Error('缺少 applicationId，无法登录');
-    }
     const requestBody = {
       username: payload.username,
       password: payload.password,
-      ...(payload.checkCode ? { checkCode: payload.checkCode } : {}),
-      autoLogin: payload.autoLogin ?? false,
-      loginSource: 'locode-shell',
-      applicationId: context.applicationId,
-      ...(payload.mode === 'ldap' ? { directoryId: FIXED_LDAP_DIRECTORY_ID } : {}),
+      checkCode: payload.checkCode ?? '',
     };
     await client.request(
       payload.mode === 'ldap' ? '/sys/ldap/login' : '/sys/auth/login',
@@ -168,7 +157,7 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
       },
     );
     return await refreshSession();
-  }, [client, context, refreshSession]);
+  }, [client, context?.applicationId, refreshSession]);
 
   const logout = useCallback(async () => {
     try {
@@ -191,4 +180,3 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
     fixedDirectoryId: FIXED_LDAP_DIRECTORY_ID,
   };
 }
-

@@ -11,7 +11,12 @@ export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      '/api': {
+      '/apis/locode': {
+        target: 'http://192.168.134.250:30659',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+      },
+      '^/api(?:/|$)': {
         target: 'http://localhost:3100',
         changeOrigin: true,
       },

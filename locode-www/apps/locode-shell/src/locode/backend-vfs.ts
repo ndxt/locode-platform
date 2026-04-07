@@ -12,6 +12,8 @@ import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from './context';
 import { LocodeApiClient } from './client';
 
+type LocodeResourceContext = LocodeShellContext & { applicationId: string };
+
 type ResourceType = 'module' | 'page' | 'api';
 
 interface ApplicationInfo {
@@ -142,7 +144,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
   private readonly nodeMap = new Map<string, LocodeNodeMetadata>();
 
-  constructor(private readonly context: LocodeShellContext) {}
+  constructor(private readonly context: LocodeResourceContext) {}
 
   async initialize(_projectId: string): Promise<void> {
     await this.loadTree();

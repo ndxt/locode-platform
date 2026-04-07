@@ -52,8 +52,19 @@ import {
   type ScenarioKey,
 } from './preview-types';
 import { createPreviewServiceContainer } from './services';
+import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
+import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
+import { LocodeBackendVfsAdapter } from '../../locode-shell/src/locode/backend-vfs';
+import { LocodeLoginDialog } from './locode/LocodeLoginDialog';
+import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
+
+function hasLocodeApplicationId(
+  context: LocodeShellContext,
+): context is LocodeShellContext & { applicationId: string } {
+  return typeof context.applicationId === 'string' && context.applicationId.trim().length > 0;
+}
 
 export interface PreviewShellAppProps {
   workspaceId?: string;
@@ -819,6 +830,126 @@ export function PreviewShellApp({
   );
 }
 
+function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
+  const { custom, closeCustom, DialogPortal } = useDialog();
+  const auth = useLocodeAuth(context);
+  const [loginSubmitting, setLoginSubmitting] = useState(false);
+  const vfs = useMemo(
+    () => (
+      hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
+        ? new LocodeBackendVfsAdapter(context)
+        : null
+    ),
+    [auth.state.status, context],
+  );
+  const previewProps = {
+    workspaceId: 'shenbi-locode-shell',
+    ...(vfs ? { vfsAdapter: vfs } : {}),
+    projectId: context.projectId,
+    title: context.appName || context.applicationId || '乐扣后台',
+    disableProjectChrome: true,
+    enableGitlabSync: false,
+    ...(context.moduleName || context.resourceTypeLabel
+      ? { subtitle: context.moduleName || context.resourceTypeLabel }
+      : {}),
+    ...(context.fileId ? { autoOpenFileId: context.fileId } : {}),
+    ...(auth.state.user?.displayName ? { userName: auth.state.user.displayName } : {}),
+    ...(auth.state.user?.avatarUrl ? { userAvatarUrl: auth.state.user.avatarUrl } : {}),
+    onLogout: () => {
+      void auth.logout();
+    },
+  } satisfies PreviewShellAppProps;
+
+  useEffect(() => {
+    if (auth.state.status === 'unauthenticated') {
+      custom({
+        closable: false,
+        maskClosable: false,
+        showCloseButton: false,
+        maxWidth: 480,
+        content: (
+          <LocodeLoginDialog
+            open
+            loading={loginSubmitting}
+            fixedDirectoryId={auth.fixedDirectoryId}
+            onRefreshCaptcha={auth.loadCaptcha}
+            onSubmit={async (payload) => {
+              setLoginSubmitting(true);
+              try {
+                const success = await auth.login(payload);
+                if (!success) {
+                  throw new Error('登录失败，请检查账号信息后重试');
+                }
+                closeCustom();
+              } finally {
+                setLoginSubmitting(false);
+              }
+            }}
+          />
+        ),
+      });
+      return;
+    }
+    if (auth.state.status === 'authenticated') {
+      closeCustom();
+    }
+  }, [
+    auth.fixedDirectoryId,
+    auth.loadCaptcha,
+    auth.login,
+    auth.state.status,
+    closeCustom,
+    custom,
+    loginSubmitting,
+  ]);
+
+  return (
+    <>
+      {auth.state.status === 'authenticated' && vfs ? (
+        <PreviewShellApp {...previewProps} />
+      ) : auth.state.status === 'authenticated' ? (
+        <div
+          style={{
+            height: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 24,
+            background: '#0b1020',
+          }}
+        >
+          <antd.Alert
+            type="info"
+            showIcon
+            style={{ maxWidth: 720, width: '100%' }}
+            message="已完成乐扣登录"
+            description="当前还没有 applicationId。请先创建应用，或者从应用模块树重新打开页面/接口入口。"
+          />
+        </div>
+      ) : (
+        <div
+          style={{
+            height: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <antd.Spin
+            size="large"
+            tip={auth.state.status === 'checking' ? '正在校验乐扣登录状态...' : '请先登录乐扣后台...'}
+          />
+        </div>
+      )}
+      {DialogPortal}
+    </>
+  );
+}
+
 export function App() {
+  const locodeContext = useMemo(() => parseLocodeShellContext(), []);
+  if (locodeContext) {
+    return <PreviewLocodeHost context={locodeContext} />;
+  }
   return <PreviewShellApp />;
 }

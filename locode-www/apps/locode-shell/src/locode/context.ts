@@ -1,7 +1,7 @@
 export interface LocodeShellContext {
   source: 'locode';
   projectId: string;
-  applicationId: string;
+  applicationId?: string;
   moduleId?: string;
   moduleName?: string;
   fileId?: string;
@@ -15,7 +15,7 @@ export function parseLocodeShellContext(search = window.location.search): Locode
   const source = params.get('source');
   const applicationId = params.get('applicationId');
 
-  if (source !== 'locode' || !applicationId) {
+  if (source !== 'locode') {
     return null;
   }
 
@@ -29,14 +29,14 @@ export function parseLocodeShellContext(search = window.location.search): Locode
 
   return {
     source: 'locode',
-    projectId: params.get('id') || `locode-${applicationId}`,
-    applicationId,
+    projectId: params.get('id') || (applicationId ? `locode-${applicationId}` : 'locode-shell'),
     resourceTypeLabel:
       normalizedResourceType === 'api'
         ? '后台接口'
         : normalizedResourceType === 'page'
           ? '后台页面'
           : '后台资源',
+    ...(applicationId ? { applicationId } : {}),
     ...(params.get('moduleId') ? { moduleId: params.get('moduleId')! } : {}),
     ...(params.get('moduleName') ? { moduleName: params.get('moduleName')! } : {}),
     ...(fileId ? { fileId } : {}),

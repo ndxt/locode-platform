@@ -4,10 +4,16 @@ import { useDialog } from '@shenbi/editor-ui';
 import { PreviewShellApp } from '../../preview/src/App';
 import { parseLocodeShellContext } from './locode/context';
 import { LocodeBackendVfsAdapter } from './locode/backend-vfs';
-import { LocodeLoginDialog } from './locode/LocodeLoginDialog';
+import { LocodeLoginDialog } from '../../preview/src/locode/LocodeLoginDialog';
 import { useLocodeAuth } from './locode/auth';
 
 const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
+
+function hasLocodeApplicationId(
+  context: NonNullable<ReturnType<typeof parseLocodeShellContext>>,
+): context is NonNullable<ReturnType<typeof parseLocodeShellContext>> & { applicationId: string } {
+  return typeof context.applicationId === 'string' && context.applicationId.trim().length > 0;
+}
 
 export function App() {
   const context = useMemo(() => parseLocodeShellContext(), []);
@@ -15,7 +21,7 @@ export function App() {
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const vfs = useMemo(
-    () => (context && auth.state.status === 'authenticated'
+    () => (context && hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
       ? new LocodeBackendVfsAdapter(context)
       : null),
     [auth.state.status, context],
@@ -81,7 +87,7 @@ export function App() {
     workspaceId: LOCODE_SHELL_WORKSPACE_ID,
     ...(vfs ? { vfsAdapter: vfs } : {}),
     projectId: context.projectId,
-    title: context.appName || context.applicationId,
+    title: context.appName || context.applicationId || '乐扣后台',
     disableProjectChrome: true,
     enableGitlabSync: false,
     ...(auth.state.user ? { userName: auth.state.user.displayName } : {}),
@@ -99,6 +105,15 @@ export function App() {
     <>
       {auth.state.status === 'authenticated' && vfs ? (
         <PreviewShellApp {...previewProps} />
+      ) : auth.state.status === 'authenticated' ? (
+        <div style={{ padding: 24 }}>
+          <Alert
+            type="info"
+            showIcon
+            message="已完成乐扣登录"
+            description="当前还没有 applicationId。请先创建应用，或者从应用模块树重新打开页面/接口入口。"
+          />
+        </div>
       ) : (
         <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <Spin

@@ -95,13 +95,13 @@ export function LocodeLoginDialog({
   };
 
   const passwordPanel = (
-    <Form form={passwordForm} layout="vertical" requiredMark={false}>
+    <Form key="passwordForm" form={passwordForm} layout="vertical" requiredMark={false}>
       <Form.Item
         label={<span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>登录名</span>}
         name="username"
         rules={[{ required: true, message: '请输入登录名' }]}
       >
-        <Input placeholder="请输入登录名" autoComplete="username" style={inputStyle} className="theme-input" />
+        <Input placeholder="请输入登录名" autoComplete="username" style={inputStyle} />
       </Form.Item>
 
       <Form.Item
@@ -109,7 +109,7 @@ export function LocodeLoginDialog({
         name="password"
         rules={[{ required: true, message: '请输入密码' }]}
       >
-        <Input.Password placeholder="请输入密码" autoComplete="current-password" style={inputStyle} className="theme-input" />
+        <Input.Password placeholder="请输入密码" autoComplete="current-password" style={inputStyle} />
       </Form.Item>
 
       <Form.Item
@@ -122,7 +122,6 @@ export function LocodeLoginDialog({
             placeholder="请输入验证码"
             autoComplete="off"
             style={{ ...inputStyle, flex: 1 }}
-            className="theme-input"
           />
           <button
             type="button"
@@ -176,13 +175,13 @@ export function LocodeLoginDialog({
   );
 
   const ldapPanel = (
-    <Form form={ldapForm} layout="vertical" requiredMark={false}>
+    <Form key="ldapForm" form={ldapForm} layout="vertical" requiredMark={false}>
       <Form.Item
         label={<span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>登录名</span>}
         name="username"
         rules={[{ required: true, message: '请输入登录名' }]}
       >
-        <Input placeholder="请输入登录名" autoComplete="username" style={inputStyle} className="theme-input" />
+        <Input placeholder="请输入登录名" autoComplete="username" style={inputStyle} />
       </Form.Item>
 
       <Form.Item
@@ -190,7 +189,7 @@ export function LocodeLoginDialog({
         name="password"
         rules={[{ required: true, message: '请输入密码' }]}
       >
-        <Input.Password placeholder="请输入密码" autoComplete="current-password" style={inputStyle} className="theme-input" />
+        <Input.Password placeholder="请输入密码" autoComplete="current-password" style={inputStyle} />
       </Form.Item>
 
       <Form.Item
@@ -203,7 +202,6 @@ export function LocodeLoginDialog({
             placeholder="请输入验证码"
             autoComplete="off"
             style={{ ...inputStyle, flex: 1 }}
-            className="theme-input"
           />
           <button
             type="button"
