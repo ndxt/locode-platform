@@ -1,7 +1,7 @@
 <template>
   <div class="toolbar_panel">
     <a-space>
-      <SetTable :applicationId="applicationId" @ok="addTableNode" />
+      <SetTable :applicationId="applicationId" :serviceId="serviceId" @ok="addTableNode" />
       <a-tooltip title="反转引用">
         <SwapOutlined @click="reverseEdge" :class="{ disabled: !hasEdgeSelected }" />
       </a-tooltip>
@@ -93,6 +93,7 @@ const props = defineProps({
   openHistory: Function,
   applicationId: { type: String, default: '' },
   currentModuleId: { type: String, default: '' },
+  serviceId: { type: String, default: '' },
 });
 
 const store = useStore();
