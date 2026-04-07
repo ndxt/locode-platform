@@ -357,9 +357,14 @@ const GROUP_NAMES: Record<string, string> = {
 const GROUP_ORDER = ['state', 'data', 'nav', 'feedback', 'overlay', 'form', 'flow', 'advanced'];
 
 function ConnectorInsertPoint({
-  onInsert, compact,
+  onInsert,
+  compact,
+  /** 空白流程等场景：始终显示 ⊕，避免仅靠 hover 无法发现入口 */
+  prominent,
 }: {
-  onInsert: (type: string) => void; compact?: boolean;
+  onInsert: (type: string) => void;
+  compact?: boolean;
+  prominent?: boolean;
 }) {
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -412,6 +417,7 @@ function ConnectorInsertPoint({
   const rootClasses = [
     'af-connector',
     compact && 'af-connector--compact',
+    prominent && 'af-connector--prominent',
     showSearch && 'af-connector--active',
   ].filter(Boolean).join(' ');
 
@@ -575,8 +581,9 @@ function SubChainLane({
             {chain.length === 0 ? (
               <div className="af-lane__empty">
                 <ConnectorInsertPoint
-                  onInsert={(type) => onInsertAction(0, type)}
                   compact
+                  prominent
+                  onInsert={(type) => onInsertAction(0, type)}
                 />
               </div>
             ) : (
@@ -1469,7 +1476,15 @@ export function LogicOverlay({
           <div className="action-flow__empty">
             <div className="action-flow__empty-icon"><Zap size={20} /></div>
             <span>暂无 Action 定义</span>
-            {canEdit && <ConnectorInsertPoint onInsert={(type) => insertActionAt(0, type)} />}
+            {canEdit ? (
+              <>
+                <p className="action-flow__empty-hint">点击下方 ⊕ 打开类型列表，插入第一个 Action</p>
+                <ConnectorInsertPoint
+                  prominent
+                  onInsert={(type) => insertActionAt(0, type)}
+                />
+              </>
+            ) : null}
           </div>
         ) : (
           <div className="action-flow__canvas">
