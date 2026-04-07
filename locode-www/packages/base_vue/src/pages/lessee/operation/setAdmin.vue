@@ -1,9 +1,8 @@
 <template>
   <Modal
     ref="ModalRef"
-    :title="modalTitle"
+    :title="isEdit ? '修改管理员' : '新建管理员'"
     :width="400"
-    :before="beforeOpen"
     :after="afterOpen"
     :submit="submit"
     :close="close"
@@ -35,17 +34,16 @@ import { setAdminItem } from '../form_items';
 const props = defineProps({
   row: Object,
   admins: Array,
-  editRow: Object,
 });
-const emits = defineEmits(['ok', 'close']);
+const emits = defineEmits(['ok']);
 const ModalRef = ref(null);
 const FormRef = ref(null);
 const loading = ref(false);
 const formData = reactive({});
 const authParamsValue = ref([]);
 const isEdit = ref(false);
+const editData = ref(null);
 
-const modalTitle = computed(() => (isEdit.value ? '修改管理员' : '新建管理员'));
 const currentItems = computed(() => {
   const items = setAdminItem({
     disabledAdmin: props.admins.map((m) => m.userCode),
@@ -59,25 +57,20 @@ const currentItems = computed(() => {
 });
 
 defineExpose({
-  open: () => ModalRef.value?.open(),
+  open: (row) => {
+    editData.value = row || null;
+    isEdit.value = !!row;
+    Object.keys(formData).forEach((key) => delete formData[key]);
+    if (row) {
+      Object.assign(formData, { ...row });
+      authParamsValue.value = parseAuthParams(row.authParams);
+    } else {
+      Object.assign(formData, { topUnit: props.row.topUnit, tenantName: props.row.tenantName });
+      authParamsValue.value = [];
+    }
+    ModalRef.value?.open();
+  },
 });
-
-const beforeOpen = async () => {
-  isEdit.value = !!props.editRow;
-  return true;
-};
-
-const afterOpen = (read) => {
-  read();
-  Object.keys(formData).forEach((key) => delete formData[key]);
-  if (isEdit.value && props.editRow) {
-    Object.assign(formData, { ...props.editRow });
-    authParamsValue.value = parseAuthParams(props.editRow.authParams);
-  } else {
-    Object.assign(formData, { topUnit: props.row.topUnit, tenantName: props.row.tenantName });
-    authParamsValue.value = [];
-  }
-};
 
 watch(
   () => formData.roleCode,
@@ -97,6 +90,10 @@ const parseAuthParams = (value) => {
 const formatAuthParams = (value) => {
   if (!value || !value.length) return '';
   return Array.isArray(value) ? value.join(',') : value;
+};
+
+const afterOpen = (read) => {
+  read();
 };
 
 const submit = async () => {
@@ -122,6 +119,5 @@ const close = () => {
   authParamsValue.value = [];
   isEdit.value = false;
   loading.value = false;
-  emits('close');
 };
 </script>

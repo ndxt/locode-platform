@@ -31,14 +31,7 @@
     <Empty v-else class="center" />
     <div class="title">
       管理员
-      <SetAdmin
-        ref="SetAdminRef"
-        :row="current"
-        :admins="admins"
-        :edit-row="editRow"
-        @ok="reloadAdmin"
-        @close="editRow = null"
-      />
+      <SetAdmin ref="SetAdminRef" :row="current" :admins="admins" @ok="reloadAdmin" />
     </div>
     <Table
       ref="TableRef"
@@ -82,7 +75,6 @@ const store = useStore();
 const userInfo = computed(() => store.getters.userInfo);
 const current = ref({});
 const admins = ref([]);
-const editRow = ref(null);
 const tenantStatus = computed(() => {
   switch (current.value.tenantStatus) {
     case 'T':
@@ -99,7 +91,6 @@ const reload = async () => {
   await reloadAdmin();
 };
 const reloadAdmin = async () => {
-  editRow.value = null;
   admins.value = await TableRef.value.reload();
 };
 const removeAdmin = async ({ userCode }) => {
@@ -110,8 +101,7 @@ const removeAdmin = async ({ userCode }) => {
   }
 };
 const handleEdit = (row) => {
-  editRow.value = row;
-  SetAdminRef.value?.open();
+  SetAdminRef.value?.open(row);
 };
 
 watch(
