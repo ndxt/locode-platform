@@ -99,7 +99,7 @@ public class PersonalSettingController extends BaseController {
         userInfoManager.changeUserPassword(loginDto, 1);
     }
 
-    @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日等等")
+    @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日、头像等等")
     @PutMapping("/updateSelf")
     @WrapUpResponseBody
     @CertificateFilter

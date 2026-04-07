@@ -154,7 +154,7 @@ const uploadAvatar = async ({ file, onSuccess, onError }) => {
     if (code === 0) {
       const { code: updateCode } = await personalApi.updateSelf({
         ...userInfo.value,
-        avatarImage: data,
+        avatarImage: data.fileId,
       });
       if (updateCode === 0) {
         message.success('头像更新成功');
