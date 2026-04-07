@@ -79,6 +79,22 @@ describe('runtime/action-executor', () => {
     ).rejects.toThrow('missingMethod');
   });
 
+  it('callModuleMethod 走嵌套模块登记，不查当前页 methods', async () => {
+    const dispatch = vi.fn();
+    const invokeMethod = vi.fn().mockResolvedValue(undefined);
+    const registry = new Map([['node-form-1', { invokeMethod }]]);
+
+    await executeActions(
+      [{ type: 'callModuleMethod', moduleNodeId: 'node-form-1', name: 'handleSubmit' }],
+      createCtx(),
+      dispatch,
+      createOptions({ nestedModuleRegistry: registry }),
+    );
+
+    expect(invokeMethod).toHaveBeenCalledWith('handleSubmit', {});
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('condition 为 true 执行 then 分支', async () => {
     const dispatch = vi.fn();
     const action: ActionChain = [

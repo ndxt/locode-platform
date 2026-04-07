@@ -1,6 +1,12 @@
 import { createElement, useMemo, useRef, useCallback, type ReactElement } from 'react';
 import type { PageSchema } from '@shenbi/schema';
-import type { ComponentResolver, PageRuntime, CompiledNode, ShenbiRenderMode } from '../types/contracts';
+import type {
+  ComponentResolver,
+  NestedModuleInvoker,
+  PageRuntime,
+  CompiledNode,
+  ShenbiRenderMode,
+} from '../types/contracts';
 import { compileSchema } from '../compiler/schema';
 import { ShenbiContext, NodeRenderer, PageErrorBoundary } from './node-renderer';
 
@@ -17,6 +23,8 @@ export interface ShenbiPageProps {
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   /** 渲染模式：'design'（编辑画布，无副作用）或 'runtime'（完整运行），默认 'runtime' */
   mode?: ShenbiRenderMode;
+  /** 与 usePageRuntime 共用同一 Map，供嵌套 Model 登记与 callModuleMethod */
+  nestedModuleRegistry?: Map<string, NestedModuleInvoker> | undefined;
 }
 
 export function ShenbiPage({
@@ -31,6 +39,7 @@ export function ShenbiPage({
   fileLoader,
   gatewayLoader,
   mode = 'runtime',
+  nestedModuleRegistry,
 }: ShenbiPageProps): ReactElement | null {
   const containerRef = useRef<HTMLDivElement>(null);
   const handleContainerRef = useCallback((element: HTMLDivElement | null) => {
@@ -50,8 +59,9 @@ export function ShenbiPage({
       getPopupContainer,
       ...(fileLoader ? { fileLoader } : {}),
       ...(gatewayLoader ? { gatewayLoader } : {}),
+      ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
     }),
-    [runtime, resolver, mode, getPopupContainer, fileLoader, gatewayLoader],
+    [runtime, resolver, mode, getPopupContainer, fileLoader, gatewayLoader, nestedModuleRegistry],
   );
 
   const resolvedDialogs = useMemo<CompiledNode[] | undefined>(() => {

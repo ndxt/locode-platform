@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
 import { type PageSchema } from '@shenbi/schema';
@@ -7,6 +7,7 @@ import {
   compileSchema,
   Container,
   ShenbiPage,
+  type NestedModuleInvoker,
   type RuntimeActionDebugEvent,
   usePageRuntime,
   useDesignRuntime,
@@ -51,6 +52,7 @@ export function ScenarioRuntimeView({
 }: ScenarioRuntimeViewProps) {
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
+  const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const recordActionEvent = usePageDebugStore((state) => state.recordActionEvent);
   const createActionDebugController = usePageDebugStore(
     (state) => state.createActionDebugController,
@@ -102,6 +104,7 @@ export function ScenarioRuntimeView({
     message: messageApi,
     notification: notificationApi,
     getPopupContainer,
+    nestedModuleRegistry: nestedModuleRegistryRef.current,
     ...(debugActive
       ? {
           onActionDebugEvent: handleRuntimeActionDebugEvent,
@@ -174,6 +177,7 @@ export function ScenarioRuntimeView({
           compiledDialogs={compiledDialogs as any}
           onRootReady={setPageRoot}
           mode={designMode ? 'design' : 'runtime'}
+          nestedModuleRegistry={nestedModuleRegistryRef.current}
           {...(fileLoader ? { fileLoader } : {})}
           {...(gatewayLoader ? { gatewayLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}

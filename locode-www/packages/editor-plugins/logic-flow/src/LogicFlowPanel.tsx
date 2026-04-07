@@ -11,6 +11,7 @@ import { type PaletteAssetGroup } from '@shenbi/editor-ui';
 import type {
   PageSchema, Action, ActionChain, MethodDef, WatcherDef,
   ActionContract, ActionParamDef,
+  SchemaNode,
 } from '@shenbi/schema';
 import {
   DndContext, closestCenter, pointerWithin, KeyboardSensor, PointerSensor,
@@ -30,6 +31,7 @@ import {
   ExpressionInput,
   ExpressionSchemaProvider,
   VariableSelectInput,
+  MethodBindInput,
   useExpressionSchema,
   type VariableOption,
 } from '@shenbi/expression-input';
@@ -120,6 +122,10 @@ function getActionSummary(action: Action): string {
   switch (action.type) {
     case 'setState': return `${a.key} = ${stringifySummaryValue(a.value)}`;
     case 'callMethod': return `${a.name}()`;
+    case 'callModuleMethod': {
+      const mid = typeof a.moduleNodeId === 'string' ? a.moduleNodeId.trim() : '';
+      return mid ? `${a.name}() @ ${mid}` : `${a.name}()`;
+    }
     case 'callProp': return `props.${a.name}()`;
     case 'fetch': return `${a.method ?? 'GET'} ${stringifySummaryValue(a.url ?? a.datasource)}`;
     case 'callGateway': return `Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
@@ -172,13 +178,263 @@ function getScopedSuggestions(
   paramName: string,
   schema: PageSchema | undefined,
 ): string[] | null {
-  if (actionType === 'callMethod' && paramName === 'name') {
-    return Object.keys(schema?.methods ?? {});
-  }
   if (actionType === 'fetch' && paramName === 'datasource') {
     return Object.keys(schema?.dataSources ?? {});
   }
   return null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isSchemaNode(value: unknown): value is SchemaNode {
+  return isRecord(value) && typeof value.component === 'string';
+}
+
+function toSchemaNodeInput(value: unknown): SchemaNode | SchemaNode[] | undefined {
+  if (Array.isArray(value)) {
+    if (value.every((item) => isSchemaNode(item))) {
+      return value as SchemaNode[];
+    }
+    return undefined;
+  }
+  if (isSchemaNode(value)) {
+    return value;
+  }
+  return undefined;
+}
+
+/** 递归遍历页面/弹窗子树（与诊断层 walkSchemaNodes 一致） */
+function walkSchemaTree(
+  input: SchemaNode | SchemaNode[] | undefined,
+  basePath: string,
+  visitor: (node: SchemaNode, path: string) => void,
+): void {
+  if (!input) {
+    return;
+  }
+  if (Array.isArray(input)) {
+    for (let index = 0; index < input.length; index += 1) {
+      const node = input[index];
+      if (!node) {
+        continue;
+      }
+      walkSchemaTree(node, `${basePath}[${index}]`, visitor);
+    }
+    return;
+  }
+
+  visitor(input, basePath);
+
+  if (Array.isArray(input.children)) {
+    for (let index = 0; index < input.children.length; index += 1) {
+      const child = input.children[index];
+      if (!child) {
+        continue;
+      }
+      walkSchemaTree(toSchemaNodeInput(child), `${basePath}.children[${index}]`, visitor);
+    }
+  }
+
+  if (isRecord(input.slots)) {
+    for (const [slotName, slotValue] of Object.entries(input.slots)) {
+      walkSchemaTree(
+        toSchemaNodeInput(slotValue),
+        `${basePath}.slots.${slotName}`,
+        visitor,
+      );
+    }
+  }
+
+  if (Array.isArray(input.columns)) {
+    for (let index = 0; index < input.columns.length; index += 1) {
+      const column = input.columns[index];
+      const columnPath = `${basePath}.columns[${index}]`;
+      walkSchemaTree(toSchemaNodeInput(column?.render), `${columnPath}.render`, visitor);
+      walkSchemaTree(toSchemaNodeInput(column?.editRender), `${columnPath}.editRender`, visitor);
+    }
+  }
+
+  if (isRecord(input.errorBoundary) && input.errorBoundary.fallback) {
+    walkSchemaTree(
+      toSchemaNodeInput(input.errorBoundary.fallback),
+      `${basePath}.errorBoundary.fallback`,
+      visitor,
+    );
+  }
+}
+
+export interface ModelNodeOption {
+  nodeId: string;
+  label: string;
+  path: string;
+  fileId?: string;
+}
+
+/** 遍历 body + dialogs，收集 `component === 'Model'` 的节点（供 callModuleMethod 下拉） */
+export function collectModelNodes(schema: PageSchema | undefined): ModelNodeOption[] {
+  if (!schema) {
+    return [];
+  }
+  const out: ModelNodeOption[] = [];
+  const seen = new Set<string>();
+
+  const visit = (node: SchemaNode, path: string) => {
+    if (node.component !== 'Model') {
+      return;
+    }
+    const id = typeof node.id === 'string' && node.id.trim() ? node.id.trim() : '';
+    if (!id || seen.has(id)) {
+      return;
+    }
+    seen.add(id);
+    const props = node.props as Record<string, unknown> | undefined;
+    const fileIdRaw = props?.fileId;
+    const fileId = typeof fileIdRaw === 'string' && fileIdRaw.trim() ? fileIdRaw.trim() : undefined;
+    const editorLabel = (node as { editor?: { label?: string } }).editor?.label;
+    const label =
+      typeof editorLabel === 'string' && editorLabel.trim()
+        ? `${editorLabel.trim()} (${id})`
+        : fileId
+          ? `${id} · ${fileId}`
+          : id;
+    if (fileId) {
+      out.push({ nodeId: id, label, path, fileId });
+    } else {
+      out.push({ nodeId: id, label, path });
+    }
+  };
+
+  walkSchemaTree(toSchemaNodeInput(schema.body), 'body', visit);
+  if (Array.isArray(schema.dialogs)) {
+    for (let i = 0; i < schema.dialogs.length; i += 1) {
+      const d = schema.dialogs[i];
+      if (d) {
+        walkSchemaTree(d, `dialogs[${i}]`, visit);
+      }
+    }
+  }
+  return out;
+}
+
+/** 与运行时 shenbi-page 一致：无 id 时用 dialog_${index} */
+function effectiveDialogRefId(node: SchemaNode, index: number): string {
+  const raw = typeof node.id === 'string' && node.id.trim() ? node.id.trim() : '';
+  return raw || `dialog_${index}`;
+}
+
+function buildSchemaNodePickerLabel(
+  refId: string,
+  editorLabel: string | undefined,
+  kind: string,
+): string {
+  if (typeof editorLabel === 'string' && editorLabel.trim()) {
+    return `${editorLabel.trim()} (${refId})`;
+  }
+  return `${kind} · ${refId}`;
+}
+
+/** 画布上可选中的节点引用（Modal/Drawer/Form 等），供 VariableSelectInput 共用 */
+export interface SchemaNodeRefOption {
+  refId: string;
+  label: string;
+  path: string;
+  kind?: string;
+}
+
+/** 从 schema.dialogs 收集 Modal，id 与 `modal` action 及 __dialog_* 状态一致 */
+export function collectModalDialogRefs(schema: PageSchema | undefined): SchemaNodeRefOption[] {
+  if (!schema?.dialogs?.length) {
+    return [];
+  }
+  const out: SchemaNodeRefOption[] = [];
+  schema.dialogs.forEach((node, index) => {
+    if (!node || node.component !== 'Modal') {
+      return;
+    }
+    const refId = effectiveDialogRefId(node, index);
+    const label = buildSchemaNodePickerLabel(
+      refId,
+      node.editor?.label,
+      'Modal',
+    );
+    out.push({ refId, label, path: `dialogs[${index}]`, kind: 'Modal' });
+  });
+  return out;
+}
+
+/** 从 schema.dialogs 收集 Drawer */
+export function collectDrawerDialogRefs(schema: PageSchema | undefined): SchemaNodeRefOption[] {
+  if (!schema?.dialogs?.length) {
+    return [];
+  }
+  const out: SchemaNodeRefOption[] = [];
+  schema.dialogs.forEach((node, index) => {
+    if (!node || node.component !== 'Drawer') {
+      return;
+    }
+    const refId = effectiveDialogRefId(node, index);
+    const label = buildSchemaNodePickerLabel(
+      refId,
+      node.editor?.label,
+      'Drawer',
+    );
+    out.push({ refId, label, path: `dialogs[${index}]`, kind: 'Drawer' });
+  });
+  return out;
+}
+
+/** 遍历 body + dialogs，收集带 id 的 Form（formRef 与 refs 注册一致） */
+export function collectFormRefNodes(schema: PageSchema | undefined): SchemaNodeRefOption[] {
+  if (!schema) {
+    return [];
+  }
+  const out: SchemaNodeRefOption[] = [];
+  const seen = new Set<string>();
+
+  const visit = (node: SchemaNode, path: string) => {
+    if (node.component !== 'Form') {
+      return;
+    }
+    const refId = typeof node.id === 'string' && node.id.trim() ? node.id.trim() : '';
+    if (!refId || seen.has(refId)) {
+      return;
+    }
+    seen.add(refId);
+    const label = buildSchemaNodePickerLabel(refId, node.editor?.label, 'Form');
+    out.push({ refId, label, path, kind: 'Form' });
+  };
+
+  walkSchemaTree(toSchemaNodeInput(schema.body), 'body', visit);
+  if (Array.isArray(schema.dialogs)) {
+    for (let i = 0; i < schema.dialogs.length; i += 1) {
+      const d = schema.dialogs[i];
+      if (d) {
+        walkSchemaTree(d, `dialogs[${i}]`, visit);
+      }
+    }
+  }
+  return out;
+}
+
+/** 将 SchemaNodeRefOption 转为 VariableSelectInput 的 page 类选项 */
+export function schemaNodeRefsToPageVariableOptions(
+  refs: SchemaNodeRefOption[],
+  pathPrefix: string,
+): VariableOption[] {
+  return refs.map((r) => {
+    const base: VariableOption = {
+      label: r.label,
+      path: `${pathPrefix}.${r.refId}`,
+      rawValue: r.refId,
+      category: 'page',
+    };
+    if (r.kind) {
+      return { ...base, typeHint: r.kind };
+    }
+    return base;
+  });
 }
 
 function buildMethodParamVariableOptions(methodParams: string[] | undefined): VariableOption[] {
@@ -636,6 +892,75 @@ function SubChainLane({
 
 
 // ===========================================================================
+// callModuleMethod — sub-page method picker (loads schema via plugin filesystem)
+// ===========================================================================
+
+function CallModuleMethodNameInput({
+  moduleNodeId,
+  fileId,
+  value,
+  onChange,
+  pluginContext,
+  inputErrorClass,
+  ariaLabel,
+}: {
+  moduleNodeId: string;
+  fileId: string | undefined;
+  value: string;
+  onChange: (next: string) => void;
+  pluginContext?: PluginContext | undefined;
+  inputErrorClass?: string | undefined;
+  ariaLabel: string;
+}) {
+  const [methods, setMethods] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const mid = moduleNodeId.trim();
+    if (!mid || !fileId) {
+      setMethods([]);
+      return undefined;
+    }
+    const fs = pluginContext?.filesystem;
+    if (!fs?.readFile) {
+      setMethods([]);
+      return undefined;
+    }
+    setLoading(true);
+    void fs
+      .readFile(fileId)
+      .then((doc) => {
+        if (cancelled) return;
+        const m = (doc as unknown as PageSchema)?.methods;
+        setMethods(m ? Object.keys(m) : []);
+      })
+      .catch(() => {
+        if (!cancelled) setMethods([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [moduleNodeId, fileId, pluginContext?.filesystem]);
+
+  const disabled = !moduleNodeId.trim() || !fileId;
+  return (
+    <MethodBindInput
+      value={value}
+      methods={methods}
+      onChange={onChange}
+      disabled={disabled || loading}
+      className={`af-setter__expr-input${inputErrorClass ? ` ${inputErrorClass}` : ''}`}
+      ariaLabel={ariaLabel}
+      placeholder={loading ? '加载中…' : '选择子页面方法'}
+    />
+  );
+}
+
+// ===========================================================================
 // InlineActionSetter — property form
 // ===========================================================================
 
@@ -653,7 +978,45 @@ function InlineActionSetter({
   fieldFirstMessage?: Record<string, string> | undefined;
   pluginContext?: PluginContext | undefined;
 }) {
-  const { schema, variables } = useExpressionSchema();
+  const { schema } = useExpressionSchema();
+  const modelNodes = useMemo(() => collectModelNodes(schema), [schema]);
+  const modelVariableOptions = useMemo(
+    () =>
+      modelNodes.map((m) => ({
+        label: m.label,
+        path: `page.model.${m.nodeId}`,
+        rawValue: m.nodeId,
+        category: 'page' as const,
+        typeHint: 'Model',
+      })),
+    [modelNodes],
+  );
+  const moduleNodeIdTrimmed =
+    action.type === 'callModuleMethod'
+      ? String((action as { moduleNodeId?: string }).moduleNodeId ?? '').trim()
+      : '';
+  const selectedModelFileId = useMemo(() => {
+    if (action.type !== 'callModuleMethod') {
+      return undefined;
+    }
+    return modelNodes.find((m) => m.nodeId === moduleNodeIdTrimmed)?.fileId;
+  }, [action.type, modelNodes, moduleNodeIdTrimmed]);
+
+  const modalDialogRefs = useMemo(() => collectModalDialogRefs(schema), [schema]);
+  const drawerDialogRefs = useMemo(() => collectDrawerDialogRefs(schema), [schema]);
+  const formRefNodes = useMemo(() => collectFormRefNodes(schema), [schema]);
+  const modalDialogVariableOptions = useMemo(
+    () => schemaNodeRefsToPageVariableOptions(modalDialogRefs, 'page.modal'),
+    [modalDialogRefs],
+  );
+  const drawerDialogVariableOptions = useMemo(
+    () => schemaNodeRefsToPageVariableOptions(drawerDialogRefs, 'page.drawer'),
+    [drawerDialogRefs],
+  );
+  const formRefVariableOptions = useMemo(
+    () => schemaNodeRefsToPageVariableOptions(formRefNodes, 'page.form'),
+    [formRefNodes],
+  );
 
   if (!contract) {
     return <div className="af-setter__no-contract">No contract for <code>{action.type}</code></div>;
@@ -741,6 +1104,91 @@ function InlineActionSetter({
                 mapOptionToLabel={(option) => (
                   option.label ?? option.rawValue ?? option.path
                 )}
+                onChange={(nextValue) => {
+                  onChange({ ...action, [param.name]: nextValue } as Action);
+                }}
+              />
+            ) : action.type === 'callModuleMethod' && param.name === 'moduleNodeId' ? (
+              <VariableSelectInput
+                mode="single"
+                schema={schema}
+                externalOptions={modelVariableOptions}
+                value={String(val)}
+                placeholder={param.descriptionEn ?? param.name}
+                ariaLabel={`${action.type}.${param.name}`}
+                allowedCategories={['page']}
+                allowMissingSelections={true}
+                showTypeHint={false}
+                mapOptionToValue={(option) => (
+                  String(option.rawValue ?? '').trim() || option.path.replace(/^page\.model\./, '')
+                )}
+                mapOptionToLabel={(option) => option.label}
+                onChange={(nextValue) => {
+                  const prev = String((action as { moduleNodeId?: string }).moduleNodeId ?? '');
+                  if (prev !== nextValue) {
+                    onChange({ ...action, moduleNodeId: nextValue, name: '' } as Action);
+                  } else {
+                    onChange({ ...action, moduleNodeId: nextValue } as Action);
+                  }
+                }}
+              />
+            ) : action.type === 'callModuleMethod' && param.name === 'name' ? (
+              <CallModuleMethodNameInput
+                moduleNodeId={moduleNodeIdTrimmed}
+                fileId={selectedModelFileId}
+                value={String(val)}
+                onChange={(nextName) => onChange({ ...action, name: nextName } as Action)}
+                pluginContext={pluginContext}
+                inputErrorClass={inputErrorClass}
+                ariaLabel={`${action.type}.${param.name}`}
+              />
+            ) : action.type === 'callMethod' && param.name === 'name' ? (
+              <MethodBindInput
+                value={String(val)}
+                methods={Object.keys(schema?.methods ?? {})}
+                onChange={(methodName) => onChange({ ...action, name: methodName } as Action)}
+                className={`af-setter__expr-input${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
+                ariaLabel={`${action.type}.${param.name}`}
+                placeholder={param.descriptionEn ?? param.name}
+              />
+            ) : (action.type === 'modal' && param.name === 'id')
+              || (action.type === 'drawer' && param.name === 'id') ? (
+              <VariableSelectInput
+                mode="single"
+                schema={schema}
+                externalOptions={
+                  action.type === 'modal' ? modalDialogVariableOptions : drawerDialogVariableOptions
+                }
+                value={String(val)}
+                placeholder={param.descriptionEn ?? param.name}
+                ariaLabel={`${action.type}.${param.name}`}
+                allowedCategories={['page']}
+                allowMissingSelections={true}
+                showTypeHint={false}
+                mapOptionToValue={(option) => (
+                  String(option.rawValue ?? '').trim() || option.path.replace(/^page\.(modal|drawer)\./, '')
+                )}
+                mapOptionToLabel={(option) => option.label}
+                onChange={(nextValue) => {
+                  onChange({ ...action, [param.name]: nextValue } as Action);
+                }}
+              />
+            ) : (action.type === 'validate' || action.type === 'resetForm' || action.type === 'setFormField')
+              && param.name === 'formRef' ? (
+              <VariableSelectInput
+                mode="single"
+                schema={schema}
+                externalOptions={formRefVariableOptions}
+                value={String(val)}
+                placeholder={param.descriptionEn ?? param.name}
+                ariaLabel={`${action.type}.${param.name}`}
+                allowedCategories={['page']}
+                allowMissingSelections={true}
+                showTypeHint={false}
+                mapOptionToValue={(option) => (
+                  String(option.rawValue ?? '').trim() || option.path.replace(/^page\.form\./, '')
+                )}
+                mapOptionToLabel={(option) => option.label}
                 onChange={(nextValue) => {
                   onChange({ ...action, [param.name]: nextValue } as Action);
                 }}

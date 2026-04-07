@@ -12,6 +12,17 @@ export interface SetStateAction extends BaseAction {
 
 export interface CallMethodAction extends BaseAction {
   type: 'callMethod';
+  /** 当前页面 methods 中的方法名 */
+  name: string;
+  params?: Record<string, PropValue>;
+}
+
+/** 在嵌套 Model 子页面运行时上调用方法（通过 moduleNodeId 解析 nestedModuleRegistry） */
+export interface CallModuleMethodAction extends BaseAction {
+  type: 'callModuleMethod';
+  /** Model 组件节点 id（与画布 data-shenbi-node-id 一致） */
+  moduleNodeId: string;
+  /** 子页面 methods 中的方法名 */
   name: string;
   params?: Record<string, PropValue>;
 }
@@ -204,6 +215,7 @@ export interface OpenUrlAction extends BaseAction {
 export type Action =
   | SetStateAction
   | CallMethodAction
+  | CallModuleMethodAction
   | FetchAction
   | NavigateAction
   | MessageAction

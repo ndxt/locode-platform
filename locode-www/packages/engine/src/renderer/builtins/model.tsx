@@ -1,8 +1,9 @@
 import { createElement, useState, useEffect, useMemo, useCallback, useRef, type ReactElement } from 'react';
-import type { PageSchema } from '@shenbi/schema';
+import type { ActionChain, PageSchema, PropValue } from '@shenbi/schema';
 import { usePageRuntime } from '../../runtime/page-runtime';
 import { compileSchema } from '../../compiler/schema';
 import { NodeRenderer } from '../node-renderer';
+import type { NestedModuleInvoker } from '../../types/contracts';
 import { useShenbi, ShenbiContext } from '../shenbi-context';
 import type { CompiledNode } from '../../types/contracts';
 
@@ -51,8 +52,9 @@ export function Model(props: ModelProps): ReactElement | null {
     [SHENBI_COMPONENT_TYPE]: shenbiComponentType,
     ...restProps
   } = props;
+  const parentCtx = useShenbi();
   const eventHandlers = stripShenbiDomMarkers(restProps);
-  const { fileLoader, resolver } = useShenbi();
+  const { fileLoader, resolver } = parentCtx;
   const [schema, setSchema] = useState<PageSchema | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -128,12 +130,20 @@ export function Model(props: ModelProps): ReactElement | null {
 
   if (!schema) return null;
 
+  const modelNodeId =
+    shenbiNodeId !== undefined && shenbiNodeId !== null && String(shenbiNodeId).trim() !== ''
+      ? String(shenbiNodeId)
+      : null;
+
   return wrapInShell(
     createElement(ModelContent, {
       schema,
       hostParams: hostParams ?? {},
       eventHandlers,
       resolver,
+      nestedModuleRegistry: parentCtx.nestedModuleRegistry,
+      modelNodeId,
+      designMode: parentCtx.mode === 'design',
     }),
   );
 }
@@ -145,10 +155,21 @@ interface ModelContentProps {
   /** 宿主绑定的事件处理回调（由 NodeRenderer 编译自 events） */
   eventHandlers: Record<string, any>;
   resolver: any;
+  nestedModuleRegistry: Map<string, NestedModuleInvoker> | undefined;
+  modelNodeId: string | null;
+  designMode: boolean;
 }
 
-function ModelContent({ schema, hostParams, eventHandlers, resolver }: ModelContentProps): ReactElement | null {
-  // 从父级 ShenbiContext 继承 gatewayLoader 和 fileLoader
+function ModelContent({
+  schema,
+  hostParams,
+  eventHandlers,
+  resolver,
+  nestedModuleRegistry,
+  modelNodeId,
+  designMode,
+}: ModelContentProps): ReactElement | null {
+  // 从父级 ShenbiContext 继承 gatewayLoader 和 fileLoader（尚未包进子 Context）
   const parentCtx = useShenbi();
 
   // 保持 eventHandlers 的稳定引用，避免子运行时不必要的重建
@@ -169,7 +190,36 @@ function ModelContent({ schema, hostParams, eventHandlers, resolver }: ModelCont
     params: hostParams,
     onEmit,
     ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
+    ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
   });
+
+  const runtimeRef = useRef(runtime);
+  runtimeRef.current = runtime;
+
+  // 向宿主页登记本 Model 子运行时，供父级 callModuleMethod 转发
+  useEffect(() => {
+    if (!nestedModuleRegistry || !modelNodeId || designMode) {
+      return undefined;
+    }
+    const invoker: NestedModuleInvoker = {
+      invokeMethod: async (name: string, params?: Record<string, unknown>) => {
+        const chain: ActionChain = [
+          {
+            type: 'callMethod',
+            name,
+            ...(params !== undefined && Object.keys(params).length > 0
+              ? { params: params as Record<string, PropValue> }
+              : {}),
+          },
+        ];
+        await runtimeRef.current.executeActions(chain);
+      },
+    };
+    nestedModuleRegistry.set(modelNodeId, invoker);
+    return () => {
+      nestedModuleRegistry.delete(modelNodeId);
+    };
+  }, [nestedModuleRegistry, modelNodeId, designMode]);
 
   const compiledBody = useMemo(() => {
     return compileSchema(schema.body, resolver) as CompiledNode | CompiledNode[];
@@ -179,10 +229,13 @@ function ModelContent({ schema, hostParams, eventHandlers, resolver }: ModelCont
     () => ({
       runtime,
       resolver,
+      mode: parentCtx.mode,
       ...(parentCtx.fileLoader ? { fileLoader: parentCtx.fileLoader } : {}),
       ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
+      ...(parentCtx.getPopupContainer ? { getPopupContainer: parentCtx.getPopupContainer } : {}),
+      ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
     }),
-    [runtime, resolver, parentCtx.fileLoader, parentCtx.gatewayLoader],
+    [runtime, resolver, parentCtx.mode, parentCtx.fileLoader, parentCtx.gatewayLoader, parentCtx.getPopupContainer, nestedModuleRegistry],
   );
 
   const elements = Array.isArray(compiledBody)

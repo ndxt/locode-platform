@@ -1,6 +1,6 @@
-import type { Action, ActionChain, ExpressionContext } from '@shenbi/schema';
+import type { Action, ActionChain, CallModuleMethodAction, ExpressionContext } from '@shenbi/schema';
 import type { DataSourceDef, MethodDef, PropValue } from '@shenbi/schema';
-import type { StateAction } from '../types/contracts';
+import type { NestedModuleInvoker, StateAction } from '../types/contracts';
 import { compileExpression, compileJSFunction, isExpression } from '../compiler/expression';
 import { appendQuery, isObject } from './shared';
 import { createGatewayRuntime } from '../gateway/gateway-runtime';
@@ -75,6 +75,8 @@ export interface ExecutorOptions {
   getPopupContainer?: () => HTMLElement;
   /** 子页面发出的自定义事件（用于 Model 组件通信） */
   onEmit?: (event: string, data?: any) => void | Promise<void>;
+  /** 嵌套 Model 实例 → invokeMethod，用于 callModuleMethod */
+  nestedModuleRegistry?: Map<string, NestedModuleInvoker>;
   onDebugEvent?: RuntimeDebugEventHandler;
   onActionDebugEvent?: RuntimeActionDebugEventHandler;
   actionDebugController?: RuntimeActionDebugController;
@@ -182,6 +184,14 @@ function extractActionMeta(action: Action): RuntimeActionMeta {
     }
     case 'callMethod':
       return { name: action.name, summary: `→ ${action.name}()` };
+    case 'callModuleMethod': {
+      const cmm = action as CallModuleMethodAction;
+      const mid = typeof cmm.moduleNodeId === 'string' ? cmm.moduleNodeId.trim() : '';
+      return {
+        name: cmm.name,
+        summary: mid ? `→ ${cmm.name}() @ ${mid}` : `→ ${cmm.name}()`,
+      };
+    }
     case 'fetch': {
       if (action.datasource) {
         return { datasource: action.datasource, summary: `fetch:${action.datasource}` };
@@ -473,6 +483,22 @@ export async function executeActions(
           },
           depth: depth + 1,
         });
+        break;
+      }
+      case 'callModuleMethod': {
+        const cmm = action as CallModuleMethodAction;
+        const moduleNodeId = cmm.moduleNodeId?.trim();
+        if (!moduleNodeId) {
+          throw new Error('callModuleMethod 需要有效的 moduleNodeId');
+        }
+        const invoker = options.nestedModuleRegistry?.get(moduleNodeId);
+        if (!invoker) {
+          throw new Error(
+            `嵌套模块未挂载或节点 id 不存在: "${moduleNodeId}"（请与 Model 的 data-shenbi-node-id 一致）`,
+          );
+        }
+        const resolvedParams = resolveValue(cmm.params ?? {}, ctx);
+        await invoker.invokeMethod(cmm.name, resolvedParams as Record<string, unknown>);
         break;
       }
       case 'fetch': {

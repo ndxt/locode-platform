@@ -2,7 +2,7 @@
 // PagePreviewRenderer — live preview of a page with full runtime support
 // ---------------------------------------------------------------------------
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Square } from 'lucide-react';
 import type { PageSchema } from '@shenbi/schema';
 import {
@@ -10,6 +10,7 @@ import {
   compileSchema,
   Container,
   ShenbiPage,
+  type NestedModuleInvoker,
   type RuntimeActionDebugEvent,
   usePageRuntime,
 } from '@shenbi/engine';
@@ -35,6 +36,7 @@ export function PagePreviewRenderer({
   onExit,
 }: PagePreviewRendererProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
+  const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const recordActionEvent = usePageDebugStore((state) => state.recordActionEvent);
   const createActionDebugController = usePageDebugStore((state) => state.createActionDebugController);
   const bindRuntime = usePageDebugStore((state) => state.bindRuntime);
@@ -68,6 +70,7 @@ export function PagePreviewRenderer({
     getPopupContainer,
     onActionDebugEvent: handleRuntimeActionDebugEvent,
     actionDebugController,
+    nestedModuleRegistry: nestedModuleRegistryRef.current,
     ...(gatewayLoader ? { gatewayLoader } : {}),
   }), [actionDebugController, getPopupContainer, gatewayLoader, handleRuntimeActionDebugEvent]);
 
@@ -126,6 +129,7 @@ export function PagePreviewRenderer({
           runtime={runtime}
           compiledBody={compiledBody}
           onRootReady={setPageRoot}
+          nestedModuleRegistry={nestedModuleRegistryRef.current}
         />
       </div>
     </div>
