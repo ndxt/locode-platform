@@ -24,12 +24,15 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const { surface, canvasHost, file } = props;
   const {
     children,
-    renderMode = 'direct',
+    renderMode: configuredRenderMode = 'direct',
     theme = 'light',
     readOnly: canvasReadOnly = false,
     debugActive = false,
     debugRunEpoch = 0,
   } = surface;
+  // 调试模式强制使用 direct 渲染：iframe 模式下 Ant Design 的弹出层（Select、DatePicker 等）
+  // 依赖嵌套 React Portal，而跨文档 Portal 中无法正确创建子 Portal，导致弹层 DOM 不渲染。
+  const renderMode = debugActive ? 'direct' : configuredRenderMode;
   const { selection, editing, overlay, interaction } = canvasHost;
   const {
     selectedNodeSchemaId,

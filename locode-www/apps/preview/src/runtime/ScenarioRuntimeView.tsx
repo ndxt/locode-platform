@@ -210,8 +210,8 @@ export function ScenarioRuntimeView({
 
   return (
     <antd.ConfigProvider getPopupContainer={getPopupContainer} theme={noMotionTheme}>
-      {/* App 根节点随内容增高；给 Modal/Drawer 等浮层提供稳定 min 高度，避免 iframe 内百分比链断裂 */}
-      <antd.App style={{ minHeight: '100vh', width: '100%' }}>
+      {/* App 根节点随内容增高；使用 100% 避免在 direct 模式下 100vh 错误取得宿主窗口高度导致画布被异常拉伸 */}
+      <antd.App style={{ minHeight: '100%', width: '100%' }}>
         {messageContextHolder}
         {notificationContextHolder}
         <ShenbiPage
