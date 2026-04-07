@@ -22,6 +22,7 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
+import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.TenantMemberApply;
 import net.locode.platform.system.po.UserBindInfo;
@@ -266,6 +267,32 @@ public class PersonalSettingController extends BaseController {
      * 在 PersonalSettingController 中需要添加三个方法，分别对应上面这三个接口，供前端调用，其中的用户信息
      * 由 UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);获取当前用户
     --*/
+
+    @Operation(summary = "查询用户登录信息", description = "获取当前用户的所有登录信息")
+    @GetMapping(value = "/loginInfos")
+    @WrapUpResponseBody
+    public List<LoginInfo> listUserLoginInfo(HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return personalSettingManager.listUserLoginInfo(userInfo.getUserCode());
+    }
+
+    @Operation(summary = "关闭登录信息自动登录", description = "关闭指定登录信息的自动登录标记")
+    @PutMapping(value = "/closeAutoLogin")
+    @WrapUpResponseBody
+    public void closeUserAutoLoginClient(@RequestBody LoginInfo loginInfo, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        loginInfo.setUserCode(userInfo.getUserCode());
+        personalSettingManager.closeUserAutoLoginClient(loginInfo);
+    }
+
+    @Operation(summary = "删除登录信息", description = "删除指定的登录信息")
+    @DeleteMapping(value = "/loginInfo")
+    @WrapUpResponseBody
+    public void deleteUserLoginInfo(@RequestBody LoginInfo loginInfo, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        loginInfo.setUserCode(userInfo.getUserCode());
+        personalSettingManager.deleteUserLoginInfo(loginInfo);
+    }
 
     /*---------------------------社区功能------------------------------------------
      * 社区功能只有自行创建的租户才能使用，系统创建的租户不能使用下面的功能
