@@ -267,12 +267,12 @@ function compileStyle(style: SchemaNode['style']): Record<string, any> | Compile
   };
 }
 
-function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResolver): CompiledColumn[] | undefined {
+function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResolver, parentNodeId?: string): CompiledColumn[] | undefined {
   if (!columns || columns.length === 0) {
     return undefined;
   }
 
-  return columns.map((column) => {
+  return columns.map((column, i) => {
     const {
       render,
       editRender,
@@ -310,7 +310,11 @@ function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResol
     }
 
     if (isSchemaNode(render)) {
-      compiled.compiledRender = compileNode(render, resolver);
+      // 为缺少 id 的 render 节点自动生成确定性 ID，使画布选中/hover 可用
+      const renderWithId = !render.id && parentNodeId
+        ? { ...render, id: `__col_render_${parentNodeId}_${i}` }
+        : render;
+      compiled.compiledRender = compileNode(renderWithId as SchemaNode, resolver);
       const renderParams = (column as { renderParams?: string[] }).renderParams;
       if (Array.isArray(renderParams)) {
         compiled.renderParams = [...renderParams];
@@ -318,7 +322,10 @@ function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResol
     }
 
     if (isSchemaNode(editRender)) {
-      compiled.compiledEditRender = compileNode(editRender, resolver);
+      const editRenderWithId = !editRender.id && parentNodeId
+        ? { ...editRender, id: `__col_editrender_${parentNodeId}_${i}` }
+        : editRender;
+      compiled.compiledEditRender = compileNode(editRenderWithId as SchemaNode, resolver);
       const editRenderParams = (column as { editRenderParams?: string[] }).editRenderParams;
       if (Array.isArray(editRenderParams)) {
         compiled.editRenderParams = [...editRenderParams];
@@ -537,7 +544,7 @@ function compileNode(node: SchemaNode, resolver: ComponentResolver): CompiledNod
   const style = compileStyle(node.style);
   const compiledChildrenInfo = compileChildren(node, resolver);
   const compiledSlots = compileSlots(node.slots, resolver);
-  const compiledColumns = compileColumns(node.columns, resolver);
+  const compiledColumns = compileColumns(node.columns, resolver, node.id);
   const loop = compileLoop(node.loop, node, resolver);
 
   if (compiledChildrenInfo.staticChildren !== undefined) {

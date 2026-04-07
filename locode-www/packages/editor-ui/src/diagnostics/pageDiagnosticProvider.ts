@@ -319,6 +319,7 @@ function buildAnchors(
   actionSchemaPath: string | undefined,
   schemaPath: string | undefined,
   fieldKey?: string | undefined,
+  nodeId?: string | undefined,
 ): EditorDiagnosticAnchor | undefined {
   const resolvedActionPath = actionSchemaPath
     ? resolveMethodActionPath(methodKey, actionSchemaPath)
@@ -328,7 +329,7 @@ function buildAnchors(
       ? resolveFieldKey(actionSchemaPath, schemaPath)
       : undefined
   );
-  if (!methodKey && !resolvedActionPath && !resolvedFieldKey) {
+  if (!methodKey && !resolvedActionPath && !resolvedFieldKey && !nodeId) {
     return undefined;
   }
   return {
@@ -336,6 +337,7 @@ function buildAnchors(
     ...(methodKey ? { methodKey } : {}),
     ...(resolvedActionPath ? { actionPath: resolvedActionPath } : {}),
     ...(resolvedFieldKey ? { fieldKey: resolvedFieldKey } : {}),
+    ...(nodeId ? { nodeId } : {}),
   };
 }
 
@@ -404,11 +406,12 @@ function scanExpressions(
   value: unknown,
   scope: string,
   schemaPath: string,
-  actionSchemaPath: string,
+  actionSchemaPath: string | undefined,
   methodKey: string | undefined,
   page: string,
   context: DiagnosticProviderContext,
   index: PageReferenceIndex,
+  nodeId: string | undefined,
   output: Map<string, EditorDiagnostic>,
 ): void {
   if (isExpressionString(value)) {
@@ -432,6 +435,8 @@ function scanExpressions(
             methodKey,
             actionSchemaPath,
             schemaPath,
+            undefined,
+            nodeId,
           ),
         ),
       );
@@ -450,6 +455,7 @@ function scanExpressions(
         page,
         context,
         index,
+        nodeId,
         output,
       );
     }
@@ -470,6 +476,7 @@ function scanExpressions(
       page,
       context,
       index,
+      nodeId,
       output,
     );
   }
@@ -483,6 +490,7 @@ function walkActionChain(
   page: string,
   context: DiagnosticProviderContext,
   index: PageReferenceIndex,
+  nodeId: string | undefined,
   output: Map<string, EditorDiagnostic>,
 ): void {
   if (!Array.isArray(chain)) {
@@ -509,7 +517,7 @@ function walkActionChain(
             scope,
             page,
             `${actionPath}.key`,
-            buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.key`, 'key'),
+            buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.key`, 'key', nodeId),
           ),
         );
       }
@@ -528,7 +536,7 @@ function walkActionChain(
             scope,
             page,
             `${actionPath}.name`,
-            buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.name`, 'name'),
+            buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.name`, 'name', nodeId),
           ),
         );
       }
@@ -553,9 +561,63 @@ function walkActionChain(
               actionPath,
               `${actionPath}.datasource`,
               'datasource',
+              nodeId,
             ),
           ),
         );
+      }
+    }
+
+    if (action.type === 'callGateway') {
+      const gatewayFileId = typeof action.gatewayFileId === 'string' ? action.gatewayFileId.trim() : '';
+      if (!gatewayFileId) {
+        addDiagnostic(
+          output,
+          createDiagnostic(
+            context,
+            'GATEWAY_FILE_REQUIRED',
+            'Gateway file is required',
+            '',
+            scope,
+            page,
+            `${actionPath}.gatewayFileId`,
+            buildAnchors(
+              context.file.id,
+              methodKey,
+              actionPath,
+              `${actionPath}.gatewayFileId`,
+              'gatewayFileId',
+              nodeId,
+            ),
+          ),
+        );
+      } else {
+        const gatewayPath = `gateway.${gatewayFileId}`;
+        if (
+          !isExpressionString(gatewayFileId) &&
+          !(context.pluginContext?.filesystem?.queryFileOptions?.('api') ?? []).some((opt) => opt.rawValue === gatewayFileId || opt.path === gatewayFileId || opt.path === gatewayPath)
+        ) {
+          addDiagnostic(
+            output,
+            createDiagnostic(
+              context,
+              'GATEWAY_FILE_NOT_FOUND',
+              `Gateway file does not exist: ${gatewayFileId}`,
+              gatewayPath,
+              scope,
+              page,
+              `${actionPath}.gatewayFileId`,
+              buildAnchors(
+                context.file.id,
+                methodKey,
+                actionPath,
+                `${actionPath}.gatewayFileId`,
+                'gatewayFileId',
+                nodeId,
+              ),
+            ),
+          );
+        }
       }
     }
 
@@ -568,6 +630,7 @@ function walkActionChain(
       page,
       context,
       index,
+      nodeId,
       output,
     );
 
@@ -584,10 +647,57 @@ function walkActionChain(
         page,
         context,
         index,
+        nodeId,
         output,
       );
     }
   }
+}
+
+/** Convert a diagnostic schema path (bracket notation) to the nearest tree node id
+ * (dot notation) that exists in the outline tree built by buildEditorTree.
+ *
+ * The outline tree only contains nodes reachable via:
+ *   body.N / dialogs.N  +  .children.N chains
+ *
+ * Nodes nested inside .columns, .slots, .render, .editRender, .errorBoundary
+ * are NOT represented in the tree, so we strip those segments and bubble up
+ * to the nearest visible ancestor.
+ *
+ * Examples:
+ *   "body[0]"                                          → "body.0"
+ *   "body[0].children[1]"                              → "body.0.children.1"
+ *   "body[0].children[1].columns[0].render.children[1]"→ "body.0.children.1"
+ *   "body[0].slots.header[0]"                          → "body.0"
+ */
+function toTreeNodeId(schemaPath: string): string {
+  // First, normalize bracket notation to dot notation
+  const dotPath = schemaPath.replace(/\[(\d+)\]/g, '.$1');
+
+  // Split and reconstruct keeping only tree-visible segments:
+  // The tree structure is: (body|dialogs).N[.children.N]*
+  const tokens = dotPath.split('.');
+  const result: string[] = [];
+
+  let i = 0;
+  // First segment must be 'body' or 'dialogs'
+  if (i < tokens.length && (tokens[i] === 'body' || tokens[i] === 'dialogs')) {
+    result.push(tokens[i]!);
+    i += 1;
+    // Next must be an array index
+    if (i < tokens.length && /^\d+$/.test(tokens[i]!)) {
+      result.push(tokens[i]!);
+      i += 1;
+    }
+  }
+
+  // Then we only continue through .children.N segments
+  while (i + 1 < tokens.length && tokens[i] === 'children' && /^\d+$/.test(tokens[i + 1]!)) {
+    result.push('children', tokens[i + 1]!);
+    i += 2;
+  }
+
+  return result.join('.');
 }
 
 function walkSchemaNodes(
@@ -670,6 +780,7 @@ export function collectPageSchemaDiagnostics(
       page,
       context,
       referenceIndex,
+      undefined,
       diagnostics,
     );
   }
@@ -684,6 +795,7 @@ export function collectPageSchemaDiagnostics(
       page,
       context,
       referenceIndex,
+      undefined,
       diagnostics,
     );
   }
@@ -761,6 +873,14 @@ export function collectPageSchemaDiagnostics(
           scope,
           page,
           `${basePath}.methodName`,
+          buildAnchors(
+            context.file.id,
+            undefined,
+            undefined,
+            `${basePath}.methodName`,
+            undefined,
+            undefined, // No UI node mapping directly for watcher methods
+          ),
         ),
       );
     }
@@ -773,6 +893,7 @@ export function collectPageSchemaDiagnostics(
       page,
       context,
       referenceIndex,
+      undefined,
       diagnostics,
     );
   }
@@ -782,6 +903,7 @@ export function collectPageSchemaDiagnostics(
     if (!events || !isRecord(events)) {
       return;
     }
+    const treeId = toTreeNodeId(nodePath);
     for (const [eventName, actionChain] of Object.entries(events)) {
       walkActionChain(
         actionChain as ActionChain,
@@ -791,6 +913,7 @@ export function collectPageSchemaDiagnostics(
         page,
         context,
         referenceIndex,
+        treeId,
         diagnostics,
       );
     }
@@ -801,6 +924,7 @@ export function collectPageSchemaDiagnostics(
     if (!events || !isRecord(events)) {
       return;
     }
+    const treeId = toTreeNodeId(nodePath);
     for (const [eventName, actionChain] of Object.entries(events)) {
       walkActionChain(
         actionChain as ActionChain,
@@ -810,6 +934,7 @@ export function collectPageSchemaDiagnostics(
         page,
         context,
         referenceIndex,
+        treeId,
         diagnostics,
       );
     }

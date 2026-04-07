@@ -74,6 +74,7 @@ import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../c
 import { createBuiltinSidebarTabs } from './sidebar-tabs';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
+import { SchemaJsonViewer } from './SchemaJsonViewer';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -428,6 +429,7 @@ export function AppShell({
   const [theme, setTheme] = React.useState<ThemeMode>('dark');
   const currentLocale = useCurrentLocale();
   const currentLocaleRef = React.useRef(currentLocale);
+  const [showJsonViewer, setShowJsonViewer] = React.useState(false);
   currentLocaleRef.current = currentLocale;
   const { t } = useTranslation('editorUi');
   const replaceFileDiagnostics = useDiagnosticStore((state) => state.replaceFileDiagnostics);
@@ -663,6 +665,19 @@ export function AppShell({
         id: panel.id,
         label: panel.label,
         ...(panel.order !== undefined ? { order: panel.order } : {}),
+        ...(panel.badgeCount
+          ? {
+              badgeCount: (context: Parameters<NonNullable<typeof panel.badgeCount>>[0]) =>
+                panel.badgeCount?.({
+                  ...context,
+                  file: {
+                    id: activeEditorTab.fileId,
+                    name: activeEditorTab.fileName,
+                    type: activeEditorTab.fileType,
+                  },
+                }),
+            }
+          : {}),
         render: (context: Parameters<typeof panel.render>[0]) =>
           panel.render({
             ...context,
@@ -1047,6 +1062,7 @@ export function AppShell({
     }
     return undefined;
   }, [activeDiagnosticFile?.type, activeEditorTab, resolvedPluginContext.document]);
+
   const panelRenderContext = React.useMemo(
     () => ({
       selection: {
@@ -2126,6 +2142,7 @@ export function AppShell({
                 void runCommand(commandId);
               }}
               onRun={handleGlobalRun}
+              onShowCode={() => setShowJsonViewer(true)}
             />
           ) : null}
 
@@ -2281,6 +2298,64 @@ export function AppShell({
           {...(projectCategories ? { categories: projectCategories } : {})}
         />
       )}
+
+      {/* Schema JSON Viewer */}
+      <SchemaJsonViewer
+        open={showJsonViewer}
+        onClose={() => setShowJsonViewer(false)}
+        schema={
+          activeEditorTab?.fileType === 'page'
+            ? (resolvedPluginContext.document?.getSchema?.() as any)
+            : undefined
+        }
+        selectedNode={
+          activeEditorTab?.fileType === 'page'
+            ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
+            : undefined
+        }
+        onSave={(newJson) => {
+          if (activeEditorTab?.fileType !== 'page') return;
+          const doc = resolvedPluginContext.document;
+          const currentSchema = doc?.getSchema?.() as any;
+          if (!currentSchema) return;
+
+          const selectedNode = resolvedPluginContext.selection?.getSelectedNode?.();
+          const isRootNode = !selectedNode || (currentSchema.body?.id === selectedNode.id) || selectedNode.id === 'root-container';
+
+          if (isRootNode) {
+            doc?.replaceSchema?.(newJson);
+          } else {
+            // Find and replace inside the schema tree
+            const newSchema = JSON.parse(JSON.stringify(currentSchema));
+            const traverse = (obj: any): boolean => {
+              if (Array.isArray(obj)) {
+                for (let i = 0; i < obj.length; i++) {
+                  if (obj[i] && typeof obj[i] === 'object' && obj[i].id === selectedNode.id) {
+                    obj[i] = newJson;
+                    return true;
+                  }
+                  if (traverse(obj[i])) return true;
+                }
+              } else if (obj && typeof obj === 'object') {
+                for (const key of Object.keys(obj)) {
+                  const val = obj[key];
+                  if (val && typeof val === 'object' && val.id === selectedNode.id) {
+                    obj[key] = newJson;
+                    return true;
+                  }
+                  if (traverse(val)) return true;
+                }
+              }
+              return false;
+            };
+            traverse(newSchema);
+            doc?.replaceSchema?.(newSchema);
+          }
+          setShowJsonViewer(false);
+          resolvedPluginContext.notifications?.success?.('页面配置已更新');
+        }}
+        schemaName={activeEditorTab?.fileName}
+      />
     </div>
   );
 }

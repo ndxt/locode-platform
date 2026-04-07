@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type Dispatch,
@@ -329,13 +330,24 @@ export function useWorkspaceHost({
     tabSnapshot.activeTabId,
   ]);
 
+  // Stable Ref Pattern: notifyGenerationLock must have a stable identity
+  // because it's a dependency of handleSaveGuarded, handleUndoGuarded,
+  // handleRedoGuarded, and handleImportJSONFile. Without this, any change
+  // to notifications/shellGenerationLock cascades into ALL those callbacks.
+  const notificationsRef = useRef(notifications);
+  notificationsRef.current = notifications;
+  const shellGenerationLockRef = useRef(shellGenerationLock);
+  shellGenerationLockRef.current = shellGenerationLock;
+  const shellGenerationReasonRef = useRef(shellGenerationReason);
+  shellGenerationReasonRef.current = shellGenerationReason;
+
   const notifyGenerationLock = useCallback(() => {
-    if (!shellGenerationLock) {
+    if (!shellGenerationLockRef.current) {
       return false;
     }
-    notifications.warning(shellGenerationReason);
+    notificationsRef.current.warning(shellGenerationReasonRef.current);
     return true;
-  }, [notifications, shellGenerationLock, shellGenerationReason]);
+  }, []);
 
   const ensureCurrentShellTab = useCallback(async () => {
     if (appMode !== 'shell' || !vfsInitialized) {
@@ -405,24 +417,55 @@ export function useWorkspaceHost({
       writeFile: async (fileId: string, content: Record<string, unknown>) => {
         await vfs.writeFile(activeProjectId, fileId, content);
       },
+      queryFileOptions: (type: 'api' | 'flow' | 'page' | 'db' | 'dict') => {
+        const options: any[] = [];
+        const traverse = (nodes: any[]) => {
+          for (const node of nodes) {
+            if (node.type === 'directory' && node.children) {
+              traverse(node.children);
+            } else if (node.type === 'file' && (node.fileType === type || node.name.endsWith(`.${type}.json`) || node.id?.endsWith(`.${type}.json`) || node.path?.endsWith(`.${type}.json`))) {
+              options.push({
+                label: node.name,
+                path: `${type === 'api' ? 'gateway' : type}.${node.id}`,
+                rawValue: node.id,
+                category: type === 'api' ? 'gateway' : type,
+                status: 'available',
+                typeHint: type,
+              });
+            }
+          }
+        };
+        if (fsTree) {
+          traverse(fsTree);
+        }
+        return options;
+      },
     };
-  }, [activeProjectId, refreshFsTree, vfs, vfsInitialized]);
+  }, [activeProjectId, refreshFsTree, vfs, vfsInitialized, fsTree]);
 
   const handleActivateTab = useCallback((fileId: string) => {
     void fileEditor.commands.execute('tab.activate', { fileId });
   }, [fileEditor.commands]);
 
+  // Stable Ref Pattern for handleCloseTab: shellSnapshot.isDirty and
+  // dialogs change frequently but we only read them inside the handler.
+  const shellSnapshotRef = useRef(shellSnapshot);
+  shellSnapshotRef.current = shellSnapshot;
+  const dialogsRef = useRef(dialogs);
+  dialogsRef.current = dialogs;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+
   const handleCloseTab = useCallback(async (fileId: string) => {
     const isActive = tabManager.getActiveTabId() === fileId;
     const tabDirty = tabManager.getTab(fileId)?.isDirty;
-    const isDirtyCheck = isActive ? (shellSnapshot.isDirty || tabDirty) : tabDirty;
-    console.log('[handleCloseTab]', { fileId, isActive, shellDirty: shellSnapshot.isDirty, tabDirty, isDirtyCheck, hasDialogs: !!dialogs, hasConfirmClose: !!dialogs?.confirmClose });
-    if (isDirtyCheck && dialogs?.confirmClose) {
-      const confirmed = await dialogs.confirmClose(messages.promptConfirmClose);
+    const isDirtyCheck = isActive ? (shellSnapshotRef.current.isDirty || tabDirty) : tabDirty;
+    if (isDirtyCheck && dialogsRef.current?.confirmClose) {
+      const confirmed = await dialogsRef.current.confirmClose(messagesRef.current.promptConfirmClose);
       if (!confirmed) return;
     }
     void fileEditor.commands.execute('tab.close', { fileId });
-  }, [dialogs, fileEditor.commands, messages.promptConfirmClose, shellSnapshot.isDirty, tabManager]);
+  }, [fileEditor.commands, tabManager]);
 
   const handleCloseOtherTabs = useCallback((fileId: string) => {
     void fileEditor.commands.execute('tab.closeOthers', { fileId });
@@ -472,6 +515,10 @@ export function useWorkspaceHost({
     void fileEditor.commands.execute('fs.move', { nodeId, newParentId, afterNodeId });
   }, [fileEditor.commands]);
 
+  // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
+  const tabSnapshotRef = useRef(tabSnapshot);
+  tabSnapshotRef.current = tabSnapshot;
+
   const handleImportJSONFile = useCallback(async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) {
@@ -491,23 +538,12 @@ export function useWorkspaceHost({
       try {
         parsedContent = JSON.parse(text);
       } catch {
-        notifications.error(messages.importInvalidJSON);
+        notificationsRef.current.error(messagesRef.current.importInvalidJSON);
         return;
       }
 
-      const activeTab = tabSnapshot.tabs.find((tab) => tab.fileId === tabSnapshot.activeTabId);
-      (globalThis as any).__gatewayImportDebug = {
-        stage: 'import-triggered',
-        fileName: file.name,
-        activeTabId: tabSnapshot.activeTabId,
-        activeTabType: activeTab?.fileType,
-        at: Date.now(),
-      };
-      console.warn('[gateway-import-debug] import-json triggered', {
-        fileName: file.name,
-        activeTabId: tabSnapshot.activeTabId,
-        activeTabType: activeTab?.fileType,
-      });
+      const snap = tabSnapshotRef.current;
+      const activeTab = snap.tabs.find((tab) => tab.fileId === snap.activeTabId);
 
       if (activeTab?.fileType === 'api') {
         if (
@@ -516,50 +552,23 @@ export function useWorkspaceHost({
           || !Array.isArray(parsedContent.nodes)
           || !Array.isArray(parsedContent.edges)
         ) {
-          console.warn('[gateway-import-debug] import-json rejected invalid gateway payload', {
-            fileName: file.name,
-            payloadType: isRecord(parsedContent) ? parsedContent.type : typeof parsedContent,
-            hasNodes: isRecord(parsedContent) ? Array.isArray(parsedContent.nodes) : false,
-            hasEdges: isRecord(parsedContent) ? Array.isArray(parsedContent.edges) : false,
-          });
-          notifications.error(messages.importInvalidJSON);
+          notificationsRef.current.error(messagesRef.current.importInvalidJSON);
           return;
         }
 
-        console.warn('[gateway-import-debug] import-json syncState start', {
-          fileId: activeTab.fileId,
-          nodes: parsedContent.nodes.length,
-          edges: parsedContent.edges.length,
-        });
-        const syncResult = await fileEditor.commands.execute('tab.syncState', {
+        await fileEditor.commands.execute('tab.syncState', {
           fileId: activeTab.fileId,
           schema: parsedContent,
           isDirty: true,
         });
-        (globalThis as any).__gatewayImportDebug = {
-          stage: 'import-sync-done',
-          fileId: activeTab.fileId,
-          result: syncResult,
-          nodes: parsedContent.nodes.length,
-          edges: parsedContent.edges.length,
-          at: Date.now(),
-        };
-        console.warn('[gateway-import-debug] import-json syncState done', {
-          fileId: activeTab.fileId,
-          result: syncResult,
-        });
-        console.warn('[gateway-import-debug] import-json success sentinel', {
-          fileId: activeTab.fileId,
-          now: Date.now(),
-        });
         setRendererSyncTick((tick) => tick + 1);
-        notifications.success(messages.importSuccess);
+        notificationsRef.current.success(messagesRef.current.importSuccess);
         return;
       }
 
       const schema = parsedContent as PageSchema;
       if (!isRecord(schema) || !('body' in schema)) {
-        notifications.error(messages.importMissingBody);
+        notificationsRef.current.error(messagesRef.current.importMissingBody);
         return;
       }
 
@@ -567,46 +576,46 @@ export function useWorkspaceHost({
         snapshot: {
           schema,
           isDirty: true,
-          ...(shellSnapshot.currentFileId ? { currentFileId: shellSnapshot.currentFileId } : {}),
+          ...(shellSnapshotRef.current.currentFileId ? { currentFileId: shellSnapshotRef.current.currentFileId } : {}),
         },
       });
 
-      notifications.success(messages.importSuccess);
+      notificationsRef.current.success(messagesRef.current.importSuccess);
     } catch {
-      console.error('[gateway-import-debug] import-json unexpected error');
-      notifications.error(messages.importReadError);
+      notificationsRef.current.error(messagesRef.current.importReadError);
     }
   }, [
     fileEditor.commands,
-    messages.importInvalidJSON,
-    messages.importMissingBody,
-    messages.importReadError,
-    messages.importSuccess,
-    notifications,
     notifyGenerationLock,
-    shellSnapshot.currentFileId,
     setRendererSyncTick,
-    tabSnapshot.activeTabId,
-    tabSnapshot.tabs,
   ]);
+
+  // Stable refs for save/undo/redo handlers — they may change when
+  // file workspace state changes but we only call them inside the handler.
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+  const handleUndoRef = useRef(handleUndo);
+  handleUndoRef.current = handleUndo;
+  const handleRedoRef = useRef(handleRedo);
+  handleRedoRef.current = handleRedo;
 
   const handleSaveGuarded = useCallback(() => {
     if (!notifyGenerationLock()) {
-      handleSave();
+      handleSaveRef.current();
     }
-  }, [handleSave, notifyGenerationLock]);
+  }, [notifyGenerationLock]);
 
   const handleUndoGuarded = useCallback(() => {
     if (!notifyGenerationLock()) {
-      handleUndo();
+      handleUndoRef.current();
     }
-  }, [handleUndo, notifyGenerationLock]);
+  }, [notifyGenerationLock]);
 
   const handleRedoGuarded = useCallback(() => {
     if (!notifyGenerationLock()) {
-      handleRedo();
+      handleRedoRef.current();
     }
-  }, [handleRedo, notifyGenerationLock]);
+  }, [notifyGenerationLock]);
 
   const stableExpandedIds = useCallback((nextExpandedIds: string[]) => {
     setFileExplorerExpandedIds((previous) => (

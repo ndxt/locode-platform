@@ -27,6 +27,7 @@ export interface EditorDiagnosticAnchor {
   methodKey?: string | undefined;
   actionPath?: string | undefined;
   fieldKey?: string | undefined;
+  nodeId?: string | undefined;
 }
 
 export interface EditorDiagnostic {
@@ -96,8 +97,12 @@ interface PluginEnvironmentContext {
 
 interface SidebarTabSelectionContext {
   treeNodes?: SchemaTreeNode[];
+  /** Unscoped tree nodes for the entire page (always shows all body + dialogs). */
+  fullTreeNodes?: SchemaTreeNode[];
   selectedNodeId?: string | undefined;
   onSelectNode?: ((nodeId: string) => void) | undefined;
+  /** Drill into a Drawer/Modal subview for scoped editing. */
+  onEnterSubview?: ((treeId: string) => void) | undefined;
 }
 
 interface SidebarTabCommandsContext {
@@ -125,6 +130,7 @@ export interface SidebarTabRenderContext {
 
 interface LabeledRenderContribution<TContext> extends OrderedContribution {
   label: string;
+  badgeCount?: (context: TContext) => number | undefined;
   render: (context: TContext) => React.ReactNode;
 }
 
@@ -154,6 +160,7 @@ export interface InspectorTabRenderContext {
   document?: SidebarTabDocumentContext;
   selection: InspectorTabSelectionContext;
   editing: InspectorTabEditingContext;
+  environment?: PluginEnvironmentContext | undefined;
 }
 
 export type InspectorTabContribution = LabeledRenderContribution<InspectorTabRenderContext>;

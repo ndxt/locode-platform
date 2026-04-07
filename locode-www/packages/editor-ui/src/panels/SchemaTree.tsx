@@ -3,6 +3,7 @@ import { ChevronRight, ChevronDown, Layout, Type, Box, Image as ImageIcon, EyeOf
 import * as LucideIcons from 'lucide-react';
 import type { ComponentContract } from '@shenbi/schema';
 import { useTranslation } from '@shenbi/i18n';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 
 export interface SchemaNode {
   id: string;
@@ -61,13 +62,21 @@ export interface SchemaTreeProps {
   nodes?: SchemaNode[];
   selectedNodeId?: string;
   onSelect?: (nodeId: string) => void;
+  /** Fired when a node is double-clicked (used for drill-in editing). */
+  onDoubleClick?: (nodeId: string) => void;
   contracts?: ComponentContract[];
+  fileId?: string;
+  /** When true, Drawer and Modal nodes are hidden (they appear in the Modules tab instead). */
+  hideModules?: boolean;
 }
 
-export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, contracts = [] }: SchemaTreeProps) {
+export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, onDoubleClick, contracts = [], fileId, hideModules = false }: SchemaTreeProps) {
   const { t } = useTranslation('editorUi');
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const internalSelectedId = selectedNodeId ?? nodes[0]?.id;
+
+  const updatedAt = useDiagnosticStore((state) => (fileId ? state.files[fileId]?.updatedAt : undefined));
+  const projection = React.useMemo(() => (fileId ? useDiagnosticStore.getState().getFileProjection(fileId) : undefined), [fileId, updatedAt]);
 
   React.useEffect(() => {
     const nextKeys = new Set<string>();
@@ -118,22 +127,41 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, c
   };
 
   const renderNode = (node: SchemaNode, depth: number = 0) => {
+    // When hideModules is true, Drawer and Modal are managed in the Modules tab
+    if (hideModules && (node.type === 'Drawer' || node.type === 'Modal')) {
+      return null;
+    }
+
     const isExpanded = expandedKeys.has(node.id);
     const isSelected = node.id === internalSelectedId;
     const hasChildren = node.children && node.children.length > 0;
-    
+
+    const nodeErrorCount = projection?.nodeErrorCount?.[node.id] || 0;
+    const errorMessage = projection?.nodeFirstMessage?.[node.id];
+    const hasError = nodeErrorCount > 0;
+
     return (
       <div key={node.id}>
-        <div 
-          className={`flex items-center h-[28px] cursor-pointer text-[12px] group relative transition-colors rounded-sm mx-1
-            ${isSelected ? 'bg-primary/10 text-primary' : 'text-text-primary/90 hover:bg-text-primary/5'}
+        <div
+          className={`flex items-center h-[28px] cursor-pointer text-[12px] group relative transition-colors rounded-sm mx-1 border
+            ${isSelected
+              ? hasError
+                ? 'border-red-500/40 bg-red-500/10 text-red-600'
+                : 'border-primary/20 bg-primary/10 text-primary'
+              : hasError
+                ? 'border-red-500/25 bg-red-500/[0.06] text-red-600 hover:bg-red-500/[0.1]'
+                : 'border-transparent text-text-primary/90 hover:bg-text-primary/5'}
             ${node.isHidden ? 'opacity-50' : ''}
           `}
           style={{ paddingLeft: `${depth * 14 + 6}px` }}
           onClick={() => onSelect?.(node.id)}
+          onDoubleClick={() => onDoubleClick?.(node.id)}
+          title={errorMessage}
         >
-          <div 
-            className="w-4 h-4 flex items-center justify-center -ml-1 mr-1 text-text-secondary/70 hover:text-text-primary transition-colors"
+          <div
+            className={`w-4 h-4 flex items-center justify-center -ml-1 mr-1 transition-colors ${
+              hasError ? 'text-red-500/80 hover:text-red-500' : 'text-text-secondary/70 hover:text-text-primary'
+            }`}
             onClick={(e) => hasChildren ? toggleExpand(node.id, e) : undefined}
           >
             {hasChildren && (
@@ -142,15 +170,29 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, c
           </div>
           
           {/* Type Icon */}
-          <div className={`mr-2 flex items-center justify-center ${isSelected ? 'text-primary' : 'text-text-secondary'}`}>
+          <div
+            className={`mr-2 flex items-center justify-center ${
+              hasError ? 'text-red-500' : isSelected ? 'text-primary' : 'text-text-secondary'
+            }`}
+          >
             {getIconFromContract(node.type)}
           </div>
-          
+
           {/* Label */}
-          <span className="truncate flex-1">
+          <span className={`truncate flex-1 ${hasError ? 'text-red-600' : ''}`}>
             {node.name || node.id}
           </span>
-          
+
+          {/* Error Badge */}
+          {nodeErrorCount > 0 && (
+            <div
+              className="mr-2 inline-flex h-[16px] min-w-[16px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] font-bold leading-none text-red-500"
+              title={errorMessage}
+            >
+              {nodeErrorCount > 99 ? '99+' : nodeErrorCount}
+            </div>
+          )}
+
           {/* Right Actions (Hidden state, etc.) */}
           {node.isHidden && (
             <div className="mr-2 text-text-secondary/60" title={t('schemaTree.hidden')}>
@@ -158,7 +200,7 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, c
             </div>
           )}
         </div>
-        
+
         {isExpanded && hasChildren && (
           <div>
             {node.children!.map(child => renderNode(child, depth + 1))}

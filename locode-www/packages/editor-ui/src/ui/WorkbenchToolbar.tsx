@@ -11,6 +11,7 @@ interface WorkbenchToolbarProps {
   onBreadcrumbSelect?: ((nodeId: string) => void) | undefined;
   onBreadcrumbHover?: ((nodeId: string | null) => void) | undefined;
   onRun?: () => void;
+  onShowCode?: () => void;
   runActive?: boolean;
 }
 
@@ -22,6 +23,7 @@ export function WorkbenchToolbar({
   onBreadcrumbSelect,
   onBreadcrumbHover,
   onRun,
+  onShowCode,
   runActive = false,
 }: WorkbenchToolbarProps) {
   const startMenus = React.useMemo(
@@ -85,20 +87,32 @@ export function WorkbenchToolbar({
             <Play size={14} fill="currentColor" />
           )}
         </button>
-        <ToolbarButton icon={Code2} />
+        <ToolbarButton icon={Code2} onClick={onShowCode} title="View JSON" />
         <ToolbarButton icon={Share2} />
       </div>
     </div>
   );
 }
 
-function ToolbarButton({ icon: Icon, active = false }: { icon: any; active?: boolean }) {
+function ToolbarButton({
+  icon: Icon,
+  active = false,
+  onClick,
+  title,
+}: {
+  icon: any;
+  active?: boolean;
+  onClick?: (() => void) | undefined;
+  title?: string | undefined;
+}) {
   return (
     <div
       className={`
       p-1.5 rounded cursor-pointer transition-colors
       ${active ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary'}
     `}
+      onClick={onClick}
+      title={title}
     >
       <Icon size={16} />
     </div>

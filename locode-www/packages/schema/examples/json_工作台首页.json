@@ -1,0 +1,884 @@
+{
+  "id": "58774795-64f8-4904-9279-09c36c68ffc6",
+  "name": "工作台首页",
+  "body": [
+    {
+      "id": "page-root",
+      "component": "Container",
+      "props": {
+        "direction": "column",
+        "gap": 24,
+        "style": {
+          "width": "100%",
+          "padding": 24,
+          "background": "#f5f7fa"
+        }
+      },
+      "children": [
+        {
+          "id": "page-content-shell",
+          "component": "Container",
+          "props": {
+            "direction": "column",
+            "gap": 24
+          },
+          "children": [
+            {
+              "component": "Container",
+              "id": "top-action-filter-region",
+              "props": {
+                "direction": "column",
+                "gap": 16
+              },
+              "children": [
+                {
+                  "component": "Row",
+                  "id": "action-row",
+                  "props": {
+                    "justify": "space-between",
+                    "align": "middle"
+                  },
+                  "children": [
+                    {
+                      "id": "action-row-col-1",
+                      "component": "Col",
+                      "props": {
+                        "span": 24
+                      },
+                      "children": [
+                        {
+                          "component": "Space",
+                          "id": "action-buttons",
+                          "props": {
+                            "size": "middle"
+                          },
+                          "children": [
+                            {
+                              "component": "Button",
+                              "id": "btn-create",
+                              "props": {
+                                "type": "primary"
+                              },
+                              "children": "新建任务"
+                            },
+                            {
+                              "component": "Button",
+                              "id": "btn-export",
+                              "props": {
+                                "type": "default"
+                              },
+                              "children": "导出"
+                            },
+                            {
+                              "component": "Button",
+                              "id": "btn-refresh",
+                              "props": {
+                                "type": "default"
+                              },
+                              "children": "刷新"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "id": "action-row-col-2",
+                      "component": "Col",
+                      "props": {
+                        "span": 24
+                      },
+                      "children": [
+                        {
+                          "component": "Typography.Text",
+                          "id": "page-title-text",
+                          "props": {
+                            "strong": true
+                          },
+                          "children": "工作台首页"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "component": "Card",
+                  "id": "filter-card",
+                  "props": {
+                    "size": "default",
+                    "variant": "borderless"
+                  },
+                  "children": [
+                    {
+                      "component": "Form",
+                      "id": "filter-form",
+                      "props": {
+                        "layout": "horizontal"
+                      },
+                      "children": [
+                        {
+                          "component": "Row",
+                          "id": "filter-row-1",
+                          "props": {
+                            "gutter": [
+                              16,
+                              16
+                            ]
+                          },
+                          "children": [
+                            {
+                              "component": "Col",
+                              "id": "col-search",
+                              "props": {
+                                "xs": 24,
+                                "sm": 8,
+                                "md": 6
+                              },
+                              "children": [
+                                {
+                                  "component": "Form.Item",
+                                  "id": "form-item-search",
+                                  "props": {
+                                    "label": "关键词",
+                                    "name": "keyword",
+                                    "rules": [
+                                      {
+                                        "required": true
+                                      }
+                                    ]
+                                  },
+                                  "children": [
+                                    {
+                                      "component": "Input",
+                                      "id": "input-search",
+                                      "props": {
+                                        "placeholder": "请输入关键词搜索"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "component": "Col",
+                              "id": "col-status",
+                              "props": {
+                                "xs": 24,
+                                "sm": 8,
+                                "md": 6
+                              },
+                              "children": [
+                                {
+                                  "component": "Form.Item",
+                                  "id": "form-item-status",
+                                  "props": {
+                                    "label": "状态",
+                                    "name": "status",
+                                    "rules": [
+                                      {
+                                        "required": true
+                                      }
+                                    ]
+                                  },
+                                  "children": [
+                                    {
+                                      "component": "Select",
+                                      "id": "select-status",
+                                      "props": {
+                                        "placeholder": "请选择状态"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "component": "Col",
+                              "id": "col-date-range",
+                              "props": {
+                                "xs": 24,
+                                "sm": 8,
+                                "md": 12
+                              },
+                              "children": [
+                                {
+                                  "component": "Form.Item",
+                                  "id": "form-item-date-range",
+                                  "props": {
+                                    "label": "日期范围",
+                                    "name": "dateRange",
+                                    "rules": [
+                                      {
+                                        "required": true
+                                      }
+                                    ]
+                                  },
+                                  "children": [
+                                    {
+                                      "component": "DatePicker.RangePicker",
+                                      "id": "picker-date-range",
+                                      "props": {
+                                        "allowClear": true
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "component": "Row",
+                          "id": "filter-action-row",
+                          "props": {
+                            "justify": "end"
+                          },
+                          "children": [
+                            {
+                              "id": "filter-action-row-col-1",
+                              "component": "Col",
+                              "props": {
+                                "span": 24
+                              },
+                              "children": [
+                                {
+                                  "component": "Space",
+                                  "id": "filter-actions",
+                                  "props": {
+                                    "size": "middle"
+                                  },
+                                  "children": [
+                                    {
+                                      "component": "Button",
+                                      "id": "btn-reset",
+                                      "props": {
+                                        "type": "default"
+                                      },
+                                      "children": "重置"
+                                    },
+                                    {
+                                      "component": "Button",
+                                      "id": "btn-search",
+                                      "props": {
+                                        "type": "primary"
+                                      },
+                                      "children": "查询"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "component": "Row",
+              "id": "kpi-row-1",
+              "props": {
+                "gutter": [
+                  16,
+                  16
+                ]
+              },
+              "children": [
+                {
+                  "component": "Col",
+                  "id": "col-1",
+                  "props": {
+                    "span": 6
+                  },
+                  "children": [
+                    {
+                      "component": "Card",
+                      "id": "card-1",
+                      "props": {
+                        "title": "总订单量"
+                      },
+                      "children": [
+                        {
+                          "component": "Statistic",
+                          "id": "stat-1",
+                          "props": {
+                            "title": "今日订单",
+                            "value": 12580
+                          }
+                        },
+                        {
+                          "component": "Container",
+                          "id": "container-1",
+                          "props": {
+                            "direction": "row",
+                            "gap": 16
+                          },
+                          "children": [
+                            {
+                              "component": "Tag",
+                              "id": "tag-1",
+                              "props": {
+                                "color": "green"
+                              },
+                              "children": "同比 +12%"
+                            },
+                            {
+                              "component": "Typography.Text",
+                              "id": "text-1",
+                              "props": {
+                                "type": "secondary"
+                              },
+                              "children": "环比 +3.5%"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "component": "Col",
+                  "id": "col-2",
+                  "props": {
+                    "span": 6
+                  },
+                  "children": [
+                    {
+                      "component": "Card",
+                      "id": "card-2",
+                      "props": {
+                        "title": "销售额"
+                      },
+                      "children": [
+                        {
+                          "component": "Statistic",
+                          "id": "stat-2",
+                          "props": {
+                            "title": "今日销售额",
+                            "value": 158000,
+                            "formatter": {
+                              "type": "JSFunction",
+                              "params": [
+                                "value"
+                              ],
+                              "body": "return `¥${value.toFixed(2)}`;"
+                            }
+                          }
+                        },
+                        {
+                          "component": "Container",
+                          "id": "container-2",
+                          "props": {
+                            "direction": "row",
+                            "gap": 16
+                          },
+                          "children": [
+                            {
+                              "component": "Tag",
+                              "id": "tag-2",
+                              "props": {
+                                "color": "green"
+                              },
+                              "children": "同比 +8.2%"
+                            },
+                            {
+                              "component": "Typography.Text",
+                              "id": "text-2",
+                              "props": {
+                                "type": "secondary"
+                              },
+                              "children": "环比 -1.2%"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "component": "Col",
+                  "id": "col-3",
+                  "props": {
+                    "span": 6
+                  },
+                  "children": [
+                    {
+                      "component": "Card",
+                      "id": "card-3",
+                      "props": {
+                        "title": "活跃用户"
+                      },
+                      "children": [
+                        {
+                          "component": "Statistic",
+                          "id": "stat-3",
+                          "props": {
+                            "title": "日活用户",
+                            "value": 8560
+                          }
+                        },
+                        {
+                          "component": "Container",
+                          "id": "container-3",
+                          "props": {
+                            "direction": "row",
+                            "gap": 16
+                          },
+                          "children": [
+                            {
+                              "component": "Tag",
+                              "id": "tag-3",
+                              "props": {
+                                "color": "orange"
+                              },
+                              "children": "同比 -2.1%"
+                            },
+                            {
+                              "component": "Typography.Text",
+                              "id": "text-3",
+                              "props": {
+                                "type": "secondary"
+                              },
+                              "children": "环比 +5.8%"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "component": "Col",
+                  "id": "col-4",
+                  "props": {
+                    "span": 6
+                  },
+                  "children": [
+                    {
+                      "component": "Card",
+                      "id": "card-4",
+                      "props": {
+                        "title": "转化率"
+                      },
+                      "children": [
+                        {
+                          "component": "Statistic",
+                          "id": "stat-4",
+                          "props": {
+                            "title": "下单转化率",
+                            "value": 24.5,
+                            "precision": 1,
+                            "suffix": "%"
+                          }
+                        },
+                        {
+                          "component": "Container",
+                          "id": "container-4",
+                          "props": {
+                            "direction": "row",
+                            "gap": 16
+                          },
+                          "children": [
+                            {
+                              "component": "Tag",
+                              "id": "tag-4",
+                              "props": {
+                                "color": "green"
+                              },
+                              "children": "同比 +0.8%"
+                            },
+                            {
+                              "component": "Typography.Text",
+                              "id": "text-4",
+                              "props": {
+                                "type": "secondary"
+                              },
+                              "children": "环比 +1.2%"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "layout-row-3",
+              "component": "Row",
+              "props": {
+                "gutter": [
+                  24,
+                  24
+                ]
+              },
+              "children": [
+                {
+                  "id": "layout-row-3-col-1",
+                  "component": "Col",
+                  "props": {
+                    "span": 18
+                  },
+                  "children": [
+                    {
+                      "id": "layout-row-3-col-1-stack",
+                      "component": "Container",
+                      "props": {
+                        "direction": "column",
+                        "gap": 24
+                      },
+                      "children": [
+                        {
+                          "component": "Container",
+                          "id": "trend-region",
+                          "props": {
+                            "direction": "column",
+                            "gap": 16
+                          },
+                          "children": [
+                            {
+                              "component": "Card",
+                              "id": "trend-card",
+                              "props": {
+                                "title": "数据趋势分析"
+                              },
+                              "children": [
+                                {
+                                  "component": "Tabs",
+                                  "id": "trend-tabs",
+                                  "props": {
+                                    "activeKey": "line",
+                                    "tabBarExtraContent": {
+                                      "component": "Typography.Text",
+                                      "id": "last-update",
+                                      "props": {
+                                        "type": "secondary"
+                                      },
+                                      "children": [
+                                        "更新于 10 分钟前"
+                                      ]
+                                    }
+                                  },
+                                  "children": [
+                                    {
+                                      "component": "Tabs.TabPane",
+                                      "id": "line-tab",
+                                      "props": {
+                                        "key": "line",
+                                        "label": "趋势趋势"
+                                      },
+                                      "children": [
+                                        {
+                                          "component": "Chart.Line",
+                                          "id": "trend-line",
+                                          "props": {
+                                            "data": [
+                                              {
+                                                "month": "1 月",
+                                                "value": 350
+                                              },
+                                              {
+                                                "month": "2 月",
+                                                "value": 420
+                                              },
+                                              {
+                                                "month": "3 月",
+                                                "value": 390
+                                              },
+                                              {
+                                                "month": "4 月",
+                                                "value": 510
+                                              },
+                                              {
+                                                "month": "5 月",
+                                                "value": 480
+                                              },
+                                              {
+                                                "month": "6 月",
+                                                "value": 550
+                                              }
+                                            ],
+                                            "xField": "month",
+                                            "yField": "value",
+                                            "height": 320,
+                                            "autoFit": true,
+                                            "title": "月度销售趋势"
+                                          }
+                                        },
+                                        {
+                                          "component": "Alert",
+                                          "id": "trend-alert",
+                                          "props": {
+                                            "message": "数据波动提示",
+                                            "description": "4 月数据异常增长，建议核查来源"
+                                          }
+                                        },
+                                        {
+                                          "component": "Typography.Text",
+                                          "id": "trend-desc",
+                                          "props": {
+                                            "type": "secondary"
+                                          },
+                                          "children": "图表展示近 6 个月销售趋势，帮助识别业务增长点。"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "component": "Tabs.TabPane",
+                                      "id": "column-tab",
+                                      "props": {
+                                        "key": "column",
+                                        "label": "分类对比"
+                                      },
+                                      "children": [
+                                        {
+                                          "component": "Chart.Column",
+                                          "id": "trend-column",
+                                          "props": {
+                                            "data": [
+                                              {
+                                                "category": "产品 A",
+                                                "sales": 350
+                                              },
+                                              {
+                                                "category": "产品 B",
+                                                "sales": 420
+                                              },
+                                              {
+                                                "category": "产品 C",
+                                                "sales": 290
+                                              },
+                                              {
+                                                "category": "产品 D",
+                                                "sales": 380
+                                              }
+                                            ],
+                                            "xField": "category",
+                                            "yField": "sales",
+                                            "height": 320,
+                                            "autoFit": true,
+                                            "title": "产品分类销售对比"
+                                          }
+                                        },
+                                        {
+                                          "component": "Typography.Text",
+                                          "id": "column-desc",
+                                          "props": {
+                                            "type": "secondary"
+                                          },
+                                          "children": "各产品类别销售情况对比分析。"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "component": "Card",
+                          "id": "main-data-table-card",
+                          "props": {
+                            "title": "主数据管理",
+                            "extra": "",
+                            "variant": "outlined"
+                          },
+                          "children": [
+                            {
+                              "component": "Table",
+                              "id": "main-data-table",
+                              "props": {
+                                "rowKey": "id",
+                                "dataSource": [
+                                  {
+                                    "id": "1",
+                                    "name": "华东大区",
+                                    "code": "EAST001",
+                                    "status": "active",
+                                    "updateTime": "2024-01-15 10:30:00"
+                                  },
+                                  {
+                                    "id": "2",
+                                    "name": "华南大区",
+                                    "code": "SOUTH001",
+                                    "status": "active",
+                                    "updateTime": "2024-01-14 09:15:00"
+                                  },
+                                  {
+                                    "id": "3",
+                                    "name": "华北大区",
+                                    "code": "NORTH001",
+                                    "status": "inactive",
+                                    "updateTime": "2024-01-13 14:20:00"
+                                  },
+                                  {
+                                    "id": "4",
+                                    "name": "西南大区",
+                                    "code": "WEST001",
+                                    "status": "active",
+                                    "updateTime": "2024-01-12 11:45:00"
+                                  }
+                                ],
+                                "pagination": {
+                                  "current": 1,
+                                  "pageSize": 10,
+                                  "total": 45,
+                                  "showSizeChanger": true,
+                                  "showQuickJumper": true,
+                                  "showTotal": {
+                                    "type": "JSFunction",
+                                    "params": [
+                                      "total",
+                                      "range"
+                                    ],
+                                    "body": "return `共 ${total} 条`; "
+                                  }
+                                }
+                              },
+                              "columns": [
+                                {
+                                  "title": "名称",
+                                  "dataIndex": "name",
+                                  "key": "name",
+                                  "sortable": true
+                                },
+                                {
+                                  "title": "编码",
+                                  "dataIndex": "code",
+                                  "key": "code",
+                                  "sortable": true
+                                },
+                                {
+                                  "title": "状态",
+                                  "dataIndex": "status",
+                                  "key": "status",
+                                  "render": "status"
+                                },
+                                {
+                                  "title": "更新时间",
+                                  "dataIndex": "updateTime",
+                                  "key": "updateTime",
+                                  "sortable": true
+                                },
+                                {
+                                  "title": "操作",
+                                  "key": "action",
+                                  "render": "action",
+                                  "dataIndex": "field5"
+                                }
+                              ]
+                            },
+                            {
+                              "component": "Pagination",
+                              "id": "main-data-pagination",
+                              "props": {
+                                "current": 1,
+                                "pageSize": 10,
+                                "total": 45,
+                                "showSizeChanger": true,
+                                "showQuickJumper": true,
+                                "showTotal": {
+                                  "type": "JSFunction",
+                                  "params": [
+                                    "total",
+                                    "range"
+                                  ],
+                                  "body": "return `共 ${total} 条`; "
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "layout-row-3-col-2",
+                  "component": "Col",
+                  "props": {
+                    "span": 6
+                  },
+                  "children": [
+                    {
+                      "component": "Card",
+                      "id": "card-001",
+                      "props": {
+                        "title": "快捷入口",
+                        "extra": "",
+                        "size": "default",
+                        "hoverable": true,
+                        "variant": "outlined"
+                      },
+                      "children": [
+                        {
+                          "component": "Container",
+                          "id": "container-001",
+                          "props": {
+                            "direction": "column",
+                            "gap": 12
+                          },
+                          "children": [
+                            {
+                              "component": "Alert",
+                              "id": "alert-001",
+                              "props": {
+                                "type": "info",
+                                "message": "系统通知",
+                                "description": "请留意最新的管理制度更新",
+                                "showIcon": true
+                              }
+                            },
+                            {
+                              "component": "Space",
+                              "id": "space-001",
+                              "props": {
+                                "direction": "vertical",
+                                "size": "small"
+                              },
+                              "children": [
+                                {
+                                  "component": "Button",
+                                  "id": "btn-002",
+                                  "props": {
+                                    "type": "default",
+                                    "block": true
+                                  },
+                                  "children": "我的待办"
+                                },
+                                {
+                                  "component": "Button",
+                                  "id": "btn-003",
+                                  "props": {
+                                    "type": "default",
+                                    "block": true
+                                  },
+                                  "children": "审批流程"
+                                },
+                                {
+                                  "component": "Button",
+                                  "id": "btn-004",
+                                  "props": {
+                                    "type": "default",
+                                    "block": true
+                                  },
+                                  "children": "常用文档"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

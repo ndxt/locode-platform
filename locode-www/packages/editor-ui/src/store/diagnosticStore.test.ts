@@ -26,9 +26,10 @@ function createAnchoredDiagnostic(
   id: string,
   options: {
     fileId?: string;
-    methodKey: string;
-    actionPath: string;
+    methodKey?: string;
+    actionPath?: string;
     fieldKey?: string;
+    nodeId?: string;
   },
 ): EditorDiagnostic {
   const fileId = options.fileId ?? 'page-1';
@@ -36,9 +37,10 @@ function createAnchoredDiagnostic(
     ...createDiagnostic(id, fileId, 'error'),
     anchors: {
       fileId,
-      methodKey: options.methodKey,
-      actionPath: options.actionPath,
+      ...(options.methodKey ? { methodKey: options.methodKey } : {}),
+      ...(options.actionPath ? { actionPath: options.actionPath } : {}),
       ...(options.fieldKey ? { fieldKey: options.fieldKey } : {}),
+      ...(options.nodeId ? { nodeId: options.nodeId } : {}),
     },
   };
 }
@@ -117,5 +119,36 @@ describe('diagnosticStore', () => {
     expect(projection.fieldErrorCount.query?.['0']?.key).toBe(2);
     expect(projection.firstActionPathByMethod.query).toBe('0');
     expect(projection.fieldFirstMessage.query?.['0']?.key).toContain('diagnostic:e-1');
+  });
+
+  it('可同时投影组件节点错误与方法错误', () => {
+    const store = useDiagnosticStore.getState();
+
+    store.replaceFileDiagnostics('page-1', {
+      'provider.page': [
+        createAnchoredDiagnostic('component-1', {
+          nodeId: 'body.0.children.3',
+          fieldKey: 'gatewayFileId',
+        }),
+        createAnchoredDiagnostic('method-1', {
+          methodKey: 'handleBatchApprove',
+          actionPath: '0.else.0.onOk.1',
+          fieldKey: 'gatewayFileId',
+        }),
+        createAnchoredDiagnostic('method-2', {
+          methodKey: 'handleBatchReject',
+          actionPath: '0.else.0.onOk.1',
+          fieldKey: 'gatewayFileId',
+        }),
+      ],
+    });
+
+    const projection = store.getFileProjection('page-1');
+    expect(projection.fileErrorCount).toBe(3);
+    expect(projection.nodeErrorCount['body.0.children.3']).toBe(1);
+    expect(projection.nodeFirstMessage['body.0.children.3']).toContain('diagnostic:component-1');
+    expect(projection.methodErrorCount.handleBatchApprove).toBe(1);
+    expect(projection.methodErrorCount.handleBatchReject).toBe(1);
+    expect(projection.hasComponentErrors).toBe(true);
   });
 });

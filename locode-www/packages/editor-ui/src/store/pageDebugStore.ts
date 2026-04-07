@@ -41,6 +41,7 @@ export interface PageDebugFileState {
   runtimeSnapshot: PageDebugRuntimeSnapshot;
   latestFocusToken: number;
   seq: number;
+  mockParamsJson?: string;
 }
 
 interface PageDebugStoreState {
@@ -65,6 +66,7 @@ interface PageDebugStoreState {
   ) => void;
   refreshRuntimeSnapshot: (fileId: string) => void;
   applyStateJson: (fileId: string, text: string) => { ok: true } | { ok: false; error: string };
+  setMockParamsJson: (fileId: string, json: string) => void;
   createActionDebugController: (fileId: string) => RuntimeActionDebugController;
 }
 
@@ -360,6 +362,15 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
     get().updateRuntimeSnapshot(fileId, nextSnapshot);
     return { ok: true };
   },
+  setMockParamsJson: (fileId, json) =>
+    set((state) =>
+      withFileState(state, fileId, (current) => ({
+        nextFile: {
+          ...current,
+          mockParamsJson: json,
+        },
+      })),
+    ),
   createActionDebugController: (fileId) => ({
     beforeAction: (frame) => get().beforeActionControl(fileId, frame),
     waitForResume: (frame) => get().waitForResume(fileId, frame),

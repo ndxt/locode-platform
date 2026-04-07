@@ -83,6 +83,18 @@ function createCanvasEditingPlugin(
             context.canvas.moveSelectedNode(1);
           },
         },
+        {
+          id: 'canvas.handleEscape',
+          title: 'Handle Escape (Exit Subview or Deselect)',
+          category: 'Canvas',
+          execute: () => {
+            if (context.canvas.activeSubviewScope) {
+              context.canvas.exitOneSubview();
+            } else {
+              context.canvas.handleCanvasDeselectNode();
+            }
+          },
+        },
       ],
       shortcuts: [
         {
@@ -107,6 +119,12 @@ function createCanvasEditingPlugin(
           id: 'canvas.moveSelectedNodeDown.shortcut',
           commandId: 'canvas.moveSelectedNodeDown',
           keybinding: 'Alt+ArrowDown',
+          when: 'editorFocused && !inputFocused',
+        },
+        {
+          id: 'canvas.handleEscape.shortcut',
+          commandId: 'canvas.handleEscape',
+          keybinding: 'Escape',
           when: 'editorFocused && !inputFocused',
         },
       ],
@@ -144,30 +162,8 @@ function createCanvasEditingPlugin(
   });
 }
 
-function createSetterDebugPlugin(
-  context: PreviewPluginFactoryContext,
-) {
-  return createSetterPlugin({
-    inspectorTabs: [
-      {
-        id: 'debug',
-        label: context.translations.previewT('plugins.debug.label'),
-        order: 99,
-        render: ({ selection }) => (
-          <div className="p-3 text-xs text-text-secondary">
-            {context.translations.previewT('plugins.debug.loaded')}
-            {selection.selectedNode?.id ? (
-              <div className="mt-2 text-[11px]">
-                {context.translations.previewT('plugins.debug.selected', {
-                  nodeId: selection.selectedNode.id,
-                })}
-              </div>
-            ) : null}
-          </div>
-        ),
-      },
-    ],
-  });
+function createPreviewSetterPlugin() {
+  return createSetterPlugin();
 }
 
 function createFilesPrimaryPlugin(
@@ -223,10 +219,10 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     create: createCanvasEditingPlugin,
   },
   {
-    id: 'shenbi.plugin.setter.debug',
+    id: 'shenbi.plugin.setter',
     order: 30,
     when: () => true,
-    create: createSetterDebugPlugin,
+    create: createPreviewSetterPlugin,
   },
   {
     id: 'shenbi.plugin.ai-chat',

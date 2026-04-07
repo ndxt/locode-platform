@@ -1,0 +1,57 @@
+{
+  "id": "attendance-approval-save",
+  "name": "保存考勤审批",
+  "type": "api-gateway",
+
+  "nodes": [
+    {
+      "id": "node-start",
+      "kind": "start",
+      "label": "开始",
+      "position": { "x": 100, "y": 250 },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/attendance/approval/save"
+      }
+    },
+
+    {
+      "id": "node-script",
+      "kind": "script",
+      "label": "保存处理",
+      "position": { "x": 400, "y": 250 },
+      "config": {
+        "variableName": "saveResult",
+        "code": "var body = request.body || {};\nvar id = body.id;\nif (!id) {\n  id = 'ATT-' + new Date().getFullYear() + '-' + String(Math.floor(Math.random() * 900) + 100);\n}\nvar record = {\n  id: id,\n  employeeName: body.employeeName || '',\n  department: body.department || '',\n  attendanceType: body.attendanceType || 'leave',\n  startTime: body.startTime || '',\n  endTime: body.endTime || '',\n  duration: body.duration || 0,\n  applyDate: body.applyDate || new Date().toISOString().slice(0, 10),\n  reason: body.reason || '',\n  approvalStatus: body.approvalStatus || 'pending'\n};\nreturn record;"
+      }
+    },
+
+    {
+      "id": "node-end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": { "x": 700, "y": 250 },
+      "config": {
+        "resultType": "data",
+        "resultDataName": "saveResult"
+      }
+    }
+  ],
+
+  "edges": [
+    {
+      "id": "edge-start-script",
+      "source": "node-start",
+      "sourceHandle": "request",
+      "target": "node-script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-script-end",
+      "source": "node-script",
+      "sourceHandle": "output",
+      "target": "node-end",
+      "targetHandle": "result"
+    }
+  ]
+}

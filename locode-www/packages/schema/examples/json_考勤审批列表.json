@@ -1,0 +1,957 @@
+{
+  "id": "attendance-approval-list",
+  "name": "考勤审批列表",
+  "state": {
+    "loading": {
+      "type": "boolean",
+      "default": false
+    },
+    "tableData": {
+      "type": "array",
+      "default": []
+    },
+    "pagination": {
+      "type": "object",
+      "default": {
+        "current": 1,
+        "pageSize": 20,
+        "total": 0
+      }
+    },
+    "sorter": {
+      "type": "object",
+      "default": {
+        "field": "applyDate",
+        "order": "descend"
+      }
+    },
+    "selectedRowKeys": {
+      "type": "array",
+      "default": []
+    },
+    "selectedRows": {
+      "type": "array",
+      "default": []
+    },
+    "filterValues": {
+      "type": "object",
+      "default": {}
+    }
+  },
+  "methods": {
+    "query": {
+      "params": [],
+      "body": [
+        {
+          "type": "tryCatch",
+          "body": [
+            {
+              "type": "setState",
+              "key": "loading",
+              "value": "true"
+            },
+            {
+              "type": "setState",
+              "key": "selectedRowKeys",
+              "value": []
+            },
+            {
+              "type": "setState",
+              "key": "selectedRows",
+              "value": []
+            },
+            {
+              "type": "callGateway",
+              "gatewayFileId": "933ace66-a481-4029-a80f-f808edb510b7",
+              "params": "{{ Object.assign({}, state.pagination, state.sorter, state.filterValues) }}",
+              "onSuccess": [
+                {
+                  "type": "setState",
+                  "key": "tableData",
+                  "value": "{{ response.objList || [] }}"
+                },
+                {
+                  "type": "setState",
+                  "key": "pagination",
+                  "value": "{{ Object.assign({}, state.pagination, response.pageDesc) }}"
+                }
+              ],
+              "onError": [
+                {
+                  "type": "message",
+                  "level": "error",
+                  "content": "{{ '查询失败: ' + (error.message || '未知错误') }}"
+                }
+              ],
+              "data": ""
+            }
+          ],
+          "catch": [
+            {
+              "type": "message",
+              "level": "error",
+              "content": "{{ '请求异常: ' + error.message }}"
+            }
+          ],
+          "finally": [
+            {
+              "type": "setState",
+              "key": "loading",
+              "value": false
+            }
+          ]
+        }
+      ]
+    },
+    "handleSearch": {
+      "params": [
+        "values"
+      ],
+      "body": [
+        {
+          "type": "setState",
+          "key": "filterValues",
+          "value": "{{ params.values || {} }}"
+        },
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": "{{ Object.assign({}, state.pagination, { current: 1 }) }}"
+        },
+        {
+          "type": "callMethod",
+          "name": "query"
+        }
+      ]
+    },
+    "handleReset": {
+      "params": [],
+      "body": [
+        {
+          "type": "setState",
+          "key": "filterValues",
+          "value": {}
+        },
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": {
+            "current": 1,
+            "pageSize": 20,
+            "total": 0
+          }
+        },
+        {
+          "type": "callMethod",
+          "name": "query"
+        }
+      ]
+    },
+    "handleTableChange": {
+      "params": [
+        "pagination",
+        "filters",
+        "sorter"
+      ],
+      "body": [
+        {
+          "type": "setState",
+          "key": "pagination",
+          "value": "{{ { current: params.pagination.current, pageSize: params.pagination.pageSize, total: state.pagination.total } }}"
+        },
+        {
+          "type": "condition",
+          "if": "{{ params.sorter && params.sorter.field }}",
+          "then": [
+            {
+              "type": "setState",
+              "key": "sorter",
+              "value": "{{ { field: params.sorter.field, order: params.sorter.order } }}"
+            }
+          ]
+        },
+        {
+          "type": "callMethod",
+          "name": "query"
+        }
+      ]
+    },
+    "handleBatchApprove": {
+      "params": [],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ state.selectedRowKeys.length === 0 }}",
+          "then": [
+            {
+              "type": "message",
+              "level": "warning",
+              "content": "请先选择需要审批的记录"
+            }
+          ],
+          "else": [
+            {
+              "type": "confirm",
+              "title": "批量审批确认",
+              "content": "{{ '确认审批通过已选中的 ' + state.selectedRowKeys.length + ' 条记录？' }}",
+              "onOk": [
+                {
+                  "type": "setState",
+                  "key": "loading",
+                  "value": true
+                },
+                {
+                  "type": "callGateway",
+                  "gatewayFileId": "attendance-batch-approve",
+                  "data": "{{ { ids: state.selectedRowKeys } }}",
+                  "onSuccess": [
+                    {
+                      "type": "message",
+                      "level": "success",
+                      "content": "{{ '成功审批 ' + state.selectedRowKeys.length + ' 条记录' }}"
+                    },
+                    {
+                      "type": "callMethod",
+                      "name": "query"
+                    }
+                  ],
+                  "onError": [
+                    {
+                      "type": "message",
+                      "level": "error",
+                      "content": "{{ '审批失败: ' + error.message }}"
+                    }
+                  ],
+                  "onFinally": [
+                    {
+                      "type": "setState",
+                      "key": "loading",
+                      "value": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "handleBatchReject": {
+      "params": [],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ state.selectedRowKeys.length === 0 }}",
+          "then": [
+            {
+              "type": "message",
+              "level": "warning",
+              "content": "请先选择需要驳回的记录"
+            }
+          ],
+          "else": [
+            {
+              "type": "confirm",
+              "confirmType": "warning",
+              "title": "批量驳回确认",
+              "content": "{{ '确认驳回已选中的 ' + state.selectedRowKeys.length + ' 条记录？此操作不可撤销。' }}",
+              "onOk": [
+                {
+                  "type": "setState",
+                  "key": "loading",
+                  "value": true
+                },
+                {
+                  "type": "callGateway",
+                  "gatewayFileId": "attendance-batch-reject",
+                  "data": "{{ { ids: state.selectedRowKeys } }}",
+                  "onSuccess": [
+                    {
+                      "type": "message",
+                      "level": "success",
+                      "content": "驳回成功"
+                    },
+                    {
+                      "type": "callMethod",
+                      "name": "query"
+                    }
+                  ],
+                  "onError": [
+                    {
+                      "type": "message",
+                      "level": "error",
+                      "content": "{{ '驳回失败: ' + error.message }}"
+                    }
+                  ],
+                  "onFinally": [
+                    {
+                      "type": "setState",
+                      "key": "loading",
+                      "value": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "handleViewDetail": {
+      "params": [
+        "record"
+      ],
+      "body": [
+        {
+          "type": "drawer",
+          "id": "attendance-detail",
+          "open": true,
+          "payload": "{{ params.record }}"
+        }
+      ]
+    },
+    "handleOpenForm": {
+      "params": [],
+      "body": [
+        {
+          "type": "modal",
+          "id": "attendance-form",
+          "open": true,
+          "payload": {}
+        }
+      ]
+    },
+    "handleEditRow": {
+      "params": [
+        "record"
+      ],
+      "body": [
+        {
+          "type": "modal",
+          "id": "attendance-form",
+          "open": true,
+          "payload": "{{ params.record }}"
+        }
+      ]
+    },
+    "handleApproveRow": {
+      "params": [
+        "record"
+      ],
+      "body": [
+        {
+          "type": "confirm",
+          "title": "审批确认",
+          "content": "{{ '确认通过 ' + params.record.employeeName + ' 的' + (params.record.attendanceType === 'leave' ? '请假' : '考勤') + '申请？' }}",
+          "onOk": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "attendance-approve",
+              "data": "{{ { id: params.record.id } }}",
+              "onSuccess": [
+                {
+                  "type": "message",
+                  "level": "success",
+                  "content": "审批通过"
+                },
+                {
+                  "type": "callMethod",
+                  "name": "query"
+                }
+              ],
+              "onError": [
+                {
+                  "type": "message",
+                  "level": "error",
+                  "content": "{{ '操作失败: ' + error.message }}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "handleRejectRow": {
+      "params": [
+        "record"
+      ],
+      "body": [
+        {
+          "type": "confirm",
+          "confirmType": "warning",
+          "title": "驳回确认",
+          "content": "{{ '确认驳回 ' + params.record.employeeName + ' 的申请？' }}",
+          "onOk": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "attendance-reject",
+              "data": "{{ { id: params.record.id } }}",
+              "onSuccess": [
+                {
+                  "type": "message",
+                  "level": "success",
+                  "content": "已驳回"
+                },
+                {
+                  "type": "callMethod",
+                  "name": "query"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "handleDeleteRow": {
+      "params": [
+        "record"
+      ],
+      "body": [
+        {
+          "type": "confirm",
+          "confirmType": "warning",
+          "title": "删除确认",
+          "content": "{{ '确认删除 ' + params.record.employeeName + ' 的考勤记录？此操作不可撤销。' }}",
+          "onOk": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "attendance-approval-delete",
+              "data": "{{ { id: params.record.id } }}",
+              "onSuccess": [
+                {
+                  "type": "message",
+                  "level": "success",
+                  "content": "删除成功"
+                },
+                {
+                  "type": "callMethod",
+                  "name": "query"
+                }
+              ],
+              "onError": [
+                {
+                  "type": "message",
+                  "level": "error",
+                  "content": "{{ '删除失败: ' + error.message }}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "lifecycle": {
+    "onMount": [
+      {
+        "type": "callMethod",
+        "name": "query"
+      }
+    ]
+  },
+  "body": [
+    {
+      "id": "root-container",
+      "component": "Container",
+      "props": {
+        "style": {
+          "padding": "24px"
+        }
+      },
+      "children": [
+        {
+          "id": "page-header",
+          "component": "Typography.Title",
+          "props": {
+            "level": 4
+          },
+          "children": "考勤审批管理"
+        },
+        {
+          "id": "search-form",
+          "component": "Form",
+          "props": {
+            "layout": "inline",
+            "style": {
+              "marginBottom": "16px"
+            }
+          },
+          "events": {
+            "onFinish": [
+              {
+                "type": "callMethod",
+                "name": "handleSearch",
+                "params": {
+                  "values": "{{ event }}"
+                }
+              }
+            ]
+          },
+          "children": [
+            {
+              "id": "search-name",
+              "component": "Form.Item",
+              "props": {
+                "name": "employeeName",
+                "label": "员工姓名"
+              },
+              "children": [
+                {
+                  "component": "Input",
+                  "props": {
+                    "placeholder": "请输入员工姓名",
+                    "allowClear": true
+                  },
+                  "id": "node-fb14546b"
+                }
+              ]
+            },
+            {
+              "id": "search-status",
+              "component": "Form.Item",
+              "props": {
+                "name": "approvalStatus",
+                "label": "审批状态"
+              },
+              "children": [
+                {
+                  "component": "Select",
+                  "props": {
+                    "placeholder": "全部状态",
+                    "allowClear": true,
+                    "style": {
+                      "width": "150px"
+                    },
+                    "options": [
+                      {
+                        "value": "pending",
+                        "label": "待审批"
+                      },
+                      {
+                        "value": "approved",
+                        "label": "已通过"
+                      },
+                      {
+                        "value": "rejected",
+                        "label": "已驳回"
+                      },
+                      {
+                        "value": "revoked",
+                        "label": "已撤回"
+                      }
+                    ]
+                  },
+                  "id": "node-05576671"
+                }
+              ]
+            },
+            {
+              "id": "search-actions",
+              "component": "Form.Item",
+              "children": [
+                {
+                  "component": "Space",
+                  "children": [
+                    {
+                      "component": "Button",
+                      "props": {
+                        "type": "primary",
+                        "htmlType": "submit"
+                      },
+                      "children": "查询",
+                      "id": "node-a5c4b4e3"
+                    },
+                    {
+                      "component": "Button",
+                      "events": {
+                        "onClick": [
+                          {
+                            "type": "callMethod",
+                            "name": "handleReset"
+                          }
+                        ]
+                      },
+                      "children": "重置",
+                      "id": "node-c8dd44e4"
+                    }
+                  ],
+                  "id": "node-24029e82"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "toolbar",
+          "component": "Space",
+          "props": {
+            "style": {
+              "marginBottom": "16px"
+            },
+            "align": "end"
+          },
+          "children": [
+          {
+            "component": "Button",
+            "props": {
+              "type": "default"
+            },
+            "events": {
+              "onClick": [
+                {
+                  "type": "callMethod",
+                  "name": "handleOpenForm"
+                }
+              ]
+            },
+            "children": "新增",
+            "id": "node-add-attendance"
+          },
+            {
+              "component": "Button",
+              "props": {
+                "type": "primary"
+              },
+              "events": {
+                "onClick": [
+                  {
+                    "type": "callMethod",
+                    "name": "handleBatchApprove"
+                  }
+                ]
+              },
+              "children": "{{ '批量通过' + (state.selectedRowKeys.length > 0 ? ' (' + state.selectedRowKeys.length + ')' : '') }}",
+              "id": "node-0afdc076"
+            },
+            {
+              "component": "Button",
+              "props": {
+                "danger": true
+              },
+              "events": {
+                "onClick": [
+                  {
+                    "type": "callMethod",
+                    "name": "handleBatchReject"
+                  }
+                ]
+              },
+              "children": "{{ '批量驳回' + (state.selectedRowKeys.length > 0 ? ' (' + state.selectedRowKeys.length + ')' : '') }}",
+              "id": "node-12f9afd7"
+            }
+          ]
+        },
+        {
+          "id": "data-table",
+          "component": "Table",
+          "props": {
+            "dataSource": "{{ state.tableData }}",
+            "loading": "{{ state.loading }}",
+            "rowKey": "id",
+            "size": "middle",
+            "bordered": false,
+            "rowSelection": {
+              "type": "checkbox",
+              "selectedRowKeys": "{{ state.selectedRowKeys }}",
+              "getCheckboxProps": {
+                "type": "JSFunction",
+                "params": [
+                  "record"
+                ],
+                "body": "return { disabled: record.approvalStatus !== 'pending' }"
+              }
+            },
+            "pagination": {
+              "current": "{{ state.pagination.current }}",
+              "pageSize": "{{ state.pagination.pageSize }}",
+              "total": "{{ state.pagination.total }}",
+              "showSizeChanger": true,
+              "showQuickJumper": true,
+              "showTotal": {
+                "type": "JSFunction",
+                "params": [
+                  "total"
+                ],
+                "body": "return `共 ${total} 条记录`"
+              }
+            }
+          },
+          "events": {
+            "onChange": [
+              {
+                "type": "callMethod",
+                "name": "handleTableChange",
+                "params": {
+                  "pagination": "{{ event[0] }}",
+                  "filters": "{{ event[1] }}",
+                  "sorter": "{{ event[2] }}"
+                }
+              }
+            ],
+            "onSelectChange": [
+              {
+                "type": "setState",
+                "key": "selectedRowKeys",
+                "value": "{{ event[0] }}"
+              },
+              {
+                "type": "setState",
+                "key": "selectedRows",
+                "value": "{{ event[1] }}"
+              }
+            ]
+          },
+          "columns": [
+            {
+              "title": "员工姓名",
+              "dataIndex": "employeeName",
+              "key": "employeeName",
+              "width": 120
+            },
+            {
+              "title": "部门",
+              "dataIndex": "department",
+              "key": "department",
+              "width": 150
+            },
+            {
+              "title": "考勤类型",
+              "dataIndex": "attendanceType",
+              "key": "attendanceType",
+              "width": 100,
+              "render": {
+                "id": "col-tag-attendance-type",
+                "component": "Tag",
+                "props": {
+                  "color": "{{ item.attendanceType === 'leave' ? 'blue' : item.attendanceType === 'overtime' ? 'orange' : item.attendanceType === 'business_trip' ? 'green' : 'default' }}"
+                },
+                "children": "{{ item.attendanceType === 'leave' ? '请假' : item.attendanceType === 'overtime' ? '加班' : item.attendanceType === 'business_trip' ? '出差' : item.attendanceType === 'makeup' ? '补卡' : item.attendanceType }}"
+              }
+            },
+            {
+              "title": "开始时间",
+              "dataIndex": "startTime",
+              "key": "startTime",
+              "width": 160,
+              "sorter": true
+            },
+            {
+              "title": "结束时间",
+              "dataIndex": "endTime",
+              "key": "endTime",
+              "width": 160
+            },
+            {
+              "title": "时长(小时)",
+              "dataIndex": "duration",
+              "key": "duration",
+              "width": 100,
+              "align": "center"
+            },
+            {
+              "title": "申请日期",
+              "dataIndex": "applyDate",
+              "key": "applyDate",
+              "width": 120,
+              "sorter": true
+            },
+            {
+              "title": "事由",
+              "dataIndex": "reason",
+              "key": "reason",
+              "width": 200
+            },
+            {
+              "title": "审批状态",
+              "dataIndex": "approvalStatus",
+              "key": "approvalStatus",
+              "width": 100,
+              "render": {
+                "id": "col-tag-approval-status",
+                "component": "Tag",
+                "props": {
+                  "color": "{{ item.approvalStatus === 'pending' ? 'processing' : item.approvalStatus === 'approved' ? 'success' : item.approvalStatus === 'rejected' ? 'error' : 'default' }}"
+                },
+                "children": "{{ item.approvalStatus === 'pending' ? '待审批' : item.approvalStatus === 'approved' ? '已通过' : item.approvalStatus === 'rejected' ? '已驳回' : '已撤回' }}"
+              }
+            },
+            {
+              "title": "操作",
+              "key": "action",
+              "width": 200,
+              "fixed": "right",
+              "render": {
+                "id": "col-action-space",
+                "component": "Space",
+                "children": [
+                  {
+                    "id": "col-btn-detail",
+                    "component": "Button",
+                    "props": {
+                      "type": "link",
+                      "size": "small"
+                    },
+                    "events": {
+                      "onClick": [
+                        {
+                          "type": "callMethod",
+                          "name": "handleViewDetail",
+                          "params": {
+                            "record": "{{ item }}"
+                          }
+                        }
+                      ]
+                    },
+                    "children": "详情"
+                  },
+                  {
+                    "id": "col-btn-edit",
+                    "component": "Button",
+                    "props": {
+                      "type": "link",
+                      "size": "small"
+                    },
+                    "events": {
+                      "onClick": [
+                        {
+                          "type": "callMethod",
+                          "name": "handleEditRow",
+                          "params": {
+                            "record": "{{ item }}"
+                          }
+                        }
+                      ]
+                    },
+                    "children": "编辑"
+                  },
+                  {
+                    "id": "col-btn-approve",
+                    "component": "Button",
+                    "if": "{{ item.approvalStatus === 'pending' }}",
+                    "props": {
+                      "type": "link",
+                      "size": "small"
+                    },
+                    "events": {
+                      "onClick": [
+                        {
+                          "type": "callMethod",
+                          "name": "handleApproveRow",
+                          "params": {
+                            "record": "{{ item }}"
+                          }
+                        }
+                      ]
+                    },
+                    "children": "通过"
+                  },
+                  {
+                    "id": "col-btn-reject",
+                    "component": "Button",
+                    "if": "{{ item.approvalStatus === 'pending' }}",
+                    "props": {
+                      "type": "link",
+                      "size": "small",
+                      "danger": true
+                    },
+                    "events": {
+                      "onClick": [
+                        {
+                          "type": "callMethod",
+                          "name": "handleRejectRow",
+                          "params": {
+                            "record": "{{ item }}"
+                          }
+                        }
+                      ]
+                    },
+                    "children": "驳回"
+                  },
+                  {
+                    "id": "col-btn-delete",
+                    "component": "Button",
+                    "props": {
+                      "type": "link",
+                      "size": "small",
+                      "danger": true
+                    },
+                    "events": {
+                      "onClick": [
+                        {
+                          "type": "callMethod",
+                          "name": "handleDeleteRow",
+                          "params": {
+                            "record": "{{ item }}"
+                          }
+                        }
+                      ]
+                    },
+                    "children": "删除"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dialogs": [
+    {
+      "id": "attendance-form",
+      "component": "Modal",
+      "props": {
+        "title": "{{ state.__dialogPayloads?.['attendance-form']?.id ? '编辑考勤' : '新增考勤' }}",
+        "width": 640,
+        "open": "{{ state.__modal_attendance_form || false }}"
+      },
+      "events": {
+        "onCancel": [
+          {
+            "type": "modal",
+            "id": "attendance-form",
+            "open": false
+          }
+        ]
+      },
+      "children": [
+        {
+          "component": "Model",
+          "props": {
+            "fileId": "attendance-form-page",
+            "params": "{{ state.__dialogPayloads?.['attendance-form'] || {} }}"
+          },
+          "id": "node-attendance-form"
+        }
+      ]
+    },
+    {
+      "id": "attendance-detail",
+      "component": "Drawer",
+      "props": {
+        "title": "考勤审批详情",
+        "width": 640,
+        "open": "{{ state.__drawer_attendance_detail || false }}"
+      },
+      "events": {
+        "onClose": [
+          {
+            "type": "drawer",
+            "id": "attendance-detail",
+            "open": false
+          }
+        ]
+      },
+      "children": [
+        {
+          "component": "Model",
+          "props": {
+            "fileId": "9135fba2-0a4b-4e4c-9829-830b3598e225",
+            "params": "{{ { id: state.__dialogPayloads?.['attendance-detail']?.id } }}"
+          },
+          "id": "node-43c40338"
+        }
+      ]
+    }
+  ]
+}

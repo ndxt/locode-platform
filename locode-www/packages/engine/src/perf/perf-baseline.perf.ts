@@ -118,7 +118,7 @@ describe('perf baseline gate', () => {
       renderToStaticMarkup(
         createElement(
           ShenbiContext,
-          { value: { runtime, resolver } },
+          { value: { runtime, resolver, mode: 'runtime' as const } },
           createElement(NodeRenderer, { node: compiled }),
         ),
       );

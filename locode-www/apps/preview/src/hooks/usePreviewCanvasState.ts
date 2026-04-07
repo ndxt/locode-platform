@@ -1,3 +1,4 @@
+import { useCallback, useRef } from 'react';
 import * as antd from 'antd';
 import {
   useCanvasEditingCommands,
@@ -14,17 +15,27 @@ type UsePreviewCanvasStateOptions = Omit<UseCanvasEditingCommandsOptions, 'shell
   notifyGenerationLock: () => boolean;
 };
 
+// Stable error handler — same identity across all renders.
+const stableOnError = (message: string) => {
+  antd.message.error(message);
+};
+
 export function usePreviewCanvasState({
   fileEditor,
   notifyGenerationLock,
   ...options
 }: UsePreviewCanvasStateOptions): PreviewCanvasState {
+  // Keep stable ref for notifyGenerationLock so downstream useCallbacks
+  // don't cascade when the wrapper function identity changes.
+  const lockRef = useRef(notifyGenerationLock);
+  lockRef.current = notifyGenerationLock;
+
+  const stableNotifyLock = useCallback(() => lockRef.current(), []);
+
   return useCanvasEditingCommands({
     ...options,
     shellCommands: fileEditor.commands,
-    notifyCommandLocked: notifyGenerationLock,
-    onError: (message) => {
-      antd.message.error(message);
-    },
+    notifyCommandLocked: stableNotifyLock,
+    onError: stableOnError,
   });
 }

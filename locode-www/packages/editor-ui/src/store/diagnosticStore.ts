@@ -27,6 +27,9 @@ export interface DiagnosticFileProjection {
   fieldErrorCount: Record<string, Record<string, Record<string, number>>>;
   fieldFirstMessage: Record<string, Record<string, Record<string, string>>>;
   firstActionPathByMethod: Record<string, string>;
+  nodeErrorCount: Record<string, number>;
+  nodeFirstMessage: Record<string, string>;
+  hasComponentErrors: boolean;
 }
 
 interface DiagnosticStoreState {
@@ -155,6 +158,7 @@ function resolveDiagnosticAnchor(diagnostic: EditorDiagnostic): EditorDiagnostic
       ...(diagnostic.anchors.methodKey ? { methodKey: diagnostic.anchors.methodKey } : {}),
       ...(diagnostic.anchors.actionPath ? { actionPath: diagnostic.anchors.actionPath } : {}),
       ...(diagnostic.anchors.fieldKey ? { fieldKey: diagnostic.anchors.fieldKey } : {}),
+      ...(diagnostic.anchors.nodeId ? { nodeId: diagnostic.anchors.nodeId } : {}),
     };
   }
   if (!diagnostic.schemaPath) {
@@ -212,8 +216,11 @@ function buildFileProjection(
   const fieldErrorCount: Record<string, Record<string, Record<string, number>>> = {};
   const fieldFirstMessage: Record<string, Record<string, Record<string, string>>> = {};
   const firstActionPathByMethod: Record<string, string> = {};
+  const nodeErrorCount: Record<string, number> = {};
+  const nodeFirstMessage: Record<string, string> = {};
 
   let fileErrorCount = 0;
+  let hasComponentErrors = false;
 
   for (const diagnostic of diagnostics) {
     if (diagnostic.level !== 'error') {
@@ -222,6 +229,16 @@ function buildFileProjection(
 
     fileErrorCount += 1;
     const anchor = resolveDiagnosticAnchor(diagnostic);
+    
+    if (anchor?.nodeId) {
+      const nodeId = anchor.nodeId;
+      nodeErrorCount[nodeId] = (nodeErrorCount[nodeId] ?? 0) + 1;
+      if (!nodeFirstMessage[nodeId]) {
+        nodeFirstMessage[nodeId] = diagnostic.message;
+      }
+      hasComponentErrors = true;
+    }
+
     if (!anchor?.methodKey) {
       continue;
     }
@@ -281,6 +298,9 @@ function buildFileProjection(
     fieldErrorCount,
     fieldFirstMessage,
     firstActionPathByMethod,
+    nodeErrorCount,
+    nodeFirstMessage,
+    hasComponentErrors,
   };
 }
 
@@ -294,6 +314,9 @@ function createEmptyFileProjection(fileId: string): DiagnosticFileProjection {
     fieldErrorCount: {},
     fieldFirstMessage: {},
     firstActionPathByMethod: {},
+    nodeErrorCount: {},
+    nodeFirstMessage: {},
+    hasComponentErrors: false,
   };
 }
 

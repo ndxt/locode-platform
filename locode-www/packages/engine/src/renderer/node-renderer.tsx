@@ -4,7 +4,6 @@ import {
   type ReactElement,
   type ReactNode,
   Component,
-  createContext,
   useContext,
   useEffect,
   useRef,
@@ -17,6 +16,9 @@ import type {
   CompiledExpression,
 } from '../types/contracts';
 import { setByPathMutable } from '../utils';
+export { ShenbiContext, useShenbi } from './shenbi-context';
+import { ShenbiContext, useShenbi } from './shenbi-context';
+import { Model as BuiltinModel } from './builtins/model';
 
 /**
  * Ant Design 内部使用 `{...node.props}` 从 JSX children 提取 item 数据的容器组件。
@@ -35,18 +37,6 @@ const ITEMS_BASED_COMPONENTS = new Set([
  * 避免这些组件默认挂载到 <body>。
  */
 const OVERLAY_COMPONENTS = new Set(['Modal', 'Drawer']);
-
-// ===== Context =====
-
-export const ShenbiContext = createContext<ShenbiContextValue | null>(null);
-
-export function useShenbi(): ShenbiContextValue {
-  const ctx = useContext(ShenbiContext);
-  if (!ctx) {
-    throw new Error('useShenbi must be used within <ShenbiContext>');
-  }
-  return ctx;
-}
 
 export function useGetPopupContainer(): (() => HTMLElement) | undefined {
   const ctx = useContext(ShenbiContext);
@@ -197,7 +187,8 @@ function renderChild(
 }
 
 export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRendererProps): ReactElement | null {
-  const { runtime, resolver, getPopupContainer } = useShenbi();
+  const { runtime, resolver, getPopupContainer, mode } = useShenbi();
+  const isDesign = mode === 'design';
   const ctx: ExpressionContext = runtime.getContext(extraContext);
 
   // Step 2: 权限检查
@@ -211,6 +202,22 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
 
   // Step 3: loop 展开
   if (node.loop) {
+    if (isDesign) {
+      // 设计模式：只渲染 1 个迭代，使用 placeholder 数据
+      const placeholderItem = { __designPlaceholder: true };
+      const loopCtx: Record<string, any> = {
+        ...extraContext,
+        [node.loop!.itemKey]: placeholderItem,
+        [node.loop!.indexKey]: 0,
+      };
+      const body = renderChild(node.loop!.body, 'design-loop-0', loopCtx);
+      // 用一个带 loop 标记的容器包裹
+      return createElement('div', {
+        'data-shenbi-design-loop': node.loop.dataFn.raw || 'loop',
+        style: { position: 'relative' },
+      }, body);
+    }
+
     const dataArr = evalExpr(node.loop.dataFn, ctx);
     if (!Array.isArray(dataArr)) return null;
     const elements = dataArr.map((item: any, index: number) => {
@@ -231,12 +238,28 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
 
   // Step 1: if 条件（非 loop 节点）
   if (node.ifFn) {
-    const ifResult = evalExpr(node.ifFn, ctx);
-    if (!ifResult) return null;
+    if (isDesign) {
+      // 设计模式：条件节点始终显示，但加半透明标记
+      const ifResult = evalExpr(node.ifFn, ctx);
+      if (!ifResult) {
+        // 标记为 if-hidden，让编辑器知道运行时会隐藏
+        injectedProps = {
+          ...injectedProps,
+          style: { ...(injectedProps.style as any), opacity: 0.45 },
+          'data-shenbi-design-if-hidden': 'true',
+        };
+      }
+    } else {
+      const ifResult = evalExpr(node.ifFn, ctx);
+      if (!ifResult) return null;
+    }
   }
 
   // Resolve component
-  const Comp = node.Component ?? resolver.resolve(node.componentType);
+  let Comp = node.Component ?? resolver.resolve(node.componentType);
+  if (node.componentType === 'Model') {
+    Comp = BuiltinModel;
+  }
   if (Comp === null || Comp === undefined) {
     return createElement('div', {
       style: { color: 'red', border: '1px solid red', padding: 8 },
@@ -250,8 +273,8 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
   }
   Object.assign(resolvedProps, injectedProps);
 
-  // Step 6: 绑定 events
-  if (node.events) {
+  // Step 6: 绑定 events — 编辑模式不绑定事件处理器
+  if (!isDesign && node.events) {
     for (const [eventName, chain] of Object.entries(node.events)) {
       const handler = (...args: any[]) => {
         const eventData = args.length > 1 ? args : args[0];
@@ -326,18 +349,59 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
         };
       }
     }
+
+    // Modal 自动注入 onOk：如果用户未绑定 onOk，默认行为与 onCancel 一致（关闭弹窗）。
+    // 这样 Ant Design Modal 底部的「确定」按钮开箱即用。
+    if (!isDrawer && typeof resolvedProps.onOk !== 'function') {
+      resolvedProps.onOk = resolvedProps.onCancel;
+    }
+
+    // ----- 编辑模式特殊对待 (放在最后，防止被前面的 state 或默认逻辑覆盖) -----
+    if (extraContext?.__isForcedOpen || extraContext?.__isDrillIn) {
+      resolvedProps.open = true;
+      // 钻入或强制展开时，去除蒙层避免遮挡编辑操作，并强制相对画布定位
+      resolvedProps.mask = false;
+      if (node.componentType === 'Drawer') {
+        resolvedProps.rootStyle = { position: 'absolute', ...resolvedProps.rootStyle };
+        if (extraContext?.__isDrillIn) {
+          // Use size="large" to tell antd to fill the primary orientation,
+          // which avoids the "height is deprecated" warning when placement is horizontal.
+          resolvedProps.size = 'large';
+          // Also set explicit 100% styles to ensure it fills the absolute container
+          resolvedProps.styles = {
+            ...resolvedProps.styles,
+            wrapper: {
+              ...(resolvedProps.styles?.wrapper ?? {}),
+              width: '100%',
+              height: '100%',
+            },
+          };
+        }
+        // Drawer 在 antd 中若挂载在内部容器，默认可能渲染不正确，特别是在无遮罩下
+        resolvedProps.forceRender = true;
+      }
+    }
   }
 
   // Step 8: show 条件
   if (node.showFn) {
-    const showResult = evalExpr(node.showFn, ctx);
-    if (!showResult) {
-      resolvedProps.style = { ...resolvedProps.style, display: 'none' };
+    if (isDesign) {
+      // 设计模式：show=false 节点仍然显示，但加标记
+      const showResult = evalExpr(node.showFn, ctx);
+      if (!showResult) {
+        resolvedProps.style = { ...resolvedProps.style, opacity: 0.45 };
+        resolvedProps['data-shenbi-design-show-hidden'] = 'true';
+      }
+    } else {
+      const showResult = evalExpr(node.showFn, ctx);
+      if (!showResult) {
+        resolvedProps.style = { ...resolvedProps.style, display: 'none' };
+      }
     }
   }
 
-  // ref 绑定 (React 19: ref 是普通 prop)
-  if (node.id && Comp !== Fragment && node.componentType !== 'Form') {
+  // ref 绑定 (React 19: ref 是普通 prop) — 编辑模式不注册 ref
+  if (!isDesign && node.id && Comp !== Fragment && node.componentType !== 'Form') {
     resolvedProps.ref = (el: any) => {
       runtime.registerRef(node.id!, el);
     };
@@ -366,51 +430,147 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
 
   // Step 10: columns
   if (node.compiledColumns) {
-    const rowKey = resolvedProps.rowKey ?? 'key';
-    const editingKey = resolvedProps.editable?.editingKey;
-
-    const resolveRowId = (record: any, index: number) => {
-      if (typeof rowKey === 'function') {
-        return rowKey(record, index);
-      }
-      return record?.[rowKey];
-    };
-
-    resolvedProps.columns = node.compiledColumns
-      .filter((col) => !col.ifFn || evalExpr(col.ifFn, ctx))
-      .map((col: CompiledColumn) => {
+    if (isDesign) {
+      // ----- 设计模式：1 行 skeleton 数据 + 列显示绑定 key / 组件标签 -----
+      const skeletonRow: Record<string, any> = { key: '__design_row_0' };
+      const designColumns = node.compiledColumns.map((col: CompiledColumn, colIndex: number) => {
         const colConfig: Record<string, any> = { ...col.config };
-        if (col.dynamicConfig) {
-          for (const [key, expr] of Object.entries(col.dynamicConfig)) {
-            colConfig[key] = evalExpr(expr, ctx);
-          }
+        const dataIdx = colConfig.dataIndex ?? colConfig.key ?? '';
+        if (dataIdx) {
+          skeletonRow[dataIdx] = dataIdx; 
         }
-        if (col.compiledRender || col.compiledEditRender) {
-          const renderNode = col.compiledRender;
-          const editRenderNode = col.compiledEditRender;
-          colConfig.render = (text: any, record: any, index: number) => {
-            const rowId = resolveRowId(record, index);
-            const useEditRender = editRenderNode != null
-              && editingKey != null
-              && Object.is(rowId, editingKey);
-            const renderTarget = useEditRender
-              ? editRenderNode
-              : renderNode;
-
-            if (!renderTarget) {
-              return text;
-            }
-
-            return renderChild(renderTarget, `col_${index}`, {
+        
+        if (col.compiledRender) {
+          const rNode = col.compiledRender;
+          colConfig.render = (text: any, record: any, index: number) => createElement(
+            'div',
+            {
+              style: { position: 'relative' },
+            },
+            renderChild(rNode, `${dataIdx}_render_${colIndex}`, {
               ...extraContext,
               text,
               record,
+              item: record,
               index,
-            });
-          };
+            }),
+            // 绑定字段徽章
+            dataIdx ? createElement('div', {
+              style: {
+                fontSize: 10,
+                lineHeight: '14px',
+                color: 'rgba(22,119,255,0.5)',
+                marginTop: 2,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                pointerEvents: 'none',
+              },
+            }, `· ${dataIdx}`) : null,
+          );
+        } else if (node.id) {
+          // 空列占位符：同时显示绑定字段名 + 拖入提示
+          colConfig.render = () => createElement(
+            'div',
+            {
+              'data-shenbi-node-id': `__COLUMN_RENDER_${node.id}_${colIndex}`,
+              style: {
+                minHeight: '28px',
+                padding: '4px 6px',
+                border: '1px dashed rgba(22,119,255,0.3)',
+                background: 'rgba(22,119,255,0.02)',
+                borderRadius: 2,
+                textAlign: 'center',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 1,
+              }
+            },
+            dataIdx ? createElement('span', {
+              style: {
+                fontSize: 11,
+                color: 'rgba(22,119,255,0.6)',
+                fontFamily: 'monospace',
+                lineHeight: '14px',
+              },
+            }, dataIdx) : null,
+            createElement('span', {
+              style: {
+                fontSize: 11,
+                color: 'rgba(0,0,0,0.2)',
+                lineHeight: '14px',
+              },
+            }, '拖入内容'),
+          );
         }
+        
         return colConfig;
       });
+      resolvedProps.columns = designColumns;
+      resolvedProps.dataSource = [skeletonRow];
+      resolvedProps.pagination = false;
+      resolvedProps.loading = false;
+      // 设计模式下保留选择框视觉但禁用交互
+      if (resolvedProps.rowSelection) {
+        resolvedProps.rowSelection = {
+          type: resolvedProps.rowSelection.type ?? 'checkbox',
+          selectedRowKeys: [],
+          onChange: () => {},
+          getCheckboxProps: () => ({ disabled: true }),
+        };
+      }
+    } else {
+      // ----- 运行时模式：完整逻辑 -----
+      const rowKey = resolvedProps.rowKey ?? 'key';
+      const editingKey = resolvedProps.editable?.editingKey;
+
+      const resolveRowId = (record: any, index: number) => {
+        if (typeof rowKey === 'function') {
+          return rowKey(record, index);
+        }
+        return record?.[rowKey];
+      };
+
+      resolvedProps.columns = node.compiledColumns
+        .filter((col) => !col.ifFn || evalExpr(col.ifFn, ctx))
+        .map((col: CompiledColumn) => {
+          const colConfig: Record<string, any> = { ...col.config };
+          if (col.dynamicConfig) {
+            for (const [key, expr] of Object.entries(col.dynamicConfig)) {
+              colConfig[key] = evalExpr(expr, ctx);
+            }
+          }
+          if (col.compiledRender || col.compiledEditRender) {
+            const renderNode = col.compiledRender;
+            const editRenderNode = col.compiledEditRender;
+            colConfig.render = (text: any, record: any, index: number) => {
+              const rowId = resolveRowId(record, index);
+              const useEditRender = editRenderNode != null
+                && editingKey != null
+                && Object.is(rowId, editingKey);
+              const renderTarget = useEditRender
+                ? editRenderNode
+                : renderNode;
+
+              if (!renderTarget) {
+                return text;
+              }
+
+              return renderChild(renderTarget, `col_${index}`, {
+                ...extraContext,
+                text,
+                record,
+                item: record, // Add item alias
+                index,
+              });
+            };
+          }
+          return colConfig;
+        });
+    }
   }
 
   // Step 10.5: Items-based 组件特殊处理
@@ -455,6 +615,20 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
       // 确保有 key
       resolvedItemProps.key = resolvedItemProps.key ?? itemNode.id ?? `item-${i}`;
 
+      if (itemNode.id) {
+        resolvedItemProps['data-shenbi-node-id'] = itemNode.id;
+        resolvedItemProps['data-shenbi-component-type'] = itemNode.componentType;
+        resolvedItemProps.children = (
+          <span
+            style={{ display: 'block', width: '100%', height: '100%', minHeight: '1.2em' }}
+            data-shenbi-node-id={itemNode.id}
+            data-shenbi-component-type={itemNode.componentType}
+          >
+            {resolvedItemProps.children}
+          </span>
+        );
+      }
+
       return resolvedItemProps;
     });
 
@@ -486,11 +660,27 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
                   const itemChildren = Array.isArray(c.children)
                     ? c.children.map((gc: any) =>
                       gc && typeof gc === 'object' && typeof gc.component === 'string'
-                        ? createElement(resolver.resolve(gc.component) ?? Fragment, { key: gc.id ?? j, ...gc.props }, ...(Array.isArray(gc.children) ? gc.children.filter((x: any) => typeof x === 'string') : typeof gc.children === 'string' ? [gc.children] : []))
+                        ? createElement(
+                          resolver.resolve(gc.component) ?? Fragment,
+                          {
+                            key: gc.id ?? j,
+                            ...(gc.id ? { 'data-shenbi-node-id': gc.id, 'data-shenbi-component-type': gc.component } : {}),
+                            ...gc.props
+                          },
+                          ...(Array.isArray(gc.children) ? gc.children.filter((x: any) => typeof x === 'string') : typeof gc.children === 'string' ? [gc.children] : [])
+                        )
                         : gc,
                     )
                     : typeof c.children === 'string' ? [c.children] : [];
-                  return createElement(Comp, { key: c.id ?? `schema-item-${i}-${j}`, ...c.props }, ...itemChildren);
+                  return createElement(
+                    Comp,
+                    {
+                      key: c.id ?? `schema-item-${i}-${j}`,
+                      ...(c.id && Comp !== Fragment ? { 'data-shenbi-node-id': c.id, 'data-shenbi-component-type': c.component } : {}),
+                      ...c.props
+                    },
+                    ...itemChildren
+                  );
                 }
               }
               return c;
@@ -514,7 +704,7 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
   }
 
   // Step 12: 错误边界
-  let element = node.componentType === 'Form'
+  let element = (node.componentType === 'Form' && !isDesign)
     ? createElement(
       FormRuntimeBinder,
       node.id
@@ -532,7 +722,29 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
           runtime,
         },
     )
-    : createElement(Comp, resolvedProps, children);
+    : (() => {
+      // Edit-mode overlay stabilization: render the real Antd Drawer/Modal
+      // but with all animations disabled. Antd's internal CSS transitions
+      // and setTimeout callbacks cause infinite re-render loops when
+      // rendered inline with open=true + getContainer=false.
+      if (OVERLAY_COMPONENTS.has(node.componentType)
+        && (extraContext?.__isForcedOpen || extraContext?.__isDrillIn)) {
+        // Disable all motion/animation to prevent callback cascades
+        resolvedProps.motion = false;
+        // Suppress CSS transition on the wrapper element
+        resolvedProps.styles = {
+          ...resolvedProps.styles,
+          wrapper: {
+            ...(resolvedProps.styles?.wrapper ?? {}),
+            transition: 'none',
+          },
+        };
+        // No-op afterOpenChange to prevent post-animation state updates
+        resolvedProps.afterOpenChange = undefined;
+      }
+      return createElement(Comp, resolvedProps, children);
+    })();
+
   if (node.errorBoundary) {
     element = createElement(
       ErrorBoundary,

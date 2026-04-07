@@ -1,0 +1,262 @@
+{
+  "id": "attendance-approval-get",
+  "name": "获取考勤审批明细",
+  "type": "api-gateway",
+  "params": {
+    "id": {
+      "type": "string",
+      "description": "审批单ID"
+    }
+  },
+
+  "nodes": [
+    {
+      "id": "node-start",
+      "kind": "start",
+      "label": "开始",
+      "position": { "x": 100, "y": 250 },
+      "config": {
+        "httpMethod": "GET",
+        "path": "/attendance/approval/detail"
+      }
+    },
+
+    {
+      "id": "node-mock-data",
+      "kind": "data-definition",
+      "label": "模拟数据",
+      "position": { "x": 350, "y": 250 },
+      "config": {
+        "variableName": "allRecords",
+        "value": [
+          {
+            "id": "ATT-2026-001",
+            "employeeName": "张三",
+            "department": "技术研发部",
+            "attendanceType": "leave",
+            "startTime": "2026-03-25 09:00",
+            "endTime": "2026-03-26 18:00",
+            "duration": 16,
+            "applyDate": "2026-03-24",
+            "reason": "家中有事需请假两天",
+            "approvalStatus": "pending"
+          },
+          {
+            "id": "ATT-2026-002",
+            "employeeName": "李四",
+            "department": "产品设计部",
+            "attendanceType": "overtime",
+            "startTime": "2026-03-28 18:00",
+            "endTime": "2026-03-28 22:00",
+            "duration": 4,
+            "applyDate": "2026-03-28",
+            "reason": "项目上线前紧急修复 UI 问题",
+            "approvalStatus": "pending"
+          },
+          {
+            "id": "ATT-2026-003",
+            "employeeName": "王五",
+            "department": "技术研发部",
+            "attendanceType": "business_trip",
+            "startTime": "2026-03-20 08:00",
+            "endTime": "2026-03-22 18:00",
+            "duration": 24,
+            "applyDate": "2026-03-18",
+            "reason": "赴南京客户现场实施部署",
+            "approvalStatus": "approved"
+          },
+          {
+            "id": "ATT-2026-004",
+            "employeeName": "赵六",
+            "department": "市场营销部",
+            "attendanceType": "leave",
+            "startTime": "2026-03-27 09:00",
+            "endTime": "2026-03-27 18:00",
+            "duration": 8,
+            "applyDate": "2026-03-26",
+            "reason": "身体不适，需要休息一天",
+            "approvalStatus": "rejected"
+          },
+          {
+            "id": "ATT-2026-005",
+            "employeeName": "孙七",
+            "department": "人力资源部",
+            "attendanceType": "makeup",
+            "startTime": "2026-03-19 09:00",
+            "endTime": "2026-03-19 09:05",
+            "duration": 0,
+            "applyDate": "2026-03-19",
+            "reason": "地铁延误导致打卡失败，申请补卡",
+            "approvalStatus": "approved"
+          },
+          {
+            "id": "ATT-2026-006",
+            "employeeName": "周八",
+            "department": "技术研发部",
+            "attendanceType": "overtime",
+            "startTime": "2026-03-29 19:00",
+            "endTime": "2026-03-29 23:00",
+            "duration": 4,
+            "applyDate": "2026-03-29",
+            "reason": "版本迭代开发，赶进度加班",
+            "approvalStatus": "pending"
+          },
+          {
+            "id": "ATT-2026-007",
+            "employeeName": "吴九",
+            "department": "财务部",
+            "attendanceType": "leave",
+            "startTime": "2026-04-01 09:00",
+            "endTime": "2026-04-03 18:00",
+            "duration": 24,
+            "applyDate": "2026-03-30",
+            "reason": "清明节前后探亲，请假三天",
+            "approvalStatus": "pending"
+          },
+          {
+            "id": "ATT-2026-008",
+            "employeeName": "郑十",
+            "department": "产品设计部",
+            "attendanceType": "business_trip",
+            "startTime": "2026-03-15 08:00",
+            "endTime": "2026-03-17 18:00",
+            "duration": 24,
+            "applyDate": "2026-03-13",
+            "reason": "参加上海用户体验大会并进行竞品调研",
+            "approvalStatus": "approved"
+          },
+          {
+            "id": "ATT-2026-009",
+            "employeeName": "张三",
+            "department": "技术研发部",
+            "attendanceType": "overtime",
+            "startTime": "2026-03-30 18:30",
+            "endTime": "2026-03-30 21:30",
+            "duration": 3,
+            "applyDate": "2026-03-30",
+            "reason": "Gateway 模块集成联调",
+            "approvalStatus": "pending"
+          },
+          {
+            "id": "ATT-2026-010",
+            "employeeName": "李四",
+            "department": "产品设计部",
+            "attendanceType": "leave",
+            "startTime": "2026-04-05 09:00",
+            "endTime": "2026-04-05 18:00",
+            "duration": 8,
+            "applyDate": "2026-04-01",
+            "reason": "个人事务需请假一天",
+            "approvalStatus": "pending"
+          },
+          {
+            "id": "ATT-2026-011",
+            "employeeName": "王五",
+            "department": "技术研发部",
+            "attendanceType": "makeup",
+            "startTime": "2026-03-28 09:00",
+            "endTime": "2026-03-28 09:05",
+            "duration": 0,
+            "applyDate": "2026-03-28",
+            "reason": "忘记打上班卡，申请补卡",
+            "approvalStatus": "revoked"
+          },
+          {
+            "id": "ATT-2026-012",
+            "employeeName": "赵六",
+            "department": "市场营销部",
+            "attendanceType": "business_trip",
+            "startTime": "2026-04-07 08:00",
+            "endTime": "2026-04-09 18:00",
+            "duration": 24,
+            "applyDate": "2026-04-01",
+            "reason": "北京客户回访及新项目洽谈",
+            "approvalStatus": "pending"
+          },
+          {
+            "id": "ATT-2026-013",
+            "employeeName": "陈十一",
+            "department": "运维保障部",
+            "attendanceType": "overtime",
+            "startTime": "2026-03-26 20:00",
+            "endTime": "2026-03-27 02:00",
+            "duration": 6,
+            "applyDate": "2026-03-27",
+            "reason": "线上服务告警紧急处理，凌晨值班",
+            "approvalStatus": "approved"
+          },
+          {
+            "id": "ATT-2026-014",
+            "employeeName": "林十二",
+            "department": "运维保障部",
+            "attendanceType": "leave",
+            "startTime": "2026-03-31 09:00",
+            "endTime": "2026-03-31 12:00",
+            "duration": 4,
+            "applyDate": "2026-03-30",
+            "reason": "上午去医院复查",
+            "approvalStatus": "pending"
+          },
+          {
+            "id": "ATT-2026-015",
+            "employeeName": "黄十三",
+            "department": "财务部",
+            "attendanceType": "leave",
+            "startTime": "2026-04-10 09:00",
+            "endTime": "2026-04-11 18:00",
+            "duration": 16,
+            "applyDate": "2026-04-01",
+            "reason": "年假使用，计划短途旅行",
+            "approvalStatus": "pending"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "node-script",
+      "kind": "script",
+      "label": "根据ID筛选",
+      "position": { "x": 650, "y": 250 },
+      "config": {
+        "variableName": "detailResult",
+        "code": "var params = request.query || {};\nvar id = params.id;\nvar detail = allRecords.find(function(r) { return r.id === id; });\nreturn detail || {};"
+      }
+    },
+
+    {
+      "id": "node-end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": { "x": 950, "y": 250 },
+      "config": {
+        "resultType": "data",
+        "resultDataName": "detailResult"
+      }
+    }
+  ],
+
+  "edges": [
+    {
+      "id": "edge-start-data",
+      "source": "node-start",
+      "sourceHandle": "request",
+      "target": "node-mock-data",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-data-script",
+      "source": "node-mock-data",
+      "sourceHandle": "output",
+      "target": "node-script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-script-end",
+      "source": "node-script",
+      "sourceHandle": "output",
+      "target": "node-end",
+      "targetHandle": "result"
+    }
+  ]
+}

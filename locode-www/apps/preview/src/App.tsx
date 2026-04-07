@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as antd from 'antd';
-import { builtinContracts } from '@shenbi/schema';
+import { builtinContracts, type PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
   PageDocumentProvider,
   TabManager,
   createEditor,
+  getSchemaNodeByTreeId,
 } from '@shenbi/editor-core';
 import {
   AppShell,
@@ -295,6 +296,12 @@ export function App() {
     shellSnapshot.isDirty,
   ]);
 
+  const workspaceDialogs = useMemo(() => ({
+    confirmClose: (message: string) => dialogConfirm(message),
+    promptFileName: (defaultName: string) =>
+      dialogPrompt(previewT('prompt.enterFileName'), defaultName),
+  }), [dialogConfirm, dialogPrompt, previewT]);
+
   const workspaceState = usePreviewWorkspaceState({
     appMode,
     activeProjectId: runtimeProjectId,
@@ -307,11 +314,7 @@ export function App() {
     tabManager,
     vfs,
     activeDocument,
-    dialogs: {
-      confirmClose: (message: string) => dialogConfirm(message),
-      promptFileName: (defaultName: string) =>
-        dialogPrompt(previewT('prompt.enterFileName'), defaultName),
-    },
+    dialogs: workspaceDialogs,
   });
 
   usePreviewPersistence({
@@ -365,6 +368,14 @@ export function App() {
 
   const gatewayLoader = useCallback(async (gatewayFileId: string) => {
     return await vfs.readFile(runtimeProjectId, gatewayFileId) as Record<string, unknown>;
+  }, [runtimeProjectId, vfs]);
+
+  const fileLoader = useCallback(async (fileId: string) => {
+    const content = await vfs.readFile(runtimeProjectId, fileId);
+    if (!content) {
+      throw new Error(`File not found: ${fileId}`);
+    }
+    return content as PageSchema;
   }, [runtimeProjectId, vfs]);
 
   const canvasState = usePreviewCanvasState({
@@ -535,10 +546,16 @@ export function App() {
           onSelectNode: canvasState.selectTreeNode,
           ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),
           onInsertComponent: canvasState.handleInsertComponent,
+          onEnterSubview: canvasState.enterSubview,
         }}
         inspectorProps={{
           ...(canvasState.selectedNode ? { selectedNode: canvasState.selectedNode } : {}),
           ...(canvasState.selectedContract ? { contract: canvasState.selectedContract } : {}),
+          onPatchProps: canvasState.patchSelectedNode.props,
+          onPatchColumns: canvasState.patchSelectedNode.columns,
+          onPatchStyle: canvasState.patchSelectedNode.style,
+          onPatchEvents: canvasState.patchSelectedNode.events,
+          onPatchLogic: canvasState.patchSelectedNode.logic,
         }}
         plugins={plugins}
         pluginContext={pluginContext}
@@ -646,13 +663,27 @@ export function App() {
           appMode={appMode}
           activeScenario={activeScenario}
           schema={activeSchema}
+          {...(canvasState.activeSubviewScope?.treeId ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId } : {})}
+          {...(
+            activeSchema.dialogs?.find(dialog => canvasState.breadcrumbItems?.some(item => {
+              const treeId = item.id.replace(/^__subview_scope__/, '');
+              return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
+            }))?.id
+            ? { forcedOpenDialogId: activeSchema.dialogs.find(dialog => canvasState.breadcrumbItems?.some(item => {
+              const treeId = item.id.replace(/^__subview_scope__/, '');
+              return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
+            }))!.id }
+            : {}
+          )}
           shellGenerationLock={workspaceState.shellGenerationLock}
           shellGenerationReason={workspaceState.shellGenerationReason}
           fileId={
             workspaceState.tabSnapshot.activeTabId ?? shellSnapshot.currentFileId ?? activeScenario
           }
           gatewayLoader={gatewayLoader}
+          fileLoader={fileLoader}
         />
+
 
         <ProjectManagerDialog
           open={showProjectManager}

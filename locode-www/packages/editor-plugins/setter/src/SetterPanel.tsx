@@ -9,13 +9,14 @@ import {
   type SchemaNode,
   type WatcherDef,
 } from '@shenbi/schema';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { i18n, useTranslation } from '@shenbi/i18n';
 import {
   ExpressionInput,
   MethodBindInput,
   VariableSelectInput,
 } from '@shenbi/expression-input';
-import { ArrowRight, Code, GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, CircleHelp, Code, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -28,6 +29,8 @@ export interface SetterPanelProps {
   onPatchEvents?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   activeTab?: 'props' | 'style' | 'events' | 'logic';
+  pluginContext?: PluginContext;
+  currentFileId?: string;
 }
 
 export function SetterPanel({
@@ -41,6 +44,8 @@ export function SetterPanel({
   onPatchEvents,
   onPatchLogic,
   activeTab = 'props',
+  pluginContext,
+  currentFileId,
 }: SetterPanelProps) {
   if (activeTab === 'props') {
     return (
@@ -50,6 +55,9 @@ export function SetterPanel({
         {...(schema ? { schema } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
+        {...(onPatchLogic ? { onPatchLogic } : {})}
+        {...(pluginContext ? { pluginContext } : {})}
+        {...(currentFileId ? { currentFileId } : {})}
       />
     );
   }
@@ -71,14 +79,7 @@ export function SetterPanel({
       />
     );
   }
-  if (activeTab === 'logic') {
-    return (
-      <LogicSetter
-        {...(selectedNode ? { selectedNode } : {})}
-        {...(onPatchLogic ? { onPatchLogic } : {})}
-      />
-    );
-  }
+
 
   return null;
 }
@@ -320,9 +321,21 @@ interface PropsSetterProps {
   schema?: PageSchema | undefined;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
+  onPatchLogic?: (patch: Record<string, unknown>) => void;
+  pluginContext?: PluginContext | undefined;
+  currentFileId?: string;
 }
 
-function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColumns }: PropsSetterProps) {
+function PropsSetter({
+  selectedNode,
+  contract,
+  schema,
+  onPatchProps,
+  onPatchColumns,
+  onPatchLogic,
+  pluginContext,
+  currentFileId,
+}: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -450,6 +463,8 @@ function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColu
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
+                pluginContext={pluginContext}
+                currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
                 }}
@@ -465,6 +480,8 @@ function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColu
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
+                pluginContext={pluginContext}
+                currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
                 }}
@@ -474,6 +491,8 @@ function PropsSetter({ selectedNode, contract, schema, onPatchProps, onPatchColu
           </div>
         )}
       </SetterGroup>
+
+      <LogicSetter selectedNode={selectedNode} {...(onPatchLogic ? { onPatchLogic } : {})} />
 
       <SetterGroup title={t('panel.advancedProps')}>
         <button
@@ -534,6 +553,8 @@ interface PropsGroupProps {
   errors: Record<string, string | undefined>;
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
+  pluginContext?: PluginContext | undefined;
+  currentFileId?: string | undefined;
 }
 
 function PropsGroup({
@@ -545,6 +566,8 @@ function PropsGroup({
   errors,
   onChangeDraft,
   onCommit,
+  pluginContext,
+  currentFileId,
 }: PropsGroupProps) {
   return (
     <div className="flex flex-col gap-2">
@@ -579,6 +602,7 @@ function PropsGroup({
               <div key={propName} className="flex flex-col gap-1">
                 <PropertyField
                   label={propName}
+                  propKey={propName}
                   value={rawName}
                   schema={schema}
                   isExpression={Boolean(propMeta.allowExpression)}
@@ -597,6 +621,51 @@ function PropsGroup({
                       ? parseFormItemName(next, currentValue)
                       : next;
                     onCommit(propName, propMeta, nextName);
+                  }}
+                />
+                {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+              </div>
+            );
+          }
+
+          // --- Model.fileId: file picker ---
+          const isModelFileIdField = selectedNode.component === 'Model' && propName === 'fileId';
+          if (isModelFileIdField) {
+            const fileOptions = pluginContext?.filesystem?.queryFileOptions?.('page') ?? [];
+            const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
+            const error = errors[propName];
+            return (
+              <div key={propName} className="flex flex-col gap-1">
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] uppercase text-text-secondary">{propName}</span>
+                  {propMeta.required && <span className="text-red-400 text-[10px]">*</span>}
+                  <span className="text-[9px] text-text-muted ml-auto">EXPRESSION</span>
+                </div>
+                <VariableSelectInput
+                  mode="single"
+                  schema={undefined}
+                  externalOptions={fileOptions}
+                  value={String(rawValue)}
+                  placeholder={propMeta.description ?? propName}
+                  ariaLabel={`Model.${propName}`}
+                  allowedCategories={['page']}
+                  allowMissingSelections={true}
+                  showTypeHint={false}
+                  optionFilter={(option) => {
+                    if (currentFileId && (option.rawValue === currentFileId || option.path === `page.${currentFileId}`)) {
+                      return false;
+                    }
+                    return true;
+                  }}
+                  mapOptionToValue={(option) => (
+                    option.path.startsWith('page.') ? option.path.slice('page.'.length) : option.rawValue ?? option.path
+                  )}
+                  mapOptionToLabel={(option) => (
+                    option.label ?? option.rawValue ?? option.path
+                  )}
+                  onChange={(nextValue) => {
+                    onChangeDraft(propName, nextValue);
+                    onCommit(propName, propMeta, nextValue);
                   }}
                 />
                 {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
@@ -630,6 +699,7 @@ function PropsGroup({
             <div key={propName} className="flex flex-col gap-1">
               <PropertyField
                 label={propName}
+                propKey={propName}
                 value={controlType === 'checkbox' ? Boolean(currentValue) : rawValue}
                 schema={schema}
                 isExpression={Boolean(propMeta.allowExpression)}
@@ -973,24 +1043,7 @@ interface EventSetterProps {
   onPatchEvents?: (patch: Record<string, unknown>) => void;
 }
 
-function formatActions(actions: unknown): string {
-  if (!actions) {
-    return '[]';
-  }
-  try {
-    return JSON.stringify(actions, null, 2);
-  } catch {
-    return '[]';
-  }
-}
 
-function parseActionChain(raw: string): ActionChain {
-  const parsed = JSON.parse(raw) as unknown;
-  if (!Array.isArray(parsed)) {
-    throw new Error(i18n.t('pluginSetter:errors.eventActionsMustBeArray'));
-  }
-  return parsed as ActionChain;
-}
 
 function readBoundMethodName(actions: unknown): string {
   if (!Array.isArray(actions) || actions.length !== 1) {
@@ -1125,20 +1178,11 @@ function hasMethodWriteToPath(methodBody: ActionChain | undefined, sourcePath: s
 
 function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [errorByEvent, setErrorByEvent] = useState<Record<string, string | undefined>>({});
-  const [advancedByEvent, setAdvancedByEvent] = useState<Record<string, boolean>>({});
   const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
   const [showPageEvents, setShowPageEvents] = useState(false);
 
   const availableMethods = Object.keys(schema?.methods ?? {});
   const rootSelected = isRootSelection(selectedNode, schema);
-
-  useEffect(() => {
-    setDrafts({});
-    setErrorByEvent({});
-    setAdvancedByEvent({});
-  }, [selectedNode?.id, selectedNode?.component]);
 
   useEffect(() => {
     setShowPageEvents(!selectedNode || rootSelected);
@@ -1422,85 +1466,24 @@ function EventSetter({ selectedNode, schema, onPatchSchema, onPatchEvents }: Eve
           ) : null}
 
           {eventEntries.map(([eventName, actions]) => {
-        const rawValue = drafts[eventName] ?? formatActions(actions);
-        const error = errorByEvent[eventName];
         const simpleBoundMethod = readBoundMethodName(actions);
-        const hasComplexChain = Array.isArray(actions) && actions.length > 0 && !simpleBoundMethod;
-        const advancedMode = advancedByEvent[eventName] ?? hasComplexChain;
-        const actionsCount = Array.isArray(actions)
-          ? t('events.actionsCount', { count: actions.length })
-          : t('events.oneAction');
         return (
           <div key={eventName} className="rounded border border-border-ide/70 bg-bg-canvas">
-            <div className="p-2 flex flex-col gap-2">
-              <div className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-2">
+            <div className="p-2">
+              <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
                 <span className="text-[12px] text-text-primary/90">{eventName}</span>
-                {!advancedMode ? (
-                  <MethodBindInput
-                    value={simpleBoundMethod}
-                    methods={availableMethods}
-                    placeholder="bind method..."
-                    ariaLabel={`${eventName} method bind`}
-                    onChange={(method) => {
-                      const methodName = method.trim();
-                      const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
-                      onPatchEvents?.({ [eventName]: nextChain });
-                      setDrafts((prev) => ({ ...prev, [eventName]: formatActions(nextChain) }));
-                      setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
-                    }}
-                  />
-                ) : (
-                  <span className="text-[11px] text-text-secondary">{actionsCount}</span>
-                )}
-                <button
-                  type="button"
-                  className="rounded border border-border-ide px-2 py-0.5 text-[10px] hover:border-primary/50 hover:text-primary transition-colors"
-                  onClick={() => {
-                    setAdvancedByEvent((prev) => ({ ...prev, [eventName]: !advancedMode }));
-                    if (!advancedMode) {
-                      setDrafts((prev) => ({ ...prev, [eventName]: formatActions(actions) }));
-                    } else {
-                      setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
-                    }
+                <MethodBindInput
+                  value={simpleBoundMethod}
+                  methods={availableMethods}
+                  placeholder="bind method..."
+                  ariaLabel={`${eventName} method bind`}
+                  onChange={(method) => {
+                    const methodName = method.trim();
+                    const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
+                    onPatchEvents?.({ [eventName]: nextChain });
                   }}
-                >
-                  {advancedMode ? t('events.simpleMode', { defaultValue: '简化' }) : 'JSON'}
-                </button>
+                />
               </div>
-              {!advancedMode ? (
-                null
-              ) : (
-                <>
-                  <ExpressionInput
-                    value={rawValue}
-                    ariaLabel={`${eventName} actions`}
-                    onChange={(text) => {
-                      setDrafts((prev) => ({ ...prev, [eventName]: text }));
-                    }}
-                    onBlur={() => {
-                      const currentText = drafts[eventName] ?? rawValue;
-                      try {
-                        const nextChain = parseActionChain(currentText);
-                        onPatchEvents?.({ [eventName]: nextChain });
-                        setErrorByEvent((prev) => ({ ...prev, [eventName]: undefined }));
-                      } catch (error) {
-                        const message = error instanceof Error ? error.message : t('errors.eventJsonParseFailed');
-                        setErrorByEvent((prev) => ({ ...prev, [eventName]: message }));
-                      }
-                    }}
-                    schema={schema}
-                    singleLine={false}
-                    className="w-full min-h-[104px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-                  />
-                  {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-text-secondary bg-bg-sidebar p-1.5 rounded border border-border-ide border-dashed">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <GripVertical size={12} className="text-text-secondary shrink-0" />
-                      <div className="truncate">{t('events.editHint')}</div>
-                    </div>
-                  </div>
-                </>
-              )}
             </div>
           </div>
         );
@@ -1562,39 +1545,29 @@ function LogicSetter({ selectedNode, onPatchLogic }: LogicSetterProps) {
     setError(undefined);
   }, [selectedNode?.id, selectedNode?.if, selectedNode?.show, selectedNode?.loop]);
 
-  if (!selectedNode) {
-    return (
-      <div className="p-4 text-[12px] text-text-secondary">
-        {t('panel.selectNodeFirstCanvas')}
-      </div>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-4 p-3 text-text-primary">
-      <SetterGroup title="Logic JSON">
-        <textarea
-          aria-label="logic json"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={(event) => {
-            try {
-              const patch = parseLogicPatch(event.target.value);
-              onPatchLogic?.(patch);
-              setError(undefined);
-            } catch (err) {
-              const message = err instanceof Error ? err.message : t('errors.logicJsonParseFailed');
-              setError(message);
-            }
-          }}
-          className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-        />
-        {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-        <div className="text-[11px] text-text-secondary">
-          {t('logic.editHint')}
-        </div>
-      </SetterGroup>
-    </div>
+    <SetterGroup title="Logic JSON">
+      <textarea
+        aria-label="logic json"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={(event) => {
+          try {
+            const patch = parseLogicPatch(event.target.value);
+            onPatchLogic?.(patch);
+            setError(undefined);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : t('errors.logicJsonParseFailed');
+            setError(message);
+          }
+        }}
+        className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+      />
+      {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+      <div className="text-[11px] text-text-secondary">
+        {t('logic.editHint')}
+      </div>
+    </SetterGroup>
   );
 }
 
@@ -1609,6 +1582,7 @@ function SetterGroup({ title, children }: { title: string; children: React.React
 
 interface PropertyFieldProps {
   label: string;
+  propKey?: string; // 原始英文属性名，用于 hover tooltip
   value: string | boolean;
   schema?: PageSchema | undefined;
   controlType?: PropControlType;
@@ -1625,6 +1599,7 @@ interface PropertyFieldProps {
 
 function PropertyField({
   label,
+  propKey,
   value,
   schema,
   controlType = 'input',
@@ -1639,6 +1614,8 @@ function PropertyField({
   onCommit,
 }: PropertyFieldProps) {
   const { t } = useTranslation('pluginSetter');
+  // 使用翻译后的标签，若没有翻译则回退到原始 label
+  const displayLabel = t(`propLabels.${label}`, label);
   const inputId = `setter-${label}`;
   const displayValue = typeof value === 'boolean' ? String(value) : value;
   const expressionDraftRef = React.useRef(displayValue);
@@ -1653,11 +1630,17 @@ function PropertyField({
     <div className="flex flex-col">
       <label
         htmlFor={inputId}
+        title={propKey ?? label} // hover 显示英文 key
         className="text-[10px] text-text-secondary uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden"
       >
-        <span className="truncate">
-          {label}
+        <span className="truncate flex items-center gap-1">
+          {displayLabel}
           {required ? ' *' : ''}
+          {description ? (
+            <span title={t(`propDescriptions.${label}`, description)} className="text-text-muted cursor-help">
+              <CircleHelp size={10} />
+            </span>
+          ) : null}
         </span>
         {isExpression ? (
           <span className="bg-yellow-500/20 text-yellow-500 rounded px-1 flex items-center gap-0.5 ml-2 shrink-0">
@@ -1668,7 +1651,7 @@ function PropertyField({
         {canReset ? (
           <button
             type="button"
-            aria-label={`${label}-reset`}
+            aria-label={`${displayLabel}-reset`}
             onClick={onReset}
             className="ml-2 rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
           >
@@ -1805,7 +1788,6 @@ function PropertyField({
           />
         ) : null}
       </div>
-      {description ? <span className="text-[10px] text-text-secondary mt-1">{description}</span> : null}
     </div>
   );
 }

@@ -24,6 +24,7 @@ interface VariableSelectBaseProps {
   mapOptionToValue?: ((option: VariableOption) => string) | undefined;
   mapOptionToLabel?: ((option: VariableOption) => string) | undefined;
   optionFilter?: ((option: VariableOption) => boolean) | undefined;
+  externalOptions?: VariableOption[] | undefined;
   allowMissingSelections?: boolean | undefined;
   className?: string | undefined;
   inputClassName?: string | undefined;
@@ -146,6 +147,7 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
     mapOptionToValue = defaultMapOptionToValue,
     mapOptionToLabel = defaultMapOptionToLabel,
     optionFilter,
+    externalOptions,
     allowMissingSelections = false,
     className,
     inputClassName,
@@ -159,7 +161,7 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
   const [menuRect, setMenuRect] = useState<{ left: number; top: number; width: number } | null>(null);
 
   const options = useMemo(() => {
-    let source = extractVariables(schema);
+    let source = externalOptions ?? extractVariables(schema);
     if (allowedCategories && allowedCategories.length > 0) {
       const allowed = new Set(allowedCategories);
       source = source.filter((option) => allowed.has(option.category));
@@ -168,7 +170,7 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
       source = source.filter(optionFilter);
     }
     return source;
-  }, [allowedCategories, optionFilter, schema]);
+  }, [allowedCategories, externalOptions, optionFilter, schema]);
 
   const normalizedOptions = useMemo<NormalizedOption[]>(
     () => options.map((option) => ({

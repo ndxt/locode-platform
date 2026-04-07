@@ -37,6 +37,8 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
             {...(context.selection.contract ? { contract: context.selection.contract } : {})}
             {...(handlers.onPatchProps ? { onPatchProps: handlers.onPatchProps } : {})}
             {...(handlers.onPatchColumns ? { onPatchColumns: handlers.onPatchColumns } : {})}
+            {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
+            {...(context.environment?.pluginContext ? { pluginContext: context.environment.pluginContext } : {})}
           />
         );
       },
@@ -74,22 +76,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
         );
       },
     },
-    {
-      id: 'logic',
-      label: t('panel.logic'),
-      order: 40,
-      render: (context) => {
-        const handlers = getPatchHandlers(context);
-        return (
-          <SetterPanel
-            activeTab="logic"
-            {...(context.document?.schema ? { schema: context.document.schema } : {})}
-            {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
-            {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
-          />
-        );
-      },
-    },
+
   ];
 }
 

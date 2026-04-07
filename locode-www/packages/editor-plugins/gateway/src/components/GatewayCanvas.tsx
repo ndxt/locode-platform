@@ -102,6 +102,10 @@ export interface GatewayCanvasProps {
   onInteractionEnd?: () => void;
   onDirty?: () => void;
   initialViewport?: GatewayViewport;
+  /** Root-level API params from document schema */
+  documentParams?: Record<string, unknown> | undefined;
+  /** Callback to update root-level API params */
+  onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
 }
 
 type NodeChangeLike = {
@@ -136,6 +140,8 @@ export function GatewayCanvas({
   onInteractionEnd,
   onDirty,
   initialViewport,
+  documentParams,
+  onDocumentParamsChange,
 }: GatewayCanvasProps) {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const reactFlowInstance = useRef<ReactFlowInstance<GatewayNode, GatewayEdge> | null>(null);
@@ -228,6 +234,9 @@ export function GatewayCanvas({
     isViewportPanningRef.current = isViewportPanning;
   }, [isViewportPanning]);
 
+  const documentParamsRef = useRef(documentParams);
+  documentParamsRef.current = documentParams;
+
   const emitDocumentChange = useCallback((
     nextNodes: GatewayNode[],
     nextEdges: GatewayEdge[],
@@ -242,6 +251,7 @@ export function GatewayCanvas({
       nodes: nextNodes,
       edges: nextEdges,
       viewport: nextViewport,
+      ...(documentParamsRef.current ? { params: documentParamsRef.current } : {}),
     }));
   }, [documentId, documentName, onDocumentChange]);
 
@@ -1068,7 +1078,10 @@ export function GatewayCanvas({
         <GatewayConfigPanel
           selectedNode={selectedConfigNode}
           onUpdateConfig={handleUpdateNodeConfig}
-          upstreamVariables={upstreamVariables} />
+          upstreamVariables={upstreamVariables}
+          documentParams={documentParams}
+          onDocumentParamsChange={onDocumentParamsChange}
+        />
       ) : null}
       
     </div>

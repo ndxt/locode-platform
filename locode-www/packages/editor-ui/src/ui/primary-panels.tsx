@@ -34,6 +34,7 @@ function createBuiltinPrimaryPanels(): PrimaryPanelContribution[] {
           schema={context.document?.schema}
           onPatchSchema={context.document?.onPatchSchema}
           {...(context.file?.id ? { fileId: context.file.id } : {})}
+          pluginContext={context.environment?.pluginContext}
         />
       ),
     },

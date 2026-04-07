@@ -1,3 +1,4 @@
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@shenbi/i18n';
@@ -502,6 +503,7 @@ function SubChainLane({
   isBreakpoint,
   onToggleBreakpoint,
   currentActionKey,
+  pluginContext,
 }: {
   droppableId?: string | undefined;
   label: string; color: string; chain: ActionChain;
@@ -517,6 +519,7 @@ function SubChainLane({
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
+  pluginContext?: PluginContext | undefined;
 }) {
   // Primary branches or non-empty branches start expanded
   const [expanded, setExpanded] = useState(isPrimary || chain.length > 0);
@@ -605,6 +608,7 @@ function SubChainLane({
                           isBreakpoint={isBreakpoint}
                           onToggleBreakpoint={onToggleBreakpoint}
                           currentActionKey={currentActionKey}
+                          pluginContext={pluginContext}
                         />
                       </div>
                     </React.Fragment>
@@ -634,11 +638,13 @@ function InlineActionSetter({
   onChange,
   fieldErrorCount,
   fieldFirstMessage,
+  pluginContext,
 }: {
   action: Action; contract: ActionContract | undefined;
   onChange: (newAction: Action) => void;
   fieldErrorCount?: Record<string, number> | undefined;
   fieldFirstMessage?: Record<string, string> | undefined;
+  pluginContext?: PluginContext | undefined;
 }) {
   const { schema, variables } = useExpressionSchema();
 
@@ -711,6 +717,27 @@ function InlineActionSetter({
                   onChange({ ...action, [param.name]: nextValue } as Action);
                 }}
               />
+            ) : action.type === 'callGateway' && param.name === 'gatewayFileId' ? (
+              <VariableSelectInput
+                mode="single"
+                schema={schema}
+                externalOptions={pluginContext?.filesystem?.queryFileOptions?.('api') ?? []}
+                value={String(val)}
+                placeholder={param.descriptionEn ?? param.name}
+                ariaLabel={`${action.type}.${param.name}`}
+                allowedCategories={['gateway']}
+                allowMissingSelections={true}
+                showTypeHint={false}
+                mapOptionToValue={(option) => (
+                  option.path.startsWith('gateway.') ? option.path.slice('gateway.'.length) : option.path
+                )}
+                mapOptionToLabel={(option) => (
+                  option.label ?? option.rawValue ?? option.path
+                )}
+                onChange={(nextValue) => {
+                  onChange({ ...action, [param.name]: nextValue } as Action);
+                }}
+              />
             ) : useScopedSuggest ? (
               <ScopedSuggestInput
                 value={String(val)}
@@ -775,6 +802,7 @@ function ActionCard({
   isBreakpoint,
   onToggleBreakpoint,
   currentActionKey,
+  pluginContext,
 }: {
   action: Action; index: number; dragProps?: any;
   onDelete?: (() => void) | undefined;
@@ -794,6 +822,7 @@ function ActionCard({
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
+  pluginContext?: PluginContext | undefined;
 }) {
   const meta = ACTION_TYPE_META[action.type] ?? { icon: 'Zap', color: '#71717a', group: 'unknown' };
   const summary = getActionSummary(action);
@@ -910,6 +939,7 @@ function ActionCard({
               onChange={onChange}
               fieldErrorCount={fieldErrorCountMap?.[resolvedActionPath]}
               fieldFirstMessage={fieldFirstMessageMap?.[resolvedActionPath]}
+              pluginContext={pluginContext}
             />
           )}
 
@@ -944,6 +974,7 @@ function ActionCard({
                     isBreakpoint={isBreakpoint}
                     onToggleBreakpoint={onToggleBreakpoint}
                     currentActionKey={currentActionKey}
+                    pluginContext={pluginContext}
                   />
                 );
               })}
@@ -965,6 +996,7 @@ export function SortableActionCard({
   onInsertInSubChain, onDeleteInSubChain, onChange,
   actionErrorCountMap, fieldErrorCountMap, fieldFirstMessageMap,
   flowId, actionPath, isBreakpoint, onToggleBreakpoint, currentActionKey,
+  pluginContext,
 }: {
   id: string; action: Action; index: number;
   onDelete?: (() => void) | undefined;
@@ -981,6 +1013,7 @@ export function SortableActionCard({
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
+  pluginContext?: PluginContext | undefined;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style: React.CSSProperties = {
@@ -1009,6 +1042,7 @@ export function SortableActionCard({
         isBreakpoint={isBreakpoint}
         onToggleBreakpoint={onToggleBreakpoint}
         currentActionKey={currentActionKey}
+        pluginContext={pluginContext}
       />
     </div>
   );
@@ -1148,6 +1182,7 @@ export interface LogicOverlayProps {
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
   currentActionKey?: string | null | undefined;
+  pluginContext?: PluginContext | undefined;
 }
 
 export function LogicOverlay({
@@ -1160,6 +1195,7 @@ export function LogicOverlay({
   isBreakpoint,
   onToggleBreakpoint,
   currentActionKey,
+  pluginContext,
 }: LogicOverlayProps) {
   const { t } = useTranslation('pluginSetter');
 
@@ -1476,6 +1512,7 @@ export function LogicOverlay({
                         isBreakpoint={isBreakpoint}
                         onToggleBreakpoint={onToggleBreakpoint}
                         currentActionKey={currentActionKey}
+                        pluginContext={pluginContext}
                       />
                     </div>
                     {canEdit && <ConnectorInsertPoint onInsert={(type) => insertActionAt(index + 1, type)} />}

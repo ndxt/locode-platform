@@ -73,6 +73,8 @@ export interface ExecutorOptions {
   /** Load a Gateway document by file ID (for callGateway actions) */
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   getPopupContainer?: () => HTMLElement;
+  /** 子页面发出的自定义事件（用于 Model 组件通信） */
+  onEmit?: (event: string, data?: any) => void | Promise<void>;
   onDebugEvent?: RuntimeDebugEventHandler;
   onActionDebugEvent?: RuntimeActionDebugEventHandler;
   actionDebugController?: RuntimeActionDebugController;
@@ -896,6 +898,12 @@ export async function executeActions(
       }
       case 'emit': {
         const payload = resolveValue(action.payload, ctx);
+        // 首先尝试子页面向容器（Model 组件）发出的 onEmit 信号
+        if (options.onEmit) {
+          void options.onEmit(action.event, payload);
+          break;
+        }
+        // 如果没有 onEmit 配置周期回调，则回退到全局事件总线
         options.eventBus?.emit(action.event, payload);
         break;
       }

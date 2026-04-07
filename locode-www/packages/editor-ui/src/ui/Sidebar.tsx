@@ -6,6 +6,7 @@ import {
   type SidebarTabContribution,
   type SidebarTabRenderContext,
 } from './sidebar-tabs';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 export type {
   CreateFilesSidebarTabOptions,
   SidebarTabContribution,
@@ -16,8 +17,11 @@ export { createFilesSidebarTab } from './sidebar-tabs';
 export interface SidebarProps {
   contracts?: ComponentContract[];
   treeNodes?: SchemaTreeNode[];
+  /** Unscoped full tree (for the subview panel). */
+  fullTreeNodes?: SchemaTreeNode[];
   selectedNodeId?: string;
   onSelectNode?: (nodeId: string) => void;
+  onEnterSubview?: (treeId: string) => void;
   onInsertComponent?: (componentType: string) => void;
   onStartDragComponent?: (componentType: string) => void;
   onEndDragComponent?: () => void;
@@ -31,8 +35,10 @@ export interface SidebarProps {
 export function Sidebar({
   contracts,
   treeNodes,
+  fullTreeNodes,
   selectedNodeId,
   onSelectNode,
+  onEnterSubview,
   onInsertComponent,
   onStartDragComponent,
   onEndDragComponent,
@@ -55,6 +61,23 @@ export function Sidebar({
     return unsub;
   }, [pluginContext?.document]);
 
+  const diagnosticFileId = React.useMemo(() => {
+    const resolvedActiveFileId = activeFile?.id?.trim();
+    if (resolvedActiveFileId) {
+      return resolvedActiveFileId;
+    }
+    const resolvedSchemaId =
+      liveSchema && typeof liveSchema === 'object' && 'id' in liveSchema
+        ? String(liveSchema.id ?? '').trim()
+        : '';
+    return resolvedSchemaId || undefined;
+  }, [activeFile?.id, liveSchema]);
+
+  // Force rerender when diagnostics change so badge counts update across tabs
+  useDiagnosticStore((state) =>
+    diagnosticFileId ? state.files[diagnosticFileId]?.updatedAt : undefined
+  );
+
   const renderContext = useMemo<SidebarTabRenderContext>(() => ({
     ...(activeFile ? { file: { id: activeFile.id, name: activeFile.name, type: activeFile.type } } : {}),
     document: {
@@ -66,8 +89,10 @@ export function Sidebar({
     },
     selection: {
       ...(treeNodes ? { treeNodes } : {}),
+      ...(fullTreeNodes ? { fullTreeNodes } : {}),
       ...(selectedNodeId ? { selectedNodeId } : {}),
       ...(onSelectNode ? { onSelectNode } : {}),
+      ...(onEnterSubview ? { onEnterSubview } : {}),
     },
     commands: {
       ...(onInsertComponent ? { onInsertComponent } : {}),
@@ -81,8 +106,10 @@ export function Sidebar({
   }), [
     activeFile,
     contracts,
+    fullTreeNodes,
     liveSchema,
     onEndDragComponent,
+    onEnterSubview,
     onInsertComponent,
     onSelectNode,
     onStartDragComponent,
@@ -119,6 +146,7 @@ export function Sidebar({
           <TabItem
             key={tab.id}
             label={tab.label}
+            badgeCount={tab.badgeCount?.(renderContext)}
             active={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
           />
@@ -136,7 +164,7 @@ export function Sidebar({
   );
 }
 
-function TabItem({ label, active, onClick }: { label: string, active: boolean, onClick: () => void }) {
+function TabItem({ label, active, badgeCount, onClick }: { label: string, active: boolean, badgeCount?: number | undefined, onClick: () => void }) {
   return (
     <div 
       onClick={onClick}
@@ -145,7 +173,17 @@ function TabItem({ label, active, onClick }: { label: string, active: boolean, o
         ${active ? 'border-primary text-text-primary bg-bg-sidebar' : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}
       `}
     >
-      {label}
+      <div className="flex items-center gap-1.5">
+        <span>{label}</span>
+        {badgeCount != null && badgeCount > 0 ? (
+          <span
+            className="inline-flex h-[16px] min-w-[16px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] font-bold leading-none text-red-500"
+            title={`${badgeCount} problems`}
+          >
+            {badgeCount > 99 ? '99+' : badgeCount}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }

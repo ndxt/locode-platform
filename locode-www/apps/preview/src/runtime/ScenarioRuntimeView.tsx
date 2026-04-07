@@ -9,6 +9,7 @@ import {
   ShenbiPage,
   type RuntimeActionDebugEvent,
   usePageRuntime,
+  useDesignRuntime,
 } from '@shenbi/engine';
 import { usePageDebugStore } from '@shenbi/editor-ui';
 import { installMockFetch } from '../mock/mock-fetch';
@@ -26,16 +27,27 @@ resolver.register('Chart.Gauge', Gauge);
 export interface ScenarioRuntimeViewProps {
   schema: PageSchema;
   gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
+  fileLoader?: (fileId: string) => Promise<PageSchema>;
   fileId?: string;
   debugActive?: boolean;
   debugRunEpoch?: number;
+  activeSubviewTreeId?: string;
+  forcedOpenDialogId?: string;
+  mockParams?: Record<string, unknown>;
+  /** 编辑画布模式：使用惰性 runtime，不执行副作用 */
+  designMode?: boolean;
 }
 
 export function ScenarioRuntimeView({
   schema,
   gatewayLoader,
+  fileLoader,
   fileId,
   debugActive = false,
+  activeSubviewTreeId,
+  forcedOpenDialogId,
+  mockParams,
+  designMode = false,
 }: ScenarioRuntimeViewProps) {
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
@@ -84,7 +96,9 @@ export function ScenarioRuntimeView({
     [createActionDebugController, runtimeFileId],
   );
 
-  const runtime = usePageRuntime(schema, {
+  // ----- Runtime selection: design mode uses inert runtime -----
+  const designRuntime = useDesignRuntime(schema);
+  const fullRuntime = usePageRuntime(schema, designMode ? {} : {
     message: messageApi,
     notification: notificationApi,
     getPopupContainer,
@@ -95,7 +109,9 @@ export function ScenarioRuntimeView({
         }
       : {}),
     gatewayLoader,
+    ...(mockParams ? { params: mockParams } : {}),
   });
+  const runtime = designMode ? designRuntime : fullRuntime;
 
   useEffect(() => {
     if (!debugActive) {
@@ -142,6 +158,7 @@ export function ScenarioRuntimeView({
   ]);
 
   const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema]);
+  const compiledDialogs = useMemo(() => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined), [schema]);
 
   return (
     <antd.ConfigProvider getPopupContainer={getPopupContainer}>
@@ -153,7 +170,13 @@ export function ScenarioRuntimeView({
           resolver={resolver}
           runtime={runtime}
           compiledBody={compiledBody}
+          compiledDialogs={compiledDialogs as any}
           onRootReady={setPageRoot}
+          mode={designMode ? 'design' : 'runtime'}
+          {...(fileLoader ? { fileLoader } : {})}
+          {...(gatewayLoader ? { gatewayLoader } : {})}
+          {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
+          {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
         />
       </antd.App>
     </antd.ConfigProvider>

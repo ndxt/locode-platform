@@ -1,0 +1,559 @@
+{
+  "id": "attendance-approval-form",
+  "name": "考勤审批表单",
+  "state": {
+    "loading": {
+      "type": "boolean",
+      "default": false
+    },
+    "submitting": {
+      "type": "boolean",
+      "default": false
+    },
+    "isEdit": {
+      "type": "boolean",
+      "default": false
+    },
+    "recordId": {
+      "type": "string",
+      "default": ""
+    },
+    "formValues": {
+      "type": "object",
+      "default": {}
+    }
+  },
+  "params": {
+    "id": {
+      "type": "string",
+      "description": "编辑时传入的记录ID，为空则新建"
+    }
+  },
+  "methods": {
+    "loadDetail": {
+      "params": [],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ !state.recordId }}",
+          "then": [
+            {
+              "type": "setState",
+              "key": "isEdit",
+              "value": false
+            }
+          ],
+          "else": [
+            {
+              "type": "tryCatch",
+              "body": [
+                {
+                  "type": "setState",
+                  "key": "loading",
+                  "value": true
+                },
+                {
+                  "type": "callGateway",
+                  "gatewayFileId": "attendance-approval-get",
+                  "params": "{{ { id: state.recordId } }}",
+                  "data": "",
+                  "onSuccess": [
+                    {
+                      "type": "setState",
+                      "key": "formValues",
+                      "value": "{{ response }}"
+                    },
+                    {
+                      "type": "setState",
+                      "key": "isEdit",
+                      "value": true
+                    }
+                  ],
+                  "onError": [
+                    {
+                      "type": "message",
+                      "level": "error",
+                      "content": "{{ '加载失败: ' + error.message }}"
+                    }
+                  ]
+                }
+              ],
+              "finally": [
+                {
+                  "type": "setState",
+                  "key": "loading",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "handleSubmit": {
+      "params": ["values"],
+      "body": [
+        {
+          "type": "tryCatch",
+          "body": [
+            {
+              "type": "setState",
+              "key": "submitting",
+              "value": true
+            },
+            {
+              "type": "callGateway",
+              "gatewayFileId": "attendance-approval-save",
+              "data": "{{ Object.assign({}, params.values, state.isEdit ? { id: state.recordId } : {}) }}",
+              "onSuccess": [
+                {
+                  "type": "message",
+                  "level": "success",
+                  "content": "{{ state.isEdit ? '更新成功' : '提交成功' }}"
+                },
+                {
+                  "type": "callMethod",
+                  "name": "handleGoBack"
+                }
+              ],
+              "onError": [
+                {
+                  "type": "message",
+                  "level": "error",
+                  "content": "{{ '提交失败: ' + error.message }}"
+                }
+              ]
+            }
+          ],
+          "finally": [
+            {
+              "type": "setState",
+              "key": "submitting",
+              "value": false
+            }
+          ]
+        }
+      ]
+    },
+    "handleGoBack": {
+      "params": [],
+      "body": [
+        {
+          "type": "message",
+          "level": "info",
+          "content": "即将返回列表页"
+        }
+      ]
+    },
+    "handleReset": {
+      "params": [],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ state.isEdit }}",
+          "then": [
+            {
+              "type": "callMethod",
+              "name": "loadDetail"
+            }
+          ],
+          "else": [
+            {
+              "type": "setState",
+              "key": "formValues",
+              "value": {}
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "lifecycle": {
+    "onMount": [
+      {
+        "type": "setState",
+        "key": "recordId",
+        "value": "{{ params.id || '' }}"
+      },
+      {
+        "type": "callMethod",
+        "name": "loadDetail"
+      }
+    ]
+  },
+  "body": [
+    {
+      "id": "root-container",
+      "component": "Container",
+      "props": {
+        "style": {
+          "maxWidth": "800px",
+          "margin": "0 auto",
+          "padding": "24px"
+        }
+      },
+      "children": [
+        {
+          "id": "page-header",
+          "component": "Typography.Title",
+          "props": {
+            "level": 3
+          },
+          "children": "{{ state.isEdit ? '编辑考勤审批' : '新建考勤审批' }}"
+        },
+        {
+          "id": "approval-form",
+          "component": "Form",
+          "props": {
+            "layout": "vertical",
+            "initialValues": "{{ state.formValues }}",
+            "disabled": "{{ state.submitting }}"
+          },
+          "events": {
+            "onFinish": [
+              {
+                "type": "callMethod",
+                "name": "handleSubmit",
+                "params": {
+                  "values": "{{ event }}"
+                }
+              }
+            ]
+          },
+          "children": [
+            {
+              "id": "form-row-1",
+              "component": "Row",
+              "props": {
+                "gutter": 16
+              },
+              "children": [
+                {
+                  "id": "form-col-name",
+                  "component": "Col",
+                  "props": {
+                    "span": 12
+                  },
+                  "children": [
+                    {
+                      "id": "form-item-name",
+                      "component": "Form.Item",
+                      "props": {
+                        "name": "employeeName",
+                        "label": "员工姓名",
+                        "rules": [
+                          {
+                            "required": true,
+                            "message": "请输入员工姓名"
+                          }
+                        ]
+                      },
+                      "children": [
+                        {
+                          "id": "input-name",
+                          "component": "Input",
+                          "props": {
+                            "placeholder": "请输入员工姓名"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "form-col-dept",
+                  "component": "Col",
+                  "props": {
+                    "span": 12
+                  },
+                  "children": [
+                    {
+                      "id": "form-item-dept",
+                      "component": "Form.Item",
+                      "props": {
+                        "name": "department",
+                        "label": "部门",
+                        "rules": [
+                          {
+                            "required": true,
+                            "message": "请选择部门"
+                          }
+                        ]
+                      },
+                      "children": [
+                        {
+                          "id": "select-dept",
+                          "component": "Select",
+                          "props": {
+                            "placeholder": "请选择部门",
+                            "options": [
+                              { "value": "技术研发部", "label": "技术研发部" },
+                              { "value": "产品设计部", "label": "产品设计部" },
+                              { "value": "市场营销部", "label": "市场营销部" },
+                              { "value": "人力资源部", "label": "人力资源部" },
+                              { "value": "财务部", "label": "财务部" },
+                              { "value": "运维保障部", "label": "运维保障部" }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "form-row-2",
+              "component": "Row",
+              "props": {
+                "gutter": 16
+              },
+              "children": [
+                {
+                  "id": "form-col-type",
+                  "component": "Col",
+                  "props": {
+                    "span": 12
+                  },
+                  "children": [
+                    {
+                      "id": "form-item-type",
+                      "component": "Form.Item",
+                      "props": {
+                        "name": "attendanceType",
+                        "label": "考勤类型",
+                        "rules": [
+                          {
+                            "required": true,
+                            "message": "请选择考勤类型"
+                          }
+                        ]
+                      },
+                      "children": [
+                        {
+                          "id": "select-type",
+                          "component": "Select",
+                          "props": {
+                            "placeholder": "请选择考勤类型",
+                            "options": [
+                              { "value": "leave", "label": "请假" },
+                              { "value": "overtime", "label": "加班" },
+                              { "value": "business_trip", "label": "出差" },
+                              { "value": "makeup", "label": "补卡" }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "form-col-apply-date",
+                  "component": "Col",
+                  "props": {
+                    "span": 12
+                  },
+                  "children": [
+                    {
+                      "id": "form-item-apply-date",
+                      "component": "Form.Item",
+                      "props": {
+                        "name": "applyDate",
+                        "label": "申请日期"
+                      },
+                      "children": [
+                        {
+                          "id": "input-apply-date",
+                          "component": "Input",
+                          "props": {
+                            "placeholder": "YYYY-MM-DD"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "form-row-3",
+              "component": "Row",
+              "props": {
+                "gutter": 16
+              },
+              "children": [
+                {
+                  "id": "form-col-start",
+                  "component": "Col",
+                  "props": {
+                    "span": 8
+                  },
+                  "children": [
+                    {
+                      "id": "form-item-start",
+                      "component": "Form.Item",
+                      "props": {
+                        "name": "startTime",
+                        "label": "开始时间",
+                        "rules": [
+                          {
+                            "required": true,
+                            "message": "请输入开始时间"
+                          }
+                        ]
+                      },
+                      "children": [
+                        {
+                          "id": "input-start",
+                          "component": "Input",
+                          "props": {
+                            "placeholder": "YYYY-MM-DD HH:mm"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "form-col-end",
+                  "component": "Col",
+                  "props": {
+                    "span": 8
+                  },
+                  "children": [
+                    {
+                      "id": "form-item-end",
+                      "component": "Form.Item",
+                      "props": {
+                        "name": "endTime",
+                        "label": "结束时间",
+                        "rules": [
+                          {
+                            "required": true,
+                            "message": "请输入结束时间"
+                          }
+                        ]
+                      },
+                      "children": [
+                        {
+                          "id": "input-end",
+                          "component": "Input",
+                          "props": {
+                            "placeholder": "YYYY-MM-DD HH:mm"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "form-col-duration",
+                  "component": "Col",
+                  "props": {
+                    "span": 8
+                  },
+                  "children": [
+                    {
+                      "id": "form-item-duration",
+                      "component": "Form.Item",
+                      "props": {
+                        "name": "duration",
+                        "label": "时长(小时)"
+                      },
+                      "children": [
+                        {
+                          "id": "input-duration",
+                          "component": "InputNumber",
+                          "props": {
+                            "placeholder": "自动计算或手动输入",
+                            "min": 0,
+                            "style": { "width": "100%" }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "form-item-reason",
+              "component": "Form.Item",
+              "props": {
+                "name": "reason",
+                "label": "事由",
+                "rules": [
+                  {
+                    "required": true,
+                    "message": "请输入事由"
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "id": "textarea-reason",
+                  "component": "Input.TextArea",
+                  "props": {
+                    "placeholder": "请详细描述考勤事由",
+                    "rows": 4,
+                    "maxLength": 500,
+                    "showCount": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "form-actions",
+              "component": "Form.Item",
+              "children": [
+                {
+                  "id": "form-action-space",
+                  "component": "Space",
+                  "children": [
+                    {
+                      "id": "btn-submit",
+                      "component": "Button",
+                      "props": {
+                        "type": "primary",
+                        "htmlType": "submit",
+                        "loading": "{{ state.submitting }}"
+                      },
+                      "children": "{{ state.isEdit ? '更新' : '提交' }}"
+                    },
+                    {
+                      "id": "btn-reset",
+                      "component": "Button",
+                      "events": {
+                        "onClick": [
+                          {
+                            "type": "callMethod",
+                            "name": "handleReset"
+                          }
+                        ]
+                      },
+                      "children": "重置"
+                    },
+                    {
+                      "id": "btn-back",
+                      "component": "Button",
+                      "events": {
+                        "onClick": [
+                          {
+                            "type": "callMethod",
+                            "name": "handleGoBack"
+                          }
+                        ]
+                      },
+                      "children": "返回"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dialogs": []
+}

@@ -22,6 +22,7 @@ type RuntimeContextExtras = Pick<ExpressionContext, 'params' | 'computed' | 'ref
 
 export interface UsePageRuntimeOptions extends RuntimeAdapters {
   params?: Record<string, any>;
+  onEmit?: (event: string, data?: any) => void | Promise<void>;
 }
 
 function readDialogPayloads(state: Record<string, any>): Record<string, any> {
@@ -100,6 +101,7 @@ export function usePageRuntime(
         methods: pageRef.current.methods ?? {},
         dataSources: pageRef.current.dataSources ?? {},
         refs: refsRef.current,
+        ...(options.onEmit ? { onEmit: options.onEmit } : {}),
         ...adaptersRef.current,
       }, {
         scope: actionScope,

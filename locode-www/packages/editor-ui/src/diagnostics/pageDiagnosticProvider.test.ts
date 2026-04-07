@@ -201,6 +201,47 @@ describe('collectPageSchemaDiagnostics', () => {
     ).toBe(true);
   });
 
+  it('会把列 render 内事件错误锚定到最近的 outline 节点', () => {
+    const context = createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      body: [
+        {
+          id: 'table-1',
+          component: 'Table',
+          columns: [
+            {
+              title: '操作',
+              render: {
+                component: 'Container',
+                children: [
+                  {
+                    id: 'approve-btn',
+                    component: 'Button',
+                    events: {
+                      onClick: [{ type: 'callGateway', gatewayFileId: 'attendance-approve' }],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const diagnostics = collectPageSchemaDiagnostics(context);
+    const target = diagnostics.find((item) => item.code === 'GATEWAY_FILE_NOT_FOUND');
+
+    expect(target).toBeDefined();
+    expect(target?.chain.scope).toBe('event:Button#onClick');
+    expect(target?.anchors).toEqual({
+      fileId: 'page-file-1',
+      nodeId: 'body.0',
+      fieldKey: 'gatewayFileId',
+    });
+  });
+
   it('watch[] 多源会逐项校验并定位到对应 schemaPath', () => {
     const context = createContext({
       id: 'page-demo',

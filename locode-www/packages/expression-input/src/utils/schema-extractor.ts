@@ -4,7 +4,7 @@ import type { PageSchema, StateFieldDef } from '@shenbi/schema';
 // Types
 // ---------------------------------------------------------------------------
 
-export type VariableCategory = 'state' | 'params' | 'computed' | 'methods' | 'ds';
+export type VariableCategory = 'state' | 'params' | 'computed' | 'methods' | 'ds' | 'gateway' | 'page';
 export type VariableOptionStatus = 'available' | 'missing';
 
 export interface VariableOption {
@@ -191,6 +191,8 @@ export function groupByCategory(
     computed: [],
     methods: [],
     ds: [],
+    gateway: [],
+    page: [],
   };
   for (const v of variables) {
     groups[v.category].push(v);
@@ -208,4 +210,6 @@ export const CATEGORY_META: Record<
   computed: { label: 'Computed', color: '#8b5cf6', icon: '≈' },
   methods: { label: 'Methods', color: '#06b6d4', icon: 'ƒ' },
   ds: { label: 'DataSource', color: '#6366f1', icon: '▣' },
+  gateway: { label: 'Gateway', color: '#f59e0b', icon: '⚡' },
+  page: { label: 'Page', color: '#ec4899', icon: '📄' },
 };

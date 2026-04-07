@@ -81,6 +81,14 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   { fileType: 'dict',  labelZh: '字典',  labelEn: 'Dict',   icon: BookOpen,  iconColor: 'text-orange-400' },
 ];
 
+const FILE_TYPE_ORDER: Record<string, number> = {
+  page: 1,
+  api: 2,
+  flow: 3,
+  db: 4,
+  dict: 5,
+};
+
 function getFileIcon(fileType?: FileType): React.ElementType {
   switch (fileType) {
     case 'page': return FileCode;
@@ -807,7 +815,7 @@ export function FileExplorer({
   const [filterDropdownOpen, setFilterDropdownOpen] = useState<{ top: number; left: number } | null>(null);
 
   const [filterType, setFilterType] = useState<'all' | 'page' | 'api'>('all');
-  const [sortBy, setSortBy] = useState<'name' | 'type' | 'updatedAt'>('name');
+  const [sortBy, setSortBy] = useState<'name' | 'type' | 'updatedAt'>('type');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
   const processedTree = useMemo(() => {
@@ -818,14 +826,15 @@ export function FileExplorer({
         if (sortBy === 'name') {
           cmp = a.name.localeCompare(b.name);
         } else if (sortBy === 'type') {
-          const typeA = a.fileType ?? '';
-          const typeB = b.fileType ?? '';
-          cmp = typeA.localeCompare(typeB);
+          const orderA = a.fileType ? (FILE_TYPE_ORDER[a.fileType] ?? 99) : 99;
+          const orderB = b.fileType ? (FILE_TYPE_ORDER[b.fileType] ?? 99) : 99;
+          cmp = orderA - orderB;
           if (cmp === 0) cmp = a.name.localeCompare(b.name);
         } else if (sortBy === 'updatedAt') {
           const timeA = a.updatedAt ?? 0;
           const timeB = b.updatedAt ?? 0;
           cmp = timeA - timeB;
+          if (cmp === 0) cmp = a.name.localeCompare(b.name);
         }
         return sortOrder === 'asc' ? cmp : -cmp;
       });
@@ -1156,10 +1165,7 @@ export function FileExplorer({
         className="flex items-center px-3 gap-0.5"
         style={{ paddingTop: 10, paddingBottom: 4 }}
       >
-        <span className="flex-1 select-none" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-secondary)', opacity: 0.7, minWidth: 24 }}>
-          {t('title')}
-        </span>
-        <span className="flex items-center gap-0.5">
+        <span className="flex items-center gap-0.5 w-full">
           <ToolbarBtn
             icon={FilePlus}
             title={t('toolbar.newFile')}

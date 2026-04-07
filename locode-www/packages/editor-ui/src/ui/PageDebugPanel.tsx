@@ -1,9 +1,10 @@
 import React from 'react';
-import { Bug, PauseCircle, Play, RotateCcw, SkipForward, Trash2 } from 'lucide-react';
+import { Bug, PauseCircle, Play, RotateCcw, SkipForward, Trash2, Sliders } from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { DebugStateInspector } from './DebugStateInspector';
 import { DebugTimeline } from './DebugTimeline';
+import { PageDebugParamsModal } from './PageDebugParamsModal';
 
 export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?: string }) {
   const fileState = usePageDebugStore((state) => state.files[fileId]);
@@ -20,6 +21,7 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
 
   const [selectedEntryId, setSelectedEntryId] = React.useState<string | null>(null);
   const [inspectionMode, setInspectionMode] = React.useState<'live' | 'history'>('live');
+  const [isParamsModalOpen, setIsParamsModalOpen] = React.useState(false);
 
   // Handle entry selection from timeline
   const handleSelectEntry = (id: string) => {
@@ -114,6 +116,15 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
             <RotateCcw size={11} />
             {clearText}
           </button>
+          <div className="mx-1 h-4 w-px bg-border-ide" />
+          <button
+            type="button"
+            className="flex items-center gap-1.5 rounded bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/20"
+            onClick={() => setIsParamsModalOpen(true)}
+          >
+            <Sliders size={11} />
+            Mock Params
+          </button>
         </div>
       </div>
 
@@ -140,6 +151,13 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
            />
         </section>
       </div>
+
+      {isParamsModalOpen && (
+        <PageDebugParamsModal
+          fileId={fileId}
+          onClose={() => setIsParamsModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

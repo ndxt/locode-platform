@@ -46,6 +46,7 @@ export interface PluginFileSystemService {
   createFile(name: string, fileType: string, content: Record<string, unknown>, parentId?: string): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown>>;
   writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
+  queryFileOptions?: ((type: 'api' | 'flow' | 'page' | 'db' | 'dict') => any[]) | undefined;
 }
 
 export interface PluginContext {
