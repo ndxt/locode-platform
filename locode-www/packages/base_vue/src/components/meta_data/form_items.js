@@ -1,12 +1,12 @@
-const dataService = ({ readonly = true } = {}) => ({
+const dataService = (readonly = true) => ({
   key: 'serviceId',
   label: '资源库',
   type: 'ResourceSelect',
   validate: !readonly,
   property: { readonly },
 })
-export const resetTableItem = [
-  dataService(),
+export const resetTableItem = ({ LF, formData } = {}) => [
+  dataService(!(LF && ['N', 'W'].includes(formData?.publishStatus))),
   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
   { key: 'tableName', label: '代码', type: 'Input', validate: true },
   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },

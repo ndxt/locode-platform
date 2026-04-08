@@ -19,7 +19,6 @@ export const logicFlowConfig = {
   nodeTextEdit: false,
   edgeTextEdit: false,
   autoExpand: false,
-  adjustEdgeStartAndEnd: true,
   background: {
     backgroundColor: '#EDEFF3'
   },

@@ -21,6 +21,7 @@ const props = defineProps({
   row: Object,
 })
 const emits = defineEmits(['ok'])
+const FormRef = ref(null)
 const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const loading = ref(false)

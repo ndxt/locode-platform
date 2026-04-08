@@ -13,7 +13,7 @@
         <a-tab-pane key="3" tab="数据管理" :disabled="!row" />
       </a-tabs>
     </template>
-    <ResetTable v-if="mode === '1'" ref="ResetTableRef" :loading="loading" :formData="formData" />
+    <ResetTable v-if="mode === '1'" ref="ResetTableRef" :loading="loading" :formData="formData" LF />
     <UpdateTable v-else-if="mode === '2'" ref="UpdateTableRef" :loading="loading" :formData="formData" />
     <UpdateMetadata v-else-if="mode === '3'" ref="UpdateMetadataRef" :loading="loading" :formData="formData" />
     <template #footer>
@@ -31,7 +31,6 @@ import { tableApi } from '@/api';
 import { Modal, ResetTable, UpdateTable, UpdateMetadata } from '@/components';
 
 const props = defineProps({
-  serviceId: String,
   row: Object,
   applicationId: { type: String, default: '' },
 });
@@ -45,17 +44,12 @@ const mode = ref('1');
 const formData = reactive({});
 const after = async (read) => {
   mode.value = '1'
-  const { serviceId, row } = props;
+  const {  row } = props;
   if (row) {
     const { code, data } = await tableApi.get(row.tableId);
     if (code === 0) {
       Object.assign(formData, data);
     }
-  } else {
-    Object.assign(formData, {
-      serviceId,
-      databaseId: props.selectedResourceId || undefined,
-    });
   }
   read();
 };
