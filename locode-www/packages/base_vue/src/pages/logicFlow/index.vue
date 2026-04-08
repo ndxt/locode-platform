@@ -1,50 +1,21 @@
 <template>
   <div class="panel">
     <div class="left">
-      <ModulePanel
-        ref="ModulePanelRef"
-        :getLf="getLf"
-        :applicationId="applicationId"
-        @moduleChange="onModuleChange"
-        @tableDblClick="onPanelTableDblClick"
-        @tableClick="onPanelTableClick"
-        @addTables="onBatchAddTables"
-        @resourceChange="onModuleResourceChange"
-      />
+      <ModulePanel ref="ModulePanelRef" :getLf="getLf" :applicationId="applicationId" @moduleChange="onModuleChange"
+        @tableDblClick="onPanelTableDblClick" @tableClick="onPanelTableClick" @addTables="onBatchAddTables" />
     </div>
     <div class="right">
-      <ToolbarPanel
-        :openHistory="openHistory"
-        :applicationId="applicationId"
-        :currentModuleId="currentModuleId"
-        :serviceId="serviceId"
-      />
+      <ToolbarPanel :openHistory="openHistory" :applicationId="applicationId" :currentModuleId="currentModuleId" />
       <div class="logic_flow_canvas" @dragover.prevent>
         <LogicFlowCanvas ref="CanvasRef" :data="graphData" @vue:mounted="onCanvasMounted" />
       </div>
     </div>
     <template v-show="false">
-      <SetTable
-        ref="EditTableRef"
-        :row="editingNode"
-        :applicationId="applicationId"
-        :serviceId="serviceId"
-        @ok="updateTableNode"
-      />
-      <SetRelation
-        ref="EditRelationRef"
-        :edge="editingEdge"
-        @ok="updateEdgeRelation"
-        @cancel="cancelEdgeRelation"
-      />
+      <SetTable ref="EditTableRef" :applicationId="applicationId" :row="editingNode" @ok="updateTableNode" />
+      <SetRelation ref="EditRelationRef" :edge="editingEdge" @ok="updateEdgeRelation" @cancel="cancelEdgeRelation" />
     </template>
-    <VersionPanel
-      ref="VersionPanelRef"
-      :projectName="'当前项目'"
-      :getGraphData="getSnapshot"
-      :getDbKey="getDbKey"
-      @rollback="rollbackVersion"
-    />
+    <VersionPanel ref="VersionPanelRef" :projectName="'当前项目'" :getGraphData="getSnapshot" :getDbKey="getDbKey"
+      @rollback="rollbackVersion" />
   </div>
 </template>
 
@@ -72,7 +43,6 @@ const applicationId = computed(
 
 const ModulePanelRef = ref(null);
 const currentModuleId = ref('');
-const serviceId = ref('');
 const getDbKey = (moduleId) => `${_dbKeyBase}_${moduleId || currentModuleId.value}`;
 
 const graphData = ref({ nodes: [], edges: [] });
@@ -201,10 +171,6 @@ const onPanelTableClick = (tableData) => {
 
 const onBatchAddTables = (tables) => {
   addTableNodes(tables);
-};
-
-const onModuleResourceChange = (value) => {
-  serviceId.value = value || '';
 };
 
 const EditTableRef = ref(null);

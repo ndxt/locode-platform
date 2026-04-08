@@ -1,15 +1,10 @@
 export const setAdminItem = ({ disabledAdmin, isEdit, formData: { roleCode } }) => [
-  isEdit ? {
+  {
     key: 'userCode',
     label: '用户',
     type: 'UserSelect',
-    property: { readonly: true },
-  } : {
-    key: 'userCode',
-    label: '用户',
-    type: 'UserSelect',
-    validate: true,
-    property: { disabledOption: disabledAdmin },
+    validate: !isEdit,
+    property: { readonly: isEdit, disabledOption: disabledAdmin },
   },
   {
     key: 'roleCode',
@@ -18,6 +13,7 @@ export const setAdminItem = ({ disabledAdmin, isEdit, formData: { roleCode } }) 
     validate: true,
     property: {
       options: [
+        { label: '租户拥有者', value: 'tenantOwner' },
         { label: '租户管理员', value: 'tenantAdmin' },
         { label: '组织管理员', value: 'orgAdmin' },
         { label: '资源管理员', value: 'resourceAdmin' },

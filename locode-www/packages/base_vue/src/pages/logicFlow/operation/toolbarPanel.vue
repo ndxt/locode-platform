@@ -1,7 +1,7 @@
 <template>
   <div class="toolbar_panel">
     <a-space>
-      <SetTable :applicationId="applicationId" :serviceId="serviceId" @ok="addTableNode" />
+      <SetTable :applicationId="applicationId" @ok="addTableNode" />
       <a-tooltip title="反转引用">
         <SwapOutlined @click="reverseEdge" :class="{ disabled: !hasEdgeSelected }" />
       </a-tooltip>
@@ -38,22 +38,12 @@
       </a-tooltip>
       <a-divider type="vertical" />
       <a-tooltip title="删除选中">
-        <DeleteOutlined
-          @click="deleteSelected"
-          :class="{ disabled: !hasSelected }"
-          style="color: #ff4d4f"
-        />
+        <DeleteOutlined @click="deleteSelected" :class="{ disabled: !hasSelected }" style="color: #ff4d4f" />
       </a-tooltip>
       <a-divider type="vertical" />
       <a-tooltip :title="useDark ? '浅色模式' : '深色模式'">
-        <img
-          :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)"
-          width="20"
-          height="20"
-          :style="{ filter: useDark ? 'invert(1)' : 'none' }"
-          style="cursor: pointer"
-          @click="toggleTheme"
-        />
+        <img :src="getImgUrl(`icon_${useDark ? 'sun' : 'moon'}.png`)" width="20" height="20"
+          :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="toggleTheme" />
       </a-tooltip>
       <a-divider type="vertical" />
       <a-tooltip title="发布模块表结构">
@@ -93,7 +83,6 @@ const props = defineProps({
   openHistory: Function,
   applicationId: { type: String, default: '' },
   currentModuleId: { type: String, default: '' },
-  serviceId: { type: String, default: '' },
 });
 
 const store = useStore();
