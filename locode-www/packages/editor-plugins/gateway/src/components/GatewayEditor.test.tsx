@@ -318,6 +318,42 @@ describe('GatewayEditor', () => {
     });
   });
 
+  it('does not register local Ctrl+S handling when host document context is present', async () => {
+    gatewayCanvasSpy.mockClear();
+    const onSave = vi.fn();
+    const replaceDocument = vi.fn();
+    const documentContext = {
+      markDirty: vi.fn(),
+      getDocument: vi.fn(),
+      replaceDocument,
+      syncSchema: replaceDocument,
+      reportUndoRedoState: vi.fn(),
+      onSaveRequest: vi.fn(() => () => undefined),
+      onUndoRequest: vi.fn(() => () => undefined),
+      onRedoRequest: vi.fn(() => () => undefined),
+    };
+
+    render(
+      <GatewayEditor
+        documentSchema={initialDocument}
+        hostAdapter={createHostAdapter()}
+        documentContext={documentContext}
+        onSave={onSave}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(gatewayCanvasSpy).toHaveBeenCalled();
+    });
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
+    });
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
   it('syncs the latest gateway document to the host immediately after canvas edits', async () => {
     gatewayCanvasSpy.mockClear();
     const replaceDocument = vi.fn();

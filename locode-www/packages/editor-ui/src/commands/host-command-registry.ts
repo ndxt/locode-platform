@@ -118,6 +118,7 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
       ['schema', 'persist'],
       'Mod+S',
       options.pluginContext,
+      'editorFocused && allowInputFocused',
     ),
     createDelegatedCommand(
       'file.saveAs',
@@ -128,6 +129,7 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
       ['schema', 'export'],
       'Mod+Shift+S',
       options.pluginContext,
+      'editorFocused && allowInputFocused',
     ),
     {
       id: 'layout.toggleSidebar',

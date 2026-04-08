@@ -13,6 +13,7 @@ function createContext(overrides: Partial<ShortcutRuntimeContext> = {}): Shortcu
     inspectorVisible: true,
     hasSelection: true,
     inputFocused: false,
+    allowInputFocused: true,
     ...overrides,
   };
 }
@@ -31,6 +32,15 @@ describe('evaluateShortcutWhen', () => {
   it('inputFocused 时默认屏蔽无 when 的快捷键', () => {
     expect(evaluateShortcutWhen(undefined, createContext({ inputFocused: true }))).toBe(false);
     expect(evaluateShortcutWhen('inputFocused', createContext({ inputFocused: true }))).toBe(true);
+  });
+
+  it('allowInputFocused 可以显式放行输入框中的快捷键', () => {
+    expect(
+      evaluateShortcutWhen(
+        'editorFocused && allowInputFocused',
+        createContext({ inputFocused: true }),
+      ),
+    ).toBe(true);
   });
 });
 

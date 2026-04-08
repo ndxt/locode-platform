@@ -204,6 +204,37 @@ describe('useFileWorkspace', () => {
     expect(commands.execute).not.toHaveBeenCalledWith('editor.redo');
   });
 
+  it('提供活动文档动作时不会重复注册全局 Ctrl+S 快捷键', async () => {
+    const commands = createCommands();
+    const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
+
+    renderHook(() => useFileWorkspace({
+      mode: 'shell',
+      snapshot: {
+        currentFileId: 'file-1',
+        schemaName: 'Demo',
+        isDirty: true,
+        canUndo: true,
+        canRedo: true,
+      },
+      commands,
+      documentState: {
+        isDirty: true,
+        canUndo: true,
+        canRedo: true,
+      },
+      documentActions: {
+        save: vi.fn(),
+        undo: vi.fn(),
+        redo: vi.fn(),
+      },
+    }));
+
+    await waitFor(() => {
+      expect(addEventListenerSpy).not.toHaveBeenCalledWith('keydown', expect.any(Function));
+    });
+  });
+
   it('输入框聚焦时不劫持 Ctrl+Z', async () => {
     const commands = createCommands();
     renderHook(() => useFileWorkspace({

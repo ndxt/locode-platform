@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 
@@ -272,6 +272,38 @@ describe('AppShell iframe canvas mode', () => {
     await waitFor(() => {
       expect(zoomButton?.textContent).not.toBe('100%');
     });
+  });
+
+  it('iframe 模式下输入框聚焦时 Ctrl+S 仍会走宿主保存而不是浏览器默认保存', async () => {
+    const hostExecute = vi.fn();
+    const view = render(
+      <AppShell
+        renderMode="iframe"
+        pluginContext={{
+          commands: {
+            execute: hostExecute,
+          },
+        }}
+      >
+        <input aria-label="iframe-editor-input" />
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      const iframe = view.container.querySelector('iframe');
+      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')).not.toBeNull();
+    });
+
+    const iframe = view.container.querySelector('iframe');
+    const input = iframe?.contentDocument?.querySelector('[aria-label="iframe-editor-input"]') as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+
+    act(() => {
+      input?.focus();
+    });
+    fireEvent.keyDown(input as HTMLInputElement, { key: 's', ctrlKey: true });
+
+    expect(hostExecute).toHaveBeenCalledWith('file.saveSchema', undefined);
   });
 
 });

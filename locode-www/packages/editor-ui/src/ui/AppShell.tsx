@@ -869,9 +869,28 @@ export function AppShell({
   );
 
   const getRuntimeContext = React.useCallback(
-    (area?: ContextMenuArea) => {
-      const activeElement = document.activeElement;
-      const baseContext = getShortcutEventContext(activeElement, rootRef.current, {
+    (area?: ContextMenuArea, eventTarget?: EventTarget | null) => {
+      const frameDocument =
+        canvasSurface?.ownerDocument && canvasSurface.ownerDocument !== document
+          ? canvasSurface.ownerDocument
+          : null;
+      const frameActive = frameDocument?.activeElement ?? null;
+      const hostActiveElement = document.activeElement;
+      const shouldUseFrameContext = Boolean(
+        frameDocument
+        && canvasSurface?.rootElement
+        && (
+          (eventTarget instanceof Node && eventTarget.ownerDocument === frameDocument)
+          || hostActiveElement === canvasSurface.hostElement
+          || (frameActive instanceof Node && canvasSurface.rootElement.contains(frameActive))
+        ),
+      );
+      const activeElement = shouldUseFrameContext ? frameActive : hostActiveElement;
+      const shortcutRoot = shouldUseFrameContext
+        ? (canvasSurface?.rootElement ?? rootRef.current)
+        : rootRef.current;
+      const contextTarget = eventTarget ?? activeElement;
+      const baseContext = getShortcutEventContext(contextTarget, shortcutRoot, {
         sidebarVisible: showSidebar,
         inspectorVisible: showInspector,
         hasSelection: Boolean(pluginContext?.selection?.getSelectedNodeId?.()),
@@ -884,6 +903,7 @@ export function AppShell({
         canCanvasMoveSelectionDown: canMoveSelectedNodeDown ?? false,
         canvasSelectToolActive: activeCanvasTool === 'select',
         canvasPanToolActive: activeCanvasTool === 'pan',
+        allowInputFocused: true,
       });
       const paletteInputFocused = Boolean(
         activeElement instanceof Element &&
@@ -892,8 +912,9 @@ export function AppShell({
       const isEditorActive = Boolean(
         area ||
         !activeElement ||
-        activeElement === document.body ||
-        (rootRef.current && rootRef.current.contains(activeElement)),
+        activeElement === activeElement.ownerDocument.body ||
+        activeElement === activeElement.ownerDocument.documentElement ||
+        (shortcutRoot && shortcutRoot.contains(activeElement)),
       );
 
       if (!area) {
@@ -918,6 +939,7 @@ export function AppShell({
     },
     [
       activeCanvasTool,
+      canvasSurface,
       canDeleteSelectedNode,
       canDuplicateSelectedNode,
       canMoveSelectedNodeDown,
@@ -930,8 +952,8 @@ export function AppShell({
     ],
   );
   const resolveCommandState = React.useCallback(
-    (commandId: string, area?: ContextMenuArea) => {
-      const context = getRuntimeContext(area);
+    (commandId: string, area?: ContextMenuArea, eventTarget?: EventTarget | null) => {
+      const context = getRuntimeContext(area, eventTarget);
       const hostCommand = hostCommandMap.get(commandId);
       if (hostCommand) {
         const visible = evaluateWhenExpression(hostCommand.when, context, true);
@@ -1358,19 +1380,12 @@ export function AppShell({
       const shortcut = findMatchingShortcut(
         allShortcuts,
         event,
-        getShortcutEventContext(event.target, rootRef.current, {
-          sidebarVisible: showSidebar,
-          inspectorVisible: showInspector,
-          hasSelection: Boolean(pluginContext?.selection?.getSelectedNodeId?.()),
-          hasCanvasSelection: Boolean(selectedNodeSchemaId),
-          canvasSelectToolActive: activeCanvasTool === 'select',
-          canvasPanToolActive: activeCanvasTool === 'pan',
-        }),
+        getRuntimeContext(undefined, event.target),
       );
       if (!shortcut) {
         return;
       }
-      const commandState = resolveCommandState(shortcut.commandId);
+      const commandState = resolveCommandState(shortcut.commandId, undefined, event.target);
       if (!commandState.visible || !commandState.enabled) {
         return;
       }
@@ -1391,14 +1406,10 @@ export function AppShell({
     };
   }, [
     allShortcuts,
-    activeCanvasTool,
     canvasSurface,
-    pluginContext?.selection,
+    getRuntimeContext,
     resolveCommandState,
     runCommand,
-    selectedNodeSchemaId,
-    showInspector,
-    showSidebar,
   ]);
 
   React.useEffect(() => {

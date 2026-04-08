@@ -230,6 +230,10 @@ export function GatewayEditor({
 
   // --- Keyboard shortcuts (Ctrl+Z/Y/S) ---
   useEffect(() => {
+    if (documentContext) {
+      return undefined;
+    }
+
     const flushPendingHistory = () => {
       if (!history.isLocked) {
         return;
@@ -261,14 +265,13 @@ export function GatewayEditor({
         event.preventDefault();
         flushPendingHistory();
         const doc = getCurrentDocument();
-        documentContext?.replaceDocument?.(doc as unknown as Record<string, unknown>);
         onSave?.(doc);
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [getCurrentDocument, history, hostAdapter, onSave]);
+  }, [documentContext, getCurrentDocument, history, onSave]);
 
   // --- Document lifecycle: wire to host context ---
 
@@ -301,7 +304,7 @@ export function GatewayEditor({
       history.markSaved();
       onSave?.(doc);
     });
-  }, [documentContext, getCurrentDocument, history, hostAdapter, onSave]);
+  }, [documentContext, getCurrentDocument, history, onSave]);
 
   // Register undo callback
   useEffect(() => {

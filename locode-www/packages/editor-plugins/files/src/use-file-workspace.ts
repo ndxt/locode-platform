@@ -283,7 +283,7 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   }, [mode, refreshFiles]);
 
   useEffect(() => {
-    if (mode !== 'shell') {
+    if (mode !== 'shell' || documentActions) {
       return;
     }
 
@@ -326,7 +326,7 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [handleRedo, handleSave, handleUndo, mode]);
+  }, [documentActions, handleRedo, handleSave, handleUndo, mode]);
 
   useEffect(() => {
     if (mode !== 'shell' || !isDirty) {
