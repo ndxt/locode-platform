@@ -61,13 +61,13 @@ public interface ThirdAuthManager {
     /**
      * 通过第三方账号登录
      * @param platform 平台类型
-     * @param thirdUserId 第三方用户ID
+     * @param thirdUser 第三方用户
      * @param topUnit 登录租户
      * @param applicationId 登录应用
      * @param httpRequest HTTP请求
      * @return 用户信息
      */
-    UserInfo thirdPartyLogin(String platform, String thirdUserId,
+    UserInfo thirdPartyLogin(String platform, ThirdUserInfoDto thirdUser,
                             String topUnit, String applicationId,
                             HttpServletRequest httpRequest);
 
