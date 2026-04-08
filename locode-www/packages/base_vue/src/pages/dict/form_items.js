@@ -43,8 +43,8 @@ export const setDictDetailItem = [
     { key: 'dataDesc', label: '备注', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 3 } },
     { key: 'dataStatus', label: '启用', type: 'Switch', property: { checkedValue: 'T', unCheckedValue: 'F' } },
 ]
-const fields = (options, onChange) => ({ type: 'Select', validate: true, property: { options, showSearch: true, optionFilterProp: 'label', onChange } })
-export const syncDictItem = ({ tableOptions, keyOptions, changeRes, changeTable }) => [
+const fields = (options, disabled, onChange) => ({ type: 'Select', validate: true, property: { options, disabled, showSearch: true, optionFilterProp: 'label', onChange } })
+export const syncDictItem = ({ formData, tableOptions, keyOptions, changeRes, changeTable }) => [
     {
         key: 'resId',
         label: '资源库',
@@ -52,10 +52,10 @@ export const syncDictItem = ({ tableOptions, keyOptions, changeRes, changeTable 
         validate: true,
         property: { onChange: changeRes },
     },
-    { key: 'tableId', label: '表', ...fields(tableOptions, changeTable) },
-    { key: 'valueKey', label: '值字段', ...fields(keyOptions) },
-    { key: 'titleKey', label: '标题字段', ...fields(keyOptions) },
-    { key: 'sort', label: '排序字段', ...fields(keyOptions) },
+    { key: 'tableId', label: '表', ...fields(tableOptions, !formData?.resId, changeTable) },
+    { key: 'valueKey', label: '值字段', ...fields(keyOptions, !formData?.tableId) },
+    { key: 'titleKey', label: '标题字段', ...fields(keyOptions, !formData?.tableId) },
+    { key: 'sort', label: '排序字段', ...fields(keyOptions, !formData?.tableId) },
     {
         key: 'order', label: '顺序', type: 'RadioGroup',
         property: { options: [{ label: '正序', value: 'asc' }, { label: '倒序', value: 'desc' }] },
