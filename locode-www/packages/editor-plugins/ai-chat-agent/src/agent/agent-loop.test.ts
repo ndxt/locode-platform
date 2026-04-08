@@ -126,4 +126,25 @@ describe('AgentLoop', () => {
       }),
     ).resolves.toBe('已成功创建 3 个文件。');
   });
+
+  it('removes multiple Chinese meta paragraphs before the final summary', async () => {
+    const client = createStreamingClient([
+      '用户要求修改合同金额时需要审批，我已经完成了相关操作。\n\n现在需要向用户简洁地陈述结果。\n\n已为商机管理系统补充合同金额变更审批功能。',
+    ]);
+    const loop = new AgentLoop({
+      client,
+      tools: new ToolRegistry([]),
+      skills: new SkillRegistry([]),
+      maxIterations: 1,
+    });
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: 'Update approval flow',
+        model: 'demo-model',
+        thinkingEnabled: true,
+      }),
+    ).resolves.toBe('已为商机管理系统补充合同金额变更审批功能。');
+  });
 });

@@ -80,14 +80,15 @@ async function listSupportedFiles(context: PluginContext): Promise<SupportedJson
 
 async function readSupportedFile(
   context: PluginContext,
-  fileId: string,
+  fileIdentifier: string,
 ): Promise<{ meta: SupportedJsonFile; content: Record<string, unknown> }> {
   const files = await listSupportedFiles(context);
-  const meta = files.find((file) => file.fileId === fileId);
+  const normalizedIdentifier = fileIdentifier.trim();
+  const meta = files.find((file) => file.fileId === normalizedIdentifier || file.name === normalizedIdentifier);
   if (!meta) {
-    throw new Error(`Supported txt JSON document not found: ${fileId}`);
+    throw new Error(`Supported txt JSON document not found: ${fileIdentifier}`);
   }
-  const content = await requireFilesystem(context).readFile(fileId);
+  const content = await requireFilesystem(context).readFile(meta.fileId);
   return { meta, content };
 }
 
@@ -118,13 +119,15 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     {
       name: 'read_json',
       description: 'Read a supported JSON txt document by fileId.',
-      inputSchema: '{ "fileId": "..." }',
+      inputSchema: '{ "fileId": "..." } or { "name": "...page.json.txt" }',
       async execute(input) {
-        const fileId = typeof input.fileId === 'string' ? input.fileId : '';
-        if (!fileId) {
-          throw new Error('read_json requires fileId');
+        const fileIdentifier = typeof input.fileId === 'string'
+          ? input.fileId
+          : (typeof input.name === 'string' ? input.name : '');
+        if (!fileIdentifier) {
+          throw new Error('read_json requires fileId or name');
         }
-        const { meta, content } = await readSupportedFile(context, fileId);
+        const { meta, content } = await readSupportedFile(context, fileIdentifier);
         return {
           summary: `Read ${meta.name}`,
           output: {
@@ -154,6 +157,10 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         }
         const safeBaseName = sanitizeBaseName(baseName, docType);
         const fileName = `${safeBaseName}.${docType}.json.txt`;
+        const existing = (await listSupportedFiles(context)).find((file) => file.name === fileName);
+        if (existing) {
+          throw new Error(`Supported txt JSON document already exists: ${fileName}. Use replace_json or modify_json instead.`);
+        }
         const fileId = await requireFilesystem(context).createFile(
           fileName,
           'db',
@@ -175,18 +182,20 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     {
       name: 'replace_json',
       description: 'Replace the full JSON content of a supported txt document.',
-      inputSchema: '{ "fileId": "...", "content": { ... } }',
+      inputSchema: '{ "fileId": "...", "content": { ... } } or { "name": "...", "content": { ... } }',
       async execute(input) {
-        const fileId = typeof input.fileId === 'string' ? input.fileId : '';
+        const fileIdentifier = typeof input.fileId === 'string'
+          ? input.fileId
+          : (typeof input.name === 'string' ? input.name : '');
         const content = input.content;
-        if (!fileId) {
-          throw new Error('replace_json requires fileId');
+        if (!fileIdentifier) {
+          throw new Error('replace_json requires fileId or name');
         }
         if (!content || typeof content !== 'object' || Array.isArray(content)) {
           throw new Error('replace_json content must be a JSON object');
         }
-        const { meta } = await readSupportedFile(context, fileId);
-        await requireFilesystem(context).writeFile(fileId, content as Record<string, unknown>);
+        const { meta } = await readSupportedFile(context, fileIdentifier);
+        await requireFilesystem(context).writeFile(meta.fileId, content as Record<string, unknown>);
         return {
           summary: `Replaced ${meta.name}`,
           output: {
@@ -198,19 +207,22 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     {
       name: 'modify_json',
       description: 'Update one JSON path in a supported txt document.',
-      inputSchema: '{ "fileId": "...", "path": "$.field" | "/field/0", "value": <json value> }',
+      inputSchema:
+        '{ "fileId": "...", "path": "$.field" | "/field/0", "value": <json value> } or { "name": "...", ... }',
       async execute(input) {
-        const fileId = typeof input.fileId === 'string' ? input.fileId : '';
+        const fileIdentifier = typeof input.fileId === 'string'
+          ? input.fileId
+          : (typeof input.name === 'string' ? input.name : '');
         const path = typeof input.path === 'string' ? input.path : '';
-        if (!fileId) {
-          throw new Error('modify_json requires fileId');
+        if (!fileIdentifier) {
+          throw new Error('modify_json requires fileId or name');
         }
         if (!path) {
           throw new Error('modify_json requires path');
         }
-        const { meta, content } = await readSupportedFile(context, fileId);
+        const { meta, content } = await readSupportedFile(context, fileIdentifier);
         const nextContent = setJsonPathValue(content, path, input.value);
-        await requireFilesystem(context).writeFile(fileId, nextContent);
+        await requireFilesystem(context).writeFile(meta.fileId, nextContent);
         return {
           summary: `Updated ${meta.name} at ${path}`,
           output: {

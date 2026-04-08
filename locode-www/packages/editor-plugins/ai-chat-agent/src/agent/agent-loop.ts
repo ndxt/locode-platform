@@ -30,11 +30,11 @@ function stripThinkingArtifacts(text: string): string {
     .split(/\n\s*\n/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
-  const metaParagraphIndex = paragraphs.findIndex((paragraph) =>
-    /现在应该直接(回复|回答)用户|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user/i.test(paragraph),
-  );
-  if (metaParagraphIndex >= 0 && metaParagraphIndex < paragraphs.length - 1) {
-    return paragraphs.slice(metaParagraphIndex + 1).join('\n\n').trim();
+  const isMetaParagraph = (paragraph: string) =>
+    /现在应该直接(回复|回答)用户|现在需要(?:向)?用户|现在需要直接|用户要求|我已经完成了|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user/i.test(paragraph);
+  const firstUserFacingIndex = paragraphs.findIndex((paragraph) => !isMetaParagraph(paragraph));
+  if (firstUserFacingIndex >= 0) {
+    return paragraphs.slice(firstUserFacingIndex).join('\n\n').trim();
   }
   return normalized;
 }

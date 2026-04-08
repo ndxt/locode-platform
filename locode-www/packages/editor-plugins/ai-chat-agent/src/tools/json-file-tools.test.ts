@@ -92,4 +92,30 @@ describe('createJsonFileTools', () => {
       title: 'Orders',
     });
   });
+
+  it('can resolve supported files by name and blocks duplicate creation', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const readJson = tools.find((tool) => tool.name === 'read_json');
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+
+    const readResult = await readJson!.execute({
+      name: 'orders.page.json.txt',
+    });
+
+    expect(readResult.summary).toBe('Read orders.page.json.txt');
+    expect(filesystem.readFile).toHaveBeenCalledWith('page-file');
+
+    await expect(
+      createFile!.execute({
+        docType: 'page',
+        baseName: 'orders',
+        content: {
+          name: 'orders',
+        },
+      }),
+    ).rejects.toThrow(
+      'Supported txt JSON document already exists: orders.page.json.txt. Use replace_json or modify_json instead.',
+    );
+  });
 });
