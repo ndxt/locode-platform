@@ -42,6 +42,19 @@ export function TableManager({ node, onClose }: TableManagerProps) {
 
   const structureGridColumns = [
     {
+      title: 'Status',
+      dataIndex: 'syncState',
+      key: 'syncState',
+      width: 80,
+      render: (val: string) => {
+        if (!val || val === 'synced') return null;
+        if (val === 'added') return <span style={{color: '#52c41a', fontSize: '12px'}}>[+] New</span>;
+        if (val === 'modified') return <span style={{color: '#faad14', fontSize: '12px'}}>[*] Edit</span>;
+        if (val === 'deleted') return <span style={{color: '#f5222d', fontSize: '12px'}}>[-] Del</span>;
+        return null;
+      }
+    },
+    {
       title: 'Name',
       dataIndex: 'name',
       key: 'name',

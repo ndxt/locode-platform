@@ -22,28 +22,32 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
   };
 
   return (
-    <div className={`er-table-node ${selected ? 'er-table-node--selected' : ''}`}>
+    <div className={`er-table-node ${selected ? 'er-table-node--selected' : ''} ${data.syncState ? `er-table-node--sync-${data.syncState}` : ''}`}>
       {/* Target handle at top center for connections falling directly to the table */}
       <Handle type="target" position={Position.Top} className="er-table-node__handle" />
 
       <div className="er-table-node__header nodrag">
         <span className="er-table-node__icon">田</span>
-        <input 
-          className="er-table-node__title-input" 
-          value={data.tableName} 
-          onChange={handleTableNameChange}
-          style={{ 
-            background: 'transparent', border: 'none', color: 'inherit',
-            fontWeight: 'bold', outline: 'none', width: '100%',
-            cursor: 'text'
-          }}
-        />
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
+          <input 
+            className="er-table-node__title-input" 
+            value={data.tableName} 
+            onChange={handleTableNameChange}
+            style={{ 
+              background: 'transparent', border: 'none', color: 'inherit',
+              fontWeight: 'bold', outline: 'none', width: '100%',
+              cursor: 'text'
+            }}
+          />
+          {data.syncState === 'added' && <span style={{fontSize: 10, background: 'rgba(255,255,255,0.2)', padding: '0 4px', borderRadius: 4, marginLeft: 4}}>[+]</span>}
+          {data.syncState === 'deleted' && <span style={{fontSize: 10, background: 'rgba(255,255,255,0.2)', padding: '0 4px', borderRadius: 4, marginLeft: 4}}>[Del]</span>}
+        </div>
       </div>
       
       <div className="er-table-node__body">
         {data.columns.map((col, index) => {
           return (
-            <div key={col.name} className="er-table-node__row">
+            <div key={col.name} className={`er-table-node__row ${col.syncState ? `er-table-node__row--sync-${col.syncState}` : ''}`}>
               {/* Output handle on left/right for specifically mapping keys. 
                   Actually, PowerDesigner style usually hooks connections at row level 
                   so we'll render transparent handles for each column on both sides.
@@ -72,16 +76,20 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
                   className="er-table-node__col-name-input"
                   value={col.name}
                   onChange={(e) => handleUpdateColumn(index, { name: e.target.value })}
+                  readOnly={col.syncState === 'deleted'}
                   style={{ 
                     flex: 1, background: 'transparent', border: 'none', 
                     color: 'var(--color-text)', outline: 'none', padding: 0
                   }}
                 />
                 
+                {col.syncState === 'modified' && <span style={{fontSize: 10, color: '#faad14', userSelect: 'none'}} title="Modified">✎</span>}
+                
                 <select 
                   className="er-table-node__col-type-select"
                   value={col.type}
                   onChange={(e) => handleUpdateColumn(index, { type: e.target.value })}
+                  disabled={col.syncState === 'deleted'}
                   style={{ 
                     width: '90px', background: 'transparent', border: 'none', 
                     color: 'var(--color-text-muted)', fontSize: '10px',

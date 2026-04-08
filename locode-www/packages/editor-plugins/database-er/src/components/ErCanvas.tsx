@@ -52,6 +52,8 @@ const initialNodes: TypedTableNode[] = [
         { name: 'EMAIL', type: 'VARCHAR(50)' },
         { name: 'JOB_ID', type: 'VARCHAR(10)', isForeignKey: true },
         { name: 'DEPARTMENT_ID', type: 'INT', isForeignKey: true },
+        // A newly added field not yet committed to DB
+        { name: 'BONUS_PCT', type: 'INT', syncState: 'added' },
       ],
     },
   },
@@ -63,8 +65,11 @@ const initialNodes: TypedTableNode[] = [
       tableName: 'JOB',
       columns: [
         { name: 'JOB_ID', type: 'VARCHAR(10)', isPrimaryKey: true },
-        { name: 'JOB_TITLE', type: 'VARCHAR(35)' },
+        // User changed type from VARCHAR to TEXT but not synced
+        { name: 'JOB_TITLE', type: 'TEXT', syncState: 'modified' },
         { name: 'MIN_SALARY', type: 'INT' },
+        // DB erased this column, the ER still holds it -> sync deleted
+        { name: 'LEGACY_TIER', type: 'INT', syncState: 'deleted' },
       ],
     },
   },
@@ -74,9 +79,11 @@ const initialNodes: TypedTableNode[] = [
     position: { x: 500, y: 50 },
     data: {
       tableName: 'DEPARTMENT',
+      // The whole table was generated on the canvas but not written yet
+      syncState: 'added',
       columns: [
-        { name: 'DEPARTMENT_ID', type: 'INT', isPrimaryKey: true },
-        { name: 'DEPARTMENT_NAME', type: 'VARCHAR(30)' },
+        { name: 'DEPARTMENT_ID', type: 'INT', isPrimaryKey: true, syncState: 'added' },
+        { name: 'DEPARTMENT_NAME', type: 'VARCHAR(30)', syncState: 'added' },
       ],
     },
   }

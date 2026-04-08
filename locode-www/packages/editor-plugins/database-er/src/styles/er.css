@@ -158,3 +158,49 @@
 .database-sidebar__tree-item:hover {
   background: var(--color-surface-hover);
 }
+
+/* ---------------- Schema Diff Status States ---------------- */
+
+/* Table Node Level */
+.er-table-node--sync-added {
+  border-color: #52c41a;
+  box-shadow: 0 0 0 1px #52c41a;
+}
+.er-table-node--sync-added .er-table-node__header {
+  background: #52c41a;
+}
+
+.er-table-node--sync-deleted {
+  border-color: #f5222d;
+  opacity: 0.8;
+}
+.er-table-node--sync-deleted .er-table-node__header {
+  background: #f5222d;
+}
+
+/* Column/Row Level */
+.er-table-node__row--sync-added {
+  background: rgba(82, 196, 26, 0.15);
+}
+.er-table-node__row--sync-added .er-table-node__col-name-input {
+  color: #52c41a;
+}
+
+.er-table-node__row--sync-modified {
+  background: rgba(250, 173, 20, 0.15);
+  border-left: 2px solid #faad14;
+}
+.er-table-node__row--sync-modified .er-table-node__col-name-input,
+.er-table-node__row--sync-modified .er-table-node__col-type-select {
+  color: #faad14;
+}
+
+.er-table-node__row--sync-deleted {
+  background: rgba(245, 34, 45, 0.1);
+}
+.er-table-node__row--sync-deleted .er-table-node__col-name-input,
+.er-table-node__row--sync-deleted .er-table-node__col-type-select {
+  text-decoration: line-through;
+  color: #f5222d;
+  opacity: 0.8;
+}

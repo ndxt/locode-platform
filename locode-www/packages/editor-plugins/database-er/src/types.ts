@@ -1,15 +1,19 @@
 import type { Node, Edge } from '@xyflow/react';
 
+export type SyncState = 'added' | 'modified' | 'deleted' | 'synced';
+
 export interface ColumnDef {
   name: string;
   type: string;
   isPrimaryKey?: boolean;
   isForeignKey?: boolean;
+  syncState?: SyncState;
 }
 
 export interface TableNodeData extends Record<string, unknown> {
   tableName: string;
   columns: ColumnDef[];
+  syncState?: SyncState;
 }
 
 export interface TableNode extends Node<TableNodeData> {
