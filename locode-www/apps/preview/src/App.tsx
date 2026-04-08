@@ -914,6 +914,8 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     void ensureLocodeFileModule(locodeClient, {
       applicationId: context.applicationId,
       ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+      ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
+      createTime: new Date().toISOString(),
     }).catch((error) => {
       if (!cancelled) {
         antd.message.warning(
@@ -926,7 +928,13 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     return () => {
       cancelled = true;
     };
-  }, [auth.state.loginInfo?.topUnit, auth.state.status, context.applicationId, locodeClient]);
+  }, [
+    auth.state.loginInfo?.topUnit,
+    auth.state.status,
+    auth.state.user?.userCode,
+    context.applicationId,
+    locodeClient,
+  ]);
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !auth.state.loginInfo?.topUnit) {
       setBackendApplications([]);

@@ -181,7 +181,12 @@ export async function listLocodeModules(
 
 export async function ensureLocodeFileModule(
   client: LocodeApiClient,
-  input: { applicationId: string; topUnit?: string | undefined },
+  input: {
+    applicationId: string;
+    topUnit?: string | undefined;
+    creator?: string | undefined;
+    createTime?: string | undefined;
+  },
 ): Promise<LocodeModuleInfo | undefined> {
   const fileModuleId = getLocodeFileModuleId(input.applicationId);
   const existingModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
@@ -197,10 +202,13 @@ export async function ensureLocodeFileModule(
       body: {
         moduleId: fileModuleId,
         applicationId: input.applicationId,
-        preModuleId: input.applicationId,
-        moduleName: '文件模块',
-        moduleType: 'O',
+        preModuleId: '',
+        moduleName: '内部文件模块（勿删）',
+        moduleType: 'C',
+        isInToolbar: 'F',
         ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+        ...(input.creator ? { creator: input.creator } : {}),
+        ...(input.createTime ? { createTime: input.createTime } : {}),
       },
     });
   } catch (error) {
