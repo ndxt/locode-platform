@@ -2,6 +2,7 @@ import {
   createDefaultGatewayDocument,
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
+import { message } from 'antd';
 import type {
   FileContent,
   FileType,
@@ -11,6 +12,10 @@ import type {
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from './context';
 import { LocodeApiClient } from './client';
+import {
+  ensureLocodeFileModule,
+  getLocodeFileModuleId,
+} from './application';
 
 type LocodeResourceContext = LocodeShellContext & { applicationId: string };
 
@@ -143,6 +148,10 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   private readonly apiMap = new Map<string, OptApiDraft>();
 
   private readonly nodeMap = new Map<string, LocodeNodeMetadata>();
+
+  private ensureFileModulePromise: Promise<void> | null = null;
+
+  private fileModuleWarningShown = false;
 
   constructor(private readonly context: LocodeResourceContext) {}
 
@@ -506,6 +515,43 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     return this.applicationInfo;
   }
 
+  private getFileModuleId(): string {
+    return getLocodeFileModuleId(this.context.applicationId);
+  }
+
+  private isHiddenFileModule(moduleId: string): boolean {
+    return moduleId === this.getFileModuleId();
+  }
+
+  private notifyFileModuleWarning(error: unknown): void {
+    if (this.fileModuleWarningShown) {
+      return;
+    }
+    this.fileModuleWarningShown = true;
+    const description = error instanceof Error && error.message
+      ? `文件模块初始化失败：${error.message}`
+      : '文件模块初始化失败';
+    message.warning(description);
+  }
+
+  private async ensureFileModuleReady(): Promise<void> {
+    if (this.ensureFileModulePromise) {
+      return this.ensureFileModulePromise;
+    }
+    this.ensureFileModulePromise = (async () => {
+      try {
+        const appInfo = await this.ensureApplicationInfo();
+        await ensureLocodeFileModule(this.client, {
+          applicationId: this.context.applicationId,
+          ...(appInfo.topUnit ? { topUnit: appInfo.topUnit } : {}),
+        });
+      } catch (error) {
+        this.notifyFileModuleWarning(error);
+      }
+    })();
+    return this.ensureFileModulePromise;
+  }
+
   private async fetchPage(pageId: string): Promise<PageDraft> {
     const page =
       this.pageMap.get(pageId)
@@ -524,11 +570,13 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
   private async loadTree(): Promise<void> {
     const appInfo = await this.ensureApplicationInfo();
+    await this.ensureFileModuleReady();
     const modules = sortByOrder(
       extractList<ModuleInfo>(
         await this.client.request(`/app/module/list/${this.context.applicationId}`),
       ),
     );
+    const visibleModules = modules.filter((module) => !this.isHiddenFileModule(module.moduleId));
 
     this.moduleMap.clear();
     this.pageMap.clear();
@@ -557,7 +605,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     };
 
     const moduleResources = await Promise.all(
-      modules.map(async (module) => ({
+      visibleModules.map(async (module) => ({
         module,
         pages: await this.client.request(`/page/info/draft/module/${module.moduleId}`, {
           query: { pageNo: 1, pageSize: 500 },

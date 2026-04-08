@@ -57,23 +57,17 @@ import {
 import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
-import { LocodeBackendVfsAdapter } from '../../locode-shell/src/locode/backend-vfs';
 import { LocodeLoginDialog } from './locode/LocodeLoginDialog';
 import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
 import {
   createAndHydrateLocodeApplication,
+  ensureLocodeFileModule,
   listLocodeApplications,
 } from '../../locode-shell/src/locode/application';
 import type { LocodeApplicationListItem } from '../../locode-shell/src/locode/application';
 import { LocodeApiClient } from '../../locode-shell/src/locode/client';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
-
-function hasLocodeApplicationId(
-  context: LocodeShellContext,
-): context is LocodeShellContext & { applicationId: string } {
-  return typeof context.applicationId === 'string' && context.applicationId.trim().length > 0;
-}
 
 export interface PreviewShellAppProps {
   workspaceId?: string;
@@ -888,12 +882,6 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
-  const vfs = useMemo(
-    () => (hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
-      ? new LocodeBackendVfsAdapter(context)
-      : null),
-    [auth.state.status, context],
-  );
   const handleCreateLocodeProject = useCallback(async (config: ActiveProjectConfig) => {
     try {
       const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
@@ -918,6 +906,27 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       return config;
     }
   }, [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient]);
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !context.applicationId) {
+      return;
+    }
+    let cancelled = false;
+    void ensureLocodeFileModule(locodeClient, {
+      applicationId: context.applicationId,
+      ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+    }).catch((error) => {
+      if (!cancelled) {
+        antd.message.warning(
+          error instanceof Error && error.message
+            ? `文件模块初始化失败：${error.message}`
+            : '文件模块初始化失败',
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.state.loginInfo?.topUnit, auth.state.status, context.applicationId, locodeClient]);
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !auth.state.loginInfo?.topUnit) {
       setBackendApplications([]);
@@ -950,7 +959,6 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   );
   const previewProps = {
     workspaceId: 'shenbi-locode-shell',
-    ...(vfs ? { vfsAdapter: vfs } : {}),
     projectId: context.projectId,
     ...(context.appName || matchedBackendApplication?.appName || context.applicationId
       ? { title: context.appName || matchedBackendApplication?.appName || context.applicationId }
@@ -960,7 +968,6 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     ...(context.moduleName || context.resourceTypeLabel
       ? { subtitle: context.moduleName || context.resourceTypeLabel }
       : {}),
-    ...(context.fileId ? { autoOpenFileId: context.fileId } : {}),
     ...(auth.state.user?.displayName ? { userName: auth.state.user.displayName } : {}),
     ...(auth.state.user?.avatarUrl ? { userAvatarUrl: auth.state.user.avatarUrl } : {}),
     onLogout: () => {

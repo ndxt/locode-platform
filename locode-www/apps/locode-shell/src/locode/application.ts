@@ -16,6 +16,36 @@ export interface LocodeApplicationListItem extends LocodeApplicationDetail {
   creator?: string | undefined;
 }
 
+export interface LocodeModuleInfo {
+  moduleId: string;
+  applicationId: string;
+  preModuleId?: string | undefined;
+  moduleName: string;
+  moduleType?: string | undefined;
+  orderInd?: number | undefined;
+  topUnit?: string | undefined;
+  raw: Record<string, unknown>;
+}
+
+function extractList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) {
+    return value as T[];
+  }
+  if (!isRecord(value)) {
+    return [];
+  }
+  if (Array.isArray(value.list)) {
+    return value.list as T[];
+  }
+  if (Array.isArray(value.objList)) {
+    return value.objList as T[];
+  }
+  if (Array.isArray(value.records)) {
+    return value.records as T[];
+  }
+  return [];
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -66,6 +96,33 @@ function normalizeApplicationListItem(payload: unknown): LocodeApplicationListIt
   };
 }
 
+function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
+  if (!isRecord(payload)) {
+    return null;
+  }
+  const moduleId = firstString(payload, ['moduleId']);
+  const applicationId = firstString(payload, ['applicationId']);
+  const moduleName = firstString(payload, ['moduleName']);
+  if (!moduleId || !applicationId || !moduleName) {
+    return null;
+  }
+  const orderInd = typeof payload.orderInd === 'number' ? payload.orderInd : undefined;
+  return {
+    moduleId,
+    applicationId,
+    moduleName,
+    ...(firstString(payload, ['preModuleId']) ? { preModuleId: firstString(payload, ['preModuleId']) } : {}),
+    ...(firstString(payload, ['moduleType']) ? { moduleType: firstString(payload, ['moduleType']) } : {}),
+    ...(typeof orderInd === 'number' ? { orderInd } : {}),
+    ...(firstString(payload, ['topUnit']) ? { topUnit: firstString(payload, ['topUnit']) } : {}),
+    raw: payload,
+  };
+}
+
+export function getLocodeFileModuleId(applicationId: string): string {
+  return `${applicationId}_files`;
+}
+
 export async function createLocodeApplication(
   client: LocodeApiClient,
   input: LocodeCreateApplicationInput,
@@ -110,6 +167,55 @@ export async function listLocodeApplications(
   return payload.objList
     .map((item) => normalizeApplicationListItem(item))
     .filter((item): item is LocodeApplicationListItem => Boolean(item));
+}
+
+export async function listLocodeModules(
+  client: LocodeApiClient,
+  input: { applicationId: string },
+): Promise<LocodeModuleInfo[]> {
+  const payload = await client.request<unknown>(`/app/module/list/${input.applicationId}`);
+  return extractList<unknown>(payload)
+    .map((item) => normalizeModuleInfo(item))
+    .filter((item): item is LocodeModuleInfo => Boolean(item));
+}
+
+export async function ensureLocodeFileModule(
+  client: LocodeApiClient,
+  input: { applicationId: string; topUnit?: string | undefined },
+): Promise<LocodeModuleInfo | undefined> {
+  const fileModuleId = getLocodeFileModuleId(input.applicationId);
+  const existingModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
+    .find((module) => module.moduleId === fileModuleId);
+  if (existingModule) {
+    return existingModule;
+  }
+
+  let creationError: unknown;
+  try {
+    await client.request('/app/module', {
+      method: 'POST',
+      body: {
+        moduleId: fileModuleId,
+        applicationId: input.applicationId,
+        preModuleId: input.applicationId,
+        moduleName: '文件模块',
+        moduleType: 'O',
+        ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+      },
+    });
+  } catch (error) {
+    creationError = error;
+  }
+
+  const createdModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
+    .find((module) => module.moduleId === fileModuleId);
+  if (createdModule) {
+    return createdModule;
+  }
+  if (creationError) {
+    throw creationError;
+  }
+  return undefined;
 }
 
 export async function createAndHydrateLocodeApplication(
