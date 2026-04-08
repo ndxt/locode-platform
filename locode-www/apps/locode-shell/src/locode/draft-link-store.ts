@@ -12,6 +12,7 @@ export interface LocodeDraftLink {
   fileType: FileType;
   remoteId: string;
   syncStatus: LocodeDraftSyncStatus;
+  lastSyncedDigest?: string | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
 }
@@ -77,6 +78,7 @@ function normalizeLink(link: StoredLocodeDraftLink | undefined): LocodeDraftLink
     fileType: link.fileType,
     remoteId: link.remoteId,
     syncStatus: link.syncStatus,
+    ...(link.lastSyncedDigest ? { lastSyncedDigest: link.lastSyncedDigest } : {}),
     ...(link.createdAt ? { createdAt: link.createdAt } : {}),
     ...(link.updatedAt ? { updatedAt: link.updatedAt } : {}),
   };

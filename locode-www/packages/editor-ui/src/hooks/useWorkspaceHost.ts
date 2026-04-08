@@ -654,11 +654,15 @@ export function useWorkspaceHost({
         return;
       }
 
+      const currentFileId = activeTab?.fileType === 'page'
+        ? activeTab.fileId
+        : shellSnapshot.currentFileId;
+
       await fileEditor.commands.execute('editor.restoreSnapshot', {
         snapshot: {
           schema,
           isDirty: true,
-          ...(shellSnapshotRef.current.currentFileId ? { currentFileId: shellSnapshotRef.current.currentFileId } : {}),
+          ...(currentFileId ? { currentFileId } : {}),
         },
       });
 
@@ -670,6 +674,7 @@ export function useWorkspaceHost({
     fileEditor.commands,
     notifyGenerationLock,
     setRendererSyncTick,
+    shellSnapshot.currentFileId,
   ]);
 
   // Stable refs for save/undo/redo handlers — they may change when

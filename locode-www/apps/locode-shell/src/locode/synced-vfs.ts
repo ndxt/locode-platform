@@ -50,6 +50,10 @@ interface OptApiDraftPayload {
   lastUpdateTime?: string;
 }
 
+function getContentDigest(content: FileContent): string {
+  return JSON.stringify(content);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -142,12 +146,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<FSNodeMetadata> {
     const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content);
     if (fileType === 'page' || fileType === 'api') {
+      const lastSyncedDigest = getContentDigest(content);
       const pendingLink: LocodeDraftLink = {
         projectId,
         fileId: node.id,
         fileType,
         remoteId: node.id,
         syncStatus: 'pending',
+        lastSyncedDigest,
       };
       await saveLocodeDraftLink(pendingLink);
       await this.ensureFileModule();
@@ -170,8 +176,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!node || node.type !== 'file' || (node.fileType !== 'page' && node.fileType !== 'api')) {
       return;
     }
-    await this.ensureFileModule();
     const existingLink = await loadLocodeDraftLink(projectId, fileId);
+    const nextDigest = getContentDigest(content);
+    if (existingLink?.syncStatus === 'synced' && existingLink.lastSyncedDigest === nextDigest) {
+      return;
+    }
+    await this.ensureFileModule();
     if (node.fileType === 'page') {
       await this.syncPageDraft(projectId, node, content, existingLink);
       return;
@@ -268,6 +278,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       fileType: 'page',
       remoteId: nextRemoteId,
       syncStatus: 'synced',
+      lastSyncedDigest: getContentDigest(content),
       ...(existingLink?.createdAt ? { createdAt: existingLink.createdAt } : {}),
       updatedAt: now,
     });
@@ -312,6 +323,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       fileType: 'api',
       remoteId: nextRemoteId,
       syncStatus: 'synced',
+      lastSyncedDigest: getContentDigest(content),
       createdAt: existingLink?.createdAt ?? now,
       updatedAt: now,
     });

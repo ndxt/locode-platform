@@ -1,0 +1,141 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { FileContent, FSNodeMetadata, VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import { LocodeSyncedVfsAdapter } from './synced-vfs';
+import type { LocodeDraftLink } from './draft-link-store';
+
+const {
+  ensureLocodeFileModuleMock,
+  loadLocodeDraftLinkMock,
+  saveLocodeDraftLinkMock,
+  removeLocodeDraftLinkMock,
+} = vi.hoisted(() => ({
+  ensureLocodeFileModuleMock: vi.fn(async (_client: unknown, _input: unknown) => undefined),
+  loadLocodeDraftLinkMock: vi.fn(async (
+    _projectId: string,
+    _fileId: string,
+  ): Promise<LocodeDraftLink | undefined> => undefined),
+  saveLocodeDraftLinkMock: vi.fn(async (_link: LocodeDraftLink) => undefined),
+  removeLocodeDraftLinkMock: vi.fn(async (_projectId: string, _fileId: string) => undefined),
+}));
+
+vi.mock('./application', async () => {
+  const actual = await vi.importActual<typeof import('./application')>('./application');
+  return {
+    ...actual,
+    ensureLocodeFileModule: (...args: Parameters<typeof actual.ensureLocodeFileModule>) =>
+      ensureLocodeFileModuleMock(...args),
+  };
+});
+
+vi.mock('./draft-link-store', () => ({
+  loadLocodeDraftLink: loadLocodeDraftLinkMock,
+  saveLocodeDraftLink: saveLocodeDraftLinkMock,
+  removeLocodeDraftLink: removeLocodeDraftLinkMock,
+}));
+
+function createPageSchema(name: string): FileContent {
+  return {
+    id: name,
+    name,
+    body: [],
+  };
+}
+
+function createNode(): FSNodeMetadata {
+  return {
+    id: 'page-1',
+    name: 'Page 1',
+    type: 'file',
+    fileType: 'page',
+    parentId: null,
+    path: '/Page 1.page.json',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
+  return {
+    initialize: vi.fn(async () => undefined),
+    listTree: vi.fn(async () => []),
+    createFile: vi.fn(async () => node),
+    readFile: vi.fn(async () => createPageSchema('Page 1')),
+    writeFile: vi.fn(async () => undefined),
+    deleteFile: vi.fn(async () => undefined),
+    createDirectory: vi.fn(async () => node),
+    deleteDirectory: vi.fn(async () => undefined),
+    rename: vi.fn(async () => node),
+    move: vi.fn(async () => node),
+    getNode: vi.fn(async () => node),
+    getNodeByPath: vi.fn(async () => node),
+  };
+}
+
+describe('LocodeSyncedVfsAdapter', () => {
+  it('skips remote draft sync when saved content is unchanged from the last synced payload', async () => {
+    const node = createNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ pageId: 'remote-page-1' })) };
+    const content = createPageSchema('Page 1');
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'page-1',
+      fileType: 'page',
+      remoteId: 'remote-page-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(content),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'page-1', content);
+
+    expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'page-1', content);
+    expect(ensureLocodeFileModuleMock).not.toHaveBeenCalled();
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it('syncs remote draft when content changes after the last synced payload', async () => {
+    const node = createNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ pageId: 'remote-page-1' })) };
+    const previousContent = createPageSchema('Page 1');
+    const nextContent = createPageSchema('Page 1 updated');
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'page-1',
+      fileType: 'page',
+      remoteId: 'remote-page-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(previousContent),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'page-1', nextContent);
+
+    expect(ensureLocodeFileModuleMock).toHaveBeenCalledTimes(1);
+    expect(client.request).toHaveBeenCalledWith('/page/info/draft', expect.objectContaining({
+      method: 'PUT',
+      body: expect.objectContaining({
+        pageId: 'remote-page-1',
+        pageDefinition: nextContent,
+      }),
+    }));
+    expect(saveLocodeDraftLinkMock).toHaveBeenCalledWith(expect.objectContaining({
+      fileId: 'page-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(nextContent),
+    }));
+  });
+});

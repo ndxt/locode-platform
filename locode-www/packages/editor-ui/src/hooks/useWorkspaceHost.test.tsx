@@ -55,30 +55,35 @@ function createMessages() {
   };
 }
 
+function createWorkspaceFileState(overrides: Record<string, unknown> = {}) {
+  return {
+    activeFileId: 'page-1',
+    activeFileName: 'Page 1',
+    activeFileType: 'page',
+    isDirty: false,
+    canUndo: false,
+    canRedo: false,
+    fileStatus: '已保存',
+    showPageContextPanel: true,
+    filesPrimaryPanel: undefined,
+    filesPrimaryPanelOptions: undefined,
+    filesSidebarTab: undefined,
+    filesSidebarTabOptions: undefined,
+    handleSave: vi.fn(),
+    handleUndo: vi.fn(),
+    handleRedo: vi.fn(),
+    refreshFiles: vi.fn(),
+    ...overrides,
+  };
+}
+
 describe('useWorkspaceHost', () => {
   it('closing a clean tab does not fall back to shell dirty state', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
       value: {},
     });
-    useFileWorkspaceMock.mockReturnValue({
-      activeFileId: 'page-1',
-      activeFileName: 'Page 1',
-      activeFileType: 'page',
-      isDirty: false,
-      canUndo: false,
-      canRedo: false,
-      fileStatus: '已保存',
-      showPageContextPanel: true,
-      filesPrimaryPanel: undefined,
-      filesPrimaryPanelOptions: undefined,
-      filesSidebarTab: undefined,
-      filesSidebarTabOptions: undefined,
-      handleSave: vi.fn(),
-      handleUndo: vi.fn(),
-      handleRedo: vi.fn(),
-      refreshFiles: vi.fn(),
-    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
 
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
@@ -137,24 +142,7 @@ describe('useWorkspaceHost', () => {
       configurable: true,
       value: {},
     });
-    useFileWorkspaceMock.mockReturnValue({
-      activeFileId: 'page-1',
-      activeFileName: 'Page 1',
-      activeFileType: 'page',
-      isDirty: false,
-      canUndo: false,
-      canRedo: false,
-      fileStatus: '已保存',
-      showPageContextPanel: true,
-      filesPrimaryPanel: undefined,
-      filesPrimaryPanelOptions: undefined,
-      filesSidebarTab: undefined,
-      filesSidebarTabOptions: undefined,
-      handleSave: vi.fn(),
-      handleUndo: vi.fn(),
-      handleRedo: vi.fn(),
-      refreshFiles: vi.fn(),
-    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
 
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
@@ -219,24 +207,11 @@ describe('useWorkspaceHost', () => {
       configurable: true,
       value: {},
     });
-    useFileWorkspaceMock.mockReturnValue({
-      activeFileId: 'page-1',
-      activeFileName: 'Page 1',
-      activeFileType: 'page',
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
       isDirty: true,
       canUndo: true,
-      canRedo: false,
       fileStatus: '未保存',
-      showPageContextPanel: true,
-      filesPrimaryPanel: undefined,
-      filesPrimaryPanelOptions: undefined,
-      filesSidebarTab: undefined,
-      filesSidebarTabOptions: undefined,
-      handleSave: vi.fn(),
-      handleUndo: vi.fn(),
-      handleRedo: vi.fn(),
-      refreshFiles: vi.fn(),
-    });
+    }));
 
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
@@ -286,5 +261,216 @@ describe('useWorkspaceHost', () => {
       fileId: 'page-1',
       isDirty: true,
     });
+  });
+
+  it('imports a valid page json into the active page tab', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: false,
+    });
+    const execute = vi.fn(async () => undefined);
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+      activeDocument: {
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    const event = {
+      target: {
+        files: [{
+          text: vi.fn(async () => JSON.stringify(createSchema('imported-page'))),
+        }],
+        value: 'C:\\fakepath\\page.json',
+      },
+    };
+
+    await result.current.handleImportJSONFile(event as never);
+
+    expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
+      snapshot: {
+        schema: createSchema('imported-page'),
+        isDirty: true,
+        currentFileId: 'page-1',
+      },
+    });
+    expect(notifications.success).toHaveBeenCalledWith('导入成功');
+    expect(notifications.error).not.toHaveBeenCalledWith('读取失败');
+    expect(event.target.value).toBe('');
+  });
+
+  it('reports invalid json during import without falling through to read errors', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: false,
+    });
+    const execute = vi.fn(async () => undefined);
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+      activeDocument: {
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    const event = {
+      target: {
+        files: [{
+          text: vi.fn(async () => '{invalid json'),
+        }],
+        value: 'C:\\fakepath\\page.json',
+      },
+    };
+
+    await result.current.handleImportJSONFile(event as never);
+
+    expect(notifications.error).toHaveBeenCalledWith('JSON 无效');
+    expect(notifications.error).not.toHaveBeenCalledWith('读取失败');
+    expect(execute).not.toHaveBeenCalledWith('editor.restoreSnapshot', expect.anything());
+  });
+
+  it('reports missing page body during import without treating it as a read failure', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: false,
+    });
+    const execute = vi.fn(async () => undefined);
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+      activeDocument: {
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    const event = {
+      target: {
+        files: [{
+          text: vi.fn(async () => JSON.stringify({ id: 'missing-body', name: 'Missing Body' })),
+        }],
+        value: 'C:\\fakepath\\page.json',
+      },
+    };
+
+    await result.current.handleImportJSONFile(event as never);
+
+    expect(notifications.error).toHaveBeenCalledWith('缺少 body');
+    expect(notifications.error).not.toHaveBeenCalledWith('读取失败');
+    expect(execute).not.toHaveBeenCalledWith('editor.restoreSnapshot', expect.anything());
   });
 });
