@@ -28,14 +28,15 @@ const fieldItems = computed(() => {
         key: columnName,
         label: columnName,
         type: 'Input',
-        property: { placeholder: fieldLabelName || columnName },
+        property: { size: 'small', placeholder: fieldLabelName || columnName },
     }))
 })
 const loading = ref(false)
 const formData = reactive({})
 const after = async read => {
-    const { parent: { serviceId, tableName, tableLabelName } = {}, row } = props
-    Object.assign(formData, { serviceId, tableLabel: `${tableName}（${tableLabelName}）` })
+    const { parent, row } = props
+    const { serviceId, tableId, tableName, tableLabelName } = parent
+    Object.assign(formData, { serviceId, tableId, tableLabel: `${tableName}（${tableLabelName}）` })
     if (row) {
         Object.assign(formData, row)
     }
@@ -58,4 +59,8 @@ const close = () => {
 }
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+:deep(.ant-form-item) {
+    margin-bottom: 5px !important;
+}
+</style>

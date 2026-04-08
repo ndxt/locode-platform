@@ -244,14 +244,14 @@ watch(() => moduleId.value, async () => {
         flex: 1;
         display: flex;
         flex-direction: column;
-        overflow: hidden;
+        overflow: hidden auto;
     }
 
     .right {
         flex: 2;
         display: flex;
         flex-direction: column;
-        overflow: hidden auto;
+        overflow: hidden;
     }
 }
 </style>
