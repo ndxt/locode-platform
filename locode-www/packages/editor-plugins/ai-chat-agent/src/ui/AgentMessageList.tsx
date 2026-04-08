@@ -1,7 +1,10 @@
 import type { AgentDisplayMessage } from '../agent/types';
+import type { AgentSummaryFileChange } from '../agent/types';
+import { AgentTurnSummaryCard } from './AgentTurnSummaryCard';
 
 interface AgentMessageListProps {
   messages: AgentDisplayMessage[];
+  onOpenFile?: (file: AgentSummaryFileChange) => void;
 }
 
 function formatTimestamp(timestamp: number): string {
@@ -12,7 +15,20 @@ function formatTimestamp(timestamp: number): string {
   });
 }
 
-export function AgentMessageList({ messages }: AgentMessageListProps) {
+function describeRole(role: AgentDisplayMessage['role']): string {
+  switch (role) {
+    case 'user':
+      return '你';
+    case 'assistant':
+      return 'AI Agent';
+    case 'system':
+      return '过程';
+    default:
+      return role;
+  }
+}
+
+export function AgentMessageList({ messages, onOpenFile }: AgentMessageListProps) {
   return (
     <div className="flex flex-col gap-3">
       {messages.map((message) => {
@@ -30,10 +46,16 @@ export function AgentMessageList({ messages }: AgentMessageListProps) {
               }`}
             >
               <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wider text-text-secondary">
-                <span>{message.role}</span>
+                <span>{describeRole(message.role)}</span>
                 <span>{formatTimestamp(message.timestamp)}</span>
               </div>
               <div>{message.content || (message.role === 'assistant' ? '...' : '')}</div>
+              {message.role === 'assistant' && message.turnSummary ? (
+                <AgentTurnSummaryCard
+                  summary={message.turnSummary}
+                  {...(onOpenFile ? { onOpenFile } : {})}
+                />
+              ) : null}
             </div>
           </div>
         );

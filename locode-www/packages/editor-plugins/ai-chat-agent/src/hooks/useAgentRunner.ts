@@ -6,6 +6,40 @@ import { AgentLoop, type AgentChatClient } from '../agent/agent-loop';
 import { createBuiltinSkillRegistry } from '../skills/registry';
 import { createDefaultToolRegistry } from '../tools/registry';
 
+function describeRunnerStatus(event: AgentLoopEvent): string | null {
+  if (event.type === 'status') {
+    if (event.message === 'Analyzing request') {
+      return '理解需求';
+    }
+    if (event.message.startsWith('Continuing after tool step')) {
+      return '整理结果';
+    }
+    return '处理中';
+  }
+  if (event.type === 'tool_call') {
+    switch (event.toolName) {
+      case 'list_files':
+        return '检查已有文档';
+      case 'read_json':
+        return '读取已有文档';
+      case 'create_json_file':
+        return '创建文档';
+      case 'modify_json':
+      case 'replace_json':
+        return '更新文档';
+      default:
+        return '处理中';
+    }
+  }
+  if (event.type === 'tool_result') {
+    return event.ok ? '整理结果' : `执行失败：${event.summary}`;
+  }
+  if (event.type === 'error') {
+    return `执行失败：${event.message}`;
+  }
+  return null;
+}
+
 export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChatClient) {
   const [isRunning, setIsRunning] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
@@ -37,23 +71,17 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
       const controller = new AbortController();
       controllerRef.current = controller;
       setIsRunning(true);
-      setStatusText('Analyzing request');
+      setStatusText('理解需求');
 
       try {
         return await loop.run({
           ...options,
           signal: controller.signal,
           onEvent: (event: AgentLoopEvent) => {
-            if (event.type === 'status') {
-              setStatusText(event.message);
-            } else if (event.type === 'tool_call') {
-              setStatusText(`Running ${event.toolName}`);
-            } else if (event.type === 'tool_result') {
-              setStatusText(event.summary);
-            } else if (event.type === 'done') {
+            if (event.type === 'done') {
               setStatusText(null);
-            } else if (event.type === 'error') {
-              setStatusText(event.message);
+            } else {
+              setStatusText(describeRunnerStatus(event));
             }
             options.onEvent?.(event);
           },

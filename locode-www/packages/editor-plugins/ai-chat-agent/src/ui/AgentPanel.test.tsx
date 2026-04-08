@@ -20,7 +20,7 @@ function createPersistence(): PluginPersistenceService {
 }
 
 describe('AgentPanel', () => {
-  it('streams a response and persists session settings', async () => {
+  it('shows Chinese onboarding, renders a turn summary, and opens generated files', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({
@@ -39,6 +39,78 @@ describe('AgentPanel', () => {
     );
 
     const persistence = createPersistence();
+    const execute = vi.fn();
+    const pluginContext = {
+      persistence,
+      commands: {
+        execute,
+      },
+      filesystem: {
+        createFile: vi.fn(async () => 'created-orders-page'),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+
+    const responses = [
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"orders","content":{"name":"orders"}}\n</tool>',
+      '已创建 `orders.page.json.txt`。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    expect(screen.getByText('创建一个业务模块')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '创建一个订单页面文档' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('已创建 `orders.page.json.txt`。')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('本轮总结')).toBeInTheDocument();
+    expect(screen.getByText('以下总结基于本轮真实创建/修改的 shadow docs。')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'orders.page.json.txt' }));
+
+    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: 'created-orders-page' });
+    expect(persistence.setJSON).toHaveBeenCalled();
+  });
+
+  it('confirms before clearing conversation', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: [
+            {
+              id: 'demo-model',
+              name: 'Demo Model',
+              provider: 'demo',
+            },
+          ],
+        }),
+      })),
+    );
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+
+    const persistence = createPersistence();
     const pluginContext = {
       persistence,
       filesystem: {
@@ -50,7 +122,7 @@ describe('AgentPanel', () => {
     } satisfies PluginContext;
     const client: AgentChatClient = {
       chatStream: vi.fn(async function* () {
-        yield { delta: 'Created `orders.page.json.txt`.' };
+        yield { delta: '已回复。' };
       }),
     };
 
@@ -60,16 +132,18 @@ describe('AgentPanel', () => {
       expect(screen.getByRole('combobox')).toHaveValue('demo-model');
     });
 
-    fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.change(screen.getByRole('textbox'), {
-      target: { value: 'Create an orders page document' },
+      target: { value: '测试清空确认' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Created `orders.page.json.txt`.')).toBeInTheDocument();
+      expect(screen.getByText('已回复。')).toBeInTheDocument();
     });
 
-    expect(persistence.setJSON).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '清空对话' }));
+
+    expect(confirm).toHaveBeenCalled();
+    expect(screen.getByText('已回复。')).toBeInTheDocument();
   });
 });

@@ -1,10 +1,31 @@
 export type AgentDisplayRole = 'user' | 'assistant' | 'system';
 
+export type AgentSummaryDocType = 'page' | 'api' | 'model' | 'unknown';
+export type AgentSummaryChangeKind = 'created' | 'modified';
+export type AgentTurnStatus = 'completed' | 'completed_no_writes' | 'cancelled' | 'failed';
+
+export interface AgentSummaryFileChange {
+  fileId: string;
+  name: string;
+  docType: AgentSummaryDocType;
+  change: AgentSummaryChangeKind;
+}
+
+export interface AgentTurnSummary {
+  status: AgentTurnStatus;
+  stageLabel: string;
+  outcome: string;
+  changedFiles: AgentSummaryFileChange[];
+  nextSuggestions: string[];
+  notice: string;
+}
+
 export interface AgentDisplayMessage {
   id: string;
   role: AgentDisplayRole;
   content: string;
   timestamp: number;
+  turnSummary?: AgentTurnSummary;
 }
 
 export interface ParsedToolCall {
