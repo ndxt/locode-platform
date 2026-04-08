@@ -1,7 +1,7 @@
 import React from 'react';
 import { Handle, Position, useReactFlow, type NodeProps } from '@xyflow/react';
 import type { TableNode as TypedTableNode, ColumnDef } from '../types';
-import { Key, Plus, X } from 'lucide-react';
+import { Key, Plus, X, Minus } from 'lucide-react';
 import '../styles/er.css';
 
 export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
@@ -51,7 +51,7 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
             background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.6)',
             cursor: 'pointer', padding: '0 4px', display: 'flex', alignItems: 'center'
           }}
-          title="Remove from Canvas"
+          title="从画布移除"
         >
           <X size={14} />
         </button>
@@ -121,6 +121,23 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
                   <option value="DECIMAL(10,2)">DECIMAL(10,2)</option>
                   <option value="BOOLEAN">BOOLEAN</option>
                 </select>
+
+                {/* Inline row delete */}
+                <span
+                  className="er-table-node__row-delete"
+                  onClick={() => {
+                    const nextCols = data.columns.filter((_: ColumnDef, i: number) => i !== index);
+                    updateNodeData(id, { columns: nextCols });
+                  }}
+                  title="删除字段"
+                  style={{
+                    cursor: 'pointer', color: 'var(--color-text-muted)',
+                    opacity: 0, transition: 'opacity 0.15s',
+                    display: 'flex', alignItems: 'center', marginLeft: '2px',
+                  }}
+                >
+                  <Minus size={10} />
+                </span>
               </div>
               
               <Handle
@@ -143,7 +160,7 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
               display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', gap: '4px'
             }}
           >
-            <Plus size={12} /> Add Field
+            <Plus size={12} /> 添加字段
           </button>
         </div>
       </div>

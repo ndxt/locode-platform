@@ -59,19 +59,42 @@ export function RelationEdge({
         }}
       />
       <EdgeLabelRenderer>
-        {selected && (
-          <div
+        <div
+          style={{
+            position: 'absolute',
+            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            pointerEvents: 'all',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
+          {/* Always-visible relation type label */}
+          <span
             style={{
-              position: 'absolute',
-              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-              pointerEvents: 'all',
+              background: 'var(--color-surface, #1e1e1e)',
+              border: `1px solid ${strokeColor}`,
+              color: strokeColor,
+              padding: '1px 6px',
+              borderRadius: '3px',
+              fontSize: '10px',
+              fontWeight: 600,
+              fontFamily: 'var(--font-stack-mono, monospace)',
+              userSelect: 'none',
+              lineHeight: '16px',
             }}
           >
+            {data?.relationType || '1:N'}
+          </span>
+
+          {/* Delete button only when selected */}
+          {selected && (
             <button
               onClick={() => setEdges((eds) => eds.filter((e) => e.id !== id))}
               style={{
-                width: 20,
-                height: 20,
+                width: 18,
+                height: 18,
                 background: '#f5222d',
                 color: 'white',
                 border: 'none',
@@ -80,15 +103,15 @@ export function RelationEdge({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: 10,
+                fontSize: 9,
                 fontWeight: 'bold',
                 boxShadow: '0 2px 4px rgba(0,0,0,0.3)',
               }}
             >
               ✕
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </EdgeLabelRenderer>
     </>
   );

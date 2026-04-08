@@ -246,6 +246,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       const tableName = event.dataTransfer.getData('application/shenbi-table-name');
       if (!type || !reactFlowWrapper.current) return;
 
+      // Guard: prevent duplicate table
+      const alreadyExists = nodes.some(
+        (n) => n.data.tableName === tableName || n.id === `Table_${tableName}`,
+      );
+      if (alreadyExists) {
+        console.warn(`[ER] 表 "${tableName}" 已在画布中，跳过重复添加。`);
+        return;
+      }
+
       const bounds = reactFlowWrapper.current.getBoundingClientRect();
       const position = {
         x: (event.clientX - bounds.left - viewport.x) / viewport.zoom,
@@ -521,6 +530,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       {/* ── Table Manager Drawer ── */}
       {selectedNode && (
         <TableManager
+          key={selectedNode.id}
           node={selectedNode}
           onClose={() => setSelectedNodeId(null)}
           onUpdateColumns={handleUpdateColumns}
