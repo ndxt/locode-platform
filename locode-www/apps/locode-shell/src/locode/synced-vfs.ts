@@ -218,7 +218,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
-    return await this.baseVfs.rename(projectId, nodeId, newName);
+    const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName);
+    if (
+      renamedNode.type !== 'file'
+      || (renamedNode.fileType !== 'page' && renamedNode.fileType !== 'api')
+    ) {
+      return renamedNode;
+    }
+
+    const content = await this.baseVfs.readFile(projectId, nodeId);
+    const existingLink = await loadLocodeDraftLink(projectId, nodeId);
+    await this.ensureFileModule();
+    if (renamedNode.fileType === 'page') {
+      await this.syncPageDraft(projectId, renamedNode, content, existingLink);
+    } else {
+      await this.syncApiDraft(projectId, renamedNode, content, existingLink);
+    }
+    return renamedNode;
   }
 
   async move(

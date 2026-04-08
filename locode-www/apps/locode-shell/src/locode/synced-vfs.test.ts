@@ -76,6 +76,38 @@ function createNode(): FSNodeMetadata {
   };
 }
 
+function createApiNode(): FSNodeMetadata {
+  return {
+    id: 'api-1',
+    name: 'API 1',
+    type: 'file',
+    fileType: 'api',
+    parentId: null,
+    path: '/API 1.api.json',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+function createGatewaySchema(name: string): FileContent {
+  return {
+    type: 'api-gateway',
+    name,
+    nodes: [
+      {
+        id: 'start-1',
+        kind: 'start',
+        label: 'Start',
+        config: {
+          path: '/attendance/list',
+          httpMethod: 'GET',
+        },
+      },
+    ],
+    edges: [],
+  };
+}
+
 function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
   return {
     initialize: vi.fn(async () => undefined),
@@ -168,6 +200,78 @@ describe('LocodeSyncedVfsAdapter', () => {
       fileId: 'page-1',
       syncStatus: 'synced',
       lastSyncedDigest: JSON.stringify(nextContent),
+    }));
+  });
+
+  it('syncs page rename to the remote draft metadata', async () => {
+    const originalNode = createNode();
+    const renamedNode = { ...originalNode, name: 'Page 1 renamed', path: '/Page 1 renamed.page.json' };
+    const baseVfs = createBaseVfs(originalNode);
+    baseVfs.rename = vi.fn(async () => renamedNode);
+    baseVfs.readFile = vi.fn(async () => createPageSchema('Page 1'));
+    const client = { request: vi.fn(async () => ({ pageId: 'remote-page-1' })) };
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'page-1',
+      fileType: 'page',
+      remoteId: 'remote-page-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(createPageSchema('Page 1')),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    const result = await adapter.rename('app-1', 'page-1', 'Page 1 renamed');
+
+    expect(result).toEqual(renamedNode);
+    expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'page-1', 'Page 1 renamed');
+    expect(client.request).toHaveBeenCalledWith('/page/info/draft', expect.objectContaining({
+      method: 'PUT',
+      body: expect.objectContaining({
+        pageId: 'remote-page-1',
+        pageName: 'Page 1 renamed',
+      }),
+    }));
+  });
+
+  it('syncs gateway rename to the remote draft metadata', async () => {
+    const originalNode = createApiNode();
+    const renamedNode = { ...originalNode, name: 'API 1 renamed', path: '/API 1 renamed.api.json' };
+    const baseVfs = createBaseVfs(originalNode);
+    baseVfs.rename = vi.fn(async () => renamedNode);
+    baseVfs.readFile = vi.fn(async () => createGatewaySchema('API 1'));
+    const client = { request: vi.fn(async () => ({ optApiId: 'remote-api-1' })) };
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'api-1',
+      fileType: 'api',
+      remoteId: 'remote-api-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(createGatewaySchema('API 1')),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    const result = await adapter.rename('app-1', 'api-1', 'API 1 renamed');
+
+    expect(result).toEqual(renamedNode);
+    expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'api-1', 'API 1 renamed');
+    expect(client.request).toHaveBeenCalledWith('/dde/info/draft', expect.objectContaining({
+      method: 'PUT',
+      body: expect.objectContaining({
+        optApiId: 'remote-api-1',
+        optName: 'API 1 renamed',
+      }),
     }));
   });
 });
