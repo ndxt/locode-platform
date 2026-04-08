@@ -1,0 +1,160 @@
+.er-table-node {
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  min-width: 200px;
+  font-family: var(--font-stack-mono);
+  font-size: 11px;
+  overflow: hidden;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  transition: border-color 0.1s ease;
+}
+
+.er-table-node--selected {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+.er-table-node__header {
+  background: var(--color-primary);
+  color: white;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.er-table-node__icon {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.er-table-node__body {
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 10, 10, 0.3); /* Dark transparent background like screenshot */
+}
+
+.er-table-node__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  height: 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.er-table-node__row:last-child {
+  border-bottom: none;
+}
+.er-table-node__row:hover {
+  background: rgba(255, 255, 255, 0.05); /* Highlight row on hover */
+}
+
+.er-table-node__row-content {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.er-table-node__col-icon {
+  width: 12px;
+  display: flex;
+  justify-content: center;
+}
+
+.er-table-node__col-name {
+  flex: 1;
+  color: var(--color-text);
+}
+
+.er-table-node__col-type {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+/* React Flow Handle overrides */
+.er-table-node .er-table-node__handle {
+  width: 6px;
+  height: 6px;
+  background-color: var(--color-border);
+  border: 1px solid var(--color-background);
+}
+
+.er-table-node .er-table-node__row-handle {
+  opacity: 0;
+  width: 6px;
+  height: 6px;
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  border: none;
+  transform: translateY(-50%);
+  transition: opacity 0.2s;
+}
+
+/* Show handles only on hover to keep diagram clean */
+.er-table-node:hover .er-table-node__row-handle {
+  opacity: 0.5;
+}
+.er-table-node__row-handle:hover {
+  opacity: 1 !important;
+}
+
+/* Sidebar Styling */
+.database-sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--color-background);
+}
+
+.database-sidebar__header {
+  padding: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.database-sidebar__resource-list {
+  padding: 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+.database-sidebar__resource-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.database-sidebar__resource-item:hover {
+  background: var(--color-surface-hover);
+}
+.database-sidebar__resource-item--active {
+  background: var(--color-surface-active);
+  color: var(--color-primary);
+}
+
+.database-sidebar__tree {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.database-sidebar__tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.database-sidebar__tree-item:hover {
+  background: var(--color-surface-hover);
+}
