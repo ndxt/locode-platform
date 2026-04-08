@@ -16,6 +16,7 @@ import {
   ensureLocodeFileModule,
   getLocodeFileModuleId,
 } from './application';
+import { splitPageSchemaForDraft } from './page-draft-payload';
 
 type LocodeResourceContext = LocodeShellContext & { applicationId: string };
 
@@ -47,6 +48,7 @@ interface PageDraft {
   moduleId: string;
   pageName: string;
   pageDefinition?: unknown;
+  dataStructure?: unknown;
   appPageDefinition?: unknown;
   topUnit?: string;
   appName?: string;
@@ -175,14 +177,15 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     const appInfo = await this.ensureApplicationInfo();
 
     if (fileType === 'page') {
-      const pageDefinition = JSON.stringify(content as Record<string, unknown>);
+      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
       await this.client.request<PageDraft>('/page/info/draft', {
         method: 'POST',
         body: {
           applicationId: this.context.applicationId,
           moduleId,
           pageName: name,
-          pageDefinition,
+          pageDefinition: JSON.stringify(pageDefinition),
+          dataStructure,
           topUnit: appInfo.topUnit,
           appName: appInfo.appName,
         },
@@ -245,13 +248,15 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
     if (node.fileType === 'page') {
       const page = await this.fetchPage(fileId);
+      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(content as PageSchema);
       await this.client.request('/page/info/draft', {
         method: 'PUT',
         body: {
           ...page,
           pageId: fileId,
           pageName: this.extractSchemaName(content, node.name),
-          pageDefinition: JSON.stringify(content),
+          pageDefinition: JSON.stringify(pageDefinition),
+          dataStructure,
         },
       });
       await this.loadTree();

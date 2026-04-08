@@ -1837,7 +1837,6 @@ export function AppShell({
   });
   const canvasDocDispatchRef = React.useRef(canvasDocContext.dispatch);
   canvasDocDispatchRef.current = canvasDocContext.dispatch;
-  const rendererDebugSignatureRef = React.useRef('');
 
   React.useEffect(() => {
     if (!onRendererDocumentDispatchChange) {
@@ -1874,39 +1873,7 @@ export function AppShell({
       | { type?: unknown; nodes?: unknown[]; edges?: unknown[] }
       | undefined;
 
-    if (activeEditorTab.fileType === 'api') {
-      const debugSignature = JSON.stringify({
-        fileId: activeEditorTab.fileId,
-        providerType: providerGatewayDoc?.type,
-        providerNodes: Array.isArray(providerGatewayDoc?.nodes)
-          ? providerGatewayDoc?.nodes.length
-          : undefined,
-        providerEdges: Array.isArray(providerGatewayDoc?.edges)
-          ? providerGatewayDoc?.edges.length
-          : undefined,
-        sessionType: sessionGatewayDoc?.type,
-        sessionNodes: Array.isArray(sessionGatewayDoc?.nodes)
-          ? sessionGatewayDoc?.nodes.length
-          : undefined,
-        sessionEdges: Array.isArray(sessionGatewayDoc?.edges)
-          ? sessionGatewayDoc?.edges.length
-          : undefined,
-      });
-      if (rendererDebugSignatureRef.current !== debugSignature) {
-        rendererDebugSignatureRef.current = debugSignature;
-        console.warn(
-          '[gateway-import-debug] app-shell renderer content',
-          JSON.parse(debugSignature),
-        );
-      }
-    }
-
     if (sessionDoc && sessionDoc !== providerDoc) {
-      if (activeEditorTab.fileType === 'api') {
-        console.warn('[gateway-import-debug] app-shell syncing provider <- session', {
-          fileId: activeEditorTab.fileId,
-        });
-      }
       provider.replaceDocument(sessionDoc as import('@shenbi/editor-core').FileContent);
       return sessionDoc;
     }

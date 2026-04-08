@@ -37,7 +37,29 @@ function createPageSchema(name: string): FileContent {
   return {
     id: name,
     name,
+    state: {
+      loading: { default: false },
+    },
+    params: {
+      id: '{{ route.id }}',
+    },
+    methods: {
+      load: {
+        params: [],
+        body: [],
+      },
+    },
+    lifecycle: {
+      onMount: [],
+    },
+    computed: {
+      total: {
+        deps: ['state.list'],
+        expr: '{{ state.list.length }}',
+      },
+    },
     body: [],
+    dialogs: [],
   };
 }
 
@@ -129,7 +151,17 @@ describe('LocodeSyncedVfsAdapter', () => {
       method: 'PUT',
       body: expect.objectContaining({
         pageId: 'remote-page-1',
-        pageDefinition: nextContent,
+        pageDefinition: {
+          computed: (nextContent as Record<string, unknown>).computed,
+          body: [],
+          dialogs: [],
+        },
+        dataStructure: {
+          state: (nextContent as Record<string, unknown>).state,
+          params: (nextContent as Record<string, unknown>).params,
+          methods: (nextContent as Record<string, unknown>).methods,
+          lifecycle: (nextContent as Record<string, unknown>).lifecycle,
+        },
       }),
     }));
     expect(saveLocodeDraftLinkMock).toHaveBeenCalledWith(expect.objectContaining({

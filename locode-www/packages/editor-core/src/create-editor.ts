@@ -1208,18 +1208,6 @@ function registerTabCommands(
         readOnlyReason,
         generationUpdatedAt,
       } = extractTabSyncStateArgs(args, existingTab.fileType);
-      if (existingTab.fileType === 'api') {
-        const gatewaySchema = schema as { nodes?: unknown[]; edges?: unknown[]; type?: unknown } | undefined;
-        console.warn('[gateway-import-debug] tab.syncState received', {
-          fileId,
-          hasSchema: schema !== undefined,
-          isDirty,
-          activeTabId: tabManager.getActiveTabId(),
-          schemaType: gatewaySchema?.type,
-          nodes: Array.isArray(gatewaySchema?.nodes) ? gatewaySchema?.nodes.length : undefined,
-          edges: Array.isArray(gatewaySchema?.edges) ? gatewaySchema?.edges.length : undefined,
-        });
-      }
       const session = getSessionSnapshot(fileId);
       if (!session) {
         return { synced: false };
@@ -1264,18 +1252,6 @@ function registerTabCommands(
         } else if (typeof isDirty === 'boolean') {
           state.setDirty(isDirty);
         }
-      }
-
-      if (existingTab.fileType === 'api') {
-        const syncedSession = sessions.getSession(fileId);
-        const working = syncedSession?.workingContent as { nodes?: unknown[]; edges?: unknown[]; type?: unknown } | undefined;
-        console.warn('[gateway-import-debug] tab.syncState applied', {
-          fileId,
-          sessionOwner: syncedSession?.owner,
-          sessionType: working?.type,
-          sessionNodes: Array.isArray(working?.nodes) ? working?.nodes.length : undefined,
-          sessionEdges: Array.isArray(working?.edges) ? working?.edges.length : undefined,
-        });
       }
 
       if (dirtyChanged) {

@@ -9,6 +9,7 @@ import type { GatewayDocumentSchema } from '@shenbi/editor-plugin-gateway';
 import type { PageSchema } from '@shenbi/schema';
 import { ensureLocodeFileModule, getLocodeFileModuleId } from './application';
 import { LocodeApiClient } from './client';
+import { splitPageSchemaForDraft } from './page-draft-payload';
 import {
   loadLocodeDraftLink,
   removeLocodeDraftLink,
@@ -31,6 +32,7 @@ interface PageDraftPayload {
   moduleId?: string;
   topUnit?: string;
   pageDefinition?: unknown;
+  dataStructure?: Record<string, unknown>;
   lastUpdator?: string;
   lastUpdateTime?: string;
 }
@@ -258,13 +260,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const remoteId = existingLink?.remoteId ?? node.id;
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
+    const pageSchema = content as PageSchema;
+    const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
     const body: PageDraftPayload = {
       pageId: remoteId,
       pageName: getNodeName(node, content),
       applicationId: this.options.applicationId,
       moduleId: getLocodeFileModuleId(this.options.applicationId),
       ...(topUnit ? { topUnit } : {}),
-      pageDefinition: content,
+      pageDefinition,
+      dataStructure,
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,
     };

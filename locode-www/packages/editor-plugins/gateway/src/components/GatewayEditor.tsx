@@ -22,15 +22,6 @@ function getDocumentSignature(document: GatewayDocumentSchema): string {
   return JSON.stringify(document);
 }
 
-function summarizeGatewayDocument(document: GatewayDocumentSchema) {
-  return {
-    id: document.id,
-    type: document.type,
-    nodes: document.nodes.length,
-    edges: document.edges.length,
-  };
-}
-
 export interface GatewayEditorProps {
   /** Document schema from .api.json (if existing file) */
   documentSchema?: GatewayDocumentSchema;
@@ -180,7 +171,6 @@ export function GatewayEditor({
         lastLocalDocumentRef.current = null;
         return;
       }
-      console.warn('[gateway-import-debug] gateway-editor apply history->graph', summarizeGatewayDocument(history.document));
       const graph = gatewayDocumentToGraph(history.document);
       setNodes(graph.nodes);
       setEdges(graph.edges);
@@ -204,10 +194,6 @@ export function GatewayEditor({
         : undefined;
 
       if (incomingSignature === currentSignature || incomingSignature === lastLocalSignature) {
-        console.warn('[gateway-import-debug] gateway-editor ignore same-file echo', {
-          fileId: incomingFileId,
-          reason: incomingSignature === currentSignature ? 'same-as-history' : 'same-as-last-local',
-        });
         return;
       }
 
@@ -216,14 +202,12 @@ export function GatewayEditor({
         historyCommitTimerRef.current = null;
       }
       lastLocalDocumentRef.current = null;
-      console.warn('[gateway-import-debug] gateway-editor accept same-file external update', summarizeGatewayDocument(nextDocument));
       history.reset(nextDocument);
       return;
     }
 
     currentFileIdRef.current = incomingFileId;
     lastLocalDocumentRef.current = null;
-    console.warn('[gateway-import-debug] gateway-editor file switched reset', summarizeGatewayDocument(nextDocument));
     history.reset(nextDocument);
   }, [incomingFileId, documentSchema, fallbackDocument, history.reset]);
 
@@ -358,7 +342,6 @@ export function GatewayEditor({
 
     lastLocalDocumentRef.current = nextDocument;
     history.pushState(nextDocument);
-    console.warn('[gateway-import-debug] gateway-editor local document changed', summarizeGatewayDocument(nextDocument));
     documentContext?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
 
     // Schedule a fallback commit. For continuous interactions (drag/pan),
