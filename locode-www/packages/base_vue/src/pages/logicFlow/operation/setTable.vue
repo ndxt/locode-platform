@@ -9,11 +9,11 @@
     <template #title>
       <a-tabs v-model:activeKey="mode" :tabBarStyle="{ margin: 0 }">
         <a-tab-pane key="1" tab="表结构设计" />
-        <a-tab-pane key="2" tab="元数据维护" :disabled="!row" />
-        <a-tab-pane key="3" tab="数据管理" :disabled="!row" />
+        <a-tab-pane key="2" tab="元数据维护" :disabled="formData?.publishStatus !== 'S'" />
+        <a-tab-pane key="3" tab="数据管理" :disabled="formData?.publishStatus !== 'S'" />
       </a-tabs>
     </template>
-    <ResetTable v-if="mode === '1'" ref="ResetTableRef" :loading="loading" :formData="formData" LF />
+    <ResetTable v-if="mode === '1'" ref="ResetTableRef" :loading="loading" :formData="formData" />
     <UpdateTable v-else-if="mode === '2'" ref="UpdateTableRef" :loading="loading" :formData="formData" />
     <UpdateMetadata v-else-if="mode === '3'" ref="UpdateMetadataRef" :loading="loading" :formData="formData" />
     <template #footer>
@@ -44,12 +44,14 @@ const mode = ref('1');
 const formData = reactive({});
 const after = async (read) => {
   mode.value = '1'
-  const {  row } = props;
+  const { row } = props;
   if (row) {
     const { code, data } = await tableApi.get(row.tableId);
     if (code === 0) {
       Object.assign(formData, data);
     }
+  } else {
+    Object.assign(formData, { publishStatus: 'N' });
   }
   read();
 };

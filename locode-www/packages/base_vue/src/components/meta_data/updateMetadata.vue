@@ -6,10 +6,12 @@
         :labelCol="{ span: 4 }" />
     </div>
     <div class="right">
-      <SetFieldData :fieldOptions="fieldOptions" />
+      <div style="margin-bottom: 10px;">
+        <SetFieldData :parent="formData" :fieldOptions="fieldOptions" />
+      </div>
       <Table ref="TableRef" :trendsColumn="fieldColumns" :query="metaDataApi.list">
         <template #operation="row">
-          <SetFieldData :fieldOptions="fieldOptions" :row="row" @ok="reload" />
+          <SetFieldData :parent="formData" :fieldOptions="fieldOptions" :row="row" @ok="reload" />
           <a-popconfirm :title="`删除（${row.relationName}）？`" @confirm="remove(row)" placement="topRight">
             <DeleteOutlined class="red" />
           </a-popconfirm>

@@ -2,7 +2,7 @@
   <!--  新建/重构表  -->
   <div class="panel_div">
     <div class="left">
-      <Form ref="FormRef" :items="resetTableItem({ LF, formData })" :data="formData" :disabled="loading"
+      <Form ref="FormRef" :items="resetTableItem({ formData })" :data="formData" :disabled="loading"
         :labelCol="{ span: 4 }">
         <template #tableName>
           <a-input v-model:value="formData.tableName">
@@ -41,7 +41,6 @@ import SetFieldCode from './operation/setFieldCode.vue'
 const props = defineProps({
   loading: { type: Boolean, default: false },
   formData: { type: Object, default: () => { } },
-  LF: { type: Boolean, default: false },
 })
 const FormRef = ref(null)
 const store = useStore()

@@ -56,27 +56,6 @@ export default createStore({
     appInfo: {},
     dict: {
       // 以下暂时写死，其它字典会发请求后暂存
-      DATABASE_CATEGORY: [
-        { dataCode: 'D', dataValue: '关系型数据库' },
-        { dataCode: 'H', dataValue: 'Restful服务' },
-        { dataCode: 'F', dataValue: 'FTP服务' },
-        { dataCode: 'M', dataValue: 'MongoDb' },
-        { dataCode: 'R', dataValue: 'Redis' },
-        { dataCode: 'E', dataValue: 'ES' },
-        { dataCode: 'K', dataValue: 'Kafka' },
-        { dataCode: 'L', dataValue: '邮件服务' },
-        { dataCode: 'I', dataValue: 'IM服务' },
-      ],
-      DATABASE_TYPE: [
-        { dataCode: 'MySQL', dataValue: 'MySQL' },
-        { dataCode: 'PostgreSQL', dataValue: 'PostgreSQL' },
-        { dataCode: 'ORACLE', dataValue: 'Oracle' },
-        { dataCode: 'DM', dataValue: '达梦' },
-        { dataCode: 'SQLServer', dataValue: 'SQLServer' },
-        { dataCode: 'DB2', dataValue: 'DB2' },
-        { dataCode: 'ClickHouse', dataValue: 'ClickHouse（焦点）' },
-        { dataCode: 'kingbase', dataValue: '人大金仓' },
-      ],
       FIELD_TYPE: [
         { dataCode: 'identity', dataValue: '自增主键' },
         { dataCode: 'object', dataValue: 'JSON对象' },

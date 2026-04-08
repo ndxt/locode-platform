@@ -102,7 +102,7 @@ export const settingItems = {
       key: 'serviceType',
       label: '类型',
       type: 'DictSelect',
-      property: { catalogCode: 'DATABASE_CATEGORY', onChange: reload, style: { width: '180px' } },
+      property: { catalogCode: 'serviceType', onChange: reload, style: { width: '180px' } },
     },
     ...buttonItem,
   ],

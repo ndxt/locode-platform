@@ -82,7 +82,9 @@
     </a-form>
 
     <Table v-show="current === 1" expandRowByClick ref="TableRef" columnName="templateDatabaseColumn">
-      <template #sourceType="row">{{ typeDesc(row.sourceType) }}</template>
+      <template #sourceType="row">
+        <DictSelect v-model:value="row.sourceType" readonly catalogCode="serviceType" />
+      </template>
       <template #databaseUrl="row">
         <ResourceSelect v-model="row.mapDataCode" label="资源" style="width: 100%;" :sourceType="row.sourceType"
           @change="(val, option) => row.more = option" />
@@ -95,7 +97,9 @@
         <template v-if="more">
           <a-descriptions :column="2" :labelStyle="{ width: '80px' }">
             <a-descriptions-item label="资源名">{{ more.databaseName }}</a-descriptions-item>
-            <a-descriptions-item label="资源类型">{{ typeDesc(more.sourceType) }}</a-descriptions-item>
+            <a-descriptions-item label="资源类型">
+              <DictSelect v-model:value="more.sourceType" readonly catalogCode="serviceType" />
+            </a-descriptions-item>
             <a-descriptions-item label="用户名">{{ more.username }}</a-descriptions-item>
             <a-descriptions-item label="更新时间">{{ more.lastModifyDate }}</a-descriptions-item>
           </a-descriptions>
@@ -143,14 +147,13 @@ import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApipi, tempAsk } from '@/api'
 import { checkLogin } from '../commons/utils'
-import { Modal, Table } from '@/components'
+import { Modal, Table, DictSelect } from '@/components'
 import { getCache } from '@/utils'
 
 const emit = defineEmits(['ok'])
 const store = useStore()
 const userInfo = computed(() => store.state.user.userInfo)
 const osInfo = computed(() => store.state.appInfo.osInfo)
-const typeDesc = type => store.state.databaseType.find(d => d.value === type)?.label || ''
 const headers = computed(() => {
   return { 'x-auth-token': getCache('accessToken') || '' }
 })

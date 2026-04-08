@@ -11,9 +11,8 @@
             <template #operation="row">
                 <template v-if="isSA">
                     <SetDict :row="row" @ok="reload" />
-                    <a-popconfirm v-if="!['S', 'F'].includes(row.catalogStyle)" :title="`删除字典（${row.catalogName}）？`"
-                        @confirm="remove(row)" placement="topRight">
-                        <DeleteOutlined class="red" />
+                    <a-popconfirm :title="`删除字典（${row.catalogName}）？`" @confirm="remove(row)" placement="topRight">
+                        <DeleteOutlined v-if="!['S', 'F'].includes(row.catalogStyle)" class="red" />
                     </a-popconfirm>
                 </template>
             </template>

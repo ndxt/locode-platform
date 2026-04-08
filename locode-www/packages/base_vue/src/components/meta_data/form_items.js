@@ -5,8 +5,8 @@ const dataService = (readonly = true) => ({
   validate: !readonly,
   property: { readonly },
 })
-export const resetTableItem = ({ LF, formData } = {}) => [
-  dataService(!(LF && ['N', 'W'].includes(formData?.publishStatus))),
+export const resetTableItem = ({ formData } = {}) => [
+  dataService(!['N', 'W'].includes(formData?.publishStatus)),
   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
   { key: 'tableName', label: '代码', type: 'Input', validate: true },
   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
@@ -61,4 +61,9 @@ export const setFieldRelItem = ({ tableOptions }) => [
   },
   { key: 'relationName', label: '名称', type: 'Input', validate: true },
   { key: 'relationComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+]
+export const setFieldDataItem = ({ fieldItems }) => [
+  dataService(),
+  { key: 'tableLabel', label: '表', readonly: true },
+  ...fieldItems,
 ]
