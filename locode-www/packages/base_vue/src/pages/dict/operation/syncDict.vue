@@ -3,8 +3,8 @@
     <template #icon>
       <a-button class="orange">同步</a-button>
     </template>
-    <Form ref="FormRef" :items="syncDictItem({ tableOptions, keyOptions, changeRes, changeTable })" :data="formData"
-      :disabled="loading" :labelCol="{ span: 4 }" />
+    <Form ref="FormRef" :items="syncDictItem({ formData, tableOptions, keyOptions, changeRes, changeTable })"
+      :data="formData" :disabled="loading" :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
