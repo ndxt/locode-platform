@@ -21,6 +21,7 @@ import {
   Download,
   Monitor,
   Gitlab,
+  DatabaseZap,
 } from 'lucide-react';
 import {
   type SupportedLocale,
@@ -76,6 +77,8 @@ interface TitleBarProps {
   onNewProject?: (() => void) | undefined;
   /** Clone Repository action */
   onCloneRepository?: (() => void) | undefined;
+  /** Clear local IndexedDB data */
+  onClearLocalDatabases?: (() => void) | undefined;
 }
 
 export function TitleBar({
@@ -109,6 +112,7 @@ export function TitleBar({
   onSwitchProject,
   onNewProject,
   onCloneRepository,
+  onClearLocalDatabases,
 }: TitleBarProps) {
   const { t } = useTranslation('editorUi');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -337,6 +341,17 @@ export function TitleBar({
         >
           {isMaximized ? <Minimize size={16} /> : <Maximize size={16} />}
         </button>
+
+        {onClearLocalDatabases ? (
+          <button
+            onClick={onClearLocalDatabases}
+            className="p-1.5 rounded transition-colors text-red-400 hover:text-red-300 hover:bg-red-500/12"
+            title="清除本地数据库"
+            aria-label="清除本地数据库"
+          >
+            <DatabaseZap size={16} />
+          </button>
+        ) : null}
 
         <div className="relative" ref={languageDropdownRef}>
           <button

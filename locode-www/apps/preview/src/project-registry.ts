@@ -207,6 +207,53 @@ export async function clearActiveProject(): Promise<void> {
   });
 }
 
+function deleteDatabase(name: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error(`Delete database blocked: ${name}`));
+  });
+}
+
+export async function clearAllPreviewIndexedDatabases(
+  knownProjectIds: string[] = [],
+): Promise<void> {
+  const dbFactory = indexedDB as IDBFactory & {
+    databases?: () => Promise<Array<{ name?: string }>>;
+  };
+  const databaseNames = new Set<string>();
+
+  if (typeof dbFactory.databases === 'function') {
+    try {
+      const databases = await dbFactory.databases();
+      for (const database of databases) {
+        if (!database.name) {
+          continue;
+        }
+        if (
+          database.name === DB_NAME
+          || database.name.startsWith('shenbi-vfs-')
+        ) {
+          databaseNames.add(database.name);
+        }
+      }
+    } catch {
+      // Fall back to known names below.
+    }
+  }
+
+  databaseNames.add(DB_NAME);
+  for (const projectId of knownProjectIds) {
+    if (projectId) {
+      databaseNames.add(`shenbi-vfs-${projectId}`);
+    }
+  }
+
+  dbPromise = null;
+  await Promise.all(Array.from(databaseNames).map((name) => deleteDatabase(name).catch(() => undefined)));
+}
+
 // ---------------------------------------------------------------------------
 // Test utilities
 // ---------------------------------------------------------------------------

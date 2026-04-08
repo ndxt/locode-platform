@@ -177,19 +177,20 @@ const PROJECT_CATEGORIES: ProjectTypeCategory[] = [
 ];
 
 export interface ProjectManagerDialogProps {
-  open: boolean;
-  activeProjectId: string;
-  gitlabUser: { username: string } | null;
-  gitlabService: PreviewGitLabService;
-  onClose: () => void;
-  onSelectProject: (config: ActiveProjectConfig) => void;
-  onDeleteProject: (projectId: string) => void;
-}
+    open: boolean;
+    activeProjectId: string;
+    gitlabUser: { username: string } | null;
+    gitlabService: PreviewGitLabService;
+    onClose: () => void;
+    onSelectProject: (config: ActiveProjectConfig) => void;
+    onDeleteProject: (projectId: string) => void;
+    onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
+  }
 
 export function ProjectManagerDialog({
   open, activeProjectId, gitlabUser,
   gitlabService,
-  onClose, onSelectProject, onDeleteProject,
+  onClose, onSelectProject, onDeleteProject, onCreateProject,
 }: ProjectManagerDialogProps) {
   const [tab, setTab] = useState<Tab>('projects');
   const [projects, setProjects] = useState<ActiveProjectConfig[]>([]);
@@ -198,6 +199,7 @@ export function ProjectManagerDialog({
   const [gitlabProjects, setGitlabProjects] = useState<PreviewGitLabProject[]>([]);
   const [cloning, setCloning] = useState<number | null>(null);
   const [authStatus, setAuthStatus] = useState<{ authenticated: boolean; defaultGroupId?: number } | null>(null);
+  const [creatingProject, setCreatingProject] = useState(false);
   // Create tab state
   const [createStep, setCreateStep] = useState<CreateStep>('template');
   const [activeCategoryId, setActiveCategoryId] = useState(PROJECT_CATEGORIES[0]?.id ?? '');
@@ -233,16 +235,22 @@ export function ProjectManagerDialog({
       .catch(() => setGitlabProjects([]));
   }, [authStatus?.authenticated, authStatus?.defaultGroupId, cloneSearch, gitlabService, open, tab]);
 
-  const handleCreate = useCallback(() => {
-    if (!newName.trim()) return;
-    const config = createLocalProjectConfig(newName.trim());
-    void upsertProjectInList(config);
-    onSelectProject(config);
-    setNewName('');
-    setCreateStep('template');
-    setSelectedTemplateId(null);
-    onClose();
-  }, [newName, onSelectProject, onClose]);
+  const handleCreate = useCallback(async () => {
+    if (!newName.trim() || creatingProject) return;
+    setCreatingProject(true);
+    try {
+      const localConfig = createLocalProjectConfig(newName.trim());
+      const nextConfig = onCreateProject ? await onCreateProject(localConfig) : localConfig;
+      await upsertProjectInList(nextConfig);
+      onSelectProject(nextConfig);
+      setNewName('');
+      setCreateStep('template');
+      setSelectedTemplateId(null);
+      onClose();
+    } finally {
+      setCreatingProject(false);
+    }
+  }, [creatingProject, newName, onCreateProject, onSelectProject, onClose]);
 
   const handleClone = useCallback(async (project: PreviewGitLabProject) => {
     setCloning(project.id);
@@ -420,7 +428,8 @@ export function ProjectManagerDialog({
                 <div>
                   <button
                     onClick={() => setCreateStep('template')}
-                    style={{ background: 'none', border: 'none', color: color.accent, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, marginBottom: 12, padding: 0 }}
+                    disabled={creatingProject}
+                    style={{ background: 'none', border: 'none', color: color.accent, cursor: creatingProject ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, marginBottom: 12, padding: 0, opacity: creatingProject ? 0.5 : 1 }}
                   >
                     <ArrowLeft size={14} /> 返回选择模板
                   </button>
@@ -433,7 +442,7 @@ export function ProjectManagerDialog({
                     placeholder="输入项目名称..."
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleCreate(); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !creatingProject) handleCreate(); }}
                     autoFocus
                   />
                   <div style={{ marginTop: 12, fontSize: 12, color: color.textDim }}>
@@ -453,8 +462,12 @@ export function ProjectManagerDialog({
                     下一步
                   </button>
                 ) : (
-                  <button style={S.btn} onClick={handleCreate} disabled={!newName.trim()}>
-                    <Check size={14} /> 创建项目
+                  <button
+                    style={{ ...S.btn, opacity: !newName.trim() || creatingProject ? 0.4 : 1, cursor: !newName.trim() || creatingProject ? 'not-allowed' : 'pointer' }}
+                    onClick={handleCreate}
+                    disabled={!newName.trim() || creatingProject}
+                  >
+                    <Check size={14} /> {creatingProject ? '创建中...' : '创建项目'}
                   </button>
                 )}
               </div>

@@ -27,6 +27,7 @@ export interface WelcomeScreenProps {
   gitlabUser: { username: string; avatarUrl?: string } | null;
   gitlabService: PreviewGitLabService;
   onSelectProject: (config: ActiveProjectConfig) => void;
+  onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
   /** Start in a specific mode (e.g. 'clone') */
   initialMode?: Mode | undefined;
   /** Called when user dismisses the overlay (only for non-first-launch usage) */
@@ -303,7 +304,14 @@ interface ProjectTypeCategory {
 // WelcomeScreen Component
 // ---------------------------------------------------------------------------
 
-export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, initialMode, onClose }: WelcomeScreenProps) {
+export function WelcomeScreen({
+  gitlabUser,
+  gitlabService,
+  onSelectProject,
+  onCreateProject,
+  initialMode,
+  onClose,
+}: WelcomeScreenProps) {
   const { t } = useTranslation('preview');
 
   const PROJECT_CATEGORIES: ProjectTypeCategory[] = [
@@ -344,6 +352,7 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
   const [cloneProjects, setCloneProjects] = useState<PreviewGitLabProject[]>([]);
   const [cloneProjectsLoading, setCloneProjectsLoading] = useState(false);
   const [cloningId, setCloningId] = useState<number | null>(null);
+  const [creatingProject, setCreatingProject] = useState(false);
 
   // Load recent projects
   useEffect(() => {
@@ -398,12 +407,21 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
       .finally(() => setCloneProjectsLoading(false));
   }, [mode, cloneAuthStatus?.authenticated, cloneAuthStatus?.defaultGroupId, cloneSearch, gitlabService]);
 
-  const handleCreate = useCallback(() => {
+  const handleCreate = useCallback(async () => {
+    if (creatingProject) {
+      return;
+    }
     const name = newName.trim() || t('welcome.create.blankProject');
-    const config = createLocalProjectConfig(name);
-    void upsertProjectInList(config);
-    onSelectProject(config);
-  }, [newName, onSelectProject, t]);
+    setCreatingProject(true);
+    try {
+      const localConfig = createLocalProjectConfig(name);
+      const nextConfig = onCreateProject ? await onCreateProject(localConfig) : localConfig;
+      await upsertProjectInList(nextConfig);
+      onSelectProject(nextConfig);
+    } finally {
+      setCreatingProject(false);
+    }
+  }, [creatingProject, newName, onCreateProject, onSelectProject, t]);
 
   const handleOpenProject = useCallback((config: ActiveProjectConfig) => {
     void upsertProjectInList({ ...config, lastOpenedAt: Date.now() });
@@ -594,7 +612,7 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                     placeholder={t('welcome.templates.blank')}
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleCreate(); if (e.key === 'Escape') setCreateStep('template'); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !creatingProject) handleCreate(); if (e.key === 'Escape' && !creatingProject) setCreateStep('template'); }}
                     style={{
                       padding: '10px 14px',
                       borderRadius: 6,
@@ -649,10 +667,12 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                   <button
                     type="button"
                     onClick={() => setCreateStep('template')}
+                    disabled={creatingProject}
                     style={{
                       padding: '8px 20px', borderRadius: 6, border: '1px solid var(--color-border-ide)',
                       background: 'transparent', color: 'var(--color-text-secondary)',
                       fontSize: 13, fontWeight: 500, cursor: 'pointer',
+                      opacity: creatingProject ? 0.5 : 1,
                     }}
                   >
                     {t('welcome.create.back')}
@@ -660,16 +680,16 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                   <button
                     type="button"
                     onClick={handleCreate}
-                    disabled={!newName.trim()}
+                    disabled={!newName.trim() || creatingProject}
                     style={{
                       padding: '8px 24px', borderRadius: 6, border: 'none',
                       background: 'var(--color-primary)', color: 'var(--color-text-inverse)',
                       fontSize: 13, fontWeight: 600,
-                      cursor: newName.trim() ? 'pointer' : 'not-allowed',
-                      opacity: newName.trim() ? 1 : 0.4,
+                      cursor: newName.trim() && !creatingProject ? 'pointer' : 'not-allowed',
+                      opacity: newName.trim() && !creatingProject ? 1 : 0.4,
                     }}
                   >
-                    {t('welcome.create.finish')}
+                    {creatingProject ? '创建中...' : t('welcome.create.finish')}
                   </button>
                 </>
               )}

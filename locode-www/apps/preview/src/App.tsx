@@ -26,6 +26,7 @@ import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
+import { clearAllPreviewIndexedDatabases } from './project-registry';
 import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
@@ -57,6 +58,8 @@ import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
 import { LocodeBackendVfsAdapter } from '../../locode-shell/src/locode/backend-vfs';
 import { LocodeLoginDialog } from './locode/LocodeLoginDialog';
 import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
+import { createAndHydrateLocodeApplication } from '../../locode-shell/src/locode/application';
+import { LocodeApiClient } from '../../locode-shell/src/locode/client';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
@@ -78,6 +81,7 @@ export interface PreviewShellAppProps {
   userAvatarUrl?: string;
   userName?: string;
   onLogout?: () => void;
+  onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
 }
 
 export function PreviewShellApp({
@@ -92,6 +96,7 @@ export function PreviewShellApp({
   userAvatarUrl,
   userName,
   onLogout,
+  onCreateProject,
 }: PreviewShellAppProps = {}) {
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
   // After GitLab OAuth completes, the redirect_uri points back to our app.
@@ -595,6 +600,33 @@ export function PreviewShellApp({
     setShowWelcomeOverride(true);
     setWelcomeInitialMode('clone');
   }, []);
+  const handleClearLocalDatabases = useCallback(async () => {
+    antd.Modal.confirm({
+      title: '确认清除本地数据库？',
+      content: '这会删除所有本地 IndexedDB 项目数据和项目注册表，且不可恢复。确认后页面会自动刷新。',
+      okText: '确认清除',
+      okType: 'danger',
+      cancelText: '取消',
+      maskClosable: false,
+      centered: true,
+      async onOk() {
+        const projects = await loadProjectList();
+        const knownProjectIds = Array.from(
+          new Set(
+            projects.flatMap((project) => {
+              const ids = [project.id, project.vfsProjectId];
+              return ids.filter((value): value is string => typeof value === 'string' && value.length > 0);
+            }),
+          ),
+        );
+        await clearAllPreviewIndexedDatabases(knownProjectIds);
+        antd.message.success('本地数据库已清除，正在刷新页面');
+        window.setTimeout(() => {
+          window.location.href = window.location.pathname;
+        }, 300);
+      },
+    });
+  }, []);
 
   return (
     <>
@@ -647,6 +679,7 @@ export function PreviewShellApp({
         onSwitchProject={disableProjectChrome ? undefined : handleSwitchProject}
         onNewProject={disableProjectChrome ? undefined : handleCreateProject}
         onCloneRepository={disableProjectChrome ? undefined : handleCloneRepository}
+        onClearLocalDatabases={handleClearLocalDatabases}
         sidebarProps={{
           contracts: builtinContracts,
           treeNodes: canvasState.treeNodes,
@@ -763,6 +796,7 @@ export function PreviewShellApp({
             shellGenerationLock={workspaceState.shellGenerationLock}
             onUndo={workspaceState.handleUndoGuarded}
             onRedo={workspaceState.handleRedoGuarded}
+            onClearLocalDatabases={handleClearLocalDatabases}
           />
         }
       >
@@ -801,6 +835,7 @@ export function PreviewShellApp({
             onClose={() => setShowProjectManager(false)}
             onSelectProject={projectState.handleSelectProject}
             onDeleteProject={projectState.handleDeleteProject}
+            onCreateProject={onCreateProject}
           />
         )}
       </AppShell>
@@ -810,6 +845,7 @@ export function PreviewShellApp({
         <WelcomeScreen
           gitlabUser={projectState.gitlabUser}
           gitlabService={services.gitlab}
+          onCreateProject={onCreateProject}
           onSelectProject={(config) => {
             projectState.handleSelectProject(config);
             setShowWelcomeOverride(false);
@@ -834,12 +870,37 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   const { custom, closeCustom, DialogPortal } = useDialog();
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
+  const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const vfs = useMemo(
     () => (hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
       ? new LocodeBackendVfsAdapter(context)
       : null),
     [auth.state.status, context],
   );
+  const handleCreateLocodeProject = useCallback(async (config: ActiveProjectConfig) => {
+    try {
+      const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
+        applicationId: config.id ?? config.vfsProjectId,
+        appName: config.projectName,
+        ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+        ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
+        createTime: new Date().toISOString(),
+        ...(auth.state.user?.userCode ? { projectManager: auth.state.user.userCode } : {}),
+      });
+      return {
+        ...config,
+        ...(createdApp.applicationId ? { applicationId: createdApp.applicationId } : {}),
+        ...(createdApp.appName ? { displayName: createdApp.appName } : {}),
+      };
+    } catch (error) {
+      antd.message.warning(
+        error instanceof Error && error.message
+          ? `应用创建失败，已保留本地项目：${error.message}`
+          : '应用创建失败，已保留本地项目',
+      );
+      return config;
+    }
+  }, [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient]);
   const previewProps = {
     workspaceId: 'shenbi-locode-shell',
     ...(vfs ? { vfsAdapter: vfs } : {}),
@@ -858,6 +919,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     onLogout: () => {
       void auth.logout();
     },
+    onCreateProject: handleCreateLocodeProject,
   } satisfies PreviewShellAppProps;
 
   useEffect(() => {

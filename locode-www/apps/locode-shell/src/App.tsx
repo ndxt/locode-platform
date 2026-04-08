@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Spin } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
 import { PreviewShellApp } from '../../preview/src/App';
+import type { ActiveProjectConfig } from '../../preview/src/constants';
 import { parseLocodeShellContext } from './locode/context';
 import { LocodeBackendVfsAdapter } from './locode/backend-vfs';
 import { LocodeLoginDialog } from '../../preview/src/locode/LocodeLoginDialog';
 import { useLocodeAuth } from './locode/auth';
+import { createAndHydrateLocodeApplication } from './locode/application';
+import { LocodeApiClient } from './locode/client';
 
 const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
 
@@ -20,12 +23,37 @@ export function App() {
   const { custom, closeCustom, DialogPortal } = useDialog();
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
+  const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const vfs = useMemo(
     () => (hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
       ? new LocodeBackendVfsAdapter(context)
       : null),
     [auth.state.status, context],
   );
+  const handleCreateLocodeProject = useCallback(async (config: ActiveProjectConfig) => {
+    try {
+      const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
+        applicationId: config.id ?? config.vfsProjectId,
+        appName: config.projectName,
+        ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+        ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
+        createTime: new Date().toISOString(),
+        ...(auth.state.user?.userCode ? { projectManager: auth.state.user.userCode } : {}),
+      });
+      return {
+        ...config,
+        ...(createdApp.applicationId ? { applicationId: createdApp.applicationId } : {}),
+        ...(createdApp.appName ? { displayName: createdApp.appName } : {}),
+      };
+    } catch (error) {
+      message.warning(
+        error instanceof Error && error.message
+          ? `应用创建失败，已保留本地项目：${error.message}`
+          : '应用创建失败，已保留本地项目',
+      );
+      return config;
+    }
+  }, [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient]);
 
   useEffect(() => {
     if (auth.state.status === 'unauthenticated') {
@@ -86,6 +114,7 @@ export function App() {
     onLogout: () => {
       void auth.logout();
     },
+    onCreateProject: handleCreateLocodeProject,
     ...(context.moduleName || context.resourceTypeLabel
       ? { subtitle: context.moduleName || context.resourceTypeLabel }
       : {}),

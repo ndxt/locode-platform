@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocodeShellContext } from './context';
-import { LocodeApiClient, clearLocodeAuthCache } from './client';
+import { LocodeApiClient, clearLocodeAuthCache, setAccessToken } from './client';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 
 export interface LocodeSessionUser {
   displayName: string;
   loginName: string;
+  userCode?: string;
   avatarUrl?: string;
   raw: Record<string, unknown>;
 }
@@ -74,10 +75,12 @@ function normalizeUser(payload: unknown): LocodeSessionUser {
     'email',
     'phoneNumber',
   ]) ?? displayName;
+  const userCode = firstString(raw, ['userCode', 'loginName', 'username']);
   const avatarUrl = firstString(raw, ['avatarUrl', 'headImage', 'iconUri', 'photo']);
   return {
     displayName,
     loginName,
+    ...(userCode ? { userCode } : {}),
     ...(avatarUrl ? { avatarUrl } : {}),
     raw,
   };
@@ -149,10 +152,15 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
       if (refreshTicketRef.current !== ticket) {
         return false;
       }
+      const nextUser = normalizeUser(userResponse);
+      const nextLoginInfo = normalizeLoginInfo(loginInfoResponse);
+      if (nextLoginInfo.accessToken) {
+        setAccessToken(nextLoginInfo.accessToken);
+      }
       setState({
         status: 'authenticated',
-        user: normalizeUser(userResponse),
-        loginInfo: normalizeLoginInfo(loginInfoResponse),
+        user: nextUser,
+        loginInfo: nextLoginInfo,
       });
       return true;
     } catch {
@@ -202,6 +210,8 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
       username: payload.username,
       password: payload.password,
       checkCode: payload.checkCode ?? '',
+      autoLogin: true,
+      loginSource: 'shenbi',
       ...(payload.mode === 'ldap' && payload.directoryId
         ? { directoryId: payload.directoryId }
         : {}),

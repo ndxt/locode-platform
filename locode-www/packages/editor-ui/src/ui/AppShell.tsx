@@ -171,6 +171,8 @@ interface AppShellProps {
   onNewProject?: (() => void) | undefined;
   /** Clone Repository action from the TitleBar dropdown */
   onCloneRepository?: (() => void) | undefined;
+  /** Clear local IndexedDB data from the TitleBar */
+  onClearLocalDatabases?: (() => void) | undefined;
   /** Called when user creates a new project from the wizard */
   onCreateProject?: ((categoryId: string, templateId: string) => void) | undefined;
   /** Custom project categories for the new project wizard */
@@ -391,6 +393,7 @@ export function AppShell({
   onSwitchProject,
   onNewProject,
   onCloneRepository,
+  onClearLocalDatabases,
   onCreateProject,
   projectCategories,
 }: AppShellProps) {
@@ -2104,6 +2107,7 @@ export function AppShell({
         onSwitchProject={onSwitchProject}
         onNewProject={onNewProject}
         onCloneRepository={onCloneRepository}
+        onClearLocalDatabases={onClearLocalDatabases}
       />
 
       {/* Main Container */}

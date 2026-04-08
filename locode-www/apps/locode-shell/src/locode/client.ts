@@ -32,6 +32,7 @@ export function clearLocodeAuthCache(): void {
   delete cache.accessToken;
   delete cache.user;
   delete cache.loginInfo;
+  delete cache.currentApplication;
   localStorage.setItem('locode2_store', JSON.stringify(cache));
 }
 
