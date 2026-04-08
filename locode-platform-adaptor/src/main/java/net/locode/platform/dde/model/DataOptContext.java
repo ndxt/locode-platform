@@ -165,7 +165,7 @@ public class DataOptContext {
         }
         UserInfo userDetails = this.getCurrentUser();
         if(userDetails != null ) {
-            objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.toJsonWithoutSensitive());
+            objectMap.put(ConstantValue.SESSION_DATA_TAG, userDetails.getUserName() +"(" +userDetails.getUserCode() +")");
            //objectMap.put("currentUnit", userDetails.getCurrentUnitCode());
         }
         return objectMap.toJSONString();
