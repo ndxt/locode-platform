@@ -122,6 +122,8 @@ describe('useWorkspaceHost', () => {
         success: vi.fn(),
       },
       activeDocument: {
+        fileId: 'page-1',
+        fileType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -187,6 +189,8 @@ describe('useWorkspaceHost', () => {
         success: vi.fn(),
       },
       activeDocument: {
+        fileId: 'page-1',
+        fileType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -248,6 +252,8 @@ describe('useWorkspaceHost', () => {
         success: vi.fn(),
       },
       activeDocument: {
+        fileId: 'page-1',
+        fileType: 'page',
         state: { isDirty: true, canUndo: true, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -260,6 +266,69 @@ describe('useWorkspaceHost', () => {
     expect(execute).toHaveBeenCalledWith('tab.syncState', {
       fileId: 'page-1',
       isDirty: true,
+    });
+  });
+
+  it('does not clear the old page tab dirty state during tab switch while editor state already points to another file', () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
+      isDirty: false,
+      canUndo: false,
+      fileStatus: '已保存',
+    }));
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: true,
+    });
+    const execute = vi.fn(async () => undefined);
+
+    renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('gateway-shell'),
+        currentFileId: 'api-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+      activeDocument: {
+        fileId: 'page-1',
+        fileType: 'page',
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    expect(execute).not.toHaveBeenCalledWith('tab.syncState', {
+      fileId: 'page-1',
+      isDirty: false,
     });
   });
 
@@ -306,6 +375,8 @@ describe('useWorkspaceHost', () => {
       messages: createMessages(),
       notifications,
       activeDocument: {
+        fileId: 'page-1',
+        fileType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -381,6 +452,8 @@ describe('useWorkspaceHost', () => {
       messages: createMessages(),
       notifications,
       activeDocument: {
+        fileId: 'page-1',
+        fileType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -449,6 +522,8 @@ describe('useWorkspaceHost', () => {
       messages: createMessages(),
       notifications,
       activeDocument: {
+        fileId: 'page-1',
+        fileType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),

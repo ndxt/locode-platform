@@ -165,6 +165,8 @@ export interface UseWorkspaceHostOptions {
   dialogs?: WorkspaceHostDialogs;
   notifications: WorkspaceHostNotifications;
   activeDocument?: {
+    fileId: string;
+    fileType: FileType;
     state: {
       isDirty: boolean;
       canUndo: boolean;
@@ -325,15 +327,31 @@ export function useWorkspaceHost({
     () => tabSnapshot.tabs.find((tab) => tab.fileId === tabSnapshot.activeTabId),
     [tabSnapshot.activeTabId, tabSnapshot.tabs],
   );
+  const canSyncActiveDocumentStateToTab = useMemo(() => {
+    if (
+      appMode !== 'shell'
+      || !activeShellTab
+      || !activeDocument
+    ) {
+      return false;
+    }
+    return activeDocument.fileId === activeShellTab.fileId
+      && shellSnapshot.currentFileId === activeShellTab.fileId;
+  }, [
+    activeDocument,
+    activeShellTab,
+    appMode,
+    shellSnapshot.currentFileId,
+  ]);
   const shellGenerationLock = appMode === 'shell' && Boolean(activeShellTab?.isGenerating);
   const shellGenerationReason =
     activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback;
 
   useEffect(() => {
     if (
-      appMode !== 'shell'
+      !activeDocument
       || !activeShellTab
-      || !activeDocument
+      || !canSyncActiveDocumentStateToTab
       || activeShellTab.isDirty === activeDocument.state.isDirty
     ) {
       return;
@@ -346,7 +364,7 @@ export function useWorkspaceHost({
   }, [
     activeDocument,
     activeShellTab,
-    appMode,
+    canSyncActiveDocumentStateToTab,
     fileEditor.commands,
   ]);
 

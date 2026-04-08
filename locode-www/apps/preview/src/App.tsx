@@ -315,6 +315,8 @@ export function PreviewShellApp({
         canRedo: false,
       };
       return {
+        fileId: activeDocumentTab.fileId,
+        fileType: activeDocumentTab.fileType,
         state: {
           isDirty: activeDocumentTab.isDirty,
           canUndo: undoRedoState.canUndo,
@@ -332,11 +334,18 @@ export function PreviewShellApp({
       };
     }
 
+    const pageDocumentIsCurrent =
+      pageDocumentState?.fileId === activeDocumentTab.fileId
+      && shellSnapshot.currentFileId === activeDocumentTab.fileId;
+    const pageDocumentSnapshot = pageDocumentIsCurrent ? pageDocumentState : undefined;
+
     return {
+      fileId: activeDocumentTab.fileId,
+      fileType: activeDocumentTab.fileType,
       state: {
-        isDirty: pageDocumentState?.isDirty ?? shellSnapshot.isDirty,
-        canUndo: pageDocumentState?.canUndo ?? shellSnapshot.canUndo,
-        canRedo: pageDocumentState?.canRedo ?? shellSnapshot.canRedo,
+        isDirty: pageDocumentSnapshot?.isDirty ?? shellSnapshot.isDirty,
+        canUndo: pageDocumentSnapshot?.canUndo ?? shellSnapshot.canUndo,
+        canRedo: pageDocumentSnapshot?.canRedo ?? shellSnapshot.canRedo,
       },
       actions: {
         save: () => fileEditor.commands.execute('tab.save').then(() => undefined),
