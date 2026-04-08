@@ -33,6 +33,11 @@ export function TableManager({ node, onClose }: TableManagerProps) {
     let ddl = `CREATE TABLE ${node.data.tableName} (\n`;
     columns.forEach((col, i) => {
       ddl += `  ${col.name} ${col.type}`;
+      if (col.notNull || col.isPrimaryKey) ddl += ' NOT NULL';
+      if (col.autoIncrement) ddl += ' AUTO_INCREMENT';
+      if (col.defaultValue) ddl += ` DEFAULT '${col.defaultValue}'`;
+      if (col.comment) ddl += ` COMMENT '${col.comment}'`;
+      
       if (col.isPrimaryKey) ddl += ' PRIMARY KEY';
       if (i < columns.length - 1) ddl += ',\n';
     });
@@ -109,6 +114,75 @@ export function TableManager({ node, onClose }: TableManagerProps) {
             next[index] = { ...next[index], isPrimaryKey: e.target.checked } as ColumnDef;
             setColumns(next);
           }}
+        />
+      )
+    },
+    {
+      title: 'Not Null',
+      dataIndex: 'notNull',
+      key: 'notNull',
+      width: 80,
+      render: (val: boolean, record: ColumnDef, index: number) => (
+        <Checkbox 
+          checked={val} 
+          onChange={(e: any) => {
+            const next = [...columns];
+            next[index] = { ...next[index], notNull: e.target.checked } as ColumnDef;
+            setColumns(next);
+          }}
+        />
+      )
+    },
+    {
+      title: 'Auto Inc',
+      dataIndex: 'autoIncrement',
+      key: 'autoIncrement',
+      width: 80,
+      render: (val: boolean, record: ColumnDef, index: number) => (
+        <Checkbox 
+          checked={val} 
+          disabled={!record.isPrimaryKey || record.type !== 'INT'}
+          onChange={(e: any) => {
+            const next = [...columns];
+            next[index] = { ...next[index], autoIncrement: e.target.checked } as ColumnDef;
+            setColumns(next);
+          }}
+        />
+      )
+    },
+    {
+      title: 'Default',
+      dataIndex: 'defaultValue',
+      key: 'defaultValue',
+      width: 120,
+      render: (text: string, record: ColumnDef, index: number) => (
+        <Input 
+          value={text} 
+          size="small"
+          placeholder="NULL"
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            const next = [...columns];
+            next[index] = { ...next[index], defaultValue: e.target.value } as ColumnDef;
+            setColumns(next);
+          }} 
+        />
+      )
+    },
+    {
+      title: 'Comment',
+      dataIndex: 'comment',
+      key: 'comment',
+      width: 180,
+      render: (text: string, record: ColumnDef, index: number) => (
+        <Input 
+          value={text} 
+          size="small"
+          placeholder="Description"
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+            const next = [...columns];
+            next[index] = { ...next[index], comment: e.target.value } as ColumnDef;
+            setColumns(next);
+          }} 
         />
       )
     },

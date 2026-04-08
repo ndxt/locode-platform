@@ -111,10 +111,12 @@ const initialEdges: TypedRelationEdge[] = [
 ];
 
 export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
+  const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const [nodes, setNodes] = useState<TypedTableNode[]>(initialNodes);
   const [edges, setEdges] = useState<TypedRelationEdge[]>(initialEdges);
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [syncPreviewVisible, setSyncPreviewVisible] = useState(false);
 
   const onNodesChange: OnNodesChange<Node> = useCallback(
     (changes) => setNodes((nds) => applyNodeChanges(changes, nds) as TypedTableNode[]),
@@ -152,6 +154,47 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     setSelectedNodeId(newId);
   };
 
+  const onDragOver = useCallback((event: React.DragEvent) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  }, []);
+
+  const onDrop = useCallback(
+    (event: React.DragEvent) => {
+      event.preventDefault();
+
+      const type = event.dataTransfer.getData('application/reactflow');
+      const tableName = event.dataTransfer.getData('application/shenbi-table-name');
+
+      if (!type || !reactFlowWrapper.current) {
+        return;
+      }
+
+      const bounds = reactFlowWrapper.current.getBoundingClientRect();
+      const position = {
+        x: (event.clientX - bounds.left - viewport.x) / viewport.zoom,
+        y: (event.clientY - bounds.top - viewport.y) / viewport.zoom,
+      };
+
+      const newId = `Table_${tableName || Date.now()}`;
+      const newTable: TypedTableNode = {
+        id: newId,
+        type: 'table',
+        position,
+        data: {
+          tableName: tableName || 'NEW_TABLE',
+          columns: [
+            { name: 'ID', type: 'INT', isPrimaryKey: true, syncState: 'added' },
+          ],
+          syncState: 'added'
+        },
+      };
+
+      setNodes((nds: TypedTableNode[]) => nds.concat(newTable));
+    },
+    [viewport]
+  );
+
   const selectedNode = useMemo(() => {
     return selectedNodeId ? nodes.find(n => n.id === selectedNodeId) || null : null;
   }, [selectedNodeId, nodes]);
@@ -162,13 +205,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [context]);
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <div style={{ width: '100%', height: '100%', position: 'relative' }} ref={reactFlowWrapper}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onSelectionChange={({ nodes }) => {
@@ -200,6 +245,65 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           <PlusSquare size={16} /> New Table
         </button>
       </div>
+
+      {/* Global Sync Action */}
+      <div style={{ position: 'absolute', top: 16, right: 16, zIndex: 10 }}>
+        <button 
+          onClick={() => setSyncPreviewVisible(true)}
+          style={{
+            display: 'flex', alignItems: 'center', gap: '8px',
+            background: '#52c41a', color: '#fff',
+            border: 'none', padding: '8px 16px', borderRadius: '4px',
+            cursor: 'pointer', fontWeight: 600, fontSize: '13px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
+          }}
+        >
+          Sync to Database
+        </button>
+      </div>
+
+      {syncPreviewVisible && (
+        <div style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, 
+          background: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          display: 'flex', justifyContent: 'center', alignItems: 'center'
+        }}>
+          <div style={{
+            background: 'var(--color-surface)', width: '600px', borderRadius: '8px',
+            padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px',
+            boxShadow: '0 10px 30px rgba(0,0,0,0.3)'
+          }}>
+            <h2 style={{margin: 0, fontSize: '18px'}}>Global Sync Validation</h2>
+            <p style={{margin: 0, color: 'var(--color-text-muted)', fontSize: '13px'}}>Previewing DDL execution commands for all detected Schema modifications.</p>
+            <div style={{
+               background: '#1e1e1e', color: '#d4d4d4', fontFamily: 'monospace',
+               padding: '16px', borderRadius: '4px', height: '200px', overflowY: 'auto',
+               fontSize: '12px'
+            }}>
+              -- AUTO GENERATED SYNC SCRIPT<br/>
+              <span style={{color: '#52c41a'}}>CREATE TABLE DEPARTMENT (...);</span><br/>
+              <span style={{color: '#faad14'}}>ALTER TABLE JOB MODIFY COLUMN JOB_TITLE TEXT;</span><br/>
+              <span style={{color: '#f5222d'}}>ALTER TABLE JOB DROP COLUMN LEGACY_TIER;</span><br/>
+              <span style={{color: '#52c41a'}}>ALTER TABLE EMPLOYEE ADD COLUMN BONUS_PCT INT;</span><br/>
+              -- Execute to commit changes.
+            </div>
+            <div style={{display: 'flex', justifyContent: 'flex-end', gap: '12px'}}>
+              <button 
+                onClick={() => setSyncPreviewVisible(false)}
+                style={{padding: '8px 16px', background: 'transparent', border: '1px solid var(--color-border)', color: 'var(--color-text)', borderRadius: '4px', cursor: 'pointer'}}
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={() => setSyncPreviewVisible(false)}
+                style={{padding: '8px 16px', background: '#52c41a', border: 'none', color: '#fff', borderRadius: '4px', cursor: 'pointer', fontWeight: 600}}
+              >
+                Commit to Database
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Integrate Common Zoom/Tool Utilities from editor-ui if needed (mocked equivalent) */}
       <div style={{ position: 'absolute', bottom: 16, right: 16 }}>

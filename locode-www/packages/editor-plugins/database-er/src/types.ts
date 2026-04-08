@@ -7,6 +7,10 @@ export interface ColumnDef {
   type: string;
   isPrimaryKey?: boolean;
   isForeignKey?: boolean;
+  comment?: string;
+  notNull?: boolean;
+  autoIncrement?: boolean;
+  defaultValue?: string;
   syncState?: SyncState;
 }
 

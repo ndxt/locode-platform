@@ -1,5 +1,5 @@
 import React from 'react';
-import { BaseEdge, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, getSmoothStepPath, EdgeLabelRenderer, useReactFlow, type EdgeProps } from '@xyflow/react';
 import type { RelationEdge as RelationEdgeType } from '../types';
 
 export function RelationEdge({
@@ -14,6 +14,8 @@ export function RelationEdge({
   data,
   selected,
 }: EdgeProps<RelationEdgeType>) {
+  const { setEdges } = useReactFlow();
+
   // Use a minimal border radius for that crisp database diagram look
   const [edgePath, labelX, labelY] = getSmoothStepPath({
     sourceX,
@@ -56,6 +58,38 @@ export function RelationEdge({
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}
       />
+      <EdgeLabelRenderer>
+        {selected && (
+          <div
+            style={{
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+              pointerEvents: 'all',
+            }}
+          >
+            <button
+              onClick={() => setEdges((eds) => eds.filter((e) => e.id !== id))}
+              style={{
+                width: 20,
+                height: 20,
+                background: '#f5222d',
+                color: 'white',
+                border: 'none',
+                borderRadius: '50%',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 10,
+                fontWeight: 'bold',
+                boxShadow: '0 2px 4px rgba(0,0,0,0.3)',
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
+      </EdgeLabelRenderer>
     </>
   );
 }

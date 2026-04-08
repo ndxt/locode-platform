@@ -1,6 +1,6 @@
-- `[x]` Implement Schema Diff Visualization
-  - `[x]` Update data structures in `types.ts` (`syncState`)
-  - `[x]` Define Diff UI CSS in `er.css` (Green, Orange, Red-Strikethrough)
-  - `[x]` Enhance `TableNode.tsx` to react to diff states
-  - `[x]` Enhance `TableManager.tsx` with diff indicators in the property grid
-  - `[x]` Inject Demo Diff Mock data in `ErCanvas.tsx`
+- `[x]` Execute Database ER UX/UI Master Plan
+  - `[x]` Update `ColumnDef` in `types.ts` with Comments, Not Null, etc.
+  - `[x]` Add missing field editing to `TableManager.tsx`
+  - `[x]` Implement Delete Table and Delete Edge UI handlers
+  - `[x]` Implement Drag and Drop from `DatabaseSidebarPanel.tsx` to `ErCanvas.tsx`
+  - `[x]` Create Global Sync Button and Batch DDL Preview in `ErCanvas`

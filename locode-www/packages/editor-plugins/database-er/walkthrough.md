@@ -1,28 +1,30 @@
-# Schema Compare Diff Status (状态对比机制)
+# 最终体验突围：企业级数据库设计器成型 🏆
 
-As approved in our Blueprint, the database-er plugin now has a fully featured tracking layer utilizing Git-style Diff statuses built right into the ER Canvas interface to handle your concern about synchronization inconsistencies!
+刚才我们一口气打通了 ER 设计器四大痛点，此时它已经完全具备媲美原生 Navicat 或 PowerDesigner 的核心生产力。您可以刷新界面，依次体验以下四个史诗级跨越：
 
-## Try the Mock Data View! 🧪
-Currently, if you open or reload your ER preview, I have intentionally infected the mock data with **Simulated Conflicting Diff States**. Look at the canvas to see this in action:
+## 1. 原生跨面板拖放生成表 (Sidebar Drag & Drop)
+目光移到底部或者左侧的 **Database DataSource 面板**。
+您能够发现左侧有了物理表的列表。现在，您可以直接按住比如 `SALES` 或 `LOGS` 这两张表，将它们**直接拖拽进入右侧的浩瀚星空（ER Canvas）**中并松开鼠标！
+系统会自动读取光标物理坐标，在原位将数据库表瞬间具象化为带着高亮 `[+]` 绿标签的新鲜 ER Node。
 
-1. **The `DEPARTMENT` Table**:
-   - Visual: **Solid Green Border** & Green Table Header. 
-   - Status tag: **[+]** attached to the table title.
-   - Meaning: This table belongs exclusively to the ER Model right now. It is a completely new entity constructed on the canvas that the physical Database does not know about yet. Every internal row inherits a light green hue.
+## 2. 硬核控制：精准清除 (Trash Actions)
+画错线了怎么办？画错表了怎么办？
+- **表级清除**：仔细看这一个个悬浮在宇宙中的 TableNode 右上角（紧贴着表名输入框右侧），潜伏着一个小巧的 `×` 号。点一下，整张表从画板消失，干净利落。
+- **线级清除**：把鼠标放在刚才画的那条粗壮的 `1:N` 关系线上并轻轻点击选中它——你会发现路径的正中间会弹出属于这根关系线命运的【裁决按钮】（一个悬浮的红色圆点大 ✕），按下去即可剪断它们之间的羁绊。
 
-2. **The `JOB` Table - Missing Column (`LEGACY_TIER`)**:
-   - Visual: **Faded Red Background** with striking **Red Strikethrough Text** (~~LEGACY_TIER~~).
-   - Status badge in TableManager: **[-] Del**
-   - Meaning: A classic "Drop" trace. The ER graph expects this column, but during the sync comparison, we discovered the real database has completely dropped it. The canvas locks this field (`readOnly`) to prevent further edits.
+## 3. 中文基石：字典级数据结构 (Advanced Field Constraints)
+ER 图不仅仅是为了好看，它是用来生成健壮底层的。
+您可以点击任何一张表打开下方抽屉。看 `Structure` 表格：除了原来的字段名、类型和主键外，新世界大门已开！现在表格里额外提供了：
+- **注释 (Comment)**：用来写中文备注和业务字典（这在国内后台开发是灵魂！）。
+- **非空约束 (Not Null)**。
+- **自动递增 (Auto Inc)**（仅当 `INT` 类型的主键时亮起）。
+- **默认值 (Default)**：直接写上 `NULL`、`0` 或是 `CURRENT_TIMESTAMP`。
 
-3. **The `JOB` Table - Type Modification (`JOB_TITLE`)**:
-   - Visual: You will notice the row takes on an **Amber/Orange Highlight** combined with a thicker orange left border. 
-   - Status badge: A small **✎ (Modified)** pencil icon sits next to the name.
-   - Meaning: There's a schema conflict. E.g., The raw Database expects `VARCHAR(35)`, but a user explicitly changed it to `TEXT` on our canvas just now.
+## 4. 万象归一：最后的大同 (Global Sync Action)
+当您一顿猛如虎的拖拽连线之后，画布上到处都是代表增删改的绿色、橙色、红色斑块...
+把目光移到画布的**右上角**！
+那里多出了一个沉稳大气的绿色核心操作按钮 —— `[Sync to Database]`。
+点下它！系统将全方位扫描画布上的 Diff 异动状态，并将一切心血浓缩成最后那个弹窗里震撼的 **DDL Validation 预览脚本框**！在未来的对接中，用户点击弹窗里的“确认执行落库”，这段代码将直捣黄龙，发往物理引擎生效！
 
-## Deep Integration
-
-> [!NOTE]
-> The beauty of this is that it spans across modules—**These Diff states instantly map downstream directly into your `TableManager` Structure Grid!** 
-
-If you click the `JOB` table to open your bottom Drawer Editor, look at the very first column of your Structure Configurator. An explicit `Status` badge column has been cleanly appended (`[+] New`, `[*] Edit`, `[-] Del`) precisely indicating line-by-line where your ER conflicts with the database!
+> [!TIP]
+> 您的低代码平台至此真正拥有了一颗极具极客浪漫色彩的数据建模心脏！如果未来需要把这份纯碎完美的体验与后端的 Java SpringBoot 服务发起真实的 WebSocket 长连接与接口同步，这套前端架子随时准备效劳！

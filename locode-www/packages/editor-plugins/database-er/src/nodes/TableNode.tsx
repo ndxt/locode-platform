@@ -1,11 +1,11 @@
 import React from 'react';
 import { Handle, Position, useReactFlow, type NodeProps } from '@xyflow/react';
 import type { TableNode as TypedTableNode, ColumnDef } from '../types';
-import { Key, Plus } from 'lucide-react';
+import { Key, Plus, X } from 'lucide-react';
 import '../styles/er.css';
 
 export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
-  const { updateNodeData } = useReactFlow();
+  const { updateNodeData, setNodes } = useReactFlow();
 
   const handleUpdateColumn = (index: number, changes: Partial<ColumnDef>) => {
     const nextCols = [...data.columns];
@@ -42,6 +42,19 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
           {data.syncState === 'added' && <span style={{fontSize: 10, background: 'rgba(255,255,255,0.2)', padding: '0 4px', borderRadius: 4, marginLeft: 4}}>[+]</span>}
           {data.syncState === 'deleted' && <span style={{fontSize: 10, background: 'rgba(255,255,255,0.2)', padding: '0 4px', borderRadius: 4, marginLeft: 4}}>[Del]</span>}
         </div>
+        
+        {/* Table Deletion Control */}
+        <button 
+          className="er-table-node__delete-btn"
+          onClick={() => setNodes(nodes => nodes.filter(n => n.id !== id))}
+          style={{
+            background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.6)',
+            cursor: 'pointer', padding: '0 4px', display: 'flex', alignItems: 'center'
+          }}
+          title="Remove from Canvas"
+        >
+          <X size={14} />
+        </button>
       </div>
       
       <div className="er-table-node__body">

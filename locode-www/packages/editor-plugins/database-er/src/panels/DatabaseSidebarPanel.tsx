@@ -10,6 +10,12 @@ export interface DatabaseSidebarPanelProps {
 export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   const [activeResource, setActiveResource] = useState('local-db');
 
+  const onDragStart = (event: React.DragEvent, tableName: string) => {
+    event.dataTransfer.setData('application/reactflow', 'table');
+    event.dataTransfer.setData('application/shenbi-table-name', tableName);
+    event.dataTransfer.effectAllowed = 'move';
+  };
+
   return (
     <div className="database-sidebar">
       <div className="database-sidebar__header">
@@ -40,18 +46,19 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           <Folder size={14} />
           <span>public (Schema)</span>
         </div>
-        <div className="database-sidebar__tree-item" style={{ paddingLeft: '16px' }} onClick={() => console.log('Clicked EMPLOYEE')}>
-          <Table size={14} color="var(--color-primary)" />
-          <span>EMPLOYEE</span>
-        </div>
-        <div className="database-sidebar__tree-item" style={{ paddingLeft: '16px' }}>
-          <Table size={14} color="var(--color-primary)" />
-          <span>JOB</span>
-        </div>
-        <div className="database-sidebar__tree-item" style={{ paddingLeft: '16px' }}>
-          <Table size={14} color="var(--color-primary)" />
-          <span>DEPARTMENT</span>
-        </div>
+        
+        {['EMPLOYEE', 'JOB', 'DEPARTMENT', 'SALES', 'LOGS'].map((tableName) => (
+          <div 
+            key={tableName}
+            className="database-sidebar__tree-item" 
+            style={{ paddingLeft: '16px' }}
+            draggable
+            onDragStart={(e) => onDragStart(e, tableName)}
+          >
+            <Table size={14} color="var(--color-primary)" />
+            <span>{tableName}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
