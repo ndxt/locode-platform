@@ -9,7 +9,7 @@ export const reloadDatabaseItem = ({ reload }) => [
     key: 'serviceType',
     label: '类型',
     type: 'DictSelect',
-    property: { catalogCode: 'DATABASE_CATEGORY', onChange: reload, style: { width: '180px' } },
+    property: { catalogCode: 'serviceType', onChange: reload, style: { width: '180px' } },
   },
   {
     key: 'applicationId',
@@ -26,7 +26,7 @@ export const setDatabaseItem = ({ changeType }) => [
     label: '类型',
     type: 'DictSelect',
     validate: true,
-    property: { catalogCode: 'DATABASE_CATEGORY', onChange: changeType },
+    property: { catalogCode: 'serviceType', onChange: changeType },
   },
   { key: 'serviceName', label: '名称', type: 'Input', validate: true },
   {
@@ -52,7 +52,7 @@ export const setUrlItem = ({ changeType }) => [
     label: '类型',
     type: 'DictSelect',
     validate: true,
-    property: { catalogCode: 'DATABASE_TYPE', onChange: changeType },
+    property: { catalogCode: 'databaseType', onChange: changeType },
   },
   { key: 'name', label: '名称', type: 'Input', validate: true },
   { key: 'address', label: '地址', type: 'Input', validate: true },

@@ -15,7 +15,7 @@
   </Form>
   <Table ref="TableRef" column="settingDatabaseColumn" :query="appApi.listServices">
     <template #serviceType="row">
-      <DictSelect v-model:value="row.serviceType" readonly catalogCode="DATABASE_CATEGORY" />
+      <DictSelect v-model:value="row.serviceType" readonly catalogCode="serviceType" />
     </template>
     <template #operation="row">
       <SetDatabase :row="row" @ok="reload" />

@@ -14,9 +14,9 @@
         <div class="title">
           <a-button v-if="row" @click="download" style="margin-right: 10px;">导出</a-button>
           <!-- TODO 暂时不管-->
-          <Upload libraryId="locode" folderPath="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
+          <!-- <Upload libraryId="locode" folderPath="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" /> -->
           <SyncDict :parent="formData" />
-          <SetDictDetail @ok="setDetail" />
+          <SetDictDetail :dataOrder="formData.dataDictionaries.length + 1" @ok="setDetail" />
         </div>
         <Table ref="TableRef" defaultExpandAllRows v-model:expandedRowKeys="expandKeys"
           column="resourceDictDetailColumn" :data="formData.dataDictionaries" :useOrder="false">
