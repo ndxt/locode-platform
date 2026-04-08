@@ -44,6 +44,47 @@ export interface LocodeLoginPayload {
   directoryId?: string;
 }
 
+function getDeviceFingerprint(): string {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return 'Unknown_server';
+  }
+  const ua = navigator.userAgent;
+  let os = 'Unknown';
+  if (/Windows/i.test(ua)) {
+    os = 'Windows';
+  } else if (/HarmonyOS/i.test(ua)) {
+    os = 'HarmonyOS';
+  } else if (/Android/i.test(ua)) {
+    os = 'Android';
+  } else if (/iPhone/i.test(ua)) {
+    os = 'iOS';
+  } else if (/iPad/i.test(ua)) {
+    os = 'iPadOS';
+  } else if (/Mac OS X/i.test(ua)) {
+    os = 'macOS';
+  } else if (/Linux/i.test(ua)) {
+    os = 'Linux';
+  }
+  const screenSize = typeof screen !== 'undefined'
+    ? `${screen.width}x${screen.height}`
+    : 'unknown';
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const data = [
+    ua,
+    screenSize,
+    window.devicePixelRatio,
+    timeZone,
+    navigator.language,
+    navigator.hardwareConcurrency,
+    navigator.platform,
+  ].join('|');
+  let hash = 0;
+  for (let i = 0; i < data.length; i += 1) {
+    hash = ((hash << 5) - hash + data.charCodeAt(i)) | 0;
+  }
+  return `${os}_${Math.abs(hash).toString(36)}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -209,12 +250,13 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
   }, [markUnauthenticated]);
 
   const login = useCallback(async (payload: LocodeLoginPayload) => {
+    const loginSource = getDeviceFingerprint();
     const requestBody = {
       username: payload.username,
       password: payload.password,
       checkCode: payload.checkCode ?? '',
       autoLogin: true,
-      loginSource: 'shenbi',
+      loginSource,
       ...(payload.mode === 'ldap' && payload.directoryId
         ? { directoryId: payload.directoryId }
         : {}),
