@@ -76,8 +76,10 @@ export function App() {
     workspaceId: LOCODE_SHELL_WORKSPACE_ID,
     ...(vfs ? { vfsAdapter: vfs } : {}),
     projectId: context.projectId,
-    title: context.appName || context.applicationId || '乐扣后台',
-    disableProjectChrome: true,
+    ...(context.appName || context.applicationId
+      ? { title: context.appName || context.applicationId }
+      : {}),
+    disableProjectChrome: false,
     enableGitlabSync: false,
     ...(auth.state.user ? { userName: auth.state.user.displayName } : {}),
     ...(auth.state.user?.avatarUrl ? { userAvatarUrl: auth.state.user.avatarUrl } : {}),

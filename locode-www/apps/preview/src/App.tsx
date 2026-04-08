@@ -844,8 +844,10 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     workspaceId: 'shenbi-locode-shell',
     ...(vfs ? { vfsAdapter: vfs } : {}),
     projectId: context.projectId,
-    title: context.appName || context.applicationId || '乐扣后台',
-    disableProjectChrome: true,
+    ...(context.appName || context.applicationId
+      ? { title: context.appName || context.applicationId }
+      : {}),
+    disableProjectChrome: false,
     enableGitlabSync: false,
     ...(context.moduleName || context.resourceTypeLabel
       ? { subtitle: context.moduleName || context.resourceTypeLabel }
