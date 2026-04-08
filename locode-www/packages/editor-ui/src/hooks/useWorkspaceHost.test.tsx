@@ -1,0 +1,290 @@
+import { renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { TabManager, type EditorStateSnapshot } from '@shenbi/editor-core';
+import type { PageSchema } from '@shenbi/schema';
+import { useWorkspaceHost } from './useWorkspaceHost';
+
+const useFileWorkspaceMock = vi.fn();
+
+vi.mock('@shenbi/editor-plugin-files', () => ({
+  useFileWorkspace: (...args: unknown[]) => useFileWorkspaceMock(...args),
+}));
+
+function createSchema(name: string): PageSchema {
+  return {
+    id: name,
+    name,
+    body: [],
+  };
+}
+
+function createSnapshot(name: string): EditorStateSnapshot {
+  return {
+    schema: createSchema(name),
+    isDirty: false,
+    canUndo: false,
+    canRedo: false,
+  };
+}
+
+function createVfs() {
+  return {
+    initialize: vi.fn(async () => undefined),
+    listTree: vi.fn(async () => []),
+    createFile: vi.fn(async () => ({ id: 'new-file' })),
+    readFile: vi.fn(async () => createSchema('read-file')),
+    writeFile: vi.fn(async () => undefined),
+    createDirectory: vi.fn(async () => undefined),
+  };
+}
+
+function createMessages() {
+  return {
+    promptEnterFileName: '输入文件名',
+    promptConfirmClose: '文件未保存，确定关闭？',
+    toolbarUntitled: '未命名',
+    importInvalidJSON: 'JSON 无效',
+    importMissingBody: '缺少 body',
+    importSuccess: '导入成功',
+    importReadError: '读取失败',
+    generationLockReasonFallback: '只读',
+    statusNoActiveFile: '无活动文件',
+    statusUnsavedShort: '未保存',
+    statusAutoSaved: '已自动保存',
+    statusSavedShort: '已保存',
+  };
+}
+
+describe('useWorkspaceHost', () => {
+  it('closing a clean tab does not fall back to shell dirty state', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue({
+      activeFileId: 'page-1',
+      activeFileName: 'Page 1',
+      activeFileType: 'page',
+      isDirty: false,
+      canUndo: false,
+      canRedo: false,
+      fileStatus: '已保存',
+      showPageContextPanel: true,
+      filesPrimaryPanel: undefined,
+      filesPrimaryPanelOptions: undefined,
+      filesSidebarTab: undefined,
+      filesSidebarTabOptions: undefined,
+      handleSave: vi.fn(),
+      handleUndo: vi.fn(),
+      handleRedo: vi.fn(),
+      refreshFiles: vi.fn(),
+    });
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: false,
+    });
+    const confirmClose = vi.fn(async () => true);
+    const execute = vi.fn(async () => undefined);
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: true,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      dialogs: { confirmClose },
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+      activeDocument: {
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    await (result.current.handleCloseTab as unknown as (fileId: string) => Promise<void>)('page-1');
+
+    expect(confirmClose).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenCalledWith('tab.close', { fileId: 'page-1' });
+  });
+
+  it('prompts before closing other tabs when any of them are dirty', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue({
+      activeFileId: 'page-1',
+      activeFileName: 'Page 1',
+      activeFileType: 'page',
+      isDirty: false,
+      canUndo: false,
+      canRedo: false,
+      fileStatus: '已保存',
+      showPageContextPanel: true,
+      filesPrimaryPanel: undefined,
+      filesPrimaryPanelOptions: undefined,
+      filesSidebarTab: undefined,
+      filesSidebarTabOptions: undefined,
+      handleSave: vi.fn(),
+      handleUndo: vi.fn(),
+      handleRedo: vi.fn(),
+      refreshFiles: vi.fn(),
+    });
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: false,
+    });
+    tabManager.openTab('page-2', {
+      filePath: '/page-2.page.json',
+      fileType: 'page',
+      fileName: 'Page 2',
+      isDirty: true,
+    });
+    const confirmClose = vi.fn(async () => true);
+    const execute = vi.fn(async () => undefined);
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      dialogs: { confirmClose },
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+      activeDocument: {
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    await (result.current.handleCloseOtherTabs as unknown as (fileId: string) => Promise<void>)('page-1');
+
+    expect(confirmClose).toHaveBeenCalledWith('文件未保存，确定关闭？');
+    expect(execute).toHaveBeenCalledWith('tab.closeOthers', { fileId: 'page-1' });
+  });
+
+  it('syncs the active document dirty state back into the active tab when they diverge', () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue({
+      activeFileId: 'page-1',
+      activeFileName: 'Page 1',
+      activeFileType: 'page',
+      isDirty: true,
+      canUndo: true,
+      canRedo: false,
+      fileStatus: '未保存',
+      showPageContextPanel: true,
+      filesPrimaryPanel: undefined,
+      filesPrimaryPanelOptions: undefined,
+      filesSidebarTab: undefined,
+      filesSidebarTabOptions: undefined,
+      handleSave: vi.fn(),
+      handleUndo: vi.fn(),
+      handleRedo: vi.fn(),
+      refreshFiles: vi.fn(),
+    });
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: false,
+    });
+    const execute = vi.fn(async () => undefined);
+
+    renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: true,
+        canUndo: true,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+      activeDocument: {
+        state: { isDirty: true, canUndo: true, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    expect(execute).toHaveBeenCalledWith('tab.syncState', {
+      fileId: 'page-1',
+      isDirty: true,
+    });
+  });
+});

@@ -1409,6 +1409,7 @@ function registerTabCommands(
       tabManager.markDirty(activeTab.fileId, false);
       if (session.owner === 'page-editor') {
         currentState.setDirty(false);
+        history.replaceCurrent(currentState.getSnapshot());
       }
       eventBus.emit('tab:dirtyChanged', { fileId: activeTab.fileId, isDirty: false });
       eventBus.emit('file:saved', { fileId: activeTab.fileId, source });
@@ -1444,13 +1445,6 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
   const unsubscribeState = tabManager
     ? state.subscribe((snapshot) => {
       const activeTabId = tabManager.getActiveTabId();
-      if (typeof console !== 'undefined') {
-        console.warn('[page-dirty-debug] state.subscribe', {
-          activeTabId,
-          currentFileId: snapshot.currentFileId,
-          isDirty: snapshot.isDirty,
-        });
-      }
       if (!activeTabId) {
         return;
       }
@@ -1459,13 +1453,6 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
       // Skip the update when the active tab doesn't match the editor's
       // current file — restoreEditorForTab will set the correct state soon.
       if (snapshot.currentFileId && activeTabId !== snapshot.currentFileId) {
-        if (typeof console !== 'undefined') {
-          console.warn('[page-dirty-debug] skip-mismatch', {
-            activeTabId,
-            currentFileId: snapshot.currentFileId,
-            isDirty: snapshot.isDirty,
-          });
-        }
         return;
       }
       const activeTab = tabManager.getTab(activeTabId);
@@ -1480,18 +1467,13 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
       // Only sync dirty state and history flags back to TabManager.
       // Schema and selectedNodeId are synced explicitly within commands.
       if (activeSession.owner === 'renderer') {
-        if (activeTab.isDirty !== snapshot.isDirty) {
+        const dirtyChanged = activeTab.isDirty !== snapshot.isDirty;
+        if (dirtyChanged) {
           sessions.markDirty(activeTabId, snapshot.isDirty);
           tabManager.updateTab(activeTabId, {
             isDirty: snapshot.isDirty,
           });
-        }
-        if (typeof console !== 'undefined') {
-          console.warn('[page-dirty-debug] renderer-sync', {
-            activeTabId,
-            tabDirty: activeTab.isDirty,
-            snapshotDirty: snapshot.isDirty,
-          });
+          eventBus.emit('tab:dirtyChanged', { fileId: activeTabId, isDirty: snapshot.isDirty });
         }
         return;
       }
@@ -1499,30 +1481,20 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
       // For page-editor tabs, sync dirty + selectedNodeId + DocumentSession
       // (commands modify EditorState, and we need TabManager + session in sync)
       sessions.updateWorkingContent(activeTabId, snapshot.schema, snapshot.isDirty);
+      const dirtyChanged = activeTab.isDirty !== snapshot.isDirty;
       if (
         activeTab.selectedNodeId === snapshot.selectedNodeId
-        && activeTab.isDirty === snapshot.isDirty
+        && !dirtyChanged
       ) {
-        if (typeof console !== 'undefined') {
-          console.warn('[page-dirty-debug] page-nochange', {
-            activeTabId,
-            tabDirty: activeTab.isDirty,
-            snapshotDirty: snapshot.isDirty,
-          });
-        }
         return;
-      }
-      if (typeof console !== 'undefined') {
-        console.warn('[page-dirty-debug] page-sync', {
-          activeTabId,
-          tabDirty: activeTab.isDirty,
-          snapshotDirty: snapshot.isDirty,
-        });
       }
       tabManager.updateTab(activeTabId, {
         selectedNodeId: snapshot.selectedNodeId,
         isDirty: snapshot.isDirty,
       });
+      if (dirtyChanged) {
+        eventBus.emit('tab:dirtyChanged', { fileId: activeTabId, isDirty: snapshot.isDirty });
+      }
     })
     : undefined;
 

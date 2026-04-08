@@ -329,6 +329,27 @@ export function useWorkspaceHost({
   const shellGenerationReason =
     activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback;
 
+  useEffect(() => {
+    if (
+      appMode !== 'shell'
+      || !activeShellTab
+      || !activeDocument
+      || activeShellTab.isDirty === activeDocument.state.isDirty
+    ) {
+      return;
+    }
+
+    void fileEditor.commands.execute('tab.syncState', {
+      fileId: activeShellTab.fileId,
+      isDirty: activeDocument.state.isDirty,
+    });
+  }, [
+    activeDocument,
+    activeShellTab,
+    appMode,
+    fileEditor.commands,
+  ]);
+
   const fileExplorerStatusText = useMemo(() => {
     if (!tabSnapshot.activeTabId) {
       return messages.statusNoActiveFile;
@@ -489,33 +510,52 @@ export function useWorkspaceHost({
     void fileEditor.commands.execute('tab.activate', { fileId });
   }, [fileEditor.commands]);
 
-  // Stable Ref Pattern for handleCloseTab: shellSnapshot.isDirty and
-  // dialogs change frequently but we only read them inside the handler.
-  const shellSnapshotRef = useRef(shellSnapshot);
-  shellSnapshotRef.current = shellSnapshot;
+  // Stable Ref Pattern: dialogs/messages may change frequently but we only
+  // read them inside close handlers.
   const dialogsRef = useRef(dialogs);
   dialogsRef.current = dialogs;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
+  const confirmCloseIfNeeded = useCallback(async (fileIds: string[]) => {
+    const dirtyFileIdsToClose = Array.from(new Set(fileIds))
+      .filter((fileId) => Boolean(tabManager.getTab(fileId)?.isDirty));
+    if (dirtyFileIdsToClose.length === 0 || !dialogsRef.current?.confirmClose) {
+      return true;
+    }
+    return await dialogsRef.current.confirmClose(messagesRef.current.promptConfirmClose);
+  }, [tabManager]);
+
   const handleCloseTab = useCallback(async (fileId: string) => {
-    const isActive = tabManager.getActiveTabId() === fileId;
-    const tabDirty = tabManager.getTab(fileId)?.isDirty;
-    const isDirtyCheck = isActive ? (shellSnapshotRef.current.isDirty || tabDirty) : tabDirty;
-    if (isDirtyCheck && dialogsRef.current?.confirmClose) {
-      const confirmed = await dialogsRef.current.confirmClose(messagesRef.current.promptConfirmClose);
-      if (!confirmed) return;
+    const confirmed = await confirmCloseIfNeeded([fileId]);
+    if (!confirmed) {
+      return;
     }
     void fileEditor.commands.execute('tab.close', { fileId });
-  }, [fileEditor.commands, tabManager]);
+  }, [confirmCloseIfNeeded, fileEditor.commands]);
 
-  const handleCloseOtherTabs = useCallback((fileId: string) => {
+  const handleCloseOtherTabs = useCallback(async (fileId: string) => {
+    const fileIdsToClose = tabManager.getTabs()
+      .map((tab) => tab.fileId)
+      .filter((currentFileId) => currentFileId !== fileId);
+    const confirmed = await confirmCloseIfNeeded(fileIdsToClose);
+    if (!confirmed) {
+      return;
+    }
+    if (fileIdsToClose.length === 0) {
+      return;
+    }
     void fileEditor.commands.execute('tab.closeOthers', { fileId });
-  }, [fileEditor.commands]);
+  }, [confirmCloseIfNeeded, fileEditor.commands, tabManager]);
 
-  const handleCloseAllTabs = useCallback(() => {
+  const handleCloseAllTabs = useCallback(async () => {
+    const fileIdsToClose = tabManager.getTabs().map((tab) => tab.fileId);
+    const confirmed = await confirmCloseIfNeeded(fileIdsToClose);
+    if (!confirmed || fileIdsToClose.length === 0) {
+      return;
+    }
     void fileEditor.commands.execute('tab.closeAll');
-  }, [fileEditor.commands]);
+  }, [confirmCloseIfNeeded, fileEditor.commands, tabManager]);
 
   const handleCloseSavedTabs = useCallback(() => {
     void fileEditor.commands.execute('tab.closeSaved');
