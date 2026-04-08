@@ -379,6 +379,25 @@ describe('AppShell', () => {
     expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
   });
 
+  it('点击画布内交互控件时会选中节点但不会触发控件业务', () => {
+    const onCanvasSelectNode = vi.fn();
+    const onButtonClick = vi.fn();
+    render(
+      <AppShell onCanvasSelectNode={onCanvasSelectNode}>
+        <button type="button" data-shenbi-node-id="node-1" onClick={onButtonClick}>
+          Canvas Button
+        </button>
+      </AppShell>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Canvas Button' });
+    fireEvent.pointerDown(button);
+    fireEvent.click(button);
+
+    expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
+    expect(onButtonClick).not.toHaveBeenCalled();
+  });
+
   it('点击画布空白会触发 onCanvasDeselectNode', () => {
     const onCanvasDeselectNode = vi.fn();
     render(

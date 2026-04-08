@@ -148,6 +148,36 @@ describe('AppShell iframe canvas mode', () => {
     expect(onCanvasDeselectNode).toHaveBeenCalled();
   });
 
+  it('iframe 模式下点击交互控件会选中节点但不会触发控件业务', async () => {
+    const onCanvasSelectNode = vi.fn();
+    const onButtonClick = vi.fn();
+    const view = render(
+      <AppShell
+        renderMode="iframe"
+        onCanvasSelectNode={onCanvasSelectNode}
+      >
+        <button type="button" data-shenbi-node-id="node-1" onClick={onButtonClick}>
+          Iframe Button
+        </button>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      const iframe = view.container.querySelector('iframe');
+      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain('Iframe Button');
+    });
+
+    const iframe = view.container.querySelector('iframe');
+    const iframeButton = iframe?.contentDocument?.querySelector('[data-shenbi-node-id="node-1"]');
+    expect(iframeButton).not.toBeNull();
+
+    fireEvent.pointerDown(iframeButton as Element);
+    fireEvent.click(iframeButton as Element);
+
+    expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
+    expect(onButtonClick).not.toHaveBeenCalled();
+  });
+
   it('iframe 模式下宿主 action 条点击不会误触发取消选中', async () => {
     const duplicateExecute = vi.fn();
     const onCanvasDeselectNode = vi.fn();

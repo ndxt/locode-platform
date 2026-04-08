@@ -309,6 +309,25 @@ function isElementTarget(target: EventTarget | null): target is HTMLElement {
   );
 }
 
+const CANVAS_INTERACTIVE_TARGET_SELECTOR = [
+  'input',
+  'textarea',
+  'button',
+  'select',
+  '[contenteditable="true"]',
+  '[role="combobox"]',
+  '.ant-select',
+  '.ant-picker',
+  '.ant-cascader-picker',
+  '.ant-input',
+  '.ant-input-number',
+  '.ant-mentions',
+].join(',');
+
+function isCanvasInteractiveTarget(target: HTMLElement): boolean {
+  return Boolean(target.closest(CANVAS_INTERACTIVE_TARGET_SELECTOR));
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -1444,24 +1463,6 @@ export function AppShell({
       if (!isElementTarget(target)) {
         return;
       }
-      // 点击表单/下拉等可交互控件时，不触发画布选中切换。
-      // 否则 capture 阶段的选中状态更新会导致组件重渲染，打断 Select/DatePicker 弹层打开流程。
-      if (target.closest([
-        'input',
-        'textarea',
-        'button',
-        'select',
-        '[contenteditable="true"]',
-        '[role="combobox"]',
-        '.ant-select',
-        '.ant-picker',
-        '.ant-cascader-picker',
-        '.ant-input',
-        '.ant-input-number',
-        '.ant-mentions',
-      ].join(','))) {
-        return;
-      }
       const hit = target.closest('[data-shenbi-node-id]');
       if (!hit) {
         onCanvasDeselectNode?.();
@@ -1539,7 +1540,32 @@ export function AppShell({
     };
 
     const handleClick = (event: MouseEvent) => {
+      if (
+        !pageDebugLockActive
+        && isElementTarget(event.target)
+        && isCanvasInteractiveTarget(event.target)
+        && event.target.closest('[data-shenbi-node-id]')
+      ) {
+        // Design canvas should select the node, but interactive controls inside the page
+        // must stay inert so clicks do not trigger business handlers or open popups.
+        event.preventDefault();
+        event.stopPropagation();
+      }
       handleSurfacePointerSelection(event.target);
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        !pageDebugLockActive
+        && isElementTarget(event.target)
+        && isCanvasInteractiveTarget(event.target)
+        && event.target.closest('[data-shenbi-node-id]')
+      ) {
+        // Swallow the earliest pointer interaction so inputs/selects/buttons do not
+        // focus, open, or begin native interactions in design mode.
+        event.preventDefault();
+        event.stopPropagation();
+      }
     };
 
     const handleContextMenuEvent = (event: MouseEvent) => {
@@ -1549,17 +1575,21 @@ export function AppShell({
     };
 
     if (canvasSurface.mode === 'iframe') {
+      ownerDocument.addEventListener('pointerdown', handlePointerDown, true);
       ownerDocument.addEventListener('click', handleClick, true);
       ownerDocument.addEventListener('contextmenu', handleContextMenuEvent, true);
     } else {
+      rootElement.addEventListener('pointerdown', handlePointerDown, true);
       rootElement.addEventListener('click', handleClick, true);
       rootElement.addEventListener('contextmenu', handleContextMenuEvent, true);
     }
     return () => {
       if (canvasSurface.mode === 'iframe') {
+        ownerDocument.removeEventListener('pointerdown', handlePointerDown, true);
         ownerDocument.removeEventListener('click', handleClick, true);
         ownerDocument.removeEventListener('contextmenu', handleContextMenuEvent, true);
       } else {
+        rootElement.removeEventListener('pointerdown', handlePointerDown, true);
         rootElement.removeEventListener('click', handleClick, true);
         rootElement.removeEventListener('contextmenu', handleContextMenuEvent, true);
       }
