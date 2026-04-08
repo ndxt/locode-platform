@@ -1,6 +1,5 @@
 package net.locode.platform.system.po;
 
-import com.alibaba.fastjson2.annotation.JSONField;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
