@@ -8,6 +8,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.*;
@@ -60,7 +61,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     public void saveUserAppSetUp(String userCode, String applicationId, JSONObject userSetUp) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在：" + applicationId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.application_not_exist", applicationId));
         }
         /* 这个地方不做权限检查，仅检查用户是否登录就可以
         if(!ConstValueRepo.LOCODE_APPLICATION_ID.equals(applicationId)){
@@ -123,11 +124,11 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     @Transactional
     public void createUserTenant(TenantInfo tenantInfo) {
         if (tenantInfo == null) {
-            throw new ObjectException("租户信息不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.tenant_info_required"));
         }
         if(tenantManager.countOwnerTenant(tenantInfo.getOwnUser()) > 0){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户只能创建一个租户!");
+                    I18nSupport.getMessage("error.611.user_can_only_create_one_tenant"));
         }
         tenantManager.createTenant(tenantInfo);
     }
@@ -136,7 +137,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     @Transactional
     public void applyJoinTenant(TenantMemberApply tenantMemberApply) {
         if (tenantMemberApply == null) {
-            throw new ObjectException("申请信息不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.apply_info_required"));
         }
         tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
         tenantMemberApply.setApplyTime(DatetimeOpt.currentUtilDate());
@@ -149,7 +150,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     @Transactional
     public void cancelApplyJoinTenant(TenantMemberApply tenantMemberApply) {
         if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
-            throw new ObjectException("申请信息不完整");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.apply_info_incomplete"));
         }
         tenantMemberApply.setApplyState("D");
         tenantMemberApplyDao.updateObject(tenantMemberApply);
@@ -159,11 +160,11 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     @Transactional
     public void replyTenantInvite(TenantMemberApply tenantMemberApply, boolean isAccept) {
         if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
-            throw new ObjectException("申请信息不完整");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.apply_info_incomplete"));
         }
         TenantMemberApply existApply = tenantMemberApplyDao.getObjectById(tenantMemberApply);
         if (existApply == null) {
-            throw new ObjectException("申请记录不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.apply_record_not_found"));
         }
         assert "T".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
         existApply.setApplyRemark(tenantMemberApply.getApplyRemark());
@@ -197,7 +198,7 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
         WorkGroup workGroup = workGroupDao.getMember(topUnit, userInfo.getUserCode());
         if(workGroup.getRoleCode().equals(ConstValueRepo.GROUP_ROLE_TENANT_OWNER)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "不能移出租户归属人！");
+                    I18nSupport.getMessage("error.610.cannot_remove_tenant_owner"));
         }
         userUnitDao.deleteUserUnitByUser(topUnit, userInfo.getUserCode());
         workGroupDao.deleteUserFromTenant(topUnit, userInfo.getUserCode());

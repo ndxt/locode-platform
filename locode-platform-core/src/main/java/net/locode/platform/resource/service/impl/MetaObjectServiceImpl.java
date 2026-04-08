@@ -16,6 +16,7 @@ import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.OrmUtils;
 import com.centit.support.database.utils.*;
 import com.centit.support.security.Md5Encoder;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMapColumn;
@@ -157,8 +158,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                         int pkCount = metaTable.countPkColumn();
                         if (pkCount < 2 || !field.isPrimaryKey()) {
                             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                                "主键生成规则 SUB_ORDER 必须用于复合主键表中，并且只能用于整型字段！\n" +
-                                    "SUB_ORDER must be used in composite primary key table, and can only be used for integer fields!");
+                                I18nSupport.getMessage("error.613.sub_order_pk_invalid"));
                         }
                         StringBuilder sqlBuilder = new StringBuilder("select max(");
                         sqlBuilder.append(field.getColumnName())
@@ -195,7 +195,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         GeneralJsonObjectDao dao = GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo);
         if (pk.isEmpty()) {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                tableInfo.getTableName() + "没有传入主键。");
+                I18nSupport.getMessage("error.613.pk_not_provided", tableInfo.getTableName()));
         }
         Map<String, Object> dbObject;
         if (dao.checkHasAllPkColumns(pk)) {
@@ -204,8 +204,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             dbObject = dao.getObjectByProperties(pk);
         } else {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                 "表或者视图 " + tableInfo.getTableName()
-                + " 没有配置主键:" + JSON.toJSONString(pk) );
+                I18nSupport.getMessage("error.613.pk_not_configured", tableInfo.getTableName(), JSON.toJSONString(pk)));
         }
         //添加数据字典转换
         return dbObject;//DictionaryMapUtils.mapJsonObject( dbObject, this.fetchDictionaryMapColumns(tableInfo));
@@ -217,7 +216,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
         if (pk.isEmpty()) {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                tableInfo.getTableName() + "没有传入主键。");
+                I18nSupport.getMessage("error.613.pk_not_provided", tableInfo.getTableName()));
         }
         HashSet<String> fieldSet = collectPartFields(tableInfo, fields);
         Pair<String, TableField[]> q = GeneralJsonObjectDao.buildPartFieldSqlWithFields(tableInfo, fieldSet, null, false);
@@ -232,7 +231,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
                     pk.get(ConstValueRepo.WORKFLOW_NODE_INST_ID_PROP)));
         } else {
             throw new ObjectException(ObjectException.ORM_METADATA_EXCEPTION,
-                tableInfo.getTableName() + "没有传入主键。");
+                I18nSupport.getMessage("error.613.pk_not_provided", tableInfo.getTableName()));
         }
 
         String querySql = "select " + q.getLeft() +
@@ -679,8 +678,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         List<String> fields = tableInfo.extraVersionFields();
         if(fields == null || fields.isEmpty()){
             throw new ObjectException(object, ObjectException.SYSTEM_CONFIG_ERROR,
-                "元数据配置不完整，缺少更新版本标识信息：" + tableId+
-                "\n Metadata configuration incomplete, missing update version identifier information: " + tableId);
+                I18nSupport.getMessage("error.613.version_field_missing", tableId));
         }
 
         try {
@@ -691,8 +689,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
             for(String field : fields){
                 if(! GeneralAlgorithm.equals(mainObj.get(field), object.get(field))){
                     throw new ObjectException(object, ObjectException.DATA_VALIDATE_ERROR,
-                        "跟新前版本校验失败，数据可能已经被其他业务更改：" + tableId +
-                        "\n Data version check failed before updating, data may have been changed by other business: " + tableId);
+                        I18nSupport.getMessage("error.611.version_check_failed", tableId));
                 }
             }
         } catch (SQLException | IOException e) {
@@ -792,8 +789,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         if(StringUtils.isBlank(tableInfo.getDeleteTagField())){
             throw new ObjectException(pk, ObjectException.SYSTEM_CONFIG_ERROR,
-                "元数据配置不完整，缺少逻辑删除标记信息：" + tableId+
-                "\n The metadata configuration is incomplete, missing logical deletion mark information: " + tableId);
+                I18nSupport.getMessage("error.613.delete_tag_field_missing", tableId));
         }
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         try {
@@ -889,8 +885,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         if (tableInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                "无此元数据表" + tableId+
-                "\n There is no metadata table: " + tableId);
+                I18nSupport.getMessage("error.604.meta_table_not_found", tableId));
         }
         DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         try {
