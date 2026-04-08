@@ -29,11 +29,49 @@ import {
 } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
 
+type ProjectSyncStatus = 'normal' | 'cloud' | 'deleted';
+
 export interface ProjectDropdownItem {
   id: string;
   name: string;
+  applicationId?: string | undefined;
   gitlabProjectId?: number | undefined;
   branch?: string | undefined;
+  syncStatus?: ProjectSyncStatus | undefined;
+}
+
+function getProjectStatusMeta(status?: ProjectSyncStatus): {
+  label: string;
+  style: React.CSSProperties;
+} | null {
+  if (status === 'deleted') {
+    return {
+      label: '已删除',
+      style: {
+        background: 'rgba(148, 163, 184, 0.14)',
+        color: 'var(--color-text-muted)',
+      },
+    };
+  }
+  if (status === 'cloud') {
+    return {
+      label: '云端',
+      style: {
+        background: 'rgba(75, 158, 250, 0.14)',
+        color: 'var(--color-primary)',
+      },
+    };
+  }
+  if (status === 'normal') {
+    return {
+      label: '正常',
+      style: {
+        background: 'rgba(46, 204, 113, 0.15)',
+        color: '#6ee7b7',
+      },
+    };
+  }
+  return null;
 }
 
 interface TitleBarProps {
@@ -214,6 +252,7 @@ export function TitleBar({
                     </div>
                     {projectList.map((p) => {
                       const isActive = p.id === activeProjectId;
+                      const statusMeta = getProjectStatusMeta(p.syncStatus);
                       return (
                         <button
                           key={p.id}
@@ -238,13 +277,25 @@ export function TitleBar({
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className="truncate font-medium">{p.name}</div>
-                            <div className="text-[10px] text-text-muted mt-0.5">
+                            <div className={`truncate font-medium ${p.syncStatus === 'deleted' && !isActive ? 'text-text-secondary' : ''}`}>
+                              {p.name}
+                            </div>
+                            <div className="text-[10px] text-text-muted mt-0.5 flex items-center gap-1.5 flex-wrap">
                               {p.gitlabProjectId ? (
                                 <span className="flex items-center gap-1"><GitBranch size={9} /> {p.branch ?? 'main'}</span>
+                              ) : p.applicationId ? (
+                                <span className="flex items-center gap-1"><FolderOpen size={9} /> 后台应用</span>
                               ) : (
                                 <span className="flex items-center gap-1"><Monitor size={9} /> 本地项目</span>
                               )}
+                              {statusMeta ? (
+                                <span
+                                  className="rounded px-1.5 py-[1px] text-[9px] font-semibold"
+                                  style={statusMeta.style}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                              ) : null}
                             </div>
                           </div>
                           {isActive && <Check size={13} className="text-primary shrink-0" />}

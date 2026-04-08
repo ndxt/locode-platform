@@ -24,6 +24,8 @@ import {
   upsertProjectInList,
   removeProjectFromList,
 } from './project-registry';
+import { toRuntimeProjectListItem } from './project-catalog';
+import type { RuntimeProjectListItem, RuntimeProjectSyncStatus } from './project-catalog';
 import type {
   PreviewGitLabProject,
   PreviewGitLabService,
@@ -119,6 +121,28 @@ const S: Record<string, React.CSSProperties> = {
   tabActive: { color: color.accent, borderBottom: `2px solid ${color.accent}` },
 };
 
+function getProjectStatusMeta(status: RuntimeProjectSyncStatus): {
+  label: string;
+  style: React.CSSProperties;
+} {
+  if (status === 'deleted') {
+    return {
+      label: '已删除',
+      style: { background: 'rgba(148,163,184,0.14)', color: '#94a3b8' },
+    };
+  }
+  if (status === 'cloud') {
+    return {
+      label: '云端',
+      style: { background: 'rgba(0,180,216,0.15)', color: color.accent },
+    };
+  }
+  return {
+    label: '正常',
+    style: { background: 'rgba(46,204,113,0.15)', color: '#2ecc71' },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -179,6 +203,7 @@ const PROJECT_CATEGORIES: ProjectTypeCategory[] = [
 export interface ProjectManagerDialogProps {
     open: boolean;
     activeProjectId: string;
+    projects?: RuntimeProjectListItem[] | undefined;
     gitlabUser: { username: string } | null;
     gitlabService: PreviewGitLabService;
     onClose: () => void;
@@ -188,12 +213,12 @@ export interface ProjectManagerDialogProps {
   }
 
 export function ProjectManagerDialog({
-  open, activeProjectId, gitlabUser,
+  open, activeProjectId, projects: providedProjects, gitlabUser,
   gitlabService,
   onClose, onSelectProject, onDeleteProject, onCreateProject,
 }: ProjectManagerDialogProps) {
   const [tab, setTab] = useState<Tab>('projects');
-  const [projects, setProjects] = useState<ActiveProjectConfig[]>([]);
+  const [projects, setProjects] = useState<RuntimeProjectListItem[]>(providedProjects ?? []);
   const [newName, setNewName] = useState('');
   const [cloneSearch, setCloneSearch] = useState('');
   const [gitlabProjects, setGitlabProjects] = useState<PreviewGitLabProject[]>([]);
@@ -211,8 +236,12 @@ export function ProjectManagerDialog({
   // Load project list
   useEffect(() => {
     if (!open) return;
-    void loadProjectList().then(setProjects);
-  }, [open]);
+    if (providedProjects) {
+      setProjects(providedProjects);
+      return;
+    }
+    void loadProjectList().then((list) => setProjects(list.map((project) => toRuntimeProjectListItem(project))));
+  }, [open, providedProjects]);
 
   // Load GitLab auth for clone tab
   useEffect(() => {
@@ -276,9 +305,15 @@ export function ProjectManagerDialog({
     if (key === activeProjectId) return;
     await removeProjectFromList(key);
     onDeleteProject(key);
+    if (providedProjects) {
+      setProjects(providedProjects.filter((item) => (item.id ?? item.vfsProjectId) !== key));
+      return;
+    }
     const list = await loadProjectList();
-    setProjects(list);
-  }, [activeProjectId, onDeleteProject]);
+    setProjects(list.map((item) => toRuntimeProjectListItem(item)));
+  }, [activeProjectId, onDeleteProject, providedProjects]);
+
+  const visibleProjects = providedProjects ? projects : [...projects].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
 
   if (!open) return null;
 
@@ -317,11 +352,10 @@ export function ProjectManagerDialog({
               {projects.length === 0 ? (
                 <div style={S.empty}>还没有项目，创建一个或从 GitLab Clone</div>
               ) : (
-                projects
-                  .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
-                  .map((p) => {
+                visibleProjects.map((p) => {
                     const key = p.id ?? p.vfsProjectId;
                     const isActive = key === activeProjectId || p.vfsProjectId === activeProjectId;
+                    const statusMeta = getProjectStatusMeta(p.syncStatus);
                     return (
                       <div
                         key={key}
@@ -330,15 +364,33 @@ export function ProjectManagerDialog({
                         onMouseEnter={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.03)'; }}
                         onMouseLeave={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
                       >
-                        <FolderGit2 size={16} style={{ color: p.gitlabProjectId ? color.accent : color.textDim, flexShrink: 0 }} />
+                        <FolderGit2
+                          size={16}
+                          style={{
+                            color: p.syncStatus === 'deleted'
+                              ? '#94a3b8'
+                              : (p.gitlabProjectId ? color.accent : color.textDim),
+                            flexShrink: 0,
+                          }}
+                        />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={S.projectName}>{p.projectName}</div>
-                          <div style={S.projectMeta}>
+                          <div
+                            style={{
+                              ...S.projectName,
+                              color: p.syncStatus === 'deleted' && !isActive ? '#94a3b8' : '#fff',
+                            }}
+                          >
+                            {p.projectName}
+                          </div>
+                          <div style={{ ...S.projectMeta, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             {p.gitlabProjectId ? (
                               <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                                 <GitBranch size={10} /> {p.branch ?? 'main'}
                               </span>
-                            ) : '本地项目'}
+                            ) : p.applicationId ? '后台应用' : '本地项目'}
+                            <span style={{ ...S.badge, ...statusMeta.style }}>
+                              {statusMeta.label}
+                            </span>
                           </div>
                         </div>
                         {p.gitlabProjectId && <span style={S.badge}>GitLab</span>}

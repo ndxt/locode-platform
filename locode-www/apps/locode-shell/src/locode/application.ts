@@ -3,12 +3,17 @@ import type { LocodeApplicationDetail } from './store';
 import { setLocodeCurrentApplication } from './store';
 
 export interface LocodeCreateApplicationInput {
-  applicationId?: string | undefined;
   appName: string;
   topUnit?: string | undefined;
   creator?: string | undefined;
   createTime?: string | undefined;
   projectManager?: string | undefined;
+}
+
+export interface LocodeApplicationListItem extends LocodeApplicationDetail {
+  createTime?: string | undefined;
+  lastUpdateTime?: string | undefined;
+  creator?: string | undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -42,6 +47,25 @@ function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
   };
 }
 
+function normalizeApplicationListItem(payload: unknown): LocodeApplicationListItem | null {
+  if (!isRecord(payload)) {
+    return null;
+  }
+  const detail = normalizeApplicationInfo(payload);
+  if (!detail.applicationId) {
+    return null;
+  }
+  const createTime = firstString(payload, ['createTime']);
+  const lastUpdateTime = firstString(payload, ['lastUpdateTime']);
+  const creator = firstString(payload, ['creator']);
+  return {
+    ...detail,
+    ...(createTime ? { createTime } : {}),
+    ...(lastUpdateTime ? { lastUpdateTime } : {}),
+    ...(creator ? { creator } : {}),
+  };
+}
+
 export async function createLocodeApplication(
   client: LocodeApiClient,
   input: LocodeCreateApplicationInput,
@@ -49,7 +73,6 @@ export async function createLocodeApplication(
   const payload = await client.request<unknown>('/app/info', {
     method: 'POST',
     body: {
-      ...(input.applicationId ? { applicationId: input.applicationId } : {}),
       appName: input.appName,
       ...(input.topUnit ? { topUnit: input.topUnit } : {}),
       ...(input.creator ? { creator: input.creator } : {}),
@@ -57,6 +80,12 @@ export async function createLocodeApplication(
       ...(input.projectManager ? { projectManager: input.projectManager } : {}),
     },
   });
+  if (typeof payload === 'string' && payload.trim()) {
+    return {
+      applicationId: payload.trim(),
+      raw: { applicationId: payload.trim() },
+    };
+  }
   return normalizeApplicationInfo(payload);
 }
 
@@ -66,6 +95,21 @@ export async function getLocodeApplicationDetail(
 ): Promise<LocodeApplicationDetail> {
   const payload = await client.request<unknown>(`/app/info/${applicationId}`);
   return normalizeApplicationInfo(payload);
+}
+
+export async function listLocodeApplications(
+  client: LocodeApiClient,
+  input: { topUnit: string },
+): Promise<LocodeApplicationListItem[]> {
+  const payload = await client.request<unknown>('/app/info', {
+    query: { topUnit: input.topUnit },
+  });
+  if (!isRecord(payload) || !Array.isArray(payload.objList)) {
+    return [];
+  }
+  return payload.objList
+    .map((item) => normalizeApplicationListItem(item))
+    .filter((item): item is LocodeApplicationListItem => Boolean(item));
 }
 
 export async function createAndHydrateLocodeApplication(
@@ -78,6 +122,14 @@ export async function createAndHydrateLocodeApplication(
     return cachedCreated ?? created;
   }
   const detail = await getLocodeApplicationDetail(client, created.applicationId);
-  const cachedDetail = setLocodeCurrentApplication(detail.raw);
-  return cachedDetail ?? detail;
+  const normalizedDetail = {
+    ...detail,
+    ...(detail.applicationId ? {} : { applicationId: created.applicationId }),
+    raw: {
+      applicationId: created.applicationId,
+      ...detail.raw,
+    },
+  } satisfies LocodeApplicationDetail;
+  const cachedDetail = setLocodeCurrentApplication(normalizedDetail.raw);
+  return cachedDetail ?? normalizedDetail;
 }

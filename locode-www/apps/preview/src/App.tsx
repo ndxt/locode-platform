@@ -27,6 +27,8 @@ import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
 import { clearAllPreviewIndexedDatabases } from './project-registry';
+import { mergeProjectCatalog } from './project-catalog';
+import type { RuntimeProjectListItem } from './project-catalog';
 import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
@@ -58,7 +60,11 @@ import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
 import { LocodeBackendVfsAdapter } from '../../locode-shell/src/locode/backend-vfs';
 import { LocodeLoginDialog } from './locode/LocodeLoginDialog';
 import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
-import { createAndHydrateLocodeApplication } from '../../locode-shell/src/locode/application';
+import {
+  createAndHydrateLocodeApplication,
+  listLocodeApplications,
+} from '../../locode-shell/src/locode/application';
+import type { LocodeApplicationListItem } from '../../locode-shell/src/locode/application';
 import { LocodeApiClient } from '../../locode-shell/src/locode/client';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
@@ -82,6 +88,7 @@ export interface PreviewShellAppProps {
   userName?: string;
   onLogout?: () => void;
   onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
+  backendApplications?: LocodeApplicationListItem[] | undefined;
 }
 
 export function PreviewShellApp({
@@ -97,6 +104,7 @@ export function PreviewShellApp({
   userName,
   onLogout,
   onCreateProject,
+  backendApplications = [],
 }: PreviewShellAppProps = {}) {
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
   // After GitLab OAuth completes, the redirect_uri points back to our app.
@@ -133,9 +141,7 @@ export function PreviewShellApp({
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
-  const [projectList, setProjectList] = useState<
-    { id: string; name: string; gitlabProjectId?: number; branch?: string }[]
-  >([]);
+  const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
   const [welcomeInitialMode, setWelcomeInitialMode] = useState<'new' | 'clone' | undefined>(
     undefined,
   );
@@ -181,11 +187,15 @@ export function PreviewShellApp({
       && projectState.activeProjectId
       && !showWelcomeOverride
     ) {
-      navigateToProject(projectState.activeProjectId);
+      navigateToProject(
+        projectState.activeProjectId,
+        projectState.activeProjectConfig?.applicationId,
+      );
     }
   }, [
     navigateToProject,
     projectState.activeProjectId,
+    projectState.activeProjectConfig?.applicationId,
     showWelcomeOverride,
     urlProjectId,
     usesEmbeddedProject,
@@ -194,23 +204,28 @@ export function PreviewShellApp({
   // Load project list for the project switcher dropdown
   useEffect(() => {
     if (disableProjectChrome) {
-      setProjectList([]);
+      setLocalProjects([]);
       return;
     }
     void loadProjectList().then((list) => {
-      const sorted = list.sort(
-        (a: ActiveProjectConfig, b: ActiveProjectConfig) => b.lastOpenedAt - a.lastOpenedAt,
-      );
-      setProjectList(
-        sorted.map((p: ActiveProjectConfig) => ({
-          id: p.id ?? p.vfsProjectId,
-          name: p.projectName,
-          ...(p.gitlabProjectId !== undefined ? { gitlabProjectId: p.gitlabProjectId } : {}),
-          ...(p.branch !== undefined ? { branch: p.branch } : {}),
-        })),
-      );
+      setLocalProjects(list);
     });
   }, [disableProjectChrome, projectState.activeProjectConfig]);
+  const mergedProjects = useMemo(
+    () => mergeProjectCatalog(localProjects, backendApplications),
+    [backendApplications, localProjects],
+  );
+  const projectList = useMemo(
+    () => mergedProjects.map((project) => ({
+      id: project.id ?? project.vfsProjectId,
+      name: getProjectDisplayName(project),
+      ...(project.gitlabProjectId !== undefined ? { gitlabProjectId: project.gitlabProjectId } : {}),
+      ...(project.branch !== undefined ? { branch: project.branch } : {}),
+      ...(project.applicationId ? { applicationId: project.applicationId } : {}),
+      syncStatus: project.syncStatus,
+    })),
+    [mergedProjects],
+  );
 
   // Sync browser tab title with project name
   useEffect(() => {
@@ -582,15 +597,14 @@ export function PreviewShellApp({
 
   const handleSwitchProject = useCallback(
     async (nextProjectId: string) => {
-      const list = await loadProjectList();
-      const target = list.find(
-        (p: ActiveProjectConfig) => (p.id ?? p.vfsProjectId) === nextProjectId,
+      const target = mergedProjects.find(
+        (p: RuntimeProjectListItem) => (p.id ?? p.vfsProjectId) === nextProjectId,
       );
       if (target) {
         projectState.handleSelectProject(target);
       }
     },
-    [projectState],
+    [mergedProjects, projectState],
   );
   const handleCreateProject = useCallback(() => {
     setShowWelcomeOverride(true);
@@ -830,6 +844,7 @@ export function PreviewShellApp({
           <ProjectManagerDialog
             open={showProjectManager}
             activeProjectId={runtimeProjectId}
+            projects={mergedProjects}
             gitlabUser={projectState.gitlabUser}
             gitlabService={services.gitlab}
             onClose={() => setShowProjectManager(false)}
@@ -843,6 +858,7 @@ export function PreviewShellApp({
       {DialogPortal}
       {!disableProjectChrome && (projectState.isFirstLaunch || showWelcomeOverride) && (
         <WelcomeScreen
+          projects={mergedProjects}
           gitlabUser={projectState.gitlabUser}
           gitlabService={services.gitlab}
           onCreateProject={onCreateProject}
@@ -870,6 +886,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   const { custom, closeCustom, DialogPortal } = useDialog();
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
+  const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const vfs = useMemo(
     () => (hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
@@ -880,16 +897,16 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   const handleCreateLocodeProject = useCallback(async (config: ActiveProjectConfig) => {
     try {
       const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
-        applicationId: config.id ?? config.vfsProjectId,
         appName: config.projectName,
         ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
         ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
         createTime: new Date().toISOString(),
         ...(auth.state.user?.userCode ? { projectManager: auth.state.user.userCode } : {}),
       });
+      const nextProjectId = createdApp.applicationId?.trim();
       return {
         ...config,
-        ...(createdApp.applicationId ? { applicationId: createdApp.applicationId } : {}),
+        ...(nextProjectId ? { id: nextProjectId, vfsProjectId: nextProjectId, applicationId: nextProjectId } : {}),
         ...(createdApp.appName ? { displayName: createdApp.appName } : {}),
       };
     } catch (error) {
@@ -901,12 +918,42 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       return config;
     }
   }, [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient]);
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !auth.state.loginInfo?.topUnit) {
+      setBackendApplications([]);
+      return;
+    }
+    let cancelled = false;
+    void listLocodeApplications(locodeClient, { topUnit: auth.state.loginInfo.topUnit })
+      .then((applications) => {
+        if (!cancelled) {
+          setBackendApplications(applications);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setBackendApplications([]);
+          antd.message.warning(
+            error instanceof Error && error.message
+              ? `后台项目列表加载失败：${error.message}`
+              : '后台项目列表加载失败',
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.state.loginInfo?.topUnit, auth.state.status, locodeClient]);
+  const matchedBackendApplication = useMemo(
+    () => backendApplications.find((application) => application.applicationId === context.applicationId),
+    [backendApplications, context.applicationId],
+  );
   const previewProps = {
     workspaceId: 'shenbi-locode-shell',
     ...(vfs ? { vfsAdapter: vfs } : {}),
     projectId: context.projectId,
-    ...(context.appName || context.applicationId
-      ? { title: context.appName || context.applicationId }
+    ...(context.appName || matchedBackendApplication?.appName || context.applicationId
+      ? { title: context.appName || matchedBackendApplication?.appName || context.applicationId }
       : {}),
     disableProjectChrome: false,
     enableGitlabSync: false,
@@ -920,6 +967,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       void auth.logout();
     },
     onCreateProject: handleCreateLocodeProject,
+    backendApplications,
   } satisfies PreviewShellAppProps;
 
   useEffect(() => {

@@ -7,7 +7,11 @@ import { parseLocodeShellContext } from './locode/context';
 import { LocodeBackendVfsAdapter } from './locode/backend-vfs';
 import { LocodeLoginDialog } from '../../preview/src/locode/LocodeLoginDialog';
 import { useLocodeAuth } from './locode/auth';
-import { createAndHydrateLocodeApplication } from './locode/application';
+import {
+  createAndHydrateLocodeApplication,
+  listLocodeApplications,
+} from './locode/application';
+import type { LocodeApplicationListItem } from './locode/application';
 import { LocodeApiClient } from './locode/client';
 
 const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
@@ -23,6 +27,7 @@ export function App() {
   const { custom, closeCustom, DialogPortal } = useDialog();
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
+  const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const vfs = useMemo(
     () => (hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
@@ -33,16 +38,16 @@ export function App() {
   const handleCreateLocodeProject = useCallback(async (config: ActiveProjectConfig) => {
     try {
       const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
-        applicationId: config.id ?? config.vfsProjectId,
         appName: config.projectName,
         ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
         ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
         createTime: new Date().toISOString(),
         ...(auth.state.user?.userCode ? { projectManager: auth.state.user.userCode } : {}),
       });
+      const nextProjectId = createdApp.applicationId?.trim();
       return {
         ...config,
-        ...(createdApp.applicationId ? { applicationId: createdApp.applicationId } : {}),
+        ...(nextProjectId ? { id: nextProjectId, vfsProjectId: nextProjectId, applicationId: nextProjectId } : {}),
         ...(createdApp.appName ? { displayName: createdApp.appName } : {}),
       };
     } catch (error) {
@@ -54,6 +59,36 @@ export function App() {
       return config;
     }
   }, [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient]);
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !auth.state.loginInfo?.topUnit) {
+      setBackendApplications([]);
+      return;
+    }
+    let cancelled = false;
+    void listLocodeApplications(locodeClient, { topUnit: auth.state.loginInfo.topUnit })
+      .then((applications) => {
+        if (!cancelled) {
+          setBackendApplications(applications);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setBackendApplications([]);
+          message.warning(
+            error instanceof Error && error.message
+              ? `后台项目列表加载失败：${error.message}`
+              : '后台项目列表加载失败',
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.state.loginInfo?.topUnit, auth.state.status, locodeClient]);
+  const matchedBackendApplication = useMemo(
+    () => backendApplications.find((application) => application.applicationId === context.applicationId),
+    [backendApplications, context.applicationId],
+  );
 
   useEffect(() => {
     if (auth.state.status === 'unauthenticated') {
@@ -104,8 +139,8 @@ export function App() {
     workspaceId: LOCODE_SHELL_WORKSPACE_ID,
     ...(vfs ? { vfsAdapter: vfs } : {}),
     projectId: context.projectId,
-    ...(context.appName || context.applicationId
-      ? { title: context.appName || context.applicationId }
+    ...(context.appName || matchedBackendApplication?.appName || context.applicationId
+      ? { title: context.appName || matchedBackendApplication?.appName || context.applicationId }
       : {}),
     disableProjectChrome: false,
     enableGitlabSync: false,
@@ -115,6 +150,7 @@ export function App() {
       void auth.logout();
     },
     onCreateProject: handleCreateLocodeProject,
+    backendApplications,
     ...(context.moduleName || context.resourceTypeLabel
       ? { subtitle: context.moduleName || context.resourceTypeLabel }
       : {}),

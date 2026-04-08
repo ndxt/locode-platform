@@ -190,10 +190,13 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
   }, [client]);
 
   useEffect(() => {
+    if (state.status !== 'unauthenticated') {
+      return;
+    }
     void loadLdapDirectories().catch(() => {
       setLdapDirectories([]);
     });
-  }, [loadLdapDirectories]);
+  }, [loadLdapDirectories, state.status]);
 
   useEffect(() => {
     const handleUnauthorized = () => {

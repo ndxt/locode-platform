@@ -91,13 +91,24 @@ function projectKey(p: ActiveProjectConfig): string {
 
 /** Ensure every project has an `id` field matching its canonical key. */
 function normalizeProject(p: ActiveProjectConfig): ActiveProjectConfig {
-  return { ...p, id: projectKey(p) };
+  return {
+    id: projectKey(p),
+    gitlabProjectId: p.gitlabProjectId,
+    vfsProjectId: p.vfsProjectId,
+    projectName: p.projectName,
+    applicationId: p.applicationId,
+    displayName: p.displayName,
+    branch: p.branch,
+    createdAt: p.createdAt,
+    lastOpenedAt: p.lastOpenedAt,
+    gitlabUrl: p.gitlabUrl,
+  };
 }
 
 export async function loadProjectList(): Promise<ActiveProjectConfig[]> {
   try {
     const db = await openDB();
-    return await tx<ActiveProjectConfig[]>(
+    const projects = await tx<ActiveProjectConfig[]>(
       db,
       PROJECTS_STORE,
       'readonly',
@@ -106,6 +117,7 @@ export async function loadProjectList(): Promise<ActiveProjectConfig[]> {
         return store.getAll();
       },
     );
+    return projects.map((project) => normalizeProject(project));
   } catch {
     return [];
   }
@@ -177,7 +189,7 @@ export async function loadActiveProject(): Promise<ActiveProjectConfig | null> {
         return store.get(ACTIVE_PROJECT_META_KEY);
       },
     );
-    return record?.value ?? null;
+    return record?.value ? normalizeProject(record.value) : null;
   } catch {
     return null;
   }
@@ -189,7 +201,7 @@ export async function saveActiveProject(
   const db = await openDB();
   await tx<void>(db, META_STORE, 'readwrite', (transaction) => {
     const store = transaction.objectStore(META_STORE);
-    store.put({ key: ACTIVE_PROJECT_META_KEY, value: config });
+    store.put({ key: ACTIVE_PROJECT_META_KEY, value: normalizeProject(config) });
     return new Promise<void>((resolve) => {
       transaction.oncomplete = () => resolve();
     });
