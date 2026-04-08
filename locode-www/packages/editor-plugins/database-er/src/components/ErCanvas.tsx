@@ -9,19 +9,22 @@ import {
   Background,
   Controls,
   type Node,
+  addEdge,
+  type Connection,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 
 import { TableNode } from '../nodes/TableNode';
 import { RelationEdge } from '../edges/RelationEdge';
-import { TableDrawerView } from '../panels/TableDrawerView';
+import { TableManager } from '../panels/TableManager';
 import type { TableNode as TypedTableNode, RelationEdge as TypedRelationEdge } from '../types';
 import '../styles/er.css';
 
 // We import these only conceptually, assuming they exist in `@shenbi/editor-ui`
 // because the Gateway plugin uses them.
-import { CanvasToolRail, CanvasZoomHud } from '@shenbi/editor-ui';
+import { CanvasToolRail, CanvasZoomHud, useWorkspaceHost } from '@shenbi/editor-ui';
+import { PlusSquare } from 'lucide-react';
 
 const nodeTypes = {
   table: TableNode,
@@ -116,6 +119,32 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     []
   );
 
+  const onConnect = useCallback(
+    (connection: Connection) => setEdges((eds: TypedRelationEdge[]) => addEdge({ 
+      ...connection, 
+      type: 'relation', 
+      data: { relationType: '1:N' } 
+    }, eds) as TypedRelationEdge[]),
+    [setEdges]
+  );
+
+  const handleCreateNewTable = () => {
+    const newId = `Table_${Date.now()}`;
+    const newTable: TypedTableNode = {
+      id: newId,
+      type: 'table',
+      position: { x: viewport.x * -1 + 200, y: viewport.y * -1 + 200 }, // rough center
+      data: {
+        tableName: 'NEW_TABLE',
+        columns: [
+          { name: 'ID', type: 'INT', isPrimaryKey: true },
+        ],
+      },
+    };
+    setNodes((nds: TypedTableNode[]) => [...nds, newTable]);
+    setSelectedNodeId(newId);
+  };
+
   const selectedNode = useMemo(() => {
     return selectedNodeId ? nodes.find(n => n.id === selectedNodeId) || null : null;
   }, [selectedNodeId, nodes]);
@@ -132,6 +161,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onSelectionChange={({ nodes }) => {
@@ -148,6 +178,22 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         <Background color="rgba(255, 255, 255, 0.05)" gap={16} />
       </ReactFlow>
 
+      {/* Floating Canvas Tools */}
+      <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 10 }}>
+        <button 
+          onClick={handleCreateNewTable}
+          style={{
+            display: 'flex', alignItems: 'center', gap: '8px',
+            background: 'var(--color-primary)', color: '#fff',
+            border: 'none', padding: '8px 12px', borderRadius: '4px',
+            cursor: 'pointer', fontWeight: 500, fontSize: '13px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
+          }}
+        >
+          <PlusSquare size={16} /> New Table
+        </button>
+      </div>
+
       {/* Integrate Common Zoom/Tool Utilities from editor-ui if needed (mocked equivalent) */}
       <div style={{ position: 'absolute', bottom: 16, right: 16 }}>
          {/* Could be <CanvasZoomHud zoom={viewport.zoom} /> Native tools missing exports possibly, use Controls. */}
@@ -158,7 +204,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
       {/* Drawer mapped to selection */}
       {selectedNode && (
-        <TableDrawerView node={selectedNode} onClose={() => setSelectedNodeId(null)} />
+        <TableManager node={selectedNode} onClose={() => setSelectedNodeId(null)} />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
 import type { RelationEdge as RelationEdgeType } from '../types';
 
 export function RelationEdge({
@@ -11,10 +11,10 @@ export function RelationEdge({
   sourcePosition,
   targetPosition,
   style,
-  markerEnd,
-  markerStart,
+  data,
   selected,
 }: EdgeProps<RelationEdgeType>) {
+  // Use a minimal border radius for that crisp database diagram look
   const [edgePath, labelX, labelY] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -22,31 +22,40 @@ export function RelationEdge({
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 8,
+    borderRadius: 4,
   });
+
+  // Decide if it's 1:N or 1:1 based on data
+  const isOneToMany = data?.relationType === '1:N' || data?.relationType === 'N:1';
+  // A standard DB marker color
+  const strokeColor = selected ? 'var(--color-primary)' : '#6bb3a1';
 
   return (
     <>
+      <svg style={{ position: 'absolute', top: 0, left: 0, width: 0, height: 0 }}>
+        <defs>
+          {/* 1 side marker (parallel lines) */}
+          <marker id={`marker-one-${id}`} viewBox="0 0 20 20" refX="10" refY="10" markerWidth="10" markerHeight="10" orient="auto">
+            <path d="M 10 2 L 10 18 M 16 2 L 16 18" fill="none" stroke={strokeColor} strokeWidth="2" />
+          </marker>
+          {/* N side marker (Crow's foot) */}
+          <marker id={`marker-many-${id}`} viewBox="0 0 20 20" refX="2" refY="10" markerWidth="10" markerHeight="10" orient="auto">
+            <path d="M 10 10 L 0 2 M 10 10 L 0 10 M 10 10 L 0 18 M 14 2 L 14 18" fill="none" stroke={strokeColor} strokeWidth="1.5" />
+          </marker>
+        </defs>
+      </svg>
       <BaseEdge
         id={id}
         path={edgePath}
-        markerEnd={markerEnd}
-        markerStart={markerStart}
+        markerStart={`url(#marker-one-${id})`}
+        markerEnd={isOneToMany ? `url(#marker-many-${id})` : `url(#marker-one-${id})`}
         style={{
           ...style,
-          stroke: selected ? 'var(--color-primary)' : '#6bb3a1', /* default green-ish teal from screenshot */
-          strokeWidth: selected ? 2 : 1,
+          stroke: strokeColor,
+          strokeWidth: selected ? 2 : 1.5,
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}
       />
-      {/* Potential space for relationship cardinality labels (e.g., 1:N) */}
-      {/* 
-      <EdgeLabelRenderer>
-        <div style={{ position: 'absolute', transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }} className="nodrag nopan">
-          <span style={{background: 'rgba(0,0,0,0.5)', color: 'white', padding: '2px 4px', fontSize: 10, borderRadius: 2}}>1:N</span>
-        </div>
-      </EdgeLabelRenderer>
-      */}
     </>
   );
 }

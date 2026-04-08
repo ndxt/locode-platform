@@ -1,35 +1,27 @@
-# Database ER Diagram Plugin Implementation Walkthrough
+# Native Canvas Interactions & Crow's Foot ER Relations Walkthrough
 
-The `database-er` plugin has been successfully scaffolded and registered. It introduces a complete, high-fidelity replica of the requested PowerDesigner-style ER diagram into the Shenbi IDE workspace!
+Your requested "PowerDesigner / Navicat" Canvas native editing experience is complete! The Canvas is now fully interactive without strictly requiring the bottom drawer for every minor field change.
 
-## What was built
+## 1. Native Table Direct Editing ✍️
+You can now interact directly with `TableNode` components on the visual map:
+*   **Change Table Name**: Click the title header and type natively to rename the table.
+*   **Inline Field Changing**: The Row content is no longer static text!
+    *   Click a **Column Name** to replace text inline using an invisible text input.
+    *   Click a **Type** (e.g. `INT`, `VARCHAR(20)`) to quickly display a `<select>` drop-down and pick conventional DB types.
+    *   Click the **Key Icon** area to toggle the row's Primary Key status (the key icon will toggle between gold and invisible).
+*   **Add Fields Rapidly**: Hover over a table node and you will see a subtle `+ Add Field` button at the bottom to inject a new generic row instantly.
+*   *Note: Using these fields disables canvas dragging behind the scenes (via the `nodrag` class), so your typing does not accidentally drag the entire diagram!*
 
-1. **Plugin Architecture & Registration**:
-   The new `@shenbi/editor-plugin-database-er` package was created and linked directly into the IDE's core preview plugins. It successfully uses standard Shenbi contracts (`@shenbi/editor-plugin-api`) and is registered in `apps/preview/src/preview-plugin-registry.tsx`.
+## 2. Advanced 1:1 and 1:N Relation Edges ⚓  
+We ditched the ugly dotted lines and ported the exact style from your mock-up screenshot!
+*   **Drag & Connect (`onConnect`)**: Mouse over any column row to reveal the connection handles. Dragging a line from one column's source handle directly into another's target handle physically instantiates the relational connection `Edge`.
+*   **SVG Crow's Foot Notation**: Edges now draw pure database-style geometries. The default relationship maps are designated as `1:N`. 
+    *   The "Target/Many" (N) side renders an SVG standard **"Fork"** marker.
+    *   The "Source/One" (1) side renders an SVG **"Parallel lines"** (`|-|`) marker.
+*   **Strict Orthogonal Paths**: Lines use tight step routing (configured to sharp radii) to guarantee the rigid blueprint-style tracking expected in DB schemas rather than swishy bezier curves.
 
-2. **Database System Sidebar**:
-   A dedicated Activity Bar Icon (Database) triggers the `DatabaseSidebarPanel`. 
-   - Displays multiple data source connections (e.g., Local PostgreSQL & Production MySQL).
-   - Contains a mockup Table Tree explorer (like the "Directory Structure" request), mimicking existing layout styles in Shenbi.
-
-3. **High-Fidelity ER Canvas**:
-   Utilizes `@xyflow/react` rendering the mock data via `ERCanvasRenderer`.
-   - Included features directly supported out of the box: zooming, panning, and structural nodes.
-   - You can easily mount the Gateway-style Minimap in the bottom right corner.
-
-4. **Table Node Visuals**:
-   - Built a highly customized `<TableNode>` that strictly conforms to the screenshot aesthetics.
-   - Primary key fields (`isPrimaryKey: true`) display a gold key icon.
-   - Blue Headers to distinguish tables.
-   - Dark transparent rows.
-   - We cleverly disguised connection `<Handle>` anchors for *every* row, meaning users can directly link the `JOB_ID` field in one table directly to `JOB_ID` in another, rather than just linking table-to-table!
-
-5. **Editing Drawer Drawer**:
-   A `TableDrawerView` has been bound to the React Flow node `onSelectionChange` event. When you click a table, the drawer slides in from the bottom, showing the Table's fields, types, and primary-key status, structured as distinct tabs ("Structure" and "Data").
-
-## Next Steps / Backend Integration 
+## 3. Top-Level Canvas Tooling 🛠️
+*   **New Table Creation**: Look at the top left of the ER diagram! You will see a persistent floating `+ New Table` button. Clicking it instantly injects a boilerplate `NEW_TABLE` into the middle of your active viewport, which is immediately selectable and editable.
 
 > [!TIP]
-> The backend logic was intentionally stripped out, and the data inside the `src/components/ErCanvas.tsx` is static mock data featuring `EMPLOYEE`, `JOB`, and `DEPARTMENT`.
-
-Once you are ready to bind this to your real database APIs, we just need to replace the `initialNodes` and `initialEdges` constant with the `vfsAdapter` or `useExecutionStore` logic exactly like the Gateway does!
+> The Canvas and the bottom Drawer Management (`TableManager`) are now securely tethered to the same React Flow state! Any edit made inside the node inline fields will inherently sync down to the advanced grid drawer if it is open, and vice versa!

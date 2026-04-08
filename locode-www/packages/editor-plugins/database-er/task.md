@@ -9,6 +9,10 @@
 - `[ ]` Implement Table Node styles and components (`src/nodes/TableNode.tsx`, `src/styles/er.css`)
 - `[x]` Implement Relation Edge component (`src/edges/RelationEdge.tsx`)
 - `[x]` Introduce Mock Data (Loading a sample database into React flow nodes)
-- `[x]` Create specific inspector view/drawer to "edit table" (`src/panels/TableDrawerView.tsx`)
-- `[x]` Register the plugin into the global editor configuration (`apps/locode-shell/src/plugins.ts` or similar based on discovery)
-- `[ ]` Final Verification
+- `[x]` Register the plugin into the global editor configuration 
+- `[x]` Upgrade Table Editor to "Navicat Style" (`src/panels/TableManager.tsx`)
+- `[x]` Canvas Native Overhaul
+  - `[x]` Crow's foot relation edges (1:1, 1:N) & Drag `onConnect` binding
+  - `[x]` Native inline table field editing & type dropdowns
+  - `[x]` New Table canvas tool
+- `[x]` Integrate Antd Components for UI dressing

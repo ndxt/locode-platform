@@ -1,18 +1,43 @@
 import React from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
-import type { TableNodeData } from '../types';
-import { Key } from 'lucide-react';
+import { Handle, Position, useReactFlow, type NodeProps } from '@xyflow/react';
+import type { TableNode as TypedTableNode, ColumnDef } from '../types';
+import { Key, Plus } from 'lucide-react';
 import '../styles/er.css';
 
-export function TableNode({ data, selected }: NodeProps<TableNodeData>) {
+export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
+  const { updateNodeData } = useReactFlow();
+
+  const handleUpdateColumn = (index: number, changes: Partial<ColumnDef>) => {
+    const nextCols = [...data.columns];
+    nextCols[index] = { ...nextCols[index], ...changes } as ColumnDef;
+    updateNodeData(id, { columns: nextCols });
+  };
+
+  const handleAddColumn = () => {
+    updateNodeData(id, { columns: [...data.columns, { name: 'new_field', type: 'VARCHAR(20)' }] });
+  };
+
+  const handleTableNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    updateNodeData(id, { tableName: e.target.value.toUpperCase() });
+  };
+
   return (
     <div className={`er-table-node ${selected ? 'er-table-node--selected' : ''}`}>
       {/* Target handle at top center for connections falling directly to the table */}
       <Handle type="target" position={Position.Top} className="er-table-node__handle" />
 
-      <div className="er-table-node__header">
+      <div className="er-table-node__header nodrag">
         <span className="er-table-node__icon">田</span>
-        <span className="er-table-node__title" title={data.tableName}>{data.tableName.toUpperCase()}</span>
+        <input 
+          className="er-table-node__title-input" 
+          value={data.tableName} 
+          onChange={handleTableNameChange}
+          style={{ 
+            background: 'transparent', border: 'none', color: 'inherit',
+            fontWeight: 'bold', outline: 'none', width: '100%',
+            cursor: 'text'
+          }}
+        />
       </div>
       
       <div className="er-table-node__body">
@@ -31,13 +56,46 @@ export function TableNode({ data, selected }: NodeProps<TableNodeData>) {
                 style={{ top: `${(index + 0.5) * 24 + 4}px` }} 
               />
               
-              <div className="er-table-node__row-content">
-                <span className="er-table-node__col-icon">
+              <div className="er-table-node__row-content nodrag">
+                <span 
+                  className="er-table-node__col-icon"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => handleUpdateColumn(index, { isPrimaryKey: !col.isPrimaryKey })}
+                  title="Toggle Primary Key"
+                >
                   {col.isPrimaryKey ? <Key size={12} color="var(--color-warning)" /> : 
-                   col.isForeignKey ? <Key size={12} color="var(--color-primary)" /> : null}
+                   col.isForeignKey ? <Key size={12} color="var(--color-primary)" /> : 
+                   <span style={{ display: 'inline-block', width: '12px' }} />}
                 </span>
-                <span className="er-table-node__col-name">{col.name}</span>
-                <span className="er-table-node__col-type">{col.type}</span>
+                
+                <input 
+                  className="er-table-node__col-name-input"
+                  value={col.name}
+                  onChange={(e) => handleUpdateColumn(index, { name: e.target.value })}
+                  style={{ 
+                    flex: 1, background: 'transparent', border: 'none', 
+                    color: 'var(--color-text)', outline: 'none', padding: 0
+                  }}
+                />
+                
+                <select 
+                  className="er-table-node__col-type-select"
+                  value={col.type}
+                  onChange={(e) => handleUpdateColumn(index, { type: e.target.value })}
+                  style={{ 
+                    width: '90px', background: 'transparent', border: 'none', 
+                    color: 'var(--color-text-muted)', fontSize: '10px',
+                    outline: 'none', textAlign: 'right'
+                  }}
+                >
+                  <option value="INT">INT</option>
+                  <option value="VARCHAR(10)">VARCHAR(10)</option>
+                  <option value="VARCHAR(20)">VARCHAR(20)</option>
+                  <option value="VARCHAR(50)">VARCHAR(50)</option>
+                  <option value="DATE">DATE</option>
+                  <option value="DATETIME">DATETIME</option>
+                  <option value="CHAR(3)">CHAR(3)</option>
+                </select>
               </div>
               
               <Handle
@@ -50,6 +108,19 @@ export function TableNode({ data, selected }: NodeProps<TableNodeData>) {
             </div>
           );
         })}
+        {/* Hover/Add Column footer */}
+        <div style={{ padding: '2px 8px', textAlign: 'center', opacity: selected ? 1 : 0.2, transition: 'opacity 0.2s' }}>
+          <button 
+            className="nodrag"
+            onClick={handleAddColumn}
+            style={{ 
+              background: 'none', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', gap: '4px'
+            }}
+          >
+            <Plus size={12} /> Add Field
+          </button>
+        </div>
       </div>
       
       {/* Source handle at bottom center for connections falling directly from the table */}
