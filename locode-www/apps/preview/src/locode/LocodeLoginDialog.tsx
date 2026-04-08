@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Form, Input, Spin } from 'antd';
-import { X } from 'lucide-react';
+import { Alert, Button, Checkbox, Form, Input, Select, Spin, ConfigProvider, theme } from 'antd';
+
+export interface LocodeLdapDirectoryOption {
+  directoryId: string;
+  directoryName: string;
+}
 
 export interface LocodeLoginDialogProps {
   open: boolean;
   loading?: boolean;
-  fixedDirectoryId: string;
   onClose?: () => void;
   onSubmit: (payload: {
     username: string;
@@ -13,8 +16,11 @@ export interface LocodeLoginDialogProps {
     checkCode?: string;
     autoLogin?: boolean;
     mode: 'password' | 'ldap';
+    directoryId?: string;
   }) => Promise<void>;
   onRefreshCaptcha: () => Promise<string>;
+  ldapDirectories?: LocodeLdapDirectoryOption[];
+  ldapDirectoriesLoading?: boolean;
 }
 
 type LoginTabKey = 'password' | 'ldap';
@@ -31,10 +37,10 @@ const inputStyle: React.CSSProperties = {
 export function LocodeLoginDialog({
   open,
   loading = false,
-  fixedDirectoryId,
-  onClose,
   onSubmit,
   onRefreshCaptcha,
+  ldapDirectories = [],
+  ldapDirectoriesLoading = false,
 }: LocodeLoginDialogProps) {
   const [activeTab, setActiveTab] = useState<LoginTabKey>('password');
   const [passwordForm] = Form.useForm();
@@ -59,11 +65,22 @@ export function LocodeLoginDialog({
   }, [onRefreshCaptcha]);
 
   useEffect(() => {
-    if (!open || activeTab !== 'password') {
+    if (!open) {
       return;
     }
     void refreshCaptcha();
   }, [activeTab, open, refreshCaptcha]);
+
+  useEffect(() => {
+    if (activeTab !== 'ldap') {
+      return;
+    }
+    const currentValue = ldapForm.getFieldValue('directoryId');
+    const firstDirectory = ldapDirectories[0];
+    if (!currentValue && firstDirectory) {
+      ldapForm.setFieldValue('directoryId', firstDirectory.directoryId);
+    }
+  }, [activeTab, ldapDirectories, ldapForm]);
 
   useEffect(() => {
     return () => {
@@ -75,8 +92,8 @@ export function LocodeLoginDialog({
 
   const handleSubmit = async (mode: LoginTabKey) => {
     setSubmitError(undefined);
+    const form = mode === 'password' ? passwordForm : ldapForm;
     try {
-      const form = mode === 'password' ? passwordForm : ldapForm;
       const values = await form.validateFields();
       await onSubmit({
         username: values.username,
@@ -84,13 +101,15 @@ export function LocodeLoginDialog({
         ...(values.checkCode ? { checkCode: values.checkCode } : {}),
         autoLogin: Boolean(values.autoLogin),
         mode,
+        ...(mode === 'ldap' && values.directoryId ? { directoryId: values.directoryId } : {}),
       });
       form.resetFields(['password', 'checkCode']);
     } catch (error: any) {
-      if (error instanceof Error && error.message) {
-        setSubmitError(error.message);
-        void refreshCaptcha();
+      if (error?.errorFields) {
+        return;
       }
+      setSubmitError(error instanceof Error && error.message ? error.message : '登录失败，请重试');
+      void refreshCaptcha();
     }
   };
 
@@ -175,7 +194,33 @@ export function LocodeLoginDialog({
   );
 
   const ldapPanel = (
-    <Form key="ldapForm" form={ldapForm} layout="vertical" requiredMark={false}>
+    <Form
+      key="ldapForm"
+      form={ldapForm}
+      layout="vertical"
+      requiredMark={false}
+      initialValues={{
+        directoryId: ldapDirectories[0]?.directoryId,
+      }}
+    >
+      <Form.Item
+        label={<span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>企业目录</span>}
+        name="directoryId"
+        rules={[{ required: true, message: '请选择企业目录' }]}
+      >
+        <Select
+          placeholder={ldapDirectoriesLoading ? '正在加载企业目录...' : '请选择企业目录'}
+          loading={ldapDirectoriesLoading}
+          options={ldapDirectories.map((item) => ({
+            value: item.directoryId,
+            label: item.directoryName,
+          }))}
+          style={{ width: '100%' }}
+          disabled={ldapDirectoriesLoading || ldapDirectories.length === 0}
+          size="large"
+        />
+      </Form.Item>
+
       <Form.Item
         label={<span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: 13 }}>登录名</span>}
         name="username"
@@ -255,65 +300,103 @@ export function LocodeLoginDialog({
   );
 
   return (
-    <div className="flex flex-col w-full overflow-hidden bg-[var(--bg-panel)] text-[var(--text-primary)]">
-      {/* ─── Body Content ─── */}
-      <div className="p-8 pb-4">
-        {submitError ? (
-          <Alert
-            style={{ marginBottom: 20, borderRadius: 8 }}
-            type="error"
-            showIcon
-            message={submitError}
-          />
-        ) : null}
-
-        <div style={{ display: 'flex', borderBottom: '1px solid var(--border-ide)', marginBottom: 20 }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('password')}
-            style={{
-              flex: 1,
-              height: 40,
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'password' ? '2px solid var(--primary)' : '2px solid transparent',
-              color: activeTab === 'password' ? 'var(--primary)' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: 15,
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              margin: 0,
-              padding: 0,
-            }}
-          >
-            个人登录
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('ldap')}
-            style={{
-              flex: 1,
-              height: 40,
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'ldap' ? '2px solid var(--primary)' : '2px solid transparent',
-              color: activeTab === 'ldap' ? 'var(--primary)' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: 15,
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              margin: 0,
-              padding: 0,
-            }}
-          >
-            企业登录
-          </button>
+    <ConfigProvider theme={{ algorithm: theme.darkAlgorithm }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          width: '100%',
+          overflow: 'hidden',
+          background: 'var(--color-bg-editor)',
+          color: 'var(--color-text-primary)',
+          borderRadius: 18,
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '14px 18px',
+            borderBottom: '1px solid var(--color-border-ide)',
+            background: 'rgba(10, 12, 16, 0.92)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ff5f57' }} />
+            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#febc2e' }} />
+            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#28c840' }} />
+          </div>
+          <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: 0.2 }}>
+            乐扣登录
+          </div>
+          <div style={{ width: 56 }} />
         </div>
 
-        <div>
-          {activeTab === 'password' ? passwordPanel : ldapPanel}
+        <div
+          style={{
+            minHeight: 460,
+          }}
+        >
+          <div className="p-8 pb-4">
+          {submitError ? (
+            <Alert
+              style={{ marginBottom: 20, borderRadius: 8 }}
+              type="error"
+              showIcon
+              message={submitError}
+            />
+          ) : null}
+
+          <div style={{ display: 'flex', borderBottom: '1px solid var(--border-ide)', marginBottom: 20 }}>
+            <button
+              type="button"
+              onClick={() => setActiveTab('password')}
+              style={{
+                flex: 1,
+                height: 40,
+                background: 'transparent',
+                border: 'none',
+                borderBottom: activeTab === 'password' ? '2px solid var(--primary)' : '2px solid transparent',
+                color: activeTab === 'password' ? 'var(--primary)' : 'var(--text-secondary)',
+                fontWeight: 600,
+                fontSize: 15,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                margin: 0,
+                padding: 0,
+              }}
+            >
+              个人登录
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('ldap')}
+              style={{
+                flex: 1,
+                height: 40,
+                background: 'transparent',
+                border: 'none',
+                borderBottom: activeTab === 'ldap' ? '2px solid var(--primary)' : '2px solid transparent',
+                color: activeTab === 'ldap' ? 'var(--primary)' : 'var(--text-secondary)',
+                fontWeight: 600,
+                fontSize: 15,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                margin: 0,
+                padding: 0,
+              }}
+            >
+              企业登录
+            </button>
+          </div>
+
+          <div>
+            {activeTab === 'password' ? passwordPanel : ldapPanel}
+          </div>
+        </div>
         </div>
       </div>
-    </div>
+    </ConfigProvider>
   );
 }

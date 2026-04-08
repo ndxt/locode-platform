@@ -3,7 +3,6 @@ import type { LocodeShellContext } from './context';
 import { LocodeApiClient, clearLocodeAuthCache } from './client';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
-const FIXED_LDAP_DIRECTORY_ID = 'L_1F9zPRQAKyMgmpH6W6ZA';
 
 export interface LocodeSessionUser {
   displayName: string;
@@ -26,12 +25,22 @@ export interface LocodeAuthState {
   loginInfo?: LocodeSessionInfo;
 }
 
+export interface LocodeLdapDirectory {
+  directoryId: string;
+  directoryName: string;
+  directoryType?: string;
+  canLogin?: boolean;
+  topUnit?: string;
+  raw: Record<string, unknown>;
+}
+
 export interface LocodeLoginPayload {
   username: string;
   password: string;
   checkCode?: string;
   autoLogin?: boolean;
   mode: 'password' | 'ldap';
+  directoryId?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -89,9 +98,34 @@ function normalizeLoginInfo(payload: unknown): LocodeSessionInfo {
   };
 }
 
+function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+  return payload
+    .map((item) => {
+      const raw = isRecord(item) ? item : {};
+      const directoryId = firstString(raw, ['directoryId']);
+      if (!directoryId) {
+        return null;
+      }
+      return {
+        directoryId,
+        directoryName: firstString(raw, ['directoryName']) ?? directoryId,
+        ...(firstString(raw, ['directoryType']) ? { directoryType: firstString(raw, ['directoryType']) } : {}),
+        ...(typeof raw.canLogin === 'boolean' ? { canLogin: raw.canLogin } : {}),
+        ...(firstString(raw, ['topUnit']) ? { topUnit: firstString(raw, ['topUnit']) } : {}),
+        raw,
+      };
+    })
+    .filter((item): item is LocodeLdapDirectory => Boolean(item));
+}
+
 export function useLocodeAuth(context: LocodeShellContext | null) {
   const client = useMemo(() => new LocodeApiClient(), []);
   const [state, setState] = useState<LocodeAuthState>({ status: 'checking' });
+  const [ldapDirectories, setLdapDirectories] = useState<LocodeLdapDirectory[]>([]);
+  const [ldapDirectoriesLoading, setLdapDirectoriesLoading] = useState(false);
   const refreshTicketRef = useRef(0);
 
   const markUnauthenticated = useCallback(() => {
@@ -133,6 +167,26 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
     void refreshSession();
   }, [refreshSession]);
 
+  const loadLdapDirectories = useCallback(async () => {
+    setLdapDirectoriesLoading(true);
+    try {
+      const response = await client.request<unknown>('/sys/ldap/listCanLogin');
+      const directories = normalizeLdapDirectories(response).filter(
+        (item) => item.canLogin !== false,
+      );
+      setLdapDirectories(directories);
+      return directories;
+    } finally {
+      setLdapDirectoriesLoading(false);
+    }
+  }, [client]);
+
+  useEffect(() => {
+    void loadLdapDirectories().catch(() => {
+      setLdapDirectories([]);
+    });
+  }, [loadLdapDirectories]);
+
   useEffect(() => {
     const handleUnauthorized = () => {
       markUnauthenticated();
@@ -148,6 +202,9 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
       username: payload.username,
       password: payload.password,
       checkCode: payload.checkCode ?? '',
+      ...(payload.mode === 'ldap' && payload.directoryId
+        ? { directoryId: payload.directoryId }
+        : {}),
     };
     await client.request(
       payload.mode === 'ldap' ? '/sys/ldap/login' : '/sys/auth/login',
@@ -177,6 +234,8 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
     logout,
     refreshSession,
     loadCaptcha,
-    fixedDirectoryId: FIXED_LDAP_DIRECTORY_ID,
+    ldapDirectories,
+    ldapDirectoriesLoading,
+    loadLdapDirectories,
   };
 }

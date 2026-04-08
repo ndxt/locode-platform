@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Spin } from 'antd';
+import { Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
 import { PreviewShellApp } from '../../preview/src/App';
 import { parseLocodeShellContext } from './locode/context';
@@ -10,8 +10,8 @@ import { useLocodeAuth } from './locode/auth';
 const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
 
 function hasLocodeApplicationId(
-  context: NonNullable<ReturnType<typeof parseLocodeShellContext>>,
-): context is NonNullable<ReturnType<typeof parseLocodeShellContext>> & { applicationId: string } {
+  context: ReturnType<typeof parseLocodeShellContext>,
+): context is ReturnType<typeof parseLocodeShellContext> & { applicationId: string } {
   return typeof context.applicationId === 'string' && context.applicationId.trim().length > 0;
 }
 
@@ -21,24 +21,11 @@ export function App() {
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const vfs = useMemo(
-    () => (context && hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
+    () => (hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
       ? new LocodeBackendVfsAdapter(context)
       : null),
     [auth.state.status, context],
   );
-
-  if (!context) {
-    return (
-      <div style={{ padding: 24 }}>
-        <Alert
-          type="error"
-          showIcon
-          message="缺少 locode 上下文参数"
-          description="请从应用模块树中的页面或接口入口打开后台编辑器。"
-        />
-      </div>
-    );
-  }
 
   useEffect(() => {
     if (auth.state.status === 'unauthenticated') {
@@ -51,8 +38,9 @@ export function App() {
           <LocodeLoginDialog
             open
             loading={loginSubmitting}
-            fixedDirectoryId={auth.fixedDirectoryId}
             onRefreshCaptcha={auth.loadCaptcha}
+            ldapDirectories={auth.ldapDirectories}
+            ldapDirectoriesLoading={auth.ldapDirectoriesLoading}
             onSubmit={async (payload) => {
               setLoginSubmitting(true);
               try {
@@ -74,9 +62,10 @@ export function App() {
       closeCustom();
     }
   }, [
-    auth.fixedDirectoryId,
     auth.loadCaptcha,
     auth.login,
+    auth.ldapDirectories,
+    auth.ldapDirectoriesLoading,
     auth.state.status,
     closeCustom,
     custom,
@@ -103,17 +92,8 @@ export function App() {
 
   return (
     <>
-      {auth.state.status === 'authenticated' && vfs ? (
+      {auth.state.status === 'authenticated' ? (
         <PreviewShellApp {...previewProps} />
-      ) : auth.state.status === 'authenticated' ? (
-        <div style={{ padding: 24 }}>
-          <Alert
-            type="info"
-            showIcon
-            message="已完成乐扣登录"
-            description="当前还没有 applicationId。请先创建应用，或者从应用模块树重新打开页面/接口入口。"
-          />
-        </div>
       ) : (
         <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <Spin

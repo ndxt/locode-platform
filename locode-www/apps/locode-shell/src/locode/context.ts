@@ -10,15 +10,9 @@ export interface LocodeShellContext {
   appName?: string;
 }
 
-export function parseLocodeShellContext(search = window.location.search): LocodeShellContext | null {
+export function parseLocodeShellContext(search = window.location.search): LocodeShellContext {
   const params = new URLSearchParams(search);
-  const source = params.get('source');
   const applicationId = params.get('applicationId');
-
-  if (source !== 'locode') {
-    return null;
-  }
-
   const resourceType = params.get('resourceType');
   const normalizedResourceType = resourceType === 'api' ? 'api' : resourceType === 'page' ? 'page' : undefined;
   const fileId =

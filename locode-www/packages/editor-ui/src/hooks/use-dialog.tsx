@@ -75,16 +75,22 @@ function InlineDialog({
         if (maskClosable && e.target === e.currentTarget) onCancel();
       }}
     >
-      {/* Backdrop - extremely faint, mostly relying on shadow to separate */}
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-[1px]" />
+      <div
+        className="absolute inset-0"
+        style={{
+          background: 'rgba(0, 0, 0, 0.55)',
+          backdropFilter: 'blur(4px)',
+          WebkitBackdropFilter: 'blur(4px)',
+        }}
+      />
 
-      {/* Dialog Box - Matches VS Code / Cursor width and shadow */}
       <div
         className="relative z-10 w-full max-w-[440px] rounded outline-none"
         style={{
           background: 'var(--color-bg-panel)',
           border: '1px solid var(--color-border-ide)',
-          boxShadow: '0 12px 48px rgba(0,0,0,0.6)',
+          borderRadius: 18,
+          boxShadow: '0 28px 80px rgba(0,0,0,0.45), 0 8px 24px rgba(0,0,0,0.28)',
           maxWidth:
             state.type === 'custom'
               ? typeof state.maxWidth === 'number'

@@ -835,11 +835,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const vfs = useMemo(
-    () => (
-      hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
-        ? new LocodeBackendVfsAdapter(context)
-        : null
-    ),
+    () => (hasLocodeApplicationId(context) && auth.state.status === 'authenticated'
+      ? new LocodeBackendVfsAdapter(context)
+      : null),
     [auth.state.status, context],
   );
   const previewProps = {
@@ -871,8 +869,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
           <LocodeLoginDialog
             open
             loading={loginSubmitting}
-            fixedDirectoryId={auth.fixedDirectoryId}
             onRefreshCaptcha={auth.loadCaptcha}
+            ldapDirectories={auth.ldapDirectories}
+            ldapDirectoriesLoading={auth.ldapDirectoriesLoading}
             onSubmit={async (payload) => {
               setLoginSubmitting(true);
               try {
@@ -894,9 +893,10 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       closeCustom();
     }
   }, [
-    auth.fixedDirectoryId,
     auth.loadCaptcha,
     auth.login,
+    auth.ldapDirectories,
+    auth.ldapDirectoriesLoading,
     auth.state.status,
     closeCustom,
     custom,
@@ -905,27 +905,8 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
 
   return (
     <>
-      {auth.state.status === 'authenticated' && vfs ? (
+      {auth.state.status === 'authenticated' ? (
         <PreviewShellApp {...previewProps} />
-      ) : auth.state.status === 'authenticated' ? (
-        <div
-          style={{
-            height: '100vh',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 24,
-            background: '#0b1020',
-          }}
-        >
-          <antd.Alert
-            type="info"
-            showIcon
-            style={{ maxWidth: 720, width: '100%' }}
-            message="已完成乐扣登录"
-            description="当前还没有 applicationId。请先创建应用，或者从应用模块树重新打开页面/接口入口。"
-          />
-        </div>
       ) : (
         <div
           style={{
@@ -948,8 +929,5 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
 
 export function App() {
   const locodeContext = useMemo(() => parseLocodeShellContext(), []);
-  if (locodeContext) {
-    return <PreviewLocodeHost context={locodeContext} />;
-  }
-  return <PreviewShellApp />;
+  return <PreviewLocodeHost context={locodeContext} />;
 }

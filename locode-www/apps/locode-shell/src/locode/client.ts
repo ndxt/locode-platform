@@ -65,12 +65,24 @@ function appendQuery(url: URL, query?: Record<string, unknown>): void {
   }
 }
 
+function extractErrorMessage(payload: unknown): string {
+  if (!isRecord(payload)) {
+    return '后台接口调用失败';
+  }
+  const data = isRecord(payload.data) ? payload.data : undefined;
+  if (data && typeof data.originMessage === 'string' && data.originMessage.trim()) {
+    return data.originMessage.trim();
+  }
+  if (typeof payload.message === 'string' && payload.message.trim()) {
+    return payload.message.trim();
+  }
+  return '后台接口调用失败';
+}
+
 function unwrapResponseBody(payload: unknown): unknown {
   if (isRecord(payload) && typeof payload.code === 'number') {
     if (payload.code !== 0) {
-      const error = new Error(
-        typeof payload.message === 'string' ? payload.message : '后台接口调用失败',
-      ) as Error & { status?: number };
+      const error = new Error(extractErrorMessage(payload)) as Error & { status?: number };
       error.status = Number(payload.code);
       throw error;
     }
@@ -139,9 +151,7 @@ export class LocodeApiClient {
 
     if (!response.ok) {
       const error = new Error(
-        isRecord(payload) && typeof payload.message === 'string'
-          ? payload.message
-          : `请求失败：${response.status}`,
+        isRecord(payload) ? extractErrorMessage(payload) : `请求失败：${response.status}`,
       ) as Error & { status?: number };
       error.status = response.status;
       if (response.status === 401) {
