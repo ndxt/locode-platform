@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
+import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
 import type { LocodeShellContext } from './context';
 import { LocodeLoginDialog } from '../../../preview/src/locode/LocodeLoginDialog';
@@ -11,6 +12,7 @@ import {
 } from './application';
 import type { LocodeApplicationListItem } from './application';
 import { LocodeApiClient } from './client';
+import { LocodeSyncedVfsAdapter } from './synced-vfs';
 
 interface LocodeDialogOptions {
   closable?: boolean;
@@ -34,6 +36,7 @@ export interface LocodePreviewHostBindings {
     subtitle?: string | undefined;
     userName?: string | undefined;
     userAvatarUrl?: string | undefined;
+    vfsAdapter?: VirtualFileSystemAdapter | undefined;
     onLogout: () => void;
     onCreateProject: (config: ActiveProjectConfig) => Promise<ActiveProjectConfig>;
     backendApplications: LocodeApplicationListItem[];
@@ -50,6 +53,36 @@ export function useLocodePreviewHost({
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
+  const latestTopUnitRef = useRef<string | undefined>(undefined);
+  latestTopUnitRef.current = auth.state.loginInfo?.topUnit;
+  const latestUserCodeRef = useRef<string | undefined>(undefined);
+  latestUserCodeRef.current = auth.state.user?.userCode;
+  const resolvedApplicationId = useMemo(() => {
+    if (context.applicationId) {
+      return context.applicationId;
+    }
+    if (
+      context.projectId
+      && context.projectId !== 'locode-shell'
+      && !context.projectId.startsWith('local-')
+      && !context.projectId.startsWith('gitlab-')
+    ) {
+      return context.projectId;
+    }
+    return undefined;
+  }, [context.applicationId, context.projectId]);
+  const locodeVfsAdapter = useMemo(() => {
+    if (!resolvedApplicationId) {
+      return undefined;
+    }
+    return new LocodeSyncedVfsAdapter({
+      applicationId: resolvedApplicationId,
+      client: locodeClient,
+      baseVfs: new IndexedDBFileSystemAdapter(),
+      getTopUnit: () => latestTopUnitRef.current,
+      getUserCode: () => latestUserCodeRef.current,
+    });
+  }, [locodeClient, resolvedApplicationId]);
 
   const handleCreateLocodeProject = useCallback(async (config: ActiveProjectConfig) => {
     try {
@@ -79,12 +112,12 @@ export function useLocodePreviewHost({
   }, [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient, notifyWarning]);
 
   useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !context.applicationId) {
+    if (auth.state.status !== 'authenticated' || !resolvedApplicationId) {
       return;
     }
     let cancelled = false;
     void ensureLocodeFileModule(locodeClient, {
-      applicationId: context.applicationId,
+      applicationId: resolvedApplicationId,
       ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
       ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
       createTime: new Date().toISOString(),
@@ -104,9 +137,9 @@ export function useLocodePreviewHost({
     auth.state.loginInfo?.topUnit,
     auth.state.status,
     auth.state.user?.userCode,
-    context.applicationId,
     locodeClient,
     notifyWarning,
+    resolvedApplicationId,
   ]);
 
   useEffect(() => {
@@ -137,8 +170,8 @@ export function useLocodePreviewHost({
   }, [auth.state.loginInfo?.topUnit, auth.state.status, locodeClient, notifyWarning]);
 
   const matchedBackendApplication = useMemo(
-    () => backendApplications.find((application) => application.applicationId === context.applicationId),
-    [backendApplications, context.applicationId],
+    () => backendApplications.find((application) => application.applicationId === resolvedApplicationId),
+    [backendApplications, resolvedApplicationId],
   );
 
   useEffect(() => {
@@ -189,14 +222,15 @@ export function useLocodePreviewHost({
   return {
     auth,
     previewShellProps: {
-      ...(context.appName || matchedBackendApplication?.appName || context.applicationId
-        ? { title: context.appName || matchedBackendApplication?.appName || context.applicationId }
+      ...(context.appName || matchedBackendApplication?.appName || resolvedApplicationId
+        ? { title: context.appName || matchedBackendApplication?.appName || resolvedApplicationId }
         : {}),
       ...(context.moduleName || context.resourceTypeLabel
         ? { subtitle: context.moduleName || context.resourceTypeLabel }
         : {}),
       ...(auth.state.user?.displayName ? { userName: auth.state.user.displayName } : {}),
       ...(auth.state.user?.avatarUrl ? { userAvatarUrl: auth.state.user.avatarUrl } : {}),
+      ...(locodeVfsAdapter ? { vfsAdapter: locodeVfsAdapter } : {}),
       onLogout: () => {
         void auth.logout();
       },

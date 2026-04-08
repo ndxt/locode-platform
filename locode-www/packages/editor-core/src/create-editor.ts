@@ -1444,6 +1444,13 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
   const unsubscribeState = tabManager
     ? state.subscribe((snapshot) => {
       const activeTabId = tabManager.getActiveTabId();
+      if (typeof console !== 'undefined') {
+        console.warn('[page-dirty-debug] state.subscribe', {
+          activeTabId,
+          currentFileId: snapshot.currentFileId,
+          isDirty: snapshot.isDirty,
+        });
+      }
       if (!activeTabId) {
         return;
       }
@@ -1452,6 +1459,13 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
       // Skip the update when the active tab doesn't match the editor's
       // current file — restoreEditorForTab will set the correct state soon.
       if (snapshot.currentFileId && activeTabId !== snapshot.currentFileId) {
+        if (typeof console !== 'undefined') {
+          console.warn('[page-dirty-debug] skip-mismatch', {
+            activeTabId,
+            currentFileId: snapshot.currentFileId,
+            isDirty: snapshot.isDirty,
+          });
+        }
         return;
       }
       const activeTab = tabManager.getTab(activeTabId);
@@ -1472,6 +1486,13 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
             isDirty: snapshot.isDirty,
           });
         }
+        if (typeof console !== 'undefined') {
+          console.warn('[page-dirty-debug] renderer-sync', {
+            activeTabId,
+            tabDirty: activeTab.isDirty,
+            snapshotDirty: snapshot.isDirty,
+          });
+        }
         return;
       }
 
@@ -1482,7 +1503,21 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
         activeTab.selectedNodeId === snapshot.selectedNodeId
         && activeTab.isDirty === snapshot.isDirty
       ) {
+        if (typeof console !== 'undefined') {
+          console.warn('[page-dirty-debug] page-nochange', {
+            activeTabId,
+            tabDirty: activeTab.isDirty,
+            snapshotDirty: snapshot.isDirty,
+          });
+        }
         return;
+      }
+      if (typeof console !== 'undefined') {
+        console.warn('[page-dirty-debug] page-sync', {
+          activeTabId,
+          tabDirty: activeTab.isDirty,
+          snapshotDirty: snapshot.isDirty,
+        });
       }
       tabManager.updateTab(activeTabId, {
         selectedNodeId: snapshot.selectedNodeId,

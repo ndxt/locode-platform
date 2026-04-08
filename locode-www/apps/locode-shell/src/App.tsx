@@ -28,6 +28,7 @@ export function App() {
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }
       : {}),
+    ...(previewShellProps.vfsAdapter !== undefined ? { vfsAdapter: previewShellProps.vfsAdapter } : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
