@@ -23,6 +23,7 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
+import { message } from 'ant-design-vue'
 import { metaDataApi } from '@/api'
 import { Form, Table } from '@/components'
 import { updateMetadataItem } from './form_items'
@@ -59,8 +60,12 @@ const reload = async () => {
   })
   // await metaDataApi.get(props.formData.tableId)
 }
-const remove = async () => {
-
+const remove = async ({ pageId }) => {
+  const { code } = await metaDataApi.remove(pageId)
+  if (code === 0) {
+    message.success('删除成功')
+    await reload()
+  }
 }
 
 onMounted(init)

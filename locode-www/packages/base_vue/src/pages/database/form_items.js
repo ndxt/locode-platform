@@ -118,7 +118,7 @@ const updateTableFieldItem = [
     label: '类型',
     type: 'DictSelect',
     validate: true,
-    property: { catalogCode: 'FIELD_TYPE' },
+    property: { catalogCode: 'fieldType' },
   },
   { key: 'columnLength', label: '长度', type: 'InputNumber', property: { min: 1 } },
   { key: 'scale', label: '精度', type: 'InputNumber', property: { min: 1 } },

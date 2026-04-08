@@ -60,7 +60,24 @@ class NodeView extends HtmlNode {
         </div>
     `;
     el.appendChild(head);
-    const FIELD_TYPE = store.getters.getDict('FIELD_TYPE');
+    const FIELD_TYPE = {
+      identity: '自增主键',
+      object: 'JSON对象',
+      string: '字符串',
+      boolean: '布尔型',
+      bytes: '大字段',
+      text: '大文本',
+      integer: '整型',
+      long: '长整型',
+      timestamp: '时间戳',
+      date: '日期型',
+      datetime: '日期时间型',
+      float: '浮点型',
+      double: '双精度浮点型',
+      file: '文件',
+      fileId: '文件ID',
+      money: '金额',
+    }
     const { columns } = metadataJson || {};
     const fields = document.createElement('div');
     if (columns && columns.length) {
@@ -73,7 +90,7 @@ class NodeView extends HtmlNode {
         field.innerHTML = `
             <span>${columnName || ''}</span>
             <span>${fieldLabelName || ''}</span>
-            <span>${FIELD_TYPE.find((f) => f.dataCode === fieldType)?.dataValue || ''}</span>
+            <span>${FIELD_TYPE[fieldType] || ''}</span>
           `;
         fields.appendChild(field);
       });

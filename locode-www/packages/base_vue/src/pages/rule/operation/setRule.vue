@@ -19,7 +19,7 @@
           <a-input v-model:value="v.name" size="small" />
         </a-form-item>
         <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :labelCol="{ span: 6 }">
-          <DictSelect v-model:value="v.type" size="small" catalogCode="FIELD_TYPE" />
+          <DictSelect v-model:value="v.type" size="small" catalogCode="fieldType" />
         </a-form-item>
         <DeleteOutlined class="red" @click="removeParam(i)" />
       </div>

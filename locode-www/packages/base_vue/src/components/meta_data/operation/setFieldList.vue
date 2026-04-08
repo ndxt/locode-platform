@@ -53,7 +53,7 @@
     </template>
     <template #fieldType="row">
       <a-form-item-rest>
-        <DictSelect v-model:value="row.fieldType" :allowClear="false" catalogCode="FIELD_TYPE" size="small"
+        <DictSelect v-model:value="row.fieldType" :allowClear="false" catalogCode="fieldType" size="small"
           style="width: 100%;" />
       </a-form-item-rest>
     </template>

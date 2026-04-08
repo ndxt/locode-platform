@@ -12,7 +12,7 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { serviceApi } from '@/api'
+import { dictApi } from '@/api'
 import { Modal, Form } from '@/components'
 import { setUrlItem } from '../form_items'
 
@@ -23,7 +23,7 @@ const formData = reactive({})
 const info = reactive({})
 const changeType = async value => {
   loading.value = true
-  const { code, data } = await dictApi.getDetail({ type: value })
+  const { code, data } = await dictApi.getDetail({ catalogCode: value })
   if (code === 0) {
     Object.assign(info, data.reduce((prev, cur) => {
       prev[cur.dataCode] = cur.dataValue

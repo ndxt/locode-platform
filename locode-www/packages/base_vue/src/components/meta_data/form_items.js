@@ -38,7 +38,7 @@ export const setFieldInfoItem = ({ useBatch, formData, onRuleChange, ruleParamsI
     : [
       { key: 'columnName', label: '代码', readonly: true },
       { key: 'fieldLabelName', label: '名称', type: 'Input', validate: true },
-      { key: 'fieldType', label: '类型', type: 'DictSelect', validate: true, property: { catalogCode: 'FIELD_TYPE' } },
+      { key: 'fieldType', label: '类型', type: 'DictSelect', validate: true, property: { catalogCode: 'fieldType' } },
     ]),
   { key: 'autoCreateRule', label: '生成规则', type: 'DictSelect', property: { catalogCode: 'AUTO_RULE_TYPE' } },
   { key: 'autoCreateParam', label: '生成参数', type: 'Input' },
