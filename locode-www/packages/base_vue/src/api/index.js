@@ -232,7 +232,6 @@ export const serviceApi = {
   get: (serviceId = '') => axios.get(`${service}/${serviceId}`),
   add: (data = {}) => axios.post(service, data),
   set: (data = {}) => axios.put(service, data),
-  piece: (params = {}) => axios.get(`${service}/dictionaryPiece/${params.type}`, { params }),
   soap: (params = {}) => axios.get(`${service}/soapnamespace`, { params }),
   test: (data = {}) => axios.post(`${service}/testConnect`, data),
   create: (data = {}) => axios.post(`${service}/createH2/${data.applicationId}`, data),
@@ -284,11 +283,11 @@ const dict = '/apis/res/dict';
 export const dictApi = {
   list: (params = {}) => axios.get(dict, { params }),
   get: (params = {}) => axios.get(`${dict}/${params.catalogCode}`, { params }),
-  getDetail: (params = {}) => axios.get(`${dict}/dictionary/${params.catalogCode}`, { params }),
+  getDetail: (params = {}) => axios.get(`${dict}/details/${params.catalogCode}`, { params }),
   add: (data = {}) => axios.post(dict, data),
   set: (data = {}) => axios.put(`${dict}/${data.catalogCode}`, data),
-  import: (data = {}) => axios.post(`${dict}/excelData/${params.catalogCode}`, data),
-  export: (params = {}) => axios.get(`${dict}/export/${params.catalogCode}`, { params }),
+  import: (data = {}) => axios.post(`${dict}/fromExcel/${data.catalogCode}`, data),
+  export: (params = {}) => `${dict}/toExcel/${params.catalogCode}?topUnit=${params.topUnit}`,
   remove: (catalogCode = '') => axios.delete(`${dict}/${catalogCode}`),
 };
 

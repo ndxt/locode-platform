@@ -14,9 +14,9 @@
         <div class="title">
           <a-button v-if="row" @click="download" style="margin-right: 10px;">导出</a-button>
           <!-- TODO 暂时不管-->
-          <Upload libraryId="locode" folderPath="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" />
+          <!-- <Upload libraryId="locode" folderPath="static" text="导入" :ok="uploadOk" style="margin-right: 10px;" /> -->
           <SyncDict :parent="formData" />
-          <SetDictDetail @ok="setDetail" />
+          <SetDictDetail :dataOrder="formData.dataDictionaries.length + 1" @ok="setDetail" />
         </div>
         <Table ref="TableRef" defaultExpandAllRows v-model:expandedRowKeys="expandKeys"
           column="resourceDictDetailColumn" :data="formData.dataDictionaries" :useOrder="false">
@@ -84,6 +84,11 @@ const after = async read => {
     if (code === 0) {
       Object.assign(formData, data)
       Object.assign(fieldDesc, data?.fieldDesc)
+      for (const key in fieldDesc) {
+        if (typeof fieldDesc[key] !== 'string') {
+          fieldDesc[key] = fieldDesc[key].value
+        }
+      }
       const { dataDictionaries } = data
       if (dataDictionaries && dataDictionaries.length) {
         reloadDetail(dataDictionaries)
@@ -135,9 +140,13 @@ const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
   const { dataDictionaries } = formData
+  const desc = {}
+  for (const key in fieldDesc) {
+    desc[key] = { isUse: fieldDesc[key] ? 'T' : 'F', value: fieldDesc[key] || '' }
+  }
   const form_data = {
     ...formData,
-    fieldDesc,
+    fieldDesc: desc,
     dataDictionaries: flatTree(dataDictionaries),
   }
   const { code, data } = await (props.row ? dictApi.set(form_data) : dictApi.add(form_data))

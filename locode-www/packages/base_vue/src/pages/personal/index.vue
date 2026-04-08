@@ -14,8 +14,12 @@
             <UserOutlined />
           </template>
         </a-avatar>
-        <a-upload :beforeUpload="beforeAvatarUpload" :customRequest="uploadAvatar" :showUploadList="false"
-          accept="image/*">
+        <a-upload
+          :beforeUpload="beforeAvatarUpload"
+          :customRequest="uploadAvatar"
+          :showUploadList="false"
+          accept="image/*"
+        >
           <a-button size="small" class="avatar-btn">更换头像</a-button>
         </a-upload>
       </div>
@@ -24,18 +28,23 @@
           <a-descriptions-item label="姓名">{{ userInfo.userName }}</a-descriptions-item>
           <a-descriptions-item label="性别">{{ sexText }}</a-descriptions-item>
           <a-descriptions-item label="生日">{{
-            userInfo.userBirthday || '暂无'
+            userInfo.userBirthday ? userInfo.userBirthday.substring(0, 10) : '暂无'
           }}</a-descriptions-item>
-          <a-descriptions-item label="手机">{{ userInfo.phoneNumber ?? '暂无' }}
+          <a-descriptions-item label="手机"
+            >{{ userInfo.phoneNumber ?? '暂无' }}
             <SetPhone @ok="refreshUser" />
           </a-descriptions-item>
-          <a-descriptions-item label="邮箱">{{ userInfo.emailId ?? '暂无' }}
+          <a-descriptions-item label="邮箱"
+            >{{ userInfo.emailId ?? '暂无' }}
             <SetEmail @ok="refreshUser" />
           </a-descriptions-item>
-          <a-descriptions-item label="密码">******
+          <a-descriptions-item label="密码"
+            >******
             <SetPassword />
           </a-descriptions-item>
-          <a-descriptions-item label="描述" :span="2">{{ userInfo.userDesc ?? '暂无' }}</a-descriptions-item>
+          <a-descriptions-item label="描述" :span="2">{{
+            userInfo.userDesc ?? '暂无'
+          }}</a-descriptions-item>
           <a-descriptions-item>
             <SetInfo @ok="refreshUser" />
           </a-descriptions-item>
@@ -54,11 +63,20 @@
             <b>{{ v.tenantName || '暂无名称' }}</b>
             <p>{{ v.tenantDesc }}</p>
             <div class="operate">
-              <a-tooltip v-if="v.applyState === 'R'" :title="`拒绝：${v.approveRemark}`" placement="bottom">
+              <a-tooltip
+                v-if="v.applyState === 'R'"
+                :title="`拒绝：${v.approveRemark}`"
+                placement="bottom"
+              >
                 <FrownOutlined class="red" style="cursor: default" />
               </a-tooltip>
-              <a-popconfirm v-else v-for="(m, k) in orgOperate[orgActive]" :key="k"
-                :title="`${m.title}（${v.tenantName || '暂无名称'}）?`" @confirm="m.ok(v.topUnit)">
+              <a-popconfirm
+                v-else
+                v-for="(m, k) in orgOperate[orgActive]"
+                :key="k"
+                :title="`${m.title}（${v.tenantName || '暂无名称'}）?`"
+                @confirm="m.ok(v.topUnit)"
+              >
                 <a-tooltip :title="m.tip" placement="bottom">
                   <component :is="m.icon" :class="m.class" />
                 </a-tooltip>

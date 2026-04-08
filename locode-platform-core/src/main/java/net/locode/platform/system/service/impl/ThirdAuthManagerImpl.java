@@ -20,6 +20,8 @@ import net.locode.platform.system.po.ThirdAuthState;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.ThirdAuthManager;
+import net.locode.platform.system.utils.LoginInfoUtil;
+import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -280,7 +282,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 已绑定，执行登录
-        UserInfo userInfo = thirdPartyLogin(state.getAuthType(), thirdUser.getOpenId(),
+        UserInfo userInfo = thirdPartyLogin(state.getAuthType(), thirdUser,
             state.getTopUnit(), state.getApplicationId(), httpRequest);
 
         if (userInfo == null) {
@@ -288,7 +290,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         ThirdAuthResultDto result = ThirdAuthResultDto.success("LOGIN", "登录成功");
-        result.setUserInfo(userInfo.toJsonWithoutSensitive());
+        result.setUserInfo(UserInfoUtil.toJsonWithoutSensitive(userInfo));
         result.setRedirectUri(state.getRedirectUri());
         return result;
     }
@@ -681,11 +683,11 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     }
 
     @Override
-    public UserInfo thirdPartyLogin(String platform, String thirdUserId,
+    public UserInfo thirdPartyLogin(String platform, ThirdUserInfoDto thirdUser,
                                     String topUnit, String applicationId,
                                     HttpServletRequest httpRequest) {
         // 查询绑定关系
-        UserBindInfo bindInfo = userBindInfoDao.getByBindId(platform, thirdUserId);
+        UserBindInfo bindInfo = userBindInfoDao.getByBindId(platform, thirdUser.getOpenId());
         if (bindInfo == null) {
             return null;
         }
@@ -697,21 +699,14 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         }
 
         // 创建登录信息
-        LoginInfo loginInfo = new LoginInfo();
-        loginInfo.setUserCode(userInfo.getUserCode());
-        loginInfo.setLoginSource("WEB");
+        LoginInfo loginInfo = LoginInfoUtil.createLoginInfo(httpRequest, userInfo,
+                thirdUser.getPlatform(), false, topUnit, applicationId);
         loginInfo.setLoginType("T"); // 第三方登录
         loginInfo.setAuthLevel(1);
-        loginInfo.setAutoLogin(false);
-        loginInfo.setLoginIp(WebOptUtils.getRequestAddr(httpRequest));
-        loginInfo.setTopUnit(topUnit);
-        loginInfo.setApplicationId(applicationId);
-        loginInfoDao.saveLoginInfo(loginInfo);
-
         // 设置Session
         SessionDataUtils.setSessionUser(httpRequest, userInfo);
         SessionDataUtils.setSessionLoginInfo(httpRequest, loginInfo);
-
+        loginInfoDao.saveLoginInfo(loginInfo);
         return userInfo;
     }
 
@@ -794,7 +789,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
                 if (StringUtils.isNotBlank(state.getUserCode())) {
                     UserInfo user = userInfoDao.getObjectById(state.getUserCode());
                     if (user != null) {
-                        dto.setUserInfo(user.toJsonWithoutSensitive());
+                        dto.setUserInfo(UserInfoUtil.toJsonWithoutSensitive(user));
                     }
                 }
                 break;
@@ -882,12 +877,10 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         loginInfo.setLoginIp(WebOptUtils.getRequestAddr(httpRequest));
         loginInfo.setTopUnit(state.getTopUnit());
         loginInfo.setApplicationId(state.getApplicationId());
-        loginInfoDao.saveLoginInfo(loginInfo);
-
         // 设置Session
         SessionDataUtils.setSessionUser(httpRequest, userInfo);
         SessionDataUtils.setSessionLoginInfo(httpRequest, loginInfo);
-
+        loginInfoDao.saveLoginInfo(loginInfo);
         // 删除已使用的state
         thirdAuthStateDao.deleteObjectById(qrToken);
 

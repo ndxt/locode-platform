@@ -19,6 +19,7 @@ public abstract class SessionDataUtils {
     }
 
     public static void setSessionLoginInfo(HttpServletRequest request, LoginInfo loginInfo){
+        loginInfo.setAccessToken(request.getSession().getId());
         request.getSession().setAttribute("loginInfo", loginInfo);
     }
 

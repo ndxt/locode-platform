@@ -14,6 +14,7 @@ import net.locode.platform.system.dao.*;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.EnterpriseUserManager;
+import net.locode.platform.system.utils.LoginInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -394,10 +395,13 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
             }
             userInfo = createUserFromLdap(directory, ldapUserInfo, topUnit, now);
         }
-        LoginInfo logInfo = createLoginInfo(loginInfo, request, userInfo, topUnit);
-        loginInfoDao.saveLoginInfo(logInfo);
+        LoginInfo logInfo = LoginInfoUtil.createLoginInfo(request, userInfo,
+                loginInfo.getLoginSource(), loginInfo.getAutoLogin(), topUnit, loginInfo.getApplicationId());
+        logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE); // 企业认证
+        logInfo.setAuthLevel(1);
         SessionDataUtils.setSessionUser(request, userInfo);
         SessionDataUtils.setSessionLoginInfo(request, logInfo);
+        loginInfoDao.saveLoginInfo(logInfo);
         return userInfo;
     }
 
@@ -505,20 +509,5 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
         return userInfo;
     }
 
-    private LoginInfo createLoginInfo(LoginDto loginDto, HttpServletRequest request,
-                                     UserInfo userInfo, String topUnit) {
-        LoginInfo logInfo = new LoginInfo();
-        logInfo.setUserCode(userInfo.getUserCode());
-        logInfo.setLoginSource(StringUtils.isBlank(loginDto.getLoginSource()) ?
-                ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE : loginDto.getLoginSource());
-        logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE);
-        logInfo.setAuthLevel(1);
-        logInfo.setAccessToken(request.getSession().getId());
-        logInfo.setApplicationId(loginDto.getApplicationId());
-        logInfo.setTopUnit(topUnit);
-        logInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
-        logInfo.setAutoLogin(loginDto.getAutoLogin());
-        return logInfo;
-    }
 
 }

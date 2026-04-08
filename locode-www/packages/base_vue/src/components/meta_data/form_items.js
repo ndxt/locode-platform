@@ -5,8 +5,8 @@ const dataService = (readonly = true) => ({
   validate: !readonly,
   property: { readonly },
 })
-export const resetTableItem = ({ LF, formData } = {}) => [
-  dataService(!(LF && ['N', 'W'].includes(formData?.publishStatus))),
+export const resetTableItem = ({ formData } = {}) => [
+  dataService(!['N', 'W'].includes(formData?.publishStatus)),
   { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
   { key: 'tableName', label: '代码', type: 'Input', validate: true },
   { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
@@ -38,7 +38,7 @@ export const setFieldInfoItem = ({ useBatch, formData, onRuleChange, ruleParamsI
     : [
       { key: 'columnName', label: '代码', readonly: true },
       { key: 'fieldLabelName', label: '名称', type: 'Input', validate: true },
-      { key: 'fieldType', label: '类型', type: 'DictSelect', validate: true, property: { catalogCode: 'FIELD_TYPE' } },
+      { key: 'fieldType', label: '类型', type: 'DictSelect', validate: true, property: { catalogCode: 'fieldType' } },
     ]),
   { key: 'autoCreateRule', label: '生成规则', type: 'DictSelect', property: { catalogCode: 'AUTO_RULE_TYPE' } },
   { key: 'autoCreateParam', label: '生成参数', type: 'Input' },
@@ -61,4 +61,9 @@ export const setFieldRelItem = ({ tableOptions }) => [
   },
   { key: 'relationName', label: '名称', type: 'Input', validate: true },
   { key: 'relationComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+]
+export const setFieldDataItem = ({ fieldItems }) => [
+  dataService(),
+  { key: 'tableLabel', label: '表', readonly: true },
+  ...fieldItems,
 ]

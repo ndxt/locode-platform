@@ -24,7 +24,7 @@
     </div>
     <Table ref="DatabaseRef" column="appDatabaseColumn" :query="appApi.listServices">
       <template #serviceType="row">
-        <DictSelect v-model:value="row.serviceType" readonly catalogCode="DATABASE_CATEGORY" />
+        <DictSelect v-model:value="row.serviceType" readonly catalogCode="serviceType" />
       </template>
       <template #operation="row">
         <a-popconfirm :title="`解除关联资源（${row.serviceName}）？`" @confirm="unlock(row, reloadDatabase)">

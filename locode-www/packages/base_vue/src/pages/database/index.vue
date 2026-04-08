@@ -1,29 +1,20 @@
 <template>
   <div class="panel_div">
-    <Form
-      layout="inline"
-      :items="reloadDatabaseItem({ reload })"
-      :data="params"
-      @finish="reload"
-      style="margin-bottom: 10px"
-    >
+    <Form layout="inline" :items="reloadDatabaseItem({ reload })" :data="params" @finish="reload"
+      style="margin-bottom: 10px">
       <template #operation>
         <SetDatabase v-if="isSA" @ok="reload" />
       </template>
     </Form>
     <Table ref="TableRef" column="resourceDatabaseColumn" :query="serviceApi.list">
       <template #serviceType="row">
-        <DictSelect v-model:value="row.serviceType" readonly catalogCode="DATABASE_CATEGORY" />
+        <DictSelect v-model:value="row.serviceType" readonly catalogCode="serviceType" />
       </template>
       <template #operation="row">
         <template v-if="isSA">
           <SetDatabase :row="row" @ok="reload" />
           <GetTable v-if="row.serviceType === 'D'" :database="row" />
-          <a-popconfirm
-            :title="`删除资源库（${row.serviceName}）？`"
-            placement="topRight"
-            @confirm="remove(row)"
-          >
+          <a-popconfirm :title="`删除资源库（${row.serviceName}）？`" placement="topRight" @confirm="remove(row)">
             <DeleteOutlined class="red" />
           </a-popconfirm>
         </template>

@@ -24,6 +24,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserInfoManager;
+import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -56,11 +57,12 @@ public class UserManagerController extends BaseController {
     @GetMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN) //topUnit 必须有供权限判断
-    public PageQueryResult<UserInfo> list(PageDesc pageDesc, String topUnit, HttpServletRequest request) {
+    public PageQueryResult<Object> list(PageDesc pageDesc, String topUnit, HttpServletRequest request) {
         Map<String, Object> filters = BaseController.collectRequestParameters(request);
         filters.put("topUnit", topUnit);
         List<UserInfo> users = userInfoManager.listUsersByProperties(filters, pageDesc);
-        return PageQueryResult.createResult(users, pageDesc);
+        return PageQueryResult.createJSONArrayResult(
+                UserInfoUtil.toJsonArrayWithoutSensitive(users), pageDesc);
     }
 
     @Operation(summary = "修改用户信息（维护接口，只能维护管理员创建的用户")
@@ -133,12 +135,16 @@ public class UserManagerController extends BaseController {
     @GetMapping(value = "/get/{userCode}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit")
-    public UserInfo getUserInfo(@PathVariable String userCode, String topUnit) {
+    public JSONObject getUserInfo(@PathVariable String userCode, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, userCode)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.403.user_not_in_tenant_detail", userCode, topUnit));
         }
-        return userInfoManager.getUserByCode(userCode);
+        UserInfo userInfo = userInfoManager.getUserByCode(userCode);
+        if(userInfo == null) {
+            return null;
+        }
+        return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
     /**
      * 精确查询用户接口
@@ -147,7 +153,7 @@ public class UserManagerController extends BaseController {
     @GetMapping(value = "/exactQueryUser")
     @WrapUpResponseBody
     @CertificateFilter// 登录用户都可以查询
-    public List<UserInfo> exactQueryUser(HttpServletRequest request) {
+    public JSONArray exactQueryUser(HttpServletRequest request) {
         Map<String, Object> filters = BaseController.collectRequestParameters(request);
         Map<String, Object> exactFilter = new HashMap<>();
         for(String key : filters.keySet()){
@@ -158,7 +164,8 @@ public class UserManagerController extends BaseController {
         if(exactFilter.isEmpty()){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.no_exact_query_condition"));
         }
-        return userInfoManager.listUsersByProperties(exactFilter);
+        return UserInfoUtil.toJsonArrayWithoutSensitive(
+                userInfoManager.listUsersByProperties(exactFilter));
     }
     /**
      * 从租户中删除或者移出租户，根据用户类型判断

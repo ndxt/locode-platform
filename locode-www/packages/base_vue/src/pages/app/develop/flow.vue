@@ -1,6 +1,75 @@
 <template>
     <div class="flow_panel">
         <div class="left">
+            <a-collapse ghost v-model:activeKey="activeKeys">
+                <a-collapse-panel key="variable" header="流程变量">
+                    <template #extra>
+                        <SetFlowParams type="variable" @ok="reloadParams('variable')" />
+                        <a-button size="small" @click.stop="reloadParams('variable')">刷新</a-button>
+                    </template>
+                    <Table ref="VariableTableRef" column="developFlowVariableColumn"
+                        :query="flowModuleApi.listVariables" :useOrder="false">
+                        <template #varType="row">{{ varType[row.varType] }}</template>
+                        <template #operation="row">
+                            <SetFlowParams type="variable" :row="row" @ok="reloadParams('variable')" />
+                            <a-popconfirm :title="`删除（${row.varName}）？`" placement="topRight"
+                                @confirm="removeParams('variable', row)">
+                                <DeleteOutlined class="red" />
+                            </a-popconfirm>
+                        </template>
+                    </Table>
+                </a-collapse-panel>
+                <a-collapse-panel key="stage" header="流程阶段">
+                    <template #extra>
+                        <SetFlowParams type="stage" @ok="reloadParams('stage')" />
+                        <a-button size="small" @click.stop="reloadParams('stage')">刷新</a-button>
+                    </template>
+                    <Table ref="StageTableRef" column="developFlowStageColumn" :query="flowModuleApi.listStages"
+                        :useOrder="false">
+                        <template #operation="row">
+                            <SetFlowParams type="stage" :row="row" @ok="reloadParams('stage')" />
+                            <a-popconfirm :title="`删除（${row.stageName}）？`" placement="topRight"
+                                @confirm="removeParams('stage', row)">
+                                <DeleteOutlined class="red" />
+                            </a-popconfirm>
+                        </template>
+                    </Table>
+                </a-collapse-panel>
+                <a-collapse-panel key="role" header="办件角色">
+                    <template #extra>
+                        <SetFlowParams type="role" @ok="reloadParams('role')" />
+                        <a-button size="small" @click.stop="reloadParams('role')">刷新</a-button>
+                    </template>
+                    <Table ref="RoleTableRef" column="developFlowRoleColumn" :query="flowModuleApi.listRoles"
+                        :useOrder="false">
+                        <template #operation="row">
+                            <SetFlowParams type="role" :row="row" @ok="reloadParams('role')" />
+                            <a-popconfirm :title="`删除（${row.roleName}）？`" placement="topRight"
+                                @confirm="removeParams('role', row)">
+                                <DeleteOutlined class="red" />
+                            </a-popconfirm>
+                        </template>
+                    </Table>
+                </a-collapse-panel>
+                <a-collapse-panel key="organize" header="组织角色">
+                    <template #extra>
+                        <SetFlowParams type="organize" @ok="reloadParams('organize')" />
+                        <a-button size="small" @click.stop="reloadParams('organize')">刷新</a-button>
+                    </template>
+                    <Table ref="OrganizeTableRef" column="developFlowOrganizeColumn"
+                        :query="flowModuleApi.listOrganizes" :useOrder="false">
+                        <template #operation="row">
+                            <SetFlowParams type="organize" :row="row" @ok="reloadParams('organize')" />
+                            <a-popconfirm :title="`删除（${row.orgName}）？`" placement="topRight"
+                                @confirm="removeParams('organize', row)">
+                                <DeleteOutlined class="red" />
+                            </a-popconfirm>
+                        </template>
+                    </Table>
+                </a-collapse-panel>
+            </a-collapse>
+        </div>
+        <div class="right">
             <Form layout="inline" :items="developFlowItems.reloadFlowItem({ reload })" :data="params" @finish="reload"
                 style="margin-bottom: 10px">
                 <template #operation>
@@ -39,75 +108,6 @@
                     </a-popconfirm>
                 </template>
             </Table>
-        </div>
-        <div class="right">
-            <a-collapse ghost v-model:activeKey="activeKeys">
-                <a-collapse-panel key="variable" header="流程变量">
-                    <div style="margin-bottom: 10px;">
-                        <SetFlowParams type="variable" @ok="reloadParams('variable')" />
-                        <a-button size="small" @click="reloadParams('variable')">刷新</a-button>
-                    </div>
-                    <Table ref="VariableTableRef" column="developFlowVariableColumn"
-                        :query="flowModuleApi.listVariables" :useOrder="false">
-                        <template #varType="row">{{ varType[row.varType] }}</template>
-                        <template #operation="row">
-                            <SetFlowParams type="variable" :row="row" @ok="reloadParams('variable')" />
-                            <a-popconfirm :title="`删除（${row.varName}）？`" placement="topRight"
-                                @confirm="removeParams('variable', row)">
-                                <DeleteOutlined class="red" />
-                            </a-popconfirm>
-                        </template>
-                    </Table>
-                </a-collapse-panel>
-                <a-collapse-panel key="stage" header="流程阶段">
-                    <div style="margin-bottom: 10px;">
-                        <SetFlowParams type="stage" @ok="reloadParams('stage')" />
-                        <a-button size="small" @click="reloadParams('stage')">刷新</a-button>
-                    </div>
-                    <Table ref="StageTableRef" column="developFlowStageColumn" :query="flowModuleApi.listStages"
-                        :useOrder="false">
-                        <template #operation="row">
-                            <SetFlowParams type="stage" :row="row" @ok="reloadParams('stage')" />
-                            <a-popconfirm :title="`删除（${row.stageName}）？`" placement="topRight"
-                                @confirm="removeParams('stage', row)">
-                                <DeleteOutlined class="red" />
-                            </a-popconfirm>
-                        </template>
-                    </Table>
-                </a-collapse-panel>
-                <a-collapse-panel key="role" header="办件角色">
-                    <div style="margin-bottom: 10px;">
-                        <SetFlowParams type="role" @ok="reloadParams('role')" />
-                        <a-button size="small" @click="reloadParams('role')">刷新</a-button>
-                    </div>
-                    <Table ref="RoleTableRef" column="developFlowRoleColumn" :query="flowModuleApi.listRoles"
-                        :useOrder="false">
-                        <template #operation="row">
-                            <SetFlowParams type="role" :row="row" @ok="reloadParams('role')" />
-                            <a-popconfirm :title="`删除（${row.roleName}）？`" placement="topRight"
-                                @confirm="removeParams('role', row)">
-                                <DeleteOutlined class="red" />
-                            </a-popconfirm>
-                        </template>
-                    </Table>
-                </a-collapse-panel>
-                <a-collapse-panel key="organize" header="组织角色">
-                    <div style="margin-bottom: 10px;">
-                        <SetFlowParams type="organize" @ok="reloadParams('organize')" />
-                        <a-button size="small" @click="reloadParams('organize')">刷新</a-button>
-                    </div>
-                    <Table ref="OrganizeTableRef" column="developFlowOrganizeColumn"
-                        :query="flowModuleApi.listOrganizes" :useOrder="false">
-                        <template #operation="row">
-                            <SetFlowParams type="organize" :row="row" @ok="reloadParams('organize')" />
-                            <a-popconfirm :title="`删除（${row.orgName}）？`" placement="topRight"
-                                @confirm="removeParams('organize', row)">
-                                <DeleteOutlined class="red" />
-                            </a-popconfirm>
-                        </template>
-                    </Table>
-                </a-collapse-panel>
-            </a-collapse>
         </div>
     </div>
 </template>
@@ -241,17 +241,17 @@ watch(() => moduleId.value, async () => {
     overflow: hidden;
 
     .left {
-        flex: 2;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-    }
-
-    .right {
         flex: 1;
         display: flex;
         flex-direction: column;
         overflow: hidden auto;
+    }
+
+    .right {
+        flex: 2;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
     }
 }
 </style>

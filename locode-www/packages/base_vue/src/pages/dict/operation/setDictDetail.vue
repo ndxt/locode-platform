@@ -17,6 +17,7 @@ import { setDictDetailItem } from '../form_items'
 const props = defineProps({
   row: Object,
   icon: Boolean,
+  dataOrder: Number,
 })
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
@@ -25,11 +26,16 @@ const formData = reactive({
 })
 const after = read => {
   read()
-  const { row, icon } = props
-  if (row && !icon) {
-    Object.assign(formData, row)
+  const { row, icon, dataOrder } = props
+  if (!icon) {
+    if (row) {
+      Object.assign(formData, row)
+    } else {
+      formData.dataOrder = dataOrder
+    }
+  } else {
+    formData.parentCode = row.dataCode
   }
-  icon && (formData.parentCode = row.dataCode)
 }
 const submit = async () => {
   await FormRef.value.Form.validateFields()

@@ -35,6 +35,7 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.CodeVerifyManager;
 import net.locode.platform.system.service.UserAuthManager;
+import net.locode.platform.system.utils.UserInfoUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -167,7 +168,7 @@ public class AuthController extends BaseController {
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
         UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);
-        return userInfo.toJsonWithoutSensitive();
+        return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 
     @Operation(summary = "移动设备自动登录", description = "根据token自动登录")
@@ -175,7 +176,7 @@ public class AuthController extends BaseController {
     @WrapUpResponseBody
     public JSONObject autoLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         UserInfo userInfo = userAuthManager.userAutoLogin(loginInfo, request);
-        return userInfo.toJsonWithoutSensitive();
+        return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 
     /**
@@ -206,7 +207,7 @@ public class AuthController extends BaseController {
     @WrapUpResponseBody
     public JSONObject currentSessionUser(HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return userInfo.toJsonWithoutSensitive();
+        return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 
     @Operation(summary = "获取当前用户登录信息", description = "session中的用户登录信息")

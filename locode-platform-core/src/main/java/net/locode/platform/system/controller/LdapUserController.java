@@ -23,6 +23,7 @@ import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.TenantUserDirectory;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.EnterpriseUserManager;
+import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -132,6 +133,6 @@ public class LdapUserController extends BaseController {
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
         UserInfo userInfo = enterpriseUserManager.enterpriseLogin(loginInfo, request);
-        return userInfo.toJsonWithoutSensitive();
+        return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 }

@@ -56,45 +56,6 @@ export default createStore({
     appInfo: {},
     dict: {
       // 以下暂时写死，其它字典会发请求后暂存
-      DATABASE_CATEGORY: [
-        { dataCode: 'D', dataValue: '关系型数据库' },
-        { dataCode: 'H', dataValue: 'Restful服务' },
-        { dataCode: 'F', dataValue: 'FTP服务' },
-        { dataCode: 'M', dataValue: 'MongoDb' },
-        { dataCode: 'R', dataValue: 'Redis' },
-        { dataCode: 'E', dataValue: 'ES' },
-        { dataCode: 'K', dataValue: 'Kafka' },
-        { dataCode: 'L', dataValue: '邮件服务' },
-        { dataCode: 'I', dataValue: 'IM服务' },
-      ],
-      DATABASE_TYPE: [
-        { dataCode: 'MySQL', dataValue: 'MySQL' },
-        { dataCode: 'PostgreSQL', dataValue: 'PostgreSQL' },
-        { dataCode: 'ORACLE', dataValue: 'Oracle' },
-        { dataCode: 'DM', dataValue: '达梦' },
-        { dataCode: 'SQLServer', dataValue: 'SQLServer' },
-        { dataCode: 'DB2', dataValue: 'DB2' },
-        { dataCode: 'ClickHouse', dataValue: 'ClickHouse（焦点）' },
-        { dataCode: 'kingbase', dataValue: '人大金仓' },
-      ],
-      FIELD_TYPE: [
-        { dataCode: 'identity', dataValue: '自增主键' },
-        { dataCode: 'object', dataValue: 'JSON对象' },
-        { dataCode: 'string', dataValue: '字符串' },
-        { dataCode: 'boolean', dataValue: '布尔型' },
-        { dataCode: 'bytes', dataValue: '大字段' },
-        { dataCode: 'text', dataValue: '大文本' },
-        { dataCode: 'integer', dataValue: '整型' },
-        { dataCode: 'long', dataValue: '长整型' },
-        { dataCode: 'timestamp', dataValue: '时间戳' },
-        { dataCode: 'date', dataValue: '日期型' },
-        { dataCode: 'datetime', dataValue: '日期时间型' },
-        { dataCode: 'float', dataValue: '浮点型' },
-        { dataCode: 'double', dataValue: '双精度浮点型' },
-        { dataCode: 'file', dataValue: '文件' },
-        { dataCode: 'fileId', dataValue: '文件ID' },
-        { dataCode: 'money', dataValue: '金额' },
-      ],
       INDEX_TYPE: [
         { dataCode: 'NORMAL', dataValue: 'NORMAL' },
         { dataCode: 'UNIQUE', dataValue: 'UNIQUE' },
@@ -188,10 +149,7 @@ export default createStore({
         topUnit: info.appSet?.locode?.topUnit || info.topUnit,
       };
     },
-    getDict:
-      ({ dict }) =>
-      (catalogCode) =>
-        dict[catalogCode] || [],
+    getDict: ({ dict }) => (catalogCode) => dict[catalogCode] || [],
     useDark: ({ theme: { algorithm } }) => algorithm.length > 0,
     useHeader: () => {
       const { name, meta } = router.currentRoute.value;

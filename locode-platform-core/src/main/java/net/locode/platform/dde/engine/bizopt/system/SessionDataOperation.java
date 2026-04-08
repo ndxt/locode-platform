@@ -10,12 +10,15 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.CentitSessionRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
+import net.locode.platform.system.utils.LoginInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,6 +40,9 @@ public class SessionDataOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(SessionDataOperation.class);
 
     @Autowired
+    private LoginInfoDao loginInfoDao;
+
+    @Autowired
     private UserInfoManager userInfoManager;
 
     @Autowired
@@ -44,7 +50,7 @@ public class SessionDataOperation implements BizOperation {
 
     @Autowired
     private CentitSessionRepo centitSessionRepo;
-    
+
     @Autowired
     private MessageSource messageSource;
     /**
@@ -121,11 +127,11 @@ public class SessionDataOperation implements BizOperation {
         }
         if(request != null) {
             SessionDataUtils.setSessionUser(request, userInfo);
-            LoginInfo loginInfo = new LoginInfo();
-            loginInfo.setUserCode(userInfo.getUserCode());
-            //loginInfo.setLoginName(userInfo.getLoginName());
-            loginInfo.setTopUnit(dataOptContext.fetchTopUnit());
-            SessionDataUtils.setSessionLoginInfo(request, loginInfo);
+            LoginInfo loginInfo = LoginInfoUtil.createLoginInfo(request, userInfo,
+                    "API", false, dataOptContext.fetchTopUnit(), dataOptContext.getOptApiInfo().getApplicationId());
+            loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP); // 第三方登录
+            loginInfo.setAuthLevel(1);
+            loginInfoDao.saveLoginInfo(loginInfo);
         }
         logger.debug("User logged in: {}", userInfo.getUserCode());
         return BizOptUtil.createResponseSuccessData(1);
