@@ -110,12 +110,16 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
                   }}
                 >
                   <option value="INT">INT</option>
-                  <option value="VARCHAR(10)">VARCHAR(10)</option>
+                  <option value="BIGINT">BIGINT</option>
                   <option value="VARCHAR(20)">VARCHAR(20)</option>
                   <option value="VARCHAR(50)">VARCHAR(50)</option>
+                  <option value="VARCHAR(255)">VARCHAR(255)</option>
+                  <option value="TEXT">TEXT</option>
                   <option value="DATE">DATE</option>
                   <option value="DATETIME">DATETIME</option>
-                  <option value="CHAR(3)">CHAR(3)</option>
+                  <option value="TIMESTAMP">TIMESTAMP</option>
+                  <option value="DECIMAL(10,2)">DECIMAL(10,2)</option>
+                  <option value="BOOLEAN">BOOLEAN</option>
                 </select>
               </div>
               
