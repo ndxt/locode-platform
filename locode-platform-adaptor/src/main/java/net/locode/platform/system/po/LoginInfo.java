@@ -41,7 +41,6 @@ public class LoginInfo implements Serializable {
 
     @Column(name = "ACCESS_TOKEN")
     @Schema(title = "有效令牌，autoLogin时使用")
-    @JSONField(serialize = false)
     private String accessToken;
 
     @Column(name = "AUTH_LEVEL")
