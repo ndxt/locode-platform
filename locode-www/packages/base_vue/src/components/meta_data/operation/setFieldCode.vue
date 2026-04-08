@@ -4,9 +4,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useStore } from 'vuex'
-import { tableApi } from '@/api'
+import { tableApi, dictApi } from '@/api'
 import { MonacoEditor } from '@/components'
 
 const props = defineProps({
@@ -15,16 +15,25 @@ const props = defineProps({
 })
 const emits = defineEmits(['ok'])
 const store = useStore()
-const options = computed(() => store.getters.getDict('databaseType').map(m => ({ value: m.dataCode, label: m.dataValue })))
+const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const databaseType = computed(() => store.getters.getDict('databaseType').map(m => ({ value: m.dataCode, label: m.dataValue })))
 const type = ref('MySQL')
+const options = ref(databaseType.value)
 const value = ref('')
 const reload = async () => {
+  await nextTick()
   const { code, data } = await tableApi.sql({
     tableId: props.formData.tableId,
     dbtype: type.value,
   })
   if (code === 0) {
     value.value = data
+  }
+  if (!options.value || !options.value.length) {
+    dictApi.getDetail({ topUnit: topUnit.value, catalogCode: 'databaseType' })
+      .then(res => {
+        options.value = res.data.map(m => ({ value: m.dataCode, label: m.dataValue }))
+      })
   }
 }
 
