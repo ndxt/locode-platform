@@ -1,6 +1,7 @@
 package net.locode.platform.system.po;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
@@ -17,6 +18,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
+import java.util.List;
 
 @Data
 @Entity
@@ -201,6 +203,15 @@ public class UserInfo implements Serializable {
         return jsonObject;
     }
 
+    public static JSONArray toJsonArrayWithoutSensitive(List<UserInfo> userInfoList){
+        JSONArray jsonArray = new JSONArray();
+        if(userInfoList==null||userInfoList.isEmpty())
+            return jsonArray;
+        for(UserInfo userInfo : userInfoList){
+            jsonArray.add(userInfo.toJsonWithoutSensitive());
+        }
+        return jsonArray;
+    }
 
 }
 
