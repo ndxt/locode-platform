@@ -9,7 +9,7 @@ export const reloadDatabaseItem = ({ reload }) => [
     key: 'serviceType',
     label: '类型',
     type: 'DictSelect',
-    property: { catalogCode: 'DATABASE_CATEGORY', onChange: reload, style: { width: '180px' } },
+    property: { catalogCode: 'serviceType', onChange: reload, style: { width: '180px' } },
   },
   {
     key: 'applicationId',
@@ -26,7 +26,7 @@ export const setDatabaseItem = ({ changeType }) => [
     label: '类型',
     type: 'DictSelect',
     validate: true,
-    property: { catalogCode: 'DATABASE_CATEGORY', onChange: changeType },
+    property: { catalogCode: 'serviceType', onChange: changeType },
   },
   { key: 'serviceName', label: '名称', type: 'Input', validate: true },
   {
@@ -181,33 +181,33 @@ export const setRollbackItem = ({ formData, tableOptions }) => [
   },
   ...(formData?.tableMode === '2'
     ? [
-      {
-        key: 'tableType',
-        label: '类型',
-        type: 'RadioGroup',
-        validate: true,
-        property: {
-          options: [
-            { value: 'T', label: '表' },
-            { value: 'V', label: '视图' },
-            { value: 'Z', label: '已删除' },
-          ],
+        {
+          key: 'tableType',
+          label: '类型',
+          type: 'RadioGroup',
+          validate: true,
+          property: {
+            options: [
+              { value: 'T', label: '表' },
+              { value: 'V', label: '视图' },
+              { value: 'Z', label: '已删除' },
+            ],
+          },
         },
-      },
-      {
-        key: 'tables',
-        label: '数据',
-        type: 'Select',
-        validate: true,
-        property: {
-          allowClear: true,
-          showSearch: true,
-          options: tableOptions,
-          mode: 'multiple',
-          optionFilterProp: 'label',
-          style: { width: '350px' },
+        {
+          key: 'tables',
+          label: '数据',
+          type: 'Select',
+          validate: true,
+          property: {
+            allowClear: true,
+            showSearch: true,
+            options: tableOptions,
+            mode: 'multiple',
+            optionFilterProp: 'label',
+            style: { width: '350px' },
+          },
         },
-      },
-    ]
+      ]
     : []),
 ];

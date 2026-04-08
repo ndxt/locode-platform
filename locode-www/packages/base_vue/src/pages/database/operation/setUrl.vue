@@ -23,7 +23,7 @@ const formData = reactive({})
 const info = reactive({})
 const changeType = async value => {
   loading.value = true
-  const { code, data } = await serviceApi.piece({ type: value })
+  const { code, data } = await dictApi.getDetail({ type: value })
   if (code === 0) {
     Object.assign(info, data.reduce((prev, cur) => {
       prev[cur.dataCode] = cur.dataValue

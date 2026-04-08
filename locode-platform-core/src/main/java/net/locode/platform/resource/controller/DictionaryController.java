@@ -158,7 +158,7 @@ public class DictionaryController extends BaseController {
     }
 
     @Operation(summary = "获取字典的详细信息", description = "根据字典类别代码获取字典的详细信息")
-    @RequestMapping(value = "/dictionary/{catalogCode}", method = {RequestMethod.GET})
+    @RequestMapping(value = "/details/{catalogCode}", method = {RequestMethod.GET})
     @WrapUpResponseBody
     public List<DataDictionary>  getDataDictionaryDetail(
             @Parameter(description = "数据字典的类别代码", required = true) @PathVariable String catalogCode, HttpServletRequest request) {
@@ -182,7 +182,7 @@ public class DictionaryController extends BaseController {
     }
 
     @Operation(summary = "导入excel到数据字典明细")
-    @RequestMapping(value = "/excelData/{catalogCode}", method = {RequestMethod.POST})
+    @RequestMapping(value = "/fromExcel/{catalogCode}", method = {RequestMethod.POST})
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
     public DataCatalog importDataFromExcel(@PathVariable String catalogCode, String topUnit,
@@ -215,7 +215,7 @@ public class DictionaryController extends BaseController {
 
     @Operation(summary = "导出数据字典明细", description = "导出数据字典明细")
     @Parameter(name = "catalogCode", description= "字典代码")
-    @GetMapping("/export/{catalogCode}")
+    @GetMapping("/toExcel/{catalogCode}")
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
     public void exportDictionary(@PathVariable String catalogCode, String topUnit,
                                  HttpServletRequest request, HttpServletResponse response)

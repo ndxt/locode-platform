@@ -105,7 +105,7 @@ const after = async (read) => {
 };
 const changeType = async (value) => {
   formData.paramsTemp = [];
-  // const { code, data } = await serviceApi.piece({ type: value })
+  // const { code, data } = await dictApi.getDetail({ type: value })
   // if (code === 0) {
   //   options.value = data
   // }
