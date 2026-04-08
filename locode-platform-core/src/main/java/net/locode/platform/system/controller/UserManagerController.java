@@ -24,6 +24,7 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserInfoManager;
+import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -61,7 +62,7 @@ public class UserManagerController extends BaseController {
         filters.put("topUnit", topUnit);
         List<UserInfo> users = userInfoManager.listUsersByProperties(filters, pageDesc);
         return PageQueryResult.createJSONArrayResult(
-                UserInfo.toJsonArrayWithoutSensitive(users), pageDesc);
+                UserInfoUtil.toJsonArrayWithoutSensitive(users), pageDesc);
     }
 
     @Operation(summary = "修改用户信息（维护接口，只能维护管理员创建的用户")
@@ -143,7 +144,7 @@ public class UserManagerController extends BaseController {
         if(userInfo == null) {
             return null;
         }
-        return userInfo.toJsonWithoutSensitive();
+        return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
     /**
      * 精确查询用户接口
@@ -163,7 +164,7 @@ public class UserManagerController extends BaseController {
         if(exactFilter.isEmpty()){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.no_exact_query_condition"));
         }
-        return UserInfo.toJsonArrayWithoutSensitive(
+        return UserInfoUtil.toJsonArrayWithoutSensitive(
                 userInfoManager.listUsersByProperties(exactFilter));
     }
     /**

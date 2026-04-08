@@ -119,7 +119,6 @@ public class UserInfo implements Serializable {
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
 
-
     public void copyNormalInfo(UserInfo userInfo){
         if(StringUtils.isNotBlank(userInfo.getUserSex())){
             this.setUserSex(userInfo.getUserSex());
@@ -138,79 +137,10 @@ public class UserInfo implements Serializable {
         }
     }
 
-    public void copyNotNullProperties(UserInfo other) {
-        if (other.getUserCode() != null)
-            this.userCode = other.getUserCode();
-        if (other.getUserStatus() != null)
-            this.userStatus = other.getUserStatus();
-        if (other.getUserType() != null)
-            this.userType = other.getUserType();
-        if (other.getLoginName() != null)
-            this.loginName = other.getLoginName();
-        if (other.getUserName() != null)
-            this.userName = other.getUserName();
-        if (other.getUserDesc() != null)
-            this.userDesc = other.getUserDesc();
-        if (other.getIdCardNo() != null)
-            this.idCardNo = other.getIdCardNo();
-        if (other.getEmailId() != null)
-            this.emailId = other.getEmailId();
-        if (other.getUserTag() != null)
-            this.userTag = other.getUserTag();
-        if (other.getUserWord() != null)
-            this.userWord = other.getUserWord();
-        if (other.getEnglishName() != null)
-            this.englishName =other.getEnglishName();
-        if (other.getUserOrder() != null)
-            this.userOrder = other.getUserOrder();
-        if (other.getPhoneNumber() != null)
-            this.phoneNumber = other.getPhoneNumber();
-        if (other.getUserSex() != null)
-            this.userSex = other.getUserSex();
-        if (other.getUserPin() != null)
-            this.userPin = other.getUserPin();
-        if (other.getPwdExpiredTime() != null)
-            this.pwdExpiredTime = other.getPwdExpiredTime();
-        if (other.getAvatarImage() != null)
-            this.avatarImage = other.getAvatarImage();
-        if (other.getUserBirthday() != null)
-            this.userBirthday = other.getUserBirthday();
-    }
-
     public Integer getUserOrder() {
         if (userOrder == null)
             return 1000;
         return userOrder;
-    }
-
-    public JSONObject toJsonWithoutSensitive(){
-        JSONObject jsonObject = (JSONObject) JSON.toJSON(this);
-        jsonObject.remove("userPin");
-        //"idCardNo","regCellPhone", "regEmail",
-        String idCardNo = jsonObject.getString("idCardNo");
-        if(StringUtils.isNotBlank(idCardNo)){
-            jsonObject.put("idCardNo", DesensitizeOptUtils.idCardNum(idCardNo));
-        }
-        String regCellPhone = jsonObject.getString("phoneNumber");
-        if(StringUtils.isNotBlank(regCellPhone)){
-            jsonObject.put("phoneNumber", DesensitizeOptUtils.phone(
-                    SecurityOptUtils.decodeSecurityString(regCellPhone)));
-        }
-        String regEmail = jsonObject.getString("emailId");
-        if(StringUtils.isNotBlank(regEmail)){
-            jsonObject.put("emailId", DesensitizeOptUtils.email(regEmail));
-        }
-        return jsonObject;
-    }
-
-    public static JSONArray toJsonArrayWithoutSensitive(List<UserInfo> userInfoList){
-        JSONArray jsonArray = new JSONArray();
-        if(userInfoList==null||userInfoList.isEmpty())
-            return jsonArray;
-        for(UserInfo userInfo : userInfoList){
-            jsonArray.add(userInfo.toJsonWithoutSensitive());
-        }
-        return jsonArray;
     }
 
 }

@@ -23,6 +23,7 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
+import net.locode.platform.system.utils.LoginInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -111,10 +112,13 @@ public class UserAuthManagerImpl implements UserAuthManager {
         // 记录登录信息
         UserBindInfo userBindInfo = StringUtils.isBlank(loginUser.getLoginSource())? null :
                 userBindInfoDao.getBindInfoByID(userInfo.getUserCode(), loginUser.getLoginSource());
-        LoginInfo loginInfo = new LoginInfo();
-        loginInfo.setUserCode(userInfo.getUserCode());
-        loginInfo.setLoginSource(StringUtils.isBlank(loginUser.getLoginSource())?
-                ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE :loginUser.getLoginSource());
+        LoginInfo loginInfo = LoginInfoUtil.createLoginInfo(request, userInfo,
+                StringUtils.isBlank(loginUser.getLoginSource())?
+                        ConstValueRepo.USER_LOGIN_DEFAULT_SOURCE :loginUser.getLoginSource(),
+                loginUser.getAutoLogin(),
+                StringUtils.isBlank(loginUser.getTopUnit())?
+                        ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit(),
+                loginUser.getApplicationId());
         if(userBindInfo != null){
             loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_DEVICE);
             loginInfo.setAuthLevel(2);
@@ -122,16 +126,10 @@ public class UserAuthManagerImpl implements UserAuthManager {
             loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_PWD);
             loginInfo.setAuthLevel(1);
         }
-        loginInfo.setAccessToken(request.getSession().getId());
-        loginInfo.setTopUnit(StringUtils.isBlank(loginUser.getTopUnit())
-                ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit());
-        loginInfo.setApplicationId(loginUser.getApplicationId());
-        loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
-        loginInfo.setAutoLogin(loginUser.getAutoLogin());
-        loginInfoDao.saveLoginInfo(loginInfo);
         // 保存 session 数据
         SessionDataUtils.setSessionUser(request, userInfo);
         SessionDataUtils.setSessionLoginInfo(request, loginInfo);
+        loginInfoDao.saveLoginInfo(loginInfo);
         return userInfo;
     }
 
@@ -145,7 +143,6 @@ public class UserAuthManagerImpl implements UserAuthManager {
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
         }
-        loginInfo.setAccessToken(request.getSession().getId());
         loginInfo.setAuthLevel(1);
         if(StringUtils.isNotBlank(loginUser.getTopUnit())) {
             loginInfo.setTopUnit(loginUser.getTopUnit());
@@ -155,10 +152,11 @@ public class UserAuthManagerImpl implements UserAuthManager {
         }
         loginInfo.setLoginIp(WebOptUtils.getRequestAddr(request));
         loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_AUTO_LOGIN);
-        loginInfoDao.updateLoginInfo(loginInfo);
+        loginInfo.setAuthLevel(1);
         // 保存 session 数据
         SessionDataUtils.setSessionUser(request, userInfo);
         SessionDataUtils.setSessionLoginInfo(request, loginInfo);
+        loginInfoDao.updateLoginInfo(loginInfo);
         return userInfo;
     }
 

@@ -14,6 +14,7 @@ import net.locode.platform.system.dto.*;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.ThirdAuthManager;
+import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -213,7 +214,7 @@ public class ThirdPartAuthController extends BaseController {
             HttpServletRequest httpRequest) {
         UserInfo userInfo = thirdAuthManager.completeQrCodeLogin(qrToken, httpRequest);
         if (userInfo != null) {
-            return ResponseData.makeResponseData(userInfo.toJsonWithoutSensitive());
+            return ResponseData.makeResponseData(UserInfoUtil.toJsonWithoutSensitive(userInfo));
         }
         return ResponseData.makeErrorMessage("扫码登录失败，请重新扫码");
     }
