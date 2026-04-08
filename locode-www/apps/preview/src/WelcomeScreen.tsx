@@ -16,6 +16,8 @@ import { useTranslation } from '@shenbi/i18n';
 import type { ActiveProjectConfig } from './constants';
 import { createLocalProjectConfig } from './constants';
 import { loadProjectList, upsertProjectInList } from './project-registry';
+import { toRuntimeProjectListItem } from './project-catalog';
+import type { RuntimeProjectListItem, RuntimeProjectSyncStatus } from './project-catalog';
 import type { PreviewGitLabService, PreviewGitLabProject, PreviewGitLabAuthStatus } from './preview-types';
 import { getLoginUrl } from '../../../packages/editor-plugins/gitlab-sync/src/gitlab-client';
 
@@ -24,9 +26,11 @@ import { getLoginUrl } from '../../../packages/editor-plugins/gitlab-sync/src/gi
 // ---------------------------------------------------------------------------
 
 export interface WelcomeScreenProps {
+  projects?: RuntimeProjectListItem[] | undefined;
   gitlabUser: { username: string; avatarUrl?: string } | null;
   gitlabService: PreviewGitLabService;
   onSelectProject: (config: ActiveProjectConfig) => void;
+  onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
   /** Start in a specific mode (e.g. 'clone') */
   initialMode?: Mode | undefined;
   /** Called when user dismisses the overlay (only for non-first-launch usage) */
@@ -43,6 +47,32 @@ function timeAgo(ts: number, t: any): string {
   if (diff < 3600) return t('welcome.timeAgo.minutesAgo', { count: Math.floor(diff / 60) });
   if (diff < 86400) return t('welcome.timeAgo.hoursAgo', { count: Math.floor(diff / 3600) });
   return t('welcome.timeAgo.daysAgo', { count: Math.floor(diff / 86400) });
+}
+
+function getProjectStatusMeta(status: RuntimeProjectSyncStatus): {
+  label: string;
+  color: string;
+  background: string;
+} {
+  if (status === 'deleted') {
+    return {
+      label: '已删除',
+      color: 'var(--color-text-muted)',
+      background: 'rgba(148, 163, 184, 0.14)',
+    };
+  }
+  if (status === 'cloud') {
+    return {
+      label: '云端',
+      color: 'var(--color-primary)',
+      background: 'rgba(75, 158, 250, 0.14)',
+    };
+  }
+  return {
+    label: '正常',
+    color: '#6ee7b7',
+    background: 'rgba(16, 185, 129, 0.14)',
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -303,7 +333,15 @@ interface ProjectTypeCategory {
 // WelcomeScreen Component
 // ---------------------------------------------------------------------------
 
-export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, initialMode, onClose }: WelcomeScreenProps) {
+export function WelcomeScreen({
+  projects,
+  gitlabUser,
+  gitlabService,
+  onSelectProject,
+  onCreateProject,
+  initialMode,
+  onClose,
+}: WelcomeScreenProps) {
   const { t } = useTranslation('preview');
 
   const PROJECT_CATEGORIES: ProjectTypeCategory[] = [
@@ -330,7 +368,7 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
 
   const [mode, setMode] = useState<Mode>(initialMode ?? 'idle');
   const [newName, setNewName] = useState('');
-  const [projects, setProjects] = useState<ActiveProjectConfig[]>([]);
+  const [recentProjects, setRecentProjects] = useState<RuntimeProjectListItem[]>(projects ?? []);
   // Template wizard state
   const [createStep, setCreateStep] = useState<CreateStep>('template');
   const [activeCategoryId, setActiveCategoryId] = useState(PROJECT_CATEGORIES[0]?.id || 'web');
@@ -344,13 +382,22 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
   const [cloneProjects, setCloneProjects] = useState<PreviewGitLabProject[]>([]);
   const [cloneProjectsLoading, setCloneProjectsLoading] = useState(false);
   const [cloningId, setCloningId] = useState<number | null>(null);
+  const [creatingProject, setCreatingProject] = useState(false);
 
   // Load recent projects
   useEffect(() => {
+    if (projects) {
+      setRecentProjects(projects);
+      return;
+    }
     void loadProjectList().then((list) => {
-      setProjects(list.sort((a, b) => b.lastOpenedAt - a.lastOpenedAt));
+      setRecentProjects(
+        list
+          .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+          .map((project) => toRuntimeProjectListItem(project)),
+      );
     });
-  }, []);
+  }, [projects]);
 
   // When entering clone mode, check auth status
   useEffect(() => {
@@ -398,12 +445,21 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
       .finally(() => setCloneProjectsLoading(false));
   }, [mode, cloneAuthStatus?.authenticated, cloneAuthStatus?.defaultGroupId, cloneSearch, gitlabService]);
 
-  const handleCreate = useCallback(() => {
+  const handleCreate = useCallback(async () => {
+    if (creatingProject) {
+      return;
+    }
     const name = newName.trim() || t('welcome.create.blankProject');
-    const config = createLocalProjectConfig(name);
-    void upsertProjectInList(config);
-    onSelectProject(config);
-  }, [newName, onSelectProject, t]);
+    setCreatingProject(true);
+    try {
+      const localConfig = createLocalProjectConfig(name);
+      const nextConfig = onCreateProject ? await onCreateProject(localConfig) : localConfig;
+      await upsertProjectInList(nextConfig);
+      onSelectProject(nextConfig);
+    } finally {
+      setCreatingProject(false);
+    }
+  }, [creatingProject, newName, onCreateProject, onSelectProject, t]);
 
   const handleOpenProject = useCallback((config: ActiveProjectConfig) => {
     void upsertProjectInList({ ...config, lastOpenedAt: Date.now() });
@@ -594,7 +650,7 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                     placeholder={t('welcome.templates.blank')}
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleCreate(); if (e.key === 'Escape') setCreateStep('template'); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !creatingProject) handleCreate(); if (e.key === 'Escape' && !creatingProject) setCreateStep('template'); }}
                     style={{
                       padding: '10px 14px',
                       borderRadius: 6,
@@ -649,10 +705,12 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                   <button
                     type="button"
                     onClick={() => setCreateStep('template')}
+                    disabled={creatingProject}
                     style={{
                       padding: '8px 20px', borderRadius: 6, border: '1px solid var(--color-border-ide)',
                       background: 'transparent', color: 'var(--color-text-secondary)',
                       fontSize: 13, fontWeight: 500, cursor: 'pointer',
+                      opacity: creatingProject ? 0.5 : 1,
                     }}
                   >
                     {t('welcome.create.back')}
@@ -660,16 +718,16 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                   <button
                     type="button"
                     onClick={handleCreate}
-                    disabled={!newName.trim()}
+                    disabled={!newName.trim() || creatingProject}
                     style={{
                       padding: '8px 24px', borderRadius: 6, border: 'none',
                       background: 'var(--color-primary)', color: 'var(--color-text-inverse)',
                       fontSize: 13, fontWeight: 600,
-                      cursor: newName.trim() ? 'pointer' : 'not-allowed',
-                      opacity: newName.trim() ? 1 : 0.4,
+                      cursor: newName.trim() && !creatingProject ? 'pointer' : 'not-allowed',
+                      opacity: newName.trim() && !creatingProject ? 1 : 0.4,
                     }}
                   >
-                    {t('welcome.create.finish')}
+                    {creatingProject ? '创建中...' : t('welcome.create.finish')}
                   </button>
                 </>
               )}
@@ -746,7 +804,7 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                     </div>
                   ) : (
                     cloneProjects.map((p) => {
-                      const alreadyCloned = projects.some((lp) => lp.gitlabProjectId === p.id);
+                      const alreadyCloned = recentProjects.some((lp) => lp.gitlabProjectId === p.id);
                       return (
                         <div
                           key={p.id}
@@ -835,7 +893,7 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
         <ActionCard
           icon={<FolderOpen size={28} strokeWidth={1.5} />}
           title={t('welcome.open')}
-          disabled={projects.length === 0}
+          disabled={recentProjects.length === 0}
           disabledReason={t('welcome.noProjects')}
           active={mode === 'open'}
           onClick={() => setMode(mode === 'open' ? 'idle' : 'open')}
@@ -851,7 +909,7 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
 
 
       {/* Inline: Open Project List */}
-      {mode === 'open' && projects.length > 0 && (
+      {mode === 'open' && recentProjects.length > 0 && (
         <div
           style={{
             width: '100%',
@@ -865,8 +923,9 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
           <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-secondary)', marginLeft: 2, marginBottom: 4 }}>
             {t('welcome.recentProjects')}
           </div>
-          {projects.slice(0, 8).map((p) => {
+          {recentProjects.slice(0, 8).map((p) => {
             const key = p.id ?? p.vfsProjectId;
+            const statusMeta = getProjectStatusMeta(p.syncStatus);
             return (
               <button
                 key={key}
@@ -878,7 +937,8 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                   background: 'rgba(255,255,255,0.03)', border: 'none',
                   borderRadius: 10,
                   cursor: 'pointer', textAlign: 'left',
-                  color: 'var(--color-text-primary)',
+                  color: p.syncStatus === 'deleted' ? 'var(--color-text-secondary)' : 'var(--color-text-primary)',
+                  opacity: p.syncStatus === 'deleted' ? 0.82 : 1,
                   transition: 'background 0.15s',
                 }}
                 onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; }}
@@ -889,10 +949,24 @@ export function WelcomeScreen({ gitlabUser, gitlabService, onSelectProject, init
                   <div style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {p.projectName}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                     <Clock size={10} />
                     {timeAgo(p.lastOpenedAt, t)}
                     {p.gitlabProjectId && <span style={{ marginLeft: 6, color: 'var(--color-primary)' }}>GitLab</span>}
+                    {!p.gitlabProjectId && p.applicationId && <span style={{ marginLeft: 6, color: 'var(--color-primary)' }}>后台应用</span>}
+                    <span
+                      style={{
+                        marginLeft: 6,
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        background: statusMeta.background,
+                        color: statusMeta.color,
+                        fontSize: 10,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {statusMeta.label}
+                    </span>
                   </div>
                 </div>
                 <ArrowRight size={14} style={{ color: 'var(--color-text-muted)', flexShrink: 0 }} />

@@ -21,6 +21,7 @@
     "test:phase1.5:gate": "pnpm test:phase1.5 && pnpm perf",
     "test:engine": "pnpm --filter @shenbi/engine test",
     "dev:preview": "pnpm --filter @shenbi/preview dev",
+    "dev:locode-shell": "pnpm --filter @shenbi/locode-shell dev",
     "test:e2e:preview": "pnpm --filter @shenbi/preview test:e2e",
     "test:e2e:preview:html": "pnpm --filter @shenbi/preview test:e2e:html",
     "test:e2e:preview:headed": "pnpm --filter @shenbi/preview test:e2e:headed",

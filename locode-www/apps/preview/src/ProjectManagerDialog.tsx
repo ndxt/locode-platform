@@ -24,6 +24,8 @@ import {
   upsertProjectInList,
   removeProjectFromList,
 } from './project-registry';
+import { toRuntimeProjectListItem } from './project-catalog';
+import type { RuntimeProjectListItem, RuntimeProjectSyncStatus } from './project-catalog';
 import type {
   PreviewGitLabProject,
   PreviewGitLabService,
@@ -119,6 +121,28 @@ const S: Record<string, React.CSSProperties> = {
   tabActive: { color: color.accent, borderBottom: `2px solid ${color.accent}` },
 };
 
+function getProjectStatusMeta(status: RuntimeProjectSyncStatus): {
+  label: string;
+  style: React.CSSProperties;
+} {
+  if (status === 'deleted') {
+    return {
+      label: '已删除',
+      style: { background: 'rgba(148,163,184,0.14)', color: '#94a3b8' },
+    };
+  }
+  if (status === 'cloud') {
+    return {
+      label: '云端',
+      style: { background: 'rgba(0,180,216,0.15)', color: color.accent },
+    };
+  }
+  return {
+    label: '正常',
+    style: { background: 'rgba(46,204,113,0.15)', color: '#2ecc71' },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -177,27 +201,30 @@ const PROJECT_CATEGORIES: ProjectTypeCategory[] = [
 ];
 
 export interface ProjectManagerDialogProps {
-  open: boolean;
-  activeProjectId: string;
-  gitlabUser: { username: string } | null;
-  gitlabService: PreviewGitLabService;
-  onClose: () => void;
-  onSelectProject: (config: ActiveProjectConfig) => void;
-  onDeleteProject: (projectId: string) => void;
-}
+    open: boolean;
+    activeProjectId: string;
+    projects?: RuntimeProjectListItem[] | undefined;
+    gitlabUser: { username: string } | null;
+    gitlabService: PreviewGitLabService;
+    onClose: () => void;
+    onSelectProject: (config: ActiveProjectConfig) => void;
+    onDeleteProject: (projectId: string) => void;
+    onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
+  }
 
 export function ProjectManagerDialog({
-  open, activeProjectId, gitlabUser,
+  open, activeProjectId, projects: providedProjects, gitlabUser,
   gitlabService,
-  onClose, onSelectProject, onDeleteProject,
+  onClose, onSelectProject, onDeleteProject, onCreateProject,
 }: ProjectManagerDialogProps) {
   const [tab, setTab] = useState<Tab>('projects');
-  const [projects, setProjects] = useState<ActiveProjectConfig[]>([]);
+  const [projects, setProjects] = useState<RuntimeProjectListItem[]>(providedProjects ?? []);
   const [newName, setNewName] = useState('');
   const [cloneSearch, setCloneSearch] = useState('');
   const [gitlabProjects, setGitlabProjects] = useState<PreviewGitLabProject[]>([]);
   const [cloning, setCloning] = useState<number | null>(null);
   const [authStatus, setAuthStatus] = useState<{ authenticated: boolean; defaultGroupId?: number } | null>(null);
+  const [creatingProject, setCreatingProject] = useState(false);
   // Create tab state
   const [createStep, setCreateStep] = useState<CreateStep>('template');
   const [activeCategoryId, setActiveCategoryId] = useState(PROJECT_CATEGORIES[0]?.id ?? '');
@@ -209,8 +236,12 @@ export function ProjectManagerDialog({
   // Load project list
   useEffect(() => {
     if (!open) return;
-    void loadProjectList().then(setProjects);
-  }, [open]);
+    if (providedProjects) {
+      setProjects(providedProjects);
+      return;
+    }
+    void loadProjectList().then((list) => setProjects(list.map((project) => toRuntimeProjectListItem(project))));
+  }, [open, providedProjects]);
 
   // Load GitLab auth for clone tab
   useEffect(() => {
@@ -233,16 +264,22 @@ export function ProjectManagerDialog({
       .catch(() => setGitlabProjects([]));
   }, [authStatus?.authenticated, authStatus?.defaultGroupId, cloneSearch, gitlabService, open, tab]);
 
-  const handleCreate = useCallback(() => {
-    if (!newName.trim()) return;
-    const config = createLocalProjectConfig(newName.trim());
-    void upsertProjectInList(config);
-    onSelectProject(config);
-    setNewName('');
-    setCreateStep('template');
-    setSelectedTemplateId(null);
-    onClose();
-  }, [newName, onSelectProject, onClose]);
+  const handleCreate = useCallback(async () => {
+    if (!newName.trim() || creatingProject) return;
+    setCreatingProject(true);
+    try {
+      const localConfig = createLocalProjectConfig(newName.trim());
+      const nextConfig = onCreateProject ? await onCreateProject(localConfig) : localConfig;
+      await upsertProjectInList(nextConfig);
+      onSelectProject(nextConfig);
+      setNewName('');
+      setCreateStep('template');
+      setSelectedTemplateId(null);
+      onClose();
+    } finally {
+      setCreatingProject(false);
+    }
+  }, [creatingProject, newName, onCreateProject, onSelectProject, onClose]);
 
   const handleClone = useCallback(async (project: PreviewGitLabProject) => {
     setCloning(project.id);
@@ -268,9 +305,15 @@ export function ProjectManagerDialog({
     if (key === activeProjectId) return;
     await removeProjectFromList(key);
     onDeleteProject(key);
+    if (providedProjects) {
+      setProjects(providedProjects.filter((item) => (item.id ?? item.vfsProjectId) !== key));
+      return;
+    }
     const list = await loadProjectList();
-    setProjects(list);
-  }, [activeProjectId, onDeleteProject]);
+    setProjects(list.map((item) => toRuntimeProjectListItem(item)));
+  }, [activeProjectId, onDeleteProject, providedProjects]);
+
+  const visibleProjects = providedProjects ? projects : [...projects].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
 
   if (!open) return null;
 
@@ -309,11 +352,10 @@ export function ProjectManagerDialog({
               {projects.length === 0 ? (
                 <div style={S.empty}>还没有项目，创建一个或从 GitLab Clone</div>
               ) : (
-                projects
-                  .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
-                  .map((p) => {
+                visibleProjects.map((p) => {
                     const key = p.id ?? p.vfsProjectId;
                     const isActive = key === activeProjectId || p.vfsProjectId === activeProjectId;
+                    const statusMeta = getProjectStatusMeta(p.syncStatus);
                     return (
                       <div
                         key={key}
@@ -322,15 +364,33 @@ export function ProjectManagerDialog({
                         onMouseEnter={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.03)'; }}
                         onMouseLeave={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
                       >
-                        <FolderGit2 size={16} style={{ color: p.gitlabProjectId ? color.accent : color.textDim, flexShrink: 0 }} />
+                        <FolderGit2
+                          size={16}
+                          style={{
+                            color: p.syncStatus === 'deleted'
+                              ? '#94a3b8'
+                              : (p.gitlabProjectId ? color.accent : color.textDim),
+                            flexShrink: 0,
+                          }}
+                        />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={S.projectName}>{p.projectName}</div>
-                          <div style={S.projectMeta}>
+                          <div
+                            style={{
+                              ...S.projectName,
+                              color: p.syncStatus === 'deleted' && !isActive ? '#94a3b8' : '#fff',
+                            }}
+                          >
+                            {p.projectName}
+                          </div>
+                          <div style={{ ...S.projectMeta, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             {p.gitlabProjectId ? (
                               <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                                 <GitBranch size={10} /> {p.branch ?? 'main'}
                               </span>
-                            ) : '本地项目'}
+                            ) : p.applicationId ? '后台应用' : '本地项目'}
+                            <span style={{ ...S.badge, ...statusMeta.style }}>
+                              {statusMeta.label}
+                            </span>
                           </div>
                         </div>
                         {p.gitlabProjectId && <span style={S.badge}>GitLab</span>}
@@ -420,7 +480,8 @@ export function ProjectManagerDialog({
                 <div>
                   <button
                     onClick={() => setCreateStep('template')}
-                    style={{ background: 'none', border: 'none', color: color.accent, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, marginBottom: 12, padding: 0 }}
+                    disabled={creatingProject}
+                    style={{ background: 'none', border: 'none', color: color.accent, cursor: creatingProject ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, marginBottom: 12, padding: 0, opacity: creatingProject ? 0.5 : 1 }}
                   >
                     <ArrowLeft size={14} /> 返回选择模板
                   </button>
@@ -433,7 +494,7 @@ export function ProjectManagerDialog({
                     placeholder="输入项目名称..."
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleCreate(); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !creatingProject) handleCreate(); }}
                     autoFocus
                   />
                   <div style={{ marginTop: 12, fontSize: 12, color: color.textDim }}>
@@ -453,8 +514,12 @@ export function ProjectManagerDialog({
                     下一步
                   </button>
                 ) : (
-                  <button style={S.btn} onClick={handleCreate} disabled={!newName.trim()}>
-                    <Check size={14} /> 创建项目
+                  <button
+                    style={{ ...S.btn, opacity: !newName.trim() || creatingProject ? 0.4 : 1, cursor: !newName.trim() || creatingProject ? 'not-allowed' : 'pointer' }}
+                    onClick={handleCreate}
+                    disabled={!newName.trim() || creatingProject}
+                  >
+                    <Check size={14} /> {creatingProject ? '创建中...' : '创建项目'}
                   </button>
                 )}
               </div>

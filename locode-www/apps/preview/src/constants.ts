@@ -16,6 +16,7 @@ export interface ActiveProjectConfig {
   gitlabProjectId?: number | undefined;
   vfsProjectId: string;
   projectName: string;
+  applicationId?: string | undefined;
   /** Chinese / user-friendly display name. Falls back to `projectName` if not set. */
   displayName?: string | undefined;
   branch?: string | undefined;

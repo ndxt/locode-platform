@@ -42,10 +42,31 @@ export interface PluginDocumentService {
   subscribe?: (listener: (schema: PageSchema) => void) => () => void;
 }
 
+export interface PluginFileExecutionOptions {
+  mode?: 'debug' | 'run';
+  method?: string;
+  query?: Record<string, unknown>;
+  headers?: Record<string, unknown>;
+  runTargetNodeId?: string;
+}
+
+export interface PluginFileExecutionResult {
+  status: number;
+  data: unknown;
+  logs: unknown[];
+  duration: number;
+  error?: unknown;
+}
+
 export interface PluginFileSystemService {
   createFile(name: string, fileType: string, content: Record<string, unknown>, parentId?: string): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown>>;
   writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
+  executeFile?: ((
+    fileId: string,
+    request: Record<string, unknown>,
+    options?: PluginFileExecutionOptions,
+  ) => Promise<PluginFileExecutionResult>) | undefined;
   queryFileOptions?: ((type: 'api' | 'flow' | 'page' | 'db' | 'dict') => any[]) | undefined;
 }
 

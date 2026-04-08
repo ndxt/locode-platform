@@ -1,0 +1,296 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { LocodeShellContext } from './context';
+import { LocodeApiClient, clearLocodeAuthCache, setAccessToken } from './client';
+
+const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
+
+export interface LocodeSessionUser {
+  displayName: string;
+  loginName: string;
+  userCode?: string;
+  avatarUrl?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeSessionInfo {
+  accessToken?: string;
+  topUnit?: string;
+  applicationId?: string;
+  loginType?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeAuthState {
+  status: 'checking' | 'authenticated' | 'unauthenticated';
+  user?: LocodeSessionUser;
+  loginInfo?: LocodeSessionInfo;
+}
+
+export interface LocodeLdapDirectory {
+  directoryId: string;
+  directoryName: string;
+  directoryType?: string;
+  canLogin?: boolean;
+  topUnit?: string;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeLoginPayload {
+  username: string;
+  password: string;
+  checkCode?: string;
+  autoLogin?: boolean;
+  mode: 'password' | 'ldap';
+  directoryId?: string;
+}
+
+function getDeviceFingerprint(): string {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return 'Unknown_server';
+  }
+  const ua = navigator.userAgent;
+  let os = 'Unknown';
+  if (/Windows/i.test(ua)) {
+    os = 'Windows';
+  } else if (/HarmonyOS/i.test(ua)) {
+    os = 'HarmonyOS';
+  } else if (/Android/i.test(ua)) {
+    os = 'Android';
+  } else if (/iPhone/i.test(ua)) {
+    os = 'iOS';
+  } else if (/iPad/i.test(ua)) {
+    os = 'iPadOS';
+  } else if (/Mac OS X/i.test(ua)) {
+    os = 'macOS';
+  } else if (/Linux/i.test(ua)) {
+    os = 'Linux';
+  }
+  const screenSize = typeof screen !== 'undefined'
+    ? `${screen.width}x${screen.height}`
+    : 'unknown';
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const data = [
+    ua,
+    screenSize,
+    window.devicePixelRatio,
+    timeZone,
+    navigator.language,
+    navigator.hardwareConcurrency,
+    navigator.platform,
+  ].join('|');
+  let hash = 0;
+  for (let i = 0; i < data.length; i += 1) {
+    hash = ((hash << 5) - hash + data.charCodeAt(i)) | 0;
+  }
+  return `${os}_${Math.abs(hash).toString(36)}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+function normalizeUser(payload: unknown): LocodeSessionUser {
+  const raw = isRecord(payload) ? payload : {};
+  const displayName = firstString(raw, [
+    'userName',
+    'displayName',
+    'name',
+    'username',
+    'loginName',
+    'userCode',
+  ]) ?? '未命名用户';
+  const loginName = firstString(raw, [
+    'loginName',
+    'username',
+    'userCode',
+    'email',
+    'phoneNumber',
+  ]) ?? displayName;
+  const userCode = firstString(raw, ['userCode', 'loginName', 'username']);
+  const avatarUrl = firstString(raw, ['avatarUrl', 'headImage', 'iconUri', 'photo']);
+  return {
+    displayName,
+    loginName,
+    ...(userCode ? { userCode } : {}),
+    ...(avatarUrl ? { avatarUrl } : {}),
+    raw,
+  };
+}
+
+function normalizeLoginInfo(payload: unknown): LocodeSessionInfo {
+  const raw = isRecord(payload) ? payload : {};
+  const accessToken = firstString(raw, ['accessToken']);
+  const topUnit = firstString(raw, ['topUnit']);
+  const applicationId = firstString(raw, ['applicationId']);
+  const loginType = firstString(raw, ['loginType']);
+  return {
+    ...(accessToken ? { accessToken } : {}),
+    ...(topUnit ? { topUnit } : {}),
+    ...(applicationId ? { applicationId } : {}),
+    ...(loginType ? { loginType } : {}),
+    raw,
+  };
+}
+
+function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+  return payload
+    .map((item) => {
+      const raw = isRecord(item) ? item : {};
+      const directoryId = firstString(raw, ['directoryId']);
+      if (!directoryId) {
+        return null;
+      }
+      return {
+        directoryId,
+        directoryName: firstString(raw, ['directoryName']) ?? directoryId,
+        ...(firstString(raw, ['directoryType']) ? { directoryType: firstString(raw, ['directoryType']) } : {}),
+        ...(typeof raw.canLogin === 'boolean' ? { canLogin: raw.canLogin } : {}),
+        ...(firstString(raw, ['topUnit']) ? { topUnit: firstString(raw, ['topUnit']) } : {}),
+        raw,
+      };
+    })
+    .filter((item): item is LocodeLdapDirectory => Boolean(item));
+}
+
+export function useLocodeAuth(context: LocodeShellContext | null) {
+  const client = useMemo(() => new LocodeApiClient(), []);
+  const [state, setState] = useState<LocodeAuthState>({ status: 'checking' });
+  const [ldapDirectories, setLdapDirectories] = useState<LocodeLdapDirectory[]>([]);
+  const [ldapDirectoriesLoading, setLdapDirectoriesLoading] = useState(false);
+  const refreshTicketRef = useRef(0);
+
+  const markUnauthenticated = useCallback(() => {
+    clearLocodeAuthCache();
+    setState({ status: 'unauthenticated' });
+  }, []);
+
+  const refreshSession = useCallback(async () => {
+    const ticket = Date.now();
+    refreshTicketRef.current = ticket;
+    setState((previous) => ({
+      status: 'checking',
+      ...(previous.user ? { user: previous.user } : {}),
+      ...(previous.loginInfo ? { loginInfo: previous.loginInfo } : {}),
+    }));
+    try {
+      const [userResponse, loginInfoResponse] = await Promise.all([
+        client.request('/sys/auth/currentUser'),
+        client.request('/sys/auth/loginInfo'),
+      ]);
+      if (refreshTicketRef.current !== ticket) {
+        return false;
+      }
+      const nextUser = normalizeUser(userResponse);
+      const nextLoginInfo = normalizeLoginInfo(loginInfoResponse);
+      if (nextLoginInfo.accessToken) {
+        setAccessToken(nextLoginInfo.accessToken);
+      }
+      setState({
+        status: 'authenticated',
+        user: nextUser,
+        loginInfo: nextLoginInfo,
+      });
+      return true;
+    } catch {
+      if (refreshTicketRef.current === ticket) {
+        markUnauthenticated();
+      }
+      return false;
+    }
+  }, [client, context?.applicationId, markUnauthenticated]);
+
+  useEffect(() => {
+    void refreshSession();
+  }, [refreshSession]);
+
+  const loadLdapDirectories = useCallback(async () => {
+    setLdapDirectoriesLoading(true);
+    try {
+      const response = await client.request<unknown>('/sys/ldap/listCanLogin');
+      const directories = normalizeLdapDirectories(response).filter(
+        (item) => item.canLogin !== false,
+      );
+      setLdapDirectories(directories);
+      return directories;
+    } finally {
+      setLdapDirectoriesLoading(false);
+    }
+  }, [client]);
+
+  useEffect(() => {
+    if (state.status !== 'unauthenticated') {
+      return;
+    }
+    void loadLdapDirectories().catch(() => {
+      setLdapDirectories([]);
+    });
+  }, [loadLdapDirectories, state.status]);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      markUnauthenticated();
+    };
+    window.addEventListener(LOCODE_AUTH_REQUIRED_EVENT, handleUnauthorized);
+    return () => {
+      window.removeEventListener(LOCODE_AUTH_REQUIRED_EVENT, handleUnauthorized);
+    };
+  }, [markUnauthenticated]);
+
+  const login = useCallback(async (payload: LocodeLoginPayload) => {
+    const loginSource = getDeviceFingerprint();
+    const requestBody = {
+      username: payload.username,
+      password: payload.password,
+      checkCode: payload.checkCode ?? '',
+      autoLogin: true,
+      loginSource,
+      ...(payload.mode === 'ldap' && payload.directoryId
+        ? { directoryId: payload.directoryId }
+        : {}),
+    };
+    await client.request(
+      payload.mode === 'ldap' ? '/sys/ldap/login' : '/sys/auth/login',
+      {
+        method: 'POST',
+        body: requestBody,
+      },
+    );
+    return await refreshSession();
+  }, [client, context?.applicationId, refreshSession]);
+
+  const logout = useCallback(async () => {
+    try {
+      await client.request('/sys/auth/logout', { method: 'POST' });
+    } finally {
+      markUnauthenticated();
+    }
+  }, [client, markUnauthenticated]);
+
+  const loadCaptcha = useCallback(async () => {
+    return await client.createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`);
+  }, [client]);
+
+  return {
+    state,
+    login,
+    logout,
+    refreshSession,
+    loadCaptcha,
+    ldapDirectories,
+    ldapDirectoriesLoading,
+    loadLdapDirectories,
+  };
+}

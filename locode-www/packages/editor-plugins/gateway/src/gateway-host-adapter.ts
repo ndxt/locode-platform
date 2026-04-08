@@ -7,6 +7,22 @@ export interface GatewayHostAdapter {
   fileName: string;
   loadDocument: () => Promise<Record<string, unknown> | undefined>;
   saveDocument: (document: GatewayDocumentSchema) => Promise<void>;
+  executeDocument?: ((
+    request: Record<string, unknown>,
+    options?: {
+      mode?: 'debug' | 'run';
+      method?: string;
+      query?: Record<string, unknown>;
+      headers?: Record<string, unknown>;
+      runTargetNodeId?: string;
+    },
+  ) => Promise<{
+    status: number;
+    data: unknown;
+    logs: unknown[];
+    duration: number;
+    error?: unknown;
+  }>) | undefined;
   notifyError: (message: string) => void;
 }
 
@@ -42,6 +58,22 @@ export function createGatewayHostAdapter(
     saveDocument: async (document) => {
       await filesystem.writeFile(fileId, document as unknown as Record<string, unknown>);
     },
+    ...(filesystem.executeFile
+      ? {
+          executeDocument: async (
+            request: Record<string, unknown>,
+            options?: {
+              mode?: 'debug' | 'run';
+              method?: string;
+              query?: Record<string, unknown>;
+              headers?: Record<string, unknown>;
+              runTargetNodeId?: string;
+            },
+          ) => {
+            return await filesystem.executeFile!(fileId, request, options);
+          },
+        }
+      : {}),
     notifyError: (message: string) => {
       notifications?.error?.(message);
     },

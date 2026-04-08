@@ -12,7 +12,7 @@ import type {
   PreviewGitLabService,
   PreviewProjectState,
 } from '../preview-types';
-import { navigateToProject } from './useProjectIdFromUrl';
+import { navigateToProjectConfig } from './useProjectIdFromUrl';
 
 interface UsePreviewProjectStateOptions {
   gitlabService: PreviewGitLabService;
@@ -28,7 +28,6 @@ export function usePreviewProjectState({
   const [projectLoaded, setProjectLoaded] = useState(false);
   const [gitlabUser, setGitlabUser] = useState<{ username: string; avatarUrl: string } | null>(null);
   const [gitlabBranches, setGitlabBranches] = useState<string[]>([]);
-  const [authRefreshCounter, setAuthRefreshCounter] = useState(0);
   const pendingMigrationRef = useRef<{ sourceProjectId: string; targetProjectId: string } | null>(null);
   const activeProjectId = activeProjectConfig?.vfsProjectId ?? null;
   const isFirstLaunch = projectLoaded && activeProjectConfig === null;
@@ -41,7 +40,7 @@ export function usePreviewProjectState({
       if (urlProjectId) {
         const list = await loadProjectList();
         const match = list.find(
-          (p) => (p.id ?? p.vfsProjectId) === urlProjectId,
+          (p) => (p.id ?? p.vfsProjectId) === urlProjectId || p.applicationId === urlProjectId,
         );
         if (match) {
           await saveActiveProject(match);
@@ -67,34 +66,6 @@ export function usePreviewProjectState({
   // Only run on mount / when urlProjectId changes
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlProjectId]);
-
-  // Listen for global auth changes (login/logout from popups or other tabs)
-  useEffect(() => {
-    const channel = new BroadcastChannel('gitlab-auth');
-    const handleMessage = (event: MessageEvent) => {
-      if (event.data === 'login-success' || event.data === 'logout-success') {
-        setAuthRefreshCounter((c) => c + 1);
-      }
-    };
-    channel.addEventListener('message', handleMessage);
-    return () => {
-      channel.removeEventListener('message', handleMessage);
-      channel.close();
-    };
-  }, []);
-
-  useEffect(() => {
-    gitlabService.getAuthStatus()
-      .then((status) => {
-        if (status.authenticated && status.user) {
-          setGitlabUser({
-            username: status.user.username,
-            avatarUrl: status.user.avatarUrl,
-          });
-        }
-      })
-      .catch(() => undefined);
-  }, [gitlabService, authRefreshCounter]);
 
   useEffect(() => {
     if (!activeProjectConfig?.gitlabProjectId) {
@@ -129,8 +100,6 @@ export function usePreviewProjectState({
 
   const handleSelectProject = useCallback((config: ActiveProjectConfig) => {
     const previousProjectId = activeProjectConfig?.vfsProjectId;
-    const nextProjectId = config.id ?? config.vfsProjectId;
-
     // Always update local state immediately so the UI reflects the selection.
     setActiveProjectConfig(config);
 
@@ -147,13 +116,13 @@ export function usePreviewProjectState({
       // When switching to a different project, navigate to its URL so the
       // editor/VFS/tab instances are cleanly re-created with the correct projectId.
       if (previousProjectId && previousProjectId !== config.vfsProjectId) {
-        navigateToProject(nextProjectId);
+        navigateToProjectConfig(config);
         return;
       }
       // For first project selection, also update the URL (causes a navigation/reload,
       // but state is already persisted to IndexedDB above).
       if (!previousProjectId) {
-        navigateToProject(nextProjectId);
+        navigateToProjectConfig(config);
       }
     };
 
