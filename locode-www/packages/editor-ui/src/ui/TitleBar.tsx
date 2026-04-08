@@ -85,9 +85,17 @@ interface TitleBarProps {
   onToggleInspector: () => void;
   showConsole: boolean;
   onToggleConsole: () => void;
-  hasAssistantPanel?: boolean;
+  assistantPanelButtons?: Array<{
+    id: string;
+    label: string;
+    icon: React.ComponentType<{ size?: number; className?: string }>;
+    activeColorClassName?: string | undefined;
+    inactiveColorClassName?: string | undefined;
+    title?: string | undefined;
+  }>;
   showAssistantPanel: boolean;
-  onToggleAssistantPanel: () => void;
+  activeAuxiliaryPanelId?: string | undefined;
+  onToggleAssistantPanel: (panelId: string) => void;
   isMaximized: boolean;
   onToggleMaximize: () => void;
   onOpenCommandPalette?: () => void;
@@ -130,8 +138,9 @@ export function TitleBar({
   onToggleInspector,
   showConsole,
   onToggleConsole,
-  hasAssistantPanel = false,
+  assistantPanelButtons = [],
   showAssistantPanel,
+  activeAuxiliaryPanelId,
   onToggleAssistantPanel,
   isMaximized,
   onToggleMaximize,
@@ -367,14 +376,35 @@ export function TitleBar({
           >
             <PanelRight size={14} />
           </button>
-          <button
-            onClick={onToggleAssistantPanel}
-            disabled={!hasAssistantPanel}
-            className={`p-1 rounded transition-colors ${showAssistantPanel ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'} ${!hasAssistantPanel ? 'cursor-not-allowed opacity-40' : ''}`}
-            title="Toggle AI Assistant"
-          >
-            <Sparkles size={14} />
-          </button>
+          {assistantPanelButtons.length > 0 ? (
+            <>
+              {assistantPanelButtons.map((panel) => {
+                const isActive = showAssistantPanel && activeAuxiliaryPanelId === panel.id;
+                const activeClasses = panel.activeColorClassName ?? 'bg-bg-activity-bar text-primary';
+                const inactiveClasses = panel.inactiveColorClassName ?? 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar';
+                const Icon = panel.icon;
+                return (
+                  <button
+                    key={panel.id}
+                    onClick={() => onToggleAssistantPanel(panel.id)}
+                    className={`p-1 rounded transition-colors ${isActive ? activeClasses : inactiveClasses}`}
+                    title={panel.title ?? panel.label}
+                    aria-label={panel.title ?? panel.label}
+                  >
+                    <Icon size={14} />
+                  </button>
+                );
+              })}
+            </>
+          ) : (
+            <button
+              onClick={() => onToggleAssistantPanel('')}
+              className={`p-1 rounded transition-colors ${showAssistantPanel ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
+              title="Toggle AI Assistant"
+            >
+              <Sparkles size={14} />
+            </button>
+          )}
           <div className="w-[1px] h-3 bg-border-ide mx-0.5" />
           <button
             onClick={onOpenCommandPalette}

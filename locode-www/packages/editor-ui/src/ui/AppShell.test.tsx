@@ -475,6 +475,65 @@ describe('AppShell', () => {
     expect(screen.getByText('Plugin AI Panel')).toBeInTheDocument();
   });
 
+  it('会为带 titleBarButton 的辅助面板渲染多个助手按钮并支持切换', async () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.assistant.chat',
+        name: 'Assistant Chat',
+        contributes: {
+          auxiliaryPanels: [
+            {
+              id: 'assistant-chat',
+              label: 'Assistant Chat',
+              order: 90,
+              titleBarButton: {
+                icon: MockIcon,
+                title: 'Assistant Chat',
+              },
+              render: () => <div>Assistant Chat Panel</div>,
+            },
+          ],
+        },
+      }),
+      defineEditorPlugin({
+        id: 'plugin.assistant.agent',
+        name: 'Assistant Agent',
+        contributes: {
+          auxiliaryPanels: [
+            {
+              id: 'assistant-agent',
+              label: 'Assistant Agent',
+              order: 91,
+              titleBarButton: {
+                icon: MockIcon,
+                title: 'Assistant Agent',
+              },
+              render: () => <div>Assistant Agent Panel</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell tabs={[createPageTab()]} activeTabId="page-1" plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByTitle('Assistant Chat'));
+    expect(screen.getByText('Assistant Chat Panel')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Assistant Agent'));
+    expect(screen.queryByText('Assistant Chat Panel')).not.toBeInTheDocument();
+    expect(screen.getByText('Assistant Agent Panel')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Assistant Agent'));
+    await waitFor(() => {
+      expect(screen.queryByText('Assistant Agent Panel')).not.toBeInTheDocument();
+    });
+  });
+
   it('会在挂载时激活插件并在卸载时清理', () => {
     const cleanup = vi.fn();
     const activate = vi.fn(() => cleanup);

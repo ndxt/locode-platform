@@ -7,6 +7,7 @@ import {
   resolveHostPluginRegistrations,
 } from '@shenbi/editor-ui';
 import { createAIChatPlugin } from '@shenbi/editor-plugin-ai-chat';
+import { createAIChatAgentPlugin } from '@shenbi/editor-plugin-ai-chat-agent';
 import { type CreateFilesPluginOptions } from '@shenbi/editor-plugin-files';
 import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
@@ -234,6 +235,14 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     create: () => createAIChatPlugin({
       defaultWidth: 300,
       getAvailableComponents: () => builtinContracts,
+    }),
+  },
+  {
+    id: 'shenbi.plugin.ai-chat-agent',
+    order: 45,
+    when: () => true,
+    create: () => createAIChatAgentPlugin({
+      defaultWidth: 300,
     }),
   },
   {

@@ -169,6 +169,12 @@ export interface AuxiliaryPanelContribution extends OrderedContribution {
   label: string;
   defaultOpen?: boolean;
   defaultWidth?: number;
+  titleBarButton?: {
+    icon: React.ComponentType<ActivityBarItemIconProps>;
+    activeColorClassName?: string;
+    inactiveColorClassName?: string;
+    title?: string;
+  };
   render: (context: PluginContext) => React.ReactNode;
 }
 

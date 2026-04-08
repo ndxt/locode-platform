@@ -1,4 +1,5 @@
 import React from 'react';
+import { Sparkles } from 'lucide-react';
 import {
   type PluginContext,
   defineEditorPlugin,
@@ -68,6 +69,10 @@ export function createAIChatPlugin(options: CreateAIChatPluginOptions): EditorPl
     id: options.panelId ?? 'ai-chat',
     label: options.panelLabel ?? 'AI Assistant',
     order: options.order ?? 100,
+    titleBarButton: {
+      icon: Sparkles,
+      title: options.panelLabel ?? 'AI Assistant',
+    },
     ...(options.defaultOpen !== undefined ? { defaultOpen: options.defaultOpen } : {}),
     defaultWidth: options.defaultWidth ?? 300,
     render: (context: PluginContext) => {

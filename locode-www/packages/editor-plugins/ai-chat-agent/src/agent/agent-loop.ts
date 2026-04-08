@@ -1,0 +1,133 @@
+import type { ChatRequest, ThinkingConfig } from '@shenbi/ai-contracts';
+import { Conversation } from './conversation';
+import { buildSystemPrompt } from './prompt';
+import { parseToolCall } from './tool-parser';
+import type { AgentRunOptions } from './types';
+import type { SkillRegistry } from '../skills/registry';
+import type { ToolRegistry } from '../tools/registry';
+
+export interface AgentChatClient {
+  chatStream(
+    request: ChatRequest,
+    options?: { signal?: AbortSignal },
+  ): AsyncIterable<{ delta: string }>;
+}
+
+export interface AgentLoopOptions {
+  client: AgentChatClient;
+  tools: ToolRegistry;
+  skills: SkillRegistry;
+  maxIterations?: number;
+}
+
+function stripThinkingArtifacts(text: string): string {
+  const normalized = text
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<\/think>/gi, '')
+    .replace(/<think>/gi, '')
+    .trim();
+  const paragraphs = normalized
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
+  const metaParagraphIndex = paragraphs.findIndex((paragraph) =>
+    /现在应该直接(回复|回答)用户|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user/i.test(paragraph),
+  );
+  if (metaParagraphIndex >= 0 && metaParagraphIndex < paragraphs.length - 1) {
+    return paragraphs.slice(metaParagraphIndex + 1).join('\n\n').trim();
+  }
+  return normalized;
+}
+
+export class AgentLoop {
+  private readonly client: AgentChatClient;
+  private readonly tools: ToolRegistry;
+  private readonly skills: SkillRegistry;
+  private readonly maxIterations: number;
+
+  constructor(options: AgentLoopOptions) {
+    this.client = options.client;
+    this.tools = options.tools;
+    this.skills = options.skills;
+    this.maxIterations = options.maxIterations ?? 10;
+  }
+
+  async run(options: AgentRunOptions): Promise<string> {
+    const conversation = new Conversation(
+      buildSystemPrompt(this.skills, this.tools),
+      options.history,
+    );
+    conversation.addUserMessage(options.prompt);
+
+    const thinking: ThinkingConfig = {
+      type: options.thinkingEnabled ? 'enabled' : 'disabled',
+    };
+
+    for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
+      options.onEvent?.({
+        type: 'status',
+        message: iteration === 0 ? 'Analyzing request' : `Continuing after tool step ${iteration}`,
+      });
+
+      let responseText = '';
+      for await (const chunk of this.client.chatStream(
+        {
+          messages: conversation.toChatMessages(),
+          model: options.model,
+          thinking,
+          stream: true,
+        },
+        { ...(options.signal ? { signal: options.signal } : {}) },
+      )) {
+        responseText += chunk.delta;
+      }
+
+      const parsedToolCall = parseToolCall(responseText);
+      if (!parsedToolCall) {
+        const finalText = stripThinkingArtifacts(responseText);
+        if (finalText) {
+          conversation.addAssistantMessage(finalText);
+          options.onEvent?.({
+            type: 'assistant_delta',
+            delta: finalText,
+          });
+        }
+        options.onEvent?.({ type: 'done', content: finalText });
+        return finalText;
+      }
+
+      conversation.addAssistantMessage(parsedToolCall.raw);
+      options.onEvent?.({
+        type: 'tool_call',
+        toolName: parsedToolCall.name,
+        input: parsedToolCall.input,
+      });
+
+      try {
+        const result = await this.tools.execute(parsedToolCall.name, parsedToolCall.input);
+        conversation.addToolObservation(parsedToolCall.name, result.summary, result.output);
+        options.onEvent?.({
+          type: 'tool_result',
+          toolName: parsedToolCall.name,
+          ok: true,
+          summary: result.summary,
+          ...(result.output !== undefined ? { output: result.output } : {}),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Tool execution failed';
+        conversation.addToolObservation(parsedToolCall.name, message, { error: message });
+        options.onEvent?.({
+          type: 'tool_result',
+          toolName: parsedToolCall.name,
+          ok: false,
+          summary: message,
+          output: { error: message },
+        });
+      }
+    }
+
+    const timeoutMessage = 'Agent stopped after reaching the maximum number of tool iterations';
+    options.onEvent?.({ type: 'error', message: timeoutMessage });
+    throw new Error(timeoutMessage);
+  }
+}
