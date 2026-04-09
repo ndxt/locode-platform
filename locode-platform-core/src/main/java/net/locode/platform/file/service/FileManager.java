@@ -149,8 +149,16 @@ public interface FileManager {
      * @param folderPath 文件夹路径
      * @return FileFolderInfo 文件夹信息对象
      */
-    FileFolderInfo getExistFolderByPath(FileLibraryInfo libraryInfo,  String folderPath);
+    FileFolderInfo getExistFolderByPath(FileLibraryInfo libraryInfo, String folderPath);
 
+    /**
+     * 根据路径获取文件；如果有多个同名的文件，返回最新的文件
+     * @param libraryId 文件库ID
+     * @param folderPath 文件夹路径
+     * @param fileName 文件名
+     * @return 返回最新的文件
+     */
+    FileInfo getLastVersionFileByPath(String libraryId, List<String> folderPath, String fileName);
     /**
      * 根据路径获取文件夹，如果不存在则创建
      * @param libraryInfo 文件库信息
