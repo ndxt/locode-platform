@@ -3,10 +3,17 @@ import type { PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import type {
   AgentConfirmationRequestMessage,
   AgentDisplayMessage,
+  AgentExecutionTask,
+  AgentPlanTarget,
+  AgentRuntimeRole,
   AgentStatusLogMessage,
   AgentSummaryFileChange,
+  AgentThoughtTraceMessage,
+  AgentTurnActivityEntry,
+  AgentTurnActivityMessage,
   AgentTurnSummary,
   AgentTurnSummaryMessage,
+  AgentWorkerRole,
 } from '../agent/types';
 
 const PERSISTENCE_NAMESPACE = 'ai-chat-agent';
@@ -71,6 +78,118 @@ function normalizeFileChanges(value: unknown): AgentSummaryFileChange[] {
   });
 }
 
+function normalizePlanTargets(value: unknown): AgentPlanTarget[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') {
+      return [];
+    }
+    const name = typeof (item as { name?: unknown }).name === 'string'
+      ? (item as { name: string }).name
+      : '';
+    if (!name) {
+      return [];
+    }
+    const docType = (item as { docType?: unknown }).docType;
+    const change = (item as { change?: unknown }).change;
+    const target: AgentPlanTarget = {
+      name,
+      docType: docType === 'page' || docType === 'api' || docType === 'model' ? docType : 'unknown',
+      change: change === 'created' || change === 'modified' || change === 'deleted' ? change : 'modified',
+      ...(typeof (item as { fileId?: unknown }).fileId === 'string'
+        ? { fileId: (item as { fileId: string }).fileId }
+        : {}),
+      ...(typeof (item as { purpose?: unknown }).purpose === 'string'
+        ? { purpose: (item as { purpose: string }).purpose }
+        : {}),
+      ...((item as { owner?: unknown }).owner === 'page-specialist'
+        || (item as { owner?: unknown }).owner === 'api-specialist'
+        || (item as { owner?: unknown }).owner === 'model-specialist'
+        || (item as { owner?: unknown }).owner === 'cleanup-specialist'
+        ? { owner: (item as { owner: AgentWorkerRole }).owner }
+        : {}),
+      ...(Array.isArray((item as { acceptanceCriteria?: unknown }).acceptanceCriteria)
+        ? {
+          acceptanceCriteria: (item as { acceptanceCriteria: unknown[] }).acceptanceCriteria.filter(
+            (criterion): criterion is string => typeof criterion === 'string',
+          ),
+        }
+        : {}),
+    };
+    return [target];
+  });
+}
+
+function normalizeRuntimeRole(value: unknown): AgentRuntimeRole {
+  return value === 'planner'
+    || value === 'page-specialist'
+    || value === 'api-specialist'
+    || value === 'model-specialist'
+    || value === 'cleanup-specialist'
+    ? value
+    : 'planner';
+}
+
+function normalizeExecutionTasks(value: unknown): AgentExecutionTask[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') {
+      return [];
+    }
+    const id = typeof (item as { id?: unknown }).id === 'string' ? (item as { id: string }).id : '';
+    const owner = (item as { owner?: unknown }).owner;
+    const action = (item as { action?: unknown }).action;
+    const docType = (item as { docType?: unknown }).docType;
+    const fileName = typeof (item as { fileName?: unknown }).fileName === 'string'
+      ? (item as { fileName: string }).fileName
+      : '';
+    const acceptanceCriteria = Array.isArray((item as { acceptanceCriteria?: unknown }).acceptanceCriteria)
+      ? (item as { acceptanceCriteria: unknown[] }).acceptanceCriteria.filter(
+        (criterion): criterion is string => typeof criterion === 'string',
+      )
+      : [];
+    if (
+      !id
+      || (owner !== 'page-specialist' && owner !== 'api-specialist' && owner !== 'model-specialist' && owner !== 'cleanup-specialist')
+      || (action !== 'create' && action !== 'modify' && action !== 'delete')
+      || (docType !== 'page' && docType !== 'api' && docType !== 'model')
+      || !fileName
+      || acceptanceCriteria.length === 0
+    ) {
+      return [];
+    }
+    return [{
+      id,
+      owner,
+      action,
+      docType,
+      fileName,
+      acceptanceCriteria,
+      ...(typeof (item as { purpose?: unknown }).purpose === 'string'
+        ? { purpose: (item as { purpose: string }).purpose }
+        : {}),
+      ...(Array.isArray((item as { dependsOn?: unknown }).dependsOn)
+        ? {
+          dependsOn: (item as { dependsOn: unknown[] }).dependsOn.filter(
+            (dependency): dependency is string => typeof dependency === 'string',
+          ),
+        }
+        : {}),
+      ...(Array.isArray((item as { contextHints?: unknown }).contextHints)
+        ? {
+          contextHints: (item as { contextHints: unknown[] }).contextHints.filter(
+            (hint): hint is string => typeof hint === 'string',
+          ),
+        }
+        : {}),
+    }];
+  });
+}
+
 function normalizeTurnSummary(value: unknown): AgentTurnSummary | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
@@ -101,6 +220,109 @@ function normalizeTurnSummary(value: unknown): AgentTurnSummary | undefined {
   };
 }
 
+function normalizeThoughtTraceMessage(message: AgentDisplayMessage): AgentThoughtTraceMessage[] {
+  if (typeof (message as { content?: unknown }).content !== 'string') {
+    return [];
+  }
+  return [{
+    ...(message as AgentThoughtTraceMessage),
+    agentRole:
+      message.kind === 'thought_trace'
+        ? normalizeRuntimeRole((message as { agentRole?: unknown }).agentRole)
+        : 'planner',
+    ...(typeof (message as { taskId?: unknown }).taskId === 'string'
+      ? { taskId: (message as { taskId: string }).taskId }
+      : {}),
+    title:
+      typeof (message as { title?: unknown }).title === 'string'
+        ? (message as { title: string }).title
+        : '思考过程',
+    phase: message.kind === 'thought_trace' && message.phase === 'streaming' ? 'streaming' : 'completed',
+    summary:
+      typeof (message as { summary?: unknown }).summary === 'string'
+        ? (message as { summary: string }).summary
+        : '已完成思考过程，点击查看',
+    collapsed:
+      typeof (message as { collapsed?: unknown }).collapsed === 'boolean'
+        ? (message as { collapsed: boolean }).collapsed
+        : true,
+  }];
+}
+
+function normalizeActivityEntries(value: unknown): AgentTurnActivityEntry[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') {
+      return [];
+    }
+    const id = typeof (entry as { id?: unknown }).id === 'string'
+      ? (entry as { id: string }).id
+      : createMessageId();
+    const label = typeof (entry as { label?: unknown }).label === 'string'
+      ? (entry as { label: string }).label
+      : '';
+    const detail = typeof (entry as { detail?: unknown }).detail === 'string'
+      ? (entry as { detail: string }).detail
+      : '';
+    if (!label || !detail) {
+      return [];
+    }
+    return [{
+      id,
+      label,
+      detail,
+      kind:
+        (entry as { kind?: unknown }).kind === 'status' || (entry as { kind?: unknown }).kind === 'tool'
+          ? (entry as { kind: AgentTurnActivityEntry['kind'] }).kind
+          : 'tool',
+      status:
+        (entry as { status?: unknown }).status === 'running'
+        || (entry as { status?: unknown }).status === 'failed'
+          ? (entry as { status: AgentTurnActivityEntry['status'] }).status
+          : 'completed',
+    }];
+  });
+}
+
+function normalizeTurnActivityMessage(message: AgentDisplayMessage): AgentTurnActivityMessage[] {
+  const entries = normalizeActivityEntries((message as { entries?: unknown }).entries);
+  return [{
+    ...(message as AgentTurnActivityMessage),
+    agentRole:
+      message.kind === 'turn_activity'
+        ? normalizeRuntimeRole((message as { agentRole?: unknown }).agentRole)
+        : 'planner',
+    ...(typeof (message as { taskId?: unknown }).taskId === 'string'
+      ? { taskId: (message as { taskId: string }).taskId }
+      : {}),
+    title:
+      typeof (message as { title?: unknown }).title === 'string'
+        ? (message as { title: string }).title
+        : '执行过程',
+    status:
+      message.kind === 'turn_activity'
+      && (
+        message.status === 'running'
+        || message.status === 'completed'
+        || message.status === 'failed'
+        || message.status === 'cancelled'
+      )
+        ? message.status
+        : 'completed',
+    summary:
+      typeof (message as { summary?: unknown }).summary === 'string'
+        ? (message as { summary: string }).summary
+        : '',
+    entries,
+    collapsed:
+      typeof (message as { collapsed?: unknown }).collapsed === 'boolean'
+        ? (message as { collapsed: boolean }).collapsed
+        : true,
+  }];
+}
+
 function normalizeNewMessage(message: AgentDisplayMessage): AgentDisplayMessage[] {
   switch (message.kind) {
     case 'user_text':
@@ -112,27 +334,37 @@ function normalizeNewMessage(message: AgentDisplayMessage): AgentDisplayMessage[
       return typeof message.content === 'string'
         ? [message as AgentStatusLogMessage]
         : [];
+    case 'thought_trace':
+      return normalizeThoughtTraceMessage(message);
+    case 'turn_activity':
+      return normalizeTurnActivityMessage(message);
     case 'turn_summary':
       return message.summary ? [message as AgentTurnSummaryMessage] : [];
     case 'confirmation_request': {
-      if (!Array.isArray(message.targets)) {
+      const normalizedTargets = normalizePlanTargets(message.targets);
+      if (normalizedTargets.length === 0) {
         return [];
       }
-      const normalizedTargets = normalizeFileChanges(message.targets);
-      return normalizedTargets.length > 0
-        ? [{
-          ...(message as AgentConfirmationRequestMessage),
-          targets: normalizedTargets,
-          state:
-            message.state === 'confirmed'
-            || message.state === 'cancelled'
-              ? message.state
-              : 'cancelled',
-          ...(message.state === 'pending' && !message.resultMessage
-            ? { resultMessage: '会话已恢复，如需删除请重新发起请求。' }
-            : {}),
-        }]
-        : [];
+      return [{
+        ...(message as AgentConfirmationRequestMessage),
+        targets: normalizedTargets,
+        requestType:
+          message.requestType === 'execution_plan' || message.requestType === 'delete_shadow_docs'
+            ? message.requestType
+            : 'execution_plan',
+        state:
+          message.state === 'confirmed'
+          || message.state === 'cancelled'
+            ? message.state
+            : 'cancelled',
+        ...(typeof message.note === 'string' ? { note: message.note } : {}),
+        ...(message.state === 'pending' && !message.resultMessage
+          ? { resultMessage: '会话已恢复，如需重新执行，请再次发起。' }
+          : {}),
+        ...(Array.isArray((message as { tasks?: unknown }).tasks)
+          ? { tasks: normalizeExecutionTasks((message as { tasks: unknown[] }).tasks) }
+          : {}),
+      }];
     }
     default:
       return [];

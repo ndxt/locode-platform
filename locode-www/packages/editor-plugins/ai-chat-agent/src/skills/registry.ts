@@ -11,6 +11,11 @@ export class SkillRegistry {
     return [...this.skills];
   }
 
+  subset(ids: string[]): SkillRegistry {
+    const set = new Set(ids);
+    return new SkillRegistry(this.skills.filter((skill) => set.has(skill.id)));
+  }
+
   toPromptText(): string {
     return this.skills.map((skill) => `## ${skill.name}\n${skill.prompt}`).join('\n\n');
   }
@@ -153,4 +158,22 @@ export function createBuiltinSkillRegistry(): SkillRegistry {
     modelEvolutionSkill,
     consistencyCheckSkill,
   ]);
+}
+
+export function createPlannerSkillRegistry(): SkillRegistry {
+  return createBuiltinSkillRegistry();
+}
+
+export function createSpecialistSkillRegistry(role: 'page-specialist' | 'api-specialist' | 'model-specialist' | 'cleanup-specialist'): SkillRegistry {
+  const registry = createBuiltinSkillRegistry();
+  switch (role) {
+    case 'page-specialist':
+      return registry.subset(['business-module', 'page-composition', 'consistency-check']);
+    case 'api-specialist':
+      return registry.subset(['business-module', 'api-surface', 'consistency-check']);
+    case 'model-specialist':
+      return registry.subset(['business-module', 'model-evolution', 'consistency-check']);
+    case 'cleanup-specialist':
+      return registry.subset(['consistency-check']);
+  }
 }

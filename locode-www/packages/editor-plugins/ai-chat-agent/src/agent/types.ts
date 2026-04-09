@@ -1,12 +1,47 @@
 export type AgentSummaryDocType = 'page' | 'api' | 'model' | 'unknown';
 export type AgentSummaryChangeKind = 'created' | 'modified' | 'deleted';
 export type AgentTurnStatus = 'completed' | 'completed_no_writes' | 'cancelled' | 'failed';
+export type AgentWorkerRole =
+  | 'page-specialist'
+  | 'api-specialist'
+  | 'model-specialist'
+  | 'cleanup-specialist';
+export type AgentRuntimeRole = 'planner' | AgentWorkerRole;
+export type AgentTaskAction = 'create' | 'modify' | 'delete';
 
 export interface AgentSummaryFileChange {
   fileId: string;
   name: string;
   docType: AgentSummaryDocType;
   change: AgentSummaryChangeKind;
+}
+
+export interface AgentPlanTarget {
+  name: string;
+  docType: AgentSummaryDocType;
+  change: AgentSummaryChangeKind;
+  fileId?: string;
+  purpose?: string;
+  owner?: AgentWorkerRole;
+  acceptanceCriteria?: string[];
+}
+
+export interface AgentExecutionTask {
+  id: string;
+  owner: AgentWorkerRole;
+  action: AgentTaskAction;
+  docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>;
+  fileName: string;
+  purpose?: string;
+  acceptanceCriteria: string[];
+  dependsOn?: string[];
+  contextHints?: string[];
+}
+
+export interface AgentExecutionPlan {
+  summary: string;
+  tasks: AgentExecutionTask[];
+  nextSuggestions?: string[];
 }
 
 export interface AgentTurnSummary {
@@ -23,12 +58,18 @@ export type AgentConversationRole = 'user' | 'assistant';
 export type AgentMessageKind =
   | 'user_text'
   | 'assistant_text'
+  | 'thought_trace'
+  | 'turn_activity'
   | 'status_log'
   | 'turn_summary'
   | 'confirmation_request';
 export type AgentStatusLogLevel = 'info' | 'success' | 'error';
-export type AgentConfirmationRequestType = 'delete_shadow_docs';
+export type AgentConfirmationRequestType = 'execution_plan' | 'delete_shadow_docs';
 export type AgentConfirmationState = 'pending' | 'confirmed' | 'cancelled';
+export type AgentThoughtTracePhase = 'streaming' | 'completed';
+export type AgentTurnActivityStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+export type AgentTurnActivityEntryStatus = 'running' | 'completed' | 'failed';
+export type AgentTurnActivityEntryKind = 'status' | 'tool';
 
 export interface AgentMessageBase {
   id: string;
@@ -54,6 +95,36 @@ export interface AgentStatusLogMessage extends AgentMessageBase {
   content: string;
 }
 
+export interface AgentThoughtTraceMessage extends AgentMessageBase {
+  kind: 'thought_trace';
+  agentRole: AgentRuntimeRole;
+  taskId?: string;
+  title: string;
+  phase: AgentThoughtTracePhase;
+  content: string;
+  summary: string;
+  collapsed: boolean;
+}
+
+export interface AgentTurnActivityEntry {
+  id: string;
+  kind: AgentTurnActivityEntryKind;
+  label: string;
+  detail: string;
+  status: AgentTurnActivityEntryStatus;
+}
+
+export interface AgentTurnActivityMessage extends AgentMessageBase {
+  kind: 'turn_activity';
+  agentRole: AgentRuntimeRole;
+  taskId?: string;
+  title: string;
+  status: AgentTurnActivityStatus;
+  summary: string;
+  entries: AgentTurnActivityEntry[];
+  collapsed: boolean;
+}
+
 export interface AgentTurnSummaryMessage extends AgentMessageBase {
   kind: 'turn_summary';
   summary: AgentTurnSummary;
@@ -64,16 +135,20 @@ export interface AgentConfirmationRequestMessage extends AgentMessageBase {
   requestType: AgentConfirmationRequestType;
   title: string;
   description: string;
-  targets: AgentSummaryFileChange[];
+  targets: AgentPlanTarget[];
+  tasks?: AgentExecutionTask[];
   state: AgentConfirmationState;
   confirmLabel: string;
   cancelLabel: string;
+  note?: string;
   resultMessage?: string;
 }
 
 export type AgentConversationMessage = AgentUserTextMessage | AgentAssistantTextMessage;
 export type AgentDisplayMessage =
   | AgentConversationMessage
+  | AgentThoughtTraceMessage
+  | AgentTurnActivityMessage
   | AgentStatusLogMessage
   | AgentTurnSummaryMessage
   | AgentConfirmationRequestMessage;
@@ -90,12 +165,20 @@ export interface ParsedToolCall {
   raw: string;
 }
 
+export interface ParsedExecutionPlan {
+  plan: AgentExecutionPlan;
+  raw: string;
+}
+
 export type AgentLoopEvent =
-  | { type: 'status'; message: string }
+  | { type: 'status'; agentRole: AgentRuntimeRole; taskId?: string; message: string }
+  | { type: 'thought_delta'; agentRole: AgentRuntimeRole; taskId?: string; delta: string }
+  | { type: 'thought_complete'; agentRole: AgentRuntimeRole; taskId?: string; summary?: string }
+  | { type: 'assistant_reset' }
   | { type: 'assistant_delta'; delta: string }
-  | { type: 'tool_call'; toolName: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; toolName: string; ok: boolean; summary: string; output?: unknown }
-  | { type: 'error'; message: string }
+  | { type: 'tool_call'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; input: Record<string, unknown> }
+  | { type: 'tool_result'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; ok: boolean; summary: string; output?: unknown }
+  | { type: 'error'; message: string; agentRole?: AgentRuntimeRole; taskId?: string }
   | { type: 'done'; content: string };
 
 export interface AgentRunOptions {
@@ -104,5 +187,6 @@ export interface AgentRunOptions {
   model: string;
   thinkingEnabled: boolean;
   signal?: AbortSignal;
+  requestExecutionConfirmation?: (plan: AgentExecutionPlan) => Promise<'confirmed' | 'cancelled'>;
   onEvent?: (event: AgentLoopEvent) => void;
 }

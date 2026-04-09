@@ -128,17 +128,10 @@ describe('createJsonFileTools', () => {
     );
   });
 
-  it('requests one in-chat confirmation and deletes through fs.deleteNode', async () => {
+  it('deletes through fs.deleteNode after the execution plan has already been confirmed', async () => {
     const filesystem = createFilesystem();
     const commands = createCommands();
-    const requestDeleteConfirmation = vi.fn(async () => ({
-      messageId: 'confirm-1',
-      outcome: 'confirmed' as const,
-    }));
-    const tools = createJsonFileTools(
-      { filesystem, commands } satisfies PluginContext,
-      { requestDeleteConfirmation },
-    );
+    const tools = createJsonFileTools({ filesystem, commands } satisfies PluginContext);
     const deleteJson = tools.find((tool) => tool.name === 'delete_json_file');
 
     const result = await deleteJson!.execute({
@@ -146,21 +139,6 @@ describe('createJsonFileTools', () => {
       names: ['orders.page.json.txt'],
     });
 
-    expect(requestDeleteConfirmation).toHaveBeenCalledTimes(1);
-    expect(requestDeleteConfirmation).toHaveBeenCalledWith([
-      {
-        fileId: 'api-file',
-        name: 'orders.api.json.txt',
-        docType: 'api',
-        change: 'deleted',
-      },
-      {
-        fileId: 'page-file',
-        name: 'orders.page.json.txt',
-        docType: 'page',
-        change: 'deleted',
-      },
-    ]);
     expect(commands.execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'api-file' });
     expect(commands.execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'page-file' });
     expect(filesystem.deleteFile).not.toHaveBeenCalled();
@@ -180,50 +158,12 @@ describe('createJsonFileTools', () => {
           docType: 'page',
         },
       ],
-      cancelled: false,
-      confirmationMessageId: 'confirm-1',
-    });
-  });
-
-  it('does not delete files when user cancels the in-chat confirmation', async () => {
-    const filesystem = createFilesystem();
-    const commands = createCommands();
-    const requestDeleteConfirmation = vi.fn(async () => ({
-      messageId: 'confirm-2',
-      outcome: 'cancelled' as const,
-    }));
-    const tools = createJsonFileTools(
-      { filesystem, commands } satisfies PluginContext,
-      { requestDeleteConfirmation },
-    );
-    const deleteJson = tools.find((tool) => tool.name === 'delete_json_file');
-
-    const result = await deleteJson!.execute({
-      name: 'orders.page.json.txt',
-    });
-
-    expect(requestDeleteConfirmation).toHaveBeenCalledTimes(1);
-    expect(commands.execute).not.toHaveBeenCalled();
-    expect(result).toEqual({
-      summary: '用户已取消删除',
-      output: {
-        files: [],
-        cancelled: true,
-        confirmationMessageId: 'confirm-2',
-      },
     });
   });
 
   it('reports a clear error when command execution support is unavailable', async () => {
     const filesystem = createFilesystem();
-    const requestDeleteConfirmation = vi.fn(async () => ({
-      messageId: 'confirm-3',
-      outcome: 'confirmed' as const,
-    }));
-    const tools = createJsonFileTools(
-      { filesystem } satisfies PluginContext,
-      { requestDeleteConfirmation },
-    );
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
     const deleteJson = tools.find((tool) => tool.name === 'delete_json_file');
 
     await expect(

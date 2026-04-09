@@ -1,7 +1,6 @@
 import type { PluginContext, PluginFileSystemService } from '@shenbi/editor-plugin-api';
-import type { AgentSummaryFileChange } from '../agent/types';
 import { setJsonPathValue } from './json-path';
-import type { AgentTool, AgentToolInteractions } from './types';
+import type { AgentTool } from './types';
 
 export type SupportedDocType = 'page' | 'api' | 'model';
 
@@ -136,19 +135,7 @@ async function resolveSupportedFiles(
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-function toSummaryFileChange(file: SupportedJsonFile): AgentSummaryFileChange {
-  return {
-    fileId: file.fileId,
-    name: file.name,
-    docType: file.docType,
-    change: 'deleted',
-  };
-}
-
-export function createJsonFileTools(
-  context: PluginContext,
-  interactions?: AgentToolInteractions,
-): AgentTool[] {
+export function createJsonFileTools(context: PluginContext): AgentTool[] {
   return [
     {
       name: 'list_files',
@@ -237,27 +224,11 @@ export function createJsonFileTools(
     },
     {
       name: 'delete_json_file',
-      description: 'Delete one or more supported JSON txt documents after in-chat user confirmation.',
+      description: 'Delete one or more supported JSON txt documents.',
       inputSchema:
         '{ "fileId": "..." } or { "name": "...json.txt" } or { "fileIds": ["..."] } or { "names": ["...json.txt"] }',
       async execute(input) {
         const files = await resolveSupportedFiles(context, input);
-        if (!interactions?.requestDeleteConfirmation) {
-          throw new Error('Delete confirmation interaction is unavailable');
-        }
-
-        const confirmation = await interactions.requestDeleteConfirmation(files.map(toSummaryFileChange));
-        if (confirmation.outcome !== 'confirmed') {
-          return {
-            summary: '用户已取消删除',
-            output: {
-              files: [],
-              cancelled: true,
-              confirmationMessageId: confirmation.messageId,
-            },
-          };
-        }
-
         const commands = requireCommandService(context);
         for (const file of files) {
           await commands.execute('fs.deleteNode', { nodeId: file.fileId });
@@ -267,8 +238,6 @@ export function createJsonFileTools(
           summary: files.length === 1 ? `已删除 ${files[0]?.name}` : `已删除 ${files.length} 个文档`,
           output: {
             files,
-            cancelled: false,
-            confirmationMessageId: confirmation.messageId,
           },
         };
       },

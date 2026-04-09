@@ -4,14 +4,20 @@ import type {
   AgentDisplayMessage,
   AgentStatusLogMessage,
   AgentSummaryFileChange,
+  AgentThoughtTraceMessage,
+  AgentTurnActivityMessage,
   AgentUserTextMessage,
 } from '../agent/types';
 import { AgentTurnSummaryCard } from './AgentTurnSummaryCard';
 import { DeleteConfirmationMessageCard } from './DeleteConfirmationMessageCard';
+import { ThoughtTraceCard } from './ThoughtTraceCard';
+import { TurnActivityCard } from './TurnActivityCard';
 
 interface AgentMessageListProps {
   messages: AgentDisplayMessage[];
   onOpenFile?: (file: AgentSummaryFileChange) => void;
+  onToggleThought?(messageId: string): void;
+  onToggleActivity?(messageId: string): void;
   onConfirmRequest?(messageId: string): void;
   onCancelRequest?(messageId: string): void;
 }
@@ -44,6 +50,9 @@ function ConversationMessageCard({
   message: AgentUserTextMessage | AgentAssistantTextMessage;
 }) {
   const isUser = message.role === 'user';
+  if (!isUser && !message.content) {
+    return null;
+  }
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
@@ -57,7 +66,7 @@ function ConversationMessageCard({
           <span>{describeConversationRole(message)}</span>
           <span>{formatTimestamp(message.timestamp)}</span>
         </div>
-        <div>{message.content || (message.role === 'assistant' ? '...' : '')}</div>
+        <div>{message.content}</div>
       </div>
     </div>
   );
@@ -80,6 +89,40 @@ function StatusLogCard({ message }: { message: AgentStatusLogMessage }) {
         </div>
         <div className={textClassName}>{message.content}</div>
       </div>
+    </div>
+  );
+}
+
+function ThoughtCard({
+  message,
+  onToggleThought,
+}: {
+  message: AgentThoughtTraceMessage;
+  onToggleThought: ((messageId: string) => void) | undefined;
+}) {
+  return (
+    <div className="flex justify-start">
+      <ThoughtTraceCard
+        message={message}
+        onToggle={(messageId) => onToggleThought?.(messageId)}
+      />
+    </div>
+  );
+}
+
+function ActivityCard({
+  message,
+  onToggleActivity,
+}: {
+  message: AgentTurnActivityMessage;
+  onToggleActivity: ((messageId: string) => void) | undefined;
+}) {
+  return (
+    <div className="flex justify-start">
+      <TurnActivityCard
+        message={message}
+        onToggle={(messageId) => onToggleActivity?.(messageId)}
+      />
     </div>
   );
 }
@@ -107,6 +150,8 @@ function ConfirmationCard({
 export function AgentMessageList({
   messages,
   onOpenFile,
+  onToggleThought,
+  onToggleActivity,
   onConfirmRequest,
   onCancelRequest,
 }: AgentMessageListProps) {
@@ -119,6 +164,22 @@ export function AgentMessageList({
             return <ConversationMessageCard key={message.id} message={message} />;
           case 'status_log':
             return <StatusLogCard key={message.id} message={message} />;
+          case 'thought_trace':
+            return (
+              <ThoughtCard
+                key={message.id}
+                message={message}
+                onToggleThought={onToggleThought}
+              />
+            );
+          case 'turn_activity':
+            return (
+              <ActivityCard
+                key={message.id}
+                message={message}
+                onToggleActivity={onToggleActivity}
+              />
+            );
           case 'turn_summary':
             return (
               <div key={message.id} className="max-w-[92%]">

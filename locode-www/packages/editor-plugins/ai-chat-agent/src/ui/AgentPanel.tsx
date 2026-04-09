@@ -10,17 +10,21 @@ import {
 import type { AgentChatClient } from '../agent/agent-loop';
 import type {
   AgentDisplayMessage,
+  AgentExecutionTask,
+  AgentPlanTarget,
+  AgentRuntimeRole,
   AgentStatusLogMessage,
+  AgentTurnActivityEntry,
+  AgentTurnActivityStatus,
+  AgentWorkerRole,
   AgentSummaryChangeKind,
   AgentSummaryDocType,
   AgentSummaryFileChange,
-  AgentTurnSummary,
   AgentTurnStatus,
 } from '../agent/types';
 import { useAgentModels } from '../hooks/useAgentModels';
 import { useAgentRunner } from '../hooks/useAgentRunner';
 import { useAgentSession } from '../hooks/useAgentSession';
-import type { AgentDeleteConfirmationResult, AgentToolInteractions } from '../tools/types';
 import { AgentComposer } from './AgentComposer';
 import { AgentMessageList } from './AgentMessageList';
 import { ModelSelector } from './ModelSelector';
@@ -61,6 +65,29 @@ function createStatusLogMessage(
   };
 }
 
+function createTurnLocalId(): string {
+  return `turn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function describeAgentRole(role: AgentRuntimeRole): string {
+  switch (role) {
+    case 'planner':
+      return '规划专家';
+    case 'page-specialist':
+      return '页面专家';
+    case 'api-specialist':
+      return '接口专家';
+    case 'model-specialist':
+      return '模型专家';
+    case 'cleanup-specialist':
+      return '清理专家';
+  }
+}
+
+function createActorKey(agentRole: AgentRuntimeRole, taskId?: string): string {
+  return `${agentRole}:${taskId ?? 'session'}`;
+}
+
 function describeStatus(statusText: string | null, isRunning: boolean): string | null {
   if (!statusText) {
     return null;
@@ -71,15 +98,31 @@ function describeStatus(statusText: string | null, isRunning: boolean): string |
   return `正在执行：${statusText}`;
 }
 
-function describeStage(toolNameOrStatus: string): string {
-  if (toolNameOrStatus === 'Analyzing request') {
-    return '理解需求';
+function describeStage(toolNameOrStatus: string, agentRole: AgentRuntimeRole): string {
+  if (toolNameOrStatus === 'Planning request') {
+    return '梳理需求与现状';
   }
-  if (toolNameOrStatus.startsWith('Continuing after tool step')) {
-    return '整理结果';
+  if (toolNameOrStatus.startsWith('Continuing planning after inspection')) {
+    return '继续查看当前文档';
+  }
+  if (toolNameOrStatus === 'Starting specialist task') {
+    return `${describeAgentRole(agentRole)}开始执行`;
+  }
+  if (toolNameOrStatus.startsWith('Continuing specialist task')) {
+    return `${describeAgentRole(agentRole)}继续执行`;
   }
 
   switch (toolNameOrStatus) {
+    case 'Preparing execution plan':
+      return '整理执行计划';
+    case 'Repairing execution plan':
+      return '修正执行计划';
+    case 'Repairing specialist response':
+      return `${describeAgentRole(agentRole)}修正执行响应`;
+    case 'Waiting for execution confirmation':
+      return '等待确认执行';
+    case 'Executing approved plan':
+      return '执行已确认计划';
     case 'list_files':
       return '检查已有文档';
     case 'read_json':
@@ -96,41 +139,136 @@ function describeStage(toolNameOrStatus: string): string {
   }
 }
 
-function describeToolAction(toolName: string): string {
+function describeToolAction(toolName: string, agentRole: AgentRuntimeRole): string {
+  const roleText = describeAgentRole(agentRole);
   switch (toolName) {
     case 'list_files':
-      return '正在检查已有文档';
+      return `${roleText}正在查看当前已有文档`;
     case 'read_json':
-      return '正在读取已有文档';
+      return `${roleText}正在读取已有文档内容`;
     case 'create_json_file':
-      return '正在创建文档';
+      return `${roleText}正在创建计划中的文档`;
     case 'delete_json_file':
-      return '正在等待删除确认';
+      return `${roleText}正在删除计划中的文档`;
     case 'modify_json':
     case 'replace_json':
-      return '正在更新文档';
+      return `${roleText}正在更新计划中的文档`;
     default:
-      return `正在执行 ${toolName}`;
+      return `${roleText}正在执行计划中的变更`;
   }
 }
 
-function describeToolResult(toolName: string, ok: boolean, summary: string): string {
-  const prefix = ok ? '已完成' : '执行失败';
+function describeStatusEntry(
+  message: string,
+  agentRole: AgentRuntimeRole,
+): { label: string; detail: string } | null {
+  switch (message) {
+    case 'Preparing execution plan':
+      return {
+        label: '整理执行计划',
+        detail: '正在整理本轮要执行的文档变更计划。',
+      };
+    case 'Repairing execution plan':
+      return {
+        label: '修正执行计划',
+        detail: '上一次执行计划格式不合法，正在自动修正后重试。',
+      };
+    case 'Waiting for execution confirmation':
+      return {
+        label: '等待确认',
+        detail: '已生成执行计划，等待你确认后继续。',
+      };
+    case 'Executing approved plan':
+      return {
+        label: '开始执行',
+        detail: '已确认，正在执行本轮 shadow docs 变更。',
+      };
+    case 'Starting specialist task':
+      return {
+        label: `${describeAgentRole(agentRole)}开始执行`,
+        detail: '已接收任务简报，正在结合当前工作区状态执行。',
+      };
+    case 'Repairing specialist response':
+      return {
+        label: `${describeAgentRole(agentRole)}修正执行响应`,
+        detail: '刚才的执行响应不符合约束，正在自动修正后重试。',
+      };
+    default:
+      return null;
+  }
+}
+
+function describeToolResult(
+  toolName: string,
+  ok: boolean,
+  summary: string,
+  output: unknown,
+): string {
+  if (!ok) {
+    return `执行未完成：${summary}`;
+  }
   switch (toolName) {
     case 'list_files':
-      return `${prefix}文档检查：${summary}`;
+      return Array.isArray((output as { files?: unknown }).files)
+        ? `已检查当前文档，找到 ${(output as { files: unknown[] }).files.length} 个可用文档。`
+        : '已检查当前文档。';
     case 'read_json':
-      return `${prefix}文档读取：${summary}`;
+      return typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
+        ? `已读取 ${(output as { file: { name: string } }).file.name}。`
+        : '已读取当前文档内容。';
     case 'create_json_file':
-      return `${prefix}文档创建：${summary}`;
+      return typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
+        ? `已创建 ${(output as { file: { name: string } }).file.name}。`
+        : '已创建文档。';
     case 'delete_json_file':
-      return `${prefix}文档删除：${summary}`;
+      return Array.isArray((output as { files?: unknown }).files)
+        ? `已删除 ${(output as { files: Array<{ name?: string }> }).files.map((file) => file.name).filter(Boolean).join('、')}。`
+        : '已删除文档。';
     case 'modify_json':
     case 'replace_json':
-      return `${prefix}文档更新：${summary}`;
+      return typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
+        ? `已更新 ${(output as { file: { name: string } }).file.name}。`
+        : '已更新文档。';
     default:
-      return `${prefix}：${summary}`;
+      return '已完成计划中的步骤。';
   }
+}
+
+function summarizeActivity(
+  status: AgentTurnActivityStatus,
+  entries: AgentTurnActivityEntry[],
+  changedFiles: AgentSummaryFileChange[],
+  latestStage: string,
+): string {
+  const completedSteps = entries.filter((entry) => entry.kind === 'tool' && entry.status === 'completed').length;
+  const failedSteps = entries.filter((entry) => entry.status === 'failed').length;
+  const changedCount = changedFiles.length;
+
+  if (status === 'running') {
+    return completedSteps > 0
+      ? `${latestStage} · 已完成 ${completedSteps} 步`
+      : latestStage;
+  }
+  if (status === 'failed') {
+    return failedSteps > 0
+      ? `执行失败 · ${failedSteps} 步未完成`
+      : '执行失败';
+  }
+  if (status === 'cancelled') {
+    return changedCount > 0
+      ? `已取消 · 已变更 ${changedCount} 个文档`
+      : '已取消，未执行变更';
+  }
+  return changedCount > 0
+    ? `已完成 ${completedSteps} 步 · 变更 ${changedCount} 个文档`
+    : `已完成 ${completedSteps} 步`;
+}
+
+function shouldExpandActivity(status: AgentTurnActivityStatus, entries: AgentTurnActivityEntry[]): boolean {
+  if (status === 'failed') {
+    return true;
+  }
+  return entries.some((entry) => entry.status === 'failed');
 }
 
 function inferDocType(name: string, docType?: unknown): AgentSummaryDocType {
@@ -252,24 +390,6 @@ function summarizeChangeActions(changedFiles: AgentSummaryFileChange[]): string 
   return pieces.length > 0 ? pieces.join('，并') : `${changedFiles.length} 个文档变更`;
 }
 
-function buildOutcome(status: AgentTurnStatus, changedFiles: AgentSummaryFileChange[]): string {
-  if (status === 'completed_no_writes') {
-    return '本轮已回复分析结果，但没有实际创建、修改或删除文档。';
-  }
-  if (status === 'cancelled') {
-    return changedFiles.length > 0
-      ? `本轮已取消，但已完成${summarizeChangeActions(changedFiles)}。`
-      : '本轮已取消，未继续执行后续文档操作。';
-  }
-  if (status === 'failed') {
-    return changedFiles.length > 0
-      ? `本轮未完整完成，但已完成${summarizeChangeActions(changedFiles)}。`
-      : '本轮未完整完成，暂时没有成功创建、修改或删除文档。';
-  }
-
-  return `本轮已${summarizeChangeActions(changedFiles)}。`;
-}
-
 function buildNextSuggestions(prompt: string, changedFiles: AgentSummaryFileChange[]): string[] {
   const allDeleted = changedFiles.length > 0 && changedFiles.every((file) => file.change === 'deleted');
   if (allDeleted) {
@@ -327,24 +447,6 @@ function createDebugLogName(timestamp: number): string {
   ].join('-') + '.json';
 }
 
-function buildTurnSummary(
-  status: AgentTurnStatus,
-  prompt: string,
-  changedFiles: AgentSummaryFileChange[],
-  latestStage: string,
-  debugLogName: string,
-): AgentTurnSummary {
-  return {
-    status,
-    stageLabel: latestStage,
-    outcome: buildOutcome(status, changedFiles),
-    changedFiles,
-    nextSuggestions: buildNextSuggestions(prompt, changedFiles),
-    notice: '以下总结基于本轮真实创建、修改或删除的 shadow docs。',
-    debugLogName,
-  };
-}
-
 async function persistDebugLog(
   persistence: PluginPersistenceService | undefined,
   log: AgentTurnDebugLog,
@@ -353,6 +455,116 @@ async function persistDebugLog(
     return;
   }
   await persistence.setJSON(DEBUG_LOG_NAMESPACE, `${DEBUG_LOG_KEY_PREFIX}${log.name}`, log);
+}
+
+function dedupePlanTargets(targets: AgentPlanTarget[]): AgentPlanTarget[] {
+  const map = new Map<string, AgentPlanTarget>();
+  for (const target of targets) {
+    const key = `${target.change}:${target.name}`;
+    if (!map.has(key)) {
+      map.set(key, target);
+    }
+  }
+  return Array.from(map.values());
+}
+
+function planTasksToTargets(tasks: AgentExecutionTask[]): AgentPlanTarget[] {
+  return tasks.map((task) => ({
+    name: task.fileName,
+    docType: task.docType,
+    change: task.action === 'create' ? 'created' : task.action === 'delete' ? 'deleted' : 'modified',
+    ...(task.purpose ? { purpose: task.purpose } : {}),
+    owner: task.owner,
+    acceptanceCriteria: task.acceptanceCriteria,
+  }));
+}
+
+function buildExecutionConfirmationNote(targets: AgentPlanTarget[]): string {
+  const hasDelete = targets.some((target) => target.change === 'deleted');
+  return hasDelete
+    ? '确认后会开始执行这些 shadow docs 变更，其中删除操作不可恢复。'
+    : '确认后会开始执行这些 shadow docs 变更。';
+}
+
+function groupFilesByChange(changedFiles: AgentSummaryFileChange[], change: AgentSummaryChangeKind) {
+  return changedFiles.filter((file) => file.change === change);
+}
+
+function describeDocType(docType: AgentSummaryDocType): string {
+  if (docType === 'page') {
+    return '页面';
+  }
+  if (docType === 'api') {
+    return '接口';
+  }
+  if (docType === 'model') {
+    return '模型';
+  }
+  return '文档';
+}
+
+function formatChangedFileLines(
+  files: AgentSummaryFileChange[],
+  title: string,
+): string[] {
+  if (files.length === 0) {
+    return [];
+  }
+  return [
+    title,
+    ...files.map((file) => `- ${file.name}（${describeDocType(file.docType)}）`),
+  ];
+}
+
+function buildStructuredResultMessage(
+  status: AgentTurnStatus,
+  prompt: string,
+  changedFiles: AgentSummaryFileChange[],
+  debugLogName: string,
+  failureReason?: string,
+): string {
+  if (status === 'completed_no_writes') {
+    return `本轮已完成分析，但没有实际创建、修改或删除 shadow docs。\n\n调试日志：${debugLogName}`;
+  }
+
+  if (status === 'cancelled') {
+    return changedFiles.length > 0
+      ? [
+        `本轮已取消，但已完成${summarizeChangeActions(changedFiles)}。`,
+        '',
+        ...formatChangedFileLines(groupFilesByChange(changedFiles, 'created'), '已创建：'),
+        ...formatChangedFileLines(groupFilesByChange(changedFiles, 'modified'), '已修改：'),
+        ...formatChangedFileLines(groupFilesByChange(changedFiles, 'deleted'), '已删除：'),
+        '',
+        `调试日志：${debugLogName}`,
+      ].join('\n')
+      : `本轮已取消，未执行任何 shadow docs 变更。\n\n调试日志：${debugLogName}`;
+  }
+
+  if (status === 'failed') {
+    return [
+      changedFiles.length > 0
+        ? `本轮未完整完成，但已完成${summarizeChangeActions(changedFiles)}。`
+        : '本轮未完整完成，暂时没有成功创建、修改或删除文档。',
+      ...(failureReason ? ['', `失败原因：${failureReason}`] : []),
+      ...formatChangedFileLines(groupFilesByChange(changedFiles, 'created'), '已创建：'),
+      ...formatChangedFileLines(groupFilesByChange(changedFiles, 'modified'), '已修改：'),
+      ...formatChangedFileLines(groupFilesByChange(changedFiles, 'deleted'), '已删除：'),
+      '',
+      `调试日志：${debugLogName}`,
+    ].join('\n');
+  }
+
+  const suggestions = buildNextSuggestions(prompt, changedFiles).slice(0, 2);
+  return [
+    `已完成${summarizeChangeActions(changedFiles)}。`,
+    ...formatChangedFileLines(groupFilesByChange(changedFiles, 'created'), '已创建：'),
+    ...formatChangedFileLines(groupFilesByChange(changedFiles, 'modified'), '已修改：'),
+    ...formatChangedFileLines(groupFilesByChange(changedFiles, 'deleted'), '已删除：'),
+    ...(suggestions.length > 0 ? ['', '后续可以继续：', ...suggestions.map((item) => `- ${item}`)] : []),
+    '',
+    `调试日志：${debugLogName}`,
+  ].join('\n');
 }
 
 export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
@@ -370,87 +582,39 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     updateMessage,
     clearSession,
   } = useAgentSession(persistence);
+  const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client);
   const endRef = React.useRef<HTMLDivElement | null>(null);
-  const activeToolMessageIdRef = React.useRef<string | null>(null);
-  const confirmationResolversRef = React.useRef(
-    new Map<string, (result: AgentDeleteConfirmationResult) => void>(),
-  );
+  const confirmationResolversRef = React.useRef(new Map<string, (outcome: 'confirmed' | 'cancelled') => void>());
   const activeDebugRecorderRef = React.useRef<((event: string, detail: Record<string, unknown>) => void) | null>(null);
   const [draft, setDraft] = React.useState('');
-
-  const resolveConfirmationRequest = React.useCallback(
-    (
-      messageId: string,
-      outcome: AgentDeleteConfirmationResult['outcome'],
-      resultMessage: string,
-    ) => {
-      const resolver = confirmationResolversRef.current.get(messageId);
-      if (!resolver) {
-        return;
-      }
-      confirmationResolversRef.current.delete(messageId);
-      updateMessage(messageId, (previous) => {
-        if (previous.kind !== 'confirmation_request') {
-          return previous;
-        }
-        return {
-          ...previous,
-          state: outcome,
-          resultMessage,
-        };
-      });
-      activeDebugRecorderRef.current?.('confirmation_resolved', {
-        messageId,
-        outcome,
-      });
-      resolver({ messageId, outcome });
-    },
-    [updateMessage],
-  );
-
-  const requestDeleteConfirmation = React.useCallback(
-    async (targets: AgentSummaryFileChange[]): Promise<AgentDeleteConfirmationResult> => {
-      const messageId = addMessage({
-        kind: 'confirmation_request',
-        requestType: 'delete_shadow_docs',
-        title: '删除确认',
-        description: targets.length > 1 ? '确认删除以下 shadow docs 吗？' : '确认删除以下 shadow doc 吗？',
-        targets,
-        state: 'pending',
-        confirmLabel: '确认删除',
-        cancelLabel: '取消',
-      });
-      activeDebugRecorderRef.current?.('confirmation_requested', {
-        messageId,
-        targets: targets.map((target) => ({
-          fileId: target.fileId,
-          name: target.name,
-          docType: target.docType,
-        })),
-      });
-      return await new Promise<AgentDeleteConfirmationResult>((resolve) => {
-        confirmationResolversRef.current.set(messageId, resolve);
-      });
-    },
-    [addMessage],
-  );
-
-  const toolInteractions = React.useMemo<AgentToolInteractions>(
-    () => ({
-      requestDeleteConfirmation,
-    }),
-    [requestDeleteConfirmation],
-  );
-
-  const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client, toolInteractions);
+  const lastFailureReasonRef = React.useRef<string | undefined>(undefined);
 
   const resolveAllPendingConfirmations = React.useCallback(
-    (outcome: AgentDeleteConfirmationResult['outcome'], resultMessage: string) => {
+    (outcome: 'confirmed' | 'cancelled', resultMessage: string) => {
       for (const messageId of Array.from(confirmationResolversRef.current.keys())) {
-        resolveConfirmationRequest(messageId, outcome, resultMessage);
+        const resolver = confirmationResolversRef.current.get(messageId);
+        if (!resolver) {
+          continue;
+        }
+        confirmationResolversRef.current.delete(messageId);
+        updateMessage(messageId, (previous) => {
+          if (previous.kind !== 'confirmation_request') {
+            return previous;
+          }
+          return {
+            ...previous,
+            state: outcome,
+            resultMessage,
+          };
+        });
+        activeDebugRecorderRef.current?.('confirmation_resolved', {
+          messageId,
+          outcome,
+        });
+        resolver(outcome);
       }
     },
-    [resolveConfirmationRequest],
+    [updateMessage],
   );
 
   React.useEffect(() => {
@@ -463,15 +627,53 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   const statusDescription = describeStatus(statusText, isRunning);
 
   const handleConfirmRequest = React.useCallback((messageId: string) => {
-    resolveConfirmationRequest(messageId, 'confirmed', '已确认，正在删除。');
-  }, [resolveConfirmationRequest]);
+    const resolver = confirmationResolversRef.current.get(messageId);
+    if (!resolver) {
+      return;
+    }
+    confirmationResolversRef.current.delete(messageId);
+    updateMessage(messageId, (previous) => {
+      if (previous.kind !== 'confirmation_request') {
+        return previous;
+      }
+      return {
+        ...previous,
+        state: 'confirmed',
+        resultMessage: '已确认，正在执行。',
+      };
+    });
+    activeDebugRecorderRef.current?.('confirmation_resolved', {
+      messageId,
+      outcome: 'confirmed',
+    });
+    resolver('confirmed');
+  }, [updateMessage]);
 
   const handleCancelRequest = React.useCallback((messageId: string) => {
-    resolveConfirmationRequest(messageId, 'cancelled', '已取消删除。');
-  }, [resolveConfirmationRequest]);
+    const resolver = confirmationResolversRef.current.get(messageId);
+    if (!resolver) {
+      return;
+    }
+    confirmationResolversRef.current.delete(messageId);
+    updateMessage(messageId, (previous) => {
+      if (previous.kind !== 'confirmation_request') {
+        return previous;
+      }
+      return {
+        ...previous,
+        state: 'cancelled',
+        resultMessage: '已取消执行。'
+      };
+    });
+    activeDebugRecorderRef.current?.('confirmation_resolved', {
+      messageId,
+      outcome: 'cancelled',
+    });
+    resolver('cancelled');
+  }, [updateMessage]);
 
   const handleCancelRun = React.useCallback(() => {
-    resolveAllPendingConfirmations('cancelled', '本轮已取消，删除未执行。');
+    resolveAllPendingConfirmations('cancelled', '本轮已取消，未执行后续计划。');
     cancel();
   }, [cancel, resolveAllPendingConfirmations]);
 
@@ -508,6 +710,30 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     [commands],
   );
 
+  const handleToggleThought = React.useCallback((messageId: string) => {
+    updateMessage(messageId, (previous) => {
+      if (previous.kind !== 'thought_trace') {
+        return previous;
+      }
+      return {
+        ...previous,
+        collapsed: !previous.collapsed,
+      };
+    });
+  }, [updateMessage]);
+
+  const handleToggleActivity = React.useCallback((messageId: string) => {
+    updateMessage(messageId, (previous) => {
+      if (previous.kind !== 'turn_activity') {
+        return previous;
+      }
+      return {
+        ...previous,
+        collapsed: !previous.collapsed,
+      };
+    });
+  }, [updateMessage]);
+
   const handleSend = React.useCallback(() => {
     const prompt = draft.trim();
     if (!prompt || !sessionHydrated) {
@@ -522,9 +748,10 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     const debugLogName = createDebugLogName(Date.now());
     const debugEvents: AgentTurnDebugLog['events'] = [];
     let changedFiles = new Map<string, AgentSummaryFileChange>();
-    let latestStage = '理解需求';
+    let latestStage = '梳理需求与现状';
     let assistantContent = '';
     let finalized = false;
+    let usedExecutionPlan = false;
     const recordDebugEvent = (event: string, detail: Record<string, unknown>) => {
       debugEvents.push({
         timestamp: new Date().toISOString(),
@@ -539,10 +766,59 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       finalized = true;
       activeDebugRecorderRef.current = null;
       const finalChangedFiles = Array.from(changedFiles.values());
-      addMessage({
-        kind: 'turn_summary',
-        summary: buildTurnSummary(status, prompt, finalChangedFiles, latestStage, debugLogName),
-      });
+      for (const actorKey of Array.from(thoughtMessageIds.keys())) {
+        const [agentRole, rawTaskId] = actorKey.split(':');
+        syncThoughtMessage(
+          agentRole as AgentRuntimeRole,
+          rawTaskId === 'session' ? undefined : rawTaskId,
+          'completed',
+          '已完成思考过程，点击查看',
+        );
+      }
+      for (const actorKey of Array.from(activityMessageIds.keys())) {
+        const [agentRole, rawTaskId] = actorKey.split(':');
+        activityStatusByActor.set(
+          actorKey,
+          status === 'failed'
+            ? 'failed'
+            : status === 'cancelled'
+              ? 'cancelled'
+              : 'completed',
+        );
+        syncTurnActivityMessage(
+          agentRole as AgentRuntimeRole,
+          rawTaskId === 'session' ? undefined : rawTaskId,
+        );
+      }
+      const shouldBuildStructuredMessage =
+        usedExecutionPlan || finalChangedFiles.length > 0 || status === 'cancelled' || status === 'failed';
+      const finalAssistantText = shouldBuildStructuredMessage
+        ? buildStructuredResultMessage(
+          status,
+          prompt,
+          finalChangedFiles,
+          debugLogName,
+          lastFailureReasonRef.current,
+        )
+        : assistantContent;
+      assistantContent = finalAssistantText;
+      if (assistantMessageId) {
+        updateMessage(assistantMessageId, (previous) => {
+          if (previous.kind !== 'assistant_text') {
+            return previous;
+          }
+          return {
+            ...previous,
+            content: finalAssistantText,
+          };
+        });
+      } else if (finalAssistantText) {
+        addMessage({
+          kind: 'assistant_text',
+          role: 'assistant',
+          content: finalAssistantText,
+        });
+      }
       void persistDebugLog(persistence, {
         version: 2,
         name: debugLogName,
@@ -555,7 +831,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         result: {
           status,
           stageLabel: latestStage,
-          assistantContent,
+          assistantContent: finalAssistantText,
           changedFiles: finalChangedFiles,
         },
       }).catch(() => {
@@ -564,6 +840,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     };
 
     activeDebugRecorderRef.current = recordDebugEvent;
+    lastFailureReasonRef.current = undefined;
     recordDebugEvent('turn_started', {
       prompt,
       model,
@@ -575,26 +852,348 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       role: 'user',
       content: prompt,
     });
-    activeToolMessageIdRef.current = null;
-    const assistantMessageId = addMessage({
-      kind: 'assistant_text',
-      role: 'assistant',
-      content: '',
-    });
+    let assistantMessageId: string | null = null;
+    const thoughtMessageIds = new Map<string, string>();
+    const thoughtContents = new Map<string, string>();
+    const activityMessageIds = new Map<string, string>();
+    const activityEntriesByActor = new Map<string, AgentTurnActivityEntry[]>();
+    const activityStatusByActor = new Map<string, AgentTurnActivityStatus>();
+    const activeToolEntryIds = new Map<string, string | null>();
+    const latestStageByActor = new Map<string, string>();
+    const taskTitles = new Map<string, string>();
     setDraft('');
+
+    const ensureAssistantMessage = () => {
+      if (assistantMessageId) {
+        return assistantMessageId;
+      }
+      assistantMessageId = addMessage({
+        kind: 'assistant_text',
+        role: 'assistant',
+        content: '',
+      });
+      return assistantMessageId;
+    };
+
+    const getActorTitle = (
+      agentRole: AgentRuntimeRole,
+      taskId: string | undefined,
+      kind: 'thought' | 'activity',
+    ) => {
+      const roleLabel = describeAgentRole(agentRole);
+      if (!taskId) {
+        return kind === 'thought' ? `${roleLabel} · 思考过程` : `${roleLabel} · 执行过程`;
+      }
+      const taskTitle = taskTitles.get(taskId);
+      if (taskTitle) {
+        return kind === 'thought' ? `${taskTitle} · 思考过程` : `${taskTitle} · 执行过程`;
+      }
+      return kind === 'thought' ? `${roleLabel} · 思考过程` : `${roleLabel} · 执行过程`;
+    };
+
+    const ensureThoughtMessage = (
+      agentRole: AgentRuntimeRole,
+      taskId?: string,
+      initial?: { content?: string; summary?: string; collapsed?: boolean; phase?: 'streaming' | 'completed' },
+    ) => {
+      const actorKey = createActorKey(agentRole, taskId);
+      const existing = thoughtMessageIds.get(actorKey);
+      if (existing) {
+        return existing;
+      }
+      const messageId = addMessage({
+        kind: 'thought_trace',
+        agentRole,
+        ...(taskId ? { taskId } : {}),
+        title: getActorTitle(agentRole, taskId, 'thought'),
+        phase: initial?.phase ?? 'streaming',
+        content: initial?.content ?? '',
+        summary: initial?.summary ?? '思考过程中...',
+        collapsed: initial?.collapsed ?? false,
+      });
+      thoughtMessageIds.set(actorKey, messageId);
+      thoughtContents.set(actorKey, initial?.content ?? '');
+      return messageId;
+    };
+
+    const syncThoughtMessage = (
+      agentRole: AgentRuntimeRole,
+      taskId: string | undefined,
+      phase: 'streaming' | 'completed',
+      summary?: string,
+    ) => {
+      const actorKey = createActorKey(agentRole, taskId);
+      const messageId = thoughtMessageIds.get(actorKey);
+      if (!messageId) {
+        return;
+      }
+      const contentSnapshot = thoughtContents.get(actorKey) ?? '';
+      const summarySnapshot =
+        summary ?? (phase === 'completed' ? '已完成思考过程，点击查看' : '思考过程中...');
+      updateMessage(messageId, (previous) => {
+        if (previous.kind !== 'thought_trace') {
+          return previous;
+        }
+        return {
+          ...previous,
+          phase,
+          content: contentSnapshot,
+          summary: summarySnapshot,
+          collapsed: phase === 'completed' ? true : previous.collapsed,
+        };
+      });
+      if (phase === 'completed') {
+        thoughtMessageIds.delete(actorKey);
+        thoughtContents.delete(actorKey);
+      }
+    };
+
+    const ensureTurnActivityMessage = (
+      agentRole: AgentRuntimeRole,
+      taskId?: string,
+      initial?: {
+        entries?: AgentTurnActivityEntry[];
+        status?: AgentTurnActivityStatus;
+        summary?: string;
+        collapsed?: boolean;
+      },
+    ) => {
+      const actorKey = createActorKey(agentRole, taskId);
+      const existing = activityMessageIds.get(actorKey);
+      if (existing) {
+        return existing;
+      }
+      const entries = initial?.entries ?? activityEntriesByActor.get(actorKey) ?? [];
+      const status = initial?.status ?? activityStatusByActor.get(actorKey) ?? 'running';
+      const latestActorStage = latestStageByActor.get(actorKey) ?? describeStage('Planning request', agentRole);
+      const messageId = addMessage({
+        kind: 'turn_activity',
+        agentRole,
+        ...(taskId ? { taskId } : {}),
+        title: getActorTitle(agentRole, taskId, 'activity'),
+        status,
+        summary: initial?.summary ?? summarizeActivity(status, entries, [], latestActorStage),
+        entries,
+        collapsed: initial?.collapsed ?? true,
+      });
+      activityMessageIds.set(actorKey, messageId);
+      return messageId;
+    };
+
+    const syncTurnActivityMessage = (agentRole: AgentRuntimeRole, taskId?: string) => {
+      const actorKey = createActorKey(agentRole, taskId);
+      const entries = activityEntriesByActor.get(actorKey) ?? [];
+      const status = activityStatusByActor.get(actorKey) ?? 'running';
+      const latestActorStage = latestStageByActor.get(actorKey) ?? describeStage('Planning request', agentRole);
+      if (!activityMessageIds.get(actorKey) && entries.length === 0) {
+        return;
+      }
+      const messageId = ensureTurnActivityMessage(agentRole, taskId, {
+        entries,
+        status,
+        summary: summarizeActivity(status, entries, [], latestActorStage),
+        collapsed:
+          status === 'running'
+            ? true
+            : shouldExpandActivity(status, entries)
+              ? false
+              : true,
+      });
+      updateMessage(messageId, (previous) => {
+        if (previous.kind !== 'turn_activity') {
+          return previous;
+        }
+        return {
+          ...previous,
+          title: getActorTitle(agentRole, taskId, 'activity'),
+          status,
+          summary: summarizeActivity(status, entries, [], latestActorStage),
+          entries,
+          collapsed:
+            status === 'running'
+              ? previous.collapsed
+              : shouldExpandActivity(status, entries)
+                ? false
+                : previous.collapsed,
+        };
+      });
+    };
+
+    const addActivityStatusEntry = (
+      agentRole: AgentRuntimeRole,
+      label: string,
+      detail: string,
+      taskId?: string,
+      status: AgentTurnActivityEntry['status'] = 'completed',
+    ) => {
+      const actorKey = createActorKey(agentRole, taskId);
+      const entries = activityEntriesByActor.get(actorKey) ?? [];
+      activityEntriesByActor.set(actorKey, [
+        ...entries,
+        {
+          id: createTurnLocalId(),
+          kind: 'status',
+          label,
+          detail,
+          status,
+        },
+      ]);
+      syncTurnActivityMessage(agentRole, taskId);
+    };
+
+    const startToolActivity = (agentRole: AgentRuntimeRole, toolName: string, taskId?: string) => {
+      const actorKey = createActorKey(agentRole, taskId);
+      const entryId = createTurnLocalId();
+      activeToolEntryIds.set(actorKey, entryId);
+      const entries = activityEntriesByActor.get(actorKey) ?? [];
+      activityEntriesByActor.set(actorKey, [
+        ...entries,
+        {
+          id: entryId,
+          kind: 'tool',
+          label: describeStage(toolName, agentRole),
+          detail: describeToolAction(toolName, agentRole),
+          status: 'running',
+        },
+      ]);
+      syncTurnActivityMessage(agentRole, taskId);
+    };
+
+    const finishToolActivity = (
+      agentRole: AgentRuntimeRole,
+      toolName: string,
+      ok: boolean,
+      detail: string,
+      taskId?: string,
+    ) => {
+      const actorKey = createActorKey(agentRole, taskId);
+      const entryId = activeToolEntryIds.get(actorKey);
+      activeToolEntryIds.delete(actorKey);
+      const entries = activityEntriesByActor.get(actorKey) ?? [];
+      if (!entryId) {
+        activityEntriesByActor.set(actorKey, [
+          ...entries,
+          {
+            id: createTurnLocalId(),
+            kind: 'tool',
+            label: describeStage(toolName, agentRole),
+            detail,
+            status: ok ? 'completed' : 'failed',
+          },
+        ]);
+        syncTurnActivityMessage(agentRole, taskId);
+        return;
+      }
+      activityEntriesByActor.set(actorKey, entries.map((entry) =>
+        entry.id === entryId
+          ? {
+            ...entry,
+            label: describeStage(toolName, agentRole),
+            detail,
+            status: ok ? 'completed' : 'failed',
+          }
+          : entry,
+      ));
+      syncTurnActivityMessage(agentRole, taskId);
+    };
 
     void run({
       history,
       prompt,
       model,
       thinkingEnabled,
+      requestExecutionConfirmation: async (plan) => {
+        usedExecutionPlan = true;
+        for (const task of plan.tasks) {
+          taskTitles.set(task.id, `${describeAgentRole(task.owner)} · ${task.fileName}`);
+        }
+        const targets = dedupePlanTargets(planTasksToTargets(plan.tasks));
+        const messageId = addMessage({
+          kind: 'confirmation_request',
+          requestType: 'execution_plan',
+          title: '执行计划确认',
+          description: plan.summary,
+          targets,
+          tasks: plan.tasks,
+          state: 'pending',
+          confirmLabel: '确认执行',
+          cancelLabel: '取消',
+          note: buildExecutionConfirmationNote(targets),
+        });
+        recordDebugEvent('execution_plan_ready', {
+          summary: plan.summary,
+          taskCount: plan.tasks.length,
+          targets,
+          tasks: plan.tasks,
+        });
+        return await new Promise<'confirmed' | 'cancelled'>((resolve) => {
+          confirmationResolversRef.current.set(messageId, resolve);
+        });
+      },
       onEvent: (event) => {
         if (event.type === 'status') {
-          latestStage = describeStage(event.message);
+          latestStage = describeStage(event.message, event.agentRole);
+          const actorKey = createActorKey(event.agentRole, event.taskId);
+          latestStageByActor.set(actorKey, latestStage);
+          activityStatusByActor.set(actorKey, activityStatusByActor.get(actorKey) ?? 'running');
           recordDebugEvent('status', {
+            agentRole: event.agentRole,
+            ...(event.taskId ? { taskId: event.taskId } : {}),
             message: event.message,
             stageLabel: latestStage,
           });
+          const statusEntry = describeStatusEntry(event.message, event.agentRole);
+          if (statusEntry) {
+            addActivityStatusEntry(
+              event.agentRole,
+              statusEntry.label,
+              statusEntry.detail,
+              event.taskId,
+            );
+          }
+          return;
+        }
+        if (event.type === 'thought_delta') {
+          const actorKey = createActorKey(event.agentRole, event.taskId);
+          const nextThoughtContent = `${thoughtContents.get(actorKey) ?? ''}${event.delta}`;
+          thoughtContents.set(actorKey, nextThoughtContent);
+          recordDebugEvent('thought_delta', {
+            agentRole: event.agentRole,
+            ...(event.taskId ? { taskId: event.taskId } : {}),
+            delta: event.delta,
+          });
+          updateMessage(ensureThoughtMessage(event.agentRole, event.taskId, {
+            content: nextThoughtContent,
+            summary: '思考过程中...',
+            collapsed: false,
+            phase: 'streaming',
+          }), (previous) => {
+            if (previous.kind !== 'thought_trace') {
+              return previous;
+            }
+            return {
+              ...previous,
+              title: getActorTitle(event.agentRole, event.taskId, 'thought'),
+              phase: 'streaming',
+              content: nextThoughtContent,
+              summary: '思考过程中...',
+              collapsed: false,
+            };
+          });
+          return;
+        }
+        if (event.type === 'thought_complete') {
+          recordDebugEvent('thought_complete', {
+            agentRole: event.agentRole,
+            ...(event.taskId ? { taskId: event.taskId } : {}),
+            summary: event.summary ?? '已完成思考过程，点击查看',
+          });
+          syncThoughtMessage(
+            event.agentRole,
+            event.taskId,
+            'completed',
+            event.summary ?? '已完成思考过程，点击查看',
+          );
           return;
         }
         if (event.type === 'assistant_delta') {
@@ -602,7 +1201,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           recordDebugEvent('assistant_delta', {
             delta: event.delta,
           });
-          updateMessage(assistantMessageId, (previous) => {
+          updateMessage(ensureAssistantMessage(), (previous) => {
             if (previous.kind !== 'assistant_text') {
               return previous;
             }
@@ -613,21 +1212,47 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           });
           return;
         }
+        if (event.type === 'assistant_reset') {
+          assistantContent = '';
+          if (assistantMessageId) {
+            updateMessage(assistantMessageId, (previous) => {
+              if (previous.kind !== 'assistant_text') {
+                return previous;
+              }
+              return {
+                ...previous,
+                content: '',
+              };
+            });
+            assistantMessageId = null;
+          }
+          recordDebugEvent('assistant_reset', {
+            stageLabel: latestStage,
+          });
+          return;
+        }
         if (event.type === 'tool_call') {
-          latestStage = describeStage(event.toolName);
+          latestStage = describeStage(event.toolName, event.agentRole);
+          const actorKey = createActorKey(event.agentRole, event.taskId);
+          latestStageByActor.set(actorKey, latestStage);
+          activityStatusByActor.set(actorKey, 'running');
           recordDebugEvent('tool_call', {
+            agentRole: event.agentRole,
+            ...(event.taskId ? { taskId: event.taskId } : {}),
             toolName: event.toolName,
             input: event.input,
             stageLabel: latestStage,
           });
-          activeToolMessageIdRef.current = addMessage(
-            createStatusLogMessage(describeToolAction(event.toolName), 'info'),
-          );
+          startToolActivity(event.agentRole, event.toolName, event.taskId);
           return;
         }
         if (event.type === 'tool_result') {
-          latestStage = describeStage(event.toolName);
+          latestStage = describeStage(event.toolName, event.agentRole);
+          const actorKey = createActorKey(event.agentRole, event.taskId);
+          latestStageByActor.set(actorKey, latestStage);
           recordDebugEvent('tool_result', {
+            agentRole: event.agentRole,
+            ...(event.taskId ? { taskId: event.taskId } : {}),
             toolName: event.toolName,
             ok: event.ok,
             summary: event.summary,
@@ -640,47 +1265,30 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
               changedFiles = mergeChangedFile(changedFiles, changedFile);
             }
           }
-          const toolMessageId = activeToolMessageIdRef.current;
-          const nextContent = describeToolResult(event.toolName, event.ok, event.summary);
-          const nextLevel: AgentStatusLogMessage['level'] = event.ok ? 'success' : 'error';
-          if (toolMessageId) {
-            updateMessage(toolMessageId, (previous) => {
-              if (previous.kind !== 'status_log') {
-                return previous;
-              }
-              return {
-                ...previous,
-                content: nextContent,
-                level: nextLevel,
-              };
-            });
-            activeToolMessageIdRef.current = null;
-          } else {
-            addMessage(createStatusLogMessage(nextContent, nextLevel));
+          const nextContent = describeToolResult(event.toolName, event.ok, event.summary, event.output);
+          if (!event.ok) {
+            activityStatusByActor.set(actorKey, 'failed');
           }
+          finishToolActivity(event.agentRole, event.toolName, event.ok, nextContent, event.taskId);
           return;
         }
         if (event.type === 'error') {
+          const agentRole = event.agentRole ?? 'planner';
+          const actorKey = createActorKey(agentRole, event.taskId);
           recordDebugEvent('error', {
+            agentRole,
+            ...(event.taskId ? { taskId: event.taskId } : {}),
             message: event.message,
             stageLabel: latestStage,
           });
+          activityStatusByActor.set(actorKey, 'failed');
+          addActivityStatusEntry(agentRole, '执行失败', event.message, event.taskId, 'failed');
           return;
         }
         if (event.type === 'done' && !event.content) {
-          assistantContent = assistantContent || '本轮已完成。';
           recordDebugEvent('done', {
             content: assistantContent,
             stageLabel: latestStage,
-          });
-          updateMessage(assistantMessageId, (previous) => {
-            if (previous.kind !== 'assistant_text') {
-              return previous;
-            }
-            return {
-              ...previous,
-              content: assistantContent || previous.content,
-            };
           });
           finalizeTurn(changedFiles.size > 0 ? 'completed' : 'completed_no_writes');
           return;
@@ -693,7 +1301,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             stageLabel: latestStage,
           });
           if (finalContent) {
-            updateMessage(assistantMessageId, (previous) => {
+            updateMessage(ensureAssistantMessage(), (previous) => {
               if (previous.kind !== 'assistant_text') {
                 return previous;
               }
@@ -707,34 +1315,23 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         }
       },
     }).catch((runError: unknown) => {
-      resolveAllPendingConfirmations('cancelled', '本轮已结束，删除未执行。');
-      assistantContent =
-        assistantContent
-        || (isAbortError(runError)
-          ? '本轮已取消。'
-          : `本轮执行未完整完成：${runError instanceof Error ? runError.message : '执行失败'}`);
+      resolveAllPendingConfirmations('cancelled', '本轮已结束，未执行后续计划。');
+      lastFailureReasonRef.current = runError instanceof Error ? runError.message : '执行失败';
       recordDebugEvent('run_error', {
-        message: runError instanceof Error ? runError.message : '执行失败',
+        message: lastFailureReasonRef.current,
         isAbortError: isAbortError(runError),
         stageLabel: latestStage,
       });
-      updateMessage(assistantMessageId, (previous) => {
-        if (previous.kind !== 'assistant_text') {
-          return previous;
-        }
-        return {
-          ...previous,
-          content: assistantContent || previous.content,
-        };
-      });
       finalizeTurn(isAbortError(runError) ? 'cancelled' : 'failed');
-      activeToolMessageIdRef.current = null;
+      activeToolEntryIds.clear();
     });
   }, [
     addMessage,
     draft,
     error,
     feedback.notifications,
+    handleToggleActivity,
+    handleToggleThought,
     messages,
     model,
     modelBlocked,
@@ -824,6 +1421,8 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           <AgentMessageList
             messages={messages}
             onOpenFile={handleOpenFile}
+            onToggleThought={handleToggleThought}
+            onToggleActivity={handleToggleActivity}
             onConfirmRequest={handleConfirmRequest}
             onCancelRequest={handleCancelRequest}
           />

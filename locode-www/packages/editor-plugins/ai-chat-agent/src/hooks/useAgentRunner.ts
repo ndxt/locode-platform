@@ -1,41 +1,81 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { FetchAIClient } from '@shenbi/editor-plugin-ai-chat';
-import type { AgentDisplayMessage, AgentLoopEvent } from '../agent/types';
+import type { AgentDisplayMessage, AgentExecutionPlan, AgentLoopEvent } from '../agent/types';
 import { AgentLoop, type AgentChatClient } from '../agent/agent-loop';
-import { createBuiltinSkillRegistry } from '../skills/registry';
-import { createDefaultToolRegistry } from '../tools/registry';
-import type { AgentToolInteractions } from '../tools/types';
+import { createPlannerSkillRegistry } from '../skills/registry';
+import { createDefaultToolRegistry, createPlannerToolRegistry } from '../tools/registry';
 
 function describeRunnerStatus(event: AgentLoopEvent): string | null {
   if (event.type === 'status') {
-    if (event.message === 'Analyzing request') {
-      return '理解需求';
+    const prefix =
+      event.agentRole === 'planner'
+        ? '规划专家'
+        : event.agentRole === 'page-specialist'
+          ? '页面专家'
+          : event.agentRole === 'api-specialist'
+            ? '接口专家'
+            : event.agentRole === 'model-specialist'
+              ? '模型专家'
+              : event.agentRole === 'cleanup-specialist'
+                ? '清理专家'
+                : 'AI Agent';
+    switch (event.message) {
+      case 'Planning request':
+        return '规划专家正在梳理需求与现状';
+      case 'Preparing execution plan':
+        return '规划专家正在整理执行计划';
+      case 'Repairing execution plan':
+        return '规划专家正在修正执行计划';
+      case 'Waiting for execution confirmation':
+        return '等待你确认执行';
+      case 'Executing approved plan':
+        return '正在执行已确认计划';
+      case 'Starting specialist task':
+        return `${prefix}正在执行任务`;
+      case 'Repairing specialist response':
+        return `${prefix}正在修正执行响应`;
+      default:
+        if (event.message.startsWith('Continuing planning after inspection')) {
+          return '规划专家正在继续查看当前文档';
+        }
+        if (event.message.startsWith('Continuing specialist task')) {
+          return `${prefix}正在继续执行任务`;
+        }
+        return '处理中';
     }
-    if (event.message.startsWith('Continuing after tool step')) {
-      return '整理结果';
-    }
-    return '处理中';
   }
   if (event.type === 'tool_call') {
+    const prefix =
+      event.agentRole === 'planner'
+        ? '规划专家'
+        : event.agentRole === 'page-specialist'
+          ? '页面专家'
+          : event.agentRole === 'api-specialist'
+            ? '接口专家'
+            : event.agentRole === 'model-specialist'
+              ? '模型专家'
+              : event.agentRole === 'cleanup-specialist'
+                ? '清理专家'
+                : 'AI Agent';
     switch (event.toolName) {
       case 'list_files':
-        return '检查已有文档';
+        return `${prefix}正在查看当前文档`;
       case 'read_json':
-        return '读取已有文档';
+        return `${prefix}正在读取已有文档`;
       case 'create_json_file':
-        return '创建文档';
+        return `${prefix}正在创建文档`;
       case 'delete_json_file':
-        return '删除文档';
+        return `${prefix}正在删除文档`;
       case 'modify_json':
       case 'replace_json':
-        return '更新文档';
+        return `${prefix}正在更新文档`;
       default:
         return '处理中';
     }
   }
   if (event.type === 'tool_result') {
-    return event.ok ? '整理结果' : `执行失败：${event.summary}`;
+    return event.ok ? '继续处理' : `执行失败：${event.summary}`;
   }
   if (event.type === 'error') {
     return `执行失败：${event.message}`;
@@ -43,11 +83,7 @@ function describeRunnerStatus(event: AgentLoopEvent): string | null {
   return null;
 }
 
-export function useAgentRunner(
-  pluginContext?: PluginContext,
-  client?: AgentChatClient,
-  interactions?: AgentToolInteractions,
-) {
+export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChatClient) {
   const [isRunning, setIsRunning] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -56,10 +92,11 @@ export function useAgentRunner(
     () =>
       new AgentLoop({
         client: client ?? new FetchAIClient(),
-        tools: createDefaultToolRegistry(pluginContext ?? {}, interactions),
-        skills: createBuiltinSkillRegistry(),
+        plannerTools: createPlannerToolRegistry(pluginContext ?? {}),
+        executionTools: createDefaultToolRegistry(pluginContext ?? {}),
+        plannerSkills: createPlannerSkillRegistry(),
       }),
-    [client, interactions, pluginContext],
+    [client, pluginContext],
   );
 
   const cancel = useCallback(() => {
@@ -72,13 +109,14 @@ export function useAgentRunner(
       prompt: string;
       model: string;
       thinkingEnabled: boolean;
+      requestExecutionConfirmation?: (plan: AgentExecutionPlan) => Promise<'confirmed' | 'cancelled'>;
       onEvent?: (event: AgentLoopEvent) => void;
     }) => {
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
       setIsRunning(true);
-      setStatusText('理解需求');
+      setStatusText('梳理需求与现状');
 
       try {
         return await loop.run({

@@ -1,9 +1,15 @@
 import type { ChatRequest, ThinkingConfig } from '@shenbi/ai-contracts';
 import { Conversation } from './conversation';
-import { buildSystemPrompt } from './prompt';
-import { parseToolCall } from './tool-parser';
-import type { AgentRunOptions } from './types';
-import type { SkillRegistry } from '../skills/registry';
+import { buildPlannerSystemPrompt, buildSpecialistSystemPrompt } from './prompt';
+import { parseExecutionPlan, parseToolCall } from './tool-parser';
+import type {
+  AgentExecutionPlan,
+  AgentExecutionTask,
+  AgentRunOptions,
+  AgentRuntimeRole,
+  AgentWorkerRole,
+} from './types';
+import { createSpecialistSkillRegistry, type SkillRegistry } from '../skills/registry';
 import type { ToolRegistry } from '../tools/registry';
 
 export interface AgentChatClient {
@@ -15,28 +21,56 @@ export interface AgentChatClient {
 
 export interface AgentLoopOptions {
   client: AgentChatClient;
-  tools: ToolRegistry;
-  skills: SkillRegistry;
+  plannerTools: ToolRegistry;
+  executionTools: ToolRegistry;
+  plannerSkills: SkillRegistry;
   maxIterations?: number;
 }
 
-function stripThinkingArtifacts(text: string): string {
-  const normalized = text
+function isMetaParagraph(paragraph: string): boolean {
+  return /现在应该直接(回复|回答)用户|现在需要(?:向)?用户|现在需要直接|用户要求|用户只说了|我已经完成了|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user|根据规则|这是一个读取操作|首先[,，]?\s*我应该|让我(?:先|直接|继续|再)|我(?:需要|应该|先|再)(?:先)?(?:了解|查看|确认|询问|列出|判断|检查|回复)|可以使用.*工具|<tool|execution_plan|list_files|read_json|create_json_file|modify_json|replace_json|delete_json_file/i.test(paragraph);
+}
+
+function splitParagraphs(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
+}
+
+function stripThinkTags(text: string): string {
+  return text
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/<\/think>/gi, '')
     .replace(/<think>/gi, '')
     .trim();
-  const paragraphs = normalized
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean);
-  const isMetaParagraph = (paragraph: string) =>
-    /现在应该直接(回复|回答)用户|现在需要(?:向)?用户|现在需要直接|用户要求|我已经完成了|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user/i.test(paragraph);
+}
+
+function stripThinkingArtifacts(text: string): string {
+  const normalized = stripThinkTags(text);
+  const paragraphs = splitParagraphs(normalized);
   const firstUserFacingIndex = paragraphs.findIndex((paragraph) => !isMetaParagraph(paragraph));
   if (firstUserFacingIndex >= 0) {
     return paragraphs.slice(firstUserFacingIndex).join('\n\n').trim();
   }
-  return normalized;
+  return '';
+}
+
+function extractThinkBlocks(text: string): string[] {
+  return Array.from(text.matchAll(/<think>([\s\S]*?)<\/think>/gi))
+    .map((match) => match[1]?.trim() ?? '')
+    .filter(Boolean);
+}
+
+function extractThoughtArtifacts(text: string): string {
+  const thinkBlocks = extractThinkBlocks(text);
+  const normalized = stripThinkTags(text);
+  const metaParagraphs = splitParagraphs(normalized).filter(isMetaParagraph);
+  return [...thinkBlocks, ...metaParagraphs].join('\n\n').trim();
+}
+
+function containsControlTag(text: string): boolean {
+  return /<tool\b|<execution_plan\b/i.test(text);
 }
 
 function stripLeadingClosedThinkBlocks(text: string): string | null {
@@ -73,22 +107,394 @@ function detectResponseMode(responseText: string): 'assistant' | 'tool' | 'undec
   return 'assistant';
 }
 
+function createAbortError(message: string): Error {
+  const error = new Error(message);
+  error.name = 'AbortError';
+  return error;
+}
+
+function createPlanningContinuationPrompt(toolName: string, summary: string, output: unknown) {
+  return [
+    `只读工具 "${toolName}" 已完成。`,
+    `摘要：${summary}`,
+    '结果 JSON：',
+    JSON.stringify(output, null, 2),
+    '继续规划。接下来只能再调用一个只读工具，或输出 execution_plan，或直接回答用户。',
+  ].join('\n');
+}
+
+function createBlockedMutatingToolPrompt(toolName: string) {
+  return [
+    `规划阶段不能直接执行写操作工具 "${toolName}"。`,
+    '请改为输出 execution_plan，并把本轮准备执行的全部任务列出来。',
+  ].join('\n');
+}
+
+function createExecutionFailurePrompt(task: AgentExecutionTask, message: string) {
+  return `任务 ${task.id}（${task.fileName}）执行失败：${message}`;
+}
+
+function createExecutionPlanRepairPrompt(message: string) {
+  return [
+    '你刚刚输出了 execution_plan，但其中的 JSON 不合法，暂时无法继续执行。',
+    `错误原因：${message}`,
+    '请重新输出完整且合法的 execution_plan XML。',
+    '只允许输出 <execution_plan> ... </execution_plan>，不要附带解释文字。',
+  ].join('\n');
+}
+
+function createSpecialistRepairPrompt() {
+  return [
+    '你是执行专家，不要输出 execution_plan。',
+    '请直接调用工具执行当前任务，或在无法执行时直接简短说明原因。',
+  ].join('\n');
+}
+
+function createMissingTaskExecutionPrompt(task: AgentExecutionTask) {
+  return [
+    `你还没有真正执行任务 ${task.id}（${task.fileName}）。`,
+    '当前任务不是纯分析任务，不能只给口头说明。',
+    '请继续调用合适的工具真实完成这个任务；如果缺少上下文，可以先使用 list_files 或 read_json。',
+  ].join('\n');
+}
+
+function describeSpecialistRole(role: AgentWorkerRole): string {
+  switch (role) {
+    case 'page-specialist':
+      return '页面专家';
+    case 'api-specialist':
+      return '接口专家';
+    case 'model-specialist':
+      return '模型专家';
+    case 'cleanup-specialist':
+      return '清理专家';
+  }
+}
+
+function createTaskPrompt(originalPrompt: string, plan: AgentExecutionPlan, task: AgentExecutionTask): string {
+  return [
+    `原始用户需求：${originalPrompt}`,
+    `本轮计划摘要：${plan.summary}`,
+    `你的身份：${describeSpecialistRole(task.owner)}`,
+    '当前只需要完成下面这个已确认任务：',
+    JSON.stringify(task, null, 2),
+    '请根据这个任务简报和当前工作区状态，决定具体文件内容并真实执行工具。',
+    '如果需要查看现有文档，可以先 list_files 或 read_json。',
+    '不要输出 execution_plan。',
+  ].join('\n');
+}
+
+function createDependencyFailurePrompt(task: AgentExecutionTask, failedDependencies: string[]) {
+  return `任务 ${task.id}（${task.fileName}）因依赖失败未执行：${failedDependencies.join('、')}`;
+}
+
+function sortTasksByDependency(tasks: AgentExecutionTask[]): AgentExecutionTask[] {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const ordered: AgentExecutionTask[] = [];
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+
+  const visit = (task: AgentExecutionTask) => {
+    if (visited.has(task.id)) {
+      return;
+    }
+    if (visiting.has(task.id)) {
+      ordered.push(task);
+      visited.add(task.id);
+      return;
+    }
+    visiting.add(task.id);
+    for (const dependency of task.dependsOn ?? []) {
+      const dependentTask = byId.get(dependency);
+      if (dependentTask) {
+        visit(dependentTask);
+      }
+    }
+    visiting.delete(task.id);
+    visited.add(task.id);
+    ordered.push(task);
+  };
+
+  for (const task of tasks) {
+    visit(task);
+  }
+
+  return ordered.filter((task, index, list) => list.findIndex((candidate) => candidate.id === task.id) === index);
+}
+
+function getSpecialistToolRegistry(executionTools: ToolRegistry, role: AgentWorkerRole): ToolRegistry {
+  switch (role) {
+    case 'page-specialist':
+    case 'api-specialist':
+    case 'model-specialist':
+      return executionTools.subset(['list_files', 'read_json', 'create_json_file', 'replace_json', 'modify_json']);
+    case 'cleanup-specialist':
+      return executionTools.subset(['list_files', 'read_json', 'delete_json_file']);
+  }
+}
+
+interface StreamResponseOptions extends Pick<AgentRunOptions, 'signal' | 'onEvent'> {
+  agentRole: AgentRuntimeRole;
+  taskId?: string;
+  emitAssistantDeltas: boolean;
+}
+
 export class AgentLoop {
   private readonly client: AgentChatClient;
-  private readonly tools: ToolRegistry;
-  private readonly skills: SkillRegistry;
+  private readonly plannerTools: ToolRegistry;
+  private readonly executionTools: ToolRegistry;
+  private readonly plannerSkills: SkillRegistry;
   private readonly maxIterations: number;
 
   constructor(options: AgentLoopOptions) {
     this.client = options.client;
-    this.tools = options.tools;
-    this.skills = options.skills;
+    this.plannerTools = options.plannerTools;
+    this.executionTools = options.executionTools;
+    this.plannerSkills = options.plannerSkills;
     this.maxIterations = options.maxIterations ?? 10;
+  }
+
+  private emitStatus(
+    options: Pick<AgentRunOptions, 'onEvent'>,
+    agentRole: AgentRuntimeRole,
+    message: string,
+    taskId?: string,
+  ) {
+    options.onEvent?.({
+      type: 'status',
+      agentRole,
+      ...(taskId ? { taskId } : {}),
+      message,
+    });
+  }
+
+  private async streamResponse(
+    request: ChatRequest,
+    options: StreamResponseOptions,
+  ) {
+    let responseText = '';
+    let streamedAssistantText = '';
+    let streamedThoughtText = '';
+    let responseMode: 'assistant' | 'tool' | 'undecided' = 'undecided';
+    let resetAssistantText = false;
+
+    for await (const chunk of this.client.chatStream(
+      request,
+      { ...(options.signal ? { signal: options.signal } : {}) },
+    )) {
+      responseText += chunk.delta;
+      const nextThoughtText = extractThoughtArtifacts(responseText);
+      if (nextThoughtText.startsWith(streamedThoughtText)) {
+        const thoughtDelta = nextThoughtText.slice(streamedThoughtText.length);
+        if (thoughtDelta) {
+          streamedThoughtText = nextThoughtText;
+          options.onEvent?.({
+            type: 'thought_delta',
+            agentRole: options.agentRole,
+            ...(options.taskId ? { taskId: options.taskId } : {}),
+            delta: thoughtDelta,
+          });
+        }
+      }
+      if (containsControlTag(responseText)) {
+        if (streamedAssistantText && !resetAssistantText && options.emitAssistantDeltas) {
+          options.onEvent?.({
+            type: 'assistant_reset',
+          });
+          resetAssistantText = true;
+          streamedAssistantText = '';
+        }
+        responseMode = 'tool';
+        continue;
+      }
+      if (responseMode !== 'tool') {
+        responseMode = detectResponseMode(responseText);
+        if (responseMode === 'assistant' && options.emitAssistantDeltas) {
+          const nextAssistantText = stripThinkingArtifacts(responseText);
+          if (nextAssistantText.startsWith(streamedAssistantText)) {
+            const delta = nextAssistantText.slice(streamedAssistantText.length);
+            if (delta) {
+              streamedAssistantText = nextAssistantText;
+              options.onEvent?.({
+                type: 'assistant_delta',
+                delta,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      responseText,
+      streamedAssistantText,
+      streamedThoughtText,
+    };
+  }
+
+  private async executeTool(
+    registry: ToolRegistry,
+    toolName: string,
+    input: Record<string, unknown>,
+    options: Pick<AgentRunOptions, 'onEvent'>,
+    agentRole: AgentRuntimeRole,
+    taskId?: string,
+  ) {
+    options.onEvent?.({
+      type: 'tool_call',
+      agentRole,
+      ...(taskId ? { taskId } : {}),
+      toolName,
+      input,
+    });
+    const result = await registry.execute(toolName, input);
+    options.onEvent?.({
+      type: 'tool_result',
+      agentRole,
+      ...(taskId ? { taskId } : {}),
+      toolName,
+      ok: true,
+      summary: result.summary,
+      ...(result.output !== undefined ? { output: result.output } : {}),
+    });
+    return result;
+  }
+
+  private async runSpecialistTask(
+    task: AgentExecutionTask,
+    plan: AgentExecutionPlan,
+    options: AgentRunOptions,
+  ): Promise<string> {
+    const tools = getSpecialistToolRegistry(this.executionTools, task.owner);
+    const skills = createSpecialistSkillRegistry(task.owner);
+    const conversation = new Conversation(buildSpecialistSystemPrompt(task.owner, skills, tools));
+    conversation.addUserMessage(createTaskPrompt(options.prompt, plan, task));
+
+    const thinking: ThinkingConfig = {
+      type: options.thinkingEnabled ? 'enabled' : 'disabled',
+    };
+    let hasExecutedMutatingTool = false;
+
+    for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
+      this.emitStatus(
+        options,
+        task.owner,
+        iteration === 0 ? 'Starting specialist task' : `Continuing specialist task ${iteration}`,
+        task.id,
+      );
+      const { responseText, streamedThoughtText } = await this.streamResponse(
+        {
+          messages: conversation.toChatMessages(),
+          model: options.model,
+          thinking,
+          stream: true,
+        },
+        {
+          ...(options.signal ? { signal: options.signal } : {}),
+          ...(options.onEvent ? { onEvent: options.onEvent } : {}),
+          agentRole: task.owner,
+          taskId: task.id,
+          emitAssistantDeltas: false,
+        },
+      );
+
+      if (streamedThoughtText) {
+        options.onEvent?.({
+          type: 'thought_complete',
+          agentRole: task.owner,
+          taskId: task.id,
+          summary: '已完成思考过程，点击查看',
+        });
+      }
+
+      if (/<execution_plan\b/i.test(responseText)) {
+        conversation.addUserMessage(createSpecialistRepairPrompt());
+        this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+        continue;
+      }
+
+      const parsedToolCall = parseToolCall(responseText);
+      if (!parsedToolCall) {
+        const finalText = stripThinkingArtifacts(responseText);
+        if (!hasExecutedMutatingTool) {
+          conversation.addUserMessage(createMissingTaskExecutionPrompt(task));
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
+        if (finalText) {
+          conversation.addAssistantMessage(finalText);
+        }
+        return finalText;
+      }
+
+      try {
+        const result = await this.executeTool(
+          tools,
+          parsedToolCall.name,
+          parsedToolCall.input,
+          options,
+          task.owner,
+          task.id,
+        );
+        if (!['list_files', 'read_json'].includes(parsedToolCall.name)) {
+          hasExecutedMutatingTool = true;
+        }
+        conversation.addToolObservation(parsedToolCall.name, result.summary, result.output);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Tool execution failed';
+        options.onEvent?.({
+          type: 'tool_result',
+          agentRole: task.owner,
+          taskId: task.id,
+          toolName: parsedToolCall.name,
+          ok: false,
+          summary: message,
+          output: { error: message },
+        });
+        throw new Error(createExecutionFailurePrompt(task, message));
+      }
+    }
+
+    throw new Error(`任务 ${task.id}（${task.fileName}）超过最大执行轮次`);
+  }
+
+  private async executePlan(plan: AgentExecutionPlan, options: AgentRunOptions) {
+    const orderedTasks = sortTasksByDependency(plan.tasks);
+    const succeeded = new Set<string>();
+    const failed = new Map<string, string>();
+
+    for (const task of orderedTasks) {
+      const failedDependencies = (task.dependsOn ?? []).filter((dependency) => failed.has(dependency));
+      if (failedDependencies.length > 0) {
+        const message = createDependencyFailurePrompt(task, failedDependencies);
+        failed.set(task.id, message);
+        options.onEvent?.({ type: 'error', message, agentRole: task.owner, taskId: task.id });
+        continue;
+      }
+
+      try {
+        await this.runSpecialistTask(task, plan, options);
+        succeeded.add(task.id);
+      } catch (error) {
+        failed.set(task.id, error instanceof Error ? error.message : '任务执行失败');
+        options.onEvent?.({
+          type: 'error',
+          message: failed.get(task.id) ?? '任务执行失败',
+          agentRole: task.owner,
+          taskId: task.id,
+        });
+      }
+    }
+
+    if (failed.size > 0) {
+      throw new Error(Array.from(failed.values()).join('；'));
+    }
+    return succeeded;
   }
 
   async run(options: AgentRunOptions): Promise<string> {
     const conversation = new Conversation(
-      buildSystemPrompt(this.skills, this.tools),
+      buildPlannerSystemPrompt(this.plannerSkills, this.plannerTools),
       options.history,
     );
     conversation.addUserMessage(options.prompt);
@@ -98,40 +504,63 @@ export class AgentLoop {
     };
 
     for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
-      options.onEvent?.({
-        type: 'status',
-        message: iteration === 0 ? 'Analyzing request' : `Continuing after tool step ${iteration}`,
-      });
-
-      let responseText = '';
-      let streamedAssistantText = '';
-      let responseMode: 'assistant' | 'tool' | 'undecided' = 'undecided';
-      for await (const chunk of this.client.chatStream(
+      this.emitStatus(
+        options,
+        'planner',
+        iteration === 0 ? 'Planning request' : `Continuing planning after inspection ${iteration}`,
+      );
+      const { responseText, streamedAssistantText, streamedThoughtText } = await this.streamResponse(
         {
           messages: conversation.toChatMessages(),
           model: options.model,
           thinking,
           stream: true,
         },
-        { ...(options.signal ? { signal: options.signal } : {}) },
-      )) {
-        responseText += chunk.delta;
-        if (responseMode !== 'tool') {
-          responseMode = detectResponseMode(responseText);
-          if (responseMode === 'assistant') {
-            const nextAssistantText = stripThinkingArtifacts(responseText);
-            if (nextAssistantText.startsWith(streamedAssistantText)) {
-              const delta = nextAssistantText.slice(streamedAssistantText.length);
-              if (delta) {
-                streamedAssistantText = nextAssistantText;
-                options.onEvent?.({
-                  type: 'assistant_delta',
-                  delta,
-                });
-              }
-            }
-          }
+        {
+          ...(options.signal ? { signal: options.signal } : {}),
+          ...(options.onEvent ? { onEvent: options.onEvent } : {}),
+          agentRole: 'planner',
+          emitAssistantDeltas: true,
+        },
+      );
+
+      if (streamedThoughtText) {
+        options.onEvent?.({
+          type: 'thought_complete',
+          agentRole: 'planner',
+          summary: '已完成思考过程，点击查看',
+        });
+      }
+
+      let parsedExecutionPlan = null;
+      try {
+        parsedExecutionPlan = parseExecutionPlan(responseText);
+      } catch (error) {
+        if (/<execution_plan\b/i.test(responseText)) {
+          const message = error instanceof Error ? error.message : 'Execution plan is invalid';
+          conversation.addUserMessage(createExecutionPlanRepairPrompt(message));
+          this.emitStatus(options, 'planner', 'Repairing execution plan');
+          continue;
         }
+        throw error;
+      }
+
+      if (parsedExecutionPlan) {
+        conversation.addAssistantMessage(parsedExecutionPlan.raw);
+        if (!options.requestExecutionConfirmation) {
+          throw new Error('Execution confirmation callback is unavailable');
+        }
+
+        this.emitStatus(options, 'planner', 'Waiting for execution confirmation');
+        const confirmation = await options.requestExecutionConfirmation(parsedExecutionPlan.plan);
+        if (confirmation !== 'confirmed') {
+          throw createAbortError('Execution plan cancelled');
+        }
+
+        this.emitStatus(options, 'planner', 'Executing approved plan');
+        await this.executePlan(parsedExecutionPlan.plan, options);
+        options.onEvent?.({ type: 'done', content: '' });
+        return '';
       }
 
       const parsedToolCall = parseToolCall(responseText);
@@ -159,27 +588,35 @@ export class AgentLoop {
       }
 
       conversation.addAssistantMessage(parsedToolCall.raw);
-      options.onEvent?.({
-        type: 'tool_call',
-        toolName: parsedToolCall.name,
-        input: parsedToolCall.input,
-      });
+      if (!['list_files', 'read_json'].includes(parsedToolCall.name)) {
+        conversation.addToolObservation(
+          parsedToolCall.name,
+          'Planning stage blocked a mutating tool call.',
+          { guidance: createBlockedMutatingToolPrompt(parsedToolCall.name) },
+        );
+        this.emitStatus(options, 'planner', 'Preparing execution plan');
+        continue;
+      }
 
       try {
-        const result = await this.tools.execute(parsedToolCall.name, parsedToolCall.input);
-        conversation.addToolObservation(parsedToolCall.name, result.summary, result.output);
-        options.onEvent?.({
-          type: 'tool_result',
-          toolName: parsedToolCall.name,
-          ok: true,
-          summary: result.summary,
-          ...(result.output !== undefined ? { output: result.output } : {}),
-        });
+        const result = await this.executeTool(
+          this.plannerTools,
+          parsedToolCall.name,
+          parsedToolCall.input,
+          options,
+          'planner',
+        );
+        conversation.addUserMessage(
+          createPlanningContinuationPrompt(parsedToolCall.name, result.summary, result.output),
+        );
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Tool execution failed';
-        conversation.addToolObservation(parsedToolCall.name, message, { error: message });
+        conversation.addUserMessage(
+          createPlanningContinuationPrompt(parsedToolCall.name, message, { error: message }),
+        );
         options.onEvent?.({
           type: 'tool_result',
+          agentRole: 'planner',
           toolName: parsedToolCall.name,
           ok: false,
           summary: message,
@@ -188,7 +625,7 @@ export class AgentLoop {
       }
     }
 
-    const timeoutMessage = 'Agent stopped after reaching the maximum number of tool iterations';
+    const timeoutMessage = 'Agent stopped after reaching the maximum number of planning iterations';
     options.onEvent?.({ type: 'error', message: timeoutMessage });
     throw new Error(timeoutMessage);
   }

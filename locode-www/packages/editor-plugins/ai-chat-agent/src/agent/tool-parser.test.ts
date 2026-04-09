@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseToolCall } from './tool-parser';
+import { parseExecutionPlan, parseToolCall } from './tool-parser';
 
 describe('parseToolCall', () => {
   it('parses a tool call block', () => {
@@ -24,5 +24,43 @@ describe('parseToolCall', () => {
         name: 'user',
       },
     });
+  });
+});
+
+describe('parseExecutionPlan', () => {
+  it('parses an execution plan block', () => {
+    const parsed = parseExecutionPlan(
+      '<execution_plan>\n{"summary":"准备创建订单页。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json.txt","purpose":"列表页","acceptanceCriteria":["存在订单列表页文档","列表页包含订单字段列"]}]}\n</execution_plan>',
+    );
+
+    expect(parsed).toEqual({
+      raw: '<execution_plan>\n{"summary":"准备创建订单页。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json.txt","purpose":"列表页","acceptanceCriteria":["存在订单列表页文档","列表页包含订单字段列"]}]}\n</execution_plan>',
+      plan: {
+        summary: '准备创建订单页。',
+        tasks: [
+          {
+            id: 'task-page-orders',
+            owner: 'page-specialist',
+            action: 'create',
+            docType: 'page',
+            fileName: 'orders.page.json.txt',
+            purpose: '列表页',
+            acceptanceCriteria: ['存在订单列表页文档', '列表页包含订单字段列'],
+          },
+        ],
+      },
+    });
+  });
+
+  it('returns null for plain assistant text', () => {
+    expect(parseExecutionPlan('已整理出执行计划。')).toBeNull();
+  });
+
+  it('rejects the deprecated steps format', () => {
+    expect(() =>
+      parseExecutionPlan(
+        '<execution_plan>\n{"summary":"旧格式","steps":[{"toolName":"create_json_file"}]}\n</execution_plan>',
+      ),
+    ).toThrow('Execution plan uses deprecated steps format');
   });
 });

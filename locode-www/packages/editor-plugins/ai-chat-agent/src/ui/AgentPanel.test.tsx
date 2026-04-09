@@ -42,7 +42,7 @@ function mockModelList() {
 }
 
 describe('AgentPanel', () => {
-  it('shows onboarding, renders a turn summary, and opens generated files', async () => {
+  it('shows an execution plan confirmation before creating files and renders a single final result message', async () => {
     mockModelList();
 
     const persistence = createPersistence();
@@ -62,8 +62,9 @@ describe('AgentPanel', () => {
     } satisfies PluginContext;
 
     const responses = [
-      '<tool name="create_json_file">\n{"docType":"page","baseName":"orders","content":{"name":"orders"}}\n</tool>',
-      '已创建 `orders.page.json.txt`。',
+      '<execution_plan>\n{"summary":"准备创建订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json.txt","purpose":"创建订单列表页面文档","acceptanceCriteria":["生成 orders.page.json.txt","页面结构能表达订单列表场景"]}]}\n</execution_plan>',
+      '<think>根据任务简报创建订单页面文档</think>\n<tool name="create_json_file">\n{"docType":"page","baseName":"orders","content":{"name":"orders"}}\n</tool>',
+      '已完成订单页面文档创建。',
     ];
     const client: AgentChatClient = {
       chatStream: vi.fn(async function* () {
@@ -71,47 +72,42 @@ describe('AgentPanel', () => {
       }),
     };
 
-    const { container } = render(<AgentPanel pluginContext={pluginContext} client={client} />);
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
 
     await waitFor(() => {
       expect(screen.getByRole('combobox')).toHaveValue('demo-model');
     });
 
-    expect(screen.getByText('直接描述你想创建或修改的业务需求。')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.change(screen.getByRole('textbox'), {
       target: { value: '创建一个订单页面文档' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
     await waitFor(() => {
-      expect(screen.getByText('已创建 `orders.page.json.txt`。')).toBeInTheDocument();
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+      expect(screen.getByText('准备创建订单页面文档。')).toBeInTheDocument();
+      expect(screen.getByText('orders.page.json.txt')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('本轮总结')).toBeInTheDocument();
-    expect(screen.getByText('以下总结基于本轮真实创建、修改或删除的 shadow docs。')).toBeInTheDocument();
-    expect(screen.getByText(/ai-agent-turn-.*\.json/)).toBeInTheDocument();
-    expect(container.textContent?.indexOf('已完成文档创建：Created orders.page.json.txt')).toBeLessThan(
-      container.textContent?.indexOf('本轮总结') ?? Number.POSITIVE_INFINITY,
-    );
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'orders.page.json.txt' }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/已完成创建 1 个页面文档。[\s\S]*已创建：[\s\S]*orders\.page\.json\.txt/),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/调试日志：ai-agent-turn-.*\.json/)).toBeInTheDocument();
+      expect(screen.getAllByText(/执行过程/).length).toBeGreaterThan(0);
+    });
 
-    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: 'created-orders-page' });
-    expect(persistence.setJSON).toHaveBeenCalled();
-    expect(persistence.setJSON).toHaveBeenCalledWith(
-      'ai-chat-agent',
-      expect.stringMatching(/^debug-log:ai-agent-turn-.*\.json$/),
-      expect.objectContaining({
-        prompt: '创建一个订单页面文档',
-        model: 'demo-model',
-        thinkingEnabled: true,
-        result: expect.objectContaining({
-          status: 'completed',
-        }),
-      }),
+    expect(screen.queryByText('本轮总结')).not.toBeInTheDocument();
+    expect(screen.queryByText('结果')).not.toBeInTheDocument();
+    expect(pluginContext.filesystem.createFile).toHaveBeenCalledWith(
+      'orders.page.json.txt',
+      'db',
+      { name: 'orders' },
+      undefined,
     );
+    expect(execute).not.toHaveBeenCalledWith('tab.open', { fileId: 'created-orders-page' });
   });
 
   it('confirms before clearing conversation', async () => {
@@ -163,7 +159,7 @@ describe('AgentPanel', () => {
     expect(screen.getByText('已回复。')).toBeInTheDocument();
   });
 
-  it('uses an in-chat confirmation card before deleting and deletes through fs.deleteNode', async () => {
+  it('uses the same execution plan confirmation flow before deleting and deletes through fs.deleteNode', async () => {
     mockModelList();
 
     const persistence = createPersistence();
@@ -187,8 +183,9 @@ describe('AgentPanel', () => {
       },
     } satisfies PluginContext;
     const responses = [
-      '<tool name="delete_json_file">\n{"name":"orders.page.json.txt"}\n</tool>',
-      '已删除 `orders.page.json.txt`。',
+      '<execution_plan>\n{"summary":"准备删除订单页面文档。","tasks":[{"id":"task-delete-orders","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"orders.page.json.txt","purpose":"删除旧页面文档","acceptanceCriteria":["删除 orders.page.json.txt","删除后不再保留对应 tab"]}]}\n</execution_plan>',
+      '<think>确认删除目标后执行删除</think>\n<tool name="delete_json_file">\n{"name":"orders.page.json.txt"}\n</tool>',
+      '已删除订单页面文档。',
     ];
     const client: AgentChatClient = {
       chatStream: vi.fn(async function* () {
@@ -208,26 +205,110 @@ describe('AgentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
     await waitFor(() => {
-      expect(screen.getByText('删除确认')).toBeInTheDocument();
-      expect(screen.getByText('orders.page.json.txt')).toBeInTheDocument();
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+      expect(screen.getByText('准备删除订单页面文档。')).toBeInTheDocument();
     });
 
     expect(pluginContext.dialogs.confirm).not.toHaveBeenCalled();
-    expect(execute).not.toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'page-file' });
-
-    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
 
     await waitFor(() => {
       expect(execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'page-file' });
-      expect(screen.getByText('已删除 `orders.page.json.txt`。')).toBeInTheDocument();
+      expect(screen.getByText(/已完成删除 1 个页面文档。/)).toBeInTheDocument();
     });
 
     expect(pluginContext.filesystem.deleteFile).not.toHaveBeenCalled();
-    expect(screen.getByText('本轮已删除 1 个页面文档。')).toBeInTheDocument();
-    expect(screen.getByText('删除文档')).toBeInTheDocument();
+    expect(screen.queryByText('本轮总结')).not.toBeInTheDocument();
   });
 
-  it('normalizes legacy stored messages into the new message model', async () => {
+  it('shows a visible thought trace even when the thinking toggle is off and collapses it after completion', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: '<think>先确认要删除哪些文档</think>\n请明确要删除哪些文件？' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '删除' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('规划专家 · 思考过程')).toBeInTheDocument();
+      expect(screen.getByText('已完成思考过程，点击查看')).toBeInTheDocument();
+      expect(screen.getByText('请明确要删除哪些文件？')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('先确认要删除哪些文档')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '展开思考' }));
+    expect(
+      screen.getByText((_, element) => element?.textContent === '先确认要删除哪些文档'),
+    ).toBeInTheDocument();
+  });
+
+  it('creates a new thought card after each tool round instead of reusing one card for the whole turn', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const responses = [
+      '<think>先看看当前有没有现成页面</think>\n<tool name="list_files">\n{"docType":"page"}\n</tool>',
+      '<think>已经确认没有现成页面，下一步向用户确认计划</think>\n请确认是否创建商机相关文档？',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '做一个商机管理系统' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('规划专家 · 思考过程')).toHaveLength(2);
+      expect(screen.getAllByText('已完成思考过程，点击查看')).toHaveLength(2);
+      expect(screen.getByText('规划专家 · 执行过程')).toBeInTheDocument();
+      expect(screen.getByText('请确认是否创建商机相关文档？')).toBeInTheDocument();
+    });
+  });
+
+  it('keeps legacy summary messages readable after session hydration', async () => {
     mockModelList();
 
     const persistence = createPersistence({

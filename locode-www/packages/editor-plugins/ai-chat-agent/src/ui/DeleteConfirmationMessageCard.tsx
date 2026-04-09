@@ -1,4 +1,4 @@
-import type { AgentConfirmationRequestMessage } from '../agent/types';
+import type { AgentConfirmationRequestMessage, AgentPlanTarget } from '../agent/types';
 
 interface DeleteConfirmationMessageCardProps {
   message: AgentConfirmationRequestMessage;
@@ -16,45 +16,105 @@ function describeState(message: AgentConfirmationRequestMessage): string {
   return '待确认';
 }
 
+function describeChange(change: AgentPlanTarget['change']): string {
+  if (change === 'created') {
+    return '新增';
+  }
+  if (change === 'deleted') {
+    return '删除';
+  }
+  return '修改';
+}
+
+function describeDocType(docType: AgentPlanTarget['docType']): string {
+  if (docType === 'page') {
+    return 'Page';
+  }
+  if (docType === 'api') {
+    return 'API';
+  }
+  if (docType === 'model') {
+    return 'Model';
+  }
+  return 'Doc';
+}
+
+function describeOwner(owner?: AgentPlanTarget['owner']): string | null {
+  if (owner === 'page-specialist') {
+    return '页面专家';
+  }
+  if (owner === 'api-specialist') {
+    return '接口专家';
+  }
+  if (owner === 'model-specialist') {
+    return '模型专家';
+  }
+  if (owner === 'cleanup-specialist') {
+    return '清理专家';
+  }
+  return null;
+}
+
+function isDangerousConfirmation(message: AgentConfirmationRequestMessage): boolean {
+  if (message.requestType === 'delete_shadow_docs') {
+    return true;
+  }
+  return message.targets.some((target) => target.change === 'deleted');
+}
+
 export function DeleteConfirmationMessageCard({
   message,
   onConfirm,
   onCancel,
 }: DeleteConfirmationMessageCardProps) {
+  const isDangerous = isDangerousConfirmation(message);
   return (
-    <div className="max-w-[92%] rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-[12px] text-text-primary">
+    <div className="max-w-[92%] rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 text-[12px] text-text-primary">
       <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wider text-text-secondary">
         <span>{message.title}</span>
         <span>{describeState(message)}</span>
       </div>
       <div className="text-[12px] leading-5">{message.description}</div>
-      <div className="mt-2 flex flex-col gap-1 rounded border border-border-ide bg-bg-panel px-3 py-2">
+      <div className="mt-2 rounded border border-border-ide bg-bg-panel px-2.5 py-2">
         {message.targets.map((target) => (
-          <div key={target.fileId} className="truncate text-[12px] text-text-primary">
-            {target.name}
+          <div key={`${target.change}-${target.name}`} className="min-w-0 py-0.5">
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-secondary">
+              <span>{describeChange(target.change)}</span>
+              <span>{describeDocType(target.docType)}</span>
+              {describeOwner(target.owner) ? <span>{describeOwner(target.owner)}</span> : null}
+            </div>
+            <div className="truncate text-[12px] text-text-primary">{target.name}</div>
+            {target.purpose ? (
+              <div className="truncate text-[11px] text-text-secondary">{target.purpose}</div>
+            ) : null}
+            {target.acceptanceCriteria?.slice(0, 2).map((criterion) => (
+              <div key={criterion} className="truncate text-[11px] text-text-secondary">
+                {criterion}
+              </div>
+            ))}
           </div>
         ))}
       </div>
-      <div className="mt-2 text-[11px] leading-5 text-text-secondary">
-        删除后不可恢复，当前只会删除这些 shadow docs。
-      </div>
+      {message.note ? (
+        <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.note}</div>
+      ) : null}
       {message.resultMessage ? (
         <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.resultMessage}</div>
       ) : null}
       {message.state === 'pending' ? (
-        <div className="mt-3 flex items-center justify-end gap-2">
+        <div className="mt-2.5 flex items-center justify-end gap-2">
           <button
             type="button"
-            className="rounded border border-border-ide px-3 py-1.5 text-[12px] text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
+            className="rounded border border-border-ide px-2.5 py-1 text-[12px] text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
             onClick={() => onCancel(message.id)}
           >
             {message.cancelLabel}
           </button>
           <button
             type="button"
-            className="rounded px-3 py-1.5 text-[12px] transition-opacity hover:opacity-90"
+            className="rounded px-2.5 py-1 text-[12px] transition-opacity hover:opacity-90"
             style={{
-              background: 'var(--color-danger)',
+              background: isDangerous ? 'var(--color-danger)' : 'var(--color-primary)',
               color: 'var(--color-text-inverse)',
             }}
             onClick={() => onConfirm(message.id)}

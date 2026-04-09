@@ -1,6 +1,16 @@
-import type { ParsedToolCall } from './types';
+import type {
+  AgentExecutionTask,
+  AgentTaskAction,
+  AgentPlanTarget,
+  AgentSummaryChangeKind,
+  AgentSummaryDocType,
+  AgentWorkerRole,
+  ParsedExecutionPlan,
+  ParsedToolCall,
+} from './types';
 
 const TOOL_CALL_PATTERN = /<tool\s+name="([^"]+)"\s*>([\s\S]*?)<\/tool>/i;
+const EXECUTION_PLAN_PATTERN = /<execution_plan\s*>([\s\S]*?)<\/execution_plan>/i;
 
 function stripCodeFence(text: string): string {
   const trimmed = text.trim();
@@ -66,7 +76,7 @@ function closeBalancedJsonObject(source: string): string {
   return `${result}${closers.reverse().join('')}`;
 }
 
-function parseToolInput(name: string, rawInput: string): Record<string, unknown> {
+function parseJsonObject(name: string, rawInput: string, label: string): Record<string, unknown> {
   const normalized = stripCodeFence(rawInput);
   const attempts = [normalized, closeBalancedJsonObject(normalized)];
 
@@ -81,7 +91,125 @@ function parseToolInput(name: string, rawInput: string): Record<string, unknown>
     }
   }
 
-  throw new Error(`Tool "${name}" input must be a valid JSON object`);
+  throw new Error(`${label} "${name}" input must be a valid JSON object`);
+}
+
+function parseToolInput(name: string, rawInput: string): Record<string, unknown> {
+  return parseJsonObject(name, rawInput, 'Tool');
+}
+
+function normalizeDocType(value: unknown): AgentSummaryDocType {
+  return value === 'page' || value === 'api' || value === 'model' || value === 'unknown'
+    ? value
+    : 'unknown';
+}
+
+function normalizeChange(value: unknown): AgentSummaryChangeKind {
+  return value === 'created' || value === 'modified' || value === 'deleted'
+    ? value
+    : 'modified';
+}
+
+function normalizeTaskAction(value: unknown): AgentTaskAction | null {
+  return value === 'create' || value === 'modify' || value === 'delete'
+    ? value
+    : null;
+}
+
+function normalizeWorkerRole(value: unknown): AgentWorkerRole | null {
+  return value === 'page-specialist'
+    || value === 'api-specialist'
+    || value === 'model-specialist'
+    || value === 'cleanup-specialist'
+    ? value
+    : null;
+}
+
+function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan'] {
+  const parsed = parseJsonObject('execution_plan', rawInput, 'Execution plan');
+  if (Array.isArray((parsed as { steps?: unknown }).steps)) {
+    throw new Error('Execution plan uses deprecated steps format; use tasks instead');
+  }
+  const summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : '';
+  const tasksValue = Array.isArray((parsed as { tasks?: unknown }).tasks)
+    ? (parsed as { tasks: unknown[] }).tasks
+    : [];
+  if (!summary) {
+    throw new Error('Execution plan requires summary');
+  }
+  if (tasksValue.length === 0) {
+    throw new Error('Execution plan requires at least one task');
+  }
+
+  const tasks = tasksValue.flatMap((task) => {
+    if (!task || typeof task !== 'object') {
+      return [];
+    }
+    const id = typeof (task as { id?: unknown }).id === 'string'
+      ? (task as { id: string }).id.trim()
+      : '';
+    const owner = normalizeWorkerRole((task as { owner?: unknown }).owner);
+    const action = normalizeTaskAction((task as { action?: unknown }).action);
+    const docType = normalizeDocType((task as { docType?: unknown }).docType);
+    const fileName = typeof (task as { fileName?: unknown }).fileName === 'string'
+      ? (task as { fileName: string }).fileName.trim()
+      : '';
+    const purpose = typeof (task as { purpose?: unknown }).purpose === 'string'
+      ? (task as { purpose: string }).purpose.trim()
+      : '';
+    const acceptanceCriteria = Array.isArray((task as { acceptanceCriteria?: unknown }).acceptanceCriteria)
+      ? (task as { acceptanceCriteria: unknown[] }).acceptanceCriteria.filter(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0,
+      )
+      : [];
+    const dependsOn = Array.isArray((task as { dependsOn?: unknown }).dependsOn)
+      ? (task as { dependsOn: unknown[] }).dependsOn.filter(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0,
+      )
+      : [];
+    const contextHints = Array.isArray((task as { contextHints?: unknown }).contextHints)
+      ? (task as { contextHints: unknown[] }).contextHints.filter(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0,
+      )
+      : [];
+    if (
+      !id
+      || !owner
+      || !action
+      || (docType !== 'page' && docType !== 'api' && docType !== 'model')
+      || !fileName
+      || acceptanceCriteria.length === 0
+    ) {
+      return [];
+    }
+    const normalizedTask: AgentExecutionTask = {
+      id,
+      owner,
+      action,
+      docType,
+      fileName,
+      acceptanceCriteria,
+      ...(purpose ? { purpose } : {}),
+      ...(dependsOn.length > 0 ? { dependsOn } : {}),
+      ...(contextHints.length > 0 ? { contextHints } : {}),
+    };
+    return [normalizedTask];
+  });
+  if (tasks.length === 0) {
+    throw new Error('Execution plan requires at least one valid task');
+  }
+
+  return {
+    summary,
+    tasks,
+    ...(Array.isArray(parsed.nextSuggestions)
+      ? {
+        nextSuggestions: parsed.nextSuggestions.filter(
+          (value): value is string => typeof value === 'string' && value.trim().length > 0,
+        ),
+      }
+      : {}),
+  };
 }
 
 export function parseToolCall(responseText: string): ParsedToolCall | null {
@@ -99,6 +227,24 @@ export function parseToolCall(responseText: string): ParsedToolCall | null {
   return {
     name,
     input: parseToolInput(name, rawInput),
+    raw: match[0],
+  };
+}
+
+export function parseExecutionPlan(responseText: string): ParsedExecutionPlan | null {
+  const match = EXECUTION_PLAN_PATTERN.exec(responseText);
+  if (!match) {
+    return null;
+  }
+
+  const rawInput = match[1];
+  if (rawInput === undefined) {
+    return null;
+  }
+
+  const plan = parseExecutionPlanObject(rawInput);
+  return {
+    plan,
     raw: match[0],
   };
 }
