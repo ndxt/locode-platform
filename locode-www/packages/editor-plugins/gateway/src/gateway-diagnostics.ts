@@ -1,0 +1,382 @@
+import type {
+  DiagnosticProviderContext,
+  DiagnosticProviderContribution,
+  EditorDiagnostic,
+  EditorDiagnosticAnchor,
+} from '@shenbi/editor-plugin-api';
+import { applyGatewayMetaToDocument, isHttpGatewayTaskType } from './backend-flow';
+import { buildGatewayContextProjection, getSchemaPathSegments, isGatewaySchemaPathValid } from './gateway-context';
+import type { GatewayDocumentSchema, GatewayNodeKind, GatewayTaskType } from './types';
+import { getNodeContract, getNodeInputs, getNodeOutputs } from './types';
+import { isPortTypeCompatible } from './validation';
+
+export const GATEWAY_DIAGNOSTIC_PROVIDER_ID = 'shenbi.diagnostics.gateway';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isGatewayDocumentSchema(value: unknown): value is GatewayDocumentSchema {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && (value as { type?: unknown }).type === 'api-gateway'
+    && Array.isArray((value as { nodes?: unknown }).nodes)
+    && Array.isArray((value as { edges?: unknown }).edges),
+  );
+}
+
+function buildChain(context: DiagnosticProviderContext) {
+  return {
+    reference: context.file.id,
+    scope: 'gateway',
+    page: context.file.name ?? context.file.id,
+  };
+}
+
+function createDiagnostic(
+  context: DiagnosticProviderContext,
+  code: string,
+  message: string,
+  anchors?: EditorDiagnosticAnchor | undefined,
+): EditorDiagnostic {
+  return {
+    id: [context.file.id, code, anchors?.nodeId ?? anchors?.fieldKey ?? 'file', message].join(':'),
+    level: 'error',
+    code,
+    message,
+    file: context.file,
+    ...(anchors ? { anchors } : {}),
+    chain: buildChain(context),
+  };
+}
+
+function createNodeAnchor(fileId: string, nodeId: string, fieldKey?: string): EditorDiagnosticAnchor {
+  return {
+    fileId,
+    nodeId,
+    ...(fieldKey ? { fieldKey } : {}),
+  };
+}
+
+function unwrapStructuredReference(value: unknown): string | undefined {
+  if (isRecord(value) && typeof value.value === 'string' && value.value.trim()) {
+    return value.value.trim();
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim();
+  }
+  return undefined;
+}
+
+function looksLikeReference(reference: string): boolean {
+  if (!reference || /\s/.test(reference) || /[\[\]{}()=+\-*/><]/.test(reference)) {
+    return false;
+  }
+  return /^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)*$/.test(reference);
+}
+
+function isMissingValue(value: unknown): boolean {
+  if (value === null || value === undefined) {
+    return true;
+  }
+  if (typeof value === 'string') {
+    return value.trim().length === 0;
+  }
+  if (isRecord(value) && typeof value.value === 'string') {
+    return value.value.trim().length === 0;
+  }
+  return false;
+}
+
+const REQUIRED_NODE_FIELDS: Partial<Record<GatewayNodeKind, string[]>> = {
+  query: ['tableId'],
+  update: ['tableId', 'data'],
+  'sql-run': ['databaseId', 'runSql'],
+  'call-module': ['optApiId'],
+  filter: ['data'],
+  append: ['targetData'],
+  check: ['targetData'],
+  script: ['scriptText'],
+  'define-data': ['jsonValue'],
+  'data-definition': ['jsonValue'],
+};
+
+function collectMetaDiagnostics(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+  output: EditorDiagnostic[],
+) {
+  const meta = document.meta;
+  if (!meta?.taskType) {
+    output.push(createDiagnostic(context, 'GW_META_TASK_TYPE_REQUIRED', '接口类型未配置', {
+      fileId: context.file.id,
+      fieldKey: 'taskType',
+    }));
+  }
+  if (isHttpGatewayTaskType(meta?.taskType as GatewayTaskType | undefined)) {
+    if (!meta?.routeUrl?.trim()) {
+      output.push(createDiagnostic(context, 'GW_META_ROUTE_REQUIRED', 'HTTP 接口必须配置路由地址', {
+        fileId: context.file.id,
+        fieldKey: 'routeUrl',
+      }));
+    }
+    if (!meta?.requestBodyType?.trim()) {
+      output.push(createDiagnostic(context, 'GW_META_BODY_TYPE_REQUIRED', 'HTTP 接口必须配置请求体类型', {
+        fileId: context.file.id,
+        fieldKey: 'requestBodyType',
+      }));
+    }
+  }
+}
+
+function collectRequiredNodeDiagnostics(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+  output: EditorDiagnostic[],
+) {
+  for (const node of document.nodes) {
+    const requiredFields = REQUIRED_NODE_FIELDS[node.kind] ?? [];
+    for (const field of requiredFields) {
+      if (isMissingValue(node.config[field])) {
+        output.push(createDiagnostic(
+          context,
+          `GW_NODE_REQUIRED_${node.kind}_${field}`,
+          `${node.label} 缺少必填配置：${field}`,
+          createNodeAnchor(context.file.id, node.id, field),
+        ));
+      }
+    }
+  }
+}
+
+function collectConnectionDiagnostics(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+  output: EditorDiagnostic[],
+) {
+  const nodesById = new Map(document.nodes.map((node) => [node.id, node]));
+  const targetPortCounts = new Map<string, number>();
+
+  for (const edge of document.edges) {
+    const sourceNode = nodesById.get(edge.source);
+    const targetNode = nodesById.get(edge.target);
+
+    if (!sourceNode || !targetNode) {
+      output.push(createDiagnostic(
+        context,
+        'GW_EDGE_NODE_MISSING',
+        `连线 ${edge.id} 指向了不存在的节点`,
+        { fileId: context.file.id },
+      ));
+      continue;
+    }
+
+    if (edge.source === edge.target) {
+      output.push(createDiagnostic(
+        context,
+        'GW_EDGE_SELF_LOOP',
+        `${sourceNode.label} 存在非法自环`,
+        createNodeAnchor(context.file.id, sourceNode.id),
+      ));
+    }
+
+    const sourceContract = getNodeContract(sourceNode.kind);
+    const targetContract = getNodeContract(targetNode.kind);
+    const sourcePort = getNodeOutputs(sourceNode.kind, sourceNode.config, sourceContract)
+      .find((port) => port.id === edge.sourceHandle);
+    const targetPort = getNodeInputs(targetNode.kind, targetNode.config, targetContract)
+      .find((port) => port.id === edge.targetHandle);
+
+    if (!sourcePort || !targetPort) {
+      output.push(createDiagnostic(
+        context,
+        'GW_EDGE_PORT_MISSING',
+        `连线 ${edge.id} 使用了不存在的端口`,
+        createNodeAnchor(context.file.id, !sourcePort ? sourceNode.id : targetNode.id),
+      ));
+      continue;
+    }
+
+    if (!isPortTypeCompatible(sourcePort.dataType, targetPort.dataType)) {
+      output.push(createDiagnostic(
+        context,
+        'GW_EDGE_TYPE_MISMATCH',
+        `${sourceNode.label} 到 ${targetNode.label} 的连线端口类型不兼容`,
+        createNodeAnchor(context.file.id, targetNode.id),
+      ));
+    }
+
+    const targetKey = `${edge.target}:${edge.targetHandle}`;
+    targetPortCounts.set(targetKey, (targetPortCounts.get(targetKey) ?? 0) + 1);
+  }
+
+  for (const [targetKey, count] of targetPortCounts.entries()) {
+    if (count <= 1) {
+      continue;
+    }
+    const [nodeId] = targetKey.split(':');
+    const node = nodesById.get(nodeId ?? '');
+    if (!node) {
+      continue;
+    }
+    output.push(createDiagnostic(
+      context,
+      'GW_EDGE_MULTI_INPUT',
+      `${node.label} 的输入端口只能连接一条上游边`,
+      createNodeAnchor(context.file.id, node.id),
+    ));
+  }
+}
+
+function collectStructuredReferenceDiagnostics(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+  output: EditorDiagnostic[],
+) {
+  const contextProjection = buildGatewayContextProjection(document);
+
+  for (const node of document.nodes) {
+    const contract = getNodeContract(node.kind);
+    const props = contract.props ?? {};
+
+    for (const [fieldKey, prop] of Object.entries(props)) {
+      const rawValue = node.config[fieldKey];
+      const setterType = typeof prop.setter === 'string' ? prop.setter : prop.setter?.type;
+
+      if (setterType === 'variable' || setterType === 'rightValue') {
+        const reference = unwrapStructuredReference(rawValue);
+        if (!reference || !looksLikeReference(reference)) {
+          continue;
+        }
+        if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
+          output.push(createDiagnostic(
+            context,
+            'GW_REF_NOT_FOUND',
+            `${node.label} 引用了不存在的上下文字段：${reference}`,
+            createNodeAnchor(context.file.id, node.id, fieldKey),
+          ));
+        }
+        continue;
+      }
+
+      if (setterType === 'mapTable' && isRecord(rawValue)) {
+        for (const [mapKey, mapValue] of Object.entries(rawValue)) {
+          const reference = unwrapStructuredReference(mapValue);
+          if (!reference || !looksLikeReference(reference)) {
+            continue;
+          }
+          if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
+            output.push(createDiagnostic(
+              context,
+              'GW_MAP_REF_NOT_FOUND',
+              `${node.label} 的字段映射 ${mapKey} 引用了不存在的字段：${reference}`,
+              createNodeAnchor(context.file.id, node.id, fieldKey),
+            ));
+          }
+        }
+      }
+
+      if ((setterType === 'objectList' || setterType === 'keyValueList') && Array.isArray(rawValue)) {
+        const columns = typeof prop.setter === 'object' ? prop.setter.columns ?? [] : [];
+        for (let rowIndex = 0; rowIndex < rawValue.length; rowIndex += 1) {
+          const row = rawValue[rowIndex];
+          if (!isRecord(row)) {
+            continue;
+          }
+          for (const column of columns) {
+            const columnSetter = typeof column.prop.setter === 'string' ? column.prop.setter : column.prop.setter?.type;
+            if (columnSetter !== 'variable' && columnSetter !== 'rightValue') {
+              continue;
+            }
+            const reference = unwrapStructuredReference(row[column.key]);
+            if (!reference || !looksLikeReference(reference)) {
+              continue;
+            }
+            if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
+              output.push(createDiagnostic(
+                context,
+                'GW_LIST_REF_NOT_FOUND',
+                `${node.label} 第 ${rowIndex + 1} 行的 ${column.key} 引用了不存在的字段：${reference}`,
+                createNodeAnchor(context.file.id, node.id, fieldKey),
+              ));
+            }
+          }
+        }
+      }
+    }
+
+    if (node.kind === 'check' && Array.isArray(node.config.checkRules)) {
+      const targetReference = unwrapStructuredReference(node.config.targetData);
+      const targetRoot = targetReference ? getSchemaPathSegments(targetReference)[0] : undefined;
+      const targetSchema = targetRoot ? contextProjection.schemaRoots[targetRoot] : undefined;
+
+      if (targetSchema?.kind === 'object' && targetSchema.allowUnknownChildren !== true) {
+        for (const rule of node.config.checkRules) {
+          if (!isRecord(rule) || typeof rule.fieldName !== 'string' || !rule.fieldName.trim()) {
+            continue;
+          }
+          const fieldName = rule.fieldName.trim();
+          if (!targetSchema.properties?.[fieldName]) {
+            output.push(createDiagnostic(
+              context,
+              'GW_CHECK_FIELD_NOT_FOUND',
+              `${node.label} 校验规则引用了不存在的字段：${fieldName}`,
+              createNodeAnchor(context.file.id, node.id, 'checkRules'),
+            ));
+          }
+        }
+      }
+    }
+  }
+}
+
+function collectContextParseDiagnostics(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+  output: EditorDiagnostic[],
+) {
+  for (const node of document.nodes) {
+    if (node.kind !== 'define-data' && node.kind !== 'data-definition') {
+      continue;
+    }
+    const jsonValue = node.config.jsonValue;
+    if (typeof jsonValue !== 'string' || !jsonValue.trim()) {
+      continue;
+    }
+    try {
+      JSON.parse(jsonValue);
+    } catch {
+      output.push(createDiagnostic(
+        context,
+        'GW_CONTEXT_PARSE_DEFINE_DATA',
+        `${node.label} 的 JSON 数据无法解析，相关上下文推导会退化为宽松对象`,
+        createNodeAnchor(context.file.id, node.id, 'jsonValue'),
+      ));
+    }
+  }
+}
+
+export function collectGatewayDiagnostics(context: DiagnosticProviderContext): EditorDiagnostic[] {
+  if (context.file.type !== 'api' || !isGatewayDocumentSchema(context.content)) {
+    return [];
+  }
+
+  const document = applyGatewayMetaToDocument(context.content);
+  const diagnostics: EditorDiagnostic[] = [];
+
+  collectMetaDiagnostics(context, document, diagnostics);
+  collectRequiredNodeDiagnostics(context, document, diagnostics);
+  collectConnectionDiagnostics(context, document, diagnostics);
+  collectStructuredReferenceDiagnostics(context, document, diagnostics);
+  collectContextParseDiagnostics(context, document, diagnostics);
+
+  return diagnostics.sort((left, right) => left.id.localeCompare(right.id));
+}
+
+export const gatewayDiagnosticProvider: DiagnosticProviderContribution = {
+  id: GATEWAY_DIAGNOSTIC_PROVIDER_ID,
+  order: 20,
+  fileTypes: ['api'],
+  provide: (context) => collectGatewayDiagnostics(context),
+};

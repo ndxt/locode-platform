@@ -4,9 +4,11 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps, useUpdateNodeInternals } from '@xyflow/react';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNodeData, GatewayNodeKind } from '../types';
 import { NODE_CONTRACTS, PORT_TYPE_COLORS, getNodeInputs, getNodeOutputs } from '../types';
 import { useGatewayCanvasCallbacks } from '../components/GatewayCanvasContext';
+import { useGatewaySidebarState } from '../components/gateway-sidebar-state';
 import {
   Box,
   Play,
@@ -144,6 +146,11 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
 
 export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const { onAddNode, onNodeMenuAction, onRunToNode } = useGatewayCanvasCallbacks();
+  const sidebarState = useGatewaySidebarState();
+  const diagnosticUpdatedAt = useDiagnosticStore((state) =>
+    sidebarState.fileId ? state.files[sidebarState.fileId]?.updatedAt : undefined,
+  );
+  void diagnosticUpdatedAt;
   const [mouseDownTime, setMouseDownTime] = useState<number>(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const nodeRef = useRef<HTMLDivElement>(null);
@@ -158,6 +165,11 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
     ? data.config.description.trim()
     : '';
   const hasDescription = Boolean(displayDescription);
+  const diagnosticProjection = sidebarState.fileId
+    ? useDiagnosticStore.getState().getFileProjection(sidebarState.fileId)
+    : undefined;
+  const errorCount = id && diagnosticProjection ? (diagnosticProjection.nodeErrorCount[id] ?? 0) : 0;
+  const firstErrorMessage = id && diagnosticProjection ? diagnosticProjection.nodeFirstMessage[id] : undefined;
 
   if (!contract) {
     return <div className="gateway-node gateway-node--unknown">Unknown node</div>;
@@ -204,8 +216,9 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   return (
     <div
       ref={nodeRef}
-      className={`gateway-node ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''}`}
+      className={`gateway-node ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''} ${errorCount > 0 ? 'gateway-node--error' : ''}`}
       style={{ '--node-color': contract.color } as React.CSSProperties}
+      title={firstErrorMessage}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -247,6 +260,12 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           onAction={handleMenuAction}
           onClose={() => setMenuOpen(false)}
         />
+      ) : null}
+
+      {errorCount > 0 ? (
+        <span className="gateway-node__error-badge" aria-label={`${errorCount} errors`}>
+          {errorCount > 9 ? '9+' : errorCount}
+        </span>
       ) : null}
 
       {/* Input Handles */}

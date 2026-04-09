@@ -46,6 +46,7 @@ import { buildGatewayPaletteAssets } from './gateway-palette-assets';
 import { resolveGatewayInitialViewport, type GatewayViewport } from './gateway-viewport';
 import { GatewayCanvasProvider, type GatewayCanvasCallbacks } from './GatewayCanvasContext';
 import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-inspector-state';
+import { clearGatewaySidebarState, setGatewaySidebarState } from './gateway-sidebar-state';
 import { gatewayGraphToDocument } from '../gateway-document';
 import type { GatewayDocumentMeta } from '../types';
 import { GatewayConfigPanel } from './GatewayConfigPanel';
@@ -809,6 +810,35 @@ export function GatewayCanvas({
   const handleUpdateNodeConfigRef = useRef(handleUpdateNodeConfig);
   handleUpdateNodeConfigRef.current = handleUpdateNodeConfig;
 
+  const handleSelectNodeFromSidebar = useCallback((nodeId: string) => {
+    const targetNode = nodesRef.current.find((node) => node.id === nodeId);
+    if (!targetNode) {
+      return;
+    }
+
+    const nextNodes = nodesRef.current.map((node) => ({
+      ...node,
+      selected: node.id === nodeId,
+    }));
+    onNodesChangeProp(nextNodes);
+    setConfigPanelNodeId(resolveConfigurableNode(targetNode)?.id ?? null);
+
+    requestAnimationFrame(() => {
+      const instance = reactFlowInstance.current;
+      if (!instance) {
+        return;
+      }
+      const runtimeNode = instance.getNode(nodeId);
+      const nodeWidth = runtimeNode?.measured?.width ?? targetNode.width ?? 200;
+      const nodeHeight = runtimeNode?.measured?.height ?? targetNode.height ?? 60;
+      instance.setCenter(
+        targetNode.position.x + nodeWidth / 2,
+        targetNode.position.y + nodeHeight / 2,
+        { zoom: Math.max(instance.getZoom(), 1), duration: 240 },
+      );
+    });
+  }, [onNodesChangeProp, resolveConfigurableNode]);
+
   React.useEffect(() => {
     setGatewayInspectorState({
       ...(documentId ? { fileId: documentId } : {}),
@@ -820,6 +850,35 @@ export function GatewayCanvas({
       clearGatewayInspectorState(documentId);
     };
   }, [documentId, documentMeta, onDocumentMetaChange]);
+
+  React.useEffect(() => {
+    setGatewaySidebarState({
+      ...(documentId ? { fileId: documentId } : {}),
+      ...(documentName ? { documentName } : {}),
+      nodes,
+      edges,
+      ...(documentParams ? { documentParams } : {}),
+      ...(documentMeta ? { documentMeta } : {}),
+      ...(configPanelNodeId ? { selectedNodeId: configPanelNodeId } : selectedNodes[0] ? { selectedNodeId: selectedNodes[0].id } : {}),
+      onSelectNode: handleSelectNodeFromSidebar,
+    });
+  }, [
+    configPanelNodeId,
+    documentId,
+    documentMeta,
+    documentName,
+    documentParams,
+    edges,
+    handleSelectNodeFromSidebar,
+    nodes,
+    selectedNodes,
+  ]);
+
+  React.useEffect(() => (
+    () => {
+      clearGatewaySidebarState(documentId);
+    }
+  ), [documentId]);
 
   const canvasCallbacks = useMemo<GatewayCanvasCallbacks>(() => ({
     onAddNode: (...args) => handleAddNodeRef.current?.(...args),
