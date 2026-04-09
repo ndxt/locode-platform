@@ -184,6 +184,78 @@ describe('GatewayCanvas', () => {
     expect(node.querySelector('.gateway-node__icon-wrapper svg')).toBeInTheDocument();
   });
 
+  it('renders business node name, original type name, and full description on the card', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'update-1',
+            type: 'update',
+            position: { x: 180, y: 160 },
+            width: 200,
+            height: 60,
+            data: {
+              kind: 'update',
+              label: '获取在运行的所有项目',
+              config: {
+                description: '查询数据库中所有运行中的项目记录',
+              },
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    const node = await screen.findByTestId('rf__node-update-1');
+    await waitFor(() => {
+      expect(node).toHaveStyle({ visibility: 'visible' });
+    });
+
+    expect(screen.getByText('获取在运行的所有项目')).toBeInTheDocument();
+    expect(screen.getByText('元数据更新')).toBeInTheDocument();
+    expect(screen.getByText('查询数据库中所有运行中的项目记录')).toBeInTheDocument();
+  });
+
+  it('does not repeat the original type name when the business name is unchanged', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'query-unchanged-1',
+            type: 'query',
+            position: { x: 180, y: 160 },
+            width: 200,
+            height: 60,
+            data: {
+              kind: 'query',
+              label: '元数据查询',
+              config: {},
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    const node = await screen.findByTestId('rf__node-query-unchanged-1');
+    await waitFor(() => {
+      expect(node).toHaveStyle({ visibility: 'visible' });
+    });
+
+    expect(screen.getAllByText('元数据查询')).toHaveLength(1);
+  });
+
   it('renders default gateway edges when nodes include runtime handles', async () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
@@ -382,12 +454,13 @@ describe('GatewayCanvas', () => {
     expect(nextNodes[0]).toEqual(expect.objectContaining({
       type: 'sql-query',
       width: 200,
-      height: 60,
+      initialHeight: 60,
       data: expect.objectContaining({
         kind: 'sql-query',
         label: 'SQL 查询',
       }),
     }));
+    expect(nextNodes[0]?.height).toBeUndefined();
     expect(nextNodes[0]?.handles).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: 'params',

@@ -94,6 +94,33 @@ describe('GatewayConfigPanel', () => {
     );
   });
 
+  it('description 基础字段使用 textarea，并能编辑多行内容', () => {
+    const onUpdateConfig = vi.fn();
+
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('update', {
+          description: '第一行',
+          updateType: 'update',
+        })}
+        onUpdateConfig={onUpdateConfig}
+      />,
+    );
+
+    const descriptionField = screen.getByLabelText('description') as HTMLTextAreaElement;
+    expect(descriptionField.tagName).toBe('TEXTAREA');
+
+    fireEvent.change(descriptionField, {
+      target: { value: '第一行\n第二行说明' },
+    });
+    fireEvent.blur(descriptionField);
+
+    expect(onUpdateConfig).toHaveBeenCalledWith('node-update', expect.objectContaining({
+      description: '第一行\n第二行说明',
+      updateType: 'update',
+    }));
+  });
+
   it('分支节点条件通过统一 Setter 回写，并补齐稳定 id 与顺序', () => {
     const onUpdateConfig = vi.fn();
 

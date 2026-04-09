@@ -46,12 +46,12 @@ describe('gateway-document', () => {
     const graph = gatewayDocumentToGraph(createDefaultGatewayDocument('api-3', 'Visible API'));
 
     expect(graph.nodes).toHaveLength(2);
-    expect(graph.nodes.every((node) => node.width === 200 && node.height === 60)).toBe(true);
+    expect(graph.nodes.every((node) => node.width === 200 && node.height === undefined)).toBe(true);
     expect(graph.nodes.every((node) => (
       node.initialWidth === 200
       && node.initialHeight === 60
       && node.measured?.width === 200
-      && node.measured?.height === 60
+      && node.measured?.height === undefined
     ))).toBe(true);
   });
 

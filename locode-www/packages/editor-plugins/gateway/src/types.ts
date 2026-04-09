@@ -205,19 +205,19 @@ export function buildGatewayNodeHandles(
 
 export function withGatewayNodeRuntime<T extends GatewayNode>(node: T): T {
   const width = node.width ?? DEFAULT_GATEWAY_NODE_WIDTH;
-  const height = node.height ?? DEFAULT_GATEWAY_NODE_HEIGHT;
+  const height = node.height;
 
   return {
     ...node,
     width,
-    height,
     initialWidth: node.initialWidth ?? width,
-    initialHeight: node.initialHeight ?? height,
+    ...(height !== undefined ? { height } : {}),
+    initialHeight: node.initialHeight ?? height ?? DEFAULT_GATEWAY_NODE_HEIGHT,
     measured: {
       width,
-      height,
+      ...(height !== undefined ? { height } : {}),
     },
-    handles: buildGatewayNodeHandles(node.data.kind, node.data.config, width, height),
+    handles: buildGatewayNodeHandles(node.data.kind, node.data.config, width, height ?? DEFAULT_GATEWAY_NODE_HEIGHT),
   };
 }
 

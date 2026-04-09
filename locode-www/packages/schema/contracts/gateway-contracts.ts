@@ -553,7 +553,10 @@ const gatewayNodeLogLevelOptions = [
 
 const gatewayCommonNodeProps: Record<string, ContractProp> = {
   name: textProp('节点名称，用于生成后台节点 name。', { default: '' }),
-  description: textProp('节点说明，用于生成后台节点 description。', { default: '' }),
+  description: textProp('节点说明，用于生成后台节点 description。', {
+    default: '',
+    setter: 'textarea',
+  }),
   exceptionAsError: booleanProp('执行节点异常时，是否将异常视为错误并中断流程。', { default: false }),
   logLevel: enumProp('节点日志级别：error|info|debug，默认info。', gatewayNodeLogLevelOptions, {
     default: 'info',

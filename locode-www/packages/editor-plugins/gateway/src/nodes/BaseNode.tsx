@@ -150,6 +150,12 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const inputs = contract ? getNodeInputs(data.kind as GatewayNodeKind, data.config, contract) : [];
   const outputs = contract ? getNodeOutputs(data.kind as GatewayNodeKind, data.config, contract) : [];
   const updateNodeInternals = useUpdateNodeInternals();
+  const displayType = contract?.displayNameKey ?? '';
+  const displayName = data.label;
+  const showType = Boolean(displayType && displayType !== displayName);
+  const displayDescription = typeof data.config?.description === 'string' && data.config.description.trim()
+    ? data.config.description.trim()
+    : '';
 
   if (!contract) {
     return <div className="gateway-node gateway-node--unknown">Unknown node</div>;
@@ -174,7 +180,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
     if (id) {
       updateNodeInternals(id);
     }
-  }, [inputs.length, outputs.length, id, updateNodeInternals]);
+  }, [displayDescription, displayName, inputs.length, outputs.length, id, showType, updateNodeInternals]);
 
   return (
     <div
@@ -244,10 +250,13 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           {renderNodeIcon(contract.icon)}
         </div>
         <div className="gateway-node__text">
-          <div className="gateway-node__label">{data.label.toUpperCase()}</div>
-          {typeof data.config?.description === 'string' && data.config.description && (
-            <div className="gateway-node__description">{data.config.description}</div>
-          )}
+          <div className="gateway-node__label">{displayName}</div>
+          {showType ? (
+            <div className="gateway-node__type">{displayType}</div>
+          ) : null}
+          {displayDescription ? (
+            <div className="gateway-node__description">{displayDescription}</div>
+          ) : null}
         </div>
       </div>
 
