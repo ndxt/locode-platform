@@ -336,30 +336,17 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return metaTableDao.getMetaTableByName(databaseCode, tableName);
     }
 
-    private void fetchMetaTableRelations(MetaTable metaTable) {
-        metaTableDao.fetchObjectReference(metaTable, "columns");
-        metaTableDao.fetchObjectReference(metaTable, "relations");
-        if (metaTable != null && metaTable.getRelations() != null) {
-            for (MetaRelation mr : metaTable.getRelations()) {
-                metaRelationDao.fetchObjectReference(mr, "relationDetails");
-            }
-        }
+    @Override
+    public MetaTable getMetaTableWithReferences(String tableId) {
+       return metaTableDao.getObjectWithReferences(tableId);
     }
 
     @Override
-    public MetaTable getMetaTableWithRelations(String tableId) {
-        MetaTable metaTable = metaTableDao.getObjectById(tableId);
-        fetchMetaTableRelations(metaTable);
-        return metaTable;
-    }
-
-    @Override
-    public MetaTable getMetaTableWithRelations(String databaseCode, String tableName) {
+    public MetaTable getMetaTableWithReferences(String databaseCode, String tableName) {
         MetaTable metaTable = metaTableDao.getMetaTableByName(databaseCode, tableName);
-        fetchMetaTableRelations(metaTable);
+        metaTableDao.fetchObjectReferences(metaTable);
         return metaTable;
     }
-
 
     @Override
     public MetaRelation getMetaRelationById(String relationId) {

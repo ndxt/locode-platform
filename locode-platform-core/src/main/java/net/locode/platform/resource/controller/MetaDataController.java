@@ -75,7 +75,7 @@ public class MetaDataController extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         assertTablePower(tableId, currentUser);
-        return metaDataManager.getMetaTable(tableId);
+        return metaDataManager.getMetaTableWithReferences(tableId);
     }
 
     @Operation(summary = "查询列元数据")
