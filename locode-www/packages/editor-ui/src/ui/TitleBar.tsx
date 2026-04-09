@@ -91,6 +91,8 @@ interface TitleBarProps {
     icon: React.ComponentType<{ size?: number; className?: string }>;
     activeColorClassName?: string | undefined;
     inactiveColorClassName?: string | undefined;
+    activeStyle?: React.CSSProperties | undefined;
+    inactiveStyle?: React.CSSProperties | undefined;
     title?: string | undefined;
   }>;
   showAssistantPanel: boolean;
@@ -388,6 +390,7 @@ export function TitleBar({
                     key={panel.id}
                     onClick={() => onToggleAssistantPanel(panel.id)}
                     className={`p-1 rounded transition-colors ${isActive ? activeClasses : inactiveClasses}`}
+                    style={isActive ? panel.activeStyle : panel.inactiveStyle}
                     title={panel.title ?? panel.label}
                     aria-label={panel.title ?? panel.label}
                   >

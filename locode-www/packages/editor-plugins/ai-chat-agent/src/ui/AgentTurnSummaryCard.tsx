@@ -104,7 +104,14 @@ export function AgentTurnSummaryCard({ summary, onOpenFile }: AgentTurnSummaryCa
         </div>
       </div>
 
-      <div className="mt-2 text-[11px] leading-5 text-text-secondary">{summary.notice}</div>
+      <div className="mt-2 space-y-1 text-[11px] leading-5 text-text-secondary">
+        <div>{summary.notice}</div>
+        {summary.debugLogName ? (
+          <div>
+            调试日志：<span className="font-medium text-text-primary">{summary.debugLogName}</span>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

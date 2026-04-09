@@ -1,16 +1,19 @@
 import React, { type ChangeEvent } from 'react';
-import { LoaderCircle, Sparkles, Trash2 } from 'lucide-react';
+import { BrushCleaning, LoaderCircle, Sparkles } from 'lucide-react';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
   getPluginStorageAccess,
   type PluginContext,
+  type PluginPersistenceService,
 } from '@shenbi/editor-plugin-api';
 import type { AgentChatClient } from '../agent/agent-loop';
 import type {
+  AgentDisplayMessage,
   AgentSummaryChangeKind,
   AgentSummaryDocType,
   AgentSummaryFileChange,
+  AgentTurnSummary,
   AgentTurnStatus,
 } from '../agent/types';
 import { useAgentModels } from '../hooks/useAgentModels';
@@ -23,6 +26,26 @@ import { ModelSelector } from './ModelSelector';
 export interface AgentPanelProps {
   pluginContext?: PluginContext;
   client?: AgentChatClient;
+}
+
+const DEBUG_LOG_NAMESPACE = 'ai-chat-agent';
+const DEBUG_LOG_KEY_PREFIX = 'debug-log:';
+
+interface AgentTurnDebugLog {
+  version: 1;
+  name: string;
+  createdAt: string;
+  prompt: string;
+  model: string;
+  thinkingEnabled: boolean;
+  history: Array<Pick<AgentDisplayMessage, 'role' | 'content' | 'timestamp'>>;
+  events: Array<{ timestamp: string; event: string; detail: Record<string, unknown> }>;
+  result: {
+    status: AgentTurnStatus;
+    stageLabel: string;
+    assistantContent: string;
+    changedFiles: AgentSummaryFileChange[];
+  };
 }
 
 function describeStatus(statusText: string | null, isRunning: boolean): string | null {
@@ -234,6 +257,48 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
+function padTimestampPart(value: number, length = 2): string {
+  return String(value).padStart(length, '0');
+}
+
+function createDebugLogName(timestamp: number): string {
+  const date = new Date(timestamp);
+  return [
+    'ai-agent-turn',
+    `${date.getFullYear()}${padTimestampPart(date.getMonth() + 1)}${padTimestampPart(date.getDate())}`,
+    `${padTimestampPart(date.getHours())}${padTimestampPart(date.getMinutes())}${padTimestampPart(date.getSeconds())}${padTimestampPart(date.getMilliseconds(), 3)}`,
+    Math.random().toString(36).slice(2, 8),
+  ].join('-') + '.json';
+}
+
+function buildTurnSummary(
+  status: AgentTurnStatus,
+  prompt: string,
+  changedFiles: AgentSummaryFileChange[],
+  latestStage: string,
+  debugLogName: string,
+): AgentTurnSummary {
+  return {
+    status,
+    stageLabel: latestStage,
+    outcome: buildOutcome(status, changedFiles),
+    changedFiles,
+    nextSuggestions: buildNextSuggestions(prompt, changedFiles),
+    notice: '以下总结基于本轮真实创建/修改的 shadow docs。',
+    debugLogName,
+  };
+}
+
+async function persistDebugLog(
+  persistence: PluginPersistenceService | undefined,
+  log: AgentTurnDebugLog,
+): Promise<void> {
+  if (!persistence) {
+    return;
+  }
+  await persistence.setJSON(DEBUG_LOG_NAMESPACE, `${DEBUG_LOG_KEY_PREFIX}${log.name}`, log);
+}
+
 export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   const storage = React.useMemo(() => getPluginStorageAccess(pluginContext ?? {}), [pluginContext]);
   const commands = React.useMemo(() => getPluginCommandAccess(pluginContext ?? {}), [pluginContext]);
@@ -253,17 +318,6 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   const [draft, setDraft] = React.useState('');
   const endRef = React.useRef<HTMLDivElement | null>(null);
   const activeToolMessageIdRef = React.useRef<string | null>(null);
-  const promptSuggestions = React.useMemo(
-    () => [
-      '创建一个业务模块',
-      '给现有模块加字段',
-      '增加审批流程',
-      '修改页面展示',
-      '补充权限规则',
-    ],
-    [],
-  );
-
   React.useEffect(() => {
     if (typeof endRef.current?.scrollIntoView === 'function') {
       endRef.current.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -323,8 +377,60 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     }
 
     const history = [...messages];
+    const debugLogName = createDebugLogName(Date.now());
+    const debugEvents: AgentTurnDebugLog['events'] = [];
     let changedFiles = new Map<string, AgentSummaryFileChange>();
     let latestStage = '理解需求';
+    let assistantContent = '';
+    let finalized = false;
+    const recordDebugEvent = (event: string, detail: Record<string, unknown>) => {
+      debugEvents.push({
+        timestamp: new Date().toISOString(),
+        event,
+        detail,
+      });
+    };
+    const finalizeTurn = (status: AgentTurnStatus) => {
+      if (finalized) {
+        return;
+      }
+      finalized = true;
+      const finalChangedFiles = Array.from(changedFiles.values());
+      addMessage({
+        role: 'summary',
+        content: '',
+        turnSummary: buildTurnSummary(status, prompt, finalChangedFiles, latestStage, debugLogName),
+      });
+      void persistDebugLog(persistence, {
+        version: 1,
+        name: debugLogName,
+        createdAt: new Date().toISOString(),
+        prompt,
+        model,
+        thinkingEnabled,
+        history: history.map((message) => ({
+          role: message.role,
+          content: message.content,
+          timestamp: message.timestamp,
+        })),
+        events: debugEvents,
+        result: {
+          status,
+          stageLabel: latestStage,
+          assistantContent,
+          changedFiles: finalChangedFiles,
+        },
+      }).catch(() => {
+        feedback.notifications?.warning?.(`调试日志保存失败：${debugLogName}`);
+      });
+    };
+
+    recordDebugEvent('turn_started', {
+      prompt,
+      model,
+      thinkingEnabled,
+      historyCount: history.length,
+    });
     addMessage({
       role: 'user',
       content: prompt,
@@ -342,7 +448,19 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       model,
       thinkingEnabled,
       onEvent: (event) => {
+        if (event.type === 'status') {
+          latestStage = describeStage(event.message);
+          recordDebugEvent('status', {
+            message: event.message,
+            stageLabel: latestStage,
+          });
+          return;
+        }
         if (event.type === 'assistant_delta') {
+          assistantContent = `${assistantContent}${event.delta}`;
+          recordDebugEvent('assistant_delta', {
+            delta: event.delta,
+          });
           updateMessage(assistantMessageId, (previous) => ({
             ...previous,
             content: `${previous.content}${event.delta}`,
@@ -351,6 +469,11 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         }
         if (event.type === 'tool_call') {
           latestStage = describeStage(event.toolName);
+          recordDebugEvent('tool_call', {
+            toolName: event.toolName,
+            input: event.input,
+            stageLabel: latestStage,
+          });
           activeToolMessageIdRef.current = addMessage({
             role: 'system',
             content: describeToolAction(event.toolName),
@@ -359,6 +482,13 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         }
         if (event.type === 'tool_result') {
           latestStage = describeStage(event.toolName);
+          recordDebugEvent('tool_result', {
+            toolName: event.toolName,
+            ok: event.ok,
+            summary: event.summary,
+            ...(event.output !== undefined ? { output: event.output } : {}),
+            stageLabel: latestStage,
+          });
           if (event.ok) {
             const changedFile = extractChangedFile(event.toolName, event.output);
             if (changedFile) {
@@ -381,78 +511,68 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           return;
         }
         if (event.type === 'error') {
-          updateMessage(assistantMessageId, (previous) => ({
-            ...previous,
-            content: previous.content || `本轮执行未完整完成：${event.message}`,
-            turnSummary: {
-              status: 'failed',
-              stageLabel: latestStage,
-              outcome: buildOutcome('failed', Array.from(changedFiles.values())),
-              changedFiles: Array.from(changedFiles.values()),
-              nextSuggestions: buildNextSuggestions(prompt, Array.from(changedFiles.values())),
-              notice: '以下总结基于本轮真实创建/修改的 shadow docs。',
-            },
-          }));
+          recordDebugEvent('error', {
+            message: event.message,
+            stageLabel: latestStage,
+          });
           return;
         }
         if (event.type === 'done' && !event.content) {
+          assistantContent = assistantContent || '本轮已完成。';
+          recordDebugEvent('done', {
+            content: assistantContent,
+            stageLabel: latestStage,
+          });
           updateMessage(assistantMessageId, (previous) => ({
             ...previous,
-            content: previous.content || '本轮已完成。',
-            turnSummary: {
-              status: changedFiles.size > 0 ? 'completed' : 'completed_no_writes',
-              stageLabel: latestStage,
-              outcome: buildOutcome(changedFiles.size > 0 ? 'completed' : 'completed_no_writes', Array.from(changedFiles.values())),
-              changedFiles: Array.from(changedFiles.values()),
-              nextSuggestions: buildNextSuggestions(prompt, Array.from(changedFiles.values())),
-              notice: '以下总结基于本轮真实创建/修改的 shadow docs。',
-            },
+            content: previous.content || assistantContent,
           }));
+          finalizeTurn(changedFiles.size > 0 ? 'completed' : 'completed_no_writes');
           return;
         }
         if (event.type === 'done') {
-          updateMessage(assistantMessageId, (previous) => ({
-            ...previous,
-            turnSummary: {
-              status: changedFiles.size > 0 ? 'completed' : 'completed_no_writes',
-              stageLabel: latestStage,
-              outcome: buildOutcome(changedFiles.size > 0 ? 'completed' : 'completed_no_writes', Array.from(changedFiles.values())),
-              changedFiles: Array.from(changedFiles.values()),
-              nextSuggestions: buildNextSuggestions(prompt, Array.from(changedFiles.values())),
-              notice: '以下总结基于本轮真实创建/修改的 shadow docs。',
-            },
-          }));
+          const finalContent = assistantContent || event.content;
+          assistantContent = finalContent;
+          recordDebugEvent('done', {
+            content: event.content,
+            stageLabel: latestStage,
+          });
+          if (finalContent) {
+            updateMessage(assistantMessageId, (previous) => ({
+              ...previous,
+              content: previous.content || finalContent,
+            }));
+          }
+          finalizeTurn(changedFiles.size > 0 ? 'completed' : 'completed_no_writes');
         }
       },
     }).catch((runError: unknown) => {
+      assistantContent =
+        assistantContent ||
+        (isAbortError(runError)
+          ? '本轮已取消。'
+          : `本轮执行未完整完成：${runError instanceof Error ? runError.message : '执行失败'}`);
+      recordDebugEvent('run_error', {
+        message: runError instanceof Error ? runError.message : '执行失败',
+        isAbortError: isAbortError(runError),
+        stageLabel: latestStage,
+      });
       updateMessage(assistantMessageId, (previous) => ({
         ...previous,
-        content:
-          previous.content ||
-          (isAbortError(runError)
-            ? '本轮已取消。'
-            : `本轮执行未完整完成：${runError instanceof Error ? runError.message : '执行失败'}`),
-        turnSummary: {
-          status: isAbortError(runError) ? 'cancelled' : 'failed',
-          stageLabel: latestStage,
-          outcome: buildOutcome(
-            isAbortError(runError) ? 'cancelled' : 'failed',
-            Array.from(changedFiles.values()),
-          ),
-          changedFiles: Array.from(changedFiles.values()),
-          nextSuggestions: buildNextSuggestions(prompt, Array.from(changedFiles.values())),
-          notice: '以下总结基于本轮真实创建/修改的 shadow docs。',
-        },
+        content: previous.content || assistantContent,
       }));
+      finalizeTurn(isAbortError(runError) ? 'cancelled' : 'failed');
       activeToolMessageIdRef.current = null;
     });
   }, [
     addMessage,
     draft,
     error,
+    feedback.notifications,
     messages,
     model,
     modelBlocked,
+    persistence,
     run,
     sessionHydrated,
     thinkingEnabled,
@@ -476,10 +596,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           title="清空对话"
           aria-label="清空对话"
         >
-          <span className="flex items-center gap-1">
-            <Trash2 size={13} />
-            <span>清空</span>
-          </span>
+          <BrushCleaning size={14} />
         </button>
       </div>
 
@@ -513,17 +630,6 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         </label>
       </div>
 
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-ide bg-bg-panel px-4 py-2 text-[11px] text-text-secondary">
-        <span>仅生成 shadow docs，不会直接修改正式 page/api/gateway 文件。</span>
-        <span
-          className={`${
-            !sessionHydrated ? 'text-text-secondary' : modelBlocked ? 'text-amber-400' : 'text-emerald-400'
-          }`}
-        >
-          {!sessionHydrated ? '恢复会话中' : modelBlocked ? '模型不可用' : '准备就绪'}
-        </span>
-      </div>
-
       {!sessionHydrated ? (
         <div className="border-b border-border-ide px-4 py-2 text-[11px] text-text-secondary">
           正在恢复上次会话...
@@ -546,14 +652,6 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             <div className="mb-2 font-medium text-text-primary">
               直接描述你想创建或修改的业务需求。
             </div>
-            <div>
-              适合描述业务目标、页面、接口、字段、权限或流程要求。
-              <br />
-              `.page.json.txt`, `.api.json.txt`, `.model.json.txt`
-            </div>
-            <div className="mt-3 text-[11px] text-text-muted">
-              同一会话支持连续追问和二次修改。
-            </div>
           </div>
         ) : (
           <AgentMessageList messages={messages} onOpenFile={handleOpenFile} />
@@ -575,8 +673,6 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           onCancel={cancel}
           isRunning={isRunning}
           disabled={modelBlocked}
-          suggestions={promptSuggestions}
-          onPickSuggestion={(suggestion) => setDraft(suggestion)}
         />
       </div>
     </div>

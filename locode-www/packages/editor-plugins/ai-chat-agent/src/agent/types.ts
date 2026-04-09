@@ -1,4 +1,4 @@
-export type AgentDisplayRole = 'user' | 'assistant' | 'system';
+export type AgentDisplayRole = 'user' | 'assistant' | 'system' | 'summary';
 
 export type AgentSummaryDocType = 'page' | 'api' | 'model' | 'unknown';
 export type AgentSummaryChangeKind = 'created' | 'modified';
@@ -18,6 +18,7 @@ export interface AgentTurnSummary {
   changedFiles: AgentSummaryFileChange[];
   nextSuggestions: string[];
   notice: string;
+  debugLogName?: string;
 }
 
 export interface AgentDisplayMessage {

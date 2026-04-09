@@ -863,6 +863,12 @@ export function AppShell({
           ...(panel.titleBarButton?.inactiveColorClassName
             ? { inactiveColorClassName: panel.titleBarButton.inactiveColorClassName }
             : {}),
+          ...(panel.titleBarButton?.activeStyle
+            ? { activeStyle: panel.titleBarButton.activeStyle }
+            : {}),
+          ...(panel.titleBarButton?.inactiveStyle
+            ? { inactiveStyle: panel.titleBarButton.inactiveStyle }
+            : {}),
           ...(panel.titleBarButton?.title ? { title: panel.titleBarButton.title } : {}),
         })),
     [auxiliaryPanels],

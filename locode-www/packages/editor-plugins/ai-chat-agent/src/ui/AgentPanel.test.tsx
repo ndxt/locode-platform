@@ -63,13 +63,13 @@ describe('AgentPanel', () => {
       }),
     };
 
-    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+    const { container } = render(<AgentPanel pluginContext={pluginContext} client={client} />);
 
     await waitFor(() => {
       expect(screen.getByRole('combobox')).toHaveValue('demo-model');
     });
 
-    expect(screen.getByText('创建一个业务模块')).toBeInTheDocument();
+    expect(screen.getByText('直接描述你想创建或修改的业务需求。')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.change(screen.getByRole('textbox'), {
@@ -83,11 +83,27 @@ describe('AgentPanel', () => {
 
     expect(screen.getByText('本轮总结')).toBeInTheDocument();
     expect(screen.getByText('以下总结基于本轮真实创建/修改的 shadow docs。')).toBeInTheDocument();
+    expect(screen.getByText(/ai-agent-turn-.*\.json/)).toBeInTheDocument();
+    expect(container.textContent?.indexOf('已完成文档创建：Created orders.page.json.txt')).toBeLessThan(
+      container.textContent?.indexOf('本轮总结') ?? Number.POSITIVE_INFINITY,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'orders.page.json.txt' }));
 
     expect(execute).toHaveBeenCalledWith('tab.open', { fileId: 'created-orders-page' });
     expect(persistence.setJSON).toHaveBeenCalled();
+    expect(persistence.setJSON).toHaveBeenCalledWith(
+      'ai-chat-agent',
+      expect.stringMatching(/^debug-log:ai-agent-turn-.*\.json$/),
+      expect.objectContaining({
+        prompt: '创建一个订单页面文档',
+        model: 'demo-model',
+        thinkingEnabled: true,
+        result: expect.objectContaining({
+          status: 'completed',
+        }),
+      }),
+    );
   });
 
   it('confirms before clearing conversation', async () => {

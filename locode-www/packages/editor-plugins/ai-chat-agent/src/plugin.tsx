@@ -39,8 +39,12 @@ export function createAIChatAgentPlugin(
     titleBarButton: {
       icon: Sparkles,
       title: options.panelLabel ?? 'AI Agent',
-      activeColorClassName: 'text-sky-300',
-      inactiveColorClassName: 'text-sky-400 hover:text-sky-300',
+      activeStyle: {
+        color: '#06b6d4',
+      },
+      inactiveStyle: {
+        color: '#60a5fa',
+      },
     },
     ...(options.defaultOpen !== undefined ? { defaultOpen: options.defaultOpen } : {}),
     defaultWidth: options.defaultWidth ?? 300,

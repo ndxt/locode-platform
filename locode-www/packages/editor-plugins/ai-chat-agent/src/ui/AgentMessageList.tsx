@@ -23,6 +23,8 @@ function describeRole(role: AgentDisplayMessage['role']): string {
       return 'AI Agent';
     case 'system':
       return '过程';
+    case 'summary':
+      return '总结';
     default:
       return role;
   }
@@ -32,6 +34,17 @@ export function AgentMessageList({ messages, onOpenFile }: AgentMessageListProps
   return (
     <div className="flex flex-col gap-3">
       {messages.map((message) => {
+        if (message.turnSummary) {
+          return (
+            <div key={message.id} className="max-w-[92%]">
+              <AgentTurnSummaryCard
+                summary={message.turnSummary}
+                {...(onOpenFile ? { onOpenFile } : {})}
+              />
+            </div>
+          );
+        }
+
         const isUser = message.role === 'user';
         const isSystem = message.role === 'system';
         return (
@@ -50,12 +63,6 @@ export function AgentMessageList({ messages, onOpenFile }: AgentMessageListProps
                 <span>{formatTimestamp(message.timestamp)}</span>
               </div>
               <div>{message.content || (message.role === 'assistant' ? '...' : '')}</div>
-              {message.role === 'assistant' && message.turnSummary ? (
-                <AgentTurnSummaryCard
-                  summary={message.turnSummary}
-                  {...(onOpenFile ? { onOpenFile } : {})}
-                />
-              ) : null}
             </div>
           </div>
         );
