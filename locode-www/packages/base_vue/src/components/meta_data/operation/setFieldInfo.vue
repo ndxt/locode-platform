@@ -74,20 +74,25 @@ const onRuleChange = (value, { ruleParamDesc } = {}) => {
         if (typeof ruleParamDesc === 'string') {
             ruleParamDesc = JSON.parse(ruleParamDesc)
         }
-        formData.checkRuleParams = ruleParamDesc
+        for (const key in ruleParamDesc) {
+            formData.checkRuleParams[key] = ''
+        }
     }
 }
 const ruleParamsItems = computed(() => {
     const result = []
     delete formData.param1
     delete formData.param2
-    for (const [key, { name, type, value }] of Object.entries(formData?.checkRuleParams || {})) {
-        result.push({
-            key,
-            label: name,
-            type: ['integer', 'long', 'float', 'double'].includes(type) ? 'InputNumber' : 'Input',
-        })
-        formData[key] = value
+    const { checkRuleParams } = formData
+    if (checkRuleParams && Object.keys(checkRuleParams).length) {
+        for (const key in checkRuleParams) {
+            result.push({
+                key,
+                label: key,
+                type: 'Input',
+            })
+            formData[key] = checkRuleParams[key]
+        }
     }
     return result
 })
@@ -96,8 +101,8 @@ const submit = async () => {
     await FormRef.value.Form.validateFields()
     loading.value = true
     if (checkRuleParams && Object.keys(checkRuleParams).length) {
-        for (const [key, node] of Object.entries(formData?.checkRuleParams || {})) {
-            node.value = formData[key]
+        for (const key in checkRuleParams) {
+            checkRuleParams[key] = formData[key]
             delete formData[key]
         }
     }

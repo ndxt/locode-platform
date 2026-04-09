@@ -3,10 +3,6 @@
         <a-form-item-rest>
             <a-textarea id="textArea" v-model:value="value" allowClear :rows="4" />
         </a-form-item-rest>
-        <div v-if="hasP" class="calc">
-            <a-alert v-if="result !== undefined" :message="result" type="info" style="margin-right: 10px;" />
-            <a-button class="blue" size="small" :loading="loading" @click="test">计算</a-button>
-        </div>
         <div class="speedy">
             <div v-for="(v, i) in speedy" :key="i">
                 <a-tag v-for="(k, j) in v" :key="j" @click="select(k)">{{ k }}</a-tag>
@@ -15,7 +11,7 @@
         <div class="method">
             <a-tabs v-model:activeKey="active">
                 <a-tab-pane key="1" tab="函数" />
-                <a-tab-pane v-if="hasP" key="2" tab="变量" />
+                <a-tab-pane key="2" tab="变量" />
             </a-tabs>
             <div v-if="active === '1'" class="func">
                 <a-collapse accordion ghost v-model:activeKey="collapse">
@@ -30,7 +26,7 @@
                     <p>{{ tips.info }}</p>
                 </div>
             </div>
-            <ul v-if="active === '2' && hasP" class="params">
+            <ul v-if="active === '2'" class="params">
                 <li v-for="(v, i) in params" :key="i">
                     <span class="span" @click="select(v.key)">{{ v.name }}（{{ v.key }}）</span>
                     <a-form-item-rest>
@@ -38,6 +34,10 @@
                     </a-form-item-rest>
                 </li>
             </ul>
+        </div>
+        <div class="calc">
+            <a-button class="blue" :loading="loading" @click="test">计算</a-button>
+            <a-alert v-if="result !== undefined" :message="result" type="info" style="margin-top: 10px;" />
         </div>
     </div>
 </template>
@@ -57,14 +57,13 @@ const loading = ref(false)
 const active = ref('1')
 const collapse = ref([])
 const tips = ref({})
-const hasP = computed(() => props.params && props.params.length)
 const test = async () => {
     loading.value = true
     const jsonString = {}
     props.params.forEach(v => jsonString[v.key] = v.value || '')
     const { code, data } = await ruleApi.test({
         formula: value.value,
-        jsonString,
+        ...jsonString,
     })
     if (code === 0) {
         result.value = `计算结果：${data ?? '暂无结果'}`
@@ -199,10 +198,7 @@ const func = [
     overflow: hidden;
 
     .calc {
-        display: flex;
-        margin-top: 5px;
-        justify-content: flex-end;
-        align-items: center;
+        text-align: right;
     }
 
     .speedy {

@@ -7,12 +7,12 @@
     </div>
     <div class="right">
       <div style="margin-bottom: 10px;">
-        <SetFieldData :parent="formData" :fieldOptions="fieldOptions" />
+        <SetFieldData :parent="formData" :fieldOptions="fieldOptions" @ok="reload" />
       </div>
       <Table ref="TableRef" :trendsColumn="fieldColumns" :query="metaDataApi.list">
         <template #operation="row">
           <SetFieldData :parent="formData" :fieldOptions="fieldOptions" :row="row" @ok="reload" />
-          <a-popconfirm :title="`删除（${row.relationName}）？`" @confirm="remove(row)" placement="topRight">
+          <a-popconfirm title="删除？" @confirm="remove(row)" placement="topRight">
             <DeleteOutlined class="red" />
           </a-popconfirm>
         </template>
@@ -24,6 +24,7 @@
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { message } from 'ant-design-vue'
+import { camelCase } from 'lodash'
 import { metaDataApi } from '@/api'
 import { Form, Table } from '@/components'
 import { updateMetadataItem } from './form_items'
@@ -47,8 +48,8 @@ const fieldColumns = computed(() => {
     columns = columns.filter(f => fields.includes(f.columnName))
   }
   return columns
-    .map(({ columnName }) => ({ title: columnName, dataIndex: columnName }))
-    .concat({ title: '操作', dataIndex: 'operation', width: 50 })
+    .map(({ columnName }) => ({ title: columnName, dataIndex: camelCase(columnName) }))
+    .concat({ title: '操作', dataIndex: 'operation', width: 80 })
 })
 const init = () => {
   reload()
@@ -58,10 +59,9 @@ const reload = async () => {
   await TableRef.value.reload({
     tableId: props.formData.tableId,
   })
-  // await metaDataApi.get(props.formData.tableId)
 }
-const remove = async ({ pageId }) => {
-  const { code } = await metaDataApi.remove(pageId)
+const remove = async ({ dataId }) => {
+  const { code } = await metaDataApi.remove(dataId)
   if (code === 0) {
     message.success('删除成功')
     await reload()

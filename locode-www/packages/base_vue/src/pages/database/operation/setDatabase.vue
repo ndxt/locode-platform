@@ -56,7 +56,6 @@
         <DeleteOutlined class="red" @click="removeParam(i)" />
       </div>
     </template>
-    <Empty v-else class="center" />
     <a-button v-if="formData.serviceType === 'D'" class="orange" @click="test">链接测试</a-button>
   </Modal>
 </template>
@@ -66,7 +65,7 @@ import { ref, reactive, computed } from 'vue';
 import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
 import { serviceApi } from '@/api';
-import { Modal, Form, Empty } from '@/components';
+import { Modal, Form } from '@/components';
 import { setDatabaseItem } from '../form_items';
 import SetUrl from './setUrl.vue';
 

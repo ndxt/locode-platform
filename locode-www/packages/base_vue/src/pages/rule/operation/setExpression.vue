@@ -23,13 +23,13 @@ const after = read => {
   read()
   const { value, params } = props
   formula.value = JSON.stringify(value).replace(/"/g, '')
+  variable.value = [{
+    key: 'checkValue',
+    name: '校验值',
+    type: 'checkValue',
+    value: '',
+  }]
   if (params && params.length) {
-    variable.value = [{
-      key: 'checkValue',
-      name: '校验值',
-      type: 'checkValue',
-      value: '',
-    }]
     params.forEach(v => {
       if (v.name && v.type) {
         v.value = ''

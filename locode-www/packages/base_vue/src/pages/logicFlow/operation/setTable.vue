@@ -18,9 +18,10 @@
     <UpdateMetadata v-else-if="mode === '3'" ref="UpdateMetadataRef" :loading="loading" :formData="formData" />
     <template #footer>
       <a-button @click="ModalRef?.cancel()">关闭</a-button>
-      <a-button v-if="mode === '1'" class="orange" :loading="loading"
-        @click="ModalRef?.ok({ usePublish: true })">确定并发布</a-button>
-      <a-button v-if="mode !== '3'" type="primary" :loading="loading" @click="ModalRef?.ok()">确定</a-button>
+      <template v-if="mode !== '3'">
+        <a-button class="orange" :loading="loading" @click="ModalRef?.ok({ usePublish: true })">确定并发布</a-button>
+        <a-button type="primary" :loading="loading" @click="ModalRef?.ok()">确定</a-button>
+      </template>
     </template>
   </Modal>
 </template>
