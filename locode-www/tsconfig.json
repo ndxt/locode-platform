@@ -27,6 +27,7 @@
       "@shenbi/editor-plugin-gitlab-sync": ["packages/editor-plugins/gitlab-sync/src/index.ts"],
       "@shenbi/editor-plugin-setter": ["packages/editor-plugins/setter/src/index.ts"],
       "@shenbi/editor-plugin-ai-chat": ["packages/editor-plugins/ai-chat/src/index.ts"],
+      "@shenbi/editor-plugin-database-er": ["packages/editor-plugins/database-er/src/index.ts"],
       "@shenbi/expression-input": ["packages/expression-input/src/index.ts"]
     }
   },

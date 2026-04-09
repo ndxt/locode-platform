@@ -1,6 +1,7 @@
 import type { Node, Edge } from '@xyflow/react';
 
 export type SyncState = 'added' | 'modified' | 'deleted' | 'synced';
+export type RelationType = '1:1' | '1:N' | 'N:1' | 'N:N';
 
 export interface ColumnDef {
   name: string;
@@ -24,10 +25,12 @@ export interface TableNode extends Node<TableNodeData> {
   type: 'table';
 }
 
-export interface RelationEdge extends Edge {
+export interface RelationEdgeData extends Record<string, unknown> {
+  relationType?: RelationType;
+}
+
+export interface RelationEdge extends Edge<RelationEdgeData, 'relation'> {
   type: 'relation';
-  // 1:1, 1:N, etc
-  relationType?: '1:1' | '1:N' | 'N:1' | 'N:N';
 }
 
 export interface DatabaseERDocument {

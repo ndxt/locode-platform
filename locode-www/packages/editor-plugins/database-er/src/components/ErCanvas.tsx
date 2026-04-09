@@ -319,7 +319,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onSelectionChange={({ nodes }) => {
-          if (nodes.length === 1) setSelectedNodeId(nodes[0].id);
+          if (nodes.length === 1 && nodes[0]) setSelectedNodeId(nodes[0].id);
           else if (nodes.length === 0) setSelectedNodeId(null);
         }}
         onMove={(_, vp) => setViewport(vp)}
