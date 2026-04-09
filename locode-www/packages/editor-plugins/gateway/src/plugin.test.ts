@@ -23,4 +23,11 @@ describe('createGatewayPlugin', () => {
     expect(renderers?.[0].id).toBe('gateway-canvas');
     expect(renderers?.[0].fileTypes).toEqual(['api']);
   });
+
+  it('registers inspectorTabs for api property panel overrides', () => {
+    const plugin = createGatewayPlugin();
+    const tabs = plugin.contributes?.inspectorTabs;
+    expect(tabs).toHaveLength(1);
+    expect(tabs?.[0].id).toBe('props');
+  });
 });

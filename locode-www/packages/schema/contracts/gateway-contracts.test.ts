@@ -1,0 +1,86 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { getGatewayContractByKind } from './gateway-contracts';
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+
+function readBackendCallParamKeys(fileName: string): string[] {
+  const templatePath = path.resolve(
+    currentDir,
+    '../../../../locode-ai-support/src/main/resources/template/nodeCallParams',
+    fileName,
+  );
+  const payload = JSON.parse(readFileSync(templatePath, 'utf-8')) as { callParams?: Record<string, unknown> };
+  return Object.keys(payload.callParams ?? {});
+}
+
+describe('gateway contracts align with backend templates', () => {
+  it('results / cycle / jumpCycle / query / update / sqlRun / callModule / defineData / append / filter / check / script use backend field names', () => {
+    const cases = [
+      { kind: 'end', fileName: 'results.json' },
+      { kind: 'loop-start', fileName: 'cycle.json' },
+      { kind: 'loop-break', fileName: 'jumpCycle.json', omitKeys: ['endType'] },
+      { kind: 'loop-continue', fileName: 'jumpCycle.json', omitKeys: ['endType'] },
+      { kind: 'query', fileName: 'query.json' },
+      { kind: 'update', fileName: 'update.json' },
+      { kind: 'sql-run', fileName: 'sqlRun.json' },
+      { kind: 'call-module', fileName: 'callModule.json' },
+      { kind: 'define-data', fileName: 'defineData.json' },
+      { kind: 'append', fileName: 'append.json' },
+      { kind: 'filter', fileName: 'filter.json' },
+      { kind: 'check', fileName: 'check.json' },
+      { kind: 'script', fileName: 'script.json' },
+    ] as const satisfies ReadonlyArray<{
+      kind: string;
+      fileName: string;
+      omitKeys?: readonly string[];
+    }>;
+
+    for (const testCase of cases) {
+      const contract = getGatewayContractByKind(testCase.kind);
+      expect(contract, `missing contract for ${testCase.kind}`).toBeTruthy();
+
+      const expectedKeys = readBackendCallParamKeys(testCase.fileName).filter(
+        (key) => !testCase.omitKeys?.includes(key),
+      );
+      const actualKeys = Object.keys(contract?.props ?? {});
+      for (const expectedKey of expectedKeys) {
+        expect(actualKeys, `${testCase.kind} is missing backend field ${expectedKey}`).toContain(expectedKey);
+      }
+    }
+  });
+
+  it('start node mirrors HTTP metadata as read-only props', () => {
+    const contract = getGatewayContractByKind('start');
+    expect(contract?.props?.httpMethod?.setter).toEqual(expect.objectContaining({
+      type: 'text',
+      readOnly: true,
+    }));
+    expect(contract?.props?.path?.setter).toEqual(expect.objectContaining({
+      type: 'text',
+      readOnly: true,
+    }));
+  });
+
+  it('branch / append / check / query use structured setter metadata', () => {
+    expect(getGatewayContractByKind('branch')?.props?.conditions?.setter).toEqual(
+      expect.objectContaining({ type: 'objectList' }),
+    );
+    expect(getGatewayContractByKind('append')?.props?.fieldMap?.setter).toEqual(
+      expect.objectContaining({ type: 'mapTable' }),
+    );
+    expect(getGatewayContractByKind('check')?.props?.ruleRefTableMate?.setter).toEqual(
+      expect.objectContaining({ type: 'stringList' }),
+    );
+    expect(getGatewayContractByKind('query')?.props?.queryParams?.setter).toEqual(
+      expect.objectContaining({ type: 'keyValueList' }),
+    );
+  });
+
+  it('data-definition shares the backend-aligned jsonValue field', () => {
+    const contract = getGatewayContractByKind('data-definition');
+    expect(Object.keys(contract?.props ?? {})).toEqual(['jsonValue']);
+  });
+});

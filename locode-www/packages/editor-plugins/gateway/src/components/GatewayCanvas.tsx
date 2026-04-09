@@ -38,8 +38,6 @@ import {
   withGatewayNodeRuntime,
 } from '../types';
 import { NodeSelectorPanel } from './NodeSelectorPanel';
-import { GatewayConfigPanel } from './GatewayConfigPanel';
-import { GatewayDocumentConfigPanel } from './GatewayDocumentConfigPanel';
 import { GatewayTestPanel } from './GatewayTestPanel';
 import { Play } from 'lucide-react';
 import { resolveBridgeOutputHandle } from './gateway-edge-insert';
@@ -47,6 +45,7 @@ import { buildGatewayMinimapModel } from './gateway-minimap';
 import { buildGatewayPaletteAssets } from './gateway-palette-assets';
 import { resolveGatewayInitialViewport, type GatewayViewport } from './gateway-viewport';
 import { GatewayCanvasProvider, type GatewayCanvasCallbacks } from './GatewayCanvasContext';
+import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-inspector-state';
 import { gatewayGraphToDocument } from '../gateway-document';
 import type { GatewayDocumentMeta } from '../types';
 import '../styles/gateway.css';
@@ -417,43 +416,6 @@ export function GatewayCanvas({
     return node;
   }, [selectedNodes]);
 
-  // Collect variable names from all upstream nodes (reverse BFS)
-  const upstreamVariables = useMemo<string[]>(() => {
-    if (!selectedConfigNode) return [];
-    const visited = new Set<string>();
-    const queue = [selectedConfigNode.id];
-    const variables: string[] = [];
-
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      if (visited.has(current)) continue;
-      visited.add(current);
-
-      // Find all edges where this node is the target → get source nodes
-      for (const edge of edges) {
-        if (edge.target === current && edge.source && !visited.has(edge.source)) {
-          queue.push(edge.source);
-        }
-      }
-
-      // Skip self
-      if (current === selectedConfigNode.id) continue;
-
-      const node = nodes.find((n) => n.id === current);
-      if (!node) continue;
-
-      const kind = node.data?.kind as string;
-      // DataDefinition and Script nodes produce named data sets
-      if (kind === 'data-definition' || kind === 'script') {
-        const varName = (node.data?.config as Record<string, unknown>)?.variableName;
-        if (typeof varName === 'string' && varName.trim()) {
-          variables.push(varName.trim());
-        }
-      }
-    }
-
-    return variables;
-  }, [selectedConfigNode, nodes, edges]);
   const effectivePan = isSpacePressed || activeTool === 'pan';
   const gatewayAssetGroups = useMemo(() => buildGatewayPaletteAssets(), []);
   const minimapModel = useMemo(() => buildGatewayMinimapModel({
@@ -822,6 +784,20 @@ export function GatewayCanvas({
   const handleUpdateNodeConfigRef = useRef(handleUpdateNodeConfig);
   handleUpdateNodeConfigRef.current = handleUpdateNodeConfig;
 
+  React.useEffect(() => {
+    setGatewayInspectorState({
+      ...(documentId ? { fileId: documentId } : {}),
+      selectedNode: selectedConfigNode,
+      onUpdateNodeConfig: handleUpdateNodeConfig,
+      documentMeta,
+      onDocumentMetaChange,
+    });
+
+    return () => {
+      clearGatewayInspectorState(documentId);
+    };
+  }, [documentId, documentMeta, handleUpdateNodeConfig, onDocumentMetaChange, selectedConfigNode]);
+
   const canvasCallbacks = useMemo<GatewayCanvasCallbacks>(() => ({
     onAddNode: (...args) => handleAddNodeRef.current?.(...args),
     onNodeMenuAction: (...args) => handleNodeMenuActionRef.current?.(...args),
@@ -1089,22 +1065,6 @@ export function GatewayCanvas({
           onClose={() => setSelectorPanel(null)}
         />
       )}
-
-      {selectedConfigNode ? (
-        <GatewayConfigPanel
-          selectedNode={selectedConfigNode}
-          onUpdateConfig={handleUpdateNodeConfig}
-          upstreamVariables={upstreamVariables}
-          documentParams={documentParams}
-          onDocumentParamsChange={onDocumentParamsChange}
-        />
-      ) : onDocumentMetaChange ? (
-        <GatewayDocumentConfigPanel
-          meta={documentMeta}
-          onChange={onDocumentMetaChange}
-        />
-      ) : null}
-      
     </div>
   );
 }

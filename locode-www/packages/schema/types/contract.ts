@@ -37,6 +37,36 @@ export interface ContractParam {
   description?: string;
 }
 
+export type ContractPropSetterType =
+  | 'text'
+  | 'textarea'
+  | 'json'
+  | 'expression'
+  | 'variable'
+  | 'rightValue'
+  | 'enum'
+  | 'keyValueList'
+  | 'objectList'
+  | 'mapTable'
+  | 'stringList';
+
+export interface ContractPropSetterColumn {
+  key: string;
+  label?: string;
+  prop: ContractProp;
+}
+
+export interface ContractPropSetterConfig {
+  type: ContractPropSetterType;
+  placeholder?: string;
+  readOnly?: boolean;
+  columns?: ContractPropSetterColumn[];
+  rowTemplate?: Record<string, unknown>;
+  dependsOn?: string;
+  objectModeValue?: unknown;
+  arrayModeValue?: unknown;
+}
+
 export interface ContractProp {
   type: ContractValueType;
   oneOf?: ContractProp[];
@@ -49,6 +79,7 @@ export interface ContractProp {
   allowExpression?: boolean;
   deprecated?: boolean;
   deprecatedMessage?: string;
+  setter?: ContractPropSetterType | ContractPropSetterConfig;
 }
 
 export interface ContractEvent {

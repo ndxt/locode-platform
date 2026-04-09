@@ -283,7 +283,7 @@ describe('GatewayCanvas', () => {
     ]));
   });
 
-  it('shows the document-level config panel when no node is selected', async () => {
+  it('does not render the document-level config panel inside the canvas layer', async () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
 
@@ -307,8 +307,10 @@ describe('GatewayCanvas', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('接口配置')).toBeInTheDocument();
+      expect(document.querySelector('.react-flow__viewport')).toBeInTheDocument();
     });
+
+    expect(screen.queryByText('接口配置')).not.toBeInTheDocument();
   });
 
   it('renders dynamic branch outputs from branch conditions', async () => {

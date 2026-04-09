@@ -1278,6 +1278,20 @@ exports[`contract-keys snapshot > Modal keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > Model keys snapshot 1`] = `
+{
+  "category": "layout",
+  "childrenType": "none",
+  "componentType": "Model",
+  "eventKeys": [],
+  "propKeys": [
+    "fileId",
+    "params",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > PageEmbed keys snapshot 1`] = `
 {
   "category": "layout",
@@ -2400,4 +2414,4 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `105`;
+exports[`contract-keys snapshot > total component count 1`] = `106`;

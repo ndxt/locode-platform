@@ -9,6 +9,7 @@ import {
 } from '@shenbi/editor-plugin-api';
 import { GatewayNodePanel } from './components/GatewayNodePanel';
 import { GatewayEditor } from './components/GatewayEditor';
+import { createGatewayInspectorPropsTab } from './components/GatewayInspectorPropsTab';
 import { createGatewayHostAdapter } from './gateway-host-adapter';
 
 export function createGatewayPlugin(): EditorPluginManifest {
@@ -25,6 +26,9 @@ export function createGatewayPlugin(): EditorPluginManifest {
           order: 10,
           render: () => <GatewayNodePanel />,
         },
+      ],
+      inspectorTabs: [
+        createGatewayInspectorPropsTab(),
       ],
       canvasRenderers: [
         {

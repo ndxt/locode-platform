@@ -59,7 +59,8 @@ function createBranchDocument(): GatewayDocumentSchema {
         label: '脚本',
         position: { x: 560, y: 80 },
         config: {
-          code: 'return 1;',
+          scriptType: 'js',
+          scriptText: 'return 1;',
         },
       },
       {
@@ -78,7 +79,7 @@ function createBranchDocument(): GatewayDocumentSchema {
         position: { x: 820, y: 80 },
         config: {
           resultType: 'data',
-          resultDataName: 'resultData',
+          returnData: 'resultData',
         },
       },
     ],
@@ -246,5 +247,66 @@ describe('backend-flow', () => {
     expect(rebuilt.meta?.routeUrl).toBe('/stored/debug');
     expect(rebuilt.params).toEqual({ debug: true });
     expect(rebuilt.viewport).toEqual({ x: 10, y: 20, zoom: 1.2 });
+  });
+
+  it('migrates legacy stored node fields to the new backend-aligned config keys', () => {
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: 'api-legacy',
+      optName: 'Legacy API',
+      schemaProps: {
+        gatewayEditorDocument: {
+          id: 'api-legacy',
+          name: 'Legacy API',
+          type: 'api-gateway',
+          nodes: [
+            {
+              id: 'start-1',
+              kind: 'start',
+              label: '开始',
+              position: { x: 0, y: 0 },
+              config: {
+                httpMethod: 'GET',
+                path: '/legacy',
+              },
+            },
+            {
+              id: 'script-1',
+              kind: 'script',
+              label: '脚本',
+              position: { x: 200, y: 0 },
+              config: {
+                code: 'return 1;',
+                variableName: 'legacyResult',
+              },
+            },
+            {
+              id: 'end-1',
+              kind: 'end',
+              label: '结束',
+              position: { x: 400, y: 0 },
+              config: {
+                resultType: 'data',
+                resultDataName: 'legacyResult',
+              },
+            },
+          ],
+          edges: [
+            { id: 'edge-1', source: 'start-1', sourceHandle: 'request', target: 'script-1', targetHandle: 'input' },
+            { id: 'edge-2', source: 'script-1', sourceHandle: 'output', target: 'end-1', targetHandle: 'result' },
+          ],
+        },
+      },
+    });
+
+    expect(rebuilt.nodes.find((node) => node.id === 'script-1')?.config).toEqual(expect.objectContaining({
+      scriptType: 'js',
+      scriptText: 'return 1;',
+    }));
+    expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).toEqual(expect.objectContaining({
+      resultType: 'data',
+      returnData: 'legacyResult',
+    }));
+    expect(rebuilt.nodes.find((node) => node.id === 'script-1')?.config).not.toHaveProperty('code');
+    expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).not.toHaveProperty('resultDataName');
   });
 });

@@ -159,7 +159,7 @@ function backendTypeToGatewayKind(type: string, callParams?: Record<string, unkn
 }
 
 function sanitizeNodeConfigForBackend(kind: GatewayNodeKind, config: Record<string, unknown>): Record<string, unknown> {
-  const nextConfig = { ...config };
+  const nextConfig = { ...normalizeCurrentGatewayNodeConfig(kind, config) };
   delete nextConfig.description;
 
   if (kind === 'start') {
@@ -170,11 +170,6 @@ function sanitizeNodeConfigForBackend(kind: GatewayNodeKind, config: Record<stri
   if (kind === 'branch') {
     delete nextConfig.conditions;
     delete nextConfig.elseBranch;
-  }
-
-  if (kind === 'end' && typeof nextConfig.resultDataName === 'string' && nextConfig.resultDataName.trim()) {
-    nextConfig.returnData = nextConfig.resultDataName.trim();
-    delete nextConfig.resultDataName;
   }
 
   if (kind === 'loop-break') {
@@ -191,19 +186,86 @@ function sanitizeNodeConfigForBackend(kind: GatewayNodeKind, config: Record<stri
 function sanitizeNodeConfigForFrontend(kind: GatewayNodeKind, backendType: string, callParams: Record<string, unknown>): Record<string, unknown> {
   const nextConfig = { ...callParams };
 
-  if (backendType === 'results' && typeof nextConfig.returnData === 'string' && nextConfig.returnData.trim()) {
-    nextConfig.resultDataName = nextConfig.returnData.trim();
-    delete nextConfig.returnData;
-  }
-
   if (backendType === 'jumpCycle') {
     delete nextConfig.endType;
-    delete nextConfig.columnName;
   }
 
   if (kind === 'branch') {
     delete nextConfig.conditions;
     delete nextConfig.elseBranch;
+  }
+
+  return normalizeCurrentGatewayNodeConfig(kind, nextConfig);
+}
+
+function normalizeCurrentGatewayNodeConfig(
+  kind: GatewayNodeKind,
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const nextConfig = { ...config };
+
+  if (kind === 'end') {
+    if (
+      typeof nextConfig.returnData !== 'string'
+      && typeof nextConfig.resultDataName === 'string'
+      && nextConfig.resultDataName.trim()
+    ) {
+      nextConfig.returnData = nextConfig.resultDataName.trim();
+    }
+    delete nextConfig.resultDataName;
+  }
+
+  if (kind === 'script') {
+    if (typeof nextConfig.scriptText !== 'string' && typeof nextConfig.code === 'string') {
+      nextConfig.scriptText = nextConfig.code;
+    }
+    if (typeof nextConfig.scriptType !== 'string' || !nextConfig.scriptType.trim()) {
+      nextConfig.scriptType = 'js';
+    }
+    delete nextConfig.code;
+    delete nextConfig.variableName;
+  }
+
+  if (kind === 'define-data' || kind === 'data-definition') {
+    if (!Object.prototype.hasOwnProperty.call(nextConfig, 'jsonValue') && Object.prototype.hasOwnProperty.call(nextConfig, 'value')) {
+      nextConfig.jsonValue = nextConfig.value;
+    }
+    delete nextConfig.value;
+    delete nextConfig.variableName;
+  }
+
+  if (kind === 'loop-start') {
+    if (typeof nextConfig.loopObject !== 'string' && typeof nextConfig.source === 'string') {
+      nextConfig.loopObject = nextConfig.source;
+    }
+    if (typeof nextConfig.source !== 'string' && typeof nextConfig.loopObject === 'string') {
+      nextConfig.source = nextConfig.loopObject;
+    }
+  }
+
+  if ((kind === 'update' || kind === 'filter') && typeof nextConfig.data === 'string' && nextConfig.data.trim()) {
+    nextConfig.data = {
+      __type__: 'variable',
+      value: nextConfig.data.trim(),
+    };
+  }
+
+  if ((kind === 'append' || kind === 'check') && typeof nextConfig.targetData === 'string' && nextConfig.targetData.trim()) {
+    nextConfig.targetData = {
+      __type__: 'rightValue',
+      value: nextConfig.targetData.trim(),
+    };
+  }
+
+  if (kind === 'call-module') {
+    if (typeof nextConfig.moduleOptId === 'string' && !Object.prototype.hasOwnProperty.call(nextConfig, 'optApiId')) {
+      nextConfig.optApiId = nextConfig.moduleOptId;
+    }
+    if (Object.prototype.hasOwnProperty.call(nextConfig, 'paramsData') && !Object.prototype.hasOwnProperty.call(nextConfig, 'requestParams')) {
+      nextConfig.requestParams = nextConfig.paramsData;
+    }
+    delete nextConfig.moduleOptId;
+    delete nextConfig.paramsData;
   }
 
   return nextConfig;
@@ -278,24 +340,28 @@ export function applyGatewayMetaToDocument(document: GatewayDocumentSchema): Gat
   const httpMethod = getHttpMethodForTaskType(meta.taskType);
 
   const nodes = document.nodes.map((node) => {
+    const normalizedConfig = normalizeCurrentGatewayNodeConfig(node.kind, node.config);
     if (node.kind !== 'start') {
       if (node.kind === 'branch') {
         return {
           ...node,
           config: {
-            ...node.config,
-            conditions: getBranchConditions(node.config),
-            elseBranch: node.config.elseBranch !== false,
+            ...normalizedConfig,
+            conditions: getBranchConditions(normalizedConfig),
+            elseBranch: normalizedConfig.elseBranch !== false,
           },
         };
       }
-      return node;
+      return {
+        ...node,
+        config: normalizedConfig,
+      };
     }
 
     return {
       ...node,
       config: {
-        ...node.config,
+        ...normalizedConfig,
         path: meta.routeUrl,
         ...(httpMethod ? { httpMethod } : {}),
       },
