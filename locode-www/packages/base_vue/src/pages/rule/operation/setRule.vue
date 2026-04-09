@@ -1,12 +1,6 @@
 <template>
-  <Modal
-    ref="ModalRef"
-    :title="titleText"
-    :width="600"
-    :after="after"
-    :submit="isReadonly ? undefined : submit"
-    :close="close"
-  >
+  <Modal ref="ModalRef" :title="titleText" :width="600" :after="after" :submit="isReadonly ? undefined : submit"
+    :close="close">
     <template #icon>
       <EyeOutlined v-if="isReadonly" class="blue" />
       <EditOutlined v-else-if="row" class="blue" />
@@ -15,20 +9,10 @@
     <template v-if="isReadonly" #footer>
       <a-button @click="closeModal">关闭</a-button>
     </template>
-    <Form
-      ref="FormRef"
-      class="inline_form"
-      :items="currentItems"
-      :data="formData"
-      :disabled="loading || isReadonly"
-      :labelCol="{ span: 8 }"
-    >
+    <Form ref="FormRef" class="inline_form" :items="currentItems" :data="formData" :disabled="loading || isReadonly"
+      :labelCol="{ span: 8 }">
       <template #ruleType>
-        <DictSelect
-          v-model:value="formData.ruleType"
-          :readonly="isReadonly"
-          catalogCode="RULE_TYPE"
-        />
+        <DictSelect v-model:value="formData.ruleType" :readonly="isReadonly" catalogCode="RULE_TYPE" />
       </template>
     </Form>
     <div class="title">
@@ -37,35 +21,21 @@
     </div>
     <template v-if="formData?.paramsTemp?.length">
       <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
-        <a-form-item label="名称" :name="['paramsTemp', i, 'name']" :labelCol="{ span: 6 }">
-          <a-input v-model:value="v.name" size="small" :disabled="isReadonly" />
+        <a-form-item label="名称" :name="['paramsTemp', i, 'name']" :labelCol="{ span: 8 }">
+          <template v-if="isReadonly">{{ v.name }}</template>
+          <a-input v-else v-model:value="v.name" size="small" style="width: 173px;" />
         </a-form-item>
-        <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :labelCol="{ span: 6 }">
-          <DictSelect
-            v-model:value="v.type"
-            size="small"
-            :readonly="isReadonly"
-            catalogCode="fieldType"
-          />
+        <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :labelCol="{ span: 8 }">
+          <DictSelect v-model:value="v.type" size="small" :readonly="isReadonly" catalogCode="fieldType" />
         </a-form-item>
         <DeleteOutlined v-if="!isReadonly" class="red" @click="removeParam(i)" />
       </div>
     </template>
-    <Empty v-else class="center" />
-    <Form
-      class="inline_form"
-      :items="currentScriptItems"
-      :data="formData"
-      :disabled="loading || isReadonly"
-      :labelCol="{ span: 8 }"
-    >
+    <Form class="inline_form" :items="currentScriptItems" :data="formData" :disabled="loading || isReadonly"
+      :labelCol="{ span: 8 }" style="margin-top: 20px">
       <template #ruleFormula>
-        <SetExpression
-          v-if="!isReadonly"
-          :value="formData.ruleFormula"
-          :params="formData.paramsTemp"
-          @ok="changeFormula"
-        />
+        <SetExpression v-if="!isReadonly" :value="formData.ruleFormula" :params="formData.paramsTemp"
+          @ok="changeFormula" />
         <span v-else>{{ formData.ruleFormula }}</span>
       </template>
     </Form>
@@ -77,7 +47,7 @@ import { ref, reactive, computed, watch } from 'vue';
 import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
 import { ruleApi } from '@/api';
-import { Modal, Form, Empty, DictSelect } from '@/components';
+import { Modal, Form, DictSelect } from '@/components';
 import {
   addRuleItem,
   setRuleItem,
@@ -202,6 +172,7 @@ watch(
 .title {
   display: flex;
   justify-content: space-between;
+  margin-bottom: 10px;
 }
 
 .params {
@@ -212,7 +183,7 @@ watch(
     margin: 0;
   }
 
-  & > * {
+  &>* {
     flex: 1;
   }
 
