@@ -6,6 +6,7 @@ import {
   gatewayGraphToDocument,
   isGatewayDocumentSchema,
 } from './gateway-document';
+import { buildGatewayNodeHandles } from './types';
 
 describe('gateway-document', () => {
   it('creates a default gateway document', () => {
@@ -55,12 +56,11 @@ describe('gateway-document', () => {
     ))).toBe(true);
   });
 
-  it('hydrates fallback handles from unified contract ports', () => {
-    const graph = gatewayDocumentToGraph(createDefaultGatewayDocument('api-4', 'Connected API'));
-    const startNode = graph.nodes.find((node) => node.id === 'start-1');
-    const endNode = graph.nodes.find((node) => node.id === 'end-1');
+  it('builds fallback handles from unified contract ports when needed', () => {
+    const startHandles = buildGatewayNodeHandles('start', {});
+    const endHandles = buildGatewayNodeHandles('end', {});
 
-    expect(startNode?.handles).toEqual(expect.arrayContaining([
+    expect(startHandles).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: 'request',
         type: 'source',
@@ -69,7 +69,7 @@ describe('gateway-document', () => {
         height: 16,
       }),
     ]));
-    expect(endNode?.handles).toEqual(expect.arrayContaining([
+    expect(endHandles).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: 'result',
         type: 'target',

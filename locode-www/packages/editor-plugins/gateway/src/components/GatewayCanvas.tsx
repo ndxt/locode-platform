@@ -278,7 +278,8 @@ export function GatewayCanvas({
 
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
-      const next = applyNodeChanges(changes, nodes) as GatewayNode[];
+      const next = (applyNodeChanges(changes, nodes) as GatewayNode[])
+        .map((node) => withGatewayNodeRuntime(node));
       onNodesChangeProp(next);
 
       if (shouldDeferNodeDocumentEmit(changes)) {

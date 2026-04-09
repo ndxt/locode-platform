@@ -146,6 +146,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const { onAddNode, onNodeMenuAction, onRunToNode } = useGatewayCanvasCallbacks();
   const [mouseDownTime, setMouseDownTime] = useState<number>(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const nodeRef = useRef<HTMLDivElement>(null);
   const contract = NODE_CONTRACTS[data.kind as GatewayNodeKind];
   const inputs = contract ? getNodeInputs(data.kind as GatewayNodeKind, data.config, contract) : [];
   const outputs = contract ? getNodeOutputs(data.kind as GatewayNodeKind, data.config, contract) : [];
@@ -156,6 +157,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const displayDescription = typeof data.config?.description === 'string' && data.config.description.trim()
     ? data.config.description.trim()
     : '';
+  const hasDescription = Boolean(displayDescription);
 
   if (!contract) {
     return <div className="gateway-node gateway-node--unknown">Unknown node</div>;
@@ -178,12 +180,30 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
 
   useEffect(() => {
     if (id) {
-      updateNodeInternals(id);
+      requestAnimationFrame(() => {
+        updateNodeInternals(id);
+      });
     }
   }, [displayDescription, displayName, inputs.length, outputs.length, id, showType, updateNodeInternals]);
 
+  useEffect(() => {
+    if (!id || !nodeRef.current || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+
+    const observer = new ResizeObserver(() => {
+      requestAnimationFrame(() => {
+        updateNodeInternals(id);
+      });
+    });
+
+    observer.observe(nodeRef.current);
+    return () => observer.disconnect();
+  }, [id, updateNodeInternals]);
+
   return (
     <div
+      ref={nodeRef}
       className={`gateway-node ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''}`}
       style={{ '--node-color': contract.color } as React.CSSProperties}
       onContextMenu={(e) => {
@@ -245,15 +265,17 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
       })}
 
       {/* Node Content */}
-      <div className="gateway-node__content">
+      <div className={`gateway-node__content ${hasDescription ? 'gateway-node__content--with-description' : 'gateway-node__content--compact'}`}>
         <div className="gateway-node__icon-wrapper" style={{ backgroundColor: contract.color }}>
           {renderNodeIcon(contract.icon)}
         </div>
         <div className="gateway-node__text">
-          <div className="gateway-node__label">{displayName}</div>
-          {showType ? (
-            <div className="gateway-node__type">{displayType}</div>
-          ) : null}
+          <div className="gateway-node__label-row">
+            <div className="gateway-node__label">{displayName}</div>
+            {showType ? (
+              <div className="gateway-node__type">{displayType}</div>
+            ) : null}
+          </div>
           {displayDescription ? (
             <div className="gateway-node__description">{displayDescription}</div>
           ) : null}

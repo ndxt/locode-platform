@@ -193,9 +193,25 @@
 /* ---- Node Content (Horizontal Layout) ---- */
 .gateway-node__content {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   padding: 12px 14px;
+}
+
+.gateway-node__content--with-description {
+  align-items: flex-start;
+}
+
+.gateway-node__content--compact {
+  align-items: center;
+  min-height: 60px;
+  padding-top: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
+}
+
+.gateway-node__content--compact .gateway-node__text {
+  justify-content: center;
 }
 
 .gateway-node__icon-wrapper {
@@ -220,6 +236,13 @@
   gap: 2px;
 }
 
+.gateway-node__label-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
 .gateway-node__label {
   font-weight: 600;
   font-size: 12px;
@@ -228,14 +251,19 @@
   overflow-wrap: anywhere;
   line-height: 1.35;
   letter-spacing: 0.3px;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .gateway-node__type {
   font-size: 10px;
   color: var(--color-text-muted);
   line-height: 1.3;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .gateway-node__description {
