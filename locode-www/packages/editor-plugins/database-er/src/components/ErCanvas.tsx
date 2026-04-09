@@ -16,7 +16,7 @@ import {
   CanvasZoomHud,
   type CanvasToolMode,
 } from '@shenbi/editor-ui';
-import { LayoutDashboard, PlusSquare } from 'lucide-react';
+import { Focus, LayoutDashboard, LocateFixed, PlusSquare } from 'lucide-react';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
   ALL_DATABASE_GROUP_ID,
@@ -39,8 +39,24 @@ export interface ERCanvasRendererProps {
   context: CanvasRendererRenderContext;
 }
 
-function getMeaningfulChanges<T extends { type: string }>(changes: readonly T[]): T[] {
-  return changes.filter((change) => change.type !== 'select' && change.type !== 'dimensions');
+const ER_NODE_TYPES = {
+  table: TableNode,
+};
+
+const ER_EDGE_TYPES = {
+  relation: RelationEdge,
+};
+
+function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
+  return changes.filter((change) => change.type !== 'select');
+}
+
+function hasPersistentNodeChanges(changes: readonly { type: string }[]) {
+  return changes.some((change) => change.type !== 'select' && change.type !== 'dimensions');
+}
+
+function hasPersistentEdgeChanges(changes: readonly { type: string }[]) {
+  return changes.some((change) => change.type !== 'select');
 }
 
 function generateGlobalDDL(nodes: TypedTableNode[]): string[] {
@@ -323,93 +339,33 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     };
   }, []);
 
-  const nodeTypes = useMemo(() => ({
-    table: (props: React.ComponentProps<typeof TableNode>) => (
-      <TableNode
-        {...props}
-        onDeleteTable={(nodeId) => {
-          replaceDocument({
-            ...document,
-            nodes: document.nodes.filter((node: TypedTableNode) => node.id !== nodeId),
-            edges: document.edges.filter((edge: TypedRelationEdge) => (
-              edge.source !== nodeId && edge.target !== nodeId
-            )),
-          });
-          if (selectedNodeId === nodeId) {
-            setSelectedNodeId(null);
-          }
-        }}
-        onUpdateTableName={(nodeId, name) => {
-          replaceDocument({
-            ...document,
-            nodes: document.nodes.map((node: TypedTableNode) => (
-              node.id === nodeId
-                ? {
-                    ...node,
-                    data: {
-                      ...node.data,
-                      tableName: name,
-                    },
-                  }
-                : node
-            )),
-          });
-        }}
-        onUpdateColumns={(nodeId, columns) => {
-          replaceDocument({
-            ...document,
-            nodes: document.nodes.map((node: TypedTableNode) => (
-              node.id === nodeId
-                ? {
-                    ...node,
-                    data: {
-                      ...node.data,
-                      columns,
-                    },
-                  }
-                : node
-            )),
-          });
-        }}
-      />
-    ),
-  }), [document, replaceDocument, selectedNodeId]);
-
-  const edgeTypes = useMemo(() => ({
-    relation: (props: React.ComponentProps<typeof RelationEdge>) => (
-      <RelationEdge
-        {...props}
-        onDeleteEdge={(edgeId) => {
-          replaceDocument({
-            ...document,
-            edges: document.edges.filter((edge: TypedRelationEdge) => edge.id !== edgeId),
-          });
-        }}
-      />
-    ),
-  }), [document, replaceDocument]);
-
   const onNodesChange: OnNodesChange<TypedTableNode> = useCallback((changes) => {
-    const meaningfulChanges = getMeaningfulChanges(changes);
-    if (meaningfulChanges.length === 0) {
+    const nonSelectionChanges = getNonSelectionChanges(changes);
+    if (nonSelectionChanges.length === 0) {
       return;
     }
-    const nextVisibleNodes = applyNodeChanges(meaningfulChanges, visibleGraph.nodes) as TypedTableNode[];
+    const nextVisibleNodes = applyNodeChanges(nonSelectionChanges, visibleGraph.nodes) as TypedTableNode[];
     const nextVisibleNodeMap = new Map(nextVisibleNodes.map((node: TypedTableNode) => [node.id, node]));
-    replaceDocument({
+    const nextDocument = {
       ...document,
       nodes: document.nodes.map((node: TypedTableNode) => nextVisibleNodeMap.get(node.id) ?? node),
-    });
-  }, [document, replaceDocument, visibleGraph.nodes]);
+    };
+
+    setDocument(fileId, nextDocument);
+    if (hasPersistentNodeChanges(nonSelectionChanges)) {
+      context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+      context.document?.markDirty(true);
+    }
+  }, [context.document, document, fileId, replaceDocument, setDocument, visibleGraph.nodes]);
 
   const onEdgesChange: OnEdgesChange<TypedRelationEdge> = useCallback((changes) => {
-    const meaningfulChanges = getMeaningfulChanges(changes);
-    if (meaningfulChanges.length === 0) {
+    const nonSelectionChanges = getNonSelectionChanges(changes);
+    if (nonSelectionChanges.length === 0) {
       return;
     }
-    const nextVisibleEdges = applyEdgeChanges(meaningfulChanges, visibleGraph.edges) as TypedRelationEdge[];
+    const nextVisibleEdges = applyEdgeChanges(nonSelectionChanges, visibleGraph.edges) as TypedRelationEdge[];
     const nextVisibleEdgeMap = new Map(nextVisibleEdges.map((edge: TypedRelationEdge) => [edge.id, edge]));
-    replaceDocument({
+    const nextDocument = {
       ...document,
       edges: document.edges
         .filter((edge: TypedRelationEdge) => (
@@ -417,8 +373,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           || !visibleGraph.edges.some((item: TypedRelationEdge) => item.id === edge.id)
         ))
         .map((edge: TypedRelationEdge) => nextVisibleEdgeMap.get(edge.id) ?? edge),
-    });
-  }, [document, replaceDocument, visibleGraph.edges]);
+    };
+
+    setDocument(fileId, nextDocument);
+    if (hasPersistentEdgeChanges(nonSelectionChanges)) {
+      context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+      context.document?.markDirty(true);
+    }
+  }, [context.document, document, fileId, replaceDocument, setDocument, visibleGraph.edges]);
 
   const onConnect = useCallback((connection: Connection) => {
     setPendingConnection(connection);
@@ -602,6 +564,42 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     });
   };
 
+  const railActions = useMemo(() => ([
+    {
+      id: 'auto-layout',
+      title: '自动布局',
+      icon: <LayoutDashboard size={14} />,
+      disabled: visibleGraph.nodes.length === 0,
+      onClick: handleAutoLayout,
+    },
+    {
+      id: 'fit',
+      title: 'Fit View (Shift+1)',
+      icon: <Focus size={14} />,
+      onClick: handleFitCurrentView,
+    },
+    {
+      id: 'center',
+      title: 'Center Stage (Shift+2)',
+      icon: <LocateFixed size={14} />,
+      onClick: handleCenterCurrentView,
+    },
+    {
+      id: 'focus-selection',
+      title: 'Focus Selected Node (Shift+3)',
+      icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
+      disabled: selectedVisibleNodes.length === 0,
+      onClick: handleFocusSelection,
+    },
+  ]), [
+    handleAutoLayout,
+    handleCenterCurrentView,
+    handleFitCurrentView,
+    handleFocusSelection,
+    selectedVisibleNodes.length,
+    visibleGraph.nodes.length,
+  ]);
+
   const selectedNode = useMemo(() => (
     selectedNodeId
       ? document.nodes.find((node: TypedTableNode) => node.id === selectedNodeId) ?? null
@@ -626,15 +624,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onFit={handleFitCurrentView}
           onCenter={handleCenterCurrentView}
           onFocusSelection={handleFocusSelection}
+          actions={railActions}
         />
         <div className="er-canvas__toolbar er-canvas__toolbar--left">
           <button type="button" className="er-canvas__primary-button" onClick={handleCreateNewTable}>
             <PlusSquare size={16} />
             <span>新建表</span>
-          </button>
-          <button type="button" className="er-canvas__secondary-button" onClick={handleAutoLayout}>
-            <LayoutDashboard size={16} />
-            <span>自动布局</span>
           </button>
         </div>
         <div className="er-canvas__toolbar er-canvas__toolbar--right">
@@ -662,8 +657,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         onConnect={onConnect}
         onDragOver={onDragOver}
         onDrop={onDrop}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
+        nodeTypes={ER_NODE_TYPES}
+        edgeTypes={ER_EDGE_TYPES}
         onInit={(instance) => {
           reactFlowInstance.current = instance;
           requestAnimationFrame(() => {

@@ -76,7 +76,7 @@ export function TableNode({
               style={{ top: `${(index + 0.5) * 24 + 4}px` }}
             />
 
-            <div className="er-table-node__row-content nodrag">
+            <div className="er-table-node__row-content">
               <span className={`er-table-node__col-icon ${getColumnRoleClass(col)}`}>
                 {renderColumnRole(col)}
               </span>

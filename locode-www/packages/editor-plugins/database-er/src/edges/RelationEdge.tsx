@@ -1,9 +1,72 @@
 import React from 'react';
-import { BaseEdge, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
-import type { RelationEdge as RelationEdgeType } from '../types';
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  Position,
+  getSmoothStepPath,
+  type EdgeProps,
+} from '@xyflow/react';
+import type { RelationEdge as RelationEdgeType, RelationType } from '../types';
 
 interface RelationEdgeProps extends EdgeProps<RelationEdgeType> {
   onDeleteEdge?: (edgeId: string) => void;
+}
+
+type RelationEndpointKind = 'one' | 'many';
+
+interface RelationMarkers {
+  start: RelationEndpointKind;
+  end: RelationEndpointKind;
+}
+
+interface RelationLabels {
+  source: '1' | 'N';
+  target: '1' | 'N';
+}
+
+const EDGE_LABEL_OFFSET = 24;
+const EDGE_LABEL_CROSS_OFFSET = 12;
+
+export function resolveRelationMarkers(relationType: RelationType): RelationMarkers {
+  switch (relationType) {
+    case '1:1':
+      return { start: 'one', end: 'one' };
+    case '1:N':
+      return { start: 'one', end: 'many' };
+    case 'N:1':
+      return { start: 'many', end: 'one' };
+    case 'N:N':
+      return { start: 'many', end: 'many' };
+    default:
+      return { start: 'one', end: 'many' };
+  }
+}
+
+export function getRelationEndpointLabels(relationType: RelationType): RelationLabels {
+  const markers = resolveRelationMarkers(relationType);
+  return {
+    source: markers.start === 'many' ? 'N' : '1',
+    target: markers.end === 'many' ? 'N' : '1',
+  };
+}
+
+function getEndpointLabelPosition(
+  x: number,
+  y: number,
+  position: Position,
+): { x: number; y: number } {
+  switch (position) {
+    case Position.Left:
+      return { x: x - EDGE_LABEL_OFFSET, y: y - EDGE_LABEL_CROSS_OFFSET };
+    case Position.Right:
+      return { x: x + EDGE_LABEL_OFFSET, y: y - EDGE_LABEL_CROSS_OFFSET };
+    case Position.Top:
+      return { x: x + EDGE_LABEL_CROSS_OFFSET, y: y - EDGE_LABEL_OFFSET };
+    case Position.Bottom:
+      return { x: x + EDGE_LABEL_CROSS_OFFSET, y: y + EDGE_LABEL_OFFSET };
+    default:
+      return { x, y };
+  }
 }
 
 function createMarkers(id: string, strokeColor: string) {
@@ -66,7 +129,10 @@ export function RelationEdge({
   });
 
   const relationType = data?.relationType ?? '1:N';
-  const isOneToMany = relationType === '1:N' || relationType === 'N:1';
+  const markers = resolveRelationMarkers(relationType);
+  const labels = getRelationEndpointLabels(relationType);
+  const sourceLabelPosition = getEndpointLabelPosition(sourceX, sourceY, sourcePosition);
+  const targetLabelPosition = getEndpointLabelPosition(targetX, targetY, targetPosition);
   const computedStyle = getComputedStyle(document.documentElement);
   const defaultStroke = computedStyle.getPropertyValue('--er-edge-color').trim() || '#5f8fbe';
   const selectedStroke = computedStyle.getPropertyValue('--er-edge-color-selected').trim() || '#79b8ff';
@@ -78,8 +144,8 @@ export function RelationEdge({
       <BaseEdge
         id={id}
         path={edgePath}
-        markerStart={`url(#marker-one-${id})`}
-        markerEnd={isOneToMany ? `url(#marker-many-${id})` : `url(#marker-one-${id})`}
+        markerStart={`url(#marker-${markers.start}-${id})`}
+        markerEnd={`url(#marker-${markers.end}-${id})`}
         style={{
           ...style,
           stroke: strokeColor,
@@ -88,6 +154,24 @@ export function RelationEdge({
           transition: 'stroke 0.18s ease, stroke-width 0.18s ease, opacity 0.18s ease',
         }}
       />
+      <EdgeLabelRenderer>
+        <div
+          className={`er-relation-edge__label${selected ? ' er-relation-edge__label--selected' : ''}`}
+          style={{
+            transform: `translate(-50%, -50%) translate(${sourceLabelPosition.x}px, ${sourceLabelPosition.y}px)`,
+          }}
+        >
+          {labels.source}
+        </div>
+        <div
+          className={`er-relation-edge__label${selected ? ' er-relation-edge__label--selected' : ''}`}
+          style={{
+            transform: `translate(-50%, -50%) translate(${targetLabelPosition.x}px, ${targetLabelPosition.y}px)`,
+          }}
+        >
+          {labels.target}
+        </div>
+      </EdgeLabelRenderer>
     </>
   );
 }

@@ -43,6 +43,10 @@
   --er-minimap-border: rgba(15, 23, 42, 0.08);
   --er-edge-color: #5f7ea8;
   --er-edge-color-selected: #2563eb;
+  --er-edge-label-bg: rgba(255, 255, 255, 0.94);
+  --er-edge-label-border: rgba(15, 23, 42, 0.12);
+  --er-edge-label-text: #334155;
+  --er-edge-label-text-selected: #1d4ed8;
 }
 
 .theme-dark .er-canvas,
@@ -92,6 +96,10 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   --er-minimap-border: rgba(255, 255, 255, 0.08);
   --er-edge-color: #6e93c0;
   --er-edge-color-selected: #8ab3ff;
+  --er-edge-label-bg: rgba(34, 39, 49, 0.96);
+  --er-edge-label-border: rgba(255, 255, 255, 0.1);
+  --er-edge-label-text: rgba(227, 235, 248, 0.92);
+  --er-edge-label-text-selected: #9fb9ff;
 }
 
 .er-table-node {
@@ -285,6 +293,32 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-canvas .react-flow__edge-path {
   filter: none;
+}
+
+.er-relation-edge__label {
+  position: absolute;
+  z-index: 6;
+  min-width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border: 1px solid var(--er-edge-label-border);
+  border-radius: 999px;
+  background: var(--er-edge-label-bg);
+  color: var(--er-edge-label-text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.er-relation-edge__label--selected {
+  color: var(--er-edge-label-text-selected);
+  border-color: var(--er-edge-color-selected);
 }
 
 .er-canvas--panning,
