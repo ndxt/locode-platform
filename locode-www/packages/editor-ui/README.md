@@ -57,6 +57,7 @@
    - `selection`
    - `commands`
    - `notifications`
+   - `dialogs`
 2. `workspace / persistence / filesystem` 仅作为宿主桥接能力使用，避免把它们扩张成新的通用插件依赖面。
 3. 新业务能力优先复用命令总线和上述服务面，或复用 `editor-plugin-api` 已有 accessor。
 4. 新的插件扩展点或宿主能力，只有在足够通用时才进入这里。

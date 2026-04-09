@@ -21,6 +21,11 @@ export interface PluginNotifications {
   error?: (message: string) => void;
 }
 
+export interface PluginDialogService {
+  confirm?: (message: string) => Promise<boolean>;
+  prompt?: (message: string, defaultValue?: string) => Promise<string | null>;
+}
+
 export interface PluginSelectionService {
   getSelectedNode?: () => SchemaNode | undefined;
   getSelectedNodeId?: () => string | undefined;
@@ -77,6 +82,7 @@ export interface PluginContext {
   workspace?: PluginWorkspaceService;
   persistence?: PluginPersistenceService;
   notifications?: PluginNotifications;
+  dialogs?: PluginDialogService;
   filesystem?: PluginFileSystemService;
 }
 
@@ -115,6 +121,7 @@ export function getPluginCommandAccess(context: PluginContext) {
 export function getPluginFeedbackAccess(context: PluginContext) {
   return {
     notifications: context.notifications,
+    dialogs: context.dialogs,
   };
 }
 

@@ -481,6 +481,44 @@ describe('AppShell', () => {
     });
   });
 
+  it('没有 file context tabs 的 db renderer 不会额外展开左侧文件上下文栏', async () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.db-renderer-no-context-panel-test',
+        name: 'DB Renderer No Context Panel Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'db-renderer-shadow-viewer',
+              fileTypes: ['db'],
+              render: () => <div data-testid="db-renderer-without-context">Shadow Docs Viewer</div>,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [
+      {
+        fileId: 'db-3',
+        filePath: '/shadow/opportunityList.page.json.txt',
+        fileType: 'db' as const,
+        fileName: 'opportunityList.page.json.txt',
+        isDirty: false,
+      },
+    ];
+
+    render(
+      <AppShell tabs={tabs} activeTabId="db-3" plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('db-renderer-without-context')).toBeInTheDocument();
+    });
+    expect(document.querySelectorAll('[data-shenbi-shortcut-area="sidebar"]')).toHaveLength(1);
+  });
+
   it('点击画布节点会触发 onCanvasSelectNode', () => {
     const onCanvasSelectNode = vi.fn();
     render(

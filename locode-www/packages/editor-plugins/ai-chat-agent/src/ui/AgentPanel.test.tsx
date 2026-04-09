@@ -107,12 +107,14 @@ describe('AgentPanel', () => {
         }),
       })),
     );
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal('confirm', confirm);
+    const confirm = vi.fn(async () => false);
 
     const persistence = createPersistence();
     const pluginContext = {
       persistence,
+      dialogs: {
+        confirm,
+      },
       filesystem: {
         createFile: vi.fn(),
         readFile: vi.fn(),
@@ -143,7 +145,11 @@ describe('AgentPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '清空对话' }));
 
-    expect(confirm).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(confirm).toHaveBeenCalledWith(
+        '确认清空当前对话吗？这只会清空聊天记录，不会删除已生成的文件。',
+      );
+    });
     expect(screen.getByText('已回复。')).toBeInTheDocument();
   });
 });

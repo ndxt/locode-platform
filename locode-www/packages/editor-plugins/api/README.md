@@ -25,6 +25,7 @@
 - `selection`
 - `commands`
 - `notifications`
+- `dialogs`
 
 `workspace / persistence / filesystem` 仍然存在于 `PluginContext`，但它们属于宿主桥接能力，不是默认鼓励所有插件直接扩张依赖的通用服务面。插件侧如果直接读取 `pluginContext.filesystem / persistence / workspace`，仓库根 `pnpm lint:plugin-context-boundaries` 会直接拦截。
 
@@ -51,6 +52,11 @@
 1. 插件 bridge / adapter 层优先消费这些 grouped accessor，不要直读 `context.document?.subscribe`、`context.selection?.subscribe` 之类的细节服务。
 2. 新 helper 若只是 `getPluginXxxField()` 这种字段级包装，不进入包根导出面。
 3. 如果某类访问还不值得形成一组能力，就优先直接使用 `PluginContext` 的稳定服务面，而不是继续堆新的 helper 名称。
+
+`getPluginFeedbackAccess(context)` 当前聚合两类宿主反馈能力：
+
+- `notifications`
+- `dialogs`
 
 ## 导出面原则
 

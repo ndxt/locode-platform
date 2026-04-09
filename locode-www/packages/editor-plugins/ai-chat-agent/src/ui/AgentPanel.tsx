@@ -2,6 +2,7 @@ import React, { type ChangeEvent } from 'react';
 import { LoaderCircle, Sparkles, Trash2 } from 'lucide-react';
 import {
   getPluginCommandAccess,
+  getPluginFeedbackAccess,
   getPluginStorageAccess,
   type PluginContext,
 } from '@shenbi/editor-plugin-api';
@@ -236,6 +237,7 @@ function isAbortError(error: unknown): boolean {
 export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   const storage = React.useMemo(() => getPluginStorageAccess(pluginContext ?? {}), [pluginContext]);
   const commands = React.useMemo(() => getPluginCommandAccess(pluginContext ?? {}), [pluginContext]);
+  const feedback = React.useMemo(() => getPluginFeedbackAccess(pluginContext ?? {}), [pluginContext]);
   const persistence = storage.persistence;
   const { model, setModel, groups, isLoading, error } = useAgentModels(persistence);
   const {
@@ -271,21 +273,28 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   const modelBlocked = !sessionHydrated || isLoading || Boolean(error) || groups.length === 0;
   const statusDescription = describeStatus(statusText, isRunning);
 
-  const handleClear = React.useCallback(() => {
+  const handleClear = React.useCallback(async () => {
     if (isRunning) {
       return;
     }
-    if (
-      messages.length > 0 &&
-      typeof window !== 'undefined' &&
-      typeof window.confirm === 'function' &&
-      !window.confirm('确认清空当前对话吗？这只会清空聊天记录，不会删除已生成的文件。')
-    ) {
-      return;
+    if (messages.length > 0) {
+      const confirmMessage = '确认清空当前对话吗？这只会清空聊天记录，不会删除已生成的文件。';
+      if (feedback.dialogs?.confirm) {
+        const ok = await feedback.dialogs.confirm(confirmMessage);
+        if (!ok) {
+          return;
+        }
+      } else if (
+        typeof window !== 'undefined' &&
+        typeof window.confirm === 'function' &&
+        !window.confirm(confirmMessage)
+      ) {
+        return;
+      }
     }
     clearSession();
     setDraft('');
-  }, [clearSession, isRunning, messages.length]);
+  }, [clearSession, feedback.dialogs, isRunning, messages.length]);
 
   const handleOpenFile = React.useCallback(
     (file: AgentSummaryFileChange) => {
@@ -460,7 +469,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         <button
           type="button"
           className="rounded p-1.5 text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-          onClick={handleClear}
+          onClick={() => {
+            void handleClear();
+          }}
           disabled={isRunning}
           title="清空对话"
           aria-label="清空对话"

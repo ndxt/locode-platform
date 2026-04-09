@@ -823,10 +823,10 @@ export function AppShell({
     primaryPanels,
   ]);
   React.useEffect(() => {
-    if (activeEditorTab?.fileType === 'page' || activeCanvasRenderer) {
+    if (fileContextTabs.length > 0) {
       setShowFileContextPanel(true);
     }
-  }, [activeEditorTab?.fileType, activeCanvasRenderer]);
+  }, [fileContextTabs.length]);
   const auxiliaryPanels = React.useMemo(() => {
     const panels = [...pluginContributes.auxiliaryPanels];
     if (aiPanelProps) {
@@ -1517,7 +1517,7 @@ export function AppShell({
       return;
     }
     setActiveFileContextTabId(tabId);
-    if (activeEditorTab?.fileType === 'page' || activeCanvasRenderer) {
+    if (fileContextTabs.length > 0) {
       setShowFileContextPanel(true);
     }
     if (!showSidebar && item.target?.type === 'panel') {
@@ -2153,7 +2153,7 @@ export function AppShell({
 
   const shouldRenderFileContextPanel =
     Boolean(activeEditorTab) &&
-    (activeEditorTab?.fileType === 'page' || Boolean(activeCanvasRenderer)) &&
+    fileContextTabs.length > 0 &&
     showFileContextPanel;
 
   return (
