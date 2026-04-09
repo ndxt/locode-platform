@@ -102,7 +102,7 @@ public interface MetaDataManager {
      * @param tableId 表的id
      * @return 表的元数据信息
      */
-    MetaTable getMetaTableWithRelations(String tableId);
+    MetaTable getMetaTableWithReferences(String tableId);
 
     /**
      * 根据数据库id和表名称获取元数据信息
@@ -118,7 +118,7 @@ public interface MetaDataManager {
      * @param tableName 表名
      * @return 表的元数据信息
      */
-    MetaTable getMetaTableWithRelations(String databaseCode, String tableName);
+    MetaTable getMetaTableWithReferences(String databaseCode, String tableName);
 
     /**
      * 获取表的关联关系信息
