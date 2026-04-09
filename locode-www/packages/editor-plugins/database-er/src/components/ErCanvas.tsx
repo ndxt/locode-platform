@@ -1,35 +1,38 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
-  type OnNodesChange,
-  type OnEdgesChange,
-  applyNodeChanges,
-  applyEdgeChanges,
-  Background,
-  MiniMap,
-  addEdge,
   type Connection,
+  type OnEdgesChange,
+  type OnNodesChange,
   type ReactFlowInstance,
+  addEdge,
+  applyEdgeChanges,
+  applyNodeChanges,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import {
+  CanvasToolRail,
+  CanvasZoomHud,
+  type CanvasToolMode,
+} from '@shenbi/editor-ui';
 import { LayoutDashboard, PlusSquare } from 'lucide-react';
-import { TableNode } from '../nodes/TableNode';
 import { RelationEdge } from '../edges/RelationEdge';
-import { TableManager } from '../panels/TableManager';
 import {
   ALL_DATABASE_GROUP_ID,
   getVisibleDatabaseGraph,
   normalizeDatabaseDocument,
 } from '../document';
+import { TableNode } from '../nodes/TableNode';
+import { TableManager } from '../panels/TableManager';
 import { useDatabaseErStore } from '../store';
 import type {
   ColumnDef,
   DatabaseERDocument,
   RelationEdge as TypedRelationEdge,
-  SyncState,
   TableNode as TypedTableNode,
 } from '../types';
+import { buildErMinimapModel } from './er-minimap';
 import '../styles/er.css';
 
 export interface ERCanvasRendererProps {
@@ -102,6 +105,14 @@ function autoLayout(nodes: TypedTableNode[]): TypedTableNode[] {
   }));
 }
 
+function isEditableTarget(target: EventTarget | null) {
+  const element = target instanceof HTMLElement ? target : document.activeElement;
+  return element instanceof HTMLElement
+    && (element.tagName === 'INPUT'
+      || element.tagName === 'TEXTAREA'
+      || element.isContentEditable);
+}
+
 export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const fileId = context.file.id ?? '';
   const hasFileId = fileId.length > 0;
@@ -109,7 +120,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const reactFlowInstance = useRef<ReactFlowInstance<TypedTableNode, TypedRelationEdge> | null>(null);
   const runtimeReadyRef = useRef(context.canvasHost.interaction?.onRuntimeReady);
+  const viewportRef = useRef({ x: 0, y: 0, zoom: 1 });
+  const zoomMenuRef = useRef<HTMLDivElement>(null);
+
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [activeTool, setActiveTool] = useState<CanvasToolMode>('select');
+  const [isSpacePressed, setIsSpacePressed] = useState(false);
+  const [isViewportPanning, setIsViewportPanning] = useState(false);
+  const [showZoomMenu, setShowZoomMenu] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [syncPreviewVisible, setSyncPreviewVisible] = useState(false);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
@@ -135,6 +155,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [context.content, fallbackName, fileId, hasFileId, setDocument]);
 
   useEffect(() => {
+    runtimeReadyRef.current = context.canvasHost.interaction?.onRuntimeReady;
+  }, [context.canvasHost.interaction]);
+
+  useEffect(() => {
     runtimeReadyRef.current?.({});
     context.document?.reportUndoRedoState({ canUndo: false, canRedo: false });
     return () => {
@@ -147,6 +171,32 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => getVisibleDatabaseGraph(document, selectedGroupId),
     [document, selectedGroupId],
   );
+  const visibleNodeIds = useMemo(
+    () => new Set(visibleGraph.nodes.map((node) => node.id)),
+    [visibleGraph.nodes],
+  );
+  const selectedVisibleNodes = useMemo(() => (
+    selectedNodeId && visibleNodeIds.has(selectedNodeId)
+      ? visibleGraph.nodes.filter((node) => node.id === selectedNodeId)
+      : []
+  ), [selectedNodeId, visibleGraph.nodes, visibleNodeIds]);
+  const selectedGroupName = useMemo(() => (
+    selectedGroupId === ALL_DATABASE_GROUP_ID
+      ? '全部'
+      : document.groups.find((group) => group.id === selectedGroupId)?.name ?? '未分组'
+  ), [document.groups, selectedGroupId]);
+  const effectivePan = isSpacePressed || activeTool === 'pan';
+  const minimapModel = useMemo(() => buildErMinimapModel({
+    nodes: visibleGraph.nodes,
+    viewport,
+    viewportWidth: viewportSize.width,
+    viewportHeight: viewportSize.height,
+  }), [viewport, viewportSize.height, viewportSize.width, visibleGraph.nodes]);
+
+  useEffect(() => {
+    viewportRef.current = viewport;
+    setZoom(viewport.zoom);
+  }, [viewport]);
 
   useEffect(() => {
     if (selectedNodeId && !visibleGraph.nodes.some((node) => node.id === selectedNodeId)) {
@@ -168,27 +218,132 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
   }, [context.document, fileId, hasFileId, setDocument]);
 
+  useEffect(() => {
+    const instance = reactFlowInstance.current;
+    if (!instance || !document.viewport) {
+      return;
+    }
+
+    const current = viewportRef.current;
+    if (
+      current.x === document.viewport.x
+      && current.y === document.viewport.y
+      && current.zoom === document.viewport.zoom
+    ) {
+      return;
+    }
+
+    void instance.setViewport(document.viewport, { duration: 0 });
+    setViewport(document.viewport);
+  }, [document.viewport, fileId]);
+
+  useEffect(() => {
+    const element = reactFlowWrapper.current;
+    if (!element) {
+      return;
+    }
+
+    const updateSize = () => {
+      setViewportSize({
+        width: element.clientWidth,
+        height: element.clientHeight,
+      });
+    };
+
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!showZoomMenu) {
+      return;
+    }
+
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('.canvas-zoom-hud')) {
+        setShowZoomMenu(false);
+      }
+    };
+
+    globalThis.document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      globalThis.document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showZoomMenu]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat) {
+          setIsSpacePressed(true);
+        }
+        return;
+      }
+
+      if (event.code === 'KeyV') {
+        setActiveTool('select');
+        return;
+      }
+
+      if (event.code === 'KeyH') {
+        setActiveTool('pan');
+      }
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Space') {
+        if (!isEditableTarget(event.target)) {
+          event.preventDefault();
+        }
+        setIsSpacePressed(false);
+      }
+    };
+
+    const handleBlur = () => {
+      setIsSpacePressed(false);
+      setIsViewportPanning(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keyup', handleKeyUp, true);
+    window.addEventListener('blur', handleBlur, true);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
+      window.removeEventListener('blur', handleBlur, true);
+    };
+  }, []);
+
   const nodeTypes = useMemo(() => ({
     table: (props: React.ComponentProps<typeof TableNode>) => (
       <TableNode
         {...props}
         onDeleteTable={(nodeId) => {
-            replaceDocument({
-              ...document,
-              nodes: document.nodes.filter((node: TypedTableNode) => node.id !== nodeId),
-              edges: document.edges.filter((edge: TypedRelationEdge) => (
-                edge.source !== nodeId && edge.target !== nodeId
-              )),
-            });
+          replaceDocument({
+            ...document,
+            nodes: document.nodes.filter((node: TypedTableNode) => node.id !== nodeId),
+            edges: document.edges.filter((edge: TypedRelationEdge) => (
+              edge.source !== nodeId && edge.target !== nodeId
+            )),
+          });
           if (selectedNodeId === nodeId) {
             setSelectedNodeId(null);
           }
         }}
         onUpdateTableName={(nodeId, name) => {
-            replaceDocument({
-              ...document,
-              nodes: document.nodes.map((node: TypedTableNode) => (
-                node.id === nodeId
+          replaceDocument({
+            ...document,
+            nodes: document.nodes.map((node: TypedTableNode) => (
+              node.id === nodeId
                 ? {
                     ...node,
                     data: {
@@ -201,10 +356,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           });
         }}
         onUpdateColumns={(nodeId, columns) => {
-            replaceDocument({
-              ...document,
-              nodes: document.nodes.map((node: TypedTableNode) => (
-                node.id === nodeId
+          replaceDocument({
+            ...document,
+            nodes: document.nodes.map((node: TypedTableNode) => (
+              node.id === nodeId
                 ? {
                     ...node,
                     data: {
@@ -225,10 +380,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       <RelationEdge
         {...props}
         onDeleteEdge={(edgeId) => {
-            replaceDocument({
-              ...document,
-              edges: document.edges.filter((edge: TypedRelationEdge) => edge.id !== edgeId),
-            });
+          replaceDocument({
+            ...document,
+            edges: document.edges.filter((edge: TypedRelationEdge) => edge.id !== edgeId),
+          });
         }}
       />
     ),
@@ -288,6 +443,49 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     setPendingConnection(null);
   };
 
+  const handleZoomIn = useCallback(() => {
+    reactFlowInstance.current?.zoomIn();
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    reactFlowInstance.current?.zoomOut();
+  }, []);
+
+  const handleZoomTo = useCallback((nextScale: number) => {
+    reactFlowInstance.current?.zoomTo(nextScale);
+    setShowZoomMenu(false);
+  }, []);
+
+  const handleFitCurrentView = useCallback(() => {
+    if (visibleGraph.nodes.length === 0) {
+      setShowZoomMenu(false);
+      return;
+    }
+    void reactFlowInstance.current?.fitView({
+      nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
+      padding: 0.2,
+      duration: 200,
+    });
+    setShowZoomMenu(false);
+  }, [visibleGraph.nodes]);
+
+  const handleCenterCurrentView = useCallback(() => {
+    handleFitCurrentView();
+  }, [handleFitCurrentView]);
+
+  const handleFocusSelection = useCallback(() => {
+    if (selectedVisibleNodes.length === 0) {
+      return;
+    }
+    void reactFlowInstance.current?.fitView({
+      nodes: selectedVisibleNodes.map((node) => ({ id: node.id })),
+      padding: 0.3,
+      duration: 200,
+      minZoom: 0.5,
+      maxZoom: 1.4,
+    });
+  }, [selectedVisibleNodes]);
+
   const handleCreateNewTable = () => {
     const nextTableId = `table_${Date.now()}`;
     replaceDocument({
@@ -321,7 +519,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     event.preventDefault();
     const tableName = event.dataTransfer.getData('application/shenbi-table-name');
     const droppedTableName = tableName || 'NEW_TABLE';
-    if (!reactFlowWrapper.current || document.nodes.some((node: TypedTableNode) => node.data.tableName === droppedTableName)) {
+    if (
+      !reactFlowWrapper.current
+      || document.nodes.some((node: TypedTableNode) => node.data.tableName === droppedTableName)
+    ) {
       return;
     }
 
@@ -384,7 +585,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [document, replaceDocument]);
 
   const handleAutoLayout = () => {
-    const visibleNodeIds = new Set(visibleGraph.nodes.map((node: TypedTableNode) => node.id));
     const nextVisibleNodes = autoLayout(visibleGraph.nodes);
     const nextVisibleNodeMap = new Map(
       nextVisibleNodes.map((node: TypedTableNode) => [node.id, node.position]),
@@ -412,8 +612,49 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const hasPendingChanges = syncDDL.length > 0;
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative' }} ref={reactFlowWrapper}>
+    <div
+      ref={reactFlowWrapper}
+      className={`er-canvas${isViewportPanning ? ' er-canvas--panning' : effectivePan ? ' canvas-cursor-grab' : ''}`}
+    >
+      <div className="canvas-toolbar-layer">
+        <CanvasToolRail
+          activeTool={activeTool}
+          spacePanActive={isSpacePressed}
+          focusSelectionDisabled={selectedVisibleNodes.length === 0}
+          onSelectTool={() => setActiveTool('select')}
+          onPanTool={() => setActiveTool('pan')}
+          onFit={handleFitCurrentView}
+          onCenter={handleCenterCurrentView}
+          onFocusSelection={handleFocusSelection}
+        />
+        <div className="er-canvas__toolbar er-canvas__toolbar--left">
+          <button type="button" className="er-canvas__primary-button" onClick={handleCreateNewTable}>
+            <PlusSquare size={16} />
+            <span>新建表</span>
+          </button>
+          <button type="button" className="er-canvas__secondary-button" onClick={handleAutoLayout}>
+            <LayoutDashboard size={16} />
+            <span>自动布局</span>
+          </button>
+        </div>
+        <div className="er-canvas__toolbar er-canvas__toolbar--right">
+          <span className="er-canvas__group-label">当前分组：{selectedGroupName}</span>
+          {hasPendingChanges ? (
+            <span className="er-canvas__pending-badge">{syncDDL.length} 项变更待同步</span>
+          ) : null}
+          <button
+            type="button"
+            className={`er-canvas__sync-button${hasPendingChanges ? ' er-canvas__sync-button--active' : ''}`}
+            onClick={() => setSyncPreviewVisible(true)}
+            disabled={!hasPendingChanges}
+          >
+            同步到数据库 {hasPendingChanges ? `(${syncDDL.length})` : ''}
+          </button>
+        </div>
+      </div>
+
       <ReactFlow
+        className="canvas-grid"
         nodes={visibleGraph.nodes}
         edges={visibleGraph.edges}
         onNodesChange={onNodesChange}
@@ -429,8 +670,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             if (document.viewport) {
               void instance.setViewport(document.viewport, { duration: 0 });
               setViewport(document.viewport);
-            } else {
-              instance.fitView({ padding: 0.2, duration: 0 });
+            } else if (visibleGraph.nodes.length > 0) {
+              void instance.fitView({
+                nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
+                padding: 0.2,
+                duration: 0,
+              });
               setViewport(instance.toObject().viewport);
             }
           });
@@ -451,83 +696,42 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
               : nextViewport
           ));
         }}
+        onMoveStart={() => {
+          if (effectivePan) {
+            setIsViewportPanning(true);
+          }
+        }}
         onMoveEnd={(_, nextViewport) => {
+          setIsViewportPanning(false);
           replaceDocument({
             ...document,
             viewport: nextViewport,
           }, { markDirty: false });
         }}
-        selectNodesOnDrag={false}
+        snapToGrid
+        snapGrid={[16, 16]}
+        deleteKeyCode={['Backspace', 'Delete']}
+        multiSelectionKeyCode="Shift"
+        proOptions={{ hideAttribution: true }}
+        nodesDraggable={!effectivePan}
+        elementsSelectable={!effectivePan}
+        selectionOnDrag={!effectivePan}
+        selectNodesOnDrag={!effectivePan}
+        panOnDrag={effectivePan ? [0, 1] : [1]}
       >
-        <Background color="rgba(255, 255, 255, 0.05)" gap={16} />
-        <MiniMap
-          nodeStrokeColor={() => 'var(--color-border)'}
-          nodeColor={(node: any) => {
-            const syncState = node.data?.syncState as SyncState | undefined;
-            if (syncState === 'added') return '#52c41a';
-            if (syncState === 'deleted') return '#f5222d';
-            return 'var(--color-primary)';
-          }}
-          maskColor="rgba(0,0,0,0.6)"
-          style={{ background: 'var(--color-surface-sunken)' }}
+        <CanvasZoomHud
+          className="nopan"
+          scale={zoom}
+          minimapModel={minimapModel}
+          menuOpen={showZoomMenu}
+          menuRef={zoomMenuRef}
+          onZoomIn={handleZoomIn}
+          onZoomOut={handleZoomOut}
+          onToggleMenu={() => setShowZoomMenu((prev) => !prev)}
+          onSelectScale={handleZoomTo}
+          onFit={handleFitCurrentView}
         />
       </ReactFlow>
-
-      <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 10, display: 'flex', gap: '8px' }}>
-        <button
-          onClick={handleCreateNewTable}
-          style={{
-            display: 'flex', alignItems: 'center', gap: '6px',
-            background: 'var(--color-primary)', color: '#fff',
-            border: 'none', padding: '8px 12px', borderRadius: '4px',
-            cursor: 'pointer', fontWeight: 500, fontSize: '13px',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
-          }}
-        >
-          <PlusSquare size={16} /> 新建表
-        </button>
-        <button
-          onClick={handleAutoLayout}
-          title="自动布局"
-          style={{
-            display: 'flex', alignItems: 'center', gap: '6px',
-            background: 'var(--color-surface)', color: 'var(--color-text)',
-            border: '1px solid var(--color-border)', padding: '8px 12px', borderRadius: '4px',
-            cursor: 'pointer', fontWeight: 500, fontSize: '13px',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
-          }}
-        >
-          <LayoutDashboard size={16} /> 自动布局
-        </button>
-      </div>
-
-      <div style={{ position: 'absolute', top: 16, right: 16, zIndex: 10, display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-          {selectedGroupId === ALL_DATABASE_GROUP_ID ? '当前分组：全部' : `当前分组：${document.groups.find((group) => group.id === selectedGroupId)?.name ?? '未分组'}`}
-          </span>
-        {hasPendingChanges && (
-          <span style={{ fontSize: '12px', color: '#faad14' }}>
-            {syncDDL.length} 项变更待同步
-          </span>
-        )}
-        <button
-          onClick={() => setSyncPreviewVisible(true)}
-          disabled={!hasPendingChanges}
-          style={{
-            display: 'flex', alignItems: 'center', gap: '8px',
-            background: hasPendingChanges ? '#52c41a' : 'var(--color-surface)',
-            color: hasPendingChanges ? '#fff' : 'var(--color-text-muted)',
-            border: hasPendingChanges ? 'none' : '1px solid var(--color-border)',
-            padding: '8px 16px', borderRadius: '4px',
-            cursor: hasPendingChanges ? 'pointer' : 'default',
-            fontWeight: 600, fontSize: '13px',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
-            opacity: hasPendingChanges ? 1 : 0.6,
-          }}
-        >
-          同步到数据库 {hasPendingChanges ? `(${syncDDL.length})` : ''}
-        </button>
-      </div>
 
       {pendingConnection && (
         <div
@@ -643,17 +847,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           </div>
         </div>
       )}
-
-      <div style={{ position: 'absolute', bottom: 16, left: 16 }}>
-        <div
-          style={{
-            background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-            padding: '4px 8px', borderRadius: '4px', fontSize: '12px',
-          }}
-        >
-          {Math.round(viewport.zoom * 100)}%
-        </div>
-      </div>
 
       {selectedNode ? (
         <TableManager
