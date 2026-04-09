@@ -94,27 +94,25 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   return (
     <div className="database-sidebar">
       <div className="database-sidebar__header">
-        <Database size={14} />
-        <span>Database</span>
-      </div>
-
-      <div className="database-sidebar__toolbar">
+        <div className="database-sidebar__header-title">
+          <Database size={14} />
+          <span>Database</span>
+        </div>
         <button
           type="button"
-          className="database-sidebar__primary-button"
+          className="database-sidebar__header-action"
+          title="新建数据库"
           onClick={() => {
             void handleCreateDatabase();
           }}
         >
           <Plus size={14} />
-          新建数据库
         </button>
       </div>
 
-      <div className="database-sidebar__section-title">数据库列表</div>
       <div className="database-sidebar__resource-list">
         {databaseOptions.length === 0 ? (
-          <div className="database-sidebar__empty">暂无数据库，点击上方按钮创建。</div>
+          <div className="database-sidebar__empty">暂无数据库，点击标题右侧加号创建。</div>
         ) : databaseOptions.map((database) => {
           const isActive = activeDatabaseId === database.rawValue;
           return (

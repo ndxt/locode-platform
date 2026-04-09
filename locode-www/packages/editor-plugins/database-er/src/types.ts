@@ -46,5 +46,6 @@ export interface DatabaseERDocument {
   nodes: TableNode[];
   edges: RelationEdge[];
   groups: DatabaseGroup[];
+  templateVersion?: string;
   viewport?: { x: number; y: number; zoom: number };
 }

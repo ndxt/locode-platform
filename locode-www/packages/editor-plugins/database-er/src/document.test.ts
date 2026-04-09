@@ -7,7 +7,7 @@ import {
 } from './document';
 
 describe('database document helpers', () => {
-  it('normalizes legacy content and injects groups array', () => {
+  it('injects demo content for legacy empty documents', () => {
     const document = normalizeDatabaseDocument({
       id: 'db-1',
       name: 'demo',
@@ -15,12 +15,33 @@ describe('database document helpers', () => {
       edges: [],
     });
 
-    expect(document).toMatchObject({
-      id: 'db-1',
-      name: 'demo',
-      groups: [],
-      viewport: { x: 0, y: 0, zoom: 1 },
+    expect(document.id).toBe('db-1');
+    expect(document.name).toBe('demo');
+    expect(document.templateVersion).toBe('demo-v1');
+    expect(document.groups.map((group) => group.name)).toEqual(['组织架构', '交易订单']);
+    expect(document.nodes.length).toBeGreaterThan(0);
+    expect(document.edges.length).toBeGreaterThan(0);
+  });
+
+  it('preserves existing document content without forcing demo seed', () => {
+    const document = normalizeDatabaseDocument({
+      id: 'db-2',
+      name: 'custom',
+      nodes: [
+        {
+          id: 'table-a',
+          type: 'table',
+          position: { x: 0, y: 0 },
+          data: { tableName: 'A', columns: [] },
+        },
+      ],
+      edges: [],
     });
+
+    expect(document.id).toBe('db-2');
+    expect(document.name).toBe('custom');
+    expect(document.templateVersion).toBeUndefined();
+    expect(document.nodes.map((node) => node.id)).toEqual(['table-a']);
   });
 
   it('returns the full graph for the virtual all group', () => {

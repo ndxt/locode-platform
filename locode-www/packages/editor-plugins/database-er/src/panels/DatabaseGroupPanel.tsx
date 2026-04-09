@@ -4,7 +4,7 @@ import {
   getPluginStorageAccess,
   type SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { FolderTree, Pencil, Plus, Table, Trash2 } from 'lucide-react';
+import { FolderTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ALL_DATABASE_GROUP_ID, normalizeDatabaseDocument } from '../document';
 import { useDatabaseErStore } from '../store';
 import type { DatabaseERDocument, TableNode as TypedTableNode, TableNodeData } from '../types';
@@ -141,23 +141,6 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
     setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
   };
 
-  const handleAssignTableGroup = async (tableId: string, nextGroupId: string) => {
-    if (!document) {
-      return;
-    }
-    await updateDocument({
-      ...document,
-      nodes: document.nodes.map((node) => (
-        node.id === tableId
-          ? applyGroupAssignment(
-              node,
-              nextGroupId === ALL_DATABASE_GROUP_ID ? undefined : nextGroupId,
-            )
-          : node
-      )),
-    });
-  };
-
   if (!hasFileId) {
     return <div className="database-group-panel__empty">当前没有激活的数据库文件。</div>;
   }
@@ -235,38 +218,6 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="database-group-panel__section">
-        <div className="database-group-panel__section-header">
-          <div className="database-group-panel__section-title">
-            <Table size={14} />
-            <span>表分组归属</span>
-          </div>
-        </div>
-
-        {document.nodes.length === 0 ? (
-          <div className="database-group-panel__empty">当前数据库还没有表。</div>
-        ) : (
-          <div className="database-group-panel__table-list">
-            {document.nodes.map((node) => (
-              <label key={node.id} className="database-group-panel__table-row">
-                <span>{node.data.tableName}</span>
-                <select
-                  value={node.data.groupId ?? ALL_DATABASE_GROUP_ID}
-                  onChange={(event) => {
-                    void handleAssignTableGroup(node.id, event.target.value);
-                  }}
-                >
-                  <option value={ALL_DATABASE_GROUP_ID}>未分组</option>
-                  {document.groups.map((group) => (
-                    <option key={group.id} value={group.id}>{group.name}</option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

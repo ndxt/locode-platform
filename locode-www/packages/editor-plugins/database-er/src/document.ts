@@ -6,6 +6,7 @@ import type {
 } from './types';
 
 export const ALL_DATABASE_GROUP_ID = '__all__';
+const DEMO_TEMPLATE_VERSION = 'demo-v1';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -33,14 +34,162 @@ function asGroups(value: unknown): DatabaseGroup[] {
     .sort((left, right) => left.order - right.order);
 }
 
+function createDemoNodes(): TableNode[] {
+  return [
+    {
+      id: 'table-department',
+      type: 'table',
+      position: { x: 80, y: 80 },
+      data: {
+        tableName: 'DEPARTMENT',
+        groupId: 'group-organization',
+        columns: [
+          { name: 'DEPARTMENT_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '部门主键' },
+          { name: 'DEPARTMENT_NAME', type: 'VARCHAR(100)', notNull: true, comment: '部门名称' },
+          { name: 'MANAGER_ID', type: 'INT', comment: '部门负责人' },
+        ],
+      },
+    },
+    {
+      id: 'table-job',
+      type: 'table',
+      position: { x: 450, y: 80 },
+      data: {
+        tableName: 'JOB',
+        groupId: 'group-organization',
+        columns: [
+          { name: 'JOB_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '岗位主键' },
+          { name: 'JOB_TITLE', type: 'VARCHAR(100)', notNull: true, comment: '岗位名称' },
+          { name: 'MIN_SALARY', type: 'DECIMAL(10,2)', comment: '最低薪资' },
+        ],
+      },
+    },
+    {
+      id: 'table-employee',
+      type: 'table',
+      position: { x: 250, y: 300 },
+      data: {
+        tableName: 'EMPLOYEE',
+        groupId: 'group-organization',
+        columns: [
+          { name: 'EMPLOYEE_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '员工主键' },
+          { name: 'EMPLOYEE_NAME', type: 'VARCHAR(100)', notNull: true, comment: '员工姓名' },
+          { name: 'EMAIL', type: 'VARCHAR(150)', comment: '邮箱' },
+          { name: 'JOB_ID', type: 'INT', isForeignKey: true, comment: '关联岗位' },
+          { name: 'DEPARTMENT_ID', type: 'INT', isForeignKey: true, comment: '所属部门' },
+        ],
+      },
+    },
+    {
+      id: 'table-customer',
+      type: 'table',
+      position: { x: 760, y: 70 },
+      data: {
+        tableName: 'CUSTOMER',
+        groupId: 'group-trade',
+        columns: [
+          { name: 'CUSTOMER_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '客户主键' },
+          { name: 'CUSTOMER_NAME', type: 'VARCHAR(100)', notNull: true, comment: '客户名称' },
+          { name: 'PHONE', type: 'VARCHAR(30)', comment: '联系电话' },
+        ],
+      },
+    },
+    {
+      id: 'table-sales-order',
+      type: 'table',
+      position: { x: 760, y: 290 },
+      data: {
+        tableName: 'SALES_ORDER',
+        groupId: 'group-trade',
+        columns: [
+          { name: 'ORDER_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '订单主键' },
+          { name: 'CUSTOMER_ID', type: 'INT', isForeignKey: true, comment: '下单客户' },
+          { name: 'SALES_ID', type: 'INT', isForeignKey: true, comment: '销售负责人' },
+          { name: 'ORDER_AMOUNT', type: 'DECIMAL(10,2)', comment: '订单金额' },
+        ],
+      },
+    },
+    {
+      id: 'table-order-item',
+      type: 'table',
+      position: { x: 1120, y: 290 },
+      data: {
+        tableName: 'ORDER_ITEM',
+        groupId: 'group-trade',
+        columns: [
+          { name: 'ORDER_ITEM_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '明细主键' },
+          { name: 'ORDER_ID', type: 'INT', isForeignKey: true, comment: '所属订单' },
+          { name: 'PRODUCT_NAME', type: 'VARCHAR(150)', notNull: true, comment: '商品名称' },
+          { name: 'QUANTITY', type: 'INT', notNull: true, comment: '数量' },
+        ],
+      },
+    },
+  ];
+}
+
+function createDemoEdges(): RelationEdge[] {
+  return [
+    {
+      id: 'edge-employee-department',
+      type: 'relation',
+      source: 'table-employee',
+      target: 'table-department',
+      data: { relationType: '1:N' },
+    },
+    {
+      id: 'edge-employee-job',
+      type: 'relation',
+      source: 'table-employee',
+      target: 'table-job',
+      data: { relationType: '1:N' },
+    },
+    {
+      id: 'edge-sales-order-customer',
+      type: 'relation',
+      source: 'table-sales-order',
+      target: 'table-customer',
+      data: { relationType: '1:N' },
+    },
+    {
+      id: 'edge-order-item-order',
+      type: 'relation',
+      source: 'table-order-item',
+      target: 'table-sales-order',
+      data: { relationType: '1:N' },
+    },
+    {
+      id: 'edge-sales-order-employee',
+      type: 'relation',
+      source: 'table-sales-order',
+      target: 'table-employee',
+      data: { relationType: '1:N' },
+    },
+  ];
+}
+
+function createDemoGroups(): DatabaseGroup[] {
+  return [
+    { id: 'group-organization', name: '组织架构', order: 10 },
+    { id: 'group-trade', name: '交易订单', order: 20 },
+  ];
+}
+
+function shouldInjectDemoTemplate(document: DatabaseERDocument): boolean {
+  return !document.templateVersion
+    && document.nodes.length === 0
+    && document.edges.length === 0
+    && document.groups.length === 0;
+}
+
 export function createEmptyDatabaseDocument(name = '未命名数据库'): DatabaseERDocument {
   return {
     id: `db-${Date.now()}`,
     name,
-    nodes: [],
-    edges: [],
-    groups: [],
-    viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: createDemoNodes(),
+    edges: createDemoEdges(),
+    groups: createDemoGroups(),
+    templateVersion: DEMO_TEMPLATE_VERSION,
+    viewport: { x: -120, y: -30, zoom: 0.78 },
   };
 }
 
@@ -63,7 +212,9 @@ export function normalizeDatabaseDocument(
       }
     : { x: 0, y: 0, zoom: 1 };
 
-  return {
+  const templateVersion = typeof content.templateVersion === 'string' ? content.templateVersion : null;
+
+  const document: DatabaseERDocument = {
     id: typeof content.id === 'string' && content.id.trim().length > 0
       ? content.id
       : `db-${Date.now()}`,
@@ -73,8 +224,19 @@ export function normalizeDatabaseDocument(
     nodes: asTableNodes(content.nodes),
     edges: asRelationEdges(content.edges),
     groups: asGroups(content.groups),
+    ...(templateVersion ? { templateVersion } : {}),
     viewport,
   };
+
+  if (shouldInjectDemoTemplate(document)) {
+    return {
+      ...createEmptyDatabaseDocument(document.name),
+      id: document.id,
+      name: document.name,
+    };
+  }
+
+  return document;
 }
 
 export function getVisibleDatabaseGraph(
