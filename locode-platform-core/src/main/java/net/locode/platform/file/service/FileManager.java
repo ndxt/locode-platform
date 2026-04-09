@@ -159,6 +159,14 @@ public interface FileManager {
      * @return 返回最新的文件
      */
     FileInfo getLastVersionFileByPath(String libraryId, List<String> folderPath, String fileName);
+
+    /**
+     * 根据路径获取文件；如果有多个同名的文件，返回最新的文件
+     * @param folderId 文件夹Id
+     * @param fileName 文件名
+     * @return 返回最新的文件
+     */
+    FileInfo getLastVersionFileByName(String folderId, String fileName);
     /**
      * 根据路径获取文件夹，如果不存在则创建
      * @param libraryInfo 文件库信息

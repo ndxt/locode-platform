@@ -8,6 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
+import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
@@ -61,16 +63,19 @@ public class BrowseController extends BaseController {
 
     @RequestMapping(value = "/**", method = RequestMethod.GET)
     @Operation(summary = "根据文件路径预览文件，/file/browse/{libraryId}/{path}/{...subPath}/{filename.ext}")
-    public void previewFile(HttpServletRequest request, HttpServletResponse response) {
+    public void previewLastVersionFile(HttpServletRequest request, HttpServletResponse response) {
         // 设置缓存控制头，例如 "Cache-Control: private, max-age=604800" //一周 604800 一个与 3794400 一小时 3600
         response.setHeader("Cache-Control", "private, max-age=3600");
         String uri = request.getRequestURI();
         ImmutableTriple<String, List<String>, String> t = fetchUnitFilePath(uri);
-        if (t == null) {
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的文件");
+        if(t == null){
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
         FileInfo fileInfo = fileManager.getLastVersionFileByPath(t.getLeft() ,
                 t.getMiddle(), t.getRight());
+        if(fileInfo == null){
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
+        }
         DownloadController.viewFileInBrowser(fileManager, fileStore,
                 fileInfo, request, response);
     }

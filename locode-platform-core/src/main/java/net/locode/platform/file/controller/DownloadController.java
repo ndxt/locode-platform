@@ -182,6 +182,22 @@ public class DownloadController extends BaseController {
                 fileInfo, request, response);
     }
 
+    @RequestMapping(value = "/preview/{folderId}/{fileName}", method = RequestMethod.GET)
+    @Operation(summary = "根据权限预览文件，可以传入authCode分享码")
+    public void previewLastVersionFileByName(@PathVariable("folderId") String folderId,
+                                  @PathVariable("fileName") String fileName,
+                                  HttpServletRequest request,
+                            HttpServletResponse response){
+        // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
+        response.setHeader("Cache-Control", "public, max-age=604800");
+        FileInfo fileInfo = fileManager.getLastVersionFileByName(folderId, fileName);
+        if(fileInfo == null){
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
+        }
+        DownloadController.viewFileInBrowser(fileManager, fileStore,
+                fileInfo, request, response);
+    }
+
     /**
      * 批量下载文件
      * @param fileIds  批量下载文件列表
