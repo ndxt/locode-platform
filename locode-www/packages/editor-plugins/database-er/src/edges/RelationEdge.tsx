@@ -67,7 +67,10 @@ export function RelationEdge({
 
   const relationType = data?.relationType ?? '1:N';
   const isOneToMany = relationType === '1:N' || relationType === 'N:1';
-  const strokeColor = selected ? '#79b8ff' : '#5f8fbe';
+  const computedStyle = getComputedStyle(document.documentElement);
+  const defaultStroke = computedStyle.getPropertyValue('--er-edge-color').trim() || '#5f8fbe';
+  const selectedStroke = computedStyle.getPropertyValue('--er-edge-color-selected').trim() || '#79b8ff';
+  const strokeColor = selected ? selectedStroke : defaultStroke;
 
   return (
     <>
