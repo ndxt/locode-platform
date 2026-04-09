@@ -69,6 +69,9 @@ function createBranchDocument(): GatewayDocumentSchema {
         label: '查询',
         position: { x: 560, y: 160 },
         config: {
+          description: '查询数据库中所有运行中的项目记录',
+          exceptionAsError: true,
+          logLevel: 'debug',
           databaseId: 'db-1',
         },
       },
@@ -159,6 +162,14 @@ describe('backend-flow', () => {
           returnData: 'resultData',
         }),
       }),
+      expect.objectContaining({
+        id: 'query-1',
+        type: 'query',
+        name: '查询',
+        description: '查询数据库中所有运行中的项目记录',
+        exceptionAsError: true,
+        logLevel: 'debug',
+      }),
     ]));
 
     expect(flow.edges).toEqual(expect.arrayContaining([
@@ -222,6 +233,14 @@ describe('backend-flow', () => {
       expect.objectContaining({ id: 'edge-2', sourceHandle: 'condition-1', target: 'http-1' }),
       expect.objectContaining({ id: 'edge-5', sourceHandle: 'else', target: 'end-1' }),
     ]));
+    expect(rebuilt.nodes.find((node) => node.id === 'query-1')).toEqual(expect.objectContaining({
+      label: '查询',
+      config: expect.objectContaining({
+        description: '查询数据库中所有运行中的项目记录',
+        exceptionAsError: true,
+        logLevel: 'debug',
+      }),
+    }));
   });
 
   it('prefers schemaProps gateway editor documents while merging backend metadata fields', () => {

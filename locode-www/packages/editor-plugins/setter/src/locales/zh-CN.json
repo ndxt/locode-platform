@@ -88,6 +88,7 @@
     "taskType": "接口类型",
     "optDesc": "接口说明",
     "exitWhenError": "错误即停止",
+    "exceptionAsError": "异常视为错误",
     "logLevel": "日志级别",
     "apiTag": "接口标签",
     "fakeData": "桩数据",
@@ -153,7 +154,10 @@
     "logLevel": {
       "1": "错误日志",
       "3": "信息日志",
-      "7": "调试日志"
+      "7": "调试日志",
+      "error": "错误日志",
+      "info": "信息日志",
+      "debug": "调试日志"
     },
     "requestBodyType": {
       "obj": "对象",
@@ -266,6 +270,7 @@
     "taskType": "接口执行类型，决定请求方式或触发方式。",
     "optDesc": "接口草稿的业务说明。",
     "exitWhenError": "执行过程中遇到错误时，是否立即中断整个流程。",
+    "exceptionAsError": "节点执行抛出异常时，是否按错误处理并中断流程。",
     "logLevel": "运行日志级别：1=ERROR，3=INFO，7=DEBUG。",
     "apiTag": "用于归类接口的标签。",
     "fakeData": "调试或演示时使用的桩数据，支持 JSON 或字符串。",

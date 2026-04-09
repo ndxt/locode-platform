@@ -57,6 +57,43 @@ describe('GatewayConfigPanel', () => {
     });
   });
 
+  it('所有 Gateway 节点固定显示基础字段，并能把 name 回写为节点标题', () => {
+    const onUpdateConfig = vi.fn();
+
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('query', {
+          description: '原说明',
+          exceptionAsError: true,
+          logLevel: 'debug',
+          queryType: 'get',
+        })}
+        onUpdateConfig={onUpdateConfig}
+      />,
+    );
+
+    expect(screen.getByRole('textbox', { name: 'name' })).toHaveValue('query');
+    expect(screen.getByRole('textbox', { name: 'description' })).toHaveValue('原说明');
+    expect(screen.getByRole('checkbox', { name: 'exceptionAsError' })).toBeChecked();
+    expect(screen.getByRole('option', { name: '调试日志' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'name' }), {
+      target: { value: '获取在运行的所有项目' },
+    });
+    fireEvent.blur(screen.getByRole('textbox', { name: 'name' }));
+
+    expect(onUpdateConfig).toHaveBeenCalledWith(
+      'node-query',
+      expect.objectContaining({
+        description: '原说明',
+        exceptionAsError: true,
+        logLevel: 'debug',
+        queryType: 'get',
+      }),
+      { label: '获取在运行的所有项目' },
+    );
+  });
+
   it('分支节点条件通过统一 Setter 回写，并补齐稳定 id 与顺序', () => {
     const onUpdateConfig = vi.fn();
 

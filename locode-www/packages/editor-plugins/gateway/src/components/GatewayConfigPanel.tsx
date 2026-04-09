@@ -7,7 +7,7 @@ import { getBranchConditions, NODE_CONTRACTS } from '../types';
 
 export interface GatewayConfigPanelProps {
   selectedNode: GatewayNode | null;
-  onUpdateConfig: (nodeId: string, config: Record<string, unknown>) => void;
+  onUpdateConfig: (nodeId: string, config: Record<string, unknown>, patch?: { label?: string }) => void;
   onClose?: (() => void) | undefined;
   upstreamVariables?: string[] | undefined;
   documentParams?: Record<string, unknown> | undefined;
@@ -98,7 +98,10 @@ export function GatewayConfigPanel({
     return {
       id: selectedNode.id,
       component: contract.componentType,
-      props: config as SchemaNode['props'] & Record<string, unknown>,
+      props: {
+        ...config,
+        name: selectedNode.data.label,
+      } as SchemaNode['props'] & Record<string, unknown>,
     };
   }, [config, contract, selectedNode]);
 
@@ -106,11 +109,22 @@ export function GatewayConfigPanel({
     if (!nodeId || !kind) {
       return;
     }
-    const normalizedPatch = normalizeGatewayPatch(kind, config, patch);
-    onUpdateConfig(nodeId, {
+    const nextLabel = typeof patch.name === 'string' && patch.name.trim()
+      ? patch.name.trim()
+      : undefined;
+    const configPatch = { ...patch };
+    delete configPatch.name;
+    const normalizedPatch = normalizeGatewayPatch(kind, config, configPatch);
+    const nextConfig = {
       ...config,
+      ...configPatch,
       ...normalizedPatch,
-    });
+    };
+    if (nextLabel) {
+      onUpdateConfig(nodeId, nextConfig, { label: nextLabel });
+      return;
+    }
+    onUpdateConfig(nodeId, nextConfig);
   }, [config, kind, nodeId, onUpdateConfig]);
 
   if (!selectedNode || !contract || !setterNode) {

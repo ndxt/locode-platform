@@ -545,6 +545,22 @@ const gatewayScriptTypeOptions = [
   enumOption('js', 'JavaScript'),
 ];
 
+const gatewayNodeLogLevelOptions = [
+  enumOption('error', 'Error'),
+  enumOption('info', 'Info'),
+  enumOption('debug', 'Debug'),
+];
+
+const gatewayCommonNodeProps: Record<string, ContractProp> = {
+  name: textProp('节点名称，用于生成后台节点 name。', { default: '' }),
+  description: textProp('节点说明，用于生成后台节点 description。', { default: '' }),
+  exceptionAsError: booleanProp('执行节点异常时，是否将异常视为错误并中断流程。', { default: false }),
+  logLevel: enumProp('节点日志级别：error|info|debug，默认info。', gatewayNodeLogLevelOptions, {
+    default: 'info',
+    setter: 'enum',
+  }),
+};
+
 const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, ContractProp>>> = {
   'Gateway.Start': {
     httpMethod: readOnlyMirrorProp('HTTP 方法镜像，以接口级 taskType 为准', 'GET'),
@@ -2161,7 +2177,13 @@ export const gatewayContracts: ComponentContract[] = [
   serialNumberContract,
   sessionDataContract,
   workCalendarContract,
-];
+].map((contract) => ({
+  ...contract,
+  props: {
+    ...gatewayCommonNodeProps,
+    ...(contract.props ?? {}),
+  },
+}));
 
 /** Quick lookup by componentType */
 export const gatewayContractMap: Record<string, ComponentContract> = Object.fromEntries(

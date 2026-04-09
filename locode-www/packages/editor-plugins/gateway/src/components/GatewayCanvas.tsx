@@ -784,13 +784,14 @@ export function GatewayCanvas({
     }
   }, [onNodesChangeProp, onEdgesChangeProp, onDirty]);
 
-  const handleUpdateNodeConfig = useCallback((nodeId: string, nextConfig: Record<string, unknown>) => {
+  const handleUpdateNodeConfig = useCallback((nodeId: string, nextConfig: Record<string, unknown>, patch?: { label?: string }) => {
     const nextNodes = nodesRef.current.map((n) => {
       if (n.id !== nodeId) return n;
       return {
         ...n,
         data: {
           ...n.data,
+          ...(patch?.label ? { label: patch.label } : {}),
           config: nextConfig,
         },
       };

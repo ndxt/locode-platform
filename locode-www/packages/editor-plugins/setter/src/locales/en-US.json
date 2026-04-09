@@ -88,6 +88,7 @@
     "taskType": "Task Type",
     "optDesc": "API Description",
     "exitWhenError": "Exit On Error",
+    "exceptionAsError": "Exception As Error",
     "logLevel": "Log Level",
     "apiTag": "API Tag",
     "fakeData": "Mock Data",
@@ -153,7 +154,10 @@
     "logLevel": {
       "1": "Error",
       "3": "Info",
-      "7": "Debug"
+      "7": "Debug",
+      "error": "Error",
+      "info": "Info",
+      "debug": "Debug"
     },
     "requestBodyType": {
       "obj": "Object",
@@ -266,6 +270,7 @@
     "taskType": "Execution type of the API, which determines the HTTP method or trigger mode.",
     "optDesc": "Business description of the API draft.",
     "exitWhenError": "Whether to stop the whole flow immediately when an error occurs.",
+    "exceptionAsError": "Whether node exceptions should be treated as errors and stop the flow.",
     "logLevel": "Runtime log level: 1=ERROR, 3=INFO, 7=DEBUG.",
     "apiTag": "Tag used to classify the API.",
     "fakeData": "Mock data used for debugging or demo purposes, supports JSON or plain text.",

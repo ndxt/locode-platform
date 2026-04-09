@@ -99,6 +99,22 @@ describe('gateway contracts align with backend templates', () => {
 
   it('data-definition shares the backend-aligned jsonValue field', () => {
     const contract = getGatewayContractByKind('data-definition');
-    expect(Object.keys(contract?.props ?? {})).toEqual(['jsonValue']);
+    expect(contract?.props).toEqual(expect.objectContaining({
+      name: expect.any(Object),
+      description: expect.any(Object),
+      exceptionAsError: expect.any(Object),
+      logLevel: expect.any(Object),
+      jsonValue: expect.any(Object),
+    }));
+  });
+
+  it('every gateway node exposes common backend node fields in props', () => {
+    for (const kind of ['start', 'query', 'branch', 'script', 'metadata'] as const) {
+      const contract = getGatewayContractByKind(kind);
+      expect(contract?.props, `${kind} should include name`).toHaveProperty('name');
+      expect(contract?.props, `${kind} should include description`).toHaveProperty('description');
+      expect(contract?.props, `${kind} should include exceptionAsError`).toHaveProperty('exceptionAsError');
+      expect(contract?.props, `${kind} should include logLevel`).toHaveProperty('logLevel');
+    }
   });
 });

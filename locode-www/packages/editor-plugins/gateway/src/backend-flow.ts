@@ -21,7 +21,7 @@ export interface BackendOptFlowNode {
   name: string;
   description?: string | undefined;
   exceptionAsError?: boolean | undefined;
-  logLevel?: number | undefined;
+  logLevel?: string | undefined;
   callParams: Record<string, unknown>;
   position: { x: number; y: number };
 }
@@ -161,6 +161,9 @@ function backendTypeToGatewayKind(type: string, callParams?: Record<string, unkn
 function sanitizeNodeConfigForBackend(kind: GatewayNodeKind, config: Record<string, unknown>): Record<string, unknown> {
   const nextConfig = { ...normalizeCurrentGatewayNodeConfig(kind, config) };
   delete nextConfig.description;
+  delete nextConfig.exceptionAsError;
+  delete nextConfig.logLevel;
+  delete nextConfig.name;
 
   if (kind === 'start') {
     delete nextConfig.path;
@@ -277,10 +280,26 @@ function getNodeDescription(config: Record<string, unknown>): string | undefined
     : undefined;
 }
 
-function getNodeLogLevel(config: Record<string, unknown>, meta: GatewayDocumentMeta): number {
-  return typeof config.logLevel === 'number'
-    ? config.logLevel
-    : meta.logLevel ?? getGatewayDefaultMeta().logLevel ?? 1;
+function getNodeExceptionAsError(config: Record<string, unknown>): boolean {
+  return config.exceptionAsError === true;
+}
+
+function mapDocumentLogLevelToNodeLogLevel(logLevel?: number): string {
+  if (typeof logLevel === 'number') {
+    if (logLevel >= 7) {
+      return 'debug';
+    }
+    if (logLevel >= 3) {
+      return 'info';
+    }
+  }
+  return 'error';
+}
+
+function getNodeLogLevel(config: Record<string, unknown>, meta: GatewayDocumentMeta): string {
+  return typeof config.logLevel === 'string' && config.logLevel.trim()
+    ? config.logLevel.trim()
+    : mapDocumentLogLevelToNodeLogLevel(meta.logLevel ?? getGatewayDefaultMeta().logLevel);
 }
 
 function getHttpMethodForTaskType(taskType: GatewayTaskType): string | undefined {
@@ -532,7 +551,7 @@ export function gatewayDocumentToBackendFlow(document: GatewayDocumentSchema): B
       type: gatewayKindToBackendType(node.kind),
       name: node.label,
       ...(getNodeDescription(node.config) ? { description: getNodeDescription(node.config) } : {}),
-      exceptionAsError: false,
+      exceptionAsError: getNodeExceptionAsError(node.config),
       logLevel: getNodeLogLevel(node.config, meta),
       callParams: sanitizeNodeConfigForBackend(node.kind, node.config),
       position: node.position,
@@ -621,6 +640,9 @@ export function backendDraftToGatewayDocument(
       position: isRecord(node.position) ? node.position as { x: number; y: number } : { x: 0, y: 0 },
       config: {
         ...baseConfig,
+        ...(typeof node.description === 'string' ? { description: node.description } : {}),
+        ...(typeof node.exceptionAsError === 'boolean' ? { exceptionAsError: node.exceptionAsError } : {}),
+        ...(typeof node.logLevel === 'string' ? { logLevel: node.logLevel } : {}),
         ...(branchConfig ?? {}),
       },
     };
