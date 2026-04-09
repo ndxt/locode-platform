@@ -458,16 +458,7 @@ public class MetaObjectServiceImpl implements MetaObjectService {
 
     @Override
     public int updateObject(String tableId, Map<String, Object> object) {
-        MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
-        checkFieldRule(tableInfo, object);
-        prepareObjectForSave(object, tableInfo);
-        DataService sourceInfo = metaDataCache.getDataService(tableInfo.getServiceId());
-        try {
-            Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(sourceInfo);
-            return GeneralJsonObjectDao.createJsonObjectDao(conn, tableInfo).updateObject(object);
-        } catch (SQLException e) {
-            throw new ObjectException(object, ObjectException.DATABASE_OPERATE_EXCEPTION, e);
-        }
+        return innerSaveObject(tableId, object, null, true, 0);
     }
 
 
