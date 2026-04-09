@@ -151,6 +151,39 @@ describe('GatewayCanvas', () => {
     });
   });
 
+  it('renders contract icons for nodes that are not in the legacy static icon map', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'query-1',
+            type: 'query',
+            position: { x: 180, y: 160 },
+            width: 200,
+            height: 60,
+            data: {
+              kind: 'query',
+              label: '元数据查询',
+              config: {},
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    const node = await screen.findByTestId('rf__node-query-1');
+    await waitFor(() => {
+      expect(node).toHaveStyle({ visibility: 'visible' });
+    });
+    expect(node.querySelector('.gateway-node__icon-wrapper svg')).toBeInTheDocument();
+  });
+
   it('renders default gateway edges when nodes include runtime handles', async () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);

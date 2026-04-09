@@ -8,6 +8,7 @@ import type { GatewayNodeData, GatewayNodeKind } from '../types';
 import { NODE_CONTRACTS, PORT_TYPE_COLORS, getNodeInputs, getNodeOutputs } from '../types';
 import { useGatewayCanvasCallbacks } from '../components/GatewayCanvasContext';
 import {
+  Box,
   Play,
   Square,
   Variable,
@@ -23,27 +24,32 @@ import {
   Trash2,
   ArrowLeftRight,
 } from 'lucide-react';
-
-const iconMap = {
-  Play,
-  Square,
-  Variable,
-  FileJson,
-  Database,
-  GitBranch,
-  Repeat,
-  Plus,
-  LogOut,
-  SkipForward,
-} as const;
-
-type IconName = keyof typeof iconMap;
+import * as LucideIcons from 'lucide-react';
 
 export type NodeMenuAction = 'duplicate' | 'delete' | 'change';
 
 export interface BaseNodeProps extends NodeProps {
   data: GatewayNodeData;
   children?: React.ReactNode;
+}
+
+type LucideIconComponent = React.ComponentType<{
+  size?: number;
+  className?: string;
+  strokeWidth?: number;
+}>;
+
+function renderNodeIcon(iconName?: string): React.ReactNode {
+  if (!iconName) {
+    return <Box size={14} className="gateway-node__icon" />;
+  }
+
+  const Icon = (LucideIcons as unknown as Record<string, LucideIconComponent>)[iconName];
+  if (!Icon) {
+    return <Box size={14} className="gateway-node__icon" />;
+  }
+
+  return <Icon size={14} className="gateway-node__icon" />;
 }
 
 function getHandleStyle(
@@ -235,10 +241,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
       {/* Node Content */}
       <div className="gateway-node__content">
         <div className="gateway-node__icon-wrapper" style={{ backgroundColor: contract.color }}>
-          {(() => {
-            const Icon = iconMap[contract.icon as IconName];
-            return Icon ? <Icon size={14} className="gateway-node__icon" /> : null;
-          })()}
+          {renderNodeIcon(contract.icon)}
         </div>
         <div className="gateway-node__text">
           <div className="gateway-node__label">{data.label.toUpperCase()}</div>
