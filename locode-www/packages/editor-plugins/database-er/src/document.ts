@@ -1,4 +1,5 @@
 import type {
+  DatabaseType,
   DatabaseERDocument,
   DatabaseGroup,
   RelationEdge,
@@ -7,6 +8,22 @@ import type {
 
 export const ALL_DATABASE_GROUP_ID = '__all__';
 const DEMO_TEMPLATE_VERSION = 'demo-v1';
+
+const DATABASE_TYPE_ALIASES: Record<string, DatabaseType> = {
+  db: 'generic',
+  database: 'generic',
+  generic: 'generic',
+  common: 'generic',
+  mysql: 'mysql',
+  mariadb: 'mysql',
+  oracle: 'oracle',
+  postgres: 'postgresql',
+  postgresql: 'postgresql',
+  pgsql: 'postgresql',
+  pg: 'postgresql',
+  sqlserver: 'sqlserver',
+  mssql: 'sqlserver',
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -32,6 +49,48 @@ function asGroups(value: unknown): DatabaseGroup[] {
       && typeof item.order === 'number'
     ))
     .sort((left, right) => left.order - right.order);
+}
+
+function normalizeTypeAlias(value: string): string {
+  return value.trim().toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+export function parseDatabaseType(value: unknown): DatabaseType | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  return DATABASE_TYPE_ALIASES[normalizeTypeAlias(value)];
+}
+
+export function inferDatabaseType(name: string | undefined): DatabaseType | undefined {
+  if (!name) {
+    return undefined;
+  }
+  const normalizedName = normalizeTypeAlias(name);
+  if (normalizedName.includes('mysql') || normalizedName.includes('mariadb')) {
+    return 'mysql';
+  }
+  if (normalizedName.includes('oracle')) {
+    return 'oracle';
+  }
+  if (
+    normalizedName.includes('postgres')
+    || normalizedName.includes('postgresql')
+    || normalizedName.includes('pgsql')
+  ) {
+    return 'postgresql';
+  }
+  if (normalizedName.includes('sqlserver') || normalizedName.includes('mssql')) {
+    return 'sqlserver';
+  }
+  return undefined;
+}
+
+export function normalizeDatabaseType(
+  value: unknown,
+  fallbackName?: string,
+): DatabaseType {
+  return parseDatabaseType(value) ?? inferDatabaseType(fallbackName) ?? 'generic';
 }
 
 function createDemoNodes(): TableNode[] {
@@ -181,10 +240,14 @@ function shouldInjectDemoTemplate(document: DatabaseERDocument): boolean {
     && document.groups.length === 0;
 }
 
-export function createEmptyDatabaseDocument(name = '未命名数据库'): DatabaseERDocument {
+export function createEmptyDatabaseDocument(
+  name = '未命名数据库',
+  databaseType: DatabaseType = 'generic',
+): DatabaseERDocument {
   return {
     id: `db-${Date.now()}`,
     name,
+    databaseType,
     nodes: createDemoNodes(),
     edges: createDemoEdges(),
     groups: createDemoGroups(),
@@ -214,13 +277,16 @@ export function normalizeDatabaseDocument(
 
   const templateVersion = typeof content.templateVersion === 'string' ? content.templateVersion : null;
 
+  const resolvedName = typeof content.name === 'string' && content.name.trim().length > 0
+    ? content.name
+    : fallbackName;
+
   const document: DatabaseERDocument = {
     id: typeof content.id === 'string' && content.id.trim().length > 0
       ? content.id
       : `db-${Date.now()}`,
-    name: typeof content.name === 'string' && content.name.trim().length > 0
-      ? content.name
-      : fallbackName,
+    name: resolvedName,
+    databaseType: normalizeDatabaseType(content.databaseType, resolvedName),
     nodes: asTableNodes(content.nodes),
     edges: asRelationEdges(content.edges),
     groups: asGroups(content.groups),
@@ -230,7 +296,7 @@ export function normalizeDatabaseDocument(
 
   if (shouldInjectDemoTemplate(document)) {
     return {
-      ...createEmptyDatabaseDocument(document.name),
+      ...createEmptyDatabaseDocument(document.name, document.databaseType),
       id: document.id,
       name: document.name,
     };

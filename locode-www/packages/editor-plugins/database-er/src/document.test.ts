@@ -17,6 +17,7 @@ describe('database document helpers', () => {
 
     expect(document.id).toBe('db-1');
     expect(document.name).toBe('demo');
+    expect(document.databaseType).toBe('generic');
     expect(document.templateVersion).toBe('demo-v1');
     expect(document.groups.map((group) => group.name)).toEqual(['组织架构', '交易订单']);
     expect(document.nodes.length).toBeGreaterThan(0);
@@ -36,12 +37,32 @@ describe('database document helpers', () => {
         },
       ],
       edges: [],
+      databaseType: 'oracle',
     });
 
     expect(document.id).toBe('db-2');
     expect(document.name).toBe('custom');
+    expect(document.databaseType).toBe('oracle');
     expect(document.templateVersion).toBeUndefined();
     expect(document.nodes.map((node) => node.id)).toEqual(['table-a']);
+  });
+
+  it('infers database type from legacy names when explicit metadata is missing', () => {
+    const document = normalizeDatabaseDocument({
+      id: 'db-3',
+      name: 'PostgreSQL 订单库',
+      nodes: [
+        {
+          id: 'table-a',
+          type: 'table',
+          position: { x: 0, y: 0 },
+          data: { tableName: 'A', columns: [] },
+        },
+      ],
+      edges: [],
+    });
+
+    expect(document.databaseType).toBe('postgresql');
   });
 
   it('returns the full graph for the virtual all group', () => {

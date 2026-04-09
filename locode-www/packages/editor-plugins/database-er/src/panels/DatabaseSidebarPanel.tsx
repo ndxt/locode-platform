@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
@@ -6,8 +6,13 @@ import {
   type SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { Database, Pencil, Plus, Trash2 } from 'lucide-react';
-import { createEmptyDatabaseDocument } from '../document';
+import {
+  createEmptyDatabaseDocument,
+  normalizeDatabaseDocument,
+  parseDatabaseType,
+} from '../document';
 import { useDatabaseErStore } from '../store';
+import type { DatabaseERDocument, DatabaseType } from '../types';
 import '../styles/er.css';
 
 export interface DatabaseSidebarPanelProps {
@@ -17,6 +22,53 @@ export interface DatabaseSidebarPanelProps {
 interface DatabaseOption {
   label: string;
   rawValue: string;
+  type: DatabaseType;
+}
+
+const DATABASE_TYPE_META: Record<DatabaseType, {
+  badge: string;
+  label: string;
+}> = {
+  generic: { badge: 'DB', label: '通用数据库' },
+  mysql: { badge: 'MY', label: 'MySQL' },
+  oracle: { badge: 'OR', label: 'Oracle' },
+  postgresql: { badge: 'PG', label: 'PostgreSQL' },
+  sqlserver: { badge: 'MS', label: 'SQL Server' },
+};
+
+function promptForDatabaseType(
+  currentType: DatabaseType,
+  feedbackAccess?: ReturnType<typeof getPluginFeedbackAccess>,
+): DatabaseType | undefined {
+  const nextInput = window.prompt(
+    '请输入数据库类型（mysql / oracle / postgresql / sqlserver / generic）',
+    currentType,
+  )?.trim();
+
+  if (!nextInput) {
+    return undefined;
+  }
+
+  const nextType = parseDatabaseType(nextInput);
+  if (!nextType) {
+    feedbackAccess?.notifications?.warning?.('数据库类型仅支持 mysql / oracle / postgresql / sqlserver / generic。');
+    return undefined;
+  }
+
+  return nextType;
+}
+
+function DatabaseTypeIcon({ type }: { type: DatabaseType }) {
+  const meta = DATABASE_TYPE_META[type];
+  return (
+    <span
+      className={`database-sidebar__database-icon database-sidebar__database-icon--${type}`}
+      title={meta.label}
+      aria-label={meta.label}
+    >
+      <span>{meta.badge}</span>
+    </span>
+  );
 }
 
 export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
@@ -35,10 +87,12 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   );
 
   const activeDatabaseId = useDatabaseErStore((state) => state.activeDatabaseId);
+  const documentsByFileId = useDatabaseErStore((state) => state.documentsByFileId);
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
+  const setDocument = useDatabaseErStore((state) => state.setDocument);
   const removeDocument = useDatabaseErStore((state) => state.removeDocument);
 
-  const databaseOptions = (storageAccess?.filesystem?.queryFileOptions?.('db') ?? [])
+  const queriedFileEntries = (storageAccess?.filesystem?.queryFileOptions?.('db') ?? [])
     .filter((item): item is { label: string; rawValue: string } => (
       typeof item?.label === 'string' && typeof item?.rawValue === 'string'
     ))
@@ -46,6 +100,43 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       label: item.label,
       rawValue: item.rawValue,
     }));
+  const fileEntriesKey = queriedFileEntries.map((item) => `${item.rawValue}:${item.label}`).join('|');
+  const fileEntries = useMemo(() => queriedFileEntries, [fileEntriesKey]);
+  const [databaseOptions, setDatabaseOptions] = useState<DatabaseOption[]>([]);
+
+  useEffect(() => {
+    let canceled = false;
+
+    const loadDatabaseOptions = async () => {
+      const nextOptions = await Promise.all(fileEntries.map(async (item) => {
+        const cachedDocument = documentsByFileId[item.rawValue];
+        if (cachedDocument) {
+          return {
+            ...item,
+            type: cachedDocument.databaseType ?? 'generic',
+          };
+        }
+
+        const content = await storageAccess?.filesystem?.readFile?.(item.rawValue).catch(() => undefined);
+        const document = content ? normalizeDatabaseDocument(content, item.label) : undefined;
+
+        return {
+          ...item,
+          type: document?.databaseType ?? 'generic',
+        };
+      }));
+
+      if (!canceled) {
+        setDatabaseOptions(nextOptions);
+      }
+    };
+
+    void loadDatabaseOptions();
+
+    return () => {
+      canceled = true;
+    };
+  }, [documentsByFileId, fileEntries, fileEntriesKey, storageAccess]);
 
   const openDatabase = async (fileId: string) => {
     setActiveDatabaseId(fileId);
@@ -58,10 +149,16 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       return;
     }
 
+    const nextType = promptForDatabaseType('mysql', feedbackAccess);
+    if (!nextType) {
+      return;
+    }
+
+    const nextDocument = createEmptyDatabaseDocument(nextName, nextType);
     const result = await commandAccess?.execute('fs.createFile', {
       name: nextName,
       fileType: 'db',
-      content: createEmptyDatabaseDocument(nextName),
+      content: nextDocument,
     }) as { id?: string } | undefined;
 
     if (!result?.id) {
@@ -69,17 +166,50 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       return;
     }
 
+    setDocument(result.id, nextDocument);
     await openDatabase(result.id);
     feedbackAccess?.notifications?.success?.(`已创建数据库「${nextName}」。`);
   };
 
-  const handleRenameDatabase = async (fileId: string, currentName: string) => {
+  const handleEditDatabase = async (
+    fileId: string,
+    currentName: string,
+    currentType: DatabaseType,
+  ) => {
     const nextName = window.prompt('请输入新的数据库名称', currentName)?.trim();
-    if (!nextName || nextName === currentName) {
+    if (!nextName) {
       return;
     }
-    await commandAccess?.execute('fs.rename', { nodeId: fileId, newName: nextName });
-    feedbackAccess?.notifications?.success?.(`已重命名为「${nextName}」。`);
+
+    const nextType = promptForDatabaseType(currentType, feedbackAccess);
+    if (!nextType) {
+      return;
+    }
+
+    if (nextName === currentName && nextType === currentType) {
+      return;
+    }
+
+    const cachedDocument = documentsByFileId[fileId];
+    const persistedContent = cachedDocument
+      ? undefined
+      : await storageAccess?.filesystem?.readFile?.(fileId).catch(() => undefined);
+    const baseDocument: DatabaseERDocument = cachedDocument
+      ?? (persistedContent
+        ? normalizeDatabaseDocument(persistedContent, currentName)
+        : createEmptyDatabaseDocument(currentName, currentType));
+    const nextDocument: DatabaseERDocument = {
+      ...baseDocument,
+      name: nextName,
+      databaseType: nextType,
+    };
+
+    if (nextName !== currentName) {
+      await commandAccess?.execute('fs.rename', { nodeId: fileId, newName: nextName });
+    }
+    await storageAccess?.filesystem?.writeFile?.(fileId, nextDocument as unknown as Record<string, unknown>);
+    setDocument(fileId, nextDocument);
+    feedbackAccess?.notifications?.success?.(`已更新数据库「${nextName}」。`);
   };
 
   const handleDeleteDatabase = async (fileId: string, name: string) => {
@@ -127,16 +257,16 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                   void openDatabase(database.rawValue);
                 }}
               >
-                <Database size={14} />
+                <DatabaseTypeIcon type={database.type} />
                 <span>{database.label}</span>
               </button>
               <div className="database-sidebar__resource-actions">
                 <button
                   type="button"
                   className="database-sidebar__icon-button"
-                  title="重命名数据库"
+                  title="编辑数据库"
                   onClick={() => {
-                    void handleRenameDatabase(database.rawValue, database.label);
+                    void handleEditDatabase(database.rawValue, database.label, database.type);
                   }}
                 >
                   <Pencil size={12} />

@@ -2,6 +2,7 @@ import type { Node, Edge } from '@xyflow/react';
 
 export type SyncState = 'added' | 'modified' | 'deleted' | 'synced';
 export type RelationType = '1:1' | '1:N' | 'N:1' | 'N:N';
+export type DatabaseType = 'generic' | 'mysql' | 'oracle' | 'postgresql' | 'sqlserver';
 
 export interface ColumnDef {
   name: string;
@@ -43,6 +44,7 @@ export interface DatabaseGroup {
 export interface DatabaseERDocument {
   id: string;
   name: string;
+  databaseType?: DatabaseType;
   nodes: TableNode[];
   edges: RelationEdge[];
   groups: DatabaseGroup[];
