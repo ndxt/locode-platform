@@ -1,5 +1,5 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { Database } from 'lucide-react';
+import { DatabaseZap } from 'lucide-react';
 import { DatabaseSidebarPanel } from './panels/DatabaseSidebarPanel';
 import { ERCanvasRenderer } from './components/ErCanvas';
 
@@ -9,24 +9,24 @@ export const databaseErPlugin = defineEditorPlugin({
   contributes: {
     activityBarItems: [
       {
-        id: 'database.sidebar',
-        order: 150,
-        label: 'Database',
-        icon: Database,
-        target: { type: 'panel', panelId: 'database.sidebar' },
+        id: 'data',
+        order: 30,
+        label: '数据库',
+        icon: DatabaseZap,
+        target: { type: 'panel', panelId: 'data' },
       },
     ],
     primaryPanels: [
       {
-        id: 'database.sidebar',
-        label: 'Database Resource',
+        id: 'data',
+        label: '数据库',
         render: (context) => <DatabaseSidebarPanel context={context} />,
       },
     ],
     canvasRenderers: [
       {
         id: 'database-er-canvas',
-        fileTypes: ['database-er', 'database'], /* Handles files with .database extension if they existed */
+        fileTypes: ['db'],
         render: (context) => <ERCanvasRenderer context={context} />,
       },
     ],
