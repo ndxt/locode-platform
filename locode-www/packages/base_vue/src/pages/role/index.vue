@@ -45,14 +45,13 @@
         </template>
       </template>
       <template v-else>
-        <!-- <a-tree v-if="Object.keys(roleMenu.selected).length" blockNode checkable
-          v-model:checkedKeys="roleInfo.rolePower" v-model:expandedKeys="roleInfo.expandedKeys" :selectable="false"
-          :fieldNames="roleInfo.fieldNames" :treeData="power" style="margin-left: 20px;">
-          <template #title="{ text, optMethod }">
-            <span :class="{ orange: optMethod === 'api' }">{{ text }}</span>
+        <a-tree v-if="Object.keys(roleMenu.selected).length" blockNode checkable autoExpandParent
+          v-model:checkedKeys="rolePower.dde" :selectable="false" :treeData="rolePower.power">
+          <template #title="{ title, optApiId }">
+            <span :class="{ orange: optApiId }">{{ title }}</span>
           </template>
-  </a-tree>
-  <Empty v-else class="center" /> -->
+        </a-tree>
+        <Empty v-else class="center" />
       </template>
     </div>
   </div>
@@ -74,12 +73,11 @@ const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
 const { DEFAULT_ROLE } = store.state.config
 const isG = computed(() => roleMenu.selected.roleType === 'G')
-const power = computed(() => store.state.power)
 const active = ref('1')
 const reloadRight = async () => {
   await nextTick()
-  if (!isG.value && active.value === '1') {
-    await roleUser.reload()
+  if (!isG.value) {
+    active.value === '1' ? await roleUser.reload() : await rolePower.reload()
   }
 }
 const roleMenu = reactive({
@@ -171,31 +169,37 @@ const roleUser = reactive({
   },
 })
 const rolePower = reactive({
+  power: [],
+  dde: [],
+  init: async () => {
+    const { code, data } = await ddeApi.apiTree(topUnit.value)
+    if (code === 0) {
+      rolePower.handleData(data)
+      rolePower.power = data || []
+    }
+  },
   reload: async () => {
-    const p = await ddeApi.apiTree(topUnit.value)
-    // roleInfo.expandedKeys = []
-    // roleInfo.expandedKeys1 = []
-    // handleMenu(p.data.data)
-    // roleInfo.expandedKeys1 = roleInfo.expandedKeys
-    // store.commit('setState', {
-    //   power: p.data.data || [],
-    // })
+    const { code, data } = await powerApi.listRolePower(roleMenu.selected.roleCode)
+    if (code === 0) {
+      rolePower.dde = data
+    }
   },
   handleData: (data = []) => {
-    // data.forEach(v => {
-    //   if (v.children && v.children.length) {
-    //     handleMenu(v.children)
-    //   }
-    //   if (v.optMethods && v.optMethods.length) {
-    //     v.children = [].concat(v.optMethods.map(m => ({ ...m, text: m.optName })), v?.children || [])
-    //   }
-    // })
+    data.forEach(v => {
+      const { modules, optApis, optApiId, optName, moduleId, moduleName, applicationId, appName } = v
+      v.key = optApiId || moduleId || applicationId
+      v.title = optName || moduleName || appName
+      if ((modules && modules.length) || (optApis && optApis.length)) {
+        v.children = modules || optApis
+        rolePower.handleData(v.children)
+      }
+    })
   }
 })
 
 onMounted(() => {
   roleMenu.reload()
-  rolePower.reload()
+  rolePower.init()
 })
 </script>
 

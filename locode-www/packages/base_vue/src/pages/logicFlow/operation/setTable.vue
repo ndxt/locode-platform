@@ -77,7 +77,7 @@ const submit = async ({ usePublish } = {}) => {
   }
   loading.value = false;
 };
-const publish = async ({ tableId }) => {
+const publish = async ({ tableId } = {}) => {
   const { code } = await tableApi.publish({ tableId: tableId || formData.tableId });
   if (code === 0) {
     message.success('保存并发布成功');

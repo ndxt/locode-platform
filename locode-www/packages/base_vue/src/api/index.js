@@ -115,7 +115,7 @@ export const powerApi = {
   addUserRole: (data = {}) => axios.post(`${power}/userRole`, data),
   removeUserRole: (userCode = '', roleCode = '') =>
     axios.delete(`${power}/userRole/${userCode}/${roleCode}`),
-  listRolePower: (params = {}) => axios.get(`${power}/rolePower/${params.roleCode}`, { params }),
+  listRolePower: (roleCode = '') => axios.get(`${power}/rolePower/${roleCode}`),
   addRolePower: (data = {}) => axios.post(`${power}/rolePower`, data),
   removeRolePower: (roleCode = '', optApiId = '') =>
     axios.delete(`${power}/rolePower/${roleCode}/${optApiId}`),

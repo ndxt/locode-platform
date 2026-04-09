@@ -1,6 +1,6 @@
 <template>
   <div style="margin-bottom: 10px;">
-    <a-button size="small" @click="add">新建</a-button>
+    <a-button size="small" class="green" @click="add">新建</a-button>
   </div>
   <Table id="set_field_index" ref="TableRef" column="metadataFieldIndexColumn" :data="metaJson.indexes">
     <template #indexName="row">

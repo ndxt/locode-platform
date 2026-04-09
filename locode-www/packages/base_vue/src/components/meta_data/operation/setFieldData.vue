@@ -2,7 +2,7 @@
     <Modal :title="`${row ? '修改' : '新建'}字段数据`" :width="600" :after="after" :submit="submit" :close="close">
         <template #icon>
             <EditOutlined v-if="row" class="blue" />
-            <a-button v-else size="small">新建</a-button>
+            <a-button v-else size="small" class="green">新建</a-button>
         </template>
         <Form ref="FormRef" :items="setFieldDataItem({ fieldItems })" :data="formData" :disabled="loading"
             :labelCol="{ span: 8 }" />
@@ -24,10 +24,10 @@ const props = defineProps({
 const emits = defineEmits(['ok'])
 const FormRef = ref(null)
 const fieldItems = computed(() => {
-    return props.fieldOptions.map(({ columnName, fieldLabelName }) => ({
+    return props.fieldOptions.map(({ columnName, fieldLabelName, fieldType }) => ({
         key: columnName,
         label: columnName,
-        type: 'Input',
+        type: ['integer', 'long', 'float', 'double'].includes(fieldType) ? 'InputNumber' : 'Input',
         property: { size: 'small', placeholder: fieldLabelName || columnName },
     }))
 })
