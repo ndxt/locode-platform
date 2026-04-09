@@ -47,7 +47,7 @@ public class CheckRuleOperation implements BizOperation {
      * msgFieldName: "__check_rule_result_msg 校验结果描述属性标签 ",
      * ruleRefTableMate:["tableIds","表id，可以是多个"]，
      * checkRules: [
-     *     {  fieldName : "fieldName"，
+     *     {  checkField : "fieldName"，
      *        ruleId : "ruleId",
      *        params :{
      *          "__type__": "list-as-map",
@@ -118,7 +118,7 @@ public class CheckRuleOperation implements BizOperation {
                     }
                     String ruleId = ruleInfo.getString("ruleId");
                     DataCheckRule dataCheckRule = ruleMap.get(ruleId);
-                    String checkField = ruleInfo.getString("fieldName");
+                    String checkField = ruleInfo.getString("checkField");
                     paramMap.put(DataCheckRule.CHECK_VALUE_TAG, checkField);
                     boolean checkResult = result.checkData(jsonObject, dataCheckRule, paramMap, appendMsg, false);
                     if(!checkResult){
@@ -126,7 +126,7 @@ public class CheckRuleOperation implements BizOperation {
                         errorData.put("data", jsonObject);
                         errorData.put("ruleId", ruleId);
                         errorData.put("ruleName", dataCheckRule.getRuleName());
-                        errorData.put("fieldName", checkField);
+                        errorData.put("checkField", checkField);
                         errorData.put("errorMsg", result.getLastError());
                         errorDataList.add(errorData);
                     }
