@@ -2177,7 +2177,7 @@ function PropertyField({
       >
         <span className="truncate flex items-center gap-1">
           {displayLabel}
-          {required ? ' *' : ''}
+          {required ? <span className="text-red-500"> *</span> : null}
           {description ? (
             <span title={t(`propDescriptions.${label}`, description)} className="text-text-muted cursor-help">
               <CircleHelp size={10} />
