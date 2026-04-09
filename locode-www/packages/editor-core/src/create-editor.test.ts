@@ -465,6 +465,58 @@ describe('createEditor', () => {
     expect(tabManager.getTab('demo')?.isDirty).toBe(false);
   });
 
+  it('page tabs sync dirty state back into TabManager when the page schema changes', async () => {
+    const initial = createSchema('page-live');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const dirtyChanged = vi.fn();
+    editor.eventBus.on('tab:dirtyChanged', dirtyChanged);
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('page-live-updated') });
+
+    expect(editor.state.getIsDirty()).toBe(true);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(true);
+    expect(dirtyChanged).toHaveBeenCalledWith({ fileId: 'demo', isDirty: true });
+  });
+
+  it('page tab save updates the current history snapshot so redo returns to a clean saved state', async () => {
+    const initial = createSchema('page-history');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('page-history-updated') });
+    await editor.commands.execute('tab.save');
+
+    expect(editor.state.getIsDirty()).toBe(false);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+
+    await editor.commands.execute('editor.undo');
+
+    expect(editor.state.getSchema()).toMatchObject({ name: 'page-history' });
+    expect(editor.state.getIsDirty()).toBe(false);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+
+    await editor.commands.execute('editor.redo');
+
+    expect(editor.state.getSchema()).toMatchObject({ name: 'page-history-updated' });
+    expect(editor.state.getIsDirty()).toBe(false);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(false);
+  });
+
   it('tab.save writes renderer-owned api content from canonical session state', async () => {
     const initial = createGatewaySchema('gateway-initial');
     const updated = createGatewaySchema('gateway-updated');

@@ -15,4 +15,22 @@ describe('EditorTabs', () => {
 
     expect(screen.getByText('Scenario Page')).toBeInTheDocument();
   });
+
+  it('renders dirty tabs with the unsaved visual indicator', () => {
+    const { container } = render(
+      <EditorTabs
+        tabs={[{
+          fileId: 'page-1',
+          filePath: '/page-1.page.json',
+          fileType: 'page',
+          fileName: 'Page 1',
+          isDirty: true,
+        }]}
+        activeTabId="page-1"
+      />,
+    );
+
+    expect(screen.getByText('Page 1')).toHaveClass('italic');
+    expect(container.querySelector('span.w-2.h-2.rounded-full.bg-text-secondary')).not.toBeNull();
+  });
 });

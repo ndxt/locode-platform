@@ -1,4 +1,4 @@
-import { FileDown, FileUp, Redo2, Undo2 } from 'lucide-react';
+import { DatabaseZap, FileDown, FileUp, Redo2, Undo2 } from 'lucide-react';
 import type { ChangeEvent, RefObject } from 'react';
 import type { AppMode, RenderMode, ScenarioKey } from '../preview-types';
 
@@ -22,6 +22,7 @@ interface PreviewToolbarProps {
   shellGenerationLock: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  onClearLocalDatabases?: () => void | Promise<void>;
 }
 
 export function PreviewToolbar({
@@ -39,6 +40,7 @@ export function PreviewToolbar({
   shellGenerationLock,
   onUndo,
   onRedo,
+  onClearLocalDatabases,
 }: PreviewToolbarProps) {
   return (
     <div className="flex items-center gap-2">
@@ -109,6 +111,17 @@ export function PreviewToolbar({
             title={previewT('toolbar.redo')}
           >
             <Redo2 size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="清除本地数据库"
+            className="p-1.5 rounded text-red-400 transition-colors hover:bg-red-500/12 hover:text-red-300"
+            onClick={() => {
+              void onClearLocalDatabases?.();
+            }}
+            title="清除本地数据库"
+          >
+            <DatabaseZap size={15} />
           </button>
         </>
       ) : null}

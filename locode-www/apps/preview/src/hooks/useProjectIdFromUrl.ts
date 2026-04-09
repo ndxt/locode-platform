@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import type { ActiveProjectConfig } from '../constants';
 
 /**
  * Parse the project ID from the current URL query string.
@@ -42,14 +43,22 @@ export function parseProjectIdFromUrl(input?: string): string | null {
   return search.get('id');
 }
 
-export function buildProjectUrl(projectId: string): string {
+export function buildProjectUrl(projectId: string, applicationId?: string): string {
   const base = getBasePath().replace(/\/+$/, '');
-  // Use ?id= instead of pathname for better compatibility with Nginx/SPAs
-  return `${base}/?id=${encodeURIComponent(projectId)}`;
+  const search = new URLSearchParams({ id: projectId });
+  if (applicationId) {
+    search.set('applicationId', applicationId);
+  }
+  return `${base}/?${search.toString()}`;
 }
 
-export function navigateToProject(projectId: string): void {
-  const url = buildProjectUrl(projectId);
+export function buildProjectUrlForConfig(config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId' | 'applicationId'>): string {
+  const projectId = config.id ?? config.vfsProjectId;
+  return buildProjectUrl(projectId, config.applicationId);
+}
+
+export function navigateToProject(projectId: string, applicationId?: string): void {
+  const url = buildProjectUrl(projectId, applicationId);
   // Use pushState + reload rather than setting location.href directly.
   // This avoids jsdom "Not implemented: navigation" errors in tests
   // while achieving the same full-page-reload effect in real browsers.
@@ -61,15 +70,24 @@ export function navigateToProject(projectId: string): void {
   }
 }
 
+export function navigateToProjectConfig(config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId' | 'applicationId'>): void {
+  const projectId = config.id ?? config.vfsProjectId;
+  navigateToProject(projectId, config.applicationId);
+}
+
 export function useProjectIdFromUrl(): {
   urlProjectId: string | null;
-  navigateToProject: (projectId: string) => void;
+  navigateToProject: (projectId: string, applicationId?: string) => void;
+  navigateToProjectConfig: (config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId' | 'applicationId'>) => void;
 } {
   const urlProjectId = useMemo(() => parseProjectIdFromUrl(), []);
 
-  const navigate = useCallback((projectId: string) => {
-    navigateToProject(projectId);
+  const navigate = useCallback((projectId: string, applicationId?: string) => {
+    navigateToProject(projectId, applicationId);
+  }, []);
+  const navigateConfig = useCallback((config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId' | 'applicationId'>) => {
+    navigateToProjectConfig(config);
   }, []);
 
-  return { urlProjectId, navigateToProject: navigate };
+  return { urlProjectId, navigateToProject: navigate, navigateToProjectConfig: navigateConfig };
 }

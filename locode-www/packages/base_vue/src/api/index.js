@@ -286,7 +286,8 @@ export const dictApi = {
   getDetail: (params = {}) => axios.get(`${dict}/details/${params.catalogCode}`, { params }),
   add: (data = {}) => axios.post(dict, data),
   set: (data = {}) => axios.put(`${dict}/${data.catalogCode}`, data),
-  import: (data = {}) => axios.post(`${dict}/fromExcel/${data.catalogCode}`, data),
+  import: (data = {}) =>
+    axios.post(`${dict}/fromExcel/${data.catalogCode}?topUnit=${data.topUnit}`, data.formData),
   export: (params = {}) => `${dict}/toExcel/${params.catalogCode}?topUnit=${params.topUnit}`,
   remove: (catalogCode = '') => axios.delete(`${dict}/${catalogCode}`),
 };

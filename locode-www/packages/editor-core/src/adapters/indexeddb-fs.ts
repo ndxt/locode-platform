@@ -11,10 +11,9 @@ import type { VirtualFileSystemAdapter } from './virtual-fs';
 // ---------------------------------------------------------------------------
 
 function generateId(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const timePart = Date.now().toString(36);
+  const randomPart = Math.random().toString(36).slice(2, 8);
+  return `${timePart}${randomPart}`;
 }
 
 function dbName(projectId: string): string {

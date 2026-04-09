@@ -7,6 +7,7 @@ import {
   TabManager,
   createEditor,
   getSchemaNodeByTreeId,
+  type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import {
   AppShell,
@@ -25,6 +26,9 @@ import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
+import { clearAllPreviewIndexedDatabases } from './project-registry';
+import { mergeProjectCatalog } from './project-catalog';
+import type { RuntimeProjectListItem } from './project-catalog';
 import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
@@ -51,10 +55,44 @@ import {
   type ScenarioKey,
 } from './preview-types';
 import { createPreviewServiceContainer } from './services';
+import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
+import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
+import type { LocodeApplicationListItem } from '../../locode-shell/src/locode/application';
+import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 
-export function App() {
+export interface PreviewShellAppProps {
+  workspaceId?: string;
+  vfsAdapter?: VirtualFileSystemAdapter;
+  projectId?: string;
+  title?: string;
+  subtitle?: string;
+  disableProjectChrome?: boolean;
+  enableGitlabSync?: boolean;
+  autoOpenFileId?: string;
+  userAvatarUrl?: string;
+  userName?: string;
+  onLogout?: () => void;
+  onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
+  backendApplications?: LocodeApplicationListItem[] | undefined;
+}
+
+export function PreviewShellApp({
+  workspaceId = PREVIEW_WORKSPACE_ID,
+  vfsAdapter,
+  projectId,
+  title,
+  subtitle,
+  disableProjectChrome = false,
+  enableGitlabSync = true,
+  autoOpenFileId,
+  userAvatarUrl,
+  userName,
+  onLogout,
+  onCreateProject,
+  backendApplications = [],
+}: PreviewShellAppProps = {}) {
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
   // After GitLab OAuth completes, the redirect_uri points back to our app.
   // The opener (main window) polls popup.closed to detect completion.
@@ -90,9 +128,7 @@ export function App() {
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
   const [showProjectManager, setShowProjectManager] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
-  const [projectList, setProjectList] = useState<
-    { id: string; name: string; gitlabProjectId?: number; branch?: string }[]
-  >([]);
+  const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
   const [welcomeInitialMode, setWelcomeInitialMode] = useState<'new' | 'clone' | undefined>(
     undefined,
   );
@@ -115,10 +151,11 @@ export function App() {
       window.removeEventListener('shenbi:open-project-manager', handleOpenProjectManager);
   }, []);
 
+  const usesEmbeddedProject = Boolean(projectId);
   const persistenceAdapter = useMemo(() => new LocalWorkspacePersistenceAdapter(), []);
   const workspacePersistence = useMemo(
-    () => createWorkspacePersistenceService(PREVIEW_WORKSPACE_ID, persistenceAdapter),
-    [persistenceAdapter],
+    () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
+    [persistenceAdapter, workspaceId],
   );
   const services = useMemo(() => createPreviewServiceContainer(), []);
   const { urlProjectId, navigateToProject } = useProjectIdFromUrl();
@@ -126,39 +163,66 @@ export function App() {
     gitlabService: services.gitlab,
     urlProjectId,
   });
-  const runtimeProjectId = projectState.activeProjectId ?? urlProjectId ?? '';
+  const runtimeProjectId = projectId ?? projectState.activeProjectId ?? urlProjectId ?? '';
 
   // If we are at the root path (no projectId in URL) but have an active project
   // loaded from localStorage, redirect to the correct project URL.
   useEffect(() => {
-    if (!urlProjectId && projectState.activeProjectId && !showWelcomeOverride) {
-      navigateToProject(projectState.activeProjectId);
+    if (
+      !usesEmbeddedProject
+      && !urlProjectId
+      && projectState.activeProjectId
+      && !showWelcomeOverride
+    ) {
+      navigateToProject(
+        projectState.activeProjectId,
+        projectState.activeProjectConfig?.applicationId,
+      );
     }
-  }, [urlProjectId, projectState.activeProjectId, showWelcomeOverride, navigateToProject]);
+  }, [
+    navigateToProject,
+    projectState.activeProjectId,
+    projectState.activeProjectConfig?.applicationId,
+    showWelcomeOverride,
+    urlProjectId,
+    usesEmbeddedProject,
+  ]);
 
   // Load project list for the project switcher dropdown
   useEffect(() => {
+    if (disableProjectChrome) {
+      setLocalProjects([]);
+      return;
+    }
     void loadProjectList().then((list) => {
-      const sorted = list.sort(
-        (a: ActiveProjectConfig, b: ActiveProjectConfig) => b.lastOpenedAt - a.lastOpenedAt,
-      );
-      setProjectList(
-        sorted.map((p: ActiveProjectConfig) => ({
-          id: p.id ?? p.vfsProjectId,
-          name: p.projectName,
-          ...(p.gitlabProjectId !== undefined ? { gitlabProjectId: p.gitlabProjectId } : {}),
-          ...(p.branch !== undefined ? { branch: p.branch } : {}),
-        })),
-      );
+      setLocalProjects(list);
     });
-  }, [projectState.activeProjectConfig]);
+  }, [disableProjectChrome, projectState.activeProjectConfig]);
+  const mergedProjects = useMemo(
+    () => mergeProjectCatalog(localProjects, backendApplications),
+    [backendApplications, localProjects],
+  );
+  const projectList = useMemo(
+    () => mergedProjects.map((project) => ({
+      id: project.id ?? project.vfsProjectId,
+      name: getProjectDisplayName(project),
+      ...(project.gitlabProjectId !== undefined ? { gitlabProjectId: project.gitlabProjectId } : {}),
+      ...(project.branch !== undefined ? { branch: project.branch } : {}),
+      ...(project.applicationId ? { applicationId: project.applicationId } : {}),
+      syncStatus: project.syncStatus,
+    })),
+    [mergedProjects],
+  );
 
   // Sync browser tab title with project name
   useEffect(() => {
-    const displayName = getProjectDisplayName(projectState.activeProjectConfig);
+    const displayName = title ?? getProjectDisplayName(projectState.activeProjectConfig);
     document.title = displayName ? `${displayName} — 乐扣 IDE` : '乐扣 IDE';
-  }, [projectState.activeProjectConfig]);
-  const vfs = useMemo(() => new IndexedDBFileSystemAdapter(), []);
+  }, [projectState.activeProjectConfig, title]);
+  const vfs = useMemo(
+    () => vfsAdapter ?? new IndexedDBFileSystemAdapter(),
+    [vfsAdapter],
+  );
   const tabManager = useMemo(() => new TabManager(), []);
   const initialScenarioSnapshots = useMemo(() => createInitialScenarioSnapshots(), []);
   const initialScenarioSchemas = useMemo(() => createInitialScenarioState(), []);
@@ -251,6 +315,8 @@ export function App() {
         canRedo: false,
       };
       return {
+        fileId: activeDocumentTab.fileId,
+        fileType: activeDocumentTab.fileType,
         state: {
           isDirty: activeDocumentTab.isDirty,
           canUndo: undoRedoState.canUndo,
@@ -268,11 +334,18 @@ export function App() {
       };
     }
 
+    const pageDocumentIsCurrent =
+      pageDocumentState?.fileId === activeDocumentTab.fileId
+      && shellSnapshot.currentFileId === activeDocumentTab.fileId;
+    const pageDocumentSnapshot = pageDocumentIsCurrent ? pageDocumentState : undefined;
+
     return {
+      fileId: activeDocumentTab.fileId,
+      fileType: activeDocumentTab.fileType,
       state: {
-        isDirty: pageDocumentState?.isDirty ?? shellSnapshot.isDirty,
-        canUndo: pageDocumentState?.canUndo ?? shellSnapshot.canUndo,
-        canRedo: pageDocumentState?.canRedo ?? shellSnapshot.canRedo,
+        isDirty: pageDocumentSnapshot?.isDirty ?? shellSnapshot.isDirty,
+        canUndo: pageDocumentSnapshot?.canUndo ?? shellSnapshot.canUndo,
+        canRedo: pageDocumentSnapshot?.canRedo ?? shellSnapshot.canRedo,
       },
       actions: {
         save: () => fileEditor.commands.execute('tab.save').then(() => undefined),
@@ -338,6 +411,25 @@ export function App() {
     workspacePersistence,
     sessions: fileEditor.sessions!,
   });
+
+  const openedInitialFileRef = useRef(false);
+  useEffect(() => {
+    if (
+      !autoOpenFileId
+      || openedInitialFileRef.current
+      || !workspaceState.vfsInitialized
+      || workspaceState.vfsInitializationFailed
+    ) {
+      return;
+    }
+    openedInitialFileRef.current = true;
+    void fileEditor.commands.execute('tab.open', { fileId: autoOpenFileId });
+  }, [
+    autoOpenFileId,
+    fileEditor.commands,
+    workspaceState.vfsInitializationFailed,
+    workspaceState.vfsInitialized,
+  ]);
 
   const activeSchema = appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema;
   const shellSchemaName =
@@ -491,6 +583,7 @@ export function App() {
     previewT: previewT as (...args: any[]) => string,
     filesT: filesT as (...args: any[]) => string,
     vfs,
+    gitlabSyncEnabled: enableGitlabSync,
     executeAppCommand,
     services,
     workspace: workspaceState,
@@ -498,48 +591,105 @@ export function App() {
     project: projectState,
   });
 
+  const handleSwitchProject = useCallback(
+    async (nextProjectId: string) => {
+      const target = mergedProjects.find(
+        (p: RuntimeProjectListItem) => (p.id ?? p.vfsProjectId) === nextProjectId,
+      );
+      if (target) {
+        projectState.handleSelectProject(target);
+      }
+    },
+    [mergedProjects, projectState],
+  );
+  const handleCreateProject = useCallback(() => {
+    setShowWelcomeOverride(true);
+    setWelcomeInitialMode('new');
+  }, []);
+  const handleCloneRepository = useCallback(() => {
+    setShowWelcomeOverride(true);
+    setWelcomeInitialMode('clone');
+  }, []);
+  const handleClearLocalDatabases = useCallback(async () => {
+    antd.Modal.confirm({
+      title: '确认清除本地数据库？',
+      content: '这会删除所有本地 IndexedDB 项目数据和项目注册表，且不可恢复。确认后页面会自动刷新。',
+      okText: '确认清除',
+      okType: 'danger',
+      cancelText: '取消',
+      maskClosable: false,
+      centered: true,
+      async onOk() {
+        const projects = await loadProjectList();
+        const knownProjectIds = Array.from(
+          new Set(
+            projects.flatMap((project) => {
+              const ids = [project.id, project.vfsProjectId];
+              return ids.filter((value): value is string => typeof value === 'string' && value.length > 0);
+            }),
+          ),
+        );
+        await clearAllPreviewIndexedDatabases(knownProjectIds);
+        antd.message.success('本地数据库已清除，正在刷新页面');
+        window.setTimeout(() => {
+          window.location.href = window.location.pathname;
+        }, 300);
+      },
+    });
+  }, []);
+
   return (
     <>
       <AppShell
-        workspaceId={PREVIEW_WORKSPACE_ID}
+        workspaceId={workspaceId}
         persistenceAdapter={persistenceAdapter}
         renderMode={renderMode}
         canvasReadOnly={workspaceState.shellGenerationLock}
-        title={getProjectDisplayName(projectState.activeProjectConfig)}
+        title={title ?? getProjectDisplayName(projectState.activeProjectConfig)}
         subtitle={
-          projectState.activeProjectConfig?.gitlabProjectId
-            ? projectState.activeProjectConfig.branch
-            : undefined
+          subtitle
+          ?? (
+            projectState.activeProjectConfig?.gitlabProjectId
+              ? projectState.activeProjectConfig.branch
+              : undefined
+          )
         }
-        userAvatarUrl={projectState.gitlabUser?.avatarUrl}
-        userName={projectState.gitlabUser?.username}
-        branches={projectState.gitlabBranches.length > 0 ? projectState.gitlabBranches : undefined}
-        onBranchChange={projectState.handleBranchChange}
-        onLogout={projectState.gitlabUser ? projectState.handleLogout : undefined}
-        gitlabUrl={projectState.activeProjectConfig?.gitlabUrl}
-        onOpenProjectManager={() => setShowProjectManager(true)}
-        projectList={projectList}
+        userAvatarUrl={
+          userAvatarUrl
+          ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.avatarUrl)
+        }
+        userName={
+          userName
+          ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.username)
+        }
+        branches={
+          disableProjectChrome
+            ? undefined
+            : projectState.gitlabBranches.length > 0
+              ? projectState.gitlabBranches
+              : undefined
+        }
+        onBranchChange={disableProjectChrome ? undefined : projectState.handleBranchChange}
+        onLogout={
+          onLogout
+          ?? (
+            disableProjectChrome
+              ? undefined
+              : projectState.gitlabUser
+                ? projectState.handleLogout
+                : undefined
+          )
+        }
+        gitlabUrl={disableProjectChrome ? undefined : projectState.activeProjectConfig?.gitlabUrl}
+        onOpenProjectManager={
+          disableProjectChrome ? undefined : () => setShowProjectManager(true)
+        }
+        projectList={disableProjectChrome ? undefined : projectList}
         activeProjectId={runtimeProjectId}
-        onSwitchProject={useCallback(
-          async (projectId: string) => {
-            const list = await loadProjectList();
-            const target = list.find(
-              (p: ActiveProjectConfig) => (p.id ?? p.vfsProjectId) === projectId,
-            );
-            if (target) {
-              projectState.handleSelectProject(target);
-            }
-          },
-          [projectState],
-        )}
-        onNewProject={useCallback(() => {
-          setShowWelcomeOverride(true);
-          setWelcomeInitialMode('new');
-        }, [])}
-        onCloneRepository={useCallback(() => {
-          setShowWelcomeOverride(true);
-          setWelcomeInitialMode('clone');
-        }, [])}
+        onSwitchProject={disableProjectChrome ? undefined : handleSwitchProject}
+        onNewProject={disableProjectChrome ? undefined : handleCreateProject}
+        onCloneRepository={disableProjectChrome ? undefined : handleCloneRepository}
+        onClearLocalDatabases={handleClearLocalDatabases}
         sidebarProps={{
           contracts: builtinContracts,
           treeNodes: canvasState.treeNodes,
@@ -656,6 +806,7 @@ export function App() {
             shellGenerationLock={workspaceState.shellGenerationLock}
             onUndo={workspaceState.handleUndoGuarded}
             onRedo={workspaceState.handleRedoGuarded}
+            onClearLocalDatabases={handleClearLocalDatabases}
           />
         }
       >
@@ -685,22 +836,28 @@ export function App() {
         />
 
 
-        <ProjectManagerDialog
-          open={showProjectManager}
-          activeProjectId={runtimeProjectId}
-          gitlabUser={projectState.gitlabUser}
-          gitlabService={services.gitlab}
-          onClose={() => setShowProjectManager(false)}
-          onSelectProject={projectState.handleSelectProject}
-          onDeleteProject={projectState.handleDeleteProject}
-        />
+        {!disableProjectChrome && (
+          <ProjectManagerDialog
+            open={showProjectManager}
+            activeProjectId={runtimeProjectId}
+            projects={mergedProjects}
+            gitlabUser={projectState.gitlabUser}
+            gitlabService={services.gitlab}
+            onClose={() => setShowProjectManager(false)}
+            onSelectProject={projectState.handleSelectProject}
+            onDeleteProject={projectState.handleDeleteProject}
+            onCreateProject={onCreateProject}
+          />
+        )}
       </AppShell>
 
       {DialogPortal}
-      {(projectState.isFirstLaunch || showWelcomeOverride) && (
+      {!disableProjectChrome && (projectState.isFirstLaunch || showWelcomeOverride) && (
         <WelcomeScreen
+          projects={mergedProjects}
           gitlabUser={projectState.gitlabUser}
           gitlabService={services.gitlab}
+          onCreateProject={onCreateProject}
           onSelectProject={(config) => {
             projectState.handleSelectProject(config);
             setShowWelcomeOverride(false);
@@ -719,4 +876,58 @@ export function App() {
       )}
     </>
   );
+}
+
+function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
+  const { custom, closeCustom, DialogPortal } = useDialog();
+  const { auth, previewShellProps } = useLocodePreviewHost({
+    context,
+    custom,
+    closeCustom,
+    notifyWarning: antd.message.warning,
+  });
+  const previewProps = {
+    workspaceId: 'shenbi-locode-shell',
+    projectId: context.projectId,
+    disableProjectChrome: false,
+    enableGitlabSync: false,
+    ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
+    ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
+    ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
+    ...(previewShellProps.userAvatarUrl !== undefined
+      ? { userAvatarUrl: previewShellProps.userAvatarUrl }
+      : {}),
+    ...(previewShellProps.vfsAdapter !== undefined ? { vfsAdapter: previewShellProps.vfsAdapter } : {}),
+    onLogout: previewShellProps.onLogout,
+    onCreateProject: previewShellProps.onCreateProject,
+    backendApplications: previewShellProps.backendApplications,
+  } satisfies PreviewShellAppProps;
+
+  return (
+    <>
+      {auth.state.status === 'authenticated' ? (
+        <PreviewShellApp {...previewProps} />
+      ) : (
+        <div
+          style={{
+            height: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <antd.Spin
+            size="large"
+            tip={auth.state.status === 'checking' ? '正在校验乐扣登录状态...' : '请先登录乐扣后台...'}
+          />
+        </div>
+      )}
+      {DialogPortal}
+    </>
+  );
+}
+
+export function App() {
+  const locodeContext = useMemo(() => parseLocodeShellContext(), []);
+  return <PreviewLocodeHost context={locodeContext} />;
 }

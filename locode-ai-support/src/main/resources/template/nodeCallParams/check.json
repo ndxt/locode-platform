@@ -12,7 +12,7 @@
     "ruleRefTableMate":["tableIds","表id可以是多个"],
     "checkRules": [
       {
-        "fieldName": "代校验的字段名称",
+        "checkField": "代校验的字段名称",
         "ruleId": "规则ID",
         "params": {
            "param1": "应用于规则的参数"

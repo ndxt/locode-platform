@@ -381,6 +381,35 @@ public class FileManagerImpl implements FileManager {
     }
 
     @Override
+    public FileInfo getLastVersionFileByPath(String libraryId, List<String> folderPath, String fileName) {
+        String parentFolder = libraryId;
+        FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(libraryId);
+        if(folderInfo == null){
+            return null;
+        }
+        for (String path : folderPath) { // 找到最后一个目录
+            FileFolderInfo tempInfo = fileFolderInfoDao.getObjectByProperties(
+                    CollectionsOpt.createHashMap("libraryId", libraryId,
+                            "folderName", path, "parentFolder", parentFolder));
+            if (tempInfo == null) {
+                return null;
+            }
+            folderInfo = tempInfo;
+            parentFolder = folderInfo.getFolderId();
+        }
+        return fileInfoDao.getLaseVersionFile(libraryId, folderInfo.getFolderId(), fileName);
+    }
+
+    @Override
+    public FileInfo getLastVersionFileByName(String folderId, String fileName) {
+        FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(folderId);
+        if(folderInfo == null){
+            return null;
+        }
+        return fileInfoDao.getLaseVersionFile(folderInfo.getLibraryId(), folderId, fileName);
+    }
+
+    @Override
     public FileFolderInfo getFolderByPathNoExistCreate(FileLibraryInfo libraryInfo, String folderPath) {
         if(libraryInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.file_library_not_found"));

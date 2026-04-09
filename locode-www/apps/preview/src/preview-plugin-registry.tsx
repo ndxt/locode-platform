@@ -200,6 +200,9 @@ function createFilesCommandsPlugin(
 function createGitLabSyncManifest(
   context: PreviewPluginFactoryContext,
 ) {
+  if (!context.adapters.gitlabSync) {
+    throw new Error('GitLab sync adapter is not available');
+  }
   return createGitLabSyncPlugin({
     ...context.adapters.gitlabSync,
   });
@@ -260,7 +263,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
   {
     id: 'shenbi.plugin.gitlab-sync',
     order: 90,
-    when: (context) => context.featureFlags.shellMode,
+    when: (context) => context.featureFlags.shellMode && context.featureFlags.gitlabSync,
     create: createGitLabSyncManifest,
   },
 ];

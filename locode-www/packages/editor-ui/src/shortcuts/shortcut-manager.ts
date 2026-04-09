@@ -17,6 +17,7 @@ export interface ShortcutRuntimeContext {
   activityBarFocused: boolean;
   canvasSelectToolActive: boolean;
   canvasPanToolActive: boolean;
+  allowInputFocused: boolean;
 }
 
 type ShortcutArea = 'canvas' | 'sidebar' | 'inspector' | 'activity-bar';
@@ -143,7 +144,12 @@ export function evaluateShortcutWhen(
     ?.split('&&')
     .map((token) => token.trim())
     .filter(Boolean) ?? [];
-  return tokens.some((token) => token === 'inputFocused' || token === '!inputFocused');
+  return tokens.some(
+    (token) =>
+      token === 'inputFocused'
+      || token === '!inputFocused'
+      || token === 'allowInputFocused',
+  );
 }
 
 export function getShortcutEventContext(
@@ -154,8 +160,14 @@ export function getShortcutEventContext(
     'editorFocused' | 'inputFocused' | 'canvasFocused' | 'sidebarFocused' | 'inspectorFocused' | 'activityBarFocused'
   >,
 ): ShortcutRuntimeContext {
+  const targetDocument = eventTarget instanceof Node ? (eventTarget.ownerDocument ?? document) : document;
+
   const resolveShortcutArea = (): ShortcutArea | undefined => {
-    const candidates: Array<EventTarget | Element | null> = [eventTarget, document.activeElement];
+    const candidates: Array<EventTarget | Element | null> = [
+      eventTarget,
+      targetDocument.activeElement,
+      document.activeElement,
+    ];
     for (const candidate of candidates) {
       if (!(candidate instanceof Element)) {
         continue;
@@ -175,7 +187,7 @@ export function getShortcutEventContext(
     }
     return undefined;
   };
-  const activeElement = document.activeElement;
+  const activeElement = targetDocument.activeElement;
   const inputFocused = Boolean(
     activeElement
     && (
@@ -184,10 +196,19 @@ export function getShortcutEventContext(
       || (activeElement instanceof HTMLElement && activeElement.isContentEditable)
     ),
   );
+  const normalizedEventTarget = eventTarget instanceof Node
+    && rootElement
+    && eventTarget.ownerDocument === rootElement.ownerDocument
+    && (
+      eventTarget === eventTarget.ownerDocument.body
+      || eventTarget === eventTarget.ownerDocument.documentElement
+    )
+    ? rootElement
+    : eventTarget;
   const editorFocused = Boolean(
     rootElement
-    && eventTarget instanceof Node
-    && rootElement.contains(eventTarget),
+    && normalizedEventTarget instanceof Node
+    && rootElement.contains(normalizedEventTarget),
   );
   const focusedArea = resolveShortcutArea();
 

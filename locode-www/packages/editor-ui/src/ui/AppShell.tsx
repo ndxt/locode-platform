@@ -171,6 +171,8 @@ interface AppShellProps {
   onNewProject?: (() => void) | undefined;
   /** Clone Repository action from the TitleBar dropdown */
   onCloneRepository?: (() => void) | undefined;
+  /** Clear local IndexedDB data from the TitleBar */
+  onClearLocalDatabases?: (() => void) | undefined;
   /** Called when user creates a new project from the wizard */
   onCreateProject?: ((categoryId: string, templateId: string) => void) | undefined;
   /** Custom project categories for the new project wizard */
@@ -307,6 +309,25 @@ function isElementTarget(target: EventTarget | null): target is HTMLElement {
   );
 }
 
+const CANVAS_INTERACTIVE_TARGET_SELECTOR = [
+  'input',
+  'textarea',
+  'button',
+  'select',
+  '[contenteditable="true"]',
+  '[role="combobox"]',
+  '.ant-select',
+  '.ant-picker',
+  '.ant-cascader-picker',
+  '.ant-input',
+  '.ant-input-number',
+  '.ant-mentions',
+].join(',');
+
+function isCanvasInteractiveTarget(target: HTMLElement): boolean {
+  return Boolean(target.closest(CANVAS_INTERACTIVE_TARGET_SELECTOR));
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -391,6 +412,7 @@ export function AppShell({
   onSwitchProject,
   onNewProject,
   onCloneRepository,
+  onClearLocalDatabases,
   onCreateProject,
   projectCategories,
 }: AppShellProps) {
@@ -847,9 +869,28 @@ export function AppShell({
   );
 
   const getRuntimeContext = React.useCallback(
-    (area?: ContextMenuArea) => {
-      const activeElement = document.activeElement;
-      const baseContext = getShortcutEventContext(activeElement, rootRef.current, {
+    (area?: ContextMenuArea, eventTarget?: EventTarget | null) => {
+      const frameDocument =
+        canvasSurface?.ownerDocument && canvasSurface.ownerDocument !== document
+          ? canvasSurface.ownerDocument
+          : null;
+      const frameActive = frameDocument?.activeElement ?? null;
+      const hostActiveElement = document.activeElement;
+      const shouldUseFrameContext = Boolean(
+        frameDocument
+        && canvasSurface?.rootElement
+        && (
+          (eventTarget instanceof Node && eventTarget.ownerDocument === frameDocument)
+          || hostActiveElement === canvasSurface.hostElement
+          || (frameActive instanceof Node && canvasSurface.rootElement.contains(frameActive))
+        ),
+      );
+      const activeElement = shouldUseFrameContext ? frameActive : hostActiveElement;
+      const shortcutRoot = shouldUseFrameContext
+        ? (canvasSurface?.rootElement ?? rootRef.current)
+        : rootRef.current;
+      const contextTarget = eventTarget ?? activeElement;
+      const baseContext = getShortcutEventContext(contextTarget, shortcutRoot, {
         sidebarVisible: showSidebar,
         inspectorVisible: showInspector,
         hasSelection: Boolean(pluginContext?.selection?.getSelectedNodeId?.()),
@@ -862,6 +903,7 @@ export function AppShell({
         canCanvasMoveSelectionDown: canMoveSelectedNodeDown ?? false,
         canvasSelectToolActive: activeCanvasTool === 'select',
         canvasPanToolActive: activeCanvasTool === 'pan',
+        allowInputFocused: true,
       });
       const paletteInputFocused = Boolean(
         activeElement instanceof Element &&
@@ -870,8 +912,9 @@ export function AppShell({
       const isEditorActive = Boolean(
         area ||
         !activeElement ||
-        activeElement === document.body ||
-        (rootRef.current && rootRef.current.contains(activeElement)),
+        activeElement === activeElement.ownerDocument.body ||
+        activeElement === activeElement.ownerDocument.documentElement ||
+        (shortcutRoot && shortcutRoot.contains(activeElement)),
       );
 
       if (!area) {
@@ -896,6 +939,7 @@ export function AppShell({
     },
     [
       activeCanvasTool,
+      canvasSurface,
       canDeleteSelectedNode,
       canDuplicateSelectedNode,
       canMoveSelectedNodeDown,
@@ -908,8 +952,8 @@ export function AppShell({
     ],
   );
   const resolveCommandState = React.useCallback(
-    (commandId: string, area?: ContextMenuArea) => {
-      const context = getRuntimeContext(area);
+    (commandId: string, area?: ContextMenuArea, eventTarget?: EventTarget | null) => {
+      const context = getRuntimeContext(area, eventTarget);
       const hostCommand = hostCommandMap.get(commandId);
       if (hostCommand) {
         const visible = evaluateWhenExpression(hostCommand.when, context, true);
@@ -1336,19 +1380,12 @@ export function AppShell({
       const shortcut = findMatchingShortcut(
         allShortcuts,
         event,
-        getShortcutEventContext(event.target, rootRef.current, {
-          sidebarVisible: showSidebar,
-          inspectorVisible: showInspector,
-          hasSelection: Boolean(pluginContext?.selection?.getSelectedNodeId?.()),
-          hasCanvasSelection: Boolean(selectedNodeSchemaId),
-          canvasSelectToolActive: activeCanvasTool === 'select',
-          canvasPanToolActive: activeCanvasTool === 'pan',
-        }),
+        getRuntimeContext(undefined, event.target),
       );
       if (!shortcut) {
         return;
       }
-      const commandState = resolveCommandState(shortcut.commandId);
+      const commandState = resolveCommandState(shortcut.commandId, undefined, event.target);
       if (!commandState.visible || !commandState.enabled) {
         return;
       }
@@ -1369,14 +1406,10 @@ export function AppShell({
     };
   }, [
     allShortcuts,
-    activeCanvasTool,
     canvasSurface,
-    pluginContext?.selection,
+    getRuntimeContext,
     resolveCommandState,
     runCommand,
-    selectedNodeSchemaId,
-    showInspector,
-    showSidebar,
   ]);
 
   React.useEffect(() => {
@@ -1439,24 +1472,6 @@ export function AppShell({
         return;
       }
       if (!isElementTarget(target)) {
-        return;
-      }
-      // 点击表单/下拉等可交互控件时，不触发画布选中切换。
-      // 否则 capture 阶段的选中状态更新会导致组件重渲染，打断 Select/DatePicker 弹层打开流程。
-      if (target.closest([
-        'input',
-        'textarea',
-        'button',
-        'select',
-        '[contenteditable="true"]',
-        '[role="combobox"]',
-        '.ant-select',
-        '.ant-picker',
-        '.ant-cascader-picker',
-        '.ant-input',
-        '.ant-input-number',
-        '.ant-mentions',
-      ].join(','))) {
         return;
       }
       const hit = target.closest('[data-shenbi-node-id]');
@@ -1536,7 +1551,32 @@ export function AppShell({
     };
 
     const handleClick = (event: MouseEvent) => {
+      if (
+        !pageDebugLockActive
+        && isElementTarget(event.target)
+        && isCanvasInteractiveTarget(event.target)
+        && event.target.closest('[data-shenbi-node-id]')
+      ) {
+        // Design canvas should select the node, but interactive controls inside the page
+        // must stay inert so clicks do not trigger business handlers or open popups.
+        event.preventDefault();
+        event.stopPropagation();
+      }
       handleSurfacePointerSelection(event.target);
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        !pageDebugLockActive
+        && isElementTarget(event.target)
+        && isCanvasInteractiveTarget(event.target)
+        && event.target.closest('[data-shenbi-node-id]')
+      ) {
+        // Swallow the earliest pointer interaction so inputs/selects/buttons do not
+        // focus, open, or begin native interactions in design mode.
+        event.preventDefault();
+        event.stopPropagation();
+      }
     };
 
     const handleContextMenuEvent = (event: MouseEvent) => {
@@ -1546,17 +1586,21 @@ export function AppShell({
     };
 
     if (canvasSurface.mode === 'iframe') {
+      ownerDocument.addEventListener('pointerdown', handlePointerDown, true);
       ownerDocument.addEventListener('click', handleClick, true);
       ownerDocument.addEventListener('contextmenu', handleContextMenuEvent, true);
     } else {
+      rootElement.addEventListener('pointerdown', handlePointerDown, true);
       rootElement.addEventListener('click', handleClick, true);
       rootElement.addEventListener('contextmenu', handleContextMenuEvent, true);
     }
     return () => {
       if (canvasSurface.mode === 'iframe') {
+        ownerDocument.removeEventListener('pointerdown', handlePointerDown, true);
         ownerDocument.removeEventListener('click', handleClick, true);
         ownerDocument.removeEventListener('contextmenu', handleContextMenuEvent, true);
       } else {
+        rootElement.removeEventListener('pointerdown', handlePointerDown, true);
         rootElement.removeEventListener('click', handleClick, true);
         rootElement.removeEventListener('contextmenu', handleContextMenuEvent, true);
       }
@@ -1804,7 +1848,6 @@ export function AppShell({
   });
   const canvasDocDispatchRef = React.useRef(canvasDocContext.dispatch);
   canvasDocDispatchRef.current = canvasDocContext.dispatch;
-  const rendererDebugSignatureRef = React.useRef('');
 
   React.useEffect(() => {
     if (!onRendererDocumentDispatchChange) {
@@ -1841,39 +1884,7 @@ export function AppShell({
       | { type?: unknown; nodes?: unknown[]; edges?: unknown[] }
       | undefined;
 
-    if (activeEditorTab.fileType === 'api') {
-      const debugSignature = JSON.stringify({
-        fileId: activeEditorTab.fileId,
-        providerType: providerGatewayDoc?.type,
-        providerNodes: Array.isArray(providerGatewayDoc?.nodes)
-          ? providerGatewayDoc?.nodes.length
-          : undefined,
-        providerEdges: Array.isArray(providerGatewayDoc?.edges)
-          ? providerGatewayDoc?.edges.length
-          : undefined,
-        sessionType: sessionGatewayDoc?.type,
-        sessionNodes: Array.isArray(sessionGatewayDoc?.nodes)
-          ? sessionGatewayDoc?.nodes.length
-          : undefined,
-        sessionEdges: Array.isArray(sessionGatewayDoc?.edges)
-          ? sessionGatewayDoc?.edges.length
-          : undefined,
-      });
-      if (rendererDebugSignatureRef.current !== debugSignature) {
-        rendererDebugSignatureRef.current = debugSignature;
-        console.warn(
-          '[gateway-import-debug] app-shell renderer content',
-          JSON.parse(debugSignature),
-        );
-      }
-    }
-
     if (sessionDoc && sessionDoc !== providerDoc) {
-      if (activeEditorTab.fileType === 'api') {
-        console.warn('[gateway-import-debug] app-shell syncing provider <- session', {
-          fileId: activeEditorTab.fileId,
-        });
-      }
       provider.replaceDocument(sessionDoc as import('@shenbi/editor-core').FileContent);
       return sessionDoc;
     }
@@ -2104,6 +2115,7 @@ export function AppShell({
         onSwitchProject={onSwitchProject}
         onNewProject={onNewProject}
         onCloneRepository={onCloneRepository}
+        onClearLocalDatabases={onClearLocalDatabases}
       />
 
       {/* Main Container */}

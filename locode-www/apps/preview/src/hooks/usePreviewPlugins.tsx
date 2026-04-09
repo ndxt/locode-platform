@@ -4,6 +4,10 @@ import {
   type FilesHostAdapter,
   useDiagnosticStore,
 } from '@shenbi/editor-ui';
+import {
+  IndexedDBFileSystemAdapter,
+  type VirtualFileSystemAdapter,
+} from '@shenbi/editor-core';
 import { createPreviewGitLabSyncAdapter } from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
 import { resolvePreviewPlugins } from '../preview-plugin-registry';
 import type {
@@ -18,7 +22,8 @@ interface UsePreviewPluginsOptions {
   previewT: (...args: any[]) => string;
   filesT: (...args: any[]) => string;
   executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;
-  vfs: import('@shenbi/editor-core').IndexedDBFileSystemAdapter;
+  vfs: VirtualFileSystemAdapter;
+  gitlabSyncEnabled: boolean;
   services: PreviewServiceContainer;
   project: PreviewProjectState;
   workspace: PreviewWorkspaceState;
@@ -53,6 +58,7 @@ export function usePreviewPlugins({
   filesT,
   executeAppCommand,
   vfs,
+  gitlabSyncEnabled,
   services,
   project,
   workspace,
@@ -111,6 +117,17 @@ export function usePreviewPlugins({
   const scenarioWorkspaceDependency = appMode === 'shell' ? null : workspace;
   const scenarioCanvasDependency = appMode === 'shell' ? null : canvas;
   const scenarioProjectDependency = appMode === 'shell' ? null : project;
+  const gitlabSyncAdapter = useMemo(() => {
+    if (!gitlabSyncEnabled || !(vfs instanceof IndexedDBFileSystemAdapter)) {
+      return undefined;
+    }
+    return createPreviewGitLabSyncAdapter({
+      activeProjectId: project.activeProjectId,
+      project,
+      refreshFileTree: workspace.refreshFsTree,
+      vfs,
+    });
+  }, [gitlabSyncEnabled, project, vfs, workspace]);
 
   return useMemo(() => {
     const context = {
@@ -128,18 +145,14 @@ export function usePreviewPlugins({
       },
       featureFlags: {
         shellMode: appMode === 'shell',
+        gitlabSync: Boolean(gitlabSyncAdapter),
       },
       adapters: {
         files: {
           ...filesHostAdapterRef.current,
           ref: filesHostAdapterRef,
         },
-        gitlabSync: createPreviewGitLabSyncAdapter({
-          activeProjectId: projectProxy.activeProjectId,
-          project: projectProxy,
-          refreshFileTree: workspaceProxy.refreshFsTree,
-          vfs,
-        }),
+        ...(gitlabSyncAdapter ? { gitlabSync: gitlabSyncAdapter } : {}),
       },
     };
 
@@ -151,6 +164,7 @@ export function usePreviewPlugins({
     previewT,
     services,
     vfs,
+    gitlabSyncAdapter,
     workspaceProxy,
     canvasProxy,
     projectProxy,

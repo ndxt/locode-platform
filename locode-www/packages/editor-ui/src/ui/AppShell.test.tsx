@@ -379,6 +379,25 @@ describe('AppShell', () => {
     expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
   });
 
+  it('点击画布内交互控件时会选中节点但不会触发控件业务', () => {
+    const onCanvasSelectNode = vi.fn();
+    const onButtonClick = vi.fn();
+    render(
+      <AppShell onCanvasSelectNode={onCanvasSelectNode}>
+        <button type="button" data-shenbi-node-id="node-1" onClick={onButtonClick}>
+          Canvas Button
+        </button>
+      </AppShell>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Canvas Button' });
+    fireEvent.pointerDown(button);
+    fireEvent.click(button);
+
+    expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
+    expect(onButtonClick).not.toHaveBeenCalled();
+  });
+
   it('点击画布空白会触发 onCanvasDeselectNode', () => {
     const onCanvasDeselectNode = vi.fn();
     render(
@@ -711,6 +730,30 @@ describe('AppShell', () => {
     fireEvent.keyDown(input, { key: 's', ctrlKey: true });
 
     expect(pluginExecute).not.toHaveBeenCalled();
+  });
+
+  it('输入框聚焦时宿主保存快捷键仍会触发，避免落到浏览器默认保存', () => {
+    const hostExecute = vi.fn();
+
+    render(
+      <AppShell
+        pluginContext={{
+          commands: {
+            execute: hostExecute,
+          },
+        }}
+      >
+        <input aria-label="editor-input" />
+      </AppShell>,
+    );
+
+    const input = screen.getByLabelText('editor-input');
+    act(() => {
+      input.focus();
+    });
+    fireEvent.keyDown(input, { key: 's', ctrlKey: true });
+
+    expect(hostExecute).toHaveBeenCalledWith('file.saveSchema', undefined);
   });
 
   it('快捷键不会绕过命令禁用态', () => {

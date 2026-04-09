@@ -1,0 +1,249 @@
+import { LocodeApiClient } from './client';
+import type { LocodeApplicationDetail } from './store';
+import { setLocodeCurrentApplication } from './store';
+
+export interface LocodeCreateApplicationInput {
+  appName: string;
+  topUnit?: string | undefined;
+  creator?: string | undefined;
+  createTime?: string | undefined;
+  projectManager?: string | undefined;
+}
+
+export interface LocodeApplicationListItem extends LocodeApplicationDetail {
+  createTime?: string | undefined;
+  lastUpdateTime?: string | undefined;
+  creator?: string | undefined;
+}
+
+export interface LocodeModuleInfo {
+  moduleId: string;
+  applicationId: string;
+  preModuleId?: string | undefined;
+  moduleName: string;
+  moduleType?: string | undefined;
+  orderInd?: number | undefined;
+  topUnit?: string | undefined;
+  raw: Record<string, unknown>;
+}
+
+function extractList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) {
+    return value as T[];
+  }
+  if (!isRecord(value)) {
+    return [];
+  }
+  if (Array.isArray(value.list)) {
+    return value.list as T[];
+  }
+  if (Array.isArray(value.objList)) {
+    return value.objList as T[];
+  }
+  if (Array.isArray(value.records)) {
+    return value.records as T[];
+  }
+  return [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
+  const raw = isRecord(payload) ? payload : {};
+  const applicationId = firstString(raw, ['applicationId']);
+  const appName = firstString(raw, ['appName']);
+  const topUnit = firstString(raw, ['topUnit']);
+  const appType = firstString(raw, ['appType']);
+  const appStatus = firstString(raw, ['appStatus']);
+  return {
+    ...(applicationId ? { applicationId } : {}),
+    ...(appName ? { appName } : {}),
+    ...(topUnit ? { topUnit } : {}),
+    ...(appType ? { appType } : {}),
+    ...(appStatus ? { appStatus } : {}),
+    raw,
+  };
+}
+
+function normalizeApplicationListItem(payload: unknown): LocodeApplicationListItem | null {
+  if (!isRecord(payload)) {
+    return null;
+  }
+  const detail = normalizeApplicationInfo(payload);
+  if (!detail.applicationId) {
+    return null;
+  }
+  const createTime = firstString(payload, ['createTime']);
+  const lastUpdateTime = firstString(payload, ['lastUpdateTime']);
+  const creator = firstString(payload, ['creator']);
+  return {
+    ...detail,
+    ...(createTime ? { createTime } : {}),
+    ...(lastUpdateTime ? { lastUpdateTime } : {}),
+    ...(creator ? { creator } : {}),
+  };
+}
+
+function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
+  if (!isRecord(payload)) {
+    return null;
+  }
+  const moduleId = firstString(payload, ['moduleId']);
+  const applicationId = firstString(payload, ['applicationId']);
+  const moduleName = firstString(payload, ['moduleName']);
+  if (!moduleId || !applicationId || !moduleName) {
+    return null;
+  }
+  const orderInd = typeof payload.orderInd === 'number' ? payload.orderInd : undefined;
+  return {
+    moduleId,
+    applicationId,
+    moduleName,
+    ...(firstString(payload, ['preModuleId']) ? { preModuleId: firstString(payload, ['preModuleId']) } : {}),
+    ...(firstString(payload, ['moduleType']) ? { moduleType: firstString(payload, ['moduleType']) } : {}),
+    ...(typeof orderInd === 'number' ? { orderInd } : {}),
+    ...(firstString(payload, ['topUnit']) ? { topUnit: firstString(payload, ['topUnit']) } : {}),
+    raw: payload,
+  };
+}
+
+export function getLocodeFileModuleId(applicationId: string): string {
+  return `${applicationId}_files`;
+}
+
+export async function createLocodeApplication(
+  client: LocodeApiClient,
+  input: LocodeCreateApplicationInput,
+): Promise<LocodeApplicationDetail> {
+  const payload = await client.request<unknown>('/app/info', {
+    method: 'POST',
+    body: {
+      appName: input.appName,
+      ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+      ...(input.creator ? { creator: input.creator } : {}),
+      ...(input.createTime ? { createTime: input.createTime } : {}),
+      ...(input.projectManager ? { projectManager: input.projectManager } : {}),
+    },
+  });
+  if (typeof payload === 'string' && payload.trim()) {
+    return {
+      applicationId: payload.trim(),
+      raw: { applicationId: payload.trim() },
+    };
+  }
+  return normalizeApplicationInfo(payload);
+}
+
+export async function getLocodeApplicationDetail(
+  client: LocodeApiClient,
+  applicationId: string,
+): Promise<LocodeApplicationDetail> {
+  const payload = await client.request<unknown>(`/app/info/${applicationId}`);
+  return normalizeApplicationInfo(payload);
+}
+
+export async function listLocodeApplications(
+  client: LocodeApiClient,
+  input: { topUnit: string },
+): Promise<LocodeApplicationListItem[]> {
+  const payload = await client.request<unknown>('/app/info', {
+    query: { topUnit: input.topUnit },
+  });
+  if (!isRecord(payload) || !Array.isArray(payload.objList)) {
+    return [];
+  }
+  return payload.objList
+    .map((item) => normalizeApplicationListItem(item))
+    .filter((item): item is LocodeApplicationListItem => Boolean(item));
+}
+
+export async function listLocodeModules(
+  client: LocodeApiClient,
+  input: { applicationId: string },
+): Promise<LocodeModuleInfo[]> {
+  const payload = await client.request<unknown>(`/app/module/list/${input.applicationId}`);
+  return extractList<unknown>(payload)
+    .map((item) => normalizeModuleInfo(item))
+    .filter((item): item is LocodeModuleInfo => Boolean(item));
+}
+
+export async function ensureLocodeFileModule(
+  client: LocodeApiClient,
+  input: {
+    applicationId: string;
+    topUnit?: string | undefined;
+    creator?: string | undefined;
+    createTime?: string | undefined;
+  },
+): Promise<LocodeModuleInfo | undefined> {
+  const fileModuleId = getLocodeFileModuleId(input.applicationId);
+  const existingModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
+    .find((module) => module.moduleId === fileModuleId);
+  if (existingModule) {
+    return existingModule;
+  }
+
+  let creationError: unknown;
+  try {
+    await client.request('/app/module', {
+      method: 'POST',
+      body: {
+        moduleId: fileModuleId,
+        applicationId: input.applicationId,
+        preModuleId: '',
+        moduleName: '内部文件模块（勿删）',
+        moduleType: 'C',
+        isInToolbar: 'F',
+        ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+        ...(input.creator ? { creator: input.creator } : {}),
+        ...(input.createTime ? { createTime: input.createTime } : {}),
+      },
+    });
+  } catch (error) {
+    creationError = error;
+  }
+
+  const createdModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
+    .find((module) => module.moduleId === fileModuleId);
+  if (createdModule) {
+    return createdModule;
+  }
+  if (creationError) {
+    throw creationError;
+  }
+  return undefined;
+}
+
+export async function createAndHydrateLocodeApplication(
+  client: LocodeApiClient,
+  input: LocodeCreateApplicationInput,
+): Promise<LocodeApplicationDetail> {
+  const created = await createLocodeApplication(client, input);
+  if (!created.applicationId) {
+    const cachedCreated = setLocodeCurrentApplication(created.raw);
+    return cachedCreated ?? created;
+  }
+  const detail = await getLocodeApplicationDetail(client, created.applicationId);
+  const normalizedDetail = {
+    ...detail,
+    ...(detail.applicationId ? {} : { applicationId: created.applicationId }),
+    raw: {
+      applicationId: created.applicationId,
+      ...detail.raw,
+    },
+  } satisfies LocodeApplicationDetail;
+  const cachedDetail = setLocodeCurrentApplication(normalizedDetail.raw);
+  return cachedDetail ?? normalizedDetail;
+}

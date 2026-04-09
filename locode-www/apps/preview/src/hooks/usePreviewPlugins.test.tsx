@@ -161,6 +161,7 @@ describe('usePreviewPlugins', () => {
         filesT,
         executeAppCommand,
         vfs,
+        gitlabSyncEnabled: false,
         services,
         project,
         workspace,

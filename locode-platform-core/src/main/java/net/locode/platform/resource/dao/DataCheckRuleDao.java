@@ -3,6 +3,7 @@ package net.locode.platform.resource.dao;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.po.DataCheckRule;
 import org.apache.commons.lang3.StringUtils;
@@ -47,7 +48,8 @@ public class DataCheckRuleDao extends BaseDaoImpl<DataCheckRule, String> {
             return this.listRulesByTopUnit(topUnit);
         }
         return this.listObjectsByProperties(Map.of("topUnit_in",
-                new String[]{topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT}));
+                new String[]{topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT},
+                GeneralJsonObjectDao.SELF_ORDER_BY,"topUnit"));
     }
 
 }

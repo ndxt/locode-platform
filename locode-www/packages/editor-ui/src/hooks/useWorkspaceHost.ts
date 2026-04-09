@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import {
+  type FileType,
   type EditorStateSnapshot,
   type FSTreeNode,
   buildFSTree,
@@ -73,6 +74,24 @@ export interface WorkspaceHostVfsAdapter extends Pick<
 > {
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
+  executeFile?: ((
+    projectId: string,
+    fileId: string,
+    request: Record<string, unknown>,
+    options?: {
+      mode?: 'debug' | 'run';
+      method?: string;
+      query?: Record<string, unknown>;
+      headers?: Record<string, unknown>;
+      runTargetNodeId?: string;
+    },
+  ) => Promise<{
+    status: number;
+    data: unknown;
+    logs: unknown[];
+    duration: number;
+    error?: unknown;
+  }>) | undefined;
 }
 
 export interface WorkspaceHostState {
@@ -146,6 +165,8 @@ export interface UseWorkspaceHostOptions {
   dialogs?: WorkspaceHostDialogs;
   notifications: WorkspaceHostNotifications;
   activeDocument?: {
+    fileId: string;
+    fileType: FileType;
     state: {
       isDirty: boolean;
       canUndo: boolean;
@@ -306,9 +327,46 @@ export function useWorkspaceHost({
     () => tabSnapshot.tabs.find((tab) => tab.fileId === tabSnapshot.activeTabId),
     [tabSnapshot.activeTabId, tabSnapshot.tabs],
   );
+  const canSyncActiveDocumentStateToTab = useMemo(() => {
+    if (
+      appMode !== 'shell'
+      || !activeShellTab
+      || !activeDocument
+    ) {
+      return false;
+    }
+    return activeDocument.fileId === activeShellTab.fileId
+      && shellSnapshot.currentFileId === activeShellTab.fileId;
+  }, [
+    activeDocument,
+    activeShellTab,
+    appMode,
+    shellSnapshot.currentFileId,
+  ]);
   const shellGenerationLock = appMode === 'shell' && Boolean(activeShellTab?.isGenerating);
   const shellGenerationReason =
     activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback;
+
+  useEffect(() => {
+    if (
+      !activeDocument
+      || !activeShellTab
+      || !canSyncActiveDocumentStateToTab
+      || activeShellTab.isDirty === activeDocument.state.isDirty
+    ) {
+      return;
+    }
+
+    void fileEditor.commands.execute('tab.syncState', {
+      fileId: activeShellTab.fileId,
+      isDirty: activeDocument.state.isDirty,
+    });
+  }, [
+    activeDocument,
+    activeShellTab,
+    canSyncActiveDocumentStateToTab,
+    fileEditor.commands,
+  ]);
 
   const fileExplorerStatusText = useMemo(() => {
     if (!tabSnapshot.activeTabId) {
@@ -407,7 +465,13 @@ export function useWorkspaceHost({
         content: Record<string, unknown>,
         parentId?: string,
       ) => {
-        const node = await vfs.createFile(activeProjectId, parentId ?? null, name, fileType as 'page', content);
+        const node = await vfs.createFile(
+          activeProjectId,
+          parentId ?? null,
+          name,
+          fileType as FileType,
+          content,
+        );
         refreshFsTree();
         return node.id;
       },
@@ -417,6 +481,23 @@ export function useWorkspaceHost({
       writeFile: async (fileId: string, content: Record<string, unknown>) => {
         await vfs.writeFile(activeProjectId, fileId, content);
       },
+      ...(vfs.executeFile
+        ? {
+            executeFile: async (
+              fileId: string,
+              request: Record<string, unknown>,
+              options?: {
+                mode?: 'debug' | 'run';
+                method?: string;
+                query?: Record<string, unknown>;
+                headers?: Record<string, unknown>;
+                runTargetNodeId?: string;
+              },
+            ) => {
+              return await vfs.executeFile!(activeProjectId, fileId, request, options);
+            },
+          }
+        : {}),
       queryFileOptions: (type: 'api' | 'flow' | 'page' | 'db' | 'dict') => {
         const options: any[] = [];
         const traverse = (nodes: any[]) => {
@@ -447,33 +528,52 @@ export function useWorkspaceHost({
     void fileEditor.commands.execute('tab.activate', { fileId });
   }, [fileEditor.commands]);
 
-  // Stable Ref Pattern for handleCloseTab: shellSnapshot.isDirty and
-  // dialogs change frequently but we only read them inside the handler.
-  const shellSnapshotRef = useRef(shellSnapshot);
-  shellSnapshotRef.current = shellSnapshot;
+  // Stable Ref Pattern: dialogs/messages may change frequently but we only
+  // read them inside close handlers.
   const dialogsRef = useRef(dialogs);
   dialogsRef.current = dialogs;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
+  const confirmCloseIfNeeded = useCallback(async (fileIds: string[]) => {
+    const dirtyFileIdsToClose = Array.from(new Set(fileIds))
+      .filter((fileId) => Boolean(tabManager.getTab(fileId)?.isDirty));
+    if (dirtyFileIdsToClose.length === 0 || !dialogsRef.current?.confirmClose) {
+      return true;
+    }
+    return await dialogsRef.current.confirmClose(messagesRef.current.promptConfirmClose);
+  }, [tabManager]);
+
   const handleCloseTab = useCallback(async (fileId: string) => {
-    const isActive = tabManager.getActiveTabId() === fileId;
-    const tabDirty = tabManager.getTab(fileId)?.isDirty;
-    const isDirtyCheck = isActive ? (shellSnapshotRef.current.isDirty || tabDirty) : tabDirty;
-    if (isDirtyCheck && dialogsRef.current?.confirmClose) {
-      const confirmed = await dialogsRef.current.confirmClose(messagesRef.current.promptConfirmClose);
-      if (!confirmed) return;
+    const confirmed = await confirmCloseIfNeeded([fileId]);
+    if (!confirmed) {
+      return;
     }
     void fileEditor.commands.execute('tab.close', { fileId });
-  }, [fileEditor.commands, tabManager]);
+  }, [confirmCloseIfNeeded, fileEditor.commands]);
 
-  const handleCloseOtherTabs = useCallback((fileId: string) => {
+  const handleCloseOtherTabs = useCallback(async (fileId: string) => {
+    const fileIdsToClose = tabManager.getTabs()
+      .map((tab) => tab.fileId)
+      .filter((currentFileId) => currentFileId !== fileId);
+    const confirmed = await confirmCloseIfNeeded(fileIdsToClose);
+    if (!confirmed) {
+      return;
+    }
+    if (fileIdsToClose.length === 0) {
+      return;
+    }
     void fileEditor.commands.execute('tab.closeOthers', { fileId });
-  }, [fileEditor.commands]);
+  }, [confirmCloseIfNeeded, fileEditor.commands, tabManager]);
 
-  const handleCloseAllTabs = useCallback(() => {
+  const handleCloseAllTabs = useCallback(async () => {
+    const fileIdsToClose = tabManager.getTabs().map((tab) => tab.fileId);
+    const confirmed = await confirmCloseIfNeeded(fileIdsToClose);
+    if (!confirmed || fileIdsToClose.length === 0) {
+      return;
+    }
     void fileEditor.commands.execute('tab.closeAll');
-  }, [fileEditor.commands]);
+  }, [confirmCloseIfNeeded, fileEditor.commands, tabManager]);
 
   const handleCloseSavedTabs = useCallback(() => {
     void fileEditor.commands.execute('tab.closeSaved');
@@ -572,11 +672,15 @@ export function useWorkspaceHost({
         return;
       }
 
+      const currentFileId = activeTab?.fileType === 'page'
+        ? activeTab.fileId
+        : shellSnapshot.currentFileId;
+
       await fileEditor.commands.execute('editor.restoreSnapshot', {
         snapshot: {
           schema,
           isDirty: true,
-          ...(shellSnapshotRef.current.currentFileId ? { currentFileId: shellSnapshotRef.current.currentFileId } : {}),
+          ...(currentFileId ? { currentFileId } : {}),
         },
       });
 
@@ -588,6 +692,7 @@ export function useWorkspaceHost({
     fileEditor.commands,
     notifyGenerationLock,
     setRendererSyncTick,
+    shellSnapshot.currentFileId,
   ]);
 
   // Stable refs for save/undo/redo handlers — they may change when

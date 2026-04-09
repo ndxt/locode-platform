@@ -22,15 +22,6 @@ function getDocumentSignature(document: GatewayDocumentSchema): string {
   return JSON.stringify(document);
 }
 
-function summarizeGatewayDocument(document: GatewayDocumentSchema) {
-  return {
-    id: document.id,
-    type: document.type,
-    nodes: document.nodes.length,
-    edges: document.edges.length,
-  };
-}
-
 export interface GatewayEditorProps {
   /** Document schema from .api.json (if existing file) */
   documentSchema?: GatewayDocumentSchema;
@@ -103,9 +94,8 @@ export function GatewayEditor({
       
       executionStore.startExecution();
 
-      setTimeout(() => {
+      void (async () => {
         try {
-          const runtime = createGatewayRuntime(history.document as any);
           const startNode = history.document.nodes.find(n => n.kind === 'start');
           const method = (startNode?.config?.httpMethod as string) || 'GET';
           const path = (startNode?.config?.path as string) || '/';
@@ -123,9 +113,25 @@ export function GatewayEditor({
             body,
             headers: {}
           };
-          const res = runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
-          executionStore.setExecutionResult(res);
-          recordGatewayExecutionResult(activeLogFileId, res, {
+          const res = hostAdapter?.executeDocument
+            ? await hostAdapter.executeDocument(
+                req as Record<string, unknown>,
+                {
+                  mode: 'debug',
+                  method,
+                  query: query as Record<string, unknown>,
+                  headers: {},
+                  ...(executionStore.runTargetNodeId
+                    ? { runTargetNodeId: executionStore.runTargetNodeId }
+                    : {}),
+                },
+              )
+            : (() => {
+                const runtime = createGatewayRuntime(history.document as any);
+                return runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
+              })();
+          executionStore.setExecutionResult(res as any);
+          recordGatewayExecutionResult(activeLogFileId, res as any, {
             gatewayFileId: activeLogFileId,
             method,
             path,
@@ -140,14 +146,14 @@ export function GatewayEditor({
             logs: [],
             duration: 0
           };
-          executionStore.setExecutionResult(errorResult);
-          recordGatewayExecutionResult(activeLogFileId, errorResult, {
+          executionStore.setExecutionResult(errorResult as any);
+          recordGatewayExecutionResult(activeLogFileId, errorResult as any, {
             gatewayFileId: activeLogFileId,
           });
         }
-      }, 50);
+      })();
     }
-  }, [activeLogFileId, executionStore.directExecuteId, history.document, executionStore, recordGatewayExecutionResult]);
+  }, [activeLogFileId, executionStore.directExecuteId, executionStore, history.document, hostAdapter, recordGatewayExecutionResult]);
   // Track the current file to detect real tab switches vs schema echo.
   const currentFileIdRef = useRef(hostAdapter?.fileId ?? documentSchema?.id);
 
@@ -165,7 +171,6 @@ export function GatewayEditor({
         lastLocalDocumentRef.current = null;
         return;
       }
-      console.warn('[gateway-import-debug] gateway-editor apply history->graph', summarizeGatewayDocument(history.document));
       const graph = gatewayDocumentToGraph(history.document);
       setNodes(graph.nodes);
       setEdges(graph.edges);
@@ -189,10 +194,6 @@ export function GatewayEditor({
         : undefined;
 
       if (incomingSignature === currentSignature || incomingSignature === lastLocalSignature) {
-        console.warn('[gateway-import-debug] gateway-editor ignore same-file echo', {
-          fileId: incomingFileId,
-          reason: incomingSignature === currentSignature ? 'same-as-history' : 'same-as-last-local',
-        });
         return;
       }
 
@@ -201,14 +202,12 @@ export function GatewayEditor({
         historyCommitTimerRef.current = null;
       }
       lastLocalDocumentRef.current = null;
-      console.warn('[gateway-import-debug] gateway-editor accept same-file external update', summarizeGatewayDocument(nextDocument));
       history.reset(nextDocument);
       return;
     }
 
     currentFileIdRef.current = incomingFileId;
     lastLocalDocumentRef.current = null;
-    console.warn('[gateway-import-debug] gateway-editor file switched reset', summarizeGatewayDocument(nextDocument));
     history.reset(nextDocument);
   }, [incomingFileId, documentSchema, fallbackDocument, history.reset]);
 
@@ -231,6 +230,10 @@ export function GatewayEditor({
 
   // --- Keyboard shortcuts (Ctrl+Z/Y/S) ---
   useEffect(() => {
+    if (documentContext) {
+      return undefined;
+    }
+
     const flushPendingHistory = () => {
       if (!history.isLocked) {
         return;
@@ -262,14 +265,13 @@ export function GatewayEditor({
         event.preventDefault();
         flushPendingHistory();
         const doc = getCurrentDocument();
-        documentContext?.replaceDocument?.(doc as unknown as Record<string, unknown>);
         onSave?.(doc);
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [getCurrentDocument, history, hostAdapter, onSave]);
+  }, [documentContext, getCurrentDocument, history, onSave]);
 
   // --- Document lifecycle: wire to host context ---
 
@@ -302,7 +304,7 @@ export function GatewayEditor({
       history.markSaved();
       onSave?.(doc);
     });
-  }, [documentContext, getCurrentDocument, history, hostAdapter, onSave]);
+  }, [documentContext, getCurrentDocument, history, onSave]);
 
   // Register undo callback
   useEffect(() => {
@@ -343,7 +345,6 @@ export function GatewayEditor({
 
     lastLocalDocumentRef.current = nextDocument;
     history.pushState(nextDocument);
-    console.warn('[gateway-import-debug] gateway-editor local document changed', summarizeGatewayDocument(nextDocument));
     documentContext?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
 
     // Schedule a fallback commit. For continuous interactions (drag/pan),
@@ -408,6 +409,7 @@ export function GatewayEditor({
         <GatewayTestPanel
           document={history.document}
           fileId={activeLogFileId}
+          {...(hostAdapter ? { hostAdapter } : {})}
           onClose={() => setTestPanelOpen(false)}
         />
       )}

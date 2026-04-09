@@ -125,6 +125,10 @@ export class History<T> {
     return this.current;
   }
 
+  replaceCurrent(state: T): void {
+    this.current = state;
+  }
+
   clear(initial: T): void {
     this.current = initial;
     this.undoStack = [];

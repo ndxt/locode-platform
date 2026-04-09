@@ -1,0 +1,103 @@
+import { useSyncExternalStore } from 'react';
+import { getLocodeCache, setLocodeCache } from './client';
+
+export interface LocodeApplicationDetail {
+  applicationId?: string | undefined;
+  appName?: string | undefined;
+  topUnit?: string | undefined;
+  appType?: string | undefined;
+  appStatus?: string | undefined;
+  raw: Record<string, unknown>;
+}
+
+export interface LocodeRuntimeStoreState {
+  currentApplication?: LocodeApplicationDetail | undefined;
+}
+
+type Listener = () => void;
+
+const listeners = new Set<Listener>();
+let runtimeState: LocodeRuntimeStoreState = {
+  currentApplication: readCachedApplication(),
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+function normalizeApplicationDetail(payload: unknown): LocodeApplicationDetail | undefined {
+  if (!isRecord(payload)) {
+    return undefined;
+  }
+  const applicationId = firstString(payload, ['applicationId']);
+  const appName = firstString(payload, ['appName']);
+  const topUnit = firstString(payload, ['topUnit']);
+  const appType = firstString(payload, ['appType']);
+  const appStatus = firstString(payload, ['appStatus']);
+  return {
+    ...(applicationId ? { applicationId } : {}),
+    ...(appName ? { appName } : {}),
+    ...(topUnit ? { topUnit } : {}),
+    ...(appType ? { appType } : {}),
+    ...(appStatus ? { appStatus } : {}),
+    raw: payload,
+  };
+}
+
+function readCachedApplication(): LocodeApplicationDetail | undefined {
+  return normalizeApplicationDetail(getLocodeCache().currentApplication);
+}
+
+function emitChange() {
+  listeners.forEach((listener) => listener());
+}
+
+export function setLocodeCurrentApplication(application: unknown): LocodeApplicationDetail | undefined {
+  const normalized = normalizeApplicationDetail(application);
+  runtimeState = {
+    ...runtimeState,
+    ...(normalized ? { currentApplication: normalized } : {}),
+  };
+  if (normalized) {
+    setLocodeCache({ currentApplication: normalized.raw });
+  }
+  emitChange();
+  return normalized;
+}
+
+export function clearLocodeCurrentApplication(): void {
+  runtimeState = {
+    ...runtimeState,
+    currentApplication: undefined,
+  };
+  const cache = getLocodeCache();
+  delete cache.currentApplication;
+  localStorage.setItem('locode2_store', JSON.stringify(cache));
+  emitChange();
+}
+
+export function getLocodeRuntimeStore(): LocodeRuntimeStoreState {
+  return runtimeState;
+}
+
+export function subscribeLocodeRuntimeStore(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useLocodeRuntimeStore(): LocodeRuntimeStoreState {
+  return useSyncExternalStore(subscribeLocodeRuntimeStore, getLocodeRuntimeStore, getLocodeRuntimeStore);
+}
+

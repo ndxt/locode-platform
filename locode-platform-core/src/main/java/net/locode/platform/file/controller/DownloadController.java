@@ -92,16 +92,8 @@ public class DownloadController extends BaseController {
         }
     }
 
-    @RequestMapping(value = "/preview/{fileId}", method = RequestMethod.GET)
-    @Operation(summary = "根据权限预览文件，可以传入authCode分享码")
-    public void previewFile(@PathVariable("fileId") String fileId, HttpServletRequest request,
-                            HttpServletResponse response){
-        // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
-        response.setHeader("Cache-Control", "public, max-age=604800");
-        FileInfo fileInfo = fileManager.getFileInfoById(fileId);
-        if(fileInfo == null){
-            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
-        }
+    public static void viewFileInBrowser(FileManager fileManager, FileStore fileStore,
+            FileInfo fileInfo, HttpServletRequest request, HttpServletResponse response){
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         boolean writeLog = fileManager.checkWebAccessFilePower(userInfo, fileInfo);
         try {
@@ -113,7 +105,7 @@ public class DownloadController extends BaseController {
                     fileName = FileType.truncateFileExtName(fileInfo.getFileName())
                             + ".pdf";
                 } catch (IOException e) {
-                    logger.error("makePreviewFile {} error:{}",fileId, e.getMessage(), e);
+                    logger.error("makePreviewFile {} error:{}",fileInfo.getFileId(), e.getMessage(), e);
                 }
             }
             if(fileStoreInfo == null && StringUtils.isNotBlank(fileInfo.getPreviewFileMd5())){
@@ -126,8 +118,8 @@ public class DownloadController extends BaseController {
             }
             if (fileStoreInfo == null) {  // 这一步不可能为null
                 JsonResultUtils.writeHttpErrorMessage(
-                    UploadDownloadUtils.ERROR_FILE_NOT_EXIST,
-                    getI18nMessage("error.404.file_not_found", request, "{fileInfo is null}"), response);
+                        UploadDownloadUtils.ERROR_FILE_NOT_EXIST,
+                        I18nSupport.getMessage("error.404.file_not_found", "{fileInfo is null}"), response);
                 return;
             }
 
@@ -158,7 +150,7 @@ public class DownloadController extends BaseController {
             }*/
             String charset = null;
             if (StringUtils.equalsAnyIgnoreCase(fileType,
-                "txt", "csv")) {
+                    "txt", "csv")) {
                 try (InputStream is = fileStore.loadFileStream(fileStoreInfo);
                      AutoDetectReader reader = new AutoDetectReader(is)) {
                     charset = reader.getCharset().name();
@@ -166,7 +158,7 @@ public class DownloadController extends BaseController {
             }
             try(InputStream is = fileStore.loadFileStream(fileStoreInfo)) {
                 UploadDownloadUtils.downFileRange(request, response, is,
-                    fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
+                        fileStoreInfo.getFileSize(), fileInfo.getFileName(), "inline", charset);
             }
             if(writeLog && userInfo!=null) {
                 fileManager.writeDownloadFileLog(fileInfo, userInfo, request);
@@ -174,6 +166,36 @@ public class DownloadController extends BaseController {
         } catch (Exception e) {
             JsonResultUtils.writeErrorMessageJson(e.getMessage(), response);
         }
+    }
+
+    @RequestMapping(value = "/preview/{fileId}", method = RequestMethod.GET)
+    @Operation(summary = "根据权限预览文件，可以传入authCode分享码")
+    public void previewFile(@PathVariable("fileId") String fileId, HttpServletRequest request,
+                            HttpServletResponse response){
+        // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
+        response.setHeader("Cache-Control", "public, max-age=604800");
+        FileInfo fileInfo = fileManager.getFileInfoById(fileId);
+        if(fileInfo == null){
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
+        }
+        DownloadController.viewFileInBrowser(fileManager, fileStore,
+                fileInfo, request, response);
+    }
+
+    @RequestMapping(value = "/preview/{folderId}/{fileName}", method = RequestMethod.GET)
+    @Operation(summary = "根据权限预览文件，可以传入authCode分享码")
+    public void previewLastVersionFileByName(@PathVariable("folderId") String folderId,
+                                  @PathVariable("fileName") String fileName,
+                                  HttpServletRequest request,
+                            HttpServletResponse response){
+        // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
+        response.setHeader("Cache-Control", "public, max-age=604800");
+        FileInfo fileInfo = fileManager.getLastVersionFileByName(folderId, fileName);
+        if(fileInfo == null){
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
+        }
+        DownloadController.viewFileInBrowser(fileManager, fileStore,
+                fileInfo, request, response);
     }
 
     /**
