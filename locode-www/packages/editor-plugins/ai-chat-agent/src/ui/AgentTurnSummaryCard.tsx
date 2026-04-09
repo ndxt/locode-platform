@@ -5,7 +5,10 @@ interface AgentTurnSummaryCardProps {
   onOpenFile?: (file: AgentSummaryFileChange) => void;
 }
 
-function summarizeChanges(files: AgentSummaryFileChange[], change: 'created' | 'modified'): AgentSummaryFileChange[] {
+function summarizeChanges(
+  files: AgentSummaryFileChange[],
+  change: AgentSummaryFileChange['change'],
+): AgentSummaryFileChange[] {
   return files.filter((file) => file.change === change);
 }
 
@@ -25,7 +28,13 @@ function describeStatus(status: AgentTurnSummary['status']): string {
 }
 
 function describeChange(change: AgentSummaryFileChange['change']): string {
-  return change === 'created' ? '新增' : '修改';
+  if (change === 'created') {
+    return '新增';
+  }
+  if (change === 'deleted') {
+    return '删除';
+  }
+  return '修改';
 }
 
 function describeDocType(docType: AgentSummaryFileChange['docType']): string {
@@ -44,6 +53,7 @@ function describeDocType(docType: AgentSummaryFileChange['docType']): string {
 export function AgentTurnSummaryCard({ summary, onOpenFile }: AgentTurnSummaryCardProps) {
   const createdFiles = summarizeChanges(summary.changedFiles, 'created');
   const modifiedFiles = summarizeChanges(summary.changedFiles, 'modified');
+  const deletedFiles = summarizeChanges(summary.changedFiles, 'deleted');
 
   return (
     <div className="mt-3 rounded-lg border border-cyan-500/20 bg-bg-canvas p-3 text-[12px] text-text-primary">
@@ -62,7 +72,7 @@ export function AgentTurnSummaryCard({ summary, onOpenFile }: AgentTurnSummaryCa
       <div className="mt-2 rounded border border-border-ide bg-bg-panel px-3 py-2">
         <div className="text-[10px] uppercase tracking-wider text-text-secondary">Changed</div>
         {summary.changedFiles.length === 0 ? (
-          <div className="mt-1 text-[12px] leading-5 text-text-secondary">本轮有回复，但未写入文档。</div>
+          <div className="mt-1 text-[12px] leading-5 text-text-secondary">本轮有回复，但未实际创建、修改或删除文档。</div>
         ) : (
           <div className="mt-2 flex flex-col gap-2">
             {createdFiles.length > 0 ? (
@@ -86,6 +96,14 @@ export function AgentTurnSummaryCard({ summary, onOpenFile }: AgentTurnSummaryCa
                     file={file}
                     {...(onOpenFile ? { onOpenFile } : {})}
                   />
+                ))}
+              </div>
+            ) : null}
+            {deletedFiles.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <div className="text-[11px] text-text-secondary">删除文档</div>
+                {deletedFiles.map((file) => (
+                  <SummaryFileRow key={`${file.change}-${file.fileId}`} file={file} />
                 ))}
               </div>
             ) : null}
@@ -129,7 +147,7 @@ function SummaryFileRow({
     <div className="flex items-center justify-between gap-3 rounded border border-border-ide bg-bg-canvas px-2.5 py-2">
       <div className="min-w-0">
         <div className="text-[11px] text-text-secondary">{label}</div>
-        {onOpenFile ? (
+        {onOpenFile && file.change !== 'deleted' ? (
           <button
             type="button"
             className="truncate text-left text-[12px] text-cyan-300 hover:text-cyan-200"

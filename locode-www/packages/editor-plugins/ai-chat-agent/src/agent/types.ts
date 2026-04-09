@@ -1,7 +1,7 @@
 export type AgentDisplayRole = 'user' | 'assistant' | 'system' | 'summary';
 
 export type AgentSummaryDocType = 'page' | 'api' | 'model' | 'unknown';
-export type AgentSummaryChangeKind = 'created' | 'modified';
+export type AgentSummaryChangeKind = 'created' | 'modified' | 'deleted';
 export type AgentTurnStatus = 'completed' | 'completed_no_writes' | 'cancelled' | 'failed';
 
 export interface AgentSummaryFileChange {

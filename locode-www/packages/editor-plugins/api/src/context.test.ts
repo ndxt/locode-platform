@@ -108,6 +108,7 @@ describe('plugin context helpers', () => {
       createFile: vi.fn(),
       readFile: vi.fn(),
       writeFile: vi.fn(),
+      deleteFile: vi.fn(),
     };
     const context: PluginContext = {
       workspace: { getWorkspaceId },

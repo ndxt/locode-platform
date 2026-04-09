@@ -73,6 +73,8 @@ function describeStage(toolNameOrStatus: string): string {
       return '读取已有文档';
     case 'create_json_file':
       return '创建文档';
+    case 'delete_json_file':
+      return '删除文档';
     case 'modify_json':
     case 'replace_json':
       return '更新文档';
@@ -89,6 +91,8 @@ function describeToolAction(toolName: string): string {
       return '正在读取已有文档';
     case 'create_json_file':
       return '正在创建文档';
+    case 'delete_json_file':
+      return '正在删除文档';
     case 'modify_json':
     case 'replace_json':
       return '正在更新文档';
@@ -106,6 +110,8 @@ function describeToolResult(toolName: string, ok: boolean, summary: string): str
       return `${prefix}文档读取：${summary}`;
     case 'create_json_file':
       return `${prefix}文档创建：${summary}`;
+    case 'delete_json_file':
+      return `${prefix}文档删除：${summary}`;
     case 'modify_json':
     case 'replace_json':
       return `${prefix}文档更新：${summary}`;
@@ -130,38 +136,46 @@ function inferDocType(name: string, docType?: unknown): AgentSummaryDocType {
   return 'unknown';
 }
 
-function extractChangedFile(
+function extractChangedFiles(
   toolName: string,
   output: unknown,
-): AgentSummaryFileChange | null {
+): AgentSummaryFileChange[] {
   const change: AgentSummaryChangeKind | null =
     toolName === 'create_json_file'
       ? 'created'
+      : toolName === 'delete_json_file'
+        ? 'deleted'
       : toolName === 'modify_json' || toolName === 'replace_json'
         ? 'modified'
         : null;
   if (!change || !output || typeof output !== 'object') {
-    return null;
+    return [];
   }
-  const file = (output as { file?: unknown }).file;
-  if (!file || typeof file !== 'object') {
-    return null;
-  }
-  const fileId = typeof (file as { fileId?: unknown }).fileId === 'string'
-    ? (file as { fileId: string }).fileId
-    : '';
-  const name = typeof (file as { name?: unknown }).name === 'string'
-    ? (file as { name: string }).name
-    : '';
-  if (!fileId || !name) {
-    return null;
-  }
-  return {
-    fileId,
-    name,
-    docType: inferDocType(name, (file as { docType?: unknown }).docType),
-    change,
-  };
+  const candidates = [
+    ...((output as { file?: unknown }).file !== undefined ? [(output as { file?: unknown }).file] : []),
+    ...(Array.isArray((output as { files?: unknown }).files) ? (output as { files: unknown[] }).files : []),
+  ];
+
+  return candidates.flatMap((file) => {
+    if (!file || typeof file !== 'object') {
+      return [];
+    }
+    const fileId = typeof (file as { fileId?: unknown }).fileId === 'string'
+      ? (file as { fileId: string }).fileId
+      : '';
+    const name = typeof (file as { name?: unknown }).name === 'string'
+      ? (file as { name: string }).name
+      : '';
+    if (!fileId || !name) {
+      return [];
+    }
+    return [{
+      fileId,
+      name,
+      docType: inferDocType(name, (file as { docType?: unknown }).docType),
+      change,
+    }];
+  });
 }
 
 function mergeChangedFile(
@@ -178,7 +192,12 @@ function mergeChangedFile(
   merged.set(key, {
     ...current,
     ...next,
-    change: current.change === 'created' ? 'created' : next.change,
+    change:
+      next.change === 'deleted'
+        ? 'deleted'
+        : current.change === 'created'
+          ? 'created'
+          : next.change,
   });
   return merged;
 }
@@ -196,33 +215,54 @@ function summarizeChangedFiles(changedFiles: AgentSummaryFileChange[]): string {
   return pieces.length > 0 ? pieces.join('、') : `${changedFiles.length} 个文档`;
 }
 
+function summarizeChangeAction(
+  changedFiles: AgentSummaryFileChange[],
+  change: AgentSummaryChangeKind,
+): string | null {
+  const matched = changedFiles.filter((file) => file.change === change);
+  if (matched.length === 0) {
+    return null;
+  }
+  const action = change === 'created' ? '创建' : change === 'modified' ? '更新' : '删除';
+  return `${action} ${summarizeChangedFiles(matched)}`;
+}
+
+function summarizeChangeActions(changedFiles: AgentSummaryFileChange[]): string {
+  const pieces = [
+    summarizeChangeAction(changedFiles, 'created'),
+    summarizeChangeAction(changedFiles, 'modified'),
+    summarizeChangeAction(changedFiles, 'deleted'),
+  ].filter((value): value is string => Boolean(value));
+  return pieces.length > 0 ? pieces.join('，并') : `${changedFiles.length} 个文档变更`;
+}
+
 function buildOutcome(status: AgentTurnStatus, changedFiles: AgentSummaryFileChange[]): string {
   if (status === 'completed_no_writes') {
-    return '本轮已回复分析结果，但没有实际写入文档。';
+    return '本轮已回复分析结果，但没有实际创建、修改或删除文档。';
   }
   if (status === 'cancelled') {
     return changedFiles.length > 0
-      ? `本轮已取消，但已保留 ${summarizeChangedFiles(changedFiles)} 的写入结果。`
+      ? `本轮已取消，但已完成${summarizeChangeActions(changedFiles)}。`
       : '本轮已取消，未继续执行后续文档操作。';
   }
   if (status === 'failed') {
     return changedFiles.length > 0
-      ? `本轮未完整完成，但已成功写入 ${summarizeChangedFiles(changedFiles)}。`
-      : '本轮未完整完成，暂时没有成功写入文档。';
+      ? `本轮未完整完成，但已完成${summarizeChangeActions(changedFiles)}。`
+      : '本轮未完整完成，暂时没有成功创建、修改或删除文档。';
   }
 
-  const createdCount = changedFiles.filter((file) => file.change === 'created').length;
-  const modifiedCount = changedFiles.filter((file) => file.change === 'modified').length;
-  if (createdCount > 0 && modifiedCount > 0) {
-    return `本轮已创建 ${createdCount} 个文档，并修改 ${modifiedCount} 个已有文档。`;
-  }
-  if (createdCount > 0) {
-    return `本轮已创建 ${summarizeChangedFiles(changedFiles)}。`;
-  }
-  return `本轮已更新 ${summarizeChangedFiles(changedFiles)}。`;
+  return `本轮已${summarizeChangeActions(changedFiles)}。`;
 }
 
 function buildNextSuggestions(prompt: string, changedFiles: AgentSummaryFileChange[]): string[] {
+  const allDeleted = changedFiles.length > 0 && changedFiles.every((file) => file.change === 'deleted');
+  if (allDeleted) {
+    return [
+      '如果还需要重新生成其中部分文档，可以继续说明要保留的页面、接口或模型。',
+      '你可以继续在当前会话补充新的业务需求。',
+    ];
+  }
+
   const suggestions: string[] = [];
   const hasPage = changedFiles.some((file) => file.docType === 'page');
   const hasApi = changedFiles.some((file) => file.docType === 'api');
@@ -284,7 +324,7 @@ function buildTurnSummary(
     outcome: buildOutcome(status, changedFiles),
     changedFiles,
     nextSuggestions: buildNextSuggestions(prompt, changedFiles),
-    notice: '以下总结基于本轮真实创建/修改的 shadow docs。',
+    notice: '以下总结基于本轮真实创建、修改或删除的 shadow docs。',
     debugLogName,
   };
 }
@@ -490,8 +530,8 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             stageLabel: latestStage,
           });
           if (event.ok) {
-            const changedFile = extractChangedFile(event.toolName, event.output);
-            if (changedFile) {
+            const nextChangedFiles = extractChangedFiles(event.toolName, event.output);
+            for (const changedFile of nextChangedFiles) {
               changedFiles = mergeChangedFile(changedFiles, changedFile);
             }
           }

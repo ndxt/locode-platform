@@ -70,6 +70,7 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   | 'createFile'
   | 'readFile'
   | 'writeFile'
+  | 'deleteFile'
   | 'createDirectory'
 > {
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
@@ -480,6 +481,10 @@ export function useWorkspaceHost({
       },
       writeFile: async (fileId: string, content: Record<string, unknown>) => {
         await vfs.writeFile(activeProjectId, fileId, content);
+      },
+      deleteFile: async (fileId: string) => {
+        await vfs.deleteFile(activeProjectId, fileId);
+        refreshFsTree();
       },
       ...(vfs.executeFile
         ? {

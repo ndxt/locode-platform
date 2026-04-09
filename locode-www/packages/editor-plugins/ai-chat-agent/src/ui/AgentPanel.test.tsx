@@ -49,6 +49,7 @@ describe('AgentPanel', () => {
         createFile: vi.fn(async () => 'created-orders-page'),
         readFile: vi.fn(),
         writeFile: vi.fn(),
+        deleteFile: vi.fn(),
         queryFileOptions: vi.fn(() => []),
       },
     } satisfies PluginContext;
@@ -82,7 +83,7 @@ describe('AgentPanel', () => {
     });
 
     expect(screen.getByText('本轮总结')).toBeInTheDocument();
-    expect(screen.getByText('以下总结基于本轮真实创建/修改的 shadow docs。')).toBeInTheDocument();
+    expect(screen.getByText('以下总结基于本轮真实创建、修改或删除的 shadow docs。')).toBeInTheDocument();
     expect(screen.getByText(/ai-agent-turn-.*\.json/)).toBeInTheDocument();
     expect(container.textContent?.indexOf('已完成文档创建：Created orders.page.json.txt')).toBeLessThan(
       container.textContent?.indexOf('本轮总结') ?? Number.POSITIVE_INFINITY,
@@ -135,6 +136,7 @@ describe('AgentPanel', () => {
         createFile: vi.fn(),
         readFile: vi.fn(),
         writeFile: vi.fn(),
+        deleteFile: vi.fn(),
         queryFileOptions: vi.fn(() => []),
       },
     } satisfies PluginContext;
@@ -167,5 +169,78 @@ describe('AgentPanel', () => {
       );
     });
     expect(screen.getByText('已回复。')).toBeInTheDocument();
+  });
+
+  it('shows deleted documents in the turn summary after confirmed deletion', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: [
+            {
+              id: 'demo-model',
+              name: 'Demo Model',
+              provider: 'demo',
+            },
+          ],
+        }),
+      })),
+    );
+
+    const persistence = createPersistence();
+    const confirm = vi.fn(async () => true);
+    const deleteFile = vi.fn(async () => undefined);
+    const pluginContext = {
+      persistence,
+      dialogs: {
+        confirm,
+      },
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile,
+        queryFileOptions: vi.fn(() => [
+          { label: 'orders.page.json.txt', rawValue: 'page-file', path: 'db.page-file' },
+        ]),
+      },
+    } satisfies PluginContext;
+    const responses = [
+      '<tool name="delete_json_file">\n{"name":"orders.page.json.txt"}\n</tool>',
+      '已删除 `orders.page.json.txt`。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '删除订单页面文档' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('删除文档')).toBeInTheDocument();
+    });
+
+    expect(confirm).toHaveBeenCalledWith(
+      [
+        '确认删除以下 shadow doc 吗？',
+        '- orders.page.json.txt',
+        '删除后不可恢复，且当前只会删除这些 shadow docs。',
+      ].join('\n'),
+    );
+    expect(deleteFile).toHaveBeenCalledWith('page-file');
+    expect(screen.getByText('本轮已删除 1 个页面文档。')).toBeInTheDocument();
+    expect(screen.getByText('orders.page.json.txt')).toBeInTheDocument();
   });
 });

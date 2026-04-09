@@ -24,6 +24,8 @@ function describeRunnerStatus(event: AgentLoopEvent): string | null {
         return '读取已有文档';
       case 'create_json_file':
         return '创建文档';
+      case 'delete_json_file':
+        return '删除文档';
       case 'modify_json':
       case 'replace_json':
         return '更新文档';

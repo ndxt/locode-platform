@@ -67,6 +67,7 @@ export interface PluginFileSystemService {
   createFile(name: string, fileType: string, content: Record<string, unknown>, parentId?: string): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown>>;
   writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
+  deleteFile(fileId: string): Promise<void>;
   executeFile?: ((
     fileId: string,
     request: Record<string, unknown>,

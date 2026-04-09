@@ -18,6 +18,7 @@ describe('createGatewayHostAdapter', () => {
             createFile: vi.fn(async () => 'api-1'),
             readFile,
             writeFile,
+            deleteFile: vi.fn(async () => undefined),
           },
           notifications: {
             error: notifyError,
