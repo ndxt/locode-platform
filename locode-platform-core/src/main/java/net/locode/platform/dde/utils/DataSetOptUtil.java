@@ -76,33 +76,31 @@ public final class DataSetOptUtil {
                         dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
                         if(dataPiece!=null) value = dataPiece.getDataStatus();
                         break;
-
                     case "extraCode":
                         dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
                         if(dataPiece!=null) value = dataPiece.getExtraCode();
                         break;
-
                     case "parentCode":
                         dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
                         if(dataPiece!=null) value = dataPiece.getParentCode();
                         break;
-
+                    case "dataOrder":
+                        dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
+                        if(dataPiece!=null) value = StringBaseOpt.castObjectToString(dataPiece.getDataOrder(),"0");
+                        break;
                     case "dataDesc":
                         dataPiece = CodeRepositoryUtil.getDataPiece(topUnit, StringBaseOpt.castObjectToString(a[0]), str);
                         if(dataPiece!=null) value = dataPiece.getDataDesc();
                         break;
-
                     case "code":
                     case "dataCode":
                         value = CodeRepositoryUtil.getCode(topUnit, StringBaseOpt.castObjectToString(a[0]), str, lang, null);
                         break;
-
                     case "auto":
                         value = CodeRepositoryUtil.getValue(topUnit, StringBaseOpt.castObjectToString(a[0]), str, lang, null);
                         if(value == null)
                             value = CodeRepositoryUtil.getCode(topUnit, StringBaseOpt.castObjectToString(a[0]), str, lang, null);
                         break;
-
                     case "value":
                     case "dataValue":
                     case "localDataValue":
