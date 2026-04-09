@@ -69,13 +69,13 @@ public class DictionaryManagerImpl implements DictionaryManager {
         Date today = DatetimeOpt.currentUtilDate();
         dataCatalog.setLastUpdateTime(today);
         dataCatalogDao.updateObject(dataCatalog);
-        if(dataCatalog.getDataDictionaries()!=null) {
+        /*if(dataCatalog.getDataDictionaries()!=null) {
             for (DataDictionary dp : dataCatalog.getDataDictionaries()) {
                 dp.setCatalogCode(dataCatalog.getCatalogCode());
                 dp.setLastUpdateTime(today);
             }
         }
-        dataDictionaryDao.mergeDictionaries(dataCatalog.getCatalogCode(), dataCatalog.getDataDictionaries());
+        dataDictionaryDao.mergeDictionaries(dataCatalog.getCatalogCode(), dataCatalog.getDataDictionaries());*/
         CodeRepositoryCache.evictCache("DataDictionary", dataCatalog.getCatalogCode());
     }
 

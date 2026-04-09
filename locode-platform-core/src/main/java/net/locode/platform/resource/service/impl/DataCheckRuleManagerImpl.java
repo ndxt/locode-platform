@@ -1,5 +1,6 @@
 package net.locode.platform.resource.service.impl;
 
+import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.dao.DataCheckRuleDao;
@@ -64,11 +65,12 @@ public class DataCheckRuleManagerImpl implements DataCheckRuleManager {
         if(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)){
             filterMap.put("topUnit", topUnit);
         }else {
+            filterMap.remove("topUnit");
             filterMap.put("topUnit_in", new String[]{topUnit, ConstValueRepo.SYSTEM_TENANT_TOP_UNIT});
+            filterMap.put(GeneralJsonObjectDao.SELF_ORDER_BY,"topUnit");
         }
         return dataCheckRuleDao.listObjectsByProperties(filterMap, pageDesc);
     }
-
 
     public List<DataCheckRule> fetchTableCheckRules(String tableId) {
         return null;

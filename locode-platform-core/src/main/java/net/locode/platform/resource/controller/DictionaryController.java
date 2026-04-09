@@ -187,7 +187,7 @@ public class DictionaryController extends BaseController {
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
     public DataCatalog importDataFromExcel(@PathVariable String catalogCode, String topUnit,
                                            HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
+            throws Exception {
         try {
             InputStream fileInfo = UploadDownloadUtils.fetchInputStreamFromRequest(request).getRight();
             List<Map<String, Object>> excelList = ExcelImportUtil.loadMapFromExcelSheet(fileInfo, 0);
@@ -206,6 +206,7 @@ public class DictionaryController extends BaseController {
                 return null;
             }
             dictionaryManager.updateDataDictionaryPiece(dataCatalog, dictionaries);
+            //dataCatalog.setDataDictionaries(dictionaries);
             return dataCatalog;
         } catch (ObjectException | IllegalAccessException | InstantiationException e) {
             JsonResultUtils.writeMessageJson(e.getMessage(), response);
