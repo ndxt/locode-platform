@@ -1,5 +1,5 @@
 import type { ChatMessageInput } from '@shenbi/ai-contracts';
-import type { AgentDisplayMessage } from './types';
+import { isAgentConversationMessage, type AgentDisplayMessage } from './types';
 
 export class Conversation {
   private readonly messages: ChatMessageInput[];
@@ -7,7 +7,7 @@ export class Conversation {
   constructor(systemPrompt: string, history: AgentDisplayMessage[] = []) {
     this.messages = [{ role: 'system', content: systemPrompt }];
     for (const message of history) {
-      if (message.role === 'user' || message.role === 'assistant') {
+      if (isAgentConversationMessage(message)) {
         this.messages.push({
           role: message.role,
           content: message.content,

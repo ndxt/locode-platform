@@ -1,10 +1,19 @@
-import type { AgentDisplayMessage } from '../agent/types';
-import type { AgentSummaryFileChange } from '../agent/types';
+import type {
+  AgentAssistantTextMessage,
+  AgentConfirmationRequestMessage,
+  AgentDisplayMessage,
+  AgentStatusLogMessage,
+  AgentSummaryFileChange,
+  AgentUserTextMessage,
+} from '../agent/types';
 import { AgentTurnSummaryCard } from './AgentTurnSummaryCard';
+import { DeleteConfirmationMessageCard } from './DeleteConfirmationMessageCard';
 
 interface AgentMessageListProps {
   messages: AgentDisplayMessage[];
   onOpenFile?: (file: AgentSummaryFileChange) => void;
+  onConfirmRequest?(messageId: string): void;
+  onCancelRequest?(messageId: string): void;
 }
 
 function formatTimestamp(timestamp: number): string {
@@ -15,57 +24,122 @@ function formatTimestamp(timestamp: number): string {
   });
 }
 
-function describeRole(role: AgentDisplayMessage['role']): string {
-  switch (role) {
-    case 'user':
-      return '你';
-    case 'assistant':
-      return 'AI Agent';
-    case 'system':
-      return '过程';
-    case 'summary':
-      return '总结';
-    default:
-      return role;
-  }
+function describeConversationRole(message: AgentUserTextMessage | AgentAssistantTextMessage): string {
+  return message.role === 'user' ? '你' : 'AI Agent';
 }
 
-export function AgentMessageList({ messages, onOpenFile }: AgentMessageListProps) {
+function describeStatusLevel(level: AgentStatusLogMessage['level']): string {
+  if (level === 'success') {
+    return '结果';
+  }
+  if (level === 'error') {
+    return '错误';
+  }
+  return '过程';
+}
+
+function ConversationMessageCard({
+  message,
+}: {
+  message: AgentUserTextMessage | AgentAssistantTextMessage;
+}) {
+  const isUser = message.role === 'user';
+  return (
+    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+      <div
+        className={`max-w-[92%] rounded-lg border px-3 py-2 text-[12px] leading-5 whitespace-pre-wrap ${
+          isUser
+            ? 'border-primary/40 bg-primary/12 text-text-primary'
+            : 'border-border-ide bg-bg-panel text-text-primary'
+        }`}
+      >
+        <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wider text-text-secondary">
+          <span>{describeConversationRole(message)}</span>
+          <span>{formatTimestamp(message.timestamp)}</span>
+        </div>
+        <div>{message.content || (message.role === 'assistant' ? '...' : '')}</div>
+      </div>
+    </div>
+  );
+}
+
+function StatusLogCard({ message }: { message: AgentStatusLogMessage }) {
+  const textClassName =
+    message.level === 'error'
+      ? 'text-red-400'
+      : message.level === 'success'
+        ? 'text-text-primary'
+        : 'text-text-secondary';
+
+  return (
+    <div className="flex justify-start">
+      <div className="max-w-[92%] rounded-lg border border-border-ide bg-bg-canvas px-3 py-2 text-[12px] leading-5 whitespace-pre-wrap">
+        <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wider text-text-secondary">
+          <span>{describeStatusLevel(message.level)}</span>
+          <span>{formatTimestamp(message.timestamp)}</span>
+        </div>
+        <div className={textClassName}>{message.content}</div>
+      </div>
+    </div>
+  );
+}
+
+function ConfirmationCard({
+  message,
+  onConfirmRequest,
+  onCancelRequest,
+}: {
+  message: AgentConfirmationRequestMessage;
+  onConfirmRequest: ((messageId: string) => void) | undefined;
+  onCancelRequest: ((messageId: string) => void) | undefined;
+}) {
+  return (
+    <div className="flex justify-start">
+      <DeleteConfirmationMessageCard
+        message={message}
+        onConfirm={(messageId) => onConfirmRequest?.(messageId)}
+        onCancel={(messageId) => onCancelRequest?.(messageId)}
+      />
+    </div>
+  );
+}
+
+export function AgentMessageList({
+  messages,
+  onOpenFile,
+  onConfirmRequest,
+  onCancelRequest,
+}: AgentMessageListProps) {
   return (
     <div className="flex flex-col gap-3">
       {messages.map((message) => {
-        if (message.turnSummary) {
-          return (
-            <div key={message.id} className="max-w-[92%]">
-              <AgentTurnSummaryCard
-                summary={message.turnSummary}
-                {...(onOpenFile ? { onOpenFile } : {})}
-              />
-            </div>
-          );
-        }
-
-        const isUser = message.role === 'user';
-        const isSystem = message.role === 'system';
-        return (
-          <div key={message.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-            <div
-              className={`max-w-[92%] rounded-lg border px-3 py-2 text-[12px] leading-5 whitespace-pre-wrap ${
-                isUser
-                  ? 'border-primary/40 bg-primary/12 text-text-primary'
-                  : isSystem
-                    ? 'border-border-ide bg-bg-canvas text-text-secondary'
-                    : 'border-border-ide bg-bg-panel text-text-primary'
-              }`}
-            >
-              <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wider text-text-secondary">
-                <span>{describeRole(message.role)}</span>
-                <span>{formatTimestamp(message.timestamp)}</span>
+        switch (message.kind) {
+          case 'user_text':
+          case 'assistant_text':
+            return <ConversationMessageCard key={message.id} message={message} />;
+          case 'status_log':
+            return <StatusLogCard key={message.id} message={message} />;
+          case 'turn_summary':
+            return (
+              <div key={message.id} className="max-w-[92%]">
+                <AgentTurnSummaryCard
+                  summary={message.summary}
+                  {...(onOpenFile ? { onOpenFile } : {})}
+                />
               </div>
-              <div>{message.content || (message.role === 'assistant' ? '...' : '')}</div>
-            </div>
-          </div>
-        );
+            );
+          case 'confirmation_request':
+            return (
+              <ConfirmationCard
+                key={message.id}
+                message={message}
+                onConfirmRequest={onConfirmRequest}
+                onCancelRequest={onCancelRequest}
+              />
+            );
+          default:
+            return null;
+        }
       })}
     </div>
   );

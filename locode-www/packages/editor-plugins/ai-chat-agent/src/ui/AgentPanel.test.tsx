@@ -4,8 +4,11 @@ import type { PluginContext, PluginPersistenceService } from '@shenbi/editor-plu
 import { AgentPanel } from './AgentPanel';
 import type { AgentChatClient } from '../agent/agent-loop';
 
-function createPersistence(): PluginPersistenceService {
+function createPersistence(initialValue?: unknown): PluginPersistenceService {
   const store = new Map<string, unknown>();
+  if (initialValue !== undefined) {
+    store.set('ai-chat-agent:session', initialValue);
+  }
   return {
     getJSON: vi.fn(async (namespace: string, key: string) => {
       return store.get(`${namespace}:${key}`) as any;
@@ -19,24 +22,28 @@ function createPersistence(): PluginPersistenceService {
   };
 }
 
+function mockModelList() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: [
+          {
+            id: 'demo-model',
+            name: 'Demo Model',
+            provider: 'demo',
+          },
+        ],
+      }),
+    })),
+  );
+}
+
 describe('AgentPanel', () => {
-  it('shows Chinese onboarding, renders a turn summary, and opens generated files', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: [
-            {
-              id: 'demo-model',
-              name: 'Demo Model',
-              provider: 'demo',
-            },
-          ],
-        }),
-      })),
-    );
+  it('shows onboarding, renders a turn summary, and opens generated files', async () => {
+    mockModelList();
 
     const persistence = createPersistence();
     const execute = vi.fn();
@@ -108,22 +115,7 @@ describe('AgentPanel', () => {
   });
 
   it('confirms before clearing conversation', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: [
-            {
-              id: 'demo-model',
-              name: 'Demo Model',
-              provider: 'demo',
-            },
-          ],
-        }),
-      })),
-    );
+    mockModelList();
     const confirm = vi.fn(async () => false);
 
     const persistence = createPersistence();
@@ -171,37 +163,24 @@ describe('AgentPanel', () => {
     expect(screen.getByText('已回复。')).toBeInTheDocument();
   });
 
-  it('shows deleted documents in the turn summary after confirmed deletion', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({
-          success: true,
-          data: [
-            {
-              id: 'demo-model',
-              name: 'Demo Model',
-              provider: 'demo',
-            },
-          ],
-        }),
-      })),
-    );
+  it('uses an in-chat confirmation card before deleting and deletes through fs.deleteNode', async () => {
+    mockModelList();
 
     const persistence = createPersistence();
-    const confirm = vi.fn(async () => true);
-    const deleteFile = vi.fn(async () => undefined);
+    const execute = vi.fn(async () => undefined);
     const pluginContext = {
       persistence,
+      commands: {
+        execute,
+      },
       dialogs: {
-        confirm,
+        confirm: vi.fn(async () => true),
       },
       filesystem: {
         createFile: vi.fn(),
         readFile: vi.fn(),
         writeFile: vi.fn(),
-        deleteFile,
+        deleteFile: vi.fn(),
         queryFileOptions: vi.fn(() => [
           { label: 'orders.page.json.txt', rawValue: 'page-file', path: 'db.page-file' },
         ]),
@@ -229,18 +208,83 @@ describe('AgentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
     await waitFor(() => {
-      expect(screen.getByText('删除文档')).toBeInTheDocument();
+      expect(screen.getByText('删除确认')).toBeInTheDocument();
+      expect(screen.getByText('orders.page.json.txt')).toBeInTheDocument();
     });
 
-    expect(confirm).toHaveBeenCalledWith(
-      [
-        '确认删除以下 shadow doc 吗？',
-        '- orders.page.json.txt',
-        '删除后不可恢复，且当前只会删除这些 shadow docs。',
-      ].join('\n'),
-    );
-    expect(deleteFile).toHaveBeenCalledWith('page-file');
+    expect(pluginContext.dialogs.confirm).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'page-file' });
+
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'page-file' });
+      expect(screen.getByText('已删除 `orders.page.json.txt`。')).toBeInTheDocument();
+    });
+
+    expect(pluginContext.filesystem.deleteFile).not.toHaveBeenCalled();
     expect(screen.getByText('本轮已删除 1 个页面文档。')).toBeInTheDocument();
-    expect(screen.getByText('orders.page.json.txt')).toBeInTheDocument();
+    expect(screen.getByText('删除文档')).toBeInTheDocument();
+  });
+
+  it('normalizes legacy stored messages into the new message model', async () => {
+    mockModelList();
+
+    const persistence = createPersistence({
+      conversationId: 'legacy-conversation',
+      thinkingEnabled: false,
+      messages: [
+        {
+          id: 'legacy-user',
+          role: 'user',
+          content: '旧问题',
+          timestamp: 1,
+        },
+        {
+          id: 'legacy-assistant',
+          role: 'assistant',
+          content: '旧回答',
+          timestamp: 2,
+        },
+        {
+          id: 'legacy-summary',
+          role: 'summary',
+          content: '',
+          timestamp: 3,
+          turnSummary: {
+            status: 'completed_no_writes',
+            stageLabel: '整理结果',
+            outcome: '本轮已回复分析结果，但没有实际创建、修改或删除文档。',
+            changedFiles: [],
+            nextSuggestions: ['继续补充需求。'],
+            notice: '旧总结',
+          },
+        },
+      ],
+    });
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: '不会用到' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('旧问题')).toBeInTheDocument();
+      expect(screen.getByText('旧回答')).toBeInTheDocument();
+      expect(screen.getByText('本轮总结')).toBeInTheDocument();
+      expect(screen.getByText('旧总结')).toBeInTheDocument();
+    });
   });
 });

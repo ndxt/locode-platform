@@ -1,6 +1,7 @@
 import type { PluginContext, PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import type { AgentSummaryFileChange } from '../agent/types';
 import { setJsonPathValue } from './json-path';
-import type { AgentTool } from './types';
+import type { AgentTool, AgentToolInteractions } from './types';
 
 export type SupportedDocType = 'page' | 'api' | 'model';
 
@@ -32,12 +33,11 @@ function requireFilesystem(context: PluginContext): PluginFileSystemService {
   return context.filesystem;
 }
 
-function requireDeleteFilesystem(context: PluginContext): PluginFileSystemService {
-  const filesystem = requireFilesystem(context);
-  if (typeof filesystem.deleteFile !== 'function') {
-    throw new Error('Plugin filesystem deleteFile service is unavailable');
+function requireCommandService(context: PluginContext) {
+  if (!context.commands?.execute) {
+    throw new Error('Plugin command service is unavailable');
   }
-  return filesystem;
+  return context.commands;
 }
 
 function inferDocType(name: string): SupportedDocType | null {
@@ -136,23 +136,19 @@ async function resolveSupportedFiles(
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-async function confirmDeletion(context: PluginContext, files: SupportedJsonFile[]): Promise<boolean> {
-  const message = [
-    files.length > 1 ? '确认删除以下 shadow docs 吗？' : '确认删除以下 shadow doc 吗？',
-    ...files.map((file) => `- ${file.name}`),
-    '删除后不可恢复，且当前只会删除这些 shadow docs。',
-  ].join('\n');
-
-  if (context.dialogs?.confirm) {
-    return await context.dialogs.confirm(message);
-  }
-  if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-    return window.confirm(message);
-  }
-  throw new Error('Delete confirmation service is unavailable');
+function toSummaryFileChange(file: SupportedJsonFile): AgentSummaryFileChange {
+  return {
+    fileId: file.fileId,
+    name: file.name,
+    docType: file.docType,
+    change: 'deleted',
+  };
 }
 
-export function createJsonFileTools(context: PluginContext): AgentTool[] {
+export function createJsonFileTools(
+  context: PluginContext,
+  interactions?: AgentToolInteractions,
+): AgentTool[] {
   return [
     {
       name: 'list_files',
@@ -241,25 +237,30 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     },
     {
       name: 'delete_json_file',
-      description: 'Delete one or more supported JSON txt documents after user confirmation.',
+      description: 'Delete one or more supported JSON txt documents after in-chat user confirmation.',
       inputSchema:
         '{ "fileId": "..." } or { "name": "...json.txt" } or { "fileIds": ["..."] } or { "names": ["...json.txt"] }',
       async execute(input) {
         const files = await resolveSupportedFiles(context, input);
-        const filesystem = requireDeleteFilesystem(context);
-        const confirmed = await confirmDeletion(context, files);
-        if (!confirmed) {
+        if (!interactions?.requestDeleteConfirmation) {
+          throw new Error('Delete confirmation interaction is unavailable');
+        }
+
+        const confirmation = await interactions.requestDeleteConfirmation(files.map(toSummaryFileChange));
+        if (confirmation.outcome !== 'confirmed') {
           return {
             summary: '用户已取消删除',
             output: {
               files: [],
               cancelled: true,
+              confirmationMessageId: confirmation.messageId,
             },
           };
         }
 
+        const commands = requireCommandService(context);
         for (const file of files) {
-          await filesystem.deleteFile(file.fileId);
+          await commands.execute('fs.deleteNode', { nodeId: file.fileId });
         }
 
         return {
@@ -267,6 +268,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
           output: {
             files,
             cancelled: false,
+            confirmationMessageId: confirmation.messageId,
           },
         };
       },

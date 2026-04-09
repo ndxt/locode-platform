@@ -1,5 +1,3 @@
-export type AgentDisplayRole = 'user' | 'assistant' | 'system' | 'summary';
-
 export type AgentSummaryDocType = 'page' | 'api' | 'model' | 'unknown';
 export type AgentSummaryChangeKind = 'created' | 'modified' | 'deleted';
 export type AgentTurnStatus = 'completed' | 'completed_no_writes' | 'cancelled' | 'failed';
@@ -21,12 +19,69 @@ export interface AgentTurnSummary {
   debugLogName?: string;
 }
 
-export interface AgentDisplayMessage {
+export type AgentConversationRole = 'user' | 'assistant';
+export type AgentMessageKind =
+  | 'user_text'
+  | 'assistant_text'
+  | 'status_log'
+  | 'turn_summary'
+  | 'confirmation_request';
+export type AgentStatusLogLevel = 'info' | 'success' | 'error';
+export type AgentConfirmationRequestType = 'delete_shadow_docs';
+export type AgentConfirmationState = 'pending' | 'confirmed' | 'cancelled';
+
+export interface AgentMessageBase {
   id: string;
-  role: AgentDisplayRole;
-  content: string;
+  kind: AgentMessageKind;
   timestamp: number;
-  turnSummary?: AgentTurnSummary;
+}
+
+export interface AgentUserTextMessage extends AgentMessageBase {
+  kind: 'user_text';
+  role: 'user';
+  content: string;
+}
+
+export interface AgentAssistantTextMessage extends AgentMessageBase {
+  kind: 'assistant_text';
+  role: 'assistant';
+  content: string;
+}
+
+export interface AgentStatusLogMessage extends AgentMessageBase {
+  kind: 'status_log';
+  level: AgentStatusLogLevel;
+  content: string;
+}
+
+export interface AgentTurnSummaryMessage extends AgentMessageBase {
+  kind: 'turn_summary';
+  summary: AgentTurnSummary;
+}
+
+export interface AgentConfirmationRequestMessage extends AgentMessageBase {
+  kind: 'confirmation_request';
+  requestType: AgentConfirmationRequestType;
+  title: string;
+  description: string;
+  targets: AgentSummaryFileChange[];
+  state: AgentConfirmationState;
+  confirmLabel: string;
+  cancelLabel: string;
+  resultMessage?: string;
+}
+
+export type AgentConversationMessage = AgentUserTextMessage | AgentAssistantTextMessage;
+export type AgentDisplayMessage =
+  | AgentConversationMessage
+  | AgentStatusLogMessage
+  | AgentTurnSummaryMessage
+  | AgentConfirmationRequestMessage;
+
+export function isAgentConversationMessage(
+  message: AgentDisplayMessage,
+): message is AgentConversationMessage {
+  return message.kind === 'user_text' || message.kind === 'assistant_text';
 }
 
 export interface ParsedToolCall {

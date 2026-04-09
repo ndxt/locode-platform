@@ -1,6 +1,6 @@
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { createJsonFileTools } from './json-file-tools';
-import type { AgentTool, AgentToolResult } from './types';
+import type { AgentTool, AgentToolInteractions, AgentToolResult } from './types';
 
 export class ToolRegistry {
   private readonly toolsByName: Map<string, AgentTool>;
@@ -28,6 +28,9 @@ export class ToolRegistry {
   }
 }
 
-export function createDefaultToolRegistry(context: PluginContext): ToolRegistry {
-  return new ToolRegistry(createJsonFileTools(context));
+export function createDefaultToolRegistry(
+  context: PluginContext,
+  interactions?: AgentToolInteractions,
+): ToolRegistry {
+  return new ToolRegistry(createJsonFileTools(context, interactions));
 }

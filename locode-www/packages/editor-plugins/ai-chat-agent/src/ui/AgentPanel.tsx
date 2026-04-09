@@ -10,6 +10,7 @@ import {
 import type { AgentChatClient } from '../agent/agent-loop';
 import type {
   AgentDisplayMessage,
+  AgentStatusLogMessage,
   AgentSummaryChangeKind,
   AgentSummaryDocType,
   AgentSummaryFileChange,
@@ -19,6 +20,7 @@ import type {
 import { useAgentModels } from '../hooks/useAgentModels';
 import { useAgentRunner } from '../hooks/useAgentRunner';
 import { useAgentSession } from '../hooks/useAgentSession';
+import type { AgentDeleteConfirmationResult, AgentToolInteractions } from '../tools/types';
 import { AgentComposer } from './AgentComposer';
 import { AgentMessageList } from './AgentMessageList';
 import { ModelSelector } from './ModelSelector';
@@ -32,19 +34,30 @@ const DEBUG_LOG_NAMESPACE = 'ai-chat-agent';
 const DEBUG_LOG_KEY_PREFIX = 'debug-log:';
 
 interface AgentTurnDebugLog {
-  version: 1;
+  version: 2;
   name: string;
   createdAt: string;
   prompt: string;
   model: string;
   thinkingEnabled: boolean;
-  history: Array<Pick<AgentDisplayMessage, 'role' | 'content' | 'timestamp'>>;
+  history: AgentDisplayMessage[];
   events: Array<{ timestamp: string; event: string; detail: Record<string, unknown> }>;
   result: {
     status: AgentTurnStatus;
     stageLabel: string;
     assistantContent: string;
     changedFiles: AgentSummaryFileChange[];
+  };
+}
+
+function createStatusLogMessage(
+  content: string,
+  level: AgentStatusLogMessage['level'] = 'info',
+): Omit<AgentStatusLogMessage, 'id' | 'timestamp'> {
+  return {
+    kind: 'status_log',
+    level,
+    content,
   };
 }
 
@@ -92,7 +105,7 @@ function describeToolAction(toolName: string): string {
     case 'create_json_file':
       return '正在创建文档';
     case 'delete_json_file':
-      return '正在删除文档';
+      return '正在等待删除确认';
     case 'modify_json':
     case 'replace_json':
       return '正在更新文档';
@@ -136,19 +149,22 @@ function inferDocType(name: string, docType?: unknown): AgentSummaryDocType {
   return 'unknown';
 }
 
-function extractChangedFiles(
-  toolName: string,
-  output: unknown,
-): AgentSummaryFileChange[] {
+function extractChangedFiles(toolName: string, output: unknown): AgentSummaryFileChange[] {
   const change: AgentSummaryChangeKind | null =
     toolName === 'create_json_file'
       ? 'created'
       : toolName === 'delete_json_file'
         ? 'deleted'
-      : toolName === 'modify_json' || toolName === 'replace_json'
-        ? 'modified'
-        : null;
+        : toolName === 'modify_json' || toolName === 'replace_json'
+          ? 'modified'
+          : null;
   if (!change || !output || typeof output !== 'object') {
+    return [];
+  }
+  if (
+    toolName === 'delete_json_file'
+    && (output as { cancelled?: unknown }).cancelled === true
+  ) {
     return [];
   }
   const candidates = [
@@ -354,10 +370,89 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     updateMessage,
     clearSession,
   } = useAgentSession(persistence);
-  const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client);
-  const [draft, setDraft] = React.useState('');
   const endRef = React.useRef<HTMLDivElement | null>(null);
   const activeToolMessageIdRef = React.useRef<string | null>(null);
+  const confirmationResolversRef = React.useRef(
+    new Map<string, (result: AgentDeleteConfirmationResult) => void>(),
+  );
+  const activeDebugRecorderRef = React.useRef<((event: string, detail: Record<string, unknown>) => void) | null>(null);
+  const [draft, setDraft] = React.useState('');
+
+  const resolveConfirmationRequest = React.useCallback(
+    (
+      messageId: string,
+      outcome: AgentDeleteConfirmationResult['outcome'],
+      resultMessage: string,
+    ) => {
+      const resolver = confirmationResolversRef.current.get(messageId);
+      if (!resolver) {
+        return;
+      }
+      confirmationResolversRef.current.delete(messageId);
+      updateMessage(messageId, (previous) => {
+        if (previous.kind !== 'confirmation_request') {
+          return previous;
+        }
+        return {
+          ...previous,
+          state: outcome,
+          resultMessage,
+        };
+      });
+      activeDebugRecorderRef.current?.('confirmation_resolved', {
+        messageId,
+        outcome,
+      });
+      resolver({ messageId, outcome });
+    },
+    [updateMessage],
+  );
+
+  const requestDeleteConfirmation = React.useCallback(
+    async (targets: AgentSummaryFileChange[]): Promise<AgentDeleteConfirmationResult> => {
+      const messageId = addMessage({
+        kind: 'confirmation_request',
+        requestType: 'delete_shadow_docs',
+        title: '删除确认',
+        description: targets.length > 1 ? '确认删除以下 shadow docs 吗？' : '确认删除以下 shadow doc 吗？',
+        targets,
+        state: 'pending',
+        confirmLabel: '确认删除',
+        cancelLabel: '取消',
+      });
+      activeDebugRecorderRef.current?.('confirmation_requested', {
+        messageId,
+        targets: targets.map((target) => ({
+          fileId: target.fileId,
+          name: target.name,
+          docType: target.docType,
+        })),
+      });
+      return await new Promise<AgentDeleteConfirmationResult>((resolve) => {
+        confirmationResolversRef.current.set(messageId, resolve);
+      });
+    },
+    [addMessage],
+  );
+
+  const toolInteractions = React.useMemo<AgentToolInteractions>(
+    () => ({
+      requestDeleteConfirmation,
+    }),
+    [requestDeleteConfirmation],
+  );
+
+  const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client, toolInteractions);
+
+  const resolveAllPendingConfirmations = React.useCallback(
+    (outcome: AgentDeleteConfirmationResult['outcome'], resultMessage: string) => {
+      for (const messageId of Array.from(confirmationResolversRef.current.keys())) {
+        resolveConfirmationRequest(messageId, outcome, resultMessage);
+      }
+    },
+    [resolveConfirmationRequest],
+  );
+
   React.useEffect(() => {
     if (typeof endRef.current?.scrollIntoView === 'function') {
       endRef.current.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -366,6 +461,19 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
 
   const modelBlocked = !sessionHydrated || isLoading || Boolean(error) || groups.length === 0;
   const statusDescription = describeStatus(statusText, isRunning);
+
+  const handleConfirmRequest = React.useCallback((messageId: string) => {
+    resolveConfirmationRequest(messageId, 'confirmed', '已确认，正在删除。');
+  }, [resolveConfirmationRequest]);
+
+  const handleCancelRequest = React.useCallback((messageId: string) => {
+    resolveConfirmationRequest(messageId, 'cancelled', '已取消删除。');
+  }, [resolveConfirmationRequest]);
+
+  const handleCancelRun = React.useCallback(() => {
+    resolveAllPendingConfirmations('cancelled', '本轮已取消，删除未执行。');
+    cancel();
+  }, [cancel, resolveAllPendingConfirmations]);
 
   const handleClear = React.useCallback(async () => {
     if (isRunning) {
@@ -379,9 +487,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           return;
         }
       } else if (
-        typeof window !== 'undefined' &&
-        typeof window.confirm === 'function' &&
-        !window.confirm(confirmMessage)
+        typeof window !== 'undefined'
+        && typeof window.confirm === 'function'
+        && !window.confirm(confirmMessage)
       ) {
         return;
       }
@@ -402,17 +510,11 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
 
   const handleSend = React.useCallback(() => {
     const prompt = draft.trim();
-    if (!prompt) {
-      return;
-    }
-    if (!sessionHydrated) {
+    if (!prompt || !sessionHydrated) {
       return;
     }
     if (modelBlocked) {
-      addMessage({
-        role: 'system',
-        content: error ?? 'Model list is not ready yet.',
-      });
+      addMessage(createStatusLogMessage(error ?? 'Model list is not ready yet.', 'error'));
       return;
     }
 
@@ -435,24 +537,20 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         return;
       }
       finalized = true;
+      activeDebugRecorderRef.current = null;
       const finalChangedFiles = Array.from(changedFiles.values());
       addMessage({
-        role: 'summary',
-        content: '',
-        turnSummary: buildTurnSummary(status, prompt, finalChangedFiles, latestStage, debugLogName),
+        kind: 'turn_summary',
+        summary: buildTurnSummary(status, prompt, finalChangedFiles, latestStage, debugLogName),
       });
       void persistDebugLog(persistence, {
-        version: 1,
+        version: 2,
         name: debugLogName,
         createdAt: new Date().toISOString(),
         prompt,
         model,
         thinkingEnabled,
-        history: history.map((message) => ({
-          role: message.role,
-          content: message.content,
-          timestamp: message.timestamp,
-        })),
+        history,
         events: debugEvents,
         result: {
           status,
@@ -465,6 +563,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       });
     };
 
+    activeDebugRecorderRef.current = recordDebugEvent;
     recordDebugEvent('turn_started', {
       prompt,
       model,
@@ -472,11 +571,13 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       historyCount: history.length,
     });
     addMessage({
+      kind: 'user_text',
       role: 'user',
       content: prompt,
     });
     activeToolMessageIdRef.current = null;
     const assistantMessageId = addMessage({
+      kind: 'assistant_text',
       role: 'assistant',
       content: '',
     });
@@ -501,10 +602,15 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           recordDebugEvent('assistant_delta', {
             delta: event.delta,
           });
-          updateMessage(assistantMessageId, (previous) => ({
-            ...previous,
-            content: `${previous.content}${event.delta}`,
-          }));
+          updateMessage(assistantMessageId, (previous) => {
+            if (previous.kind !== 'assistant_text') {
+              return previous;
+            }
+            return {
+              ...previous,
+              content: `${previous.content}${event.delta}`,
+            };
+          });
           return;
         }
         if (event.type === 'tool_call') {
@@ -514,10 +620,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             input: event.input,
             stageLabel: latestStage,
           });
-          activeToolMessageIdRef.current = addMessage({
-            role: 'system',
-            content: describeToolAction(event.toolName),
-          });
+          activeToolMessageIdRef.current = addMessage(
+            createStatusLogMessage(describeToolAction(event.toolName), 'info'),
+          );
           return;
         }
         if (event.type === 'tool_result') {
@@ -536,17 +641,22 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             }
           }
           const toolMessageId = activeToolMessageIdRef.current;
+          const nextContent = describeToolResult(event.toolName, event.ok, event.summary);
+          const nextLevel: AgentStatusLogMessage['level'] = event.ok ? 'success' : 'error';
           if (toolMessageId) {
-            updateMessage(toolMessageId, (previous) => ({
-              ...previous,
-              content: describeToolResult(event.toolName, event.ok, event.summary),
-            }));
+            updateMessage(toolMessageId, (previous) => {
+              if (previous.kind !== 'status_log') {
+                return previous;
+              }
+              return {
+                ...previous,
+                content: nextContent,
+                level: nextLevel,
+              };
+            });
             activeToolMessageIdRef.current = null;
           } else {
-            addMessage({
-              role: 'system',
-              content: describeToolResult(event.toolName, event.ok, event.summary),
-            });
+            addMessage(createStatusLogMessage(nextContent, nextLevel));
           }
           return;
         }
@@ -563,10 +673,15 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             content: assistantContent,
             stageLabel: latestStage,
           });
-          updateMessage(assistantMessageId, (previous) => ({
-            ...previous,
-            content: previous.content || assistantContent,
-          }));
+          updateMessage(assistantMessageId, (previous) => {
+            if (previous.kind !== 'assistant_text') {
+              return previous;
+            }
+            return {
+              ...previous,
+              content: assistantContent || previous.content,
+            };
+          });
           finalizeTurn(changedFiles.size > 0 ? 'completed' : 'completed_no_writes');
           return;
         }
@@ -578,18 +693,24 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             stageLabel: latestStage,
           });
           if (finalContent) {
-            updateMessage(assistantMessageId, (previous) => ({
-              ...previous,
-              content: previous.content || finalContent,
-            }));
+            updateMessage(assistantMessageId, (previous) => {
+              if (previous.kind !== 'assistant_text') {
+                return previous;
+              }
+              return {
+                ...previous,
+                content: finalContent || previous.content,
+              };
+            });
           }
           finalizeTurn(changedFiles.size > 0 ? 'completed' : 'completed_no_writes');
         }
       },
     }).catch((runError: unknown) => {
+      resolveAllPendingConfirmations('cancelled', '本轮已结束，删除未执行。');
       assistantContent =
-        assistantContent ||
-        (isAbortError(runError)
+        assistantContent
+        || (isAbortError(runError)
           ? '本轮已取消。'
           : `本轮执行未完整完成：${runError instanceof Error ? runError.message : '执行失败'}`);
       recordDebugEvent('run_error', {
@@ -597,10 +718,15 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         isAbortError: isAbortError(runError),
         stageLabel: latestStage,
       });
-      updateMessage(assistantMessageId, (previous) => ({
-        ...previous,
-        content: previous.content || assistantContent,
-      }));
+      updateMessage(assistantMessageId, (previous) => {
+        if (previous.kind !== 'assistant_text') {
+          return previous;
+        }
+        return {
+          ...previous,
+          content: assistantContent || previous.content,
+        };
+      });
       finalizeTurn(isAbortError(runError) ? 'cancelled' : 'failed');
       activeToolMessageIdRef.current = null;
     });
@@ -613,6 +739,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     model,
     modelBlocked,
     persistence,
+    resolveAllPendingConfirmations,
     run,
     sessionHydrated,
     thinkingEnabled,
@@ -694,7 +821,12 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             </div>
           </div>
         ) : (
-          <AgentMessageList messages={messages} onOpenFile={handleOpenFile} />
+          <AgentMessageList
+            messages={messages}
+            onOpenFile={handleOpenFile}
+            onConfirmRequest={handleConfirmRequest}
+            onCancelRequest={handleCancelRequest}
+          />
         )}
         <div ref={endRef} />
       </div>
@@ -710,7 +842,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           value={draft}
           onChange={setDraft}
           onSend={handleSend}
-          onCancel={cancel}
+          onCancel={handleCancelRun}
           isRunning={isRunning}
           disabled={modelBlocked}
         />

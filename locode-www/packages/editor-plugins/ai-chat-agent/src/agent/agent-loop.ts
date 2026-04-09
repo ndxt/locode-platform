@@ -39,6 +39,40 @@ function stripThinkingArtifacts(text: string): string {
   return normalized;
 }
 
+function stripLeadingClosedThinkBlocks(text: string): string | null {
+  let remaining = text;
+  while (true) {
+    const trimmed = remaining.trimStart();
+    if (!trimmed.toLowerCase().startsWith('<think>')) {
+      return remaining;
+    }
+    const closeIndex = trimmed.toLowerCase().indexOf('</think>');
+    if (closeIndex === -1) {
+      return null;
+    }
+    remaining = trimmed.slice(closeIndex + '</think>'.length);
+  }
+}
+
+function detectResponseMode(responseText: string): 'assistant' | 'tool' | 'undecided' {
+  const withoutLeadingThink = stripLeadingClosedThinkBlocks(responseText);
+  if (withoutLeadingThink === null) {
+    return 'undecided';
+  }
+
+  const trimmed = withoutLeadingThink.trimStart();
+  if (!trimmed) {
+    return 'undecided';
+  }
+  if (trimmed.startsWith('<tool')) {
+    return 'tool';
+  }
+  if (trimmed.startsWith('<')) {
+    return 'undecided';
+  }
+  return 'assistant';
+}
+
 export class AgentLoop {
   private readonly client: AgentChatClient;
   private readonly tools: ToolRegistry;
@@ -70,6 +104,8 @@ export class AgentLoop {
       });
 
       let responseText = '';
+      let streamedAssistantText = '';
+      let responseMode: 'assistant' | 'tool' | 'undecided' = 'undecided';
       for await (const chunk of this.client.chatStream(
         {
           messages: conversation.toChatMessages(),
@@ -80,17 +116,43 @@ export class AgentLoop {
         { ...(options.signal ? { signal: options.signal } : {}) },
       )) {
         responseText += chunk.delta;
+        if (responseMode !== 'tool') {
+          responseMode = detectResponseMode(responseText);
+          if (responseMode === 'assistant') {
+            const nextAssistantText = stripThinkingArtifacts(responseText);
+            if (nextAssistantText.startsWith(streamedAssistantText)) {
+              const delta = nextAssistantText.slice(streamedAssistantText.length);
+              if (delta) {
+                streamedAssistantText = nextAssistantText;
+                options.onEvent?.({
+                  type: 'assistant_delta',
+                  delta,
+                });
+              }
+            }
+          }
+        }
       }
 
       const parsedToolCall = parseToolCall(responseText);
       if (!parsedToolCall) {
         const finalText = stripThinkingArtifacts(responseText);
-        if (finalText) {
-          conversation.addAssistantMessage(finalText);
+        if (finalText.startsWith(streamedAssistantText)) {
+          const remainingDelta = finalText.slice(streamedAssistantText.length);
+          if (remainingDelta) {
+            options.onEvent?.({
+              type: 'assistant_delta',
+              delta: remainingDelta,
+            });
+          }
+        } else if (finalText && !streamedAssistantText) {
           options.onEvent?.({
             type: 'assistant_delta',
             delta: finalText,
           });
+        }
+        if (finalText) {
+          conversation.addAssistantMessage(finalText);
         }
         options.onEvent?.({ type: 'done', content: finalText });
         return finalText;

@@ -3,11 +3,14 @@ import { AgentLoop, type AgentChatClient } from './agent-loop';
 import { SkillRegistry } from '../skills/registry';
 import { ToolRegistry } from '../tools/registry';
 
-function createStreamingClient(responses: string[]): AgentChatClient {
+function createStreamingClient(responses: Array<string | string[]>): AgentChatClient {
   return {
     chatStream: vi.fn(async function* () {
       const next = responses.shift() ?? '';
-      yield { delta: next };
+      const chunks = Array.isArray(next) ? next : [next];
+      for (const chunk of chunks) {
+        yield { delta: chunk };
+      }
     }),
   };
 }
@@ -16,7 +19,7 @@ describe('AgentLoop', () => {
   it('executes a tool call and continues to a final answer', async () => {
     const client = createStreamingClient([
       '<tool name="list_files">\n{}\n</tool>',
-      'Created `orders.page.json.txt` and `orders.api.json.txt`.',
+      ['Created `orders.page.json.txt`', ' and `orders.api.json.txt`.'],
     ]);
     const tools = new ToolRegistry([
       {
@@ -48,8 +51,38 @@ describe('AgentLoop', () => {
       'tool_result',
       'status',
       'assistant_delta',
+      'assistant_delta',
       'done',
     ]);
+  });
+
+  it('streams assistant text chunks before the final done event', async () => {
+    const client = createStreamingClient([
+      ['已创建 ', '`orders.page.json.txt`', ' 和 `orders.api.json.txt`。'],
+    ]);
+    const loop = new AgentLoop({
+      client,
+      tools: new ToolRegistry([]),
+      skills: new SkillRegistry([]),
+      maxIterations: 1,
+    });
+    const deltas: string[] = [];
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: 'Create files',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        onEvent: (event) => {
+          if (event.type === 'assistant_delta') {
+            deltas.push(event.delta);
+          }
+        },
+      }),
+    ).resolves.toBe('已创建 `orders.page.json.txt` 和 `orders.api.json.txt`。');
+
+    expect(deltas).toEqual(['已创建', ' `orders.page.json.txt`', ' 和 `orders.api.json.txt`。']);
   });
 
   it('feeds tool errors back into the loop and still allows a final answer', async () => {

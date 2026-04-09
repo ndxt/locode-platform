@@ -5,6 +5,7 @@ import type { AgentDisplayMessage, AgentLoopEvent } from '../agent/types';
 import { AgentLoop, type AgentChatClient } from '../agent/agent-loop';
 import { createBuiltinSkillRegistry } from '../skills/registry';
 import { createDefaultToolRegistry } from '../tools/registry';
+import type { AgentToolInteractions } from '../tools/types';
 
 function describeRunnerStatus(event: AgentLoopEvent): string | null {
   if (event.type === 'status') {
@@ -42,7 +43,11 @@ function describeRunnerStatus(event: AgentLoopEvent): string | null {
   return null;
 }
 
-export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChatClient) {
+export function useAgentRunner(
+  pluginContext?: PluginContext,
+  client?: AgentChatClient,
+  interactions?: AgentToolInteractions,
+) {
   const [isRunning, setIsRunning] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -51,10 +56,10 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
     () =>
       new AgentLoop({
         client: client ?? new FetchAIClient(),
-        tools: createDefaultToolRegistry(pluginContext ?? {}),
+        tools: createDefaultToolRegistry(pluginContext ?? {}, interactions),
         skills: createBuiltinSkillRegistry(),
       }),
-    [client, pluginContext],
+    [client, interactions, pluginContext],
   );
 
   const cancel = useCallback(() => {
