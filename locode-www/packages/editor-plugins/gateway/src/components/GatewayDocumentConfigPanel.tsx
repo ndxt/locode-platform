@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { Settings2 } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
+import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import {
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
@@ -11,6 +13,7 @@ import type { GatewayDocumentMeta } from '../types';
 import { getGatewayDefaultMeta } from '../types';
 
 export interface GatewayDocumentConfigPanelProps {
+  fileId?: string | undefined;
   meta?: GatewayDocumentMeta | undefined;
   onChange: (meta: GatewayDocumentMeta) => void;
 }
@@ -44,6 +47,24 @@ function enumOption(value: string | number, label: string): ContractEnumOption {
   return { value, label };
 }
 
+function buildMetaFieldErrors(diagnostics: EditorDiagnostic[]): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.level !== 'error') {
+      continue;
+    }
+    if (diagnostic.anchors?.nodeId) {
+      continue;
+    }
+    const fieldKey = diagnostic.anchors?.fieldKey;
+    if (!fieldKey || next[fieldKey]) {
+      continue;
+    }
+    next[fieldKey] = diagnostic.message;
+  }
+  return next;
+}
+
 const gatewayTaskTypeOptions = [
   enumOption('G', 'GET Request'),
   enumOption('P', 'POST Request'),
@@ -72,6 +93,7 @@ function buildContract(meta: GatewayDocumentMeta): ComponentContract {
       enum: gatewayTaskTypeOptions,
       default: meta.taskType,
       description: '接口类型',
+      required: true,
     },
     optDesc: {
       type: 'string',
@@ -114,12 +136,14 @@ function buildContract(meta: GatewayDocumentMeta): ComponentContract {
       type: 'string',
       default: meta.routeUrl,
       description: '接口路由地址',
+      required: true,
     };
     props.requestBodyType = {
       type: 'enum',
       enum: gatewayRequestBodyTypeOptions,
       default: meta.requestBodyType ?? 'obj',
       description: '请求体类型',
+      required: true,
     };
   }
 
@@ -132,10 +156,19 @@ function buildContract(meta: GatewayDocumentMeta): ComponentContract {
 }
 
 export function GatewayDocumentConfigPanel({
+  fileId,
   meta,
   onChange,
 }: GatewayDocumentConfigPanelProps) {
   const normalizedMeta = useMemo(() => normalizeMeta(meta), [meta]);
+  const diagnosticsVersion = useDiagnosticStore((state) => (
+    fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0
+  ));
+  const diagnostics = useMemo(
+    () => (fileId ? useDiagnosticStore.getState().getFileDiagnostics(fileId) : []),
+    [diagnosticsVersion, fileId],
+  );
+  const fieldErrors = useMemo(() => buildMetaFieldErrors(diagnostics), [diagnostics]);
   const contract = useMemo(() => buildContract(normalizedMeta), [normalizedMeta]);
   const selectedNode = useMemo<SchemaNode>(() => ({
     id: 'gateway-api-meta',
@@ -164,6 +197,7 @@ export function GatewayDocumentConfigPanel({
         <SetterPanel
           selectedNode={selectedNode}
           contract={contract}
+          fieldErrors={fieldErrors}
           onPatchProps={(patch) => onChange(normalizePatchedMeta(normalizedMeta, patch))}
           activeTab="props"
           showLogicSection={false}

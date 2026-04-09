@@ -20,6 +20,7 @@ function GatewayInspectorPropsContent({ context }: { context: InspectorTabRender
   if (gatewayInspector.onDocumentMetaChange) {
     return (
       <GatewayDocumentConfigPanel
+        fileId={gatewayInspector.fileId}
         meta={gatewayInspector.documentMeta}
         onChange={gatewayInspector.onDocumentMetaChange}
       />

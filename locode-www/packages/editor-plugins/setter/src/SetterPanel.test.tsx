@@ -101,6 +101,42 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalledWith({ logLevel: 7 });
   });
 
+  it('必填字段显示星号，外部字段错误会显示红框和错误文案', () => {
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: {
+        tableId: {
+          type: 'string',
+          default: '',
+          required: true,
+          description: '元数据表 ID',
+        },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'query-1',
+      component: 'Gateway.Query',
+      props: {
+        tableId: '',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        fieldErrors={{ tableId: '元数据查询 缺少必填配置：tableId' }}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByTitle('tableId')).toHaveTextContent('元数据表 *');
+    const input = screen.getByRole('textbox', { name: 'tableId' });
+    expect(input).toHaveClass('border-red-400/70');
+    expect(screen.getByText('元数据查询 缺少必填配置：tableId')).toBeInTheDocument();
+  });
+
   it('属性值偏离默认值时可一键重置为默认值', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
@@ -145,7 +181,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.blur(editor);
 
     expect(onPatchProps).not.toHaveBeenCalled();
-    expect(screen.getByText('属性值必须是object JSON')).toBeInTheDocument();
+    expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
   });
 
   it('allowExpression 的 boolean 遇到表达式时降级为文本输入', () => {

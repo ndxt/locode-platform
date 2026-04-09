@@ -582,6 +582,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     jsonValue: {
       type: 'any',
       default: '{}',
+      required: true,
       description: '根据描述语言生成一个新的数据集',
       setter: {
         type: 'textarea',
@@ -617,7 +618,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     columnName: textProp('兼容示例字段，循环节点ID', { default: '' }),
   },
   'Gateway.Query': {
-    tableId: textProp('元数据表ID, 必填', { default: '' }),
+    tableId: textProp('元数据表ID, 必填', { default: '', required: true }),
     queryType: enumProp('查询类别：get|list，默认get', gatewayQueryTypeOptions, { default: 'get', setter: 'enum' }),
     desensitize: booleanProp('结果是否脱敏处理，默认false', { default: false }),
     withChildrenDeep: numberProp('级联查询深度，仅 queryType=get 时有效，默认1', { default: 1 }),
@@ -643,19 +644,23 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     ),
   },
   'Gateway.Update': {
-    tableId: textProp('元数据表ID', { default: '' }),
+    tableId: textProp('元数据表ID', { default: '', required: true }),
     updateType: enumProp('修改类别', gatewayUpdateTypeOptions, {
       default: 'update',
       setter: 'enum',
     }),
     withChildrenDeep: numberProp('级联查询深度', { default: 0 }),
-    data: variableProp('待更新的数据集'),
+    data: {
+      ...variableProp('待更新的数据集'),
+      required: true,
+    },
   },
   'Gateway.SqlRun': {
-    databaseId: textProp('数据库ID', { default: '' }),
+    databaseId: textProp('数据库ID', { default: '', required: true }),
     runSql: {
       type: 'string',
       default: '',
+      required: true,
       description: '执行 SQL 或存储过程调用',
       setter: {
         type: 'textarea',
@@ -674,7 +679,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     },
   },
   'Gateway.CallModule': {
-    optApiId: textProp('子 API 的 ID', { default: '' }),
+    optApiId: textProp('子 API 的 ID', { default: '', required: true }),
     requestParams: {
       type: 'object',
       default: {},
@@ -688,6 +693,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     jsonValue: {
       type: 'any',
       default: '{}',
+      required: true,
       description: '根据描述语言生成新的数据集',
       setter: {
         type: 'textarea',
@@ -696,7 +702,10 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     },
   },
   'Gateway.Filter': {
-    data: variableProp('原始数据集变量'),
+    data: {
+      ...variableProp('原始数据集变量'),
+      required: true,
+    },
     filters: objectListProp(
       '过滤规则列表',
       [
@@ -717,11 +726,17 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     ),
   },
   'Gateway.Append': {
-    targetData: rightValueProp('目标数据集，指向需要添加派生字段的数据集'),
+    targetData: {
+      ...rightValueProp('目标数据集，指向需要添加派生字段的数据集'),
+      required: true,
+    },
     fieldMap: mapTableProp('派生字段映射关系，key 为字段名，value 为计算表达式'),
   },
   'Gateway.Check': {
-    targetData: rightValueProp('待校验的数据'),
+    targetData: {
+      ...rightValueProp('待校验的数据'),
+      required: true,
+    },
     appendResult: booleanProp('是否在源数据中追加校验结果', { default: false }),
     resultFieldName: textProp('校验结果属性标签 boolean 值', { default: '__check_rule_result' }),
     appendMsg: booleanProp('是否在源数据中追加校验结果描述', { default: false }),
@@ -751,6 +766,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     scriptText: {
       type: 'string',
       default: '',
+      required: true,
       description: 'js/python 脚本，必须包含 runOpt(var bizModel) 函数',
       setter: {
         type: 'textarea',

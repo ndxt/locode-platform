@@ -1160,6 +1160,7 @@ export function GatewayCanvas({
 
       {selectedConfigNode ? (
         <GatewayConfigPanel
+          fileId={documentId}
           selectedNode={selectedConfigNode}
           onUpdateConfig={handleUpdateNodeConfig}
           onClose={handleCloseNodeConfigPanel}

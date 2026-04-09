@@ -2,11 +2,13 @@ import React from 'react';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNode } from '../types';
 import { GatewayConfigPanel } from './GatewayConfigPanel';
 
 afterEach(() => {
   cleanup();
+  useDiagnosticStore.getState().clearAllDiagnostics();
 });
 
 function createGatewayNode(
@@ -200,5 +202,37 @@ describe('GatewayConfigPanel', () => {
     );
 
     expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
+  });
+
+  it('节点真实诊断会落到具体字段，并显示必填星号与错误文案', () => {
+    useDiagnosticStore.getState().replaceFileDiagnostics('gateway-api-1', {
+      gateway: [{
+        id: 'diag-table-id',
+        level: 'error',
+        code: 'GW_NODE_REQUIRED_query_tableId',
+        message: 'query 缺少必填配置：tableId',
+        file: { id: 'gateway-api-1', name: 'demo.api.json' },
+        anchors: {
+          fileId: 'gateway-api-1',
+          nodeId: 'node-query',
+          fieldKey: 'tableId',
+        },
+      }],
+    });
+
+    render(
+      <GatewayConfigPanel
+        fileId="gateway-api-1"
+        selectedNode={createGatewayNode('query', {
+          queryType: 'get',
+          tableId: '',
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTitle('tableId')).toHaveTextContent('元数据表 *');
+    expect(screen.getByRole('textbox', { name: 'tableId' })).toHaveClass('border-red-400/70');
+    expect(screen.getByText('query 缺少必填配置：tableId')).toBeInTheDocument();
   });
 });

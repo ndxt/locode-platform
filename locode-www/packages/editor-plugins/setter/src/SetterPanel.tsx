@@ -24,6 +24,7 @@ export interface SetterPanelProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   schema?: PageSchema;
+  fieldErrors?: Record<string, string | undefined>;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
@@ -40,6 +41,7 @@ export function SetterPanel({
   selectedNode,
   contract,
   schema,
+  fieldErrors,
   onPatchSchema,
   onPatchProps,
   onPatchColumns,
@@ -57,6 +59,7 @@ export function SetterPanel({
         {...(selectedNode ? { selectedNode } : {})}
         {...(contract ? { contract } : {})}
         {...(schema ? { schema } : {})}
+        {...(fieldErrors ? { fieldErrors } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
@@ -413,6 +416,7 @@ interface PropsSetterProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   schema?: PageSchema | undefined;
+  fieldErrors?: Record<string, string | undefined>;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
@@ -425,6 +429,7 @@ function PropsSetter({
   selectedNode,
   contract,
   schema,
+  fieldErrors = {},
   onPatchProps,
   onPatchColumns,
   onPatchLogic,
@@ -559,6 +564,7 @@ function PropsSetter({
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
+                fieldErrors={fieldErrors}
                 pluginContext={pluginContext}
                 currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
@@ -576,6 +582,7 @@ function PropsSetter({
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
+                fieldErrors={fieldErrors}
                 pluginContext={pluginContext}
                 currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
@@ -649,6 +656,7 @@ interface PropsGroupProps {
   schema?: PageSchema | undefined;
   drafts: Record<string, string>;
   errors: Record<string, string | undefined>;
+  fieldErrors: Record<string, string | undefined>;
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
   pluginContext?: PluginContext | undefined;
@@ -662,6 +670,7 @@ function PropsGroup({
   schema,
   drafts,
   errors,
+  fieldErrors,
   onChangeDraft,
   onCommit,
   pluginContext,
@@ -680,7 +689,7 @@ function PropsGroup({
             && !(typeof currentValue === 'string' && isExpressionLiteral(currentValue))
           );
           if (isFormItemRulesField) {
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <FormItemRulesField
@@ -695,7 +704,7 @@ function PropsGroup({
           const isFormItemNameField = selectedNode.component === 'Form.Item' && propName === 'name';
           if (isFormItemNameField) {
             const rawName = drafts[propName] ?? formatFormItemName(currentValue);
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <PropertyField
@@ -709,6 +718,7 @@ function PropsGroup({
                   onReset={() => onCommit(propName, propMeta, propMeta.default)}
                   {...(propMeta.description ? { description: propMeta.description } : {})}
                   {...(propMeta.required ? { required: true } : {})}
+                  {...(error ? { error } : {})}
                   onChange={(next) => {
                     if (typeof next === 'string') {
                       onChangeDraft(propName, next);
@@ -721,7 +731,6 @@ function PropsGroup({
                     onCommit(propName, propMeta, nextName);
                   }}
                 />
-                {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
               </div>
             );
           }
@@ -731,7 +740,7 @@ function PropsGroup({
           if (isModelFileIdField) {
             const fileOptions = pluginContext?.filesystem?.queryFileOptions?.('page') ?? [];
             const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <div className="flex items-center gap-1">
@@ -774,7 +783,7 @@ function PropsGroup({
           const isTableColumnsField = selectedNode.component === 'Table' && propName === 'columns';
           if (isTableColumnsField) {
             const nextColumns = Array.isArray(currentValue) ? currentValue : [];
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <TableColumnsField
@@ -787,7 +796,7 @@ function PropsGroup({
             );
           }
           if (isCustomStructuredSetter(propMeta)) {
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <ContractStructuredField
@@ -806,7 +815,7 @@ function PropsGroup({
           }
           const controlType = resolvePropControlType(propMeta, currentValue);
           const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
-          const error = errors[propName];
+          const error = errors[propName] ?? fieldErrors[propName];
 
           return (
             <div key={propName} className="flex flex-col gap-1">
@@ -829,6 +838,7 @@ function PropsGroup({
                 options={propMeta.enum}
                 {...(propMeta.description ? { description: propMeta.description } : {})}
                 {...(propMeta.required ? { required: true } : {})}
+                {...(error ? { error } : {})}
                 onChange={(next) => {
                   if (typeof next === 'string') {
                     onChangeDraft(propName, next);
@@ -836,7 +846,6 @@ function PropsGroup({
                 }}
                 onCommit={(next) => onCommit(propName, propMeta, next)}
               />
-              {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
             </div>
           );
         })}
@@ -2077,6 +2086,7 @@ interface PropertyFieldProps {
   isExpression?: boolean;
   required?: boolean;
   description?: string;
+  error?: string;
   canReset?: boolean;
   readOnly?: boolean;
   onReset?: () => void;
@@ -2095,6 +2105,7 @@ function PropertyField({
   isExpression = false,
   required = false,
   description,
+  error,
   canReset = false,
   readOnly = false,
   onReset,
@@ -2151,12 +2162,18 @@ function PropertyField({
       : ''
   );
   const useExpressionInput = isExpression && (controlType === 'input' || controlType === 'textarea');
+  const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
+    error ? 'text-red-500' : 'text-text-secondary'
+  }`;
+  const controlClassName = error
+    ? 'border-red-400/70 focus:border-red-500 focus:ring-red-500/20'
+    : 'border-border-ide focus:border-primary/50 focus:ring-primary/20';
   return (
     <div className="flex flex-col">
       <label
         htmlFor={inputId}
         title={propKey ?? label} // hover 显示英文 key
-        className="text-[10px] text-text-secondary uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden"
+        className={labelClassName}
       >
         <span className="truncate flex items-center gap-1">
           {displayLabel}
@@ -2203,7 +2220,7 @@ function PropertyField({
               onChange?.(event.target.checked);
               onCommit?.(event.target.checked);
             }}
-            className="size-4 accent-primary"
+            className={`size-4 accent-primary ${error ? 'ring-1 ring-red-400' : ''}`}
           />
         ) : null}
 
@@ -2220,7 +2237,7 @@ function PropertyField({
                 onCommit?.((event.target as HTMLInputElement).value);
               }
             }}
-            className={`flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -2245,7 +2262,7 @@ function PropertyField({
                 onCommit?.(expressionDraftRef.current);
               }
             }}
-            className={`flex-1 w-full min-w-0 ${
+            className={`flex-1 w-full min-w-0 ${error ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -2260,7 +2277,7 @@ function PropertyField({
             readOnly={readOnly}
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
-            className={`flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -2281,7 +2298,7 @@ function PropertyField({
               onChange?.(nextValue);
               onCommit?.(nextValue);
             }}
-            className="flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 appearance-none w-full min-w-0"
+            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 appearance-none w-full min-w-0 ${controlClassName}`}
           >
             {selectOptions.map((opt) => (
               <option key={opt.domValue} value={opt.domValue}>
@@ -2299,7 +2316,7 @@ function PropertyField({
             readOnly={readOnly}
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
-            className={`flex-1 min-h-[88px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+            className={`flex-1 min-h-[88px] bg-bg-canvas border rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -2319,12 +2336,13 @@ function PropertyField({
             onBlur={() => {
               onCommit?.(expressionDraftRef.current);
             }}
-            className={`flex-1 min-h-[88px] w-full min-w-0 ${
+            className={`flex-1 min-h-[88px] w-full min-w-0 ${error ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
         ) : null}
       </div>
+      {error ? <div className="mt-1 text-[11px] text-red-400">{error}</div> : null}
     </div>
   );
 }

@@ -2,12 +2,14 @@ import React from 'react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import { createGatewayInspectorPropsTab } from './GatewayInspectorPropsTab';
 import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-inspector-state';
 
 afterEach(() => {
   cleanup();
   clearGatewayInspectorState();
+  useDiagnosticStore.getState().clearAllDiagnostics();
 });
 
 describe('GatewayInspectorPropsTab', () => {
@@ -101,5 +103,45 @@ describe('GatewayInspectorPropsTab', () => {
     );
 
     expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
+  });
+
+  it('接口级真实诊断会落到具体字段，并显示必填星号与错误文案', () => {
+    useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
+      gateway: [{
+        id: 'diag-route-url',
+        level: 'error',
+        code: 'GW_META_ROUTE_REQUIRED',
+        message: 'HTTP 接口必须配置路由地址',
+        file: { id: 'api-1', name: 'demo.api.json' },
+        anchors: {
+          fileId: 'api-1',
+          fieldKey: 'routeUrl',
+        },
+      }],
+    });
+
+    setGatewayInspectorState({
+      fileId: 'api-1',
+      documentMeta: {
+        taskType: 'G',
+        routeUrl: '',
+        requestBodyType: 'obj',
+        logLevel: 1,
+        exitWhenError: false,
+      },
+      onDocumentMetaChange: vi.fn(),
+    });
+
+    const tab = createGatewayInspectorPropsTab();
+    render(
+      <>{tab.render({
+        selection: {},
+        editing: {},
+      })}</>,
+    );
+
+    expect(screen.getByTitle('routeUrl')).toHaveTextContent('路由地址 *');
+    expect(screen.getByRole('textbox', { name: 'routeUrl' })).toHaveClass('border-red-400/70');
+    expect(screen.getByText('HTTP 接口必须配置路由地址')).toBeInTheDocument();
   });
 });

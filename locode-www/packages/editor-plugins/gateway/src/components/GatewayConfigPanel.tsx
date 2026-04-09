@@ -1,11 +1,14 @@
 import React, { useCallback, useMemo } from 'react';
 import { Code, GitBranch, Play, Repeat, Square, Variable, X } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
+import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { SchemaNode } from '@shenbi/schema';
 import type { GatewayNode, GatewayNodeKind } from '../types';
 import { getBranchConditions, NODE_CONTRACTS } from '../types';
 
 export interface GatewayConfigPanelProps {
+  fileId?: string | undefined;
   selectedNode: GatewayNode | null;
   onUpdateConfig: (nodeId: string, config: Record<string, unknown>, patch?: { label?: string }) => void;
   onClose?: (() => void) | undefined;
@@ -61,6 +64,31 @@ function normalizeGatewayPatch(
   return nextPatch;
 }
 
+function buildFieldErrors(
+  diagnostics: EditorDiagnostic[],
+  nodeId?: string,
+): Record<string, string> {
+  if (!nodeId) {
+    return {};
+  }
+
+  const next: Record<string, string> = {};
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.level !== 'error') {
+      continue;
+    }
+    if (diagnostic.anchors?.nodeId !== nodeId) {
+      continue;
+    }
+    const fieldKey = diagnostic.anchors?.fieldKey;
+    if (!fieldKey || next[fieldKey]) {
+      continue;
+    }
+    next[fieldKey] = diagnostic.message;
+  }
+  return next;
+}
+
 const kindIcons: Partial<Record<GatewayNodeKind, React.ElementType>> = {
   start: Play,
   end: Square,
@@ -75,6 +103,7 @@ const kindIcons: Partial<Record<GatewayNodeKind, React.ElementType>> = {
 };
 
 export function GatewayConfigPanel({
+  fileId,
   selectedNode,
   onUpdateConfig,
   onClose,
@@ -90,6 +119,17 @@ export function GatewayConfigPanel({
   const contract = kind ? NODE_CONTRACTS[kind] : undefined;
   const nodeId = selectedNode?.id;
   const config = (selectedNode?.data?.config ?? {}) as Record<string, unknown>;
+  const diagnosticsVersion = useDiagnosticStore((state) => (
+    fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0
+  ));
+  const diagnostics = useMemo(
+    () => (fileId ? useDiagnosticStore.getState().getFileDiagnostics(fileId) : []),
+    [diagnosticsVersion, fileId],
+  );
+  const fieldErrors = useMemo(
+    () => buildFieldErrors(diagnostics, nodeId),
+    [diagnostics, nodeId],
+  );
 
   const setterNode = useMemo<SchemaNode | undefined>(() => {
     if (!selectedNode || !contract) {
@@ -167,6 +207,7 @@ export function GatewayConfigPanel({
         <SetterPanel
           selectedNode={setterNode}
           contract={contract}
+          fieldErrors={fieldErrors}
           onPatchProps={handlePatchProps}
           activeTab="props"
           showLogicSection={false}
