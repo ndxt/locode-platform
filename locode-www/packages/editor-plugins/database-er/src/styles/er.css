@@ -188,9 +188,10 @@
   background: transparent;
   border: none;
   color: inherit;
-  padding: 4px 56px 4px 2px;
+  padding: 4px 8px 4px 2px;
   cursor: pointer;
   text-align: left;
+  transition: padding-right 0.15s ease;
 }
 
 .database-sidebar__resource-main span {
@@ -218,6 +219,11 @@
 .database-group-panel__group-item:focus-within .database-sidebar__resource-actions {
   opacity: 1;
   pointer-events: auto;
+}
+
+.database-sidebar__resource-item:hover .database-sidebar__resource-main,
+.database-sidebar__resource-item:focus-within .database-sidebar__resource-main {
+  padding-right: 56px;
 }
 
 .database-sidebar__icon-button {
@@ -328,6 +334,12 @@
   color: inherit;
   cursor: pointer;
   text-align: left;
+  padding-right: 8px;
+  transition: padding-right 0.15s ease;
+}
+
+.database-group-panel__group-item:hover .database-group-panel__group-main,
+.database-group-panel__group-item:focus-within .database-group-panel__group-main {
   padding-right: 72px;
 }
 
