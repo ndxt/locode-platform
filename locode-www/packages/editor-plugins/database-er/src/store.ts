@@ -1,21 +1,35 @@
 import { create } from 'zustand';
-import type { DatabaseERDocument } from './types';
+import type { DatabaseCompareResult, DatabaseERDocument, SchemaStatus } from './types';
 import { ALL_DATABASE_GROUP_ID } from './document';
 
 interface DatabaseErState {
   activeDatabaseId: string | undefined;
   documentsByFileId: Record<string, DatabaseERDocument>;
   selectedGroupByFileId: Record<string, string>;
+  compareResultsByFileId: Record<string, DatabaseCompareResult>;
+  comparePanelOpenByFileId: Record<string, boolean>;
+  compareFiltersByFileId: Record<string, SchemaStatus[]>;
+  focusedCompareTableByFileId: Record<string, string | undefined>;
   setActiveDatabaseId: (fileId: string | undefined) => void;
   setDocument: (fileId: string, document: DatabaseERDocument) => void;
   removeDocument: (fileId: string) => void;
   setSelectedGroup: (fileId: string, groupId: string) => void;
+  setCompareResult: (fileId: string, result: DatabaseCompareResult) => void;
+  setComparePanelOpen: (fileId: string, open: boolean) => void;
+  setCompareFilters: (fileId: string, filters: SchemaStatus[]) => void;
+  setFocusedCompareTable: (fileId: string, tableName: string | undefined) => void;
 }
+
+const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = ['synced', 'remote_only', 'local_only', 'different'];
 
 export const useDatabaseErStore = create<DatabaseErState>((set) => ({
   activeDatabaseId: undefined,
   documentsByFileId: {},
   selectedGroupByFileId: {},
+  compareResultsByFileId: {},
+  comparePanelOpenByFileId: {},
+  compareFiltersByFileId: {},
+  focusedCompareTableByFileId: {},
   setActiveDatabaseId: (fileId) => {
     set({ activeDatabaseId: fileId });
   },
@@ -31,6 +45,12 @@ export const useDatabaseErStore = create<DatabaseErState>((set) => ({
             ...state.selectedGroupByFileId,
             [fileId]: ALL_DATABASE_GROUP_ID,
           },
+      compareFiltersByFileId: state.compareFiltersByFileId[fileId]
+        ? state.compareFiltersByFileId
+        : {
+            ...state.compareFiltersByFileId,
+            [fileId]: DEFAULT_COMPARE_FILTERS,
+          },
     }));
   },
   removeDocument: (fileId) => {
@@ -39,10 +59,22 @@ export const useDatabaseErStore = create<DatabaseErState>((set) => ({
       delete nextDocuments[fileId];
       const nextGroups = { ...state.selectedGroupByFileId };
       delete nextGroups[fileId];
+      const nextCompareResults = { ...state.compareResultsByFileId };
+      delete nextCompareResults[fileId];
+      const nextComparePanel = { ...state.comparePanelOpenByFileId };
+      delete nextComparePanel[fileId];
+      const nextCompareFilters = { ...state.compareFiltersByFileId };
+      delete nextCompareFilters[fileId];
+      const nextFocusedCompareTable = { ...state.focusedCompareTableByFileId };
+      delete nextFocusedCompareTable[fileId];
       return {
         activeDatabaseId: state.activeDatabaseId === fileId ? undefined : state.activeDatabaseId,
         documentsByFileId: nextDocuments,
         selectedGroupByFileId: nextGroups,
+        compareResultsByFileId: nextCompareResults,
+        comparePanelOpenByFileId: nextComparePanel,
+        compareFiltersByFileId: nextCompareFilters,
+        focusedCompareTableByFileId: nextFocusedCompareTable,
       };
     });
   },
@@ -51,6 +83,48 @@ export const useDatabaseErStore = create<DatabaseErState>((set) => ({
       selectedGroupByFileId: {
         ...state.selectedGroupByFileId,
         [fileId]: groupId,
+      },
+    }));
+  },
+  setCompareResult: (fileId, result) => {
+    set((state) => ({
+      compareResultsByFileId: {
+        ...state.compareResultsByFileId,
+        [fileId]: result,
+      },
+      comparePanelOpenByFileId: {
+        ...state.comparePanelOpenByFileId,
+        [fileId]: true,
+      },
+      compareFiltersByFileId: state.compareFiltersByFileId[fileId]
+        ? state.compareFiltersByFileId
+        : {
+            ...state.compareFiltersByFileId,
+            [fileId]: DEFAULT_COMPARE_FILTERS,
+          },
+    }));
+  },
+  setComparePanelOpen: (fileId, open) => {
+    set((state) => ({
+      comparePanelOpenByFileId: {
+        ...state.comparePanelOpenByFileId,
+        [fileId]: open,
+      },
+    }));
+  },
+  setCompareFilters: (fileId, filters) => {
+    set((state) => ({
+      compareFiltersByFileId: {
+        ...state.compareFiltersByFileId,
+        [fileId]: filters,
+      },
+    }));
+  },
+  setFocusedCompareTable: (fileId, tableName) => {
+    set((state) => ({
+      focusedCompareTableByFileId: {
+        ...state.focusedCompareTableByFileId,
+        [fileId]: tableName,
       },
     }));
   },

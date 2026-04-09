@@ -1,0 +1,173 @@
+import React, { useMemo } from 'react';
+import { Download, GitCompareArrows, Upload, X } from 'lucide-react';
+import type { DatabaseCompareResult, SchemaStatus, TableCompareState } from '../types';
+import '../styles/er.css';
+
+export interface DiffOverviewDrawerProps {
+  compareResult: DatabaseCompareResult | undefined;
+  open: boolean;
+  focusedTableName: string | undefined;
+  filters: SchemaStatus[];
+  onClose: () => void;
+  onFiltersChange: (filters: SchemaStatus[]) => void;
+  onFocusTable: (tableName: string) => void;
+  onDiffTable: (tableName: string) => void;
+  onPullTable: (tableName: string) => void;
+  onPushTable: (tableName: string) => void;
+  onPullAll: () => void;
+  onPushAll: () => void;
+}
+
+const FILTER_OPTIONS: Array<{ value: SchemaStatus; label: string }> = [
+  { value: 'synced', label: '已同步' },
+  { value: 'remote_only', label: '真实库仅有' },
+  { value: 'local_only', label: 'ER仅有' },
+  { value: 'different', label: '已差异' },
+];
+
+function getStatusLabel(status: SchemaStatus) {
+  switch (status) {
+    case 'remote_only':
+      return '真实库仅有';
+    case 'local_only':
+      return 'ER仅有';
+    case 'different':
+      return '已差异';
+    default:
+      return '已同步';
+  }
+}
+
+function getOriginLabel(source: TableCompareState['source']) {
+  switch (source) {
+    case 'remote':
+      return '来源：真实库';
+    case 'local':
+      return '来源：ER';
+    default:
+      return '来源：双端';
+  }
+}
+
+export function DiffOverviewDrawer({
+  compareResult,
+  open,
+  focusedTableName,
+  filters,
+  onClose,
+  onFiltersChange,
+  onFocusTable,
+  onDiffTable,
+  onPullTable,
+  onPushTable,
+  onPullAll,
+  onPushAll,
+}: DiffOverviewDrawerProps) {
+  const visibleTables = useMemo(() => {
+    if (!compareResult) {
+      return [];
+    }
+    return compareResult.tables.filter((table) => filters.includes(table.status));
+  }, [compareResult, filters]);
+
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <aside className="er-diff-drawer">
+      <div className="er-diff-drawer__header">
+        <div>
+          <h3 className="er-diff-drawer__title">差异总览</h3>
+          <p className="er-diff-drawer__subtitle">
+            {compareResult ? `最近扫描：${new Date(compareResult.scannedAt).toLocaleString()}` : '点击 Diff 开始对比真实库'}
+          </p>
+        </div>
+        <button type="button" className="er-diff-drawer__close" onClick={onClose}>
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="er-diff-drawer__toolbar">
+        <button type="button" className="er-diff-drawer__action" onClick={onPullAll}>
+          <Download size={14} />
+          <span>同步全部</span>
+        </button>
+        <button type="button" className="er-diff-drawer__action er-diff-drawer__action--primary" onClick={onPushAll}>
+          <Upload size={14} />
+          <span>发布全部</span>
+        </button>
+      </div>
+
+      <div className="er-diff-drawer__filters">
+        {FILTER_OPTIONS.map((option) => {
+          const active = filters.includes(option.value);
+          return (
+            <button
+              key={option.value}
+              type="button"
+              className={`er-diff-drawer__filter ${active ? 'er-diff-drawer__filter--active' : ''}`}
+              onClick={() => {
+                const nextFilters = active
+                  ? filters.filter((item) => item !== option.value)
+                  : [...filters, option.value];
+                onFiltersChange(nextFilters.length > 0 ? nextFilters : [option.value]);
+              }}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {!compareResult ? (
+        <div className="er-diff-drawer__empty">尚未执行 Diff，暂无对比结果。</div>
+      ) : visibleTables.length === 0 ? (
+        <div className="er-diff-drawer__empty">当前筛选下没有差异项。</div>
+      ) : (
+        <div className="er-diff-drawer__list">
+          {visibleTables.map((table) => (
+            <section
+              key={table.tableName}
+              className={`er-diff-drawer__card ${focusedTableName === table.tableName ? 'er-diff-drawer__card--focused' : ''}`}
+            >
+              <div className="er-diff-drawer__card-header">
+                <div>
+                  <div className="er-diff-drawer__card-title-row">
+                    <strong className="er-diff-drawer__card-title">{table.tableName}</strong>
+                    <span className={`er-status-badge er-status-badge--${table.status}`}>{getStatusLabel(table.status)}</span>
+                  </div>
+                  <div className="er-diff-drawer__card-meta">{getOriginLabel(table.source)}</div>
+                </div>
+                <div className="er-diff-drawer__card-actions">
+                  <button type="button" className="er-diff-drawer__icon" title="查看差异" onClick={() => onDiffTable(table.tableName)}>
+                    <GitCompareArrows size={14} />
+                  </button>
+                  <button type="button" className="er-diff-drawer__icon" title="同步该表" onClick={() => onPullTable(table.tableName)}>
+                    <Download size={14} />
+                  </button>
+                  <button type="button" className="er-diff-drawer__icon" title="发布该表" onClick={() => onPushTable(table.tableName)}>
+                    <Upload size={14} />
+                  </button>
+                </div>
+              </div>
+
+              <button type="button" className="er-diff-drawer__locate" onClick={() => onFocusTable(table.tableName)}>
+                定位到画布
+              </button>
+
+              <div className="er-diff-drawer__column-list">
+                {table.columns.map((column) => (
+                  <div key={`${table.tableName}-${column.columnName}`} className="er-diff-drawer__column-row">
+                    <span className="er-diff-drawer__column-name">{column.columnName}</span>
+                    <span className={`er-status-badge er-status-badge--${column.status}`}>{getStatusLabel(column.status)}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </aside>
+  );
+}

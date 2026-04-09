@@ -10,13 +10,32 @@ import {
   applyNodeChanges,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import {
+  getPluginFeedbackAccess,
+  type CanvasRendererRenderContext,
+} from '@shenbi/editor-plugin-api';
 import {
   CanvasToolRail,
   CanvasZoomHud,
   type CanvasToolMode,
 } from '@shenbi/editor-ui';
-import { Focus, LayoutDashboard, LocateFixed, PlusSquare } from 'lucide-react';
+import {
+  Download,
+  Focus,
+  GitCompareArrows,
+  LayoutDashboard,
+  LocateFixed,
+  PlusSquare,
+  Upload,
+} from 'lucide-react';
+import {
+  applyPullToDocument,
+  applyPushToRemoteSnapshot,
+  buildDisplayNodes,
+  compareDatabaseSchemas,
+  createMockRemoteSnapshot,
+  getRemoteProjectionNodeId,
+} from '../compare';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
   ALL_DATABASE_GROUP_ID,
@@ -24,12 +43,15 @@ import {
   normalizeDatabaseDocument,
 } from '../document';
 import { TableNode } from '../nodes/TableNode';
+import { DiffOverviewDrawer } from '../panels/DiffOverviewDrawer';
 import { TableManager } from '../panels/TableManager';
 import { useDatabaseErStore } from '../store';
 import type {
   ColumnDef,
+  DatabaseCompareResult,
   DatabaseERDocument,
   RelationEdge as TypedRelationEdge,
+  SchemaStatus,
   TableNode as TypedTableNode,
 } from '../types';
 import { buildErMinimapModel } from './er-minimap';
@@ -47,6 +69,8 @@ const ER_EDGE_TYPES = {
   relation: RelationEdge,
 };
 
+const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = ['synced', 'remote_only', 'local_only', 'different'];
+
 function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
   return changes.filter((change) => change.type !== 'select');
 }
@@ -59,53 +83,19 @@ function hasPersistentEdgeChanges(changes: readonly { type: string }[]) {
   return changes.some((change) => change.type !== 'select');
 }
 
-function generateGlobalDDL(nodes: TypedTableNode[]): string[] {
-  const statements: string[] = [];
-
-  for (const node of nodes) {
-    const { tableName, columns, syncState } = node.data;
-
-    if (syncState === 'added') {
-      let ddl = `CREATE TABLE ${tableName} (\n`;
-      const parts: string[] = [];
-      for (const col of columns) {
-        let line = `  ${col.name} ${col.type}`;
-        if (col.notNull || col.isPrimaryKey) line += ' NOT NULL';
-        if (col.autoIncrement) line += ' AUTO_INCREMENT';
-        if (col.defaultValue) line += ` DEFAULT '${col.defaultValue}'`;
-        if (col.comment) line += ` COMMENT '${col.comment}'`;
-        if (col.isPrimaryKey) line += ' PRIMARY KEY';
-        parts.push(line);
-      }
-      ddl += `${parts.join(',\n')}\n);`;
-      statements.push(ddl);
-      continue;
-    }
-
-    for (const col of columns) {
-      if (col.syncState === 'added') {
-        let def = `ALTER TABLE ${tableName} ADD COLUMN ${col.name} ${col.type}`;
-        if (col.notNull) def += ' NOT NULL';
-        if (col.defaultValue) def += ` DEFAULT '${col.defaultValue}'`;
-        if (col.comment) def += ` COMMENT '${col.comment}'`;
-        statements.push(`${def};`);
-      } else if (col.syncState === 'modified') {
-        statements.push(`ALTER TABLE ${tableName} MODIFY COLUMN ${col.name} ${col.type};`);
-      } else if (col.syncState === 'deleted') {
-        statements.push(`ALTER TABLE ${tableName} DROP COLUMN ${col.name};`);
-      }
-    }
+function scopeCompareResult(compareResult: DatabaseCompareResult, tableName?: string): DatabaseCompareResult {
+  if (!tableName) {
+    return compareResult;
   }
-
-  return statements;
-}
-
-function getDDLColor(line: string): string {
-  if (line.startsWith('CREATE')) return '#52c41a';
-  if (line.includes('ADD COLUMN')) return '#52c41a';
-  if (line.includes('MODIFY')) return '#faad14';
-  if (line.includes('DROP')) return '#f5222d';
-  return '#d4d4d4';
+  const tables = compareResult.tables.filter((table) => table.tableName === tableName);
+  const pushPreview = compareResult.pushPreview.filter((line) => line.includes(tableName));
+  const pullPreview = compareResult.pullPreview.filter((line) => line.includes(tableName));
+  return {
+    ...compareResult,
+    tables,
+    pushPreview,
+    pullPreview,
+  };
 }
 
 function autoLayout(nodes: TypedTableNode[]): TypedTableNode[] {
@@ -147,19 +137,38 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [isViewportPanning, setIsViewportPanning] = useState(false);
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [syncPreviewVisible, setSyncPreviewVisible] = useState(false);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(null);
+  const feedbackAccess = useMemo(
+    () => (context.environment.pluginContext ? getPluginFeedbackAccess(context.environment.pluginContext) : undefined),
+    [context.environment.pluginContext],
+  );
 
   const currentDocument = useDatabaseErStore((state) => (
     hasFileId ? state.documentsByFileId[fileId] : undefined
+  ));
+  const compareResult = useDatabaseErStore((state) => (
+    hasFileId ? state.compareResultsByFileId[fileId] : undefined
+  ));
+  const comparePanelOpen = useDatabaseErStore((state) => (
+    hasFileId ? Boolean(state.comparePanelOpenByFileId[fileId]) : false
+  ));
+  const compareFilters = useDatabaseErStore((state) => (
+    hasFileId ? (state.compareFiltersByFileId[fileId] ?? DEFAULT_COMPARE_FILTERS) : DEFAULT_COMPARE_FILTERS
+  ));
+  const focusedCompareTable = useDatabaseErStore((state) => (
+    hasFileId ? state.focusedCompareTableByFileId[fileId] : undefined
   ));
   const selectedGroupId = useDatabaseErStore((state) => (
     hasFileId ? (state.selectedGroupByFileId[fileId] ?? ALL_DATABASE_GROUP_ID) : ALL_DATABASE_GROUP_ID
   ));
   const setDocument = useDatabaseErStore((state) => state.setDocument);
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
+  const setCompareResult = useDatabaseErStore((state) => state.setCompareResult);
+  const setComparePanelOpen = useDatabaseErStore((state) => state.setComparePanelOpen);
+  const setCompareFilters = useDatabaseErStore((state) => state.setCompareFilters);
+  const setFocusedCompareTable = useDatabaseErStore((state) => state.setFocusedCompareTable);
 
   useEffect(() => {
     setActiveDatabaseId(hasFileId ? fileId : undefined);
@@ -185,9 +194,17 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [context.document]);
 
   const document = currentDocument ?? normalizeDatabaseDocument(context.content, fallbackName);
-  const visibleGraph = useMemo(
+  const editableVisibleGraph = useMemo(
     () => getVisibleDatabaseGraph(document, selectedGroupId),
     [document, selectedGroupId],
+  );
+  const displayDocument = useMemo<DatabaseERDocument>(() => ({
+    ...document,
+    nodes: buildDisplayNodes(document, compareResult),
+  }), [compareResult, document]);
+  const visibleGraph = useMemo(
+    () => getVisibleDatabaseGraph(displayDocument, selectedGroupId),
+    [displayDocument, selectedGroupId],
   );
   const visibleNodeIds = useMemo(
     () => new Set(visibleGraph.nodes.map((node) => node.id)),
@@ -213,29 +230,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     return edgeIds;
   }, [hoveredColumn, hoveredEdgeId, visibleGraph.edges]);
   const hasHoverFocus = emphasizedEdgeIds.size > 0;
-  const interactiveNodes = useMemo<TypedTableNode[]>(() => visibleGraph.nodes.map((node): TypedTableNode => ({
-    ...node,
-    data: {
-      ...node.data,
-      highlightedColumnName: hoveredColumn?.nodeId === node.id ? hoveredColumn.columnName : null,
-      onHoverColumn: (columnName: string | null) => {
-        setHoveredColumn(columnName ? { nodeId: node.id, columnName } : null);
-      },
-    },
-  })), [hoveredColumn, visibleGraph.nodes]);
-  const interactiveEdges = useMemo<TypedRelationEdge[]>(() => visibleGraph.edges.map((edge): TypedRelationEdge => ({
-    ...edge,
-    data: {
-      ...edge.data,
-      isEmphasized: emphasizedEdgeIds.has(edge.id),
-      isDimmed: hasHoverFocus && !emphasizedEdgeIds.has(edge.id),
-    },
-  })), [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges]);
-  const selectedVisibleNodes = useMemo(() => (
-    selectedNodeId && visibleNodeIds.has(selectedNodeId)
-      ? interactiveNodes.filter((node) => node.id === selectedNodeId)
-      : []
-  ), [interactiveNodes, selectedNodeId, visibleNodeIds]);
   const selectedGroupName = useMemo(() => (
     selectedGroupId === ALL_DATABASE_GROUP_ID
       ? '全部'
@@ -273,6 +267,122 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       context.document?.markDirty(true);
     }
   }, [context.document, fileId, hasFileId, setDocument]);
+
+  const runDiff = useCallback((tableName?: string) => {
+    if (!hasFileId) {
+      return undefined;
+    }
+    const remoteSnapshot = compareResult?.remoteSnapshot ?? createMockRemoteSnapshot(document);
+    const nextResult = compareDatabaseSchemas(document, remoteSnapshot);
+    setCompareResult(fileId, nextResult);
+    setComparePanelOpen(fileId, true);
+    setFocusedCompareTable(fileId, tableName);
+    return nextResult;
+  }, [compareResult?.remoteSnapshot, document, fileId, hasFileId, setComparePanelOpen, setCompareResult, setFocusedCompareTable]);
+
+  const focusTableOnCanvas = useCallback((tableName: string) => {
+    if (!hasFileId) {
+      return;
+    }
+    const localNode = document.nodes.find((node) => node.data.tableName === tableName);
+    const targetNodeId = localNode?.id ?? getRemoteProjectionNodeId(tableName);
+    setSelectedNodeId(targetNodeId);
+    setFocusedCompareTable(fileId, tableName);
+    void reactFlowInstance.current?.fitView({
+      nodes: [{ id: targetNodeId }],
+      padding: 0.3,
+      duration: 180,
+      minZoom: 0.4,
+      maxZoom: 1.25,
+    });
+  }, [document.nodes, fileId, hasFileId, setFocusedCompareTable]);
+
+  const executePull = useCallback((tableName?: string) => {
+    if (!hasFileId) {
+      return;
+    }
+    const baseResult = runDiff(tableName);
+    if (!baseResult) {
+      return;
+    }
+    const scopedResult = scopeCompareResult(baseResult, tableName);
+    const nextDocument = applyPullToDocument(document, scopedResult);
+    replaceDocument(nextDocument);
+    const refreshedResult = compareDatabaseSchemas(nextDocument, baseResult.remoteSnapshot);
+    setCompareResult(fileId, refreshedResult);
+    setComparePanelOpen(fileId, true);
+    setFocusedCompareTable(fileId, tableName);
+    feedbackAccess?.notifications?.success?.(tableName ? `已同步表「${tableName}」` : '已从真实库同步 ER 结构');
+  }, [
+    document,
+    feedbackAccess,
+    fileId,
+    hasFileId,
+    replaceDocument,
+    runDiff,
+    setComparePanelOpen,
+    setCompareResult,
+    setFocusedCompareTable,
+  ]);
+
+  const executePush = useCallback((tableName?: string) => {
+    if (!hasFileId) {
+      return;
+    }
+    const baseResult = runDiff(tableName);
+    if (!baseResult) {
+      return;
+    }
+    const scopedResult = scopeCompareResult(baseResult, tableName);
+    const nextRemoteSnapshot = applyPushToRemoteSnapshot(document, baseResult.remoteSnapshot, scopedResult);
+    const refreshedResult = compareDatabaseSchemas(document, nextRemoteSnapshot);
+    setCompareResult(fileId, refreshedResult);
+    setComparePanelOpen(fileId, true);
+    setFocusedCompareTable(fileId, tableName);
+    feedbackAccess?.notifications?.success?.(tableName ? `已发布表「${tableName}」` : '已将 ER 变更发布到真实库');
+  }, [
+    document,
+    feedbackAccess,
+    fileId,
+    hasFileId,
+    runDiff,
+    setComparePanelOpen,
+    setCompareResult,
+    setFocusedCompareTable,
+  ]);
+
+  const interactiveNodes = useMemo<TypedTableNode[]>(() => visibleGraph.nodes.map((node): TypedTableNode => ({
+    ...node,
+    data: {
+      ...node.data,
+      highlightedColumnName: hoveredColumn?.nodeId === node.id ? hoveredColumn.columnName : null,
+      onHoverColumn: (columnName: string | null) => {
+        setHoveredColumn(columnName ? { nodeId: node.id, columnName } : null);
+      },
+      onDiffTable: () => {
+        runDiff(node.data.tableName);
+      },
+      onPullTable: () => {
+        executePull(node.data.tableName);
+      },
+      onPushTable: () => {
+        executePush(node.data.tableName);
+      },
+    },
+  })), [executePull, executePush, hoveredColumn, runDiff, visibleGraph.nodes]);
+  const interactiveEdges = useMemo<TypedRelationEdge[]>(() => visibleGraph.edges.map((edge): TypedRelationEdge => ({
+    ...edge,
+    data: {
+      ...edge.data,
+      isEmphasized: emphasizedEdgeIds.has(edge.id),
+      isDimmed: hasHoverFocus && !emphasizedEdgeIds.has(edge.id),
+    },
+  })), [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges]);
+  const selectedVisibleNodes = useMemo(() => (
+    selectedNodeId && visibleNodeIds.has(selectedNodeId)
+      ? interactiveNodes.filter((node) => node.id === selectedNodeId)
+      : []
+  ), [interactiveNodes, selectedNodeId, visibleNodeIds]);
 
   useEffect(() => {
     const instance = reactFlowInstance.current;
@@ -384,7 +494,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     if (nonSelectionChanges.length === 0) {
       return;
     }
-    const nextVisibleNodes = applyNodeChanges(nonSelectionChanges, visibleGraph.nodes) as TypedTableNode[];
+    const nextVisibleNodes = applyNodeChanges(nonSelectionChanges, editableVisibleGraph.nodes) as TypedTableNode[];
     const nextVisibleNodeMap = new Map(nextVisibleNodes.map((node: TypedTableNode) => [node.id, node]));
     const nextDocument = {
       ...document,
@@ -396,21 +506,21 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
       context.document?.markDirty(true);
     }
-  }, [context.document, document, fileId, replaceDocument, setDocument, visibleGraph.nodes]);
+  }, [context.document, document, editableVisibleGraph.nodes, fileId, replaceDocument, setDocument]);
 
   const onEdgesChange: OnEdgesChange<TypedRelationEdge> = useCallback((changes) => {
     const nonSelectionChanges = getNonSelectionChanges(changes);
     if (nonSelectionChanges.length === 0) {
       return;
     }
-    const nextVisibleEdges = applyEdgeChanges(nonSelectionChanges, visibleGraph.edges) as TypedRelationEdge[];
+    const nextVisibleEdges = applyEdgeChanges(nonSelectionChanges, editableVisibleGraph.edges) as TypedRelationEdge[];
     const nextVisibleEdgeMap = new Map(nextVisibleEdges.map((edge: TypedRelationEdge) => [edge.id, edge]));
     const nextDocument = {
       ...document,
       edges: document.edges
         .filter((edge: TypedRelationEdge) => (
           nextVisibleEdgeMap.has(edge.id)
-          || !visibleGraph.edges.some((item: TypedRelationEdge) => item.id === edge.id)
+          || !editableVisibleGraph.edges.some((item: TypedRelationEdge) => item.id === edge.id)
         ))
         .map((edge: TypedRelationEdge) => nextVisibleEdgeMap.get(edge.id) ?? edge),
     };
@@ -420,7 +530,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
       context.document?.markDirty(true);
     }
-  }, [context.document, document, fileId, replaceDocument, setDocument, visibleGraph.edges]);
+  }, [context.document, document, editableVisibleGraph.edges, fileId, replaceDocument, setDocument]);
 
   const onConnect = useCallback((connection: Connection) => {
     setPendingConnection(connection);
@@ -587,7 +697,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [document, replaceDocument]);
 
   const handleAutoLayout = () => {
-    const nextVisibleNodes = autoLayout(visibleGraph.nodes);
+    const nextVisibleNodes = autoLayout(editableVisibleGraph.nodes);
     const nextVisibleNodeMap = new Map(
       nextVisibleNodes.map((node: TypedTableNode) => [node.id, node.position]),
     );
@@ -637,7 +747,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     handleFitCurrentView,
     handleFocusSelection,
     selectedVisibleNodes.length,
-    visibleGraph.nodes.length,
+    editableVisibleGraph.nodes.length,
   ]);
 
   const selectedNode = useMemo(() => (
@@ -646,8 +756,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       : null
   ), [document.nodes, selectedNodeId]);
 
-  const syncDDL = useMemo(() => generateGlobalDDL(document.nodes), [document.nodes]);
-  const hasPendingChanges = syncDDL.length > 0;
+  const pushPreviewCount = compareResult?.pushPreview.length ?? 0;
+  const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
+  const activeDiffCount = compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
 
   return (
     <div
@@ -671,19 +782,37 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             <PlusSquare size={16} />
             <span>新建表</span>
           </button>
+          <button type="button" className="er-canvas__secondary-button" onClick={() => runDiff()}>
+            <GitCompareArrows size={16} />
+            <span>Diff</span>
+          </button>
+          <button type="button" className="er-canvas__secondary-button" onClick={() => executePull()}>
+            <Download size={16} />
+            <span>同步</span>
+          </button>
+          <button
+            type="button"
+            className={`er-canvas__sync-button${pushPreviewCount > 0 ? ' er-canvas__sync-button--active' : ''}`}
+            onClick={() => executePush()}
+          >
+            <Upload size={16} />
+            <span>发布{pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}</span>
+          </button>
         </div>
         <div className="er-canvas__toolbar er-canvas__toolbar--right">
           <span className="er-canvas__group-label">当前分组：{selectedGroupName}</span>
-          {hasPendingChanges ? (
-            <span className="er-canvas__pending-badge">{syncDDL.length} 项变更待同步</span>
+          {compareResult ? (
+            <span className="er-canvas__pending-badge">
+              {activeDiffCount} 项差异 / {pullPreviewCount} 项可同步 / {pushPreviewCount} 项可发布
+            </span>
           ) : null}
           <button
             type="button"
-            className={`er-canvas__sync-button${hasPendingChanges ? ' er-canvas__sync-button--active' : ''}`}
-            onClick={() => setSyncPreviewVisible(true)}
-            disabled={!hasPendingChanges}
+            className={`er-canvas__secondary-button${comparePanelOpen ? ' er-canvas__secondary-button--active' : ''}`}
+            onClick={() => setComparePanelOpen(fileId, !comparePanelOpen)}
+            disabled={!hasFileId}
           >
-            同步到数据库 {hasPendingChanges ? `(${syncDDL.length})` : ''}
+            差异面板
           </button>
         </div>
       </div>
@@ -824,70 +953,29 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         </div>
       )}
 
-      {syncPreviewVisible && (
-        <div
-          style={{
-            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-            background: 'rgba(0,0,0,0.5)', zIndex: 1000,
-            display: 'flex', justifyContent: 'center', alignItems: 'center',
-          }}
-        >
-          <div
-            style={{
-              background: 'var(--color-surface)', width: '640px', maxHeight: '80%',
-              borderRadius: '8px', padding: '24px',
-              display: 'flex', flexDirection: 'column', gap: '16px',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
-            }}
-          >
-            <h2 style={{ margin: 0, fontSize: '18px' }}>全局同步验证</h2>
-            <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: '13px' }}>
-              以下 {syncDDL.length} 条 DDL 语句将被执行以同步画布变更到目标数据库。
-            </p>
-            <div
-              style={{
-                background: '#1e1e1e', color: '#d4d4d4', fontFamily: 'monospace',
-                padding: '16px', borderRadius: '4px', flex: 1,
-                minHeight: '160px', maxHeight: '300px', overflowY: 'auto',
-                fontSize: '12px', lineHeight: '1.6',
-              }}
-            >
-              <div style={{ color: '#6a9955', marginBottom: '8px' }}>-- AUTO GENERATED SYNC SCRIPT</div>
-              {syncDDL.length === 0 ? (
-                <div style={{ color: '#6a9955' }}>-- No pending changes detected.</div>
-              ) : (
-                syncDDL.map((line, index) => (
-                  <div key={index} style={{ color: getDDLColor(line), whiteSpace: 'pre-wrap', marginBottom: '4px' }}>
-                    {line}
-                  </div>
-                ))
-              )}
-              <div style={{ color: '#6a9955', marginTop: '8px' }}>-- END OF SCRIPT</div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-              <button
-                onClick={() => setSyncPreviewVisible(false)}
-                style={{
-                  padding: '8px 16px', background: 'transparent',
-                  border: '1px solid var(--color-border)', color: 'var(--color-text)',
-                  borderRadius: '4px', cursor: 'pointer',
-                }}
-              >
-                取消
-              </button>
-              <button
-                onClick={() => setSyncPreviewVisible(false)}
-                style={{
-                  padding: '8px 16px', background: '#52c41a', border: 'none',
-                  color: '#fff', borderRadius: '4px', cursor: 'pointer', fontWeight: 600,
-                }}
-              >
-                确认执行落库
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DiffOverviewDrawer
+        compareResult={compareResult}
+        open={comparePanelOpen}
+        focusedTableName={focusedCompareTable}
+        filters={compareFilters}
+        onClose={() => setComparePanelOpen(fileId, false)}
+        onFiltersChange={(filters) => setCompareFilters(fileId, filters)}
+        onFocusTable={focusTableOnCanvas}
+        onDiffTable={(tableName) => {
+          runDiff(tableName);
+          focusTableOnCanvas(tableName);
+        }}
+        onPullTable={(tableName) => {
+          executePull(tableName);
+          focusTableOnCanvas(tableName);
+        }}
+        onPushTable={(tableName) => {
+          executePush(tableName);
+          focusTableOnCanvas(tableName);
+        }}
+        onPullAll={() => executePull()}
+        onPushAll={() => executePush()}
+      />
 
       {selectedNode ? (
         <TableManager

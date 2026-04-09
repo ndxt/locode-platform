@@ -3,6 +3,7 @@ import type { Node, Edge } from '@xyflow/react';
 export type SyncState = 'added' | 'modified' | 'deleted' | 'synced';
 export type RelationType = '1:1' | '1:N' | 'N:1' | 'N:N';
 export type DatabaseType = 'generic' | 'mysql' | 'oracle' | 'postgresql' | 'sqlserver';
+export type SchemaStatus = 'synced' | 'remote_only' | 'local_only' | 'different';
 
 export interface ColumnDef {
   name: string;
@@ -14,6 +15,7 @@ export interface ColumnDef {
   autoIncrement?: boolean;
   defaultValue?: string;
   syncState?: SyncState;
+  schemaStatus?: SchemaStatus;
 }
 
 export interface TableNodeData extends Record<string, unknown> {
@@ -21,8 +23,14 @@ export interface TableNodeData extends Record<string, unknown> {
   columns: ColumnDef[];
   groupId?: string;
   syncState?: SyncState;
+  schemaStatus?: SchemaStatus;
+  statusOrigin?: 'remote' | 'local' | 'both';
+  isRemoteProjection?: boolean;
   highlightedColumnName?: string | null;
   onHoverColumn?: (columnName: string | null) => void;
+  onDiffTable?: () => void;
+  onPullTable?: () => void;
+  onPushTable?: () => void;
 }
 
 export interface TableNode extends Node<TableNodeData> {
@@ -43,6 +51,48 @@ export interface DatabaseGroup {
   id: string;
   name: string;
   order: number;
+}
+
+export interface RemoteTableSnapshot {
+  id: string;
+  tableName: string;
+  groupId?: string;
+  position: { x: number; y: number };
+  columns: ColumnDef[];
+}
+
+export interface RemoteDatabaseSnapshot {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+  tables: RemoteTableSnapshot[];
+}
+
+export interface ColumnCompareState {
+  tableName: string;
+  columnName: string;
+  status: SchemaStatus;
+  source: 'remote' | 'local' | 'both';
+  localColumn?: ColumnDef;
+  remoteColumn?: ColumnDef;
+}
+
+export interface TableCompareState {
+  tableName: string;
+  status: SchemaStatus;
+  source: 'remote' | 'local' | 'both';
+  localNodeId?: string;
+  remoteTableId?: string;
+  groupId?: string;
+  columns: ColumnCompareState[];
+}
+
+export interface DatabaseCompareResult {
+  scannedAt: string;
+  remoteSnapshot: RemoteDatabaseSnapshot;
+  tables: TableCompareState[];
+  pullPreview: string[];
+  pushPreview: string[];
 }
 
 export interface DatabaseERDocument {

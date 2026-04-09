@@ -1,6 +1,6 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { Key, LayoutGrid } from 'lucide-react';
+import { Download, GitCompareArrows, Key, LayoutGrid, Upload } from 'lucide-react';
 import type { ColumnDef, TableNode as TypedTableNode } from '../types';
 import '../styles/er.css';
 
@@ -22,6 +22,9 @@ function getColumnRoleClass(column: ColumnDef) {
 
 function getRowClassName(column: ColumnDef) {
   const classes = ['er-table-node__row'];
+  if (column.schemaStatus) {
+    classes.push(`er-table-node__row--schema-${column.schemaStatus}`);
+  }
   if (column.isPrimaryKey) {
     classes.push('er-table-node__row--primary');
   }
@@ -32,6 +35,19 @@ function getRowClassName(column: ColumnDef) {
     classes.push(`er-table-node__row--sync-${column.syncState}`);
   }
   return classes.join(' ');
+}
+
+function getStatusLabel(status: TypedTableNode['data']['schemaStatus']) {
+  switch (status) {
+    case 'remote_only':
+      return '远端';
+    case 'local_only':
+      return '本地';
+    case 'different':
+      return '差异';
+    default:
+      return '同步';
+  }
 }
 
 function renderColumnRole(column: ColumnDef) {
@@ -50,6 +66,8 @@ export function TableNode({
     <div
       className={[
         'er-table-node',
+        data.schemaStatus ? `er-table-node--schema-${data.schemaStatus}` : '',
+        data.isRemoteProjection ? 'er-table-node--remote-projection' : '',
         selected ? 'er-table-node--selected' : '',
         data.syncState ? `er-table-node--sync-${data.syncState}` : '',
       ].filter(Boolean).join(' ')}
@@ -59,10 +77,30 @@ export function TableNode({
       <Handle type="target" position={Position.Top} className="er-table-node__handle" />
 
       <div className="er-table-node__header">
-        <span className="er-table-node__icon" aria-hidden="true">
-          <LayoutGrid size={12} strokeWidth={2.1} />
-        </span>
-        <span className="er-table-node__title">{data.tableName}</span>
+        <div className="er-table-node__header-main">
+          <span className="er-table-node__icon" aria-hidden="true">
+            <LayoutGrid size={12} strokeWidth={2.1} />
+          </span>
+          <span className="er-table-node__title">{data.tableName}</span>
+        </div>
+        <div className="er-table-node__header-meta">
+          {data.schemaStatus ? (
+            <span className={`er-status-badge er-status-badge--${data.schemaStatus}`}>
+              {getStatusLabel(data.schemaStatus)}
+            </span>
+          ) : null}
+          <div className="er-table-node__header-actions">
+            <button type="button" className="er-table-node__action" title="查看差异" onClick={() => data.onDiffTable?.()}>
+              <GitCompareArrows size={11} />
+            </button>
+            <button type="button" className="er-table-node__action" title="同步该表" onClick={() => data.onPullTable?.()}>
+              <Download size={11} />
+            </button>
+            <button type="button" className="er-table-node__action" title="发布该表" onClick={() => data.onPushTable?.()}>
+              <Upload size={11} />
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="er-table-node__body">

@@ -1,0 +1,464 @@
+import type {
+  ColumnCompareState,
+  ColumnDef,
+  DatabaseCompareResult,
+  DatabaseERDocument,
+  RemoteDatabaseSnapshot,
+  RemoteTableSnapshot,
+  SchemaStatus,
+  TableCompareState,
+  TableNode,
+} from './types';
+
+const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
+
+function cloneColumn(column: ColumnDef): ColumnDef {
+  return {
+    name: column.name,
+    type: column.type,
+    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.isForeignKey ? { isForeignKey: true } : {}),
+    ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.notNull ? { notNull: true } : {}),
+    ...(column.autoIncrement ? { autoIncrement: true } : {}),
+    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+  };
+}
+
+function cloneRemoteTable(table: RemoteTableSnapshot): RemoteTableSnapshot {
+  return {
+    ...table,
+    position: { ...table.position },
+    columns: table.columns.map(cloneColumn),
+  };
+}
+
+function toRemoteTable(node: TableNode): RemoteTableSnapshot {
+  return {
+    id: node.id,
+    tableName: node.data.tableName,
+    ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
+    position: { ...node.position },
+    columns: node.data.columns.map(cloneColumn),
+  };
+}
+
+function findTable(document: DatabaseERDocument, tableName: string) {
+  return document.nodes.find((node) => node.data.tableName === tableName);
+}
+
+function findColumn(columns: ColumnDef[], columnName: string) {
+  return columns.find((column) => column.name === columnName);
+}
+
+function areColumnsEquivalent(localColumn: ColumnDef, remoteColumn: ColumnDef) {
+  return localColumn.name === remoteColumn.name
+    && localColumn.type === remoteColumn.type
+    && Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey)
+    && Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey)
+    && Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull)
+    && Boolean(localColumn.autoIncrement) === Boolean(remoteColumn.autoIncrement)
+    && (localColumn.defaultValue ?? '') === (remoteColumn.defaultValue ?? '')
+    && (localColumn.comment ?? '') === (remoteColumn.comment ?? '');
+}
+
+function compareColumns(
+  tableName: string,
+  localColumns: ColumnDef[],
+  remoteColumns: ColumnDef[],
+): ColumnCompareState[] {
+  const seen = new Set<string>();
+  const orderedNames = [
+    ...localColumns.map((column) => column.name),
+    ...remoteColumns.map((column) => column.name),
+  ].filter((columnName) => {
+    if (seen.has(columnName)) {
+      return false;
+    }
+    seen.add(columnName);
+    return true;
+  });
+
+  return orderedNames.map((columnName) => {
+    const localColumn = findColumn(localColumns, columnName);
+    const remoteColumn = findColumn(remoteColumns, columnName);
+    if (localColumn && remoteColumn) {
+      return {
+        tableName,
+        columnName,
+        status: areColumnsEquivalent(localColumn, remoteColumn) ? 'synced' : 'different',
+        source: 'both',
+        localColumn,
+        remoteColumn,
+      };
+    }
+    if (localColumn) {
+      return {
+        tableName,
+        columnName,
+        status: 'local_only',
+        source: 'local',
+        localColumn,
+      };
+    }
+    return {
+      tableName,
+      columnName,
+      status: 'remote_only',
+      source: 'remote',
+      remoteColumn: remoteColumn!,
+    };
+  });
+}
+
+function compareTable(
+  localNode: TableNode | undefined,
+  remoteTable: RemoteTableSnapshot | undefined,
+): TableCompareState {
+  if (localNode && remoteTable) {
+    const columns = compareColumns(localNode.data.tableName, localNode.data.columns, remoteTable.columns);
+    const status = columns.some((column) => column.status !== 'synced') ? 'different' : 'synced';
+    return {
+      tableName: localNode.data.tableName,
+      status,
+      source: 'both',
+      localNodeId: localNode.id,
+      remoteTableId: remoteTable.id,
+      ...(localNode.data.groupId ?? remoteTable.groupId
+        ? { groupId: localNode.data.groupId ?? remoteTable.groupId }
+        : {}),
+      columns,
+    };
+  }
+  if (localNode) {
+    return {
+      tableName: localNode.data.tableName,
+      status: 'local_only',
+      source: 'local',
+      localNodeId: localNode.id,
+      ...(localNode.data.groupId ? { groupId: localNode.data.groupId } : {}),
+      columns: localNode.data.columns.map((column) => ({
+        tableName: localNode.data.tableName,
+        columnName: column.name,
+        status: 'local_only',
+        source: 'local',
+        localColumn: column,
+      })),
+    };
+  }
+  return {
+    tableName: remoteTable?.tableName ?? 'UNKNOWN',
+    status: 'remote_only',
+    source: 'remote',
+    ...(remoteTable?.id ? { remoteTableId: remoteTable.id } : {}),
+    ...(remoteTable?.groupId ? { groupId: remoteTable.groupId } : {}),
+    columns: (remoteTable?.columns ?? []).map((column) => ({
+      tableName: remoteTable?.tableName ?? 'UNKNOWN',
+      columnName: column.name,
+      status: 'remote_only',
+      source: 'remote',
+      remoteColumn: column,
+    })),
+  };
+}
+
+function createRemoteOnlyTable(): RemoteTableSnapshot {
+  return {
+    id: 'remote-table-location',
+    tableName: 'LOCATION',
+    groupId: 'group-trade',
+    position: { x: 1120, y: 80 },
+    columns: [
+      { name: 'LOCATION_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '地区主键' },
+      { name: 'LOCATION_NAME', type: 'VARCHAR(120)', notNull: true, comment: '地区名称' },
+      { name: 'COUNTRY_CODE', type: 'VARCHAR(8)', comment: '国家编码' },
+    ],
+  };
+}
+
+function buildMockRemoteTable(tableName: string, node: TableNode): RemoteTableSnapshot | undefined {
+  if (tableName === 'ORDER_ITEM') {
+    return undefined;
+  }
+  if (tableName === 'EMPLOYEE') {
+    return {
+      ...toRemoteTable(node),
+      columns: [
+        { name: 'EMPLOYEE_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '员工主键' },
+        { name: 'EMPLOYEE_NAME', type: 'VARCHAR(120)', notNull: true, comment: '员工姓名（远端）' },
+        { name: 'JOB_ID', type: 'INT', isForeignKey: true, comment: '关联岗位' },
+        { name: 'DEPARTMENT_ID', type: 'INT', isForeignKey: true, comment: '所属部门' },
+        { name: 'PHONE_EXT', type: 'VARCHAR(12)', comment: '分机号' },
+      ],
+    };
+  }
+  if (tableName === 'SALES_ORDER') {
+    return {
+      ...toRemoteTable(node),
+      columns: [
+        { name: 'ORDER_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '订单主键' },
+        { name: 'CUSTOMER_ID', type: 'INT', isForeignKey: true, comment: '下单客户' },
+        { name: 'ORDER_AMOUNT', type: 'DECIMAL(12,2)', comment: '订单金额' },
+        { name: 'ORDER_STATUS', type: 'VARCHAR(20)', comment: '订单状态' },
+      ],
+    };
+  }
+  return toRemoteTable(node);
+}
+
+export function getRemoteProjectionNodeId(tableName: string) {
+  return `${REMOTE_PROJECTION_PREFIX}${tableName}`;
+}
+
+export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDatabaseSnapshot {
+  const remoteTables: RemoteTableSnapshot[] = document.nodes
+    .map((node) => buildMockRemoteTable(node.data.tableName, node))
+    .filter((table): table is RemoteTableSnapshot => Boolean(table));
+
+  remoteTables.push(createRemoteOnlyTable());
+
+  return {
+    id: `${document.id}-remote`,
+    name: `${document.name}-remote`,
+    ...(document.databaseType ? { databaseType: document.databaseType } : {}),
+    tables: remoteTables.map(cloneRemoteTable),
+  };
+}
+
+function buildPushPreview(compareTables: TableCompareState[]): string[] {
+  const lines: string[] = [];
+  for (const table of compareTables) {
+    if (table.status === 'local_only') {
+      lines.push(`[发布] 新增表 ${table.tableName}`);
+      continue;
+    }
+    if (table.status !== 'different') {
+      continue;
+    }
+    for (const column of table.columns) {
+      if (column.status === 'local_only') {
+        lines.push(`[发布] ${table.tableName} 新增字段 ${column.columnName}`);
+      } else if (column.status === 'different') {
+        lines.push(`[发布] ${table.tableName} 修改字段 ${column.columnName}`);
+      }
+    }
+  }
+  return lines;
+}
+
+function buildPullPreview(compareTables: TableCompareState[]): string[] {
+  const lines: string[] = [];
+  for (const table of compareTables) {
+    if (table.status === 'remote_only') {
+      lines.push(`[同步] 拉取远端表 ${table.tableName}`);
+      continue;
+    }
+    if (table.status !== 'different') {
+      continue;
+    }
+    for (const column of table.columns) {
+      if (column.status === 'remote_only') {
+        lines.push(`[同步] ${table.tableName} 拉取字段 ${column.columnName}`);
+      } else if (column.status === 'different') {
+        lines.push(`[同步] ${table.tableName} 覆盖字段 ${column.columnName}`);
+      }
+    }
+  }
+  return lines;
+}
+
+export function compareDatabaseSchemas(
+  document: DatabaseERDocument,
+  remoteSnapshot: RemoteDatabaseSnapshot,
+): DatabaseCompareResult {
+  const localMap = new Map(document.nodes.map((node) => [node.data.tableName, node]));
+  const remoteMap = new Map(remoteSnapshot.tables.map((table) => [table.tableName, table]));
+  const tableNames = Array.from(new Set([...localMap.keys(), ...remoteMap.keys()]));
+  const tables = tableNames.map((tableName) => compareTable(localMap.get(tableName), remoteMap.get(tableName)));
+  return {
+    scannedAt: new Date().toISOString(),
+    remoteSnapshot,
+    tables,
+    pullPreview: buildPullPreview(tables),
+    pushPreview: buildPushPreview(tables),
+  };
+}
+
+export function buildDisplayNodes(
+  document: DatabaseERDocument,
+  compareResult: DatabaseCompareResult | undefined,
+): TableNode[] {
+  if (!compareResult) {
+    return document.nodes;
+  }
+
+  const tableStateMap = new Map(compareResult.tables.map((table) => [table.tableName, table]));
+  const displayNodes = document.nodes.map((node) => {
+    const tableState = tableStateMap.get(node.data.tableName);
+    const columnStateMap = new Map(
+      (tableState?.columns ?? []).map((column) => [column.columnName, column.status]),
+    );
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        schemaStatus: tableState?.status ?? 'synced',
+        statusOrigin: tableState?.source ?? 'both',
+        columns: node.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: columnStateMap.get(column.name) ?? 'synced',
+        })),
+      },
+    };
+  });
+
+  const remoteOnlyNodes: TableNode[] = [];
+  for (const table of compareResult.tables) {
+    if (table.status !== 'remote_only') {
+      continue;
+    }
+    const remoteTable = compareResult.remoteSnapshot.tables.find((item) => item.tableName === table.tableName);
+    if (!remoteTable) {
+      continue;
+    }
+    remoteOnlyNodes.push({
+      id: getRemoteProjectionNodeId(table.tableName),
+      type: 'table',
+      position: { ...remoteTable.position },
+      draggable: false,
+      data: {
+        tableName: remoteTable.tableName,
+        ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),
+        schemaStatus: 'remote_only',
+        statusOrigin: 'remote',
+        isRemoteProjection: true,
+        columns: remoteTable.columns.map((column) => ({
+          ...cloneColumn(column),
+          schemaStatus: 'remote_only' as SchemaStatus,
+        })),
+      },
+    });
+  }
+
+  return [...displayNodes, ...remoteOnlyNodes];
+}
+
+export function applyPullToDocument(
+  document: DatabaseERDocument,
+  compareResult: DatabaseCompareResult,
+): DatabaseERDocument {
+  const remoteMap = new Map(compareResult.remoteSnapshot.tables.map((table) => [table.tableName, table]));
+  const nextNodes = document.nodes.map((node) => {
+    const remoteTable = remoteMap.get(node.data.tableName);
+    if (!remoteTable) {
+      return node;
+    }
+
+    const localColumns = node.data.columns;
+    const remoteColumns = remoteTable.columns;
+    const nextColumns = localColumns.map((column) => {
+      const remoteColumn = findColumn(remoteColumns, column.name);
+      if (!remoteColumn) {
+        return column;
+      }
+      const status = compareResult.tables
+        .find((table) => table.tableName === node.data.tableName)
+        ?.columns.find((item) => item.columnName === column.name)?.status;
+      if (status === 'different') {
+        return cloneColumn(remoteColumn);
+      }
+      return column;
+    });
+
+    for (const remoteColumn of remoteColumns) {
+      if (!findColumn(nextColumns, remoteColumn.name)) {
+        nextColumns.push(cloneColumn(remoteColumn));
+      }
+    }
+
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        columns: nextColumns,
+      },
+    };
+  });
+
+  const existingNames = new Set(nextNodes.map((node) => node.data.tableName));
+  for (const tableState of compareResult.tables) {
+    if (tableState.status !== 'remote_only') {
+      continue;
+    }
+    const remoteTable = remoteMap.get(tableState.tableName);
+    if (!remoteTable || existingNames.has(remoteTable.tableName)) {
+      continue;
+    }
+    nextNodes.push({
+      id: remoteTable.id,
+      type: 'table',
+      position: { ...remoteTable.position },
+      data: {
+        tableName: remoteTable.tableName,
+        ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),
+        columns: remoteTable.columns.map(cloneColumn),
+      },
+    });
+  }
+
+  return {
+    ...document,
+    nodes: nextNodes,
+  };
+}
+
+export function applyPushToRemoteSnapshot(
+  document: DatabaseERDocument,
+  remoteSnapshot: RemoteDatabaseSnapshot,
+  compareResult: DatabaseCompareResult,
+): RemoteDatabaseSnapshot {
+  const nextTables = remoteSnapshot.tables.map(cloneRemoteTable);
+  const nextTableMap = new Map(nextTables.map((table) => [table.tableName, table]));
+
+  for (const tableState of compareResult.tables) {
+    if (tableState.status === 'remote_only') {
+      continue;
+    }
+
+    const localNode = findTable(document, tableState.tableName);
+    if (!localNode) {
+      continue;
+    }
+
+    const existingTable = nextTableMap.get(tableState.tableName);
+    if (!existingTable) {
+      const localTable = toRemoteTable(localNode);
+      nextTables.push(localTable);
+      nextTableMap.set(localTable.tableName, localTable);
+      continue;
+    }
+
+    for (const columnState of tableState.columns) {
+      if (columnState.status === 'remote_only') {
+        continue;
+      }
+      const localColumn = columnState.localColumn ?? findColumn(localNode.data.columns, columnState.columnName);
+      if (!localColumn) {
+        continue;
+      }
+      const existingColumn = findColumn(existingTable.columns, columnState.columnName);
+      if (!existingColumn) {
+        existingTable.columns.push(cloneColumn(localColumn));
+        continue;
+      }
+      if (columnState.status === 'different') {
+        Object.assign(existingColumn, cloneColumn(localColumn));
+      }
+    }
+  }
+
+  return {
+    ...remoteSnapshot,
+    tables: nextTables,
+  };
+}
