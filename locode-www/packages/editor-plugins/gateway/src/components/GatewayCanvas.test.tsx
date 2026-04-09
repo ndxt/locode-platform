@@ -282,4 +282,71 @@ describe('GatewayCanvas', () => {
       }),
     ]));
   });
+
+  it('shows the document-level config panel when no node is selected', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <GatewayCanvas
+        documentId="api-meta"
+        documentName="Meta API"
+        nodes={[]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+        documentMeta={{
+          taskType: 'G',
+          routeUrl: '/meta',
+          requestBodyType: 'obj',
+          logLevel: 3,
+          exitWhenError: false,
+        }}
+        onDocumentMetaChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('接口配置')).toBeInTheDocument();
+    });
+  });
+
+  it('renders dynamic branch outputs from branch conditions', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const branchNode: GatewayNode = {
+      id: 'branch-1',
+      type: 'branch',
+      position: { x: 120, y: 100 },
+      width: 200,
+      height: 60,
+      data: {
+        kind: 'branch',
+        label: '条件分支',
+        config: {
+          conditions: [
+            { id: 'condition-1', name: '库存足够', expression: '${stock > 0}', order: 1 },
+            { id: 'condition-2', name: '需要补货', expression: '${stock == 0}', order: 2 },
+          ],
+          elseBranch: true,
+        },
+      },
+    } as GatewayNode;
+
+    render(
+      <GatewayCanvas
+        nodes={[branchNode]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('库存足够')).toBeInTheDocument();
+      expect(screen.getByText('需要补货')).toBeInTheDocument();
+      expect(screen.getByText('否则')).toBeInTheDocument();
+    });
+  });
 });

@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, Variable, Code, Square, Info, Play, Plus, Trash2, Check, Database } from 'lucide-react';
 import type { ContractProp } from '@shenbi/schema';
 import type { GatewayNode, GatewayNodeKind } from '../types';
-import { NODE_CONTRACTS } from '../types';
+import { getBranchConditions, NODE_CONTRACTS } from '../types';
 
 export interface GatewayConfigPanelProps {
   selectedNode: GatewayNode | null;
@@ -46,6 +46,121 @@ interface EditorProps {
   props: Record<string, ContractProp>;
   onCommit: (patch: Record<string, unknown>) => void;
   upstreamVariables: string[];
+}
+
+function BranchEditor({ config, onCommit }: Pick<EditorProps, 'config' | 'onCommit'>) {
+  const [conditions, setConditions] = useState(() => getBranchConditions(config));
+  const [elseBranch, setElseBranch] = useState(config.elseBranch !== false);
+
+  useEffect(() => {
+    setConditions(getBranchConditions(config));
+    setElseBranch(config.elseBranch !== false);
+  }, [config]);
+
+  const commitConditions = useCallback((nextConditions: ReturnType<typeof getBranchConditions>) => {
+    const normalized = nextConditions.map((condition, index) => ({
+      ...condition,
+      order: index + 1,
+    }));
+    setConditions(normalized);
+    onCommit({
+      conditions: normalized,
+      elseBranch,
+    });
+  }, [elseBranch, onCommit]);
+
+  const updateCondition = (conditionId: string, patch: Partial<ReturnType<typeof getBranchConditions>[number]>) => {
+    commitConditions(conditions.map((condition) => (
+      condition.id === conditionId ? { ...condition, ...patch } : condition
+    )));
+  };
+
+  const addCondition = () => {
+    commitConditions([
+      ...conditions,
+      {
+        id: `condition-${conditions.length + 1}`,
+        name: `条件 ${conditions.length + 1}`,
+        expression: '',
+        order: conditions.length + 1,
+      },
+    ]);
+  };
+
+  const removeCondition = (conditionId: string) => {
+    commitConditions(conditions.filter((condition) => condition.id !== conditionId));
+  };
+
+  return (
+    <>
+      <div className="gateway-config__params-section">
+        <div className="gateway-config__params-header">
+          <div className="gateway-config__params-title">
+            <span>分支条件</span>
+            <span className="gateway-config__params-badge">{conditions.length}</span>
+          </div>
+          <button
+            type="button"
+            onClick={addCondition}
+            className="gateway-config__params-add"
+          >
+            <Plus size={14} strokeWidth={2} />
+          </button>
+        </div>
+
+        <div className="gateway-config__params-list">
+          {conditions.map((condition, index) => (
+            <div key={condition.id} className="gateway-config__param-add-form">
+              <FieldGroup label={`条件 ${index + 1} 名称`}>
+                <input
+                  type="text"
+                  className="gateway-config__input"
+                  value={condition.name}
+                  onChange={(event) => updateCondition(condition.id, { name: event.target.value })}
+                />
+              </FieldGroup>
+              <FieldGroup label="表达式">
+                <textarea
+                  className="gateway-config__textarea gateway-config__textarea--code"
+                  rows={3}
+                  spellCheck={false}
+                  value={condition.expression}
+                  onChange={(event) => updateCondition(condition.id, { expression: event.target.value })}
+                />
+              </FieldGroup>
+              <div className="gateway-config__param-add-actions">
+                <button
+                  type="button"
+                  onClick={() => removeCondition(condition.id)}
+                  className="gateway-config__param-add-cancel"
+                >
+                  <Trash2 size={12} strokeWidth={2} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <FieldGroup label="否则分支">
+        <label className="gateway-config__checkbox">
+          <input
+            type="checkbox"
+            checked={elseBranch}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              setElseBranch(checked);
+              onCommit({
+                conditions,
+                elseBranch: checked,
+              });
+            }}
+          />
+          <span>保留 else 分支出口</span>
+        </label>
+      </FieldGroup>
+    </>
+  );
 }
 
 /** Start editor: path, httpMethod */
@@ -514,7 +629,18 @@ export function GatewayConfigPanel({
 
   // Decide which sub-editor to render
   const editor = useMemo(() => {
-    if (!kind || !contractProps) {
+    if (!kind) {
+      return null;
+    }
+    if (kind === 'branch') {
+      return (
+        <BranchEditor
+          config={config}
+          onCommit={handleCommit}
+        />
+      );
+    }
+    if (!contractProps) {
       return null;
     }
     const editorProps: EditorProps = {

@@ -33,12 +33,13 @@ import type {
 import {
   NODE_CONTRACTS,
   getNodeContract,
-  getContractInputs,
-  getContractOutputs,
+  getNodeInputs,
+  getNodeOutputs,
   withGatewayNodeRuntime,
 } from '../types';
 import { NodeSelectorPanel } from './NodeSelectorPanel';
 import { GatewayConfigPanel } from './GatewayConfigPanel';
+import { GatewayDocumentConfigPanel } from './GatewayDocumentConfigPanel';
 import { GatewayTestPanel } from './GatewayTestPanel';
 import { Play } from 'lucide-react';
 import { resolveBridgeOutputHandle } from './gateway-edge-insert';
@@ -47,6 +48,7 @@ import { buildGatewayPaletteAssets } from './gateway-palette-assets';
 import { resolveGatewayInitialViewport, type GatewayViewport } from './gateway-viewport';
 import { GatewayCanvasProvider, type GatewayCanvasCallbacks } from './GatewayCanvasContext';
 import { gatewayGraphToDocument } from '../gateway-document';
+import type { GatewayDocumentMeta } from '../types';
 import '../styles/gateway.css';
 
 type SelectorPanelState = {
@@ -106,6 +108,10 @@ export interface GatewayCanvasProps {
   documentParams?: Record<string, unknown> | undefined;
   /** Callback to update root-level API params */
   onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
+  /** Root-level API metadata */
+  documentMeta?: GatewayDocumentMeta | undefined;
+  /** Callback to update root-level API metadata */
+  onDocumentMetaChange?: ((meta: GatewayDocumentMeta) => void) | undefined;
 }
 
 type NodeChangeLike = {
@@ -142,6 +148,8 @@ export function GatewayCanvas({
   initialViewport,
   documentParams,
   onDocumentParamsChange,
+  documentMeta,
+  onDocumentMetaChange,
 }: GatewayCanvasProps) {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const reactFlowInstance = useRef<ReactFlowInstance<GatewayNode, GatewayEdge> | null>(null);
@@ -236,6 +244,8 @@ export function GatewayCanvas({
 
   const documentParamsRef = useRef(documentParams);
   documentParamsRef.current = documentParams;
+  const documentMetaRef = useRef(documentMeta);
+  documentMetaRef.current = documentMeta;
 
   const emitDocumentChange = useCallback((
     nextNodes: GatewayNode[],
@@ -252,6 +262,7 @@ export function GatewayCanvas({
       edges: nextEdges,
       viewport: nextViewport,
       ...(documentParamsRef.current ? { params: documentParamsRef.current } : {}),
+      ...(documentMetaRef.current ? { meta: documentMetaRef.current } : {}),
     }));
   }, [documentId, documentName, onDocumentChange]);
 
@@ -397,6 +408,9 @@ export function GatewayCanvas({
     const node = selectedNodes[0];
     if (!node) return null;
     const kind = node.data?.kind;
+    if (kind === 'branch') {
+      return node;
+    }
     const contract = kind ? NODE_CONTRACTS[kind as GatewayNodeKind] : undefined;
     // Only show config panel if the contract has props defined
     if (!contract?.props || Object.keys(contract.props).length === 0) return null;
@@ -542,7 +556,9 @@ export function GatewayCanvas({
   const handleAddNodeFromEdge = useCallback((payload: TypedEdgeAddNodePayload) => {
     const sourceNode = nodesRef.current.find((node) => node.id === payload.sourceNodeId);
     const resolvedSourceHandle = payload.sourceHandle
-      ?? (sourceNode ? getContractOutputs(getNodeContract(sourceNode.data.kind))[0]?.id : undefined);
+      ?? (sourceNode
+        ? getNodeOutputs(sourceNode.data.kind, sourceNode.data.config, getNodeContract(sourceNode.data.kind))[0]?.id
+        : undefined);
 
     if (!resolvedSourceHandle) {
       return;
@@ -598,10 +614,10 @@ export function GatewayCanvas({
       });
 
       // Remap edge handles: old input/output IDs → new contract's first input/output
-      const newInputId = getContractInputs(contract)[0]?.id;
-      const newOutputId = getContractOutputs(contract)[0]?.id;
-      const oldInputIds = new Set(oldContract ? getContractInputs(oldContract).map((p) => p.id) : []);
-      const oldOutputIds = new Set(oldContract ? getContractOutputs(oldContract).map((p) => p.id) : []);
+      const newInputId = getNodeInputs(kind, {}, contract)[0]?.id;
+      const newOutputId = getNodeOutputs(kind, {}, contract)[0]?.id;
+      const oldInputIds = new Set(oldNode ? getNodeInputs(oldNode.data.kind, oldNode.data.config, oldContract!).map((p) => p.id) : []);
+      const oldOutputIds = new Set(oldNode ? getNodeOutputs(oldNode.data.kind, oldNode.data.config, oldContract!).map((p) => p.id) : []);
 
       const nextEdges = edgesRef.current
         .map((e) => {
@@ -632,7 +648,7 @@ export function GatewayCanvas({
     }
 
     const contract = getNodeContract(kind);
-    if (selectorPanel.edgeId && (getContractInputs(contract).length === 0 || getContractOutputs(contract).length === 0)) {
+    if (selectorPanel.edgeId && (getNodeInputs(kind, {}, contract).length === 0 || getNodeOutputs(kind, {}, contract).length === 0)) {
       return;
     }
     const sourceNode = nodesRef.current.find((n) => n.id === selectorPanel.sourceNodeId);
@@ -698,7 +714,7 @@ export function GatewayCanvas({
       source: selectorPanel.sourceNodeId,
       sourceHandle: selectorPanel.sourceHandle,
       target: newNode.id,
-      targetHandle: getContractInputs(contract)[0]?.id || 'input',
+      targetHandle: getNodeInputs(kind, {}, contract)[0]?.id || 'input',
     };
 
     // 一次性添加新节点 + 所有边
@@ -717,14 +733,14 @@ export function GatewayCanvas({
         ? getNodeContract(targetNode.data.kind)
         : undefined;
       const resolvedTargetHandle = selectorPanel.targetHandle
-        || (targetContract ? getContractInputs(targetContract)[0]?.id : undefined)
+        || (targetNode ? getNodeInputs(targetNode.data.kind, targetNode.data.config, targetContract!)[0]?.id : undefined)
         || 'input';
 
       const secondEdge: GatewayEdge = {
         id: `edge_${Date.now()}_insert`,
         type: 'typed',
         source: newNode.id,
-        sourceHandle: bridgeOutputHandle || getContractOutputs(contract)[0]?.id || 'output',
+        sourceHandle: bridgeOutputHandle || getNodeOutputs(kind, {}, contract)[0]?.id || 'output',
         target: selectorPanel.targetNodeId,
         targetHandle: resolvedTargetHandle,
       };
@@ -1081,6 +1097,11 @@ export function GatewayCanvas({
           upstreamVariables={upstreamVariables}
           documentParams={documentParams}
           onDocumentParamsChange={onDocumentParamsChange}
+        />
+      ) : onDocumentMetaChange ? (
+        <GatewayDocumentConfigPanel
+          meta={documentMeta}
+          onChange={onDocumentMetaChange}
         />
       ) : null}
       

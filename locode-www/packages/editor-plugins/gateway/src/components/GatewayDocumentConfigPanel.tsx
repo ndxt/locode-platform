@@ -1,0 +1,143 @@
+import React, { useMemo } from 'react';
+import { Settings2 } from 'lucide-react';
+import { SetterPanel } from '@shenbi/editor-plugin-setter';
+import { COMPONENT_CONTRACT_V1_VERSION, type ComponentContract, type SchemaNode } from '@shenbi/schema';
+import type { GatewayDocumentMeta } from '../types';
+import { getGatewayDefaultMeta } from '../types';
+
+export interface GatewayDocumentConfigPanelProps {
+  meta?: GatewayDocumentMeta | undefined;
+  onChange: (meta: GatewayDocumentMeta) => void;
+}
+
+function normalizeMeta(meta?: GatewayDocumentMeta): GatewayDocumentMeta {
+  return getGatewayDefaultMeta(meta);
+}
+
+function normalizePatchedMeta(meta: GatewayDocumentMeta, patch: Record<string, unknown>): GatewayDocumentMeta {
+  const nextMeta = {
+    ...meta,
+    ...patch,
+  } as GatewayDocumentMeta;
+
+  const rawLogLevel = patch.logLevel;
+  if (typeof rawLogLevel === 'string' && rawLogLevel.trim()) {
+    const parsed = Number(rawLogLevel);
+    if (!Number.isNaN(parsed)) {
+      nextMeta.logLevel = parsed;
+    }
+  }
+
+  if (typeof nextMeta.routeUrl === 'string' && !nextMeta.routeUrl.trim()) {
+    nextMeta.routeUrl = '/';
+  }
+
+  return normalizeMeta(nextMeta);
+}
+
+function buildContract(meta: GatewayDocumentMeta): ComponentContract {
+  const props: NonNullable<ComponentContract['props']> = {
+    taskType: {
+      type: 'enum',
+      enum: ['G', 'P', 'U', 'D', 'T', 'M', 'S'],
+      default: meta.taskType,
+      description: '接口类型',
+    },
+    optDesc: {
+      type: 'string',
+      default: meta.optDesc ?? '',
+      description: '接口说明',
+    },
+    exitWhenError: {
+      type: 'boolean',
+      default: meta.exitWhenError ?? false,
+      description: '执行出错时是否立即中断',
+    },
+    logLevel: {
+      type: 'enum',
+      enum: [1, 3, 7],
+      default: meta.logLevel ?? 1,
+      description: '日志级别：1=ERROR, 3=INFO, 7=DEBUG',
+    },
+    apiTag: {
+      type: 'string',
+      default: meta.apiTag ?? '',
+      description: '接口标签',
+    },
+    fakeData: {
+      type: 'any',
+      default: meta.fakeData ?? '',
+      description: '桩数据，支持 JSON 或字符串',
+    },
+  };
+
+  if (meta.taskType === 'T') {
+    props.taskCron = {
+      type: 'string',
+      default: meta.taskCron ?? '',
+      description: '定时任务 Cron 表达式',
+    };
+  }
+
+  if (meta.taskType === 'G' || meta.taskType === 'P' || meta.taskType === 'U' || meta.taskType === 'D') {
+    props.routeUrl = {
+      type: 'string',
+      default: meta.routeUrl,
+      description: '接口路由地址',
+    };
+    props.requestBodyType = {
+      type: 'enum',
+      enum: ['obj', 'file'],
+      default: meta.requestBodyType ?? 'obj',
+      description: '请求体类型',
+    };
+  }
+
+  return {
+    componentType: 'Gateway.ApiMeta',
+    displayNameKey: '接口配置',
+    version: COMPONENT_CONTRACT_V1_VERSION,
+    props,
+  };
+}
+
+export function GatewayDocumentConfigPanel({
+  meta,
+  onChange,
+}: GatewayDocumentConfigPanelProps) {
+  const normalizedMeta = useMemo(() => normalizeMeta(meta), [meta]);
+  const contract = useMemo(() => buildContract(normalizedMeta), [normalizedMeta]);
+  const selectedNode = useMemo<SchemaNode>(() => ({
+    id: 'gateway-api-meta',
+    component: 'Gateway.ApiMeta',
+    props: normalizedMeta as unknown as Record<string, unknown> as SchemaNode['props'] & Record<string, unknown>,
+  }), [normalizedMeta]);
+
+  return (
+    <div className="gateway-config-panel">
+      <div className="gateway-config-panel__header">
+        <div className="gateway-config-panel__title-row">
+          <div
+            className="gateway-config-panel__icon"
+            style={{ backgroundColor: '#334155' }}
+          >
+            <Settings2 size={14} color="#fff" />
+          </div>
+          <div className="gateway-config-panel__title">
+            <div className="gateway-config-panel__name">接口配置</div>
+            <div className="gateway-config-panel__type">Gateway.API</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="gateway-config-panel__body">
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => onChange(normalizePatchedMeta(normalizedMeta, patch))}
+          activeTab="props"
+        />
+      </div>
+    </div>
+  );
+}

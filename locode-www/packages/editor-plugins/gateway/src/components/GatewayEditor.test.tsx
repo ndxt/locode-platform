@@ -276,22 +276,29 @@ describe('GatewayEditor', () => {
       vi.advanceTimersByTime(200);
     });
 
-    expect(syncSchema).toHaveBeenCalledWith({
+    expect(syncSchema).toHaveBeenCalledWith(expect.objectContaining({
       id: 'api-1',
       name: 'Billing API',
       type: 'api-gateway',
+      meta: expect.objectContaining({
+        taskType: 'G',
+        routeUrl: '/',
+      }),
       nodes: [
-        {
+        expect.objectContaining({
           id: 'start-1',
           kind: 'start',
           label: '开始',
           position: { x: 120, y: 200 },
-          config: {},
-        },
+          config: expect.objectContaining({
+            path: '/',
+            httpMethod: 'GET',
+          }),
+        }),
       ],
       edges: [],
       viewport: { x: 10, y: 20, zoom: 1.1 },
-    });
+    }));
     expect(saveHandlers.length).toBeGreaterThan(0);
 
     syncSchema.mockClear();
@@ -300,22 +307,29 @@ describe('GatewayEditor', () => {
       await Promise.resolve();
     });
 
-    expect(syncSchema).toHaveBeenCalledWith({
+    expect(syncSchema).toHaveBeenCalledWith(expect.objectContaining({
       id: 'api-1',
       name: 'Billing API',
       type: 'api-gateway',
+      meta: expect.objectContaining({
+        taskType: 'G',
+        routeUrl: '/',
+      }),
       nodes: [
-        {
+        expect.objectContaining({
           id: 'start-1',
           kind: 'start',
           label: '开始',
           position: { x: 120, y: 200 },
-          config: {},
-        },
+          config: expect.objectContaining({
+            path: '/',
+            httpMethod: 'GET',
+          }),
+        }),
       ],
       edges: [],
       viewport: { x: 10, y: 20, zoom: 1.1 },
-    });
+    }));
   });
 
   it('does not register local Ctrl+S handling when host document context is present', async () => {
@@ -401,22 +415,29 @@ describe('GatewayEditor', () => {
       viewport: { x: 10, y: 20, zoom: 1.1 },
     });
 
-    expect(replaceDocument).toHaveBeenCalledWith({
+    expect(replaceDocument).toHaveBeenCalledWith(expect.objectContaining({
       id: 'api-1',
       name: 'Billing API',
       type: 'api-gateway',
+      meta: expect.objectContaining({
+        taskType: 'G',
+        routeUrl: '/',
+      }),
       nodes: [
-        {
+        expect.objectContaining({
           id: 'start-1',
           kind: 'start',
           label: '开始',
           position: { x: 120, y: 200 },
-          config: {},
-        },
+          config: expect.objectContaining({
+            path: '/',
+            httpMethod: 'GET',
+          }),
+        }),
       ],
       edges: [],
       viewport: { x: 10, y: 20, zoom: 1.1 },
-    });
+    }));
   });
 
   it('preserves undo history after switching away from and back to the same gateway tab', async () => {

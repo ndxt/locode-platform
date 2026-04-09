@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps, useUpdateNodeInternals } from '@xyflow/react';
 import type { GatewayNodeData, GatewayNodeKind } from '../types';
-import { NODE_CONTRACTS, PORT_TYPE_COLORS, getContractInputs, getContractOutputs } from '../types';
+import { NODE_CONTRACTS, PORT_TYPE_COLORS, getNodeInputs, getNodeOutputs } from '../types';
 import { useGatewayCanvasCallbacks } from '../components/GatewayCanvasContext';
 import {
   Play,
@@ -141,8 +141,8 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const [mouseDownTime, setMouseDownTime] = useState<number>(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const contract = NODE_CONTRACTS[data.kind as GatewayNodeKind];
-  const inputs = contract ? getContractInputs(contract) : [];
-  const outputs = contract ? getContractOutputs(contract) : [];
+  const inputs = contract ? getNodeInputs(data.kind as GatewayNodeKind, data.config, contract) : [];
+  const outputs = contract ? getNodeOutputs(data.kind as GatewayNodeKind, data.config, contract) : [];
   const updateNodeInternals = useUpdateNodeInternals();
 
   if (!contract) {

@@ -16,6 +16,10 @@ describe('gateway-document', () => {
     expect(document.type).toBe('api-gateway');
     expect(document.nodes).toHaveLength(2);
     expect(document.edges).toHaveLength(1);
+    expect(document.meta).toEqual(expect.objectContaining({
+      taskType: 'G',
+      routeUrl: '/',
+    }));
   });
 
   it('round-trips between graph and document representations', () => {
@@ -32,6 +36,10 @@ describe('gateway-document', () => {
     expect(next.nodes).toHaveLength(original.nodes.length);
     expect(next.edges).toHaveLength(original.edges.length);
     expect(next.viewport).toEqual({ x: 10, y: 20, zoom: 1.5 });
+    expect(next.meta).toEqual(expect.objectContaining({
+      taskType: 'G',
+      routeUrl: '/',
+    }));
   });
 
   it('hydrates graph nodes with stable default dimensions for React Flow', () => {
