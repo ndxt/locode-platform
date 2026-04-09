@@ -1,7 +1,12 @@
 import React, { useMemo } from 'react';
 import { Settings2 } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
-import { COMPONENT_CONTRACT_V1_VERSION, type ComponentContract, type SchemaNode } from '@shenbi/schema';
+import {
+  COMPONENT_CONTRACT_V1_VERSION,
+  type ComponentContract,
+  type ContractEnumOption,
+  type SchemaNode,
+} from '@shenbi/schema';
 import type { GatewayDocumentMeta } from '../types';
 import { getGatewayDefaultMeta } from '../types';
 
@@ -35,11 +40,36 @@ function normalizePatchedMeta(meta: GatewayDocumentMeta, patch: Record<string, u
   return normalizeMeta(nextMeta);
 }
 
+function enumOption(value: string | number, label: string): ContractEnumOption {
+  return { value, label };
+}
+
+const gatewayTaskTypeOptions = [
+  enumOption('G', 'GET Request'),
+  enumOption('P', 'POST Request'),
+  enumOption('U', 'PUT Request'),
+  enumOption('D', 'DELETE Request'),
+  enumOption('T', 'Timer Task'),
+  enumOption('M', 'Message Trigger'),
+  enumOption('S', 'Sub Route'),
+];
+
+const gatewayLogLevelOptions = [
+  enumOption(1, 'Error'),
+  enumOption(3, 'Info'),
+  enumOption(7, 'Debug'),
+];
+
+const gatewayRequestBodyTypeOptions = [
+  enumOption('obj', 'Object'),
+  enumOption('file', 'File'),
+];
+
 function buildContract(meta: GatewayDocumentMeta): ComponentContract {
   const props: NonNullable<ComponentContract['props']> = {
     taskType: {
       type: 'enum',
-      enum: ['G', 'P', 'U', 'D', 'T', 'M', 'S'],
+      enum: gatewayTaskTypeOptions,
       default: meta.taskType,
       description: '接口类型',
     },
@@ -55,7 +85,7 @@ function buildContract(meta: GatewayDocumentMeta): ComponentContract {
     },
     logLevel: {
       type: 'enum',
-      enum: [1, 3, 7],
+      enum: gatewayLogLevelOptions,
       default: meta.logLevel ?? 1,
       description: '日志级别：1=ERROR, 3=INFO, 7=DEBUG',
     },
@@ -87,7 +117,7 @@ function buildContract(meta: GatewayDocumentMeta): ComponentContract {
     };
     props.requestBodyType = {
       type: 'enum',
-      enum: ['obj', 'file'],
+      enum: gatewayRequestBodyTypeOptions,
       default: meta.requestBodyType ?? 'obj',
       description: '请求体类型',
     };

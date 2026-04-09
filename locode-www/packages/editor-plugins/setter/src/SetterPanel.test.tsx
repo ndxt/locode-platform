@@ -52,9 +52,53 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     const typeSelect = screen.getByLabelText('type') as HTMLSelectElement;
-    fireEvent.change(typeSelect, { target: { value: 'link' } });
+    const linkOptionValue = Array.from(typeSelect.options).find((option) => option.text === 'link')?.value;
+    expect(linkOptionValue).toBeTruthy();
+    fireEvent.change(typeSelect, { target: { value: linkOptionValue } });
 
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
+  });
+
+  it('enum 选项支持 label/value，并显示标签但回写原始值', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.ApiMeta',
+      version: '1.0.0',
+      props: {
+        logLevel: {
+          type: 'enum',
+          default: 1,
+          enum: [
+            { value: 1, label: 'Error' },
+            { value: 3, label: 'Info' },
+            { value: 7, label: 'Debug' },
+          ],
+        },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'api-meta-1',
+      component: 'Gateway.ApiMeta',
+      props: { logLevel: 1 },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const logLevelSelect = screen.getByLabelText('logLevel') as HTMLSelectElement;
+    expect(screen.getByRole('option', { name: '错误日志' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '信息日志' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '调试日志' })).toBeInTheDocument();
+
+    fireEvent.change(logLevelSelect, { target: { value: 'number:7' } });
+
+    expect(onPatchProps).toHaveBeenCalledWith({ logLevel: 7 });
   });
 
   it('属性值偏离默认值时可一键重置为默认值', () => {

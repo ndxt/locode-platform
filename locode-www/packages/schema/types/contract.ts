@@ -67,12 +67,19 @@ export interface ContractPropSetterConfig {
   arrayModeValue?: unknown;
 }
 
+export interface ContractEnumOption {
+  value: string | number | boolean;
+  label?: string;
+}
+
+export type ContractEnumValue = string | number | boolean | ContractEnumOption;
+
 export interface ContractProp {
   type: ContractValueType;
   oneOf?: ContractProp[];
   required?: boolean;
   default?: unknown;
-  enum?: unknown[];
+  enum?: ContractEnumValue[];
   shape?: Record<string, ContractProp>;
   items?: ContractProp;
   description?: string;

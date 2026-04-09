@@ -79,6 +79,24 @@ describe('gateway contracts align with backend templates', () => {
     );
   });
 
+  it('focused gateway enum props expose label/value entries for localized selects', () => {
+    expect(getGatewayContractByKind('end')?.props?.resultType?.enum?.[0]).toEqual(
+      expect.objectContaining({ value: 'model', label: 'Model' }),
+    );
+    expect(getGatewayContractByKind('loop-start')?.props?.cycleType?.enum?.[0]).toEqual(
+      expect.objectContaining({ value: 'forEach', label: 'For Each' }),
+    );
+    expect(getGatewayContractByKind('query')?.props?.queryType?.enum?.[0]).toEqual(
+      expect.objectContaining({ value: 'get', label: 'Get' }),
+    );
+    expect(getGatewayContractByKind('update')?.props?.updateType?.enum?.[0]).toEqual(
+      expect.objectContaining({ value: 'new', label: 'Create' }),
+    );
+    expect(getGatewayContractByKind('script')?.props?.scriptType?.enum?.[0]).toEqual(
+      expect.objectContaining({ value: 'python', label: 'Python' }),
+    );
+  });
+
   it('data-definition shares the backend-aligned jsonValue field', () => {
     const contract = getGatewayContractByKind('data-definition');
     expect(Object.keys(contract?.props ?? {})).toEqual(['jsonValue']);

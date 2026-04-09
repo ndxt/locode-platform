@@ -3,6 +3,7 @@ import {
   type ActionChain,
   type ColumnSchema,
   type ComponentContract,
+  type ContractEnumOption,
   type ContractProp,
   type ContractPropSetterConfig,
   type LifecycleDef,
@@ -190,6 +191,40 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
 type PropControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea';
 type PropEntry = [string, ContractProp];
 type RuleObject = Record<string, unknown>;
+type EnumPrimitiveValue = string | number | boolean;
+
+interface SelectOption {
+  domValue: string;
+  rawValue: EnumPrimitiveValue;
+  label: string;
+}
+
+function isEnumPrimitiveValue(value: unknown): value is EnumPrimitiveValue {
+  return typeof value === 'string' || typeof value === 'number';
+}
+
+function isContractEnumOption(value: unknown): value is ContractEnumOption {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && 'value' in value
+    && isEnumPrimitiveValue((value as { value?: unknown }).value),
+  );
+}
+
+function encodeEnumDomValue(value: EnumPrimitiveValue): string {
+  return `${typeof value}:${String(value)}`;
+}
+
+function areEnumValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true;
+  }
+  if (isEnumPrimitiveValue(left) && isEnumPrimitiveValue(right)) {
+    return String(left) === String(right);
+  }
+  return false;
+}
 
 function normalizeSetterConfig(contractProp: ContractProp): ContractPropSetterConfig | undefined {
   if (!contractProp.setter) {
@@ -764,9 +799,6 @@ function PropsGroup({
           }
           const controlType = resolvePropControlType(propMeta, currentValue);
           const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
-          const enumOptions = Array.isArray(propMeta.enum)
-            ? propMeta.enum.map((item) => String(item))
-            : [];
           const error = errors[propName];
 
           return (
@@ -774,14 +806,20 @@ function PropsGroup({
               <PropertyField
                 label={propName}
                 propKey={propName}
-                value={controlType === 'checkbox' ? Boolean(currentValue) : rawValue}
+                value={
+                  controlType === 'checkbox'
+                    ? Boolean(currentValue)
+                    : controlType === 'select'
+                      ? (currentValue ?? propMeta.default ?? '')
+                      : rawValue
+                }
                 schema={schema}
                 isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
                 controlType={controlType}
                 canReset={canReset}
                 readOnly={Boolean(normalizeSetterConfig(propMeta)?.readOnly)}
                 onReset={() => onCommit(propName, propMeta, propMeta.default)}
-                options={enumOptions}
+                options={propMeta.enum}
                 {...(propMeta.description ? { description: propMeta.description } : {})}
                 {...(propMeta.required ? { required: true } : {})}
                 onChange={(next) => {
@@ -2024,10 +2062,10 @@ function SetterGroup({ title, children }: { title: string; children: React.React
 interface PropertyFieldProps {
   label: string;
   propKey?: string; // 原始英文属性名，用于 hover tooltip
-  value: string | boolean;
+  value: unknown;
   schema?: PageSchema | undefined;
   controlType?: PropControlType;
-  options?: string[];
+  options?: ContractProp['enum'];
   isColor?: boolean;
   isExpression?: boolean;
   required?: boolean;
@@ -2061,14 +2099,50 @@ function PropertyField({
   const displayLabel = t(`propLabels.${label}`, label);
   const inputId = `setter-${label}`;
   const ariaLabel = propKey ?? label;
-  const displayValue = typeof value === 'boolean' ? String(value) : value;
+  const displayValue = typeof value === 'boolean' ? String(value) : formatValue(value, '');
   const expressionDraftRef = React.useRef(displayValue);
   useEffect(() => {
     expressionDraftRef.current = displayValue;
   }, [displayValue]);
-  const selectOptions = options.includes(displayValue) || !displayValue
-    ? options
-    : [displayValue, ...options];
+  const selectOptions = React.useMemo<SelectOption[]>(() => {
+    const normalized = Array.isArray(options)
+      ? options.flatMap((item) => {
+        if (isContractEnumOption(item)) {
+          const rawValue = item.value;
+          const fallbackLabel = item.label ?? String(rawValue);
+          return [{
+            domValue: encodeEnumDomValue(rawValue),
+            rawValue,
+            label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
+          }];
+        }
+        if (isEnumPrimitiveValue(item)) {
+          return [{
+            domValue: encodeEnumDomValue(item),
+            rawValue: item,
+            label: t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
+          }];
+        }
+        return [];
+      })
+      : [];
+
+    if (isEnumPrimitiveValue(value) && !normalized.some((option) => areEnumValuesEqual(option.rawValue, value))) {
+      normalized.unshift({
+        domValue: encodeEnumDomValue(value),
+        rawValue: value,
+        label: t(`propEnumLabels.${propKey ?? label}.${String(value)}`, String(value)),
+      });
+    }
+
+    return normalized;
+  }, [label, options, propKey, t, value]);
+  const selectedOption = selectOptions.find((option) => areEnumValuesEqual(option.rawValue, value));
+  const selectedOptionValue = selectedOption?.domValue ?? (
+    isEnumPrimitiveValue(value)
+      ? encodeEnumDomValue(value)
+      : ''
+  );
   const useExpressionInput = isExpression && (controlType === 'input' || controlType === 'textarea');
   return (
     <div className="flex flex-col">
@@ -2189,17 +2263,22 @@ function PropertyField({
           <select
             id={inputId}
             aria-label={ariaLabel}
-            value={displayValue}
+            value={selectedOptionValue}
             disabled={readOnly}
             onChange={(event) => {
-              onChange?.(event.target.value);
-              onCommit?.(event.target.value);
+              const nextOption = selectOptions.find((option) => option.domValue === event.target.value);
+              const nextValue = nextOption?.rawValue ?? (
+                selectOptions.find((option) => String(option.rawValue) === event.target.value)?.rawValue
+                ?? event.target.value
+              );
+              onChange?.(nextValue);
+              onCommit?.(nextValue);
             }}
             className="flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 appearance-none w-full min-w-0"
           >
             {selectOptions.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
+              <option key={opt.domValue} value={opt.domValue}>
+                {opt.label}
               </option>
             ))}
           </select>

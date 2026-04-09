@@ -4,6 +4,7 @@
 
 import {
   type ComponentContract,
+  type ContractEnumOption,
   type ContractProp,
   type PortDataType,
   COMPONENT_CONTRACT_V1_VERSION,
@@ -355,7 +356,7 @@ function booleanProp(
 
 function enumProp(
   description: string,
-  values: unknown[],
+  values: NonNullable<ContractProp['enum']>,
   options: Partial<ContractProp> = {},
 ): ContractProp {
   return {
@@ -364,6 +365,10 @@ function enumProp(
     description,
     ...options,
   };
+}
+
+function enumOption(value: string | number, label: string): ContractEnumOption {
+  return { value, label };
 }
 
 function readOnlyMirrorProp(description: string, defaultValue: string): ContractProp {
@@ -500,6 +505,46 @@ const branchConditionsProp = objectListProp(
   },
 );
 
+const gatewayResultTypeOptions = [
+  enumOption('model', 'Model'),
+  enumOption('state', 'State'),
+  enumOption('data', 'Data'),
+  enumOption('raw', 'Raw'),
+  enumOption('file', 'File'),
+  enumOption('error', 'Error'),
+  enumOption('dump', 'Dump'),
+];
+
+const gatewayCycleTypeOptions = [
+  enumOption('forEach', 'For Each'),
+  enumOption('range', 'Range'),
+  enumOption('traverseTree', 'Traverse Tree'),
+];
+
+const gatewayTraverseTypeOptions = [
+  enumOption('depthFirst', 'Depth First'),
+  enumOption('breadthFirst', 'Breadth First'),
+];
+
+const gatewayQueryTypeOptions = [
+  enumOption('get', 'Get'),
+  enumOption('list', 'List'),
+];
+
+const gatewayUpdateTypeOptions = [
+  enumOption('new', 'Create'),
+  enumOption('update', 'Update'),
+  enumOption('delete', 'Delete'),
+  enumOption('merge', 'Merge'),
+  enumOption('softDelete', 'Soft Delete'),
+  enumOption('updateWithVersion', 'Update With Version'),
+];
+
+const gatewayScriptTypeOptions = [
+  enumOption('python', 'Python'),
+  enumOption('js', 'JavaScript'),
+];
+
 const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, ContractProp>>> = {
   'Gateway.Start': {
     httpMethod: readOnlyMirrorProp('HTTP 方法镜像，以接口级 taskType 为准', 'GET'),
@@ -508,7 +553,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
   'Gateway.End': {
     resultType: enumProp(
       '返回类型：model|state|data|raw|file|error|dump，默认model',
-      ['model', 'state', 'data', 'raw', 'file', 'error', 'dump'],
+      gatewayResultTypeOptions,
       { default: 'model', setter: 'enum' },
     ),
     returnData: expressionStringProp('返回数据或数据集引用，resultType 为 data/raw/file/error 时常用'),
@@ -530,7 +575,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     elseBranch: booleanProp('是否保留 else 分支出口', { default: true }),
   },
   'Gateway.LoopStart': {
-    cycleType: enumProp('循环方式：forEach|range|traverseTree，默认forEach', ['forEach', 'range', 'traverseTree'], {
+    cycleType: enumProp('循环方式：forEach|range|traverseTree，默认forEach', gatewayCycleTypeOptions, {
       default: 'forEach',
       setter: 'enum',
     }),
@@ -539,7 +584,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     rangeBegin: numberProp('range 起始值，默认0', { default: 0 }),
     rangeEnd: numberProp('range 结束值（不包含），默认0', { default: 0 }),
     rangeStep: numberProp('range 步长，默认1', { default: 1 }),
-    traverseType: enumProp('traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst', ['depthFirst', 'breadthFirst'], {
+    traverseType: enumProp('traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst', gatewayTraverseTypeOptions, {
       default: 'depthFirst',
       setter: 'enum',
     }),
@@ -554,7 +599,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
   },
   'Gateway.Query': {
     tableId: textProp('元数据表ID, 必填', { default: '' }),
-    queryType: enumProp('查询类别：get|list，默认get', ['get', 'list'], { default: 'get', setter: 'enum' }),
+    queryType: enumProp('查询类别：get|list，默认get', gatewayQueryTypeOptions, { default: 'get', setter: 'enum' }),
     desensitize: booleanProp('结果是否脱敏处理，默认false', { default: false }),
     withChildrenDeep: numberProp('级联查询深度，仅 queryType=get 时有效，默认1', { default: 1 }),
     isReturnPageInfo: booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', { default: false }),
@@ -580,7 +625,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
   },
   'Gateway.Update': {
     tableId: textProp('元数据表ID', { default: '' }),
-    updateType: enumProp('修改类别', ['new', 'update', 'delete', 'merge', 'softDelete', 'updateWithVersion'], {
+    updateType: enumProp('修改类别', gatewayUpdateTypeOptions, {
       default: 'update',
       setter: 'enum',
     }),
@@ -683,7 +728,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     ),
   },
   'Gateway.Script': {
-    scriptType: enumProp('python | js', ['python', 'js'], { default: 'js', setter: 'enum' }),
+    scriptType: enumProp('python | js', gatewayScriptTypeOptions, { default: 'js', setter: 'enum' }),
     scriptText: {
       type: 'string',
       default: '',
