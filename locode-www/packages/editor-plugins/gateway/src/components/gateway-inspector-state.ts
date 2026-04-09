@@ -1,12 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import type { GatewayDocumentMeta, GatewayNode } from '../types';
+import type { GatewayDocumentMeta } from '../types';
 
 type GatewayInspectorState = {
   fileId?: string | undefined;
-  selectedNode?: GatewayNode | null | undefined;
-  onUpdateNodeConfig?:
-    | ((nodeId: string, config: Record<string, unknown>) => void)
-    | undefined;
   documentMeta?: GatewayDocumentMeta | undefined;
   onDocumentMetaChange?: ((meta: GatewayDocumentMeta) => void) | undefined;
 };

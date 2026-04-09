@@ -197,6 +197,90 @@ describe('GatewayCanvas', () => {
     expect(onDocumentChange).not.toHaveBeenCalled();
   });
 
+  it('only opens node config after an explicit node click', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const onNodesChange = vi.fn();
+
+    const { container } = render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'script-1',
+            type: 'script',
+            position: { x: 240, y: 180 },
+            selected: true,
+            data: {
+              kind: 'script',
+              label: '脚本',
+              config: {
+                scriptType: 'js',
+                scriptText: 'return 1;',
+              },
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.gateway-config-panel--floating')).not.toBeInTheDocument();
+
+    fireEvent.click(await screen.findByTestId('rf__node-script-1'));
+
+    const scriptText = await screen.findByRole('textbox', { name: 'scriptText' });
+    expect(container.querySelector('.gateway-config-panel--floating')).toBeInTheDocument();
+
+    fireEvent.change(scriptText, {
+      target: { value: 'return 2;' },
+    });
+    fireEvent.blur(scriptText);
+
+    expect(onNodesChange).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: 'script-1',
+        data: expect.objectContaining({
+          config: expect.objectContaining({
+            scriptType: 'js',
+            scriptText: 'return 2;',
+          }),
+        }),
+      }),
+    ]);
+  });
+
+  it('does not render node floating config when no configurable node is selected', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const { container } = render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'start-1',
+            type: 'start',
+            position: { x: 100, y: 120 },
+            selected: false,
+            data: {
+              kind: 'start',
+              label: '开始',
+              config: {},
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.gateway-config-panel--floating')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'httpMethod' })).not.toBeInTheDocument();
+  });
+
   it('adds dropped nodes with runtime dimensions and contract-derived handles', async () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);

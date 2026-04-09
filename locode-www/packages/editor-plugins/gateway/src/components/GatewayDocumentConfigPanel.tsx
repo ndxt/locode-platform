@@ -114,7 +114,7 @@ export function GatewayDocumentConfigPanel({
   }), [normalizedMeta]);
 
   return (
-    <div className="gateway-config-panel">
+    <div className="gateway-config-panel gateway-config-panel--inspector">
       <div className="gateway-config-panel__header">
         <div className="gateway-config-panel__title-row">
           <div

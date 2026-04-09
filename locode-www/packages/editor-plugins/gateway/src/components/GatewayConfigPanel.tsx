@@ -120,7 +120,7 @@ export function GatewayConfigPanel({
   const Icon = kind ? kindIcons[kind] : undefined;
 
   return (
-    <div className="gateway-config-panel">
+    <div className="gateway-config-panel gateway-config-panel--floating">
       <div className="gateway-config-panel__header">
         <div className="gateway-config-panel__title-row">
           {Icon ? (

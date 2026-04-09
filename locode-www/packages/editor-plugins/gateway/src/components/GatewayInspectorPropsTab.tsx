@@ -2,7 +2,6 @@ import React from 'react';
 import { type InspectorTabContribution, type InspectorTabRenderContext } from '@shenbi/editor-plugin-api';
 import { i18n } from '@shenbi/i18n';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
-import { GatewayConfigPanel } from './GatewayConfigPanel';
 import { GatewayDocumentConfigPanel } from './GatewayDocumentConfigPanel';
 import { useGatewayInspectorState } from './gateway-inspector-state';
 
@@ -17,15 +16,6 @@ function getPatchHandlers(context: InspectorTabRenderContext) {
 function GatewayInspectorPropsContent({ context }: { context: InspectorTabRenderContext }) {
   const gatewayInspector = useGatewayInspectorState();
   const handlers = getPatchHandlers(context);
-
-  if (gatewayInspector.selectedNode && gatewayInspector.onUpdateNodeConfig) {
-    return (
-      <GatewayConfigPanel
-        selectedNode={gatewayInspector.selectedNode}
-        onUpdateConfig={gatewayInspector.onUpdateNodeConfig}
-      />
-    );
-  }
 
   if (gatewayInspector.onDocumentMetaChange) {
     return (

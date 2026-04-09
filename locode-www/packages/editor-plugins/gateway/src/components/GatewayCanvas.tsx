@@ -48,6 +48,7 @@ import { GatewayCanvasProvider, type GatewayCanvasCallbacks } from './GatewayCan
 import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-inspector-state';
 import { gatewayGraphToDocument } from '../gateway-document';
 import type { GatewayDocumentMeta } from '../types';
+import { GatewayConfigPanel } from './GatewayConfigPanel';
 import '../styles/gateway.css';
 
 type SelectorPanelState = {
@@ -172,7 +173,8 @@ export function GatewayCanvas({
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const [selectorPanel, setSelectorPanel] = useState<SelectorPanelState | null>(null);
-    const activeTool = externalActiveCanvasTool ?? localActiveTool;
+  const [configPanelNodeId, setConfigPanelNodeId] = useState<string | null>(null);
+  const activeTool = externalActiveCanvasTool ?? localActiveTool;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
   const focusedNodeId = useExecutionStore((state: any) => state.focusedNodeId);
   const lastResult = useExecutionStore((state: any) => state.lastResult);
@@ -401,20 +403,37 @@ export function GatewayCanvas({
     selectedNodesRef.current = selectedNodes;
   }, [selectedNodes]);
 
-  // Track single selected node for config panel
-  const selectedConfigNode = useMemo<GatewayNode | null>(() => {
-    if (selectedNodes.length !== 1) return null;
-    const node = selectedNodes[0];
-    if (!node) return null;
+  const resolveConfigurableNode = useCallback((node: GatewayNode | undefined | null): GatewayNode | null => {
+    if (!node) {
+      return null;
+    }
     const kind = node.data?.kind;
     if (kind === 'branch') {
       return node;
     }
     const contract = kind ? NODE_CONTRACTS[kind as GatewayNodeKind] : undefined;
-    // Only show config panel if the contract has props defined
-    if (!contract?.props || Object.keys(contract.props).length === 0) return null;
+    if (!contract?.props || Object.keys(contract.props).length === 0) {
+      return null;
+    }
     return node;
-  }, [selectedNodes]);
+  }, []);
+
+  // Track explicitly opened node for config panel
+  const selectedConfigNode = useMemo<GatewayNode | null>(() => {
+    if (!configPanelNodeId) {
+      return null;
+    }
+    return resolveConfigurableNode(nodes.find((node) => node.id === configPanelNodeId));
+  }, [configPanelNodeId, nodes, resolveConfigurableNode]);
+
+  React.useEffect(() => {
+    if (!configPanelNodeId) {
+      return;
+    }
+    if (!selectedConfigNode) {
+      setConfigPanelNodeId(null);
+    }
+  }, [configPanelNodeId, selectedConfigNode]);
 
   const effectivePan = isSpacePressed || activeTool === 'pan';
   const gatewayAssetGroups = useMemo(() => buildGatewayPaletteAssets(), []);
@@ -781,14 +800,16 @@ export function GatewayCanvas({
     onDirty?.();
   }, [emitDocumentChange, onNodesChangeProp, onDirty]);
 
+  const handleCloseNodeConfigPanel = useCallback(() => {
+    setConfigPanelNodeId(null);
+  }, []);
+
   const handleUpdateNodeConfigRef = useRef(handleUpdateNodeConfig);
   handleUpdateNodeConfigRef.current = handleUpdateNodeConfig;
 
   React.useEffect(() => {
     setGatewayInspectorState({
       ...(documentId ? { fileId: documentId } : {}),
-      selectedNode: selectedConfigNode,
-      onUpdateNodeConfig: handleUpdateNodeConfig,
       documentMeta,
       onDocumentMetaChange,
     });
@@ -796,7 +817,7 @@ export function GatewayCanvas({
     return () => {
       clearGatewayInspectorState(documentId);
     };
-  }, [documentId, documentMeta, handleUpdateNodeConfig, onDocumentMetaChange, selectedConfigNode]);
+  }, [documentId, documentMeta, onDocumentMetaChange]);
 
   const canvasCallbacks = useMemo<GatewayCanvasCallbacks>(() => ({
     onAddNode: (...args) => handleAddNodeRef.current?.(...args),
@@ -1018,6 +1039,7 @@ export function GatewayCanvas({
           setViewportState(instance.toObject().viewport);
         }}
         onMoveStart={() => {
+          setConfigPanelNodeId(null);
           if (effectivePan) {
             setIsViewportPanning(true);
           }
@@ -1036,6 +1058,15 @@ export function GatewayCanvas({
         multiSelectionKeyCode="Shift"
         proOptions={{ hideAttribution: true }}
         nodesDraggable={!effectivePan}
+        onNodeClick={(_, node) => {
+          setConfigPanelNodeId(resolveConfigurableNode(node as GatewayNode)?.id ?? null);
+        }}
+        onPaneClick={() => {
+          setConfigPanelNodeId(null);
+        }}
+        onNodeDragStart={() => {
+          setConfigPanelNodeId(null);
+        }}
         onNodeDragStop={() => flushPendingInteractionDocument()}
         elementsSelectable={!effectivePan}
         selectionOnDrag={!effectivePan}
@@ -1065,6 +1096,14 @@ export function GatewayCanvas({
           onClose={() => setSelectorPanel(null)}
         />
       )}
+
+      {selectedConfigNode ? (
+        <GatewayConfigPanel
+          selectedNode={selectedConfigNode}
+          onUpdateConfig={handleUpdateNodeConfig}
+          onClose={handleCloseNodeConfigPanel}
+        />
+      ) : null}
     </div>
   );
 }

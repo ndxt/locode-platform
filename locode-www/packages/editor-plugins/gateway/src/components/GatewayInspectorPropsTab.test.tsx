@@ -11,10 +11,9 @@ afterEach(() => {
 });
 
 describe('GatewayInspectorPropsTab', () => {
-  it('renders document config in the inspector when no gateway node is selected', () => {
+  it('始终在属性栏渲染接口配置，不切到节点配置', () => {
     setGatewayInspectorState({
       fileId: 'api-1',
-      selectedNode: null,
       documentMeta: {
         taskType: 'G',
         routeUrl: '/orders',
@@ -28,12 +27,22 @@ describe('GatewayInspectorPropsTab', () => {
     const tab = createGatewayInspectorPropsTab();
     render(
       <>{tab.render({
-        selection: {},
+        selection: {
+          selectedNode: {
+            id: 'node-script',
+            component: 'Gateway.Script',
+            props: {
+              scriptType: 'js',
+              scriptText: 'return 1;',
+            },
+          },
+        },
         editing: {},
       })}</>,
     );
 
     expect(screen.getByText('接口配置')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'routeUrl' })).toHaveValue('/orders');
+    expect(screen.queryByRole('textbox', { name: 'scriptText' })).not.toBeInTheDocument();
   });
 });
