@@ -67,7 +67,15 @@ export function TableNode({
 
       <div className="er-table-node__body">
         {data.columns.map((col) => (
-          <div key={col.name} className={getRowClassName(col)}>
+          <div
+            key={col.name}
+            className={[
+              getRowClassName(col),
+              data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
+            ].filter(Boolean).join(' ')}
+            onMouseEnter={() => data.onHoverColumn?.(col.name)}
+            onMouseLeave={() => data.onHoverColumn?.(null)}
+          >
             <Handle
               type="target"
               position={Position.Left}

@@ -149,6 +149,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [syncPreviewVisible, setSyncPreviewVisible] = useState(false);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
+  const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(null);
 
   const currentDocument = useDatabaseErStore((state) => (
     hasFileId ? state.documentsByFileId[fileId] : undefined
@@ -191,11 +193,49 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => new Set(visibleGraph.nodes.map((node) => node.id)),
     [visibleGraph.nodes],
   );
+  const emphasizedEdgeIds = useMemo(() => {
+    const edgeIds = new Set<string>();
+    if (hoveredEdgeId) {
+      edgeIds.add(hoveredEdgeId);
+    }
+    if (hoveredColumn) {
+      const sourceHandleId = `source-${hoveredColumn.columnName}`;
+      const targetHandleId = `target-${hoveredColumn.columnName}`;
+      for (const edge of visibleGraph.edges) {
+        if (
+          (edge.source === hoveredColumn.nodeId && edge.sourceHandle === sourceHandleId)
+          || (edge.target === hoveredColumn.nodeId && edge.targetHandle === targetHandleId)
+        ) {
+          edgeIds.add(edge.id);
+        }
+      }
+    }
+    return edgeIds;
+  }, [hoveredColumn, hoveredEdgeId, visibleGraph.edges]);
+  const hasHoverFocus = emphasizedEdgeIds.size > 0;
+  const interactiveNodes = useMemo<TypedTableNode[]>(() => visibleGraph.nodes.map((node): TypedTableNode => ({
+    ...node,
+    data: {
+      ...node.data,
+      highlightedColumnName: hoveredColumn?.nodeId === node.id ? hoveredColumn.columnName : null,
+      onHoverColumn: (columnName: string | null) => {
+        setHoveredColumn(columnName ? { nodeId: node.id, columnName } : null);
+      },
+    },
+  })), [hoveredColumn, visibleGraph.nodes]);
+  const interactiveEdges = useMemo<TypedRelationEdge[]>(() => visibleGraph.edges.map((edge): TypedRelationEdge => ({
+    ...edge,
+    data: {
+      ...edge.data,
+      isEmphasized: emphasizedEdgeIds.has(edge.id),
+      isDimmed: hasHoverFocus && !emphasizedEdgeIds.has(edge.id),
+    },
+  })), [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges]);
   const selectedVisibleNodes = useMemo(() => (
     selectedNodeId && visibleNodeIds.has(selectedNodeId)
-      ? visibleGraph.nodes.filter((node) => node.id === selectedNodeId)
+      ? interactiveNodes.filter((node) => node.id === selectedNodeId)
       : []
-  ), [selectedNodeId, visibleGraph.nodes, visibleNodeIds]);
+  ), [interactiveNodes, selectedNodeId, visibleNodeIds]);
   const selectedGroupName = useMemo(() => (
     selectedGroupId === ALL_DATABASE_GROUP_ID
       ? '全部'
@@ -650,8 +690,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
       <ReactFlow
         className="canvas-grid"
-        nodes={visibleGraph.nodes}
-        edges={visibleGraph.edges}
+        nodes={interactiveNodes}
+        edges={interactiveEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
@@ -681,6 +721,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           } else if (nodes.length === 0) {
             setSelectedNodeId(null);
           }
+        }}
+        onEdgeMouseEnter={(_, edge) => {
+          setHoveredEdgeId(edge.id);
+        }}
+        onEdgeMouseLeave={() => {
+          setHoveredEdgeId(null);
         }}
         onMove={(_, nextViewport) => {
           setViewport((current) => (

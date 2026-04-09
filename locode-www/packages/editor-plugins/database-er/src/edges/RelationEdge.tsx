@@ -136,7 +136,11 @@ export function RelationEdge({
   const computedStyle = getComputedStyle(document.documentElement);
   const defaultStroke = computedStyle.getPropertyValue('--er-edge-color').trim() || '#5f8fbe';
   const selectedStroke = computedStyle.getPropertyValue('--er-edge-color-selected').trim() || '#79b8ff';
-  const strokeColor = selected ? selectedStroke : defaultStroke;
+  const emphasized = Boolean(data?.isEmphasized);
+  const dimmed = Boolean(data?.isDimmed);
+  const strokeColor = selected || emphasized ? selectedStroke : defaultStroke;
+  const strokeWidth = selected || emphasized ? 1.9 : 1.15;
+  const opacity = emphasized ? 0 : dimmed ? 0.32 : selected ? 0.98 : 0.88;
 
   return (
     <>
@@ -144,19 +148,37 @@ export function RelationEdge({
       <BaseEdge
         id={id}
         path={edgePath}
+        interactionWidth={28}
         markerStart={`url(#marker-${markers.start}-${id})`}
         markerEnd={`url(#marker-${markers.end}-${id})`}
         style={{
           ...style,
           stroke: strokeColor,
-          strokeWidth: selected ? 1.8 : 1.15,
-          opacity: selected ? 0.96 : 0.88,
+          strokeWidth,
+          opacity,
           transition: 'stroke 0.18s ease, stroke-width 0.18s ease, opacity 0.18s ease',
         }}
       />
+      {emphasized ? (
+        <path
+          d={edgePath}
+          className="er-relation-edge__pulse"
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth={2.25}
+          strokeDasharray="10 10"
+          opacity={0.96}
+          markerStart={`url(#marker-${markers.start}-${id})`}
+          markerEnd={`url(#marker-${markers.end}-${id})`}
+        />
+      ) : null}
       <EdgeLabelRenderer>
         <div
-          className={`er-relation-edge__label${selected ? ' er-relation-edge__label--selected' : ''}`}
+          className={[
+            'er-relation-edge__label',
+            selected || emphasized ? 'er-relation-edge__label--selected' : '',
+            dimmed ? 'er-relation-edge__label--dimmed' : '',
+          ].filter(Boolean).join(' ')}
           style={{
             transform: `translate(-50%, -50%) translate(${sourceLabelPosition.x}px, ${sourceLabelPosition.y}px)`,
           }}
@@ -164,7 +186,11 @@ export function RelationEdge({
           {labels.source}
         </div>
         <div
-          className={`er-relation-edge__label${selected ? ' er-relation-edge__label--selected' : ''}`}
+          className={[
+            'er-relation-edge__label',
+            selected || emphasized ? 'er-relation-edge__label--selected' : '',
+            dimmed ? 'er-relation-edge__label--dimmed' : '',
+          ].filter(Boolean).join(' ')}
           style={{
             transform: `translate(-50%, -50%) translate(${targetLabelPosition.x}px, ${targetLabelPosition.y}px)`,
           }}

@@ -21,6 +21,8 @@ export interface TableNodeData extends Record<string, unknown> {
   columns: ColumnDef[];
   groupId?: string;
   syncState?: SyncState;
+  highlightedColumnName?: string | null;
+  onHoverColumn?: (columnName: string | null) => void;
 }
 
 export interface TableNode extends Node<TableNodeData> {
@@ -29,6 +31,8 @@ export interface TableNode extends Node<TableNodeData> {
 
 export interface RelationEdgeData extends Record<string, unknown> {
   relationType?: RelationType;
+  isEmphasized?: boolean;
+  isDimmed?: boolean;
 }
 
 export interface RelationEdge extends Edge<RelationEdgeData, 'relation'> {
