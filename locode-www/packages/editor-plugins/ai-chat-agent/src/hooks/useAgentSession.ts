@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import type { AgentDisplayMessage } from '../agent/types';
 
@@ -24,6 +24,7 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
   const [conversationId, setConversationId] = useState(createConversationId());
   const [thinkingEnabled, setThinkingEnabled] = useState(false);
   const [hydrated, setHydrated] = useState(!persistence);
+  const hasLocalChangesRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +38,7 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
     void persistence
       .getJSON<StoredSessionState>(PERSISTENCE_NAMESPACE, PERSISTENCE_KEY)
       .then((stored) => {
-        if (cancelled || !stored) {
+        if (cancelled || !stored || hasLocalChangesRef.current) {
           return;
         }
         setMessages(stored.messages ?? []);
@@ -71,6 +72,7 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
 
   const addMessage = useCallback((message: Omit<AgentDisplayMessage, 'id' | 'timestamp'>) => {
     const id = createMessageId();
+    hasLocalChangesRef.current = true;
     setMessages((previous) => [
       ...previous,
       {
@@ -84,6 +86,7 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
 
   const updateMessage = useCallback(
     (id: string, updater: (previous: AgentDisplayMessage) => AgentDisplayMessage) => {
+      hasLocalChangesRef.current = true;
       setMessages((previous) =>
         previous.map((message) => (message.id === id ? updater(message) : message)),
       );
@@ -91,7 +94,13 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
     [],
   );
 
+  const updateThinkingEnabled = useCallback((next: boolean) => {
+    hasLocalChangesRef.current = true;
+    setThinkingEnabled(next);
+  }, []);
+
   const clearSession = useCallback(() => {
+    hasLocalChangesRef.current = true;
     setMessages([]);
     setConversationId(createConversationId());
   }, []);
@@ -100,7 +109,8 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
     messages,
     conversationId,
     thinkingEnabled,
-    setThinkingEnabled,
+    setThinkingEnabled: updateThinkingEnabled,
+    hydrated,
     addMessage,
     updateMessage,
     clearSession,

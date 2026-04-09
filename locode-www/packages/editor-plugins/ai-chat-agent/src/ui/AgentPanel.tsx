@@ -242,6 +242,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     messages,
     thinkingEnabled,
     setThinkingEnabled,
+    hydrated: sessionHydrated,
     addMessage,
     updateMessage,
     clearSession,
@@ -267,7 +268,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     }
   }, [messages, statusText]);
 
-  const modelBlocked = isLoading || Boolean(error) || groups.length === 0;
+  const modelBlocked = !sessionHydrated || isLoading || Boolean(error) || groups.length === 0;
   const statusDescription = describeStatus(statusText, isRunning);
 
   const handleClear = React.useCallback(() => {
@@ -299,6 +300,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   const handleSend = React.useCallback(() => {
     const prompt = draft.trim();
     if (!prompt) {
+      return;
+    }
+    if (!sessionHydrated) {
       return;
     }
     if (modelBlocked) {
@@ -441,6 +445,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     model,
     modelBlocked,
     run,
+    sessionHydrated,
     thinkingEnabled,
     updateMessage,
   ]);
@@ -492,17 +497,27 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             className="sr-only"
             checked={thinkingEnabled}
             onChange={(event: ChangeEvent<HTMLInputElement>) => setThinkingEnabled(event.target.checked)}
-            disabled={isRunning}
+            disabled={isRunning || !sessionHydrated}
           />
         </label>
       </div>
 
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-ide bg-bg-panel px-4 py-2 text-[11px] text-text-secondary">
         <span>仅生成 shadow docs，不会直接修改正式 page/api/gateway 文件。</span>
-        <span className={`${modelBlocked ? 'text-amber-400' : 'text-emerald-400'}`}>
-          {modelBlocked ? '模型不可用' : '准备就绪'}
+        <span
+          className={`${
+            !sessionHydrated ? 'text-text-secondary' : modelBlocked ? 'text-amber-400' : 'text-emerald-400'
+          }`}
+        >
+          {!sessionHydrated ? '恢复会话中' : modelBlocked ? '模型不可用' : '准备就绪'}
         </span>
       </div>
+
+      {!sessionHydrated ? (
+        <div className="border-b border-border-ide px-4 py-2 text-[11px] text-text-secondary">
+          正在恢复上次会话...
+        </div>
+      ) : null}
 
       {isLoading ? (
         <div className="border-b border-border-ide px-4 py-2 text-[11px] text-text-secondary">

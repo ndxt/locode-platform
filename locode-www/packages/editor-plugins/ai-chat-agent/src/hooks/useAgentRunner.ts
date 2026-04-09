@@ -89,6 +89,7 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
       } finally {
         if (controllerRef.current === controller) {
           controllerRef.current = null;
+          setStatusText(null);
         }
         setIsRunning(false);
       }
