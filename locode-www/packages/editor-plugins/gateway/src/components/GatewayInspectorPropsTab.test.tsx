@@ -78,4 +78,28 @@ describe('GatewayInspectorPropsTab', () => {
       logLevel: 7,
     }));
   });
+
+  it('接口配置不显示 Logic JSON 区块', () => {
+    setGatewayInspectorState({
+      fileId: 'api-1',
+      documentMeta: {
+        taskType: 'G',
+        routeUrl: '/orders',
+        requestBodyType: 'obj',
+        logLevel: 1,
+        exitWhenError: false,
+      },
+      onDocumentMetaChange: vi.fn(),
+    });
+
+    const tab = createGatewayInspectorPropsTab();
+    render(
+      <>{tab.render({
+        selection: {},
+        editing: {},
+      })}</>,
+    );
+
+    expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
+  });
 });

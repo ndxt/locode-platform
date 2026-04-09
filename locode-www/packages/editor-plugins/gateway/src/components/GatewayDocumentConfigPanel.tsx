@@ -166,6 +166,7 @@ export function GatewayDocumentConfigPanel({
           contract={contract}
           onPatchProps={(patch) => onChange(normalizePatchedMeta(normalizedMeta, patch))}
           activeTab="props"
+          showLogicSection={false}
         />
       </div>
     </div>

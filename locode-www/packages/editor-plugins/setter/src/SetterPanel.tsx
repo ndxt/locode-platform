@@ -33,6 +33,7 @@ export interface SetterPanelProps {
   activeTab?: 'props' | 'style' | 'events' | 'logic';
   pluginContext?: PluginContext;
   currentFileId?: string;
+  showLogicSection?: boolean;
 }
 
 export function SetterPanel({
@@ -48,6 +49,7 @@ export function SetterPanel({
   activeTab = 'props',
   pluginContext,
   currentFileId,
+  showLogicSection = true,
 }: SetterPanelProps) {
   if (activeTab === 'props') {
     return (
@@ -60,6 +62,7 @@ export function SetterPanel({
         {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(pluginContext ? { pluginContext } : {})}
         {...(currentFileId ? { currentFileId } : {})}
+        showLogicSection={showLogicSection}
       />
     );
   }
@@ -415,6 +418,7 @@ interface PropsSetterProps {
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   pluginContext?: PluginContext | undefined;
   currentFileId?: string;
+  showLogicSection?: boolean;
 }
 
 function PropsSetter({
@@ -426,6 +430,7 @@ function PropsSetter({
   onPatchLogic,
   pluginContext,
   currentFileId,
+  showLogicSection = true,
 }: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -583,7 +588,9 @@ function PropsSetter({
         )}
       </SetterGroup>
 
-      <LogicSetter selectedNode={selectedNode} {...(onPatchLogic ? { onPatchLogic } : {})} />
+      {showLogicSection ? (
+        <LogicSetter selectedNode={selectedNode} {...(onPatchLogic ? { onPatchLogic } : {})} />
+      ) : null}
 
       <SetterGroup title={t('panel.advancedProps')}>
         <button

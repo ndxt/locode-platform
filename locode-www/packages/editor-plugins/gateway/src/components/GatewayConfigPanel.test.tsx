@@ -123,4 +123,18 @@ describe('GatewayConfigPanel', () => {
     expect(screen.getByRole('option', { name: '单条查询' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '列表查询' })).toBeInTheDocument();
   });
+
+  it('Gateway 节点配置不显示 Logic JSON 区块', () => {
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('query', {
+          queryType: 'get',
+          tableId: 'meta_table',
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
+  });
 });

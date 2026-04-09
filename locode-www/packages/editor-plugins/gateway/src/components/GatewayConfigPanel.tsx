@@ -155,6 +155,7 @@ export function GatewayConfigPanel({
           contract={contract}
           onPatchProps={handlePatchProps}
           activeTab="props"
+          showLogicSection={false}
         />
       </div>
     </div>
