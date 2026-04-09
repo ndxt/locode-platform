@@ -192,9 +192,11 @@ describe('preview-plugin-registry', () => {
     expect(getEnabledPreviewPluginIds(context)).toEqual([
       'preview.workspace',
       'preview.canvas-editing',
-      'shenbi.plugin.setter.debug',
+      'shenbi.plugin.setter',
       'shenbi.plugin.ai-chat',
+      'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
+      'shenbi.plugin.shadow-docs-viewer',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
@@ -207,7 +209,9 @@ describe('preview-plugin-registry', () => {
       'preview.canvas-editing',
       'shenbi.plugin.setter',
       'shenbi.plugin.ai-chat',
+      'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
+      'shenbi.plugin.shadow-docs-viewer',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
@@ -220,9 +224,11 @@ describe('preview-plugin-registry', () => {
     expect(getEnabledPreviewPluginIds(context)).toEqual([
       'preview.workspace',
       'preview.canvas-editing',
-      'shenbi.plugin.setter.debug',
+      'shenbi.plugin.setter',
       'shenbi.plugin.ai-chat',
+      'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
+      'shenbi.plugin.shadow-docs-viewer',
       'shenbi.plugin.page-canvas',
     ]);
   });

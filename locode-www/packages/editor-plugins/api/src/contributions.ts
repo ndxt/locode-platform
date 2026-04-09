@@ -85,10 +85,11 @@ export interface SchemaTreeNode {
   isHidden?: boolean;
 }
 
-interface FileContributionContext {
+export interface FileContributionContext {
   id?: string | undefined;
   name?: string | undefined;
   type?: string | undefined;
+  path?: string | undefined;
 }
 
 interface PluginEnvironmentContext {
@@ -287,9 +288,16 @@ export interface CanvasRendererRenderContext {
   document?: CanvasRendererDocumentContext;
 }
 
+export interface CanvasRendererMatchContext {
+  file: FileContributionContext;
+  content?: Record<string, unknown> | undefined;
+}
+
 export interface CanvasRendererContribution extends OrderedContribution {
   /** File types this renderer handles (e.g. ['api']) */
   fileTypes: string[];
+  /** Optional secondary matcher for suffix/content-based renderer selection. */
+  matches?: ((context: CanvasRendererMatchContext) => boolean) | undefined;
   render: (context: CanvasRendererRenderContext) => React.ReactNode;
 }
 

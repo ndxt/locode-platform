@@ -96,6 +96,14 @@
 - `order` 只用于展示排序，不承担冲突优先级语义
 - 输入框聚焦时，快捷键默认不触发；只有显式声明相关条件时才放行
 
+## Canvas Renderer 选择规则
+
+- `canvasRenderer.fileTypes` 仍然是第一层粗匹配条件。
+- `canvasRenderer.matches(context)` 是可选的第二层匹配函数，适合按文件名后缀、路径或内容细分同一 `fileType`。
+- `matches` 的 `context.file` 至少包含 `id / name / type / path`，并可携带当前 `content`。
+- 宿主会先筛出 `fileTypes` 命中的 renderer，再对声明了 `matches` 的 renderer 执行二次判断，最后按 `order` 选择第一个命中的 renderer。
+- 未声明 `matches` 的旧插件保持兼容，仍然只按 `fileTypes` 参与匹配。
+
 ## 变更规则
 
 1. 插件协议变更优先做增量扩展。

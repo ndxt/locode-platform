@@ -35,6 +35,8 @@ export default defineConfig(({ command }) => ({
       '@shenbi/editor-plugin-setter': path.resolve(__dirname, '../../packages/editor-plugins/setter/src/index.ts'),
       '@shenbi/expression-input': path.resolve(__dirname, '../../packages/expression-input/src/index.ts'),
       '@shenbi/editor-plugin-ai-chat': path.resolve(__dirname, '../../packages/editor-plugins/ai-chat/src/index.ts'),
+      '@shenbi/editor-plugin-ai-chat-agent': path.resolve(__dirname, '../../packages/editor-plugins/ai-chat-agent/src/index.ts'),
+      '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(__dirname, '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts'),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),

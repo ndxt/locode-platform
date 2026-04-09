@@ -4,6 +4,8 @@ import { usePageDebugStore } from '../store/pageDebugStore';
 
 import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles } from 'lucide-react';
 import {
+  type CanvasRendererContribution,
+  type CanvasRendererMatchContext,
   type EditorDiagnostic,
   type EditorDiagnosticFileContext,
   type CanvasRendererHostRuntime,
@@ -332,6 +334,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function resolveCanvasRenderer(
+  renderers: CanvasRendererContribution[],
+  context: CanvasRendererMatchContext | null,
+): CanvasRendererContribution | undefined {
+  if (!context?.file.type) {
+    return undefined;
+  }
+  return renderers.find((renderer) => {
+    if (!renderer.fileTypes.includes(context.file.type!)) {
+      return false;
+    }
+    return renderer.matches ? renderer.matches(context) : true;
+  });
+}
+
+function getRendererTabSchema(tab: TabState | undefined): Record<string, unknown> | undefined {
+  const schema = (tab as (TabState & { schema?: unknown }) | undefined)?.schema;
+  return isRecord(schema) ? schema : undefined;
+}
+
 interface StoredLayoutState {
   showSidebar?: boolean;
   showInspector?: boolean;
@@ -633,6 +655,31 @@ export function AppShell({
     activeEditorTab?.filePath,
     activeEditorTab?.fileType,
   ]);
+  const canvasRendererMatchContext = React.useMemo<CanvasRendererMatchContext | null>(() => {
+    if (!activeEditorTab?.fileType) {
+      return null;
+    }
+    const matchContent =
+      activeEditorTab.fileType === 'page'
+        ? undefined
+        : (getRendererContent?.(activeEditorTab.fileId) ?? getRendererTabSchema(activeEditorTab));
+    return {
+      file: {
+        id: activeEditorTab.fileId,
+        ...(activeEditorTab.fileName ? { name: activeEditorTab.fileName } : {}),
+        type: activeEditorTab.fileType,
+        ...(activeEditorTab.filePath ? { path: activeEditorTab.filePath } : {}),
+      },
+      ...(matchContent ? { content: matchContent } : {}),
+    };
+  }, [
+    activeEditorTab?.fileId,
+    activeEditorTab?.fileName,
+    activeEditorTab?.filePath,
+    activeEditorTab?.fileType,
+    activeEditorTab,
+    getRendererContent,
+  ]);
   const isTabWorkspace = tabs !== undefined;
   const hasOpenEditorTab = Boolean(activeEditorTab);
   const problemCountByFileId = React.useMemo(() => {
@@ -662,11 +709,8 @@ export function AppShell({
     if (isTabWorkspace && !activeEditorTab) {
       return undefined;
     }
-    const fileType = activeEditorTab?.fileType ?? 'page';
-    return pluginContributes.canvasRenderers.find((renderer) =>
-      renderer.fileTypes.includes(fileType),
-    );
-  }, [activeEditorTab, isTabWorkspace, pluginContributes.canvasRenderers]);
+    return resolveCanvasRenderer(pluginContributes.canvasRenderers, canvasRendererMatchContext);
+  }, [activeEditorTab, canvasRendererMatchContext, isTabWorkspace, pluginContributes.canvasRenderers]);
   const fileContextTabs = React.useMemo(() => {
     const fileType = activeEditorTab?.fileType;
     // Show file context panels for page files and for files that have a canvas renderer
@@ -696,6 +740,7 @@ export function AppShell({
                     id: activeEditorTab.fileId,
                     name: activeEditorTab.fileName,
                     type: activeEditorTab.fileType,
+                    path: activeEditorTab.filePath,
                   },
                 }),
             }
@@ -707,6 +752,7 @@ export function AppShell({
               id: activeEditorTab.fileId,
               name: activeEditorTab.fileName,
               type: activeEditorTab.fileType,
+              path: activeEditorTab.filePath,
             },
           }),
       }));
@@ -1797,9 +1843,15 @@ export function AppShell({
     () => ({
       ...(activeEditorTab?.fileId ? { id: activeEditorTab.fileId } : {}),
       ...(activeEditorTab?.fileName ? { name: activeEditorTab.fileName } : {}),
+      ...(activeEditorTab?.filePath ? { path: activeEditorTab.filePath } : {}),
       ...(activeEditorTab?.fileType ? { type: activeEditorTab.fileType } : {}),
     }),
-    [activeEditorTab?.fileId, activeEditorTab?.fileName, activeEditorTab?.fileType],
+    [
+      activeEditorTab?.fileId,
+      activeEditorTab?.fileName,
+      activeEditorTab?.filePath,
+      activeEditorTab?.fileType,
+    ],
   );
   const canvasRendererSurface = React.useMemo(
     () => ({

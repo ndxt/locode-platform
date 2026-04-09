@@ -367,6 +367,120 @@ describe('AppShell', () => {
     });
   });
 
+  it('会在相同 fileType 下优先命中 matches 返回 true 的 canvas renderer', async () => {
+    const shadowMatches = vi.fn((context: { file: { name?: string; path?: string } }) =>
+      (context.file.path ?? context.file.name ?? '').endsWith('.page.json.txt'),
+    );
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.db-renderer-match-test',
+        name: 'DB Renderer Match Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'db-renderer-shadow',
+              order: 5,
+              fileTypes: ['db'],
+              matches: shadowMatches,
+              render: (context) => (
+                <div data-testid="matched-db-renderer">
+                  Shadow Renderer:{String(context.file.path ?? context.file.name)}
+                </div>
+              ),
+            },
+            {
+              id: 'db-renderer-generic',
+              order: 10,
+              fileTypes: ['db'],
+              render: () => <div data-testid="generic-db-renderer">Generic Renderer</div>,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [
+      {
+        fileId: 'db-1',
+        filePath: '/shadow/opportunityList.page.json.txt',
+        fileType: 'db' as const,
+        fileName: 'opportunityList.page.json.txt',
+        schema: { route: '/opportunity/list' },
+        isDirty: false,
+      },
+    ];
+
+    render(
+      <AppShell tabs={tabs} activeTabId="db-1" plugins={plugins} getRendererContent={() => ({ route: '/opportunity/list' })}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('matched-db-renderer')).toHaveTextContent(
+        'Shadow Renderer:/shadow/opportunityList.page.json.txt',
+      );
+    });
+    expect(screen.queryByTestId('generic-db-renderer')).not.toBeInTheDocument();
+    expect(shadowMatches).toHaveBeenCalledWith({
+      file: {
+        id: 'db-1',
+        name: 'opportunityList.page.json.txt',
+        path: '/shadow/opportunityList.page.json.txt',
+        type: 'db',
+      },
+      content: { route: '/opportunity/list' },
+    });
+  });
+
+  it('当 fileType 命中但没有 renderer 通过 matches 时仍显示默认兜底文案', async () => {
+    const shadowMatches = vi.fn(() => false);
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.db-renderer-fallback-test',
+        name: 'DB Renderer Fallback Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'db-renderer-shadow-only',
+              fileTypes: ['db'],
+              matches: shadowMatches,
+              render: () => <div>Shadow Renderer</div>,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [
+      {
+        fileId: 'db-2',
+        filePath: '/shadow/plain.txt',
+        fileType: 'db' as const,
+        fileName: 'plain.txt',
+        schema: { raw: true },
+        isDirty: false,
+      },
+    ];
+
+    render(
+      <AppShell tabs={tabs} activeTabId="db-2" plugins={plugins} getRendererContent={() => ({ raw: true })}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('No editor available for this file type')).toBeInTheDocument();
+    });
+    expect(shadowMatches).toHaveBeenCalledWith({
+      file: {
+        id: 'db-2',
+        name: 'plain.txt',
+        path: '/shadow/plain.txt',
+        type: 'db',
+      },
+      content: { raw: true },
+    });
+  });
+
   it('点击画布节点会触发 onCanvasSelectNode', () => {
     const onCanvasSelectNode = vi.fn();
     render(
