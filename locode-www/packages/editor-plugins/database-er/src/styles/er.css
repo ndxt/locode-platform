@@ -16,14 +16,14 @@
   --er-node-row-foreign-bg: rgba(65, 153, 118, 0.12);
   --er-node-row-foreign-bg-highlighted: rgba(65, 153, 118, 0.22);
   --er-node-row-highlighted-bg: rgba(59, 130, 246, 0.08);
-  --er-status-synced-bg: rgba(100, 116, 139, 0.14);
-  --er-status-synced-text: #475569;
-  --er-status-remote-only-bg: rgba(124, 58, 237, 0.12);
+  --er-status-synced-bg: rgba(255, 255, 255, 0.9);
+  --er-status-synced-text: #334155;
+  --er-status-remote-only-bg: rgba(245, 243, 255, 0.96);
   --er-status-remote-only-text: #6d28d9;
-  --er-status-local-only-bg: rgba(22, 163, 74, 0.12);
+  --er-status-local-only-bg: rgba(240, 253, 244, 0.96);
   --er-status-local-only-text: #15803d;
-  --er-status-different-bg: rgba(245, 158, 11, 0.14);
-  --er-status-different-text: #b45309;
+  --er-status-different-bg: rgba(255, 247, 237, 0.96);
+  --er-status-different-text: #c2410c;
   --er-node-row-foreign-text: #166534;
   --er-node-row-foreign-type: #1f7a57;
   --er-node-icon-primary: #b0891f;
@@ -80,14 +80,14 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   --er-node-row-foreign-bg: rgba(58, 129, 103, 0.34);
   --er-node-row-foreign-bg-highlighted: rgba(58, 129, 103, 0.46);
   --er-node-row-highlighted-bg: rgba(96, 165, 250, 0.12);
-  --er-status-synced-bg: rgba(148, 163, 184, 0.16);
-  --er-status-synced-text: #cbd5e1;
-  --er-status-remote-only-bg: rgba(139, 92, 246, 0.22);
-  --er-status-remote-only-text: #d8b4fe;
-  --er-status-local-only-bg: rgba(34, 197, 94, 0.2);
-  --er-status-local-only-text: #bbf7d0;
-  --er-status-different-bg: rgba(245, 158, 11, 0.2);
-  --er-status-different-text: #fde68a;
+  --er-status-synced-bg: rgba(248, 250, 252, 0.14);
+  --er-status-synced-text: #e2e8f0;
+  --er-status-remote-only-bg: rgba(91, 33, 182, 0.32);
+  --er-status-remote-only-text: #e9d5ff;
+  --er-status-local-only-bg: rgba(20, 83, 45, 0.36);
+  --er-status-local-only-text: #dcfce7;
+  --er-status-different-bg: rgba(124, 45, 18, 0.4);
+  --er-status-different-text: #fed7aa;
   --er-node-row-foreign-text: #dff6e9;
   --er-node-row-foreign-type: rgba(227, 247, 237, 0.84);
   --er-node-icon-primary: #d0b14f;
@@ -175,16 +175,37 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-node__header-meta {
   flex-shrink: 0;
+  gap: 4px;
 }
 
 .er-table-node__icon {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--er-node-header-text);
   flex-shrink: 0;
+}
+
+.er-table-node__icon--synced {
+  color: #22c55e;
+  filter: drop-shadow(0 0 0.5px rgba(15, 23, 42, 0.18));
+}
+
+.er-table-node__icon--remote_only {
+  color: #8b5cf6;
+  filter: drop-shadow(0 0 0.5px rgba(15, 23, 42, 0.18));
+}
+
+.er-table-node__icon--local_only {
+  color: #16a34a;
+  filter: drop-shadow(0 0 0.5px rgba(15, 23, 42, 0.18));
+}
+
+.er-table-node__icon--different {
+  color: #f97316;
+  filter: drop-shadow(0 0 0.5px rgba(15, 23, 42, 0.18));
 }
 
 .er-table-node__title {
@@ -255,15 +276,34 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-node__row--schema-remote_only {
-  background: color-mix(in srgb, var(--er-status-remote-only-bg) 76%, transparent);
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--er-status-remote-only-text) 82%, transparent) 0 3px,
+      transparent 3px
+    ),
+    color-mix(in srgb, var(--er-status-remote-only-bg) 84%, var(--er-node-bg));
 }
 
 .er-table-node__row--schema-local_only {
-  background: color-mix(in srgb, var(--er-status-local-only-bg) 76%, transparent);
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--er-status-local-only-text) 82%, transparent) 0 3px,
+      transparent 3px
+    ),
+    color-mix(in srgb, var(--er-status-local-only-bg) 84%, var(--er-node-bg));
 }
 
 .er-table-node__row--schema-different {
-  background: color-mix(in srgb, var(--er-status-different-bg) 76%, transparent);
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--er-status-different-text) 88%, transparent) 0 3px,
+      transparent 3px
+    ),
+    color-mix(in srgb, var(--er-status-different-bg) 88%, var(--er-node-bg));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--er-status-different-text) 10%, transparent);
 }
 
 .er-table-node__row--highlighted {
@@ -278,37 +318,20 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: var(--er-node-row-foreign-bg-highlighted);
 }
 
-.er-status-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 10px;
+.er-table-node__row--schema-remote_only .er-table-node__col-name,
+.er-table-node__row--schema-remote_only .er-table-node__col-type {
+  color: color-mix(in srgb, var(--er-status-remote-only-text) 78%, var(--er-node-body-text));
+}
+
+.er-table-node__row--schema-local_only .er-table-node__col-name,
+.er-table-node__row--schema-local_only .er-table-node__col-type {
+  color: color-mix(in srgb, var(--er-status-local-only-text) 74%, var(--er-node-body-text));
+}
+
+.er-table-node__row--schema-different .er-table-node__col-name,
+.er-table-node__row--schema-different .er-table-node__col-type {
+  color: color-mix(in srgb, var(--er-status-different-text) 82%, var(--er-node-body-text));
   font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.er-status-badge--synced {
-  background: var(--er-status-synced-bg);
-  color: var(--er-status-synced-text);
-}
-
-.er-status-badge--remote_only {
-  background: var(--er-status-remote-only-bg);
-  color: var(--er-status-remote-only-text);
-}
-
-.er-status-badge--local_only {
-  background: var(--er-status-local-only-bg);
-  color: var(--er-status-local-only-text);
-}
-
-.er-status-badge--different {
-  background: var(--er-status-different-bg);
-  color: var(--er-status-different-text);
 }
 
 .er-table-node__row-content {

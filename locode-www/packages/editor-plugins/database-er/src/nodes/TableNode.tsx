@@ -1,6 +1,6 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { Download, GitCompareArrows, Key, LayoutGrid, Upload } from 'lucide-react';
+import { CircleAlert, CircleCheck, Cloud, Download, GitCompareArrows, HardDrive, Key, LayoutGrid, Upload } from 'lucide-react';
 import type { ColumnDef, TableNode as TypedTableNode } from '../types';
 import '../styles/er.css';
 
@@ -37,16 +37,18 @@ function getRowClassName(column: ColumnDef) {
   return classes.join(' ');
 }
 
-function getStatusLabel(status: TypedTableNode['data']['schemaStatus']) {
+function renderStatusIcon(status: TypedTableNode['data']['schemaStatus']) {
   switch (status) {
+    case 'synced':
+      return <CircleCheck size={13} strokeWidth={2.4} />;
     case 'remote_only':
-      return '远端';
+      return <Cloud size={13} strokeWidth={2.15} />;
     case 'local_only':
-      return '本地';
+      return <HardDrive size={13} strokeWidth={2.15} />;
     case 'different':
-      return '差异';
+      return <CircleAlert size={13} strokeWidth={2.2} />;
     default:
-      return '同步';
+      return <LayoutGrid size={12} strokeWidth={2.1} />;
   }
 }
 
@@ -78,17 +80,18 @@ export function TableNode({
 
       <div className="er-table-node__header">
         <div className="er-table-node__header-main">
-          <span className="er-table-node__icon" aria-hidden="true">
-            <LayoutGrid size={12} strokeWidth={2.1} />
+          <span
+            className={[
+              'er-table-node__icon',
+              data.schemaStatus ? `er-table-node__icon--${data.schemaStatus}` : '',
+            ].filter(Boolean).join(' ')}
+            aria-hidden="true"
+          >
+            {renderStatusIcon(data.schemaStatus)}
           </span>
           <span className="er-table-node__title">{data.tableName}</span>
         </div>
         <div className="er-table-node__header-meta">
-          {data.schemaStatus ? (
-            <span className={`er-status-badge er-status-badge--${data.schemaStatus}`}>
-              {getStatusLabel(data.schemaStatus)}
-            </span>
-          ) : null}
           <div className="er-table-node__header-actions">
             <button type="button" className="er-table-node__action" title="查看差异" onClick={() => data.onDiffTable?.()}>
               <GitCompareArrows size={11} />
