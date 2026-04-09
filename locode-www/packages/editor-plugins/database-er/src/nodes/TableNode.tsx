@@ -1,24 +1,36 @@
 import React from 'react';
-import { Handle, Position, useReactFlow, type NodeProps } from '@xyflow/react';
+import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { TableNode as TypedTableNode, ColumnDef } from '../types';
 import { Key, Plus, X, Minus } from 'lucide-react';
 import '../styles/er.css';
 
-export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
-  const { updateNodeData, setNodes } = useReactFlow();
+interface TableNodeProps extends NodeProps<TypedTableNode> {
+  onDeleteTable?: (nodeId: string) => void;
+  onUpdateTableName?: (nodeId: string, name: string) => void;
+  onUpdateColumns?: (nodeId: string, columns: ColumnDef[]) => void;
+}
+
+export function TableNode({
+  id,
+  data,
+  selected,
+  onDeleteTable,
+  onUpdateTableName,
+  onUpdateColumns,
+}: TableNodeProps) {
 
   const handleUpdateColumn = (index: number, changes: Partial<ColumnDef>) => {
     const nextCols = [...data.columns];
     nextCols[index] = { ...nextCols[index], ...changes } as ColumnDef;
-    updateNodeData(id, { columns: nextCols });
+    onUpdateColumns?.(id, nextCols);
   };
 
   const handleAddColumn = () => {
-    updateNodeData(id, { columns: [...data.columns, { name: 'new_field', type: 'VARCHAR(20)' }] });
+    onUpdateColumns?.(id, [...data.columns, { name: 'new_field', type: 'VARCHAR(20)' }]);
   };
 
   const handleTableNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    updateNodeData(id, { tableName: e.target.value.toUpperCase() });
+    onUpdateTableName?.(id, e.target.value.toUpperCase());
   };
 
   return (
@@ -46,7 +58,7 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
         {/* Table Deletion Control */}
         <button 
           className="er-table-node__delete-btn"
-          onClick={() => setNodes(nodes => nodes.filter(n => n.id !== id))}
+          onClick={() => onDeleteTable?.(id)}
           style={{
             background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.6)',
             cursor: 'pointer', padding: '0 4px', display: 'flex', alignItems: 'center'
@@ -127,7 +139,7 @@ export function TableNode({ id, data, selected }: NodeProps<TypedTableNode>) {
                   className="er-table-node__row-delete"
                   onClick={() => {
                     const nextCols = data.columns.filter((_: ColumnDef, i: number) => i !== index);
-                    updateNodeData(id, { columns: nextCols });
+                    onUpdateColumns?.(id, nextCols);
                   }}
                   title="删除字段"
                   style={{

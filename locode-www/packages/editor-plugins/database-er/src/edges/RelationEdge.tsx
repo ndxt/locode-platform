@@ -1,6 +1,10 @@
 import React from 'react';
-import { BaseEdge, getSmoothStepPath, EdgeLabelRenderer, useReactFlow, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, getSmoothStepPath, EdgeLabelRenderer, type EdgeProps } from '@xyflow/react';
 import type { RelationEdge as RelationEdgeType } from '../types';
+
+interface RelationEdgeProps extends EdgeProps<RelationEdgeType> {
+  onDeleteEdge?: (edgeId: string) => void;
+}
 
 export function RelationEdge({
   id,
@@ -13,8 +17,8 @@ export function RelationEdge({
   style,
   data,
   selected,
-}: EdgeProps<RelationEdgeType>) {
-  const { setEdges } = useReactFlow();
+  onDeleteEdge,
+}: RelationEdgeProps) {
 
   // Use a minimal border radius for that crisp database diagram look
   const [edgePath, labelX, labelY] = getSmoothStepPath({
@@ -91,7 +95,7 @@ export function RelationEdge({
           {/* Delete button only when selected */}
           {selected && (
             <button
-              onClick={() => setEdges((eds) => eds.filter((e) => e.id !== id))}
+              onClick={() => onDeleteEdge?.(id)}
               style={{
                 width: 18,
                 height: 18,

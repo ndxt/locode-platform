@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   type OnNodesChange,
@@ -7,110 +7,39 @@ import {
   applyEdgeChanges,
   Background,
   MiniMap,
-  type Node,
   addEdge,
   type Connection,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
-
+import { LayoutDashboard, PlusSquare } from 'lucide-react';
 import { TableNode } from '../nodes/TableNode';
 import { RelationEdge } from '../edges/RelationEdge';
 import { TableManager } from '../panels/TableManager';
+import {
+  ALL_DATABASE_GROUP_ID,
+  getVisibleDatabaseGraph,
+  normalizeDatabaseDocument,
+} from '../document';
+import { useDatabaseErStore } from '../store';
 import type {
-  TableNode as TypedTableNode,
-  RelationEdge as TypedRelationEdge,
   ColumnDef,
+  DatabaseERDocument,
+  RelationEdge as TypedRelationEdge,
   SyncState,
+  TableNode as TypedTableNode,
 } from '../types';
 import '../styles/er.css';
-
-import { CanvasToolRail, CanvasZoomHud, useWorkspaceHost } from '@shenbi/editor-ui';
-import { PlusSquare, LayoutDashboard } from 'lucide-react';
-
-const nodeTypes = {
-  table: TableNode,
-};
-
-const edgeTypes = {
-  relation: RelationEdge,
-};
 
 export interface ERCanvasRendererProps {
   context: CanvasRendererRenderContext;
 }
 
-// Mock Database Schema
-const initialNodes: TypedTableNode[] = [
-  {
-    id: 'EMPLOYEE',
-    type: 'table',
-    position: { x: 50, y: 50 },
-    data: {
-      tableName: 'EMPLOYEE',
-      columns: [
-        { name: 'EMPLOYEE_ID', type: 'INT', isPrimaryKey: true, notNull: true, autoIncrement: true, comment: '员工主键' },
-        { name: 'EMPLOYEE_NAME', type: 'VARCHAR(20)', notNull: true, comment: '员工姓名' },
-        { name: 'EMAIL', type: 'VARCHAR(50)', comment: '邮箱' },
-        { name: 'JOB_ID', type: 'VARCHAR(10)', isForeignKey: true, comment: '职位外键' },
-        { name: 'DEPARTMENT_ID', type: 'INT', isForeignKey: true, comment: '部门外键' },
-        { name: 'BONUS_PCT', type: 'INT', syncState: 'added', comment: '奖金比例 (新增)' },
-      ],
-    },
-  },
-  {
-    id: 'JOB',
-    type: 'table',
-    position: { x: 450, y: 300 },
-    data: {
-      tableName: 'JOB',
-      columns: [
-        { name: 'JOB_ID', type: 'VARCHAR(10)', isPrimaryKey: true, comment: '职位ID' },
-        { name: 'JOB_TITLE', type: 'TEXT', syncState: 'modified', comment: '类型被修改' },
-        { name: 'MIN_SALARY', type: 'INT', comment: '最低薪资' },
-        { name: 'LEGACY_TIER', type: 'INT', syncState: 'deleted', comment: '已废弃' },
-      ],
-    },
-  },
-  {
-    id: 'DEPARTMENT',
-    type: 'table',
-    position: { x: 450, y: 30 },
-    data: {
-      tableName: 'DEPARTMENT',
-      syncState: 'added',
-      columns: [
-        { name: 'DEPARTMENT_ID', type: 'INT', isPrimaryKey: true, syncState: 'added', comment: '部门ID' },
-        { name: 'DEPARTMENT_NAME', type: 'VARCHAR(30)', syncState: 'added', comment: '部门名称' },
-      ],
-    },
-  },
-];
+function getMeaningfulChanges<T extends { type: string }>(changes: readonly T[]): T[] {
+  return changes.filter((change) => change.type !== 'select' && change.type !== 'dimensions');
+}
 
-const initialEdges: TypedRelationEdge[] = [
-  {
-    id: 'EMPLOYEE-JOB',
-    type: 'relation',
-    source: 'EMPLOYEE',
-    target: 'JOB',
-    sourceHandle: 'source-JOB_ID',
-    targetHandle: 'target-JOB_ID',
-    data: { relationType: '1:N' },
-    animated: false,
-  },
-  {
-    id: 'EMPLOYEE-DEPARTMENT',
-    type: 'relation',
-    source: 'EMPLOYEE',
-    target: 'DEPARTMENT',
-    sourceHandle: 'source-DEPARTMENT_ID',
-    targetHandle: 'target-DEPARTMENT_ID',
-    data: { relationType: '1:N' },
-    animated: false,
-  },
-];
-
-// ─── DDL Generation Utility ──────────────────────────────────────────
 function generateGlobalDDL(nodes: TypedTableNode[]): string[] {
   const statements: string[] = [];
 
@@ -118,7 +47,6 @@ function generateGlobalDDL(nodes: TypedTableNode[]): string[] {
     const { tableName, columns, syncState } = node.data;
 
     if (syncState === 'added') {
-      // Whole table is new → CREATE TABLE
       let ddl = `CREATE TABLE ${tableName} (\n`;
       const parts: string[] = [];
       for (const col of columns) {
@@ -130,20 +58,18 @@ function generateGlobalDDL(nodes: TypedTableNode[]): string[] {
         if (col.isPrimaryKey) line += ' PRIMARY KEY';
         parts.push(line);
       }
-      ddl += parts.join(',\n') + '\n);';
+      ddl += `${parts.join(',\n')}\n);`;
       statements.push(ddl);
       continue;
     }
 
-    // Per-column changes on existing tables
     for (const col of columns) {
       if (col.syncState === 'added') {
         let def = `ALTER TABLE ${tableName} ADD COLUMN ${col.name} ${col.type}`;
         if (col.notNull) def += ' NOT NULL';
         if (col.defaultValue) def += ` DEFAULT '${col.defaultValue}'`;
         if (col.comment) def += ` COMMENT '${col.comment}'`;
-        def += ';';
-        statements.push(def);
+        statements.push(`${def};`);
       } else if (col.syncState === 'modified') {
         statements.push(`ALTER TABLE ${tableName} MODIFY COLUMN ${col.name} ${col.type};`);
       } else if (col.syncState === 'deleted') {
@@ -163,75 +89,227 @@ function getDDLColor(line: string): string {
   return '#d4d4d4';
 }
 
-// ─── Simple auto-layout using basic grid ──────────────────────────────
 function autoLayout(nodes: TypedTableNode[]): TypedTableNode[] {
-  const GAP_X = 320;
-  const GAP_Y = 260;
-  const COLS = 3;
-  return nodes.map((n, i) => ({
-    ...n,
+  const gapX = 320;
+  const gapY = 260;
+  const cols = 3;
+  return nodes.map((node, index) => ({
+    ...node,
     position: {
-      x: (i % COLS) * GAP_X + 50,
-      y: Math.floor(i / COLS) * GAP_Y + 50,
+      x: (index % cols) * gapX + 50,
+      y: Math.floor(index / cols) * gapY + 50,
     },
   }));
 }
 
-// ─── Main Component ──────────────────────────────────────────────────
 export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
+  const fileId = context.file.id ?? '';
+  const hasFileId = fileId.length > 0;
+  const fallbackName = context.file.name ?? '未命名数据库';
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
-  const [nodes, setNodes] = useState<TypedTableNode[]>(initialNodes);
-  const [edges, setEdges] = useState<TypedRelationEdge[]>(initialEdges);
+  const reactFlowInstance = useRef<ReactFlowInstance<TypedTableNode, TypedRelationEdge> | null>(null);
+  const runtimeReadyRef = useRef(context.canvasHost.interaction?.onRuntimeReady);
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [syncPreviewVisible, setSyncPreviewVisible] = useState(false);
-  // Pending connection awaiting relation type selection
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
 
-  const onNodesChange: OnNodesChange<Node> = useCallback(
-    (changes) => setNodes((nds) => applyNodeChanges(changes, nds) as TypedTableNode[]),
-    [],
+  const currentDocument = useDatabaseErStore((state) => (
+    hasFileId ? state.documentsByFileId[fileId] : undefined
+  ));
+  const selectedGroupId = useDatabaseErStore((state) => (
+    hasFileId ? (state.selectedGroupByFileId[fileId] ?? ALL_DATABASE_GROUP_ID) : ALL_DATABASE_GROUP_ID
+  ));
+  const setDocument = useDatabaseErStore((state) => state.setDocument);
+  const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
+
+  useEffect(() => {
+    setActiveDatabaseId(hasFileId ? fileId : undefined);
+  }, [fileId, hasFileId, setActiveDatabaseId]);
+
+  useEffect(() => {
+    if (!hasFileId) {
+      return;
+    }
+    setDocument(fileId, normalizeDatabaseDocument(context.content, fallbackName));
+  }, [context.content, fallbackName, fileId, hasFileId, setDocument]);
+
+  useEffect(() => {
+    runtimeReadyRef.current?.({});
+    context.document?.reportUndoRedoState({ canUndo: false, canRedo: false });
+    return () => {
+      runtimeReadyRef.current?.(null);
+    };
+  }, [context.document]);
+
+  const document = currentDocument ?? normalizeDatabaseDocument(context.content, fallbackName);
+  const visibleGraph = useMemo(
+    () => getVisibleDatabaseGraph(document, selectedGroupId),
+    [document, selectedGroupId],
   );
 
-  const onEdgesChange: OnEdgesChange = useCallback(
-    (changes) => setEdges((eds) => applyEdgeChanges(changes, eds) as TypedRelationEdge[]),
-    [],
-  );
+  useEffect(() => {
+    if (selectedNodeId && !visibleGraph.nodes.some((node) => node.id === selectedNodeId)) {
+      setSelectedNodeId(null);
+    }
+  }, [selectedNodeId, visibleGraph.nodes]);
 
-  // On connect: don't immediately add edge — show relation type picker
+  const replaceDocument = useCallback((
+    nextDocument: DatabaseERDocument,
+    options?: { markDirty?: boolean },
+  ) => {
+    if (!hasFileId) {
+      return;
+    }
+    setDocument(fileId, nextDocument);
+    context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+    if (options?.markDirty ?? true) {
+      context.document?.markDirty(true);
+    }
+  }, [context.document, fileId, hasFileId, setDocument]);
+
+  const nodeTypes = useMemo(() => ({
+    table: (props: React.ComponentProps<typeof TableNode>) => (
+      <TableNode
+        {...props}
+        onDeleteTable={(nodeId) => {
+            replaceDocument({
+              ...document,
+              nodes: document.nodes.filter((node: TypedTableNode) => node.id !== nodeId),
+              edges: document.edges.filter((edge: TypedRelationEdge) => (
+                edge.source !== nodeId && edge.target !== nodeId
+              )),
+            });
+          if (selectedNodeId === nodeId) {
+            setSelectedNodeId(null);
+          }
+        }}
+        onUpdateTableName={(nodeId, name) => {
+            replaceDocument({
+              ...document,
+              nodes: document.nodes.map((node: TypedTableNode) => (
+                node.id === nodeId
+                ? {
+                    ...node,
+                    data: {
+                      ...node.data,
+                      tableName: name,
+                    },
+                  }
+                : node
+            )),
+          });
+        }}
+        onUpdateColumns={(nodeId, columns) => {
+            replaceDocument({
+              ...document,
+              nodes: document.nodes.map((node: TypedTableNode) => (
+                node.id === nodeId
+                ? {
+                    ...node,
+                    data: {
+                      ...node.data,
+                      columns,
+                    },
+                  }
+                : node
+            )),
+          });
+        }}
+      />
+    ),
+  }), [document, replaceDocument, selectedNodeId]);
+
+  const edgeTypes = useMemo(() => ({
+    relation: (props: React.ComponentProps<typeof RelationEdge>) => (
+      <RelationEdge
+        {...props}
+        onDeleteEdge={(edgeId) => {
+            replaceDocument({
+              ...document,
+              edges: document.edges.filter((edge: TypedRelationEdge) => edge.id !== edgeId),
+            });
+        }}
+      />
+    ),
+  }), [document, replaceDocument]);
+
+  const onNodesChange: OnNodesChange<TypedTableNode> = useCallback((changes) => {
+    const meaningfulChanges = getMeaningfulChanges(changes);
+    if (meaningfulChanges.length === 0) {
+      return;
+    }
+    const nextVisibleNodes = applyNodeChanges(meaningfulChanges, visibleGraph.nodes) as TypedTableNode[];
+    const nextVisibleNodeMap = new Map(nextVisibleNodes.map((node: TypedTableNode) => [node.id, node]));
+    replaceDocument({
+      ...document,
+      nodes: document.nodes.map((node: TypedTableNode) => nextVisibleNodeMap.get(node.id) ?? node),
+    });
+  }, [document, replaceDocument, visibleGraph.nodes]);
+
+  const onEdgesChange: OnEdgesChange<TypedRelationEdge> = useCallback((changes) => {
+    const meaningfulChanges = getMeaningfulChanges(changes);
+    if (meaningfulChanges.length === 0) {
+      return;
+    }
+    const nextVisibleEdges = applyEdgeChanges(meaningfulChanges, visibleGraph.edges) as TypedRelationEdge[];
+    const nextVisibleEdgeMap = new Map(nextVisibleEdges.map((edge: TypedRelationEdge) => [edge.id, edge]));
+    replaceDocument({
+      ...document,
+      edges: document.edges
+        .filter((edge: TypedRelationEdge) => (
+          nextVisibleEdgeMap.has(edge.id)
+          || !visibleGraph.edges.some((item: TypedRelationEdge) => item.id === edge.id)
+        ))
+        .map((edge: TypedRelationEdge) => nextVisibleEdgeMap.get(edge.id) ?? edge),
+    });
+  }, [document, replaceDocument, visibleGraph.edges]);
+
   const onConnect = useCallback((connection: Connection) => {
     setPendingConnection(connection);
   }, []);
 
   const confirmConnection = (relationType: '1:1' | '1:N' | 'N:1' | 'N:N') => {
-    if (!pendingConnection) return;
-    setEdges((eds: TypedRelationEdge[]) =>
-      addEdge(
+    if (!pendingConnection) {
+      return;
+    }
+    replaceDocument({
+      ...document,
+      edges: addEdge(
         {
           ...pendingConnection,
+          id: `relation_${Date.now()}`,
           type: 'relation',
           data: { relationType },
         },
-        eds,
+        document.edges,
       ) as TypedRelationEdge[],
-    );
+    });
     setPendingConnection(null);
   };
 
   const handleCreateNewTable = () => {
-    const newId = `Table_${Date.now()}`;
-    const newTable: TypedTableNode = {
-      id: newId,
-      type: 'table',
-      position: { x: viewport.x * -1 + 200, y: viewport.y * -1 + 200 },
-      data: {
-        tableName: 'NEW_TABLE',
-        syncState: 'added',
-        columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true, syncState: 'added', comment: '主键' }],
-      },
-    };
-    setNodes((nds: TypedTableNode[]) => [...nds, newTable]);
-    setSelectedNodeId(newId);
+    const nextTableId = `table_${Date.now()}`;
+    replaceDocument({
+      ...document,
+      nodes: [
+        ...document.nodes,
+        {
+          id: nextTableId,
+          type: 'table',
+          position: { x: viewport.x * -1 + 240, y: viewport.y * -1 + 180 },
+          data: {
+            tableName: 'NEW_TABLE',
+            ...(selectedGroupId === ALL_DATABASE_GROUP_ID ? {} : { groupId: selectedGroupId }),
+            columns: [
+              { name: 'ID', type: 'INT', isPrimaryKey: true, syncState: 'added', comment: '主键' },
+            ],
+            syncState: 'added',
+          },
+        },
+      ],
+    });
+    setSelectedNodeId(nextTableId);
   };
 
   const onDragOver = useCallback((event: React.DragEvent) => {
@@ -239,78 +317,105 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     event.dataTransfer.dropEffect = 'move';
   }, []);
 
-  const onDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-      const type = event.dataTransfer.getData('application/reactflow');
-      const tableName = event.dataTransfer.getData('application/shenbi-table-name');
-      if (!type || !reactFlowWrapper.current) return;
+  const onDrop = useCallback((event: React.DragEvent) => {
+    event.preventDefault();
+    const tableName = event.dataTransfer.getData('application/shenbi-table-name');
+    const droppedTableName = tableName || 'NEW_TABLE';
+    if (!reactFlowWrapper.current || document.nodes.some((node: TypedTableNode) => node.data.tableName === droppedTableName)) {
+      return;
+    }
 
-      // Guard: prevent duplicate table
-      const alreadyExists = nodes.some(
-        (n) => n.data.tableName === tableName || n.id === `Table_${tableName}`,
-      );
-      if (alreadyExists) {
-        console.warn(`[ER] 表 "${tableName}" 已在画布中，跳过重复添加。`);
-        return;
-      }
+    const position = reactFlowInstance.current?.screenToFlowPosition({
+      x: event.clientX,
+      y: event.clientY,
+    }) ?? { x: 160, y: 160 };
 
-      const bounds = reactFlowWrapper.current.getBoundingClientRect();
-      const position = {
-        x: (event.clientX - bounds.left - viewport.x) / viewport.zoom,
-        y: (event.clientY - bounds.top - viewport.y) / viewport.zoom,
-      };
-
-      const newId = `Table_${tableName || Date.now()}`;
-      const newTable: TypedTableNode = {
-        id: newId,
-        type: 'table',
-        position,
-        data: {
-          tableName: tableName || 'NEW_TABLE',
-          syncState: 'added',
-          columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true, syncState: 'added' }],
+    replaceDocument({
+      ...document,
+      nodes: [
+        ...document.nodes,
+        {
+          id: `table_${Date.now()}`,
+          type: 'table',
+          position,
+          data: {
+            tableName: droppedTableName,
+            ...(selectedGroupId === ALL_DATABASE_GROUP_ID ? {} : { groupId: selectedGroupId }),
+            columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true, syncState: 'added' }],
+            syncState: 'added',
+          },
         },
-      };
-      setNodes((nds: TypedTableNode[]) => nds.concat(newTable));
-    },
-    [viewport],
-  );
+      ],
+    });
+  }, [document, replaceDocument, selectedGroupId]);
 
-  // ── Callback for TableManager ──
   const handleUpdateColumns = useCallback((nodeId: string, nextColumns: ColumnDef[]) => {
-    setNodes((nds) =>
-      nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, columns: nextColumns } } : n)),
-    );
-  }, []);
+    replaceDocument({
+      ...document,
+      nodes: document.nodes.map((node: TypedTableNode) => (
+        node.id === nodeId
+          ? {
+              ...node,
+              data: {
+                ...node.data,
+                columns: nextColumns,
+              },
+            }
+          : node
+      )),
+    });
+  }, [document, replaceDocument]);
 
   const handleUpdateTableName = useCallback((nodeId: string, name: string) => {
-    setNodes((nds) =>
-      nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, tableName: name.toUpperCase() } } : n)),
-    );
-  }, []);
+    replaceDocument({
+      ...document,
+      nodes: document.nodes.map((node: TypedTableNode) => (
+        node.id === nodeId
+          ? {
+              ...node,
+              data: {
+                ...node.data,
+                tableName: name.toUpperCase(),
+              },
+            }
+          : node
+      )),
+    });
+  }, [document, replaceDocument]);
 
   const handleAutoLayout = () => {
-    setNodes((nds) => autoLayout(nds));
+    const visibleNodeIds = new Set(visibleGraph.nodes.map((node: TypedTableNode) => node.id));
+    const nextVisibleNodes = autoLayout(visibleGraph.nodes);
+    const nextVisibleNodeMap = new Map(
+      nextVisibleNodes.map((node: TypedTableNode) => [node.id, node.position]),
+    );
+    replaceDocument({
+      ...document,
+      nodes: document.nodes.map((node: TypedTableNode) => (
+        visibleNodeIds.has(node.id)
+          ? {
+              ...node,
+              position: nextVisibleNodeMap.get(node.id) ?? node.position,
+            }
+          : node
+      )),
+    });
   };
 
-  const selectedNode = useMemo(() => {
-    return selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) || null : null;
-  }, [selectedNodeId, nodes]);
+  const selectedNode = useMemo(() => (
+    selectedNodeId
+      ? document.nodes.find((node: TypedTableNode) => node.id === selectedNodeId) ?? null
+      : null
+  ), [document.nodes, selectedNodeId]);
 
-  // DDL for global sync
-  const syncDDL = useMemo(() => generateGlobalDDL(nodes), [nodes]);
+  const syncDDL = useMemo(() => generateGlobalDDL(document.nodes), [document.nodes]);
   const hasPendingChanges = syncDDL.length > 0;
-
-  useEffect(() => {
-    context.canvasHost.interaction?.onRuntimeReady?.({});
-  }, [context]);
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }} ref={reactFlowWrapper}>
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        nodes={visibleGraph.nodes}
+        edges={visibleGraph.edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
@@ -318,21 +423,49 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         onDrop={onDrop}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        onSelectionChange={({ nodes }) => {
-          if (nodes.length === 1 && nodes[0]) setSelectedNodeId(nodes[0].id);
-          else if (nodes.length === 0) setSelectedNodeId(null);
+        onInit={(instance) => {
+          reactFlowInstance.current = instance;
+          requestAnimationFrame(() => {
+            if (document.viewport) {
+              void instance.setViewport(document.viewport, { duration: 0 });
+              setViewport(document.viewport);
+            } else {
+              instance.fitView({ padding: 0.2, duration: 0 });
+              setViewport(instance.toObject().viewport);
+            }
+          });
         }}
-        onMove={(_, vp) => setViewport(vp)}
-        fitView
+        onSelectionChange={({ nodes }) => {
+          if (nodes.length === 1 && nodes[0]) {
+            setSelectedNodeId(nodes[0].id);
+          } else if (nodes.length === 0) {
+            setSelectedNodeId(null);
+          }
+        }}
+        onMove={(_, nextViewport) => {
+          setViewport((current) => (
+            current.x === nextViewport.x
+              && current.y === nextViewport.y
+              && current.zoom === nextViewport.zoom
+              ? current
+              : nextViewport
+          ));
+        }}
+        onMoveEnd={(_, nextViewport) => {
+          replaceDocument({
+            ...document,
+            viewport: nextViewport,
+          }, { markDirty: false });
+        }}
         selectNodesOnDrag={false}
       >
         <Background color="rgba(255, 255, 255, 0.05)" gap={16} />
         <MiniMap
           nodeStrokeColor={() => 'var(--color-border)'}
           nodeColor={(node: any) => {
-            const s = node.data?.syncState as SyncState | undefined;
-            if (s === 'added') return '#52c41a';
-            if (s === 'deleted') return '#f5222d';
+            const syncState = node.data?.syncState as SyncState | undefined;
+            if (syncState === 'added') return '#52c41a';
+            if (syncState === 'deleted') return '#f5222d';
             return 'var(--color-primary)';
           }}
           maskColor="rgba(0,0,0,0.6)"
@@ -340,7 +473,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         />
       </ReactFlow>
 
-      {/* ── Toolbar: Left ── */}
       <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 10, display: 'flex', gap: '8px' }}>
         <button
           onClick={handleCreateNewTable}
@@ -369,8 +501,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         </button>
       </div>
 
-      {/* ── Toolbar: Right ── */}
       <div style={{ position: 'absolute', top: 16, right: 16, zIndex: 10, display: 'flex', gap: '12px', alignItems: 'center' }}>
+          <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
+          {selectedGroupId === ALL_DATABASE_GROUP_ID ? '当前分组：全部' : `当前分组：${document.groups.find((group) => group.id === selectedGroupId)?.name ?? '未分组'}`}
+          </span>
         {hasPendingChanges && (
           <span style={{ fontSize: '12px', color: '#faad14' }}>
             {syncDDL.length} 项变更待同步
@@ -395,7 +529,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         </button>
       </div>
 
-      {/* ── Relation Type Picker Popup ── */}
       {pendingConnection && (
         <div
           style={{
@@ -406,7 +539,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onClick={() => setPendingConnection(null)}
         >
           <div
-            onClick={(e) => e.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
             style={{
               background: 'var(--color-surface)', borderRadius: '8px',
               padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px',
@@ -418,21 +551,18 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
               {pendingConnection.source} → {pendingConnection.target}
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              {(['1:1', '1:N', 'N:1', 'N:N'] as const).map((rt) => (
+              {(['1:1', '1:N', 'N:1', 'N:N'] as const).map((relationType) => (
                 <button
-                  key={rt}
-                  onClick={() => confirmConnection(rt)}
+                  key={relationType}
+                  onClick={() => confirmConnection(relationType)}
                   style={{
                     padding: '10px', border: '1px solid var(--color-border)',
                     borderRadius: '6px', background: 'var(--color-surface-sunken)',
                     color: 'var(--color-text)', cursor: 'pointer',
                     fontWeight: 600, fontSize: '14px',
-                    transition: 'background 0.15s',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-primary)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-surface-sunken)')}
                 >
-                  {rt}
+                  {relationType}
                 </button>
               ))}
             </div>
@@ -449,7 +579,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         </div>
       )}
 
-      {/* ── Sync Modal with Dynamic DDL ── */}
       {syncPreviewVisible && (
         <div
           style={{
@@ -482,8 +611,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
               {syncDDL.length === 0 ? (
                 <div style={{ color: '#6a9955' }}>-- No pending changes detected.</div>
               ) : (
-                syncDDL.map((line, i) => (
-                  <div key={i} style={{ color: getDDLColor(line), whiteSpace: 'pre-wrap', marginBottom: '4px' }}>
+                syncDDL.map((line, index) => (
+                  <div key={index} style={{ color: getDDLColor(line), whiteSpace: 'pre-wrap', marginBottom: '4px' }}>
                     {line}
                   </div>
                 ))
@@ -515,7 +644,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         </div>
       )}
 
-      {/* ── Zoom HUD ── */}
       <div style={{ position: 'absolute', bottom: 16, left: 16 }}>
         <div
           style={{
@@ -527,8 +655,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         </div>
       </div>
 
-      {/* ── Table Manager Drawer ── */}
-      {selectedNode && (
+      {selectedNode ? (
         <TableManager
           key={selectedNode.id}
           node={selectedNode}
@@ -536,7 +663,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onUpdateColumns={handleUpdateColumns}
           onUpdateTableName={handleUpdateTableName}
         />
-      )}
+      ) : null}
     </div>
   );
 }

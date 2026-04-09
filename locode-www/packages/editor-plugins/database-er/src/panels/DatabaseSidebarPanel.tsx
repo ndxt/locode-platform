@@ -1,30 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
   getPluginStorageAccess,
   type SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { Database, Folder, Table, Server } from 'lucide-react';
+import { Database, Pencil, Plus, Trash2 } from 'lucide-react';
+import { createEmptyDatabaseDocument } from '../document';
+import { useDatabaseErStore } from '../store';
 import '../styles/er.css';
 
 export interface DatabaseSidebarPanelProps {
   context: SidebarTabRenderContext;
 }
 
-function createDefaultDatabaseDocument(): Record<string, unknown> {
-  return {
-    id: 'db-er-demo',
-    name: '数据库ER示意图',
-    nodes: [],
-    edges: [],
-    viewport: { x: 0, y: 0, zoom: 1 },
-  };
+interface DatabaseOption {
+  label: string;
+  rawValue: string;
 }
 
 export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
-  const [activeResource, setActiveResource] = useState('local-db');
-  const hasAutoOpenedRef = useRef(false);
   const pluginContext = context.environment.pluginContext;
   const commandAccess = useMemo(
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
@@ -39,89 +34,129 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     [pluginContext],
   );
 
-  const onDragStart = (event: React.DragEvent, tableName: string) => {
-    event.dataTransfer.setData('application/reactflow', 'table');
-    event.dataTransfer.setData('application/shenbi-table-name', tableName);
-    event.dataTransfer.effectAllowed = 'move';
+  const activeDatabaseId = useDatabaseErStore((state) => state.activeDatabaseId);
+  const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
+  const removeDocument = useDatabaseErStore((state) => state.removeDocument);
+
+  const databaseOptions = (storageAccess?.filesystem?.queryFileOptions?.('db') ?? [])
+    .filter((item): item is { label: string; rawValue: string } => (
+      typeof item?.label === 'string' && typeof item?.rawValue === 'string'
+    ))
+    .map((item) => ({
+      label: item.label,
+      rawValue: item.rawValue,
+    }));
+
+  const openDatabase = async (fileId: string) => {
+    setActiveDatabaseId(fileId);
+    await commandAccess?.execute('tab.open', { fileId });
   };
 
-  const ensureDiagramOpen = useCallback(async () => {
-    const filesystem = storageAccess?.filesystem;
-    if (!filesystem) {
-      feedbackAccess?.notifications?.warning?.('当前工作区尚未准备好数据库文件服务。');
+  const handleCreateDatabase = async () => {
+    const nextName = window.prompt('请输入数据库名称', '未命名数据库')?.trim();
+    if (!nextName) {
       return;
     }
 
-    let fileId: string | undefined;
-    const existingDbFile = filesystem.queryFileOptions?.('db')?.[0];
-    if (typeof existingDbFile?.rawValue === 'string' && existingDbFile.rawValue.length > 0) {
-      fileId = existingDbFile.rawValue;
-    } else {
-      fileId = await filesystem.createFile('数据库ER示意图', 'db', createDefaultDatabaseDocument());
-    }
+    const result = await commandAccess?.execute('fs.createFile', {
+      name: nextName,
+      fileType: 'db',
+      content: createEmptyDatabaseDocument(nextName),
+    }) as { id?: string } | undefined;
 
-    if (!fileId) {
-      feedbackAccess?.notifications?.error?.('打开数据库ER图失败。');
+    if (!result?.id) {
+      feedbackAccess?.notifications?.error?.('创建数据库失败。');
       return;
     }
 
-    await commandAccess?.execute('tab.open', { fileId });
-  }, [commandAccess, feedbackAccess, storageAccess]);
+    await openDatabase(result.id);
+    feedbackAccess?.notifications?.success?.(`已创建数据库「${nextName}」。`);
+  };
 
-  useEffect(() => {
-    if (hasAutoOpenedRef.current) {
+  const handleRenameDatabase = async (fileId: string, currentName: string) => {
+    const nextName = window.prompt('请输入新的数据库名称', currentName)?.trim();
+    if (!nextName || nextName === currentName) {
       return;
     }
-    hasAutoOpenedRef.current = true;
-    void ensureDiagramOpen();
-  }, [ensureDiagramOpen]);
+    await commandAccess?.execute('fs.rename', { nodeId: fileId, newName: nextName });
+    feedbackAccess?.notifications?.success?.(`已重命名为「${nextName}」。`);
+  };
+
+  const handleDeleteDatabase = async (fileId: string, name: string) => {
+    if (!window.confirm(`确认删除数据库「${name}」吗？`)) {
+      return;
+    }
+    await commandAccess?.execute('fs.deleteNode', { nodeId: fileId });
+    removeDocument(fileId);
+    feedbackAccess?.notifications?.success?.(`已删除数据库「${name}」。`);
+  };
 
   return (
     <div className="database-sidebar">
       <div className="database-sidebar__header">
-        <Server size={14} />
+        <Database size={14} />
         <span>Database</span>
       </div>
-      
-      <div className="database-sidebar__resource-list">
-        <div 
-          className={`database-sidebar__resource-item ${activeResource === 'local-db' ? 'database-sidebar__resource-item--active' : ''}`}
-          onClick={() => setActiveResource('local-db')}
+
+      <div className="database-sidebar__toolbar">
+        <button
+          type="button"
+          className="database-sidebar__primary-button"
+          onClick={() => {
+            void handleCreateDatabase();
+          }}
         >
-          <Database size={14} />
-          <span>Local PostgreSQL</span>
-        </div>
-        <div 
-          className={`database-sidebar__resource-item ${activeResource === 'remote-mysql' ? 'database-sidebar__resource-item--active' : ''}`}
-          onClick={() => setActiveResource('remote-mysql')}
-        >
-          <Database size={14} />
-          <span>Production MySQL</span>
-        </div>
+          <Plus size={14} />
+          新建数据库
+        </button>
       </div>
 
-      <div className="database-sidebar__tree">
-        {/* Mock Tree implementation */}
-        <div className="database-sidebar__tree-item" style={{ color: 'var(--color-text-muted)' }}>
-          <Folder size={14} />
-          <span>public (Schema)</span>
-        </div>
-        
-        {['EMPLOYEE', 'JOB', 'DEPARTMENT', 'SALES', 'LOGS'].map((tableName) => (
-          <div 
-            key={tableName}
-            className="database-sidebar__tree-item" 
-            style={{ paddingLeft: '16px' }}
-            draggable
-            onClick={() => {
-              void ensureDiagramOpen();
-            }}
-            onDragStart={(e) => onDragStart(e, tableName)}
-          >
-            <Table size={14} color="var(--color-primary)" />
-            <span>{tableName}</span>
-          </div>
-        ))}
+      <div className="database-sidebar__section-title">数据库列表</div>
+      <div className="database-sidebar__resource-list">
+        {databaseOptions.length === 0 ? (
+          <div className="database-sidebar__empty">暂无数据库，点击上方按钮创建。</div>
+        ) : databaseOptions.map((database) => {
+          const isActive = activeDatabaseId === database.rawValue;
+          return (
+            <div
+              key={database.rawValue}
+              className={`database-sidebar__resource-item ${isActive ? 'database-sidebar__resource-item--active' : ''}`}
+            >
+              <button
+                type="button"
+                className="database-sidebar__resource-main"
+                onClick={() => {
+                  void openDatabase(database.rawValue);
+                }}
+              >
+                <Database size={14} />
+                <span>{database.label}</span>
+              </button>
+              <div className="database-sidebar__resource-actions">
+                <button
+                  type="button"
+                  className="database-sidebar__icon-button"
+                  title="重命名数据库"
+                  onClick={() => {
+                    void handleRenameDatabase(database.rawValue, database.label);
+                  }}
+                >
+                  <Pencil size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="database-sidebar__icon-button"
+                  title="删除数据库"
+                  onClick={() => {
+                    void handleDeleteDatabase(database.rawValue, database.label);
+                  }}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

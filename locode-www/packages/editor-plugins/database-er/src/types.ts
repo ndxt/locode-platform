@@ -18,6 +18,7 @@ export interface ColumnDef {
 export interface TableNodeData extends Record<string, unknown> {
   tableName: string;
   columns: ColumnDef[];
+  groupId?: string;
   syncState?: SyncState;
 }
 
@@ -33,10 +34,17 @@ export interface RelationEdge extends Edge<RelationEdgeData, 'relation'> {
   type: 'relation';
 }
 
+export interface DatabaseGroup {
+  id: string;
+  name: string;
+  order: number;
+}
+
 export interface DatabaseERDocument {
   id: string;
   name: string;
   nodes: TableNode[];
   edges: RelationEdge[];
+  groups: DatabaseGroup[];
   viewport?: { x: number; y: number; zoom: number };
 }
