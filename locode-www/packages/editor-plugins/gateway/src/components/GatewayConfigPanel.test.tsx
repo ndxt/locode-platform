@@ -103,4 +103,24 @@ describe('GatewayConfigPanel', () => {
     expect(methodInput).toHaveAttribute('readonly');
     expect(pathInput).toHaveAttribute('readonly');
   });
+
+  it('query 节点属性显示国际化标签，并为枚举下拉显示中文选项', () => {
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('query', {
+          desensitize: true,
+          queryType: 'get',
+          tableId: 'meta_table',
+          withChildrenDeep: 1,
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('脱敏查询')).toBeInTheDocument();
+    expect(screen.getByTitle('desensitize')).toBeInTheDocument();
+    expect(screen.getByTitle('是否对查询结果中的敏感字段进行脱敏处理。')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '单条查询' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '列表查询' })).toBeInTheDocument();
+  });
 });
