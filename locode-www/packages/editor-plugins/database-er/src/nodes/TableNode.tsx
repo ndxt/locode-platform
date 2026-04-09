@@ -66,14 +66,13 @@ export function TableNode({
       </div>
 
       <div className="er-table-node__body">
-        {data.columns.map((col, index) => (
-          <div key={`${col.name}-${index}`} className={getRowClassName(col)}>
+        {data.columns.map((col) => (
+          <div key={col.name} className={getRowClassName(col)}>
             <Handle
               type="target"
               position={Position.Left}
               id={`target-${col.name}`}
               className="er-table-node__row-handle"
-              style={{ top: `${(index + 0.5) * 24 + 4}px` }}
             />
 
             <div className="er-table-node__row-content">
@@ -89,7 +88,6 @@ export function TableNode({
               position={Position.Right}
               id={`source-${col.name}`}
               className="er-table-node__row-handle"
-              style={{ top: `${(index + 0.5) * 24 + 4}px` }}
             />
           </div>
         ))}

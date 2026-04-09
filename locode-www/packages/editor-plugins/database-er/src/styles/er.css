@@ -168,6 +168,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   position: relative;
   min-height: 24px;
   border-bottom: 1px solid var(--er-node-row-border);
+  overflow: visible;
 }
 
 .er-table-node__row:last-child {
@@ -267,8 +268,17 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   border-radius: 50%;
   background: var(--er-row-handle-bg);
   border: none;
+  top: 50%;
   transform: translateY(-50%);
   transition: opacity 0.16s ease;
+}
+
+.er-table-node .er-table-node__row-handle.react-flow__handle-left {
+  left: 0;
+}
+
+.er-table-node .er-table-node__row-handle.react-flow__handle-right {
+  right: 0;
 }
 
 .er-table-node:hover .er-table-node__row-handle,

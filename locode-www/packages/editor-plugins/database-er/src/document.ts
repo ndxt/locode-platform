@@ -7,7 +7,51 @@ import type {
 } from './types';
 
 export const ALL_DATABASE_GROUP_ID = '__all__';
-const DEMO_TEMPLATE_VERSION = 'demo-v1';
+const DEMO_TEMPLATE_VERSION = 'demo-v3';
+
+const DEMO_EDGE_FIXTURES = {
+  'edge-employee-department': {
+    source: 'table-department',
+    target: 'table-employee',
+    sourceHandle: 'source-DEPARTMENT_ID',
+    targetHandle: 'target-DEPARTMENT_ID',
+    relationType: '1:N' as const,
+  },
+  'edge-employee-job': {
+    source: 'table-job',
+    target: 'table-employee',
+    sourceHandle: 'source-JOB_ID',
+    targetHandle: 'target-JOB_ID',
+    relationType: '1:N' as const,
+  },
+  'edge-sales-order-customer': {
+    source: 'table-customer',
+    target: 'table-sales-order',
+    sourceHandle: 'source-CUSTOMER_ID',
+    targetHandle: 'target-CUSTOMER_ID',
+    relationType: '1:N' as const,
+  },
+  'edge-order-item-order': {
+    source: 'table-sales-order',
+    target: 'table-order-item',
+    sourceHandle: 'source-ORDER_ID',
+    targetHandle: 'target-ORDER_ID',
+    relationType: '1:N' as const,
+  },
+  'edge-sales-order-employee': {
+    source: 'table-employee',
+    target: 'table-sales-order',
+    sourceHandle: 'source-EMPLOYEE_ID',
+    targetHandle: 'target-SALES_ID',
+    relationType: '1:N' as const,
+  },
+} satisfies Record<string, {
+  source: string;
+  target: string;
+  sourceHandle: string;
+  targetHandle: string;
+  relationType: '1:1' | '1:N' | 'N:1' | 'N:N';
+}>;
 
 const DATABASE_TYPE_ALIASES: Record<string, DatabaseType> = {
   db: 'generic',
@@ -191,37 +235,32 @@ function createDemoEdges(): RelationEdge[] {
     {
       id: 'edge-employee-department',
       type: 'relation',
-      source: 'table-employee',
-      target: 'table-department',
-      data: { relationType: '1:N' },
+      ...DEMO_EDGE_FIXTURES['edge-employee-department'],
+      data: { relationType: DEMO_EDGE_FIXTURES['edge-employee-department'].relationType },
     },
     {
       id: 'edge-employee-job',
       type: 'relation',
-      source: 'table-employee',
-      target: 'table-job',
-      data: { relationType: '1:N' },
+      ...DEMO_EDGE_FIXTURES['edge-employee-job'],
+      data: { relationType: DEMO_EDGE_FIXTURES['edge-employee-job'].relationType },
     },
     {
       id: 'edge-sales-order-customer',
       type: 'relation',
-      source: 'table-sales-order',
-      target: 'table-customer',
-      data: { relationType: '1:N' },
+      ...DEMO_EDGE_FIXTURES['edge-sales-order-customer'],
+      data: { relationType: DEMO_EDGE_FIXTURES['edge-sales-order-customer'].relationType },
     },
     {
       id: 'edge-order-item-order',
       type: 'relation',
-      source: 'table-order-item',
-      target: 'table-sales-order',
-      data: { relationType: '1:N' },
+      ...DEMO_EDGE_FIXTURES['edge-order-item-order'],
+      data: { relationType: DEMO_EDGE_FIXTURES['edge-order-item-order'].relationType },
     },
     {
       id: 'edge-sales-order-employee',
       type: 'relation',
-      source: 'table-sales-order',
-      target: 'table-employee',
-      data: { relationType: '1:N' },
+      ...DEMO_EDGE_FIXTURES['edge-sales-order-employee'],
+      data: { relationType: DEMO_EDGE_FIXTURES['edge-sales-order-employee'].relationType },
     },
   ];
 }
@@ -238,6 +277,33 @@ function shouldInjectDemoTemplate(document: DatabaseERDocument): boolean {
     && document.nodes.length === 0
     && document.edges.length === 0
     && document.groups.length === 0;
+}
+
+function migrateLegacyDemoTemplate(document: DatabaseERDocument): DatabaseERDocument {
+  if (document.templateVersion !== 'demo-v1' && document.templateVersion !== 'demo-v2') {
+    return document;
+  }
+
+  const migratedEdges = document.edges.map((edge) => {
+    const fixture = DEMO_EDGE_FIXTURES[edge.id as keyof typeof DEMO_EDGE_FIXTURES];
+    if (!fixture) {
+      return edge;
+    }
+    return {
+      ...edge,
+      source: fixture.source,
+      target: fixture.target,
+      sourceHandle: fixture.sourceHandle,
+      targetHandle: fixture.targetHandle,
+      data: { ...edge.data, relationType: fixture.relationType },
+    };
+  });
+
+  return {
+    ...document,
+    edges: migratedEdges,
+    templateVersion: DEMO_TEMPLATE_VERSION,
+  };
 }
 
 export function createEmptyDatabaseDocument(
@@ -302,7 +368,7 @@ export function normalizeDatabaseDocument(
     };
   }
 
-  return document;
+  return migrateLegacyDemoTemplate(document);
 }
 
 export function getVisibleDatabaseGraph(
