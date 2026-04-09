@@ -1,9 +1,10 @@
-import { CheckCircle2, ChevronDown, ChevronRight, CircleAlert, LoaderCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, CircleAlert, LoaderCircle, PauseCircle } from 'lucide-react';
 import type { AgentTurnActivityEntry, AgentTurnActivityMessage } from '../agent/types';
 
 interface TurnActivityCardProps {
   message: AgentTurnActivityMessage;
   onToggle(messageId: string): void;
+  embedded?: boolean;
 }
 
 function describeStatus(status: AgentTurnActivityMessage['status']): string {
@@ -12,6 +13,9 @@ function describeStatus(status: AgentTurnActivityMessage['status']): string {
   }
   if (status === 'cancelled') {
     return '已取消';
+  }
+  if (status === 'waiting') {
+    return '等待确认';
   }
   if (status === 'completed') {
     return '已完成';
@@ -29,9 +33,15 @@ function describeEntryAccent(entry: AgentTurnActivityEntry): string {
   return 'border-border-ide bg-bg-panel';
 }
 
-export function TurnActivityCard({ message, onToggle }: TurnActivityCardProps) {
+export function TurnActivityCard({ message, onToggle, embedded = false }: TurnActivityCardProps) {
   return (
-    <div className="max-w-[92%] rounded-lg border border-border-ide bg-bg-canvas px-3 py-2 text-[12px] text-text-primary">
+    <div
+      className={
+        embedded
+          ? 'rounded-md border border-border-ide bg-bg-panel px-2.5 py-2 text-[12px] text-text-primary'
+          : 'max-w-[92%] rounded-lg border border-border-ide bg-bg-canvas px-3 py-2 text-[12px] text-text-primary'
+      }
+    >
       <button
         type="button"
         className="flex w-full items-start gap-2 text-left"
@@ -44,7 +54,7 @@ export function TurnActivityCard({ message, onToggle }: TurnActivityCardProps) {
           <ChevronDown size={14} className="mt-0.5 shrink-0 text-text-secondary" />
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-secondary">
+          <div className="flex items-center gap-2 text-[10px] tracking-wide text-text-secondary">
             <span>{message.title}</span>
             <span>{describeStatus(message.status)}</span>
           </div>
@@ -52,6 +62,8 @@ export function TurnActivityCard({ message, onToggle }: TurnActivityCardProps) {
         </div>
         {message.status === 'running' ? (
           <LoaderCircle size={12} className="mt-0.5 animate-spin text-cyan-400" />
+        ) : message.status === 'waiting' ? (
+          <PauseCircle size={12} className="mt-0.5 text-amber-400" />
         ) : message.status === 'failed' ? (
           <CircleAlert size={12} className="mt-0.5 text-red-400" />
         ) : (
@@ -63,10 +75,10 @@ export function TurnActivityCard({ message, onToggle }: TurnActivityCardProps) {
           {message.entries.map((entry) => (
             <div
               key={entry.id}
-              className={`rounded border px-2.5 py-2 ${describeEntryAccent(entry)}`}
+              className={`rounded border px-2.5 py-1.5 ${describeEntryAccent(entry)}`}
             >
               <div className="text-[11px] text-text-primary">{entry.label}</div>
-              <div className="mt-0.5 text-[11px] leading-5 text-text-secondary">{entry.detail}</div>
+              <div className="mt-0.5 text-[11px] leading-4 text-text-secondary">{entry.detail}</div>
             </div>
           ))}
         </div>

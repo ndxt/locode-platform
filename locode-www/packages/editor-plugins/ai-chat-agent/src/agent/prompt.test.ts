@@ -29,6 +29,7 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('你是低代码编辑器中的页面专家');
     expect(prompt).toContain('不要输出 execution_plan');
     expect(prompt).toContain('只完成自己负责的单个任务');
+    expect(prompt).toContain('默认第一条回复就应该是一个 XML 工具块');
     expect(prompt).toContain('PageCompositionSkill');
   });
 });

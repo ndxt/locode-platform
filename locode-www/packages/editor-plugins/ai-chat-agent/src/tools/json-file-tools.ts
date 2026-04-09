@@ -25,6 +25,8 @@ interface FileOptionLike {
   parentId?: string;
 }
 
+type SupportedFileCache = Map<string, SupportedJsonFile>;
+
 function requireFilesystem(context: PluginContext): PluginFileSystemService {
   if (!context.filesystem) {
     throw new Error('Plugin filesystem service is unavailable');
@@ -62,11 +64,13 @@ function sanitizeBaseName(baseName: string, docType: SupportedDocType): string {
   return normalized || `untitled-${docType}`;
 }
 
-async function listSupportedFiles(context: PluginContext): Promise<SupportedJsonFile[]> {
+async function listSupportedFiles(
+  context: PluginContext,
+  cache?: SupportedFileCache,
+): Promise<SupportedJsonFile[]> {
   const filesystem = requireFilesystem(context);
   const options = filesystem.queryFileOptions?.('db') ?? [];
-
-  return (options as FileOptionLike[])
+  const discovered = (options as FileOptionLike[])
     .map((option) => {
       const name = option.label ?? '';
       const docType = inferDocType(name);
@@ -83,13 +87,29 @@ async function listSupportedFiles(context: PluginContext): Promise<SupportedJson
     })
     .filter((item): item is SupportedJsonFile => item !== null)
     .sort((left, right) => left.name.localeCompare(right.name));
+
+  const merged = new Map<string, SupportedJsonFile>();
+  for (const file of discovered) {
+    merged.set(file.fileId, file);
+    cache?.set(file.fileId, file);
+  }
+  if (cache) {
+    for (const file of cache.values()) {
+      if (!merged.has(file.fileId)) {
+        merged.set(file.fileId, file);
+      }
+    }
+  }
+
+  return Array.from(merged.values()).sort((left, right) => left.name.localeCompare(right.name));
 }
 
 async function readSupportedFile(
   context: PluginContext,
   fileIdentifier: string,
+  cache?: SupportedFileCache,
 ): Promise<{ meta: SupportedJsonFile; content: Record<string, unknown> }> {
-  const files = await listSupportedFiles(context);
+  const files = await listSupportedFiles(context, cache);
   const normalizedIdentifier = fileIdentifier.trim();
   const meta = files.find((file) => file.fileId === normalizedIdentifier || file.name === normalizedIdentifier);
   if (!meta) {
@@ -115,13 +135,14 @@ function normalizeFileIdentifiers(input: Record<string, unknown>): string[] {
 async function resolveSupportedFiles(
   context: PluginContext,
   input: Record<string, unknown>,
+  cache?: SupportedFileCache,
 ): Promise<SupportedJsonFile[]> {
   const identifiers = normalizeFileIdentifiers(input);
   if (identifiers.length === 0) {
     throw new Error('delete_json_file requires fileId, name, fileIds, or names');
   }
 
-  const files = await listSupportedFiles(context);
+  const files = await listSupportedFiles(context, cache);
   const resolved = identifiers.map((identifier) => {
     const matched = files.find((file) => file.fileId === identifier || file.name === identifier);
     if (!matched) {
@@ -136,6 +157,8 @@ async function resolveSupportedFiles(
 }
 
 export function createJsonFileTools(context: PluginContext): AgentTool[] {
+  const fileCache: SupportedFileCache = new Map();
+
   return [
     {
       name: 'list_files',
@@ -146,7 +169,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
           input.docType === 'page' || input.docType === 'api' || input.docType === 'model'
             ? input.docType
             : undefined;
-        const files = await listSupportedFiles(context);
+        const files = await listSupportedFiles(context, fileCache);
         const filtered = requestedType ? files.filter((file) => file.docType === requestedType) : files;
         return {
           summary:
@@ -170,7 +193,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         if (!fileIdentifier) {
           throw new Error('read_json requires fileId or name');
         }
-        const { meta, content } = await readSupportedFile(context, fileIdentifier);
+        const { meta, content } = await readSupportedFile(context, fileIdentifier, fileCache);
         return {
           summary: `Read ${meta.name}`,
           output: {
@@ -200,7 +223,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         }
         const safeBaseName = sanitizeBaseName(baseName, docType);
         const fileName = `${safeBaseName}.${docType}.json.txt`;
-        const existing = (await listSupportedFiles(context)).find((file) => file.name === fileName);
+        const existing = (await listSupportedFiles(context, fileCache)).find((file) => file.name === fileName);
         if (existing) {
           throw new Error(`Supported txt JSON document already exists: ${fileName}. Use replace_json or modify_json instead.`);
         }
@@ -210,14 +233,18 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
           content as Record<string, unknown>,
           typeof input.parentId === 'string' ? input.parentId : undefined,
         );
+        const createdMeta: SupportedJsonFile = {
+          fileId,
+          name: fileName,
+          path: `db.${fileId}`,
+          docType,
+          ...(typeof input.parentId === 'string' ? { parentId: input.parentId } : {}),
+        };
+        fileCache.set(fileId, createdMeta);
         return {
           summary: `Created ${fileName}`,
           output: {
-            file: {
-              fileId,
-              name: fileName,
-              docType,
-            },
+            file: createdMeta,
           },
         };
       },
@@ -228,10 +255,11 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
       inputSchema:
         '{ "fileId": "..." } or { "name": "...json.txt" } or { "fileIds": ["..."] } or { "names": ["...json.txt"] }',
       async execute(input) {
-        const files = await resolveSupportedFiles(context, input);
+        const files = await resolveSupportedFiles(context, input, fileCache);
         const commands = requireCommandService(context);
         for (const file of files) {
           await commands.execute('fs.deleteNode', { nodeId: file.fileId });
+          fileCache.delete(file.fileId);
         }
 
         return {
@@ -257,7 +285,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         if (!content || typeof content !== 'object' || Array.isArray(content)) {
           throw new Error('replace_json content must be a JSON object');
         }
-        const { meta } = await readSupportedFile(context, fileIdentifier);
+        const { meta } = await readSupportedFile(context, fileIdentifier, fileCache);
         await requireFilesystem(context).writeFile(meta.fileId, content as Record<string, unknown>);
         return {
           summary: `Replaced ${meta.name}`,
@@ -283,7 +311,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         if (!path) {
           throw new Error('modify_json requires path');
         }
-        const { meta, content } = await readSupportedFile(context, fileIdentifier);
+        const { meta, content } = await readSupportedFile(context, fileIdentifier, fileCache);
         const nextContent = setJsonPathValue(content, path, input.value);
         await requireFilesystem(context).writeFile(meta.fileId, nextContent);
         return {

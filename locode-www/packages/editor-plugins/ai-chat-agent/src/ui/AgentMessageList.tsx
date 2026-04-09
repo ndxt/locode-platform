@@ -22,6 +22,11 @@ interface AgentMessageListProps {
   onCancelRequest?(messageId: string): void;
 }
 
+type InlineSystemMessage =
+  | AgentThoughtTraceMessage
+  | AgentTurnActivityMessage
+  | AgentStatusLogMessage;
+
 function formatTimestamp(timestamp: number): string {
   const date = new Date(timestamp);
   return date.toLocaleTimeString([], {
@@ -93,6 +98,25 @@ function StatusLogCard({ message }: { message: AgentStatusLogMessage }) {
   );
 }
 
+function CompactStatusLogRow({ message }: { message: AgentStatusLogMessage }) {
+  const textClassName =
+    message.level === 'error'
+      ? 'text-red-400'
+      : message.level === 'success'
+        ? 'text-text-primary'
+        : 'text-text-secondary';
+
+  return (
+    <div className="rounded-md border border-border-ide bg-bg-panel px-2.5 py-2">
+      <div className="flex items-center justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
+        <span>{describeStatusLevel(message.level)}</span>
+        <span>{formatTimestamp(message.timestamp)}</span>
+      </div>
+      <div className={`mt-0.5 text-[11px] leading-4 ${textClassName}`}>{message.content}</div>
+    </div>
+  );
+}
+
 function ThoughtCard({
   message,
   onToggleThought,
@@ -147,6 +171,63 @@ function ConfirmationCard({
   );
 }
 
+function isInlineSystemMessage(message: AgentDisplayMessage): message is InlineSystemMessage {
+  return (
+    message.kind === 'thought_trace'
+    || message.kind === 'turn_activity'
+    || message.kind === 'status_log'
+  );
+}
+
+function AgentSystemGroup({
+  messages,
+  onToggleThought,
+  onToggleActivity,
+}: {
+  messages: InlineSystemMessage[];
+  onToggleThought: ((messageId: string) => void) | undefined;
+  onToggleActivity: ((messageId: string) => void) | undefined;
+}) {
+  return (
+    <div className="flex justify-start">
+      <div className="max-w-[92%] rounded-xl border border-border-ide bg-bg-canvas px-2.5 py-2">
+        <div className="mb-2 flex items-center justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
+          <span>本轮执行</span>
+          <span>{formatTimestamp(messages[messages.length - 1]?.timestamp ?? Date.now())}</span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          {messages.map((message) => {
+            switch (message.kind) {
+              case 'thought_trace':
+                return (
+                  <ThoughtTraceCard
+                    key={message.id}
+                    message={message}
+                    embedded
+                    onToggle={(messageId) => onToggleThought?.(messageId)}
+                  />
+                );
+              case 'turn_activity':
+                return (
+                  <TurnActivityCard
+                    key={message.id}
+                    message={message}
+                    embedded
+                    onToggle={(messageId) => onToggleActivity?.(messageId)}
+                  />
+                );
+              case 'status_log':
+                return <CompactStatusLogRow key={message.id} message={message} />;
+              default:
+                return null;
+            }
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AgentMessageList({
   messages,
   onOpenFile,
@@ -155,9 +236,39 @@ export function AgentMessageList({
   onConfirmRequest,
   onCancelRequest,
 }: AgentMessageListProps) {
+  const blocks: Array<
+    | { kind: 'single'; message: AgentDisplayMessage }
+    | { kind: 'system-group'; messages: InlineSystemMessage[] }
+  > = [];
+
+  for (const message of messages) {
+    if (!isInlineSystemMessage(message)) {
+      blocks.push({ kind: 'single', message });
+      continue;
+    }
+    const previous = blocks[blocks.length - 1];
+    if (previous?.kind === 'system-group') {
+      previous.messages.push(message);
+      continue;
+    }
+    blocks.push({ kind: 'system-group', messages: [message] });
+  }
+
   return (
     <div className="flex flex-col gap-3">
-      {messages.map((message) => {
+      {blocks.map((block, index) => {
+        if (block.kind === 'system-group') {
+          return (
+            <AgentSystemGroup
+              key={`system-group-${index}`}
+              messages={block.messages}
+              onToggleThought={onToggleThought}
+              onToggleActivity={onToggleActivity}
+            />
+          );
+        }
+
+        const { message } = block;
         switch (message.kind) {
           case 'user_text':
           case 'assistant_text':

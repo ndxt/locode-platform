@@ -67,7 +67,7 @@ export type AgentStatusLogLevel = 'info' | 'success' | 'error';
 export type AgentConfirmationRequestType = 'execution_plan' | 'delete_shadow_docs';
 export type AgentConfirmationState = 'pending' | 'confirmed' | 'cancelled';
 export type AgentThoughtTracePhase = 'streaming' | 'completed';
-export type AgentTurnActivityStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+export type AgentTurnActivityStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 export type AgentTurnActivityEntryStatus = 'running' | 'completed' | 'failed';
 export type AgentTurnActivityEntryKind = 'status' | 'tool';
 

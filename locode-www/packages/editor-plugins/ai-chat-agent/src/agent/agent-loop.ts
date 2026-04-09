@@ -150,11 +150,51 @@ function createSpecialistRepairPrompt() {
   ].join('\n');
 }
 
+function createSpecialistToolCallExample(task: AgentExecutionTask): string[] {
+  if (task.action === 'delete') {
+    return [
+      '<tool name="delete_json_file">',
+      JSON.stringify({ name: task.fileName }, null, 2),
+      '</tool>',
+    ];
+  }
+
+  if (task.action === 'modify') {
+    return [
+      '<tool name="read_json">',
+      JSON.stringify({ name: task.fileName }, null, 2),
+      '</tool>',
+    ];
+  }
+
+  return [
+    '<tool name="create_json_file">',
+    JSON.stringify({ docType: task.docType, baseName: task.fileName.replace(/\.(page|api|model)\.json\.txt$/, '') }, null, 2),
+    '</tool>',
+  ];
+}
+
 function createMissingTaskExecutionPrompt(task: AgentExecutionTask) {
   return [
     `你还没有真正执行任务 ${task.id}（${task.fileName}）。`,
     '当前任务不是纯分析任务，不能只给口头说明。',
     '请继续调用合适的工具真实完成这个任务；如果缺少上下文，可以先使用 list_files 或 read_json。',
+    '你的下一条回复优先只输出一个 XML 工具块，不要附带解释文字。可参考：',
+    ...createSpecialistToolCallExample(task),
+  ].join('\n');
+}
+
+function createSpecialistKickoffPrompt(task: AgentExecutionTask): string {
+  const actionText =
+    task.action === 'create' ? '创建'
+      : task.action === 'modify' ? '修改'
+        : '删除';
+  return [
+    `当前任务是${actionText}${task.fileName}。`,
+    '如果当前简报已经足够，请直接输出一个 XML 工具块开始执行，不要先写分析说明。',
+    '如果信息不足，可以先只输出一个 list_files 或 read_json 工具块补充上下文。',
+    '示例：',
+    ...createSpecialistToolCallExample(task),
   ].join('\n');
 }
 
@@ -181,11 +221,32 @@ function createTaskPrompt(originalPrompt: string, plan: AgentExecutionPlan, task
     '请根据这个任务简报和当前工作区状态，决定具体文件内容并真实执行工具。',
     '如果需要查看现有文档，可以先 list_files 或 read_json。',
     '不要输出 execution_plan。',
+    createSpecialistKickoffPrompt(task),
   ].join('\n');
 }
 
 function createDependencyFailurePrompt(task: AgentExecutionTask, failedDependencies: string[]) {
   return `任务 ${task.id}（${task.fileName}）因依赖失败未执行：${failedDependencies.join('、')}`;
+}
+
+function createSpecialistToolObservationPrompt(
+  task: AgentExecutionTask,
+  toolName: string,
+  summary: string,
+  output: unknown,
+  hasExecutedMutatingTool: boolean,
+) {
+  const nextStepGuidance = hasExecutedMutatingTool
+    ? '如果任务已经完成，可以直接用一句简短中文说明已完成；否则继续只调用一个工具。'
+    : '你还没有真正完成任务。下一条回复必须继续输出一个 XML 工具块，不要直接总结。';
+  return [
+    `工具 "${toolName}" 已执行完成。`,
+    `摘要：${summary}`,
+    '结果 JSON：',
+    JSON.stringify(output, null, 2),
+    `当前任务：${task.id}（${task.fileName}）`,
+    nextStepGuidance,
+  ].join('\n');
 }
 
 function sortTasksByDependency(tasks: AgentExecutionTask[]): AgentExecutionTask[] {
@@ -439,7 +500,15 @@ export class AgentLoop {
         if (!['list_files', 'read_json'].includes(parsedToolCall.name)) {
           hasExecutedMutatingTool = true;
         }
-        conversation.addToolObservation(parsedToolCall.name, result.summary, result.output);
+        conversation.addUserMessage(
+          createSpecialistToolObservationPrompt(
+            task,
+            parsedToolCall.name,
+            result.summary,
+            result.output,
+            hasExecutedMutatingTool,
+          ),
+        );
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Tool execution failed';
         options.onEvent?.({

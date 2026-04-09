@@ -7,7 +7,7 @@ export class Conversation {
   constructor(systemPrompt: string, history: AgentDisplayMessage[] = []) {
     this.messages = [{ role: 'system', content: systemPrompt }];
     for (const message of history) {
-      if (isAgentConversationMessage(message)) {
+      if (isAgentConversationMessage(message) && message.content.trim().length > 0) {
         this.messages.push({
           role: message.role,
           content: message.content,

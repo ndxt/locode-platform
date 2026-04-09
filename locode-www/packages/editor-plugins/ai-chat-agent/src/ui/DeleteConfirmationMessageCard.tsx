@@ -69,16 +69,19 @@ export function DeleteConfirmationMessageCard({
 }: DeleteConfirmationMessageCardProps) {
   const isDangerous = isDangerousConfirmation(message);
   return (
-    <div className="max-w-[92%] rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 text-[12px] text-text-primary">
-      <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wider text-text-secondary">
+    <div className="max-w-[92%] rounded-lg border border-amber-500/30 bg-amber-500/[0.04] px-3 py-2.5 text-[12px] text-text-primary">
+      <div className="mb-1 flex items-center justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
         <span>{message.title}</span>
         <span>{describeState(message)}</span>
       </div>
       <div className="text-[12px] leading-5">{message.description}</div>
-      <div className="mt-2 rounded border border-border-ide bg-bg-panel px-2.5 py-2">
+      <div className="mt-2 rounded border border-border-ide bg-bg-panel px-2 py-1.5">
         {message.targets.map((target) => (
-          <div key={`${target.change}-${target.name}`} className="min-w-0 py-0.5">
-            <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-secondary">
+          <div
+            key={`${target.change}-${target.name}`}
+            className="min-w-0 border-b border-border-ide/70 py-1.5 last:border-b-0"
+          >
+            <div className="flex items-center gap-2 text-[10px] tracking-wide text-text-secondary">
               <span>{describeChange(target.change)}</span>
               <span>{describeDocType(target.docType)}</span>
               {describeOwner(target.owner) ? <span>{describeOwner(target.owner)}</span> : null}
@@ -87,11 +90,11 @@ export function DeleteConfirmationMessageCard({
             {target.purpose ? (
               <div className="truncate text-[11px] text-text-secondary">{target.purpose}</div>
             ) : null}
-            {target.acceptanceCriteria?.slice(0, 2).map((criterion) => (
-              <div key={criterion} className="truncate text-[11px] text-text-secondary">
-                {criterion}
+            {target.acceptanceCriteria?.[0] ? (
+              <div className="truncate text-[11px] text-text-secondary">
+                {target.acceptanceCriteria[0]}
               </div>
-            ))}
+            ) : null}
           </div>
         ))}
       </div>

@@ -249,6 +249,11 @@ function summarizeActivity(
       ? `${latestStage} · 已完成 ${completedSteps} 步`
       : latestStage;
   }
+  if (status === 'waiting') {
+    return completedSteps > 0
+      ? `${latestStage} · 已完成 ${completedSteps} 步`
+      : latestStage;
+  }
   if (status === 'failed') {
     return failedSteps > 0
       ? `执行失败 · ${failedSteps} 步未完成`
@@ -580,6 +585,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     hydrated: sessionHydrated,
     addMessage,
     updateMessage,
+    removeMessage,
     clearSession,
   } = useAgentSession(persistence);
   const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client);
@@ -993,7 +999,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         status,
         summary: summarizeActivity(status, entries, [], latestActorStage),
         collapsed:
-          status === 'running'
+          status === 'running' || status === 'waiting'
             ? true
             : shouldExpandActivity(status, entries)
               ? false
@@ -1010,7 +1016,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           summary: summarizeActivity(status, entries, [], latestActorStage),
           entries,
           collapsed:
-            status === 'running'
+            status === 'running' || status === 'waiting'
               ? previous.collapsed
               : shouldExpandActivity(status, entries)
                 ? false
@@ -1135,7 +1141,14 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           latestStage = describeStage(event.message, event.agentRole);
           const actorKey = createActorKey(event.agentRole, event.taskId);
           latestStageByActor.set(actorKey, latestStage);
-          activityStatusByActor.set(actorKey, activityStatusByActor.get(actorKey) ?? 'running');
+          activityStatusByActor.set(
+            actorKey,
+            event.message === 'Waiting for execution confirmation'
+              ? 'waiting'
+              : event.message === 'Executing approved plan' || event.message === 'Starting specialist task' || event.message.startsWith('Continuing specialist task')
+                ? 'running'
+                : activityStatusByActor.get(actorKey) ?? 'running',
+          );
           recordDebugEvent('status', {
             agentRole: event.agentRole,
             ...(event.taskId ? { taskId: event.taskId } : {}),
@@ -1215,15 +1228,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         if (event.type === 'assistant_reset') {
           assistantContent = '';
           if (assistantMessageId) {
-            updateMessage(assistantMessageId, (previous) => {
-              if (previous.kind !== 'assistant_text') {
-                return previous;
-              }
-              return {
-                ...previous,
-                content: '',
-              };
-            });
+            removeMessage(assistantMessageId);
             assistantMessageId = null;
           }
           recordDebugEvent('assistant_reset', {
@@ -1337,6 +1342,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     modelBlocked,
     persistence,
     resolveAllPendingConfirmations,
+    removeMessage,
     run,
     sessionHydrated,
     thinkingEnabled,

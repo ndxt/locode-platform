@@ -305,6 +305,7 @@ function normalizeTurnActivityMessage(message: AgentDisplayMessage): AgentTurnAc
       message.kind === 'turn_activity'
       && (
         message.status === 'running'
+        || message.status === 'waiting'
         || message.status === 'completed'
         || message.status === 'failed'
         || message.status === 'cancelled'
@@ -326,8 +327,11 @@ function normalizeTurnActivityMessage(message: AgentDisplayMessage): AgentTurnAc
 function normalizeNewMessage(message: AgentDisplayMessage): AgentDisplayMessage[] {
   switch (message.kind) {
     case 'user_text':
+      return typeof message.content === 'string' && message.content.trim().length > 0
+        ? [message]
+        : [];
     case 'assistant_text':
-      return typeof message.content === 'string'
+      return typeof message.content === 'string' && message.content.trim().length > 0
         ? [message]
         : [];
     case 'status_log':
@@ -525,6 +529,11 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
     [],
   );
 
+  const removeMessage = useCallback((id: string) => {
+    hasLocalChangesRef.current = true;
+    setMessages((previous) => previous.filter((message) => message.id !== id));
+  }, []);
+
   const updateThinkingEnabled = useCallback((next: boolean) => {
     hasLocalChangesRef.current = true;
     setThinkingEnabled(next);
@@ -544,6 +553,7 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
     hydrated,
     addMessage,
     updateMessage,
+    removeMessage,
     clearSession,
   };
 }

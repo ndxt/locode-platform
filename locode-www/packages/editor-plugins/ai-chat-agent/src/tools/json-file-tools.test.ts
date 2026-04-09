@@ -102,6 +102,63 @@ describe('createJsonFileTools', () => {
     });
   });
 
+  it('can immediately read and update a freshly created file before file options refresh', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+    const readJson = tools.find((tool) => tool.name === 'read_json');
+    const replaceJson = tools.find((tool) => tool.name === 'replace_json');
+    const modifyJson = tools.find((tool) => tool.name === 'modify_json');
+
+    const created = await createFile!.execute({
+      docType: 'page',
+      baseName: 'opportunityList',
+      content: {
+        name: 'opportunityList',
+        title: '商机列表',
+      },
+    });
+
+    expect(created.output).toEqual({
+      file: {
+        fileId: 'created-opportunityList.page.json.txt',
+        name: 'opportunityList.page.json.txt',
+        path: 'db.created-opportunityList.page.json.txt',
+        docType: 'page',
+      },
+    });
+
+    const readResult = await readJson!.execute({
+      fileId: 'created-opportunityList.page.json.txt',
+    });
+    expect(readResult.summary).toBe('Read opportunityList.page.json.txt');
+    expect(filesystem.readFile).toHaveBeenCalledWith('created-opportunityList.page.json.txt');
+
+    const replaced = await replaceJson!.execute({
+      fileId: 'created-opportunityList.page.json.txt',
+      content: {
+        name: 'opportunityList',
+        title: '商机列表（更新）',
+      },
+    });
+    expect(replaced.summary).toBe('Replaced opportunityList.page.json.txt');
+
+    const modified = await modifyJson!.execute({
+      name: 'opportunityList.page.json.txt',
+      path: '$.description',
+      value: '列表页描述',
+    });
+    expect(modified.summary).toBe('Updated opportunityList.page.json.txt at $.description');
+    expect(filesystem.writeFile).toHaveBeenLastCalledWith(
+      'created-opportunityList.page.json.txt',
+      {
+        name: 'opportunityList',
+        title: '商机列表（更新）',
+        description: '列表页描述',
+      },
+    );
+  });
+
   it('can resolve supported files by name and blocks duplicate creation', async () => {
     const filesystem = createFilesystem();
     const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
