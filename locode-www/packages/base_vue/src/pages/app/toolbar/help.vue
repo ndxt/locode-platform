@@ -125,9 +125,7 @@ defineExpose({
 
     :deep(.ant-tree) {
         margin-top: 10px;
-        overflow: hidden auto;
         flex: auto;
-        background: none;
     }
 
     :deep(.ant-tree-title) {

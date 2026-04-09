@@ -81,11 +81,11 @@ const ruleParamsItems = computed(() => {
     const result = []
     delete formData.param1
     delete formData.param2
-    for (const [key, { name, value }] of Object.entries(formData?.checkRuleParams || {})) {
+    for (const [key, { name, type, value }] of Object.entries(formData?.checkRuleParams || {})) {
         result.push({
             key,
             label: name,
-            type: 'Input',
+            type: ['integer', 'long', 'float', 'double'].includes(type) ? 'InputNumber' : 'Input',
         })
         formData[key] = value
     }

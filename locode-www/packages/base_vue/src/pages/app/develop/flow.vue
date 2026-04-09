@@ -12,8 +12,7 @@
                         <template #varType="row">{{ varType[row.varType] }}</template>
                         <template #operation="row">
                             <SetFlowParams type="variable" :row="row" @ok="reloadParams('variable')" />
-                            <a-popconfirm :title="`删除（${row.varName}）？`" placement="topRight"
-                                @confirm="removeParams('variable', row)">
+                            <a-popconfirm :title="`删除（${row.varName}）？`" @confirm="removeParams('variable', row)">
                                 <DeleteOutlined class="red" />
                             </a-popconfirm>
                         </template>
@@ -28,8 +27,7 @@
                         :useOrder="false">
                         <template #operation="row">
                             <SetFlowParams type="stage" :row="row" @ok="reloadParams('stage')" />
-                            <a-popconfirm :title="`删除（${row.stageName}）？`" placement="topRight"
-                                @confirm="removeParams('stage', row)">
+                            <a-popconfirm :title="`删除（${row.stageName}）？`" @confirm="removeParams('stage', row)">
                                 <DeleteOutlined class="red" />
                             </a-popconfirm>
                         </template>
@@ -44,8 +42,7 @@
                         :useOrder="false">
                         <template #operation="row">
                             <SetFlowParams type="role" :row="row" @ok="reloadParams('role')" />
-                            <a-popconfirm :title="`删除（${row.roleName}）？`" placement="topRight"
-                                @confirm="removeParams('role', row)">
+                            <a-popconfirm :title="`删除（${row.roleName}）？`" @confirm="removeParams('role', row)">
                                 <DeleteOutlined class="red" />
                             </a-popconfirm>
                         </template>
@@ -60,8 +57,7 @@
                         :query="flowModuleApi.listOrganizes" :useOrder="false">
                         <template #operation="row">
                             <SetFlowParams type="organize" :row="row" @ok="reloadParams('organize')" />
-                            <a-popconfirm :title="`删除（${row.orgName}）？`" placement="topRight"
-                                @confirm="removeParams('organize', row)">
+                            <a-popconfirm :title="`删除（${row.orgName}）？`" @confirm="removeParams('organize', row)">
                                 <DeleteOutlined class="red" />
                             </a-popconfirm>
                         </template>
@@ -103,7 +99,7 @@
                         <CheckCircleOutlined v-if="row.flowState === 'D'" class="green" @click="enableFlow(row)" />
                         <StopOutlined v-else class="red" @click="disableFlow(row)" />
                     </a-tooltip>
-                    <a-popconfirm :title="`删除（${row.flowName}）？`" @confirm="removeFlow(row)">
+                    <a-popconfirm :title="`删除（${row.flowName}）？`" placement="topRight" @confirm="removeFlow(row)">
                         <DeleteOutlined class="red" />
                     </a-popconfirm>
                 </template>
