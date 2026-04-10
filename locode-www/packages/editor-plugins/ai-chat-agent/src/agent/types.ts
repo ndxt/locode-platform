@@ -14,6 +14,7 @@ export interface AgentSummaryFileChange {
   name: string;
   docType: AgentSummaryDocType;
   change: AgentSummaryChangeKind;
+  detail?: string;
 }
 
 export interface AgentPlanTarget {

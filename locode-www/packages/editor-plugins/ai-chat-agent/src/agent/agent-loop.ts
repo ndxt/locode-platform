@@ -185,6 +185,34 @@ function createSpecialistRepairPrompt() {
   ].join('\n');
 }
 
+function createPatchFallbackPrompt(task: AgentExecutionTask, message: string) {
+  return [
+    `你刚刚对任务 ${task.id}（${task.fileName}）使用 patch_json 失败了。`,
+    `失败原因：${message}`,
+    '请先重新读取当前文件结构，再决定继续使用 patch_json，还是降级为 modify_json 或 replace_json。',
+    '如果要追加数组项，优先使用 JSON Patch 风格的 add，并使用 `/path/-` 这类数组尾部路径。',
+    '如果只是单点明确修改，可以用 modify_json；如果要整体重写某段结构，可以用 replace_json。',
+    '你的下一条回复只输出一个 XML 工具块，不要附带解释文字。',
+    '<tool name="read_json">',
+    JSON.stringify({ name: task.fileName }, null, 2),
+    '</tool>',
+  ].join('\n');
+}
+
+function createDuplicateCreateFallbackPrompt(task: AgentExecutionTask, message: string) {
+  return [
+    `你刚刚对任务 ${task.id}（${task.fileName}）再次调用 create_json_file，但该文件已经存在。`,
+    `失败原因：${message}`,
+    '这说明当前任务对应的目标文件已经存在；不要再继续 create_json_file。',
+    '从现在起把这个任务当成“修改已有文件”来处理。',
+    '请先读取当前文件，然后改用 patch_json、modify_json 或 replace_json 完成后续补充。',
+    '你的下一条回复只输出一个 XML 工具块，不要附带解释文字。',
+    '<tool name="read_json">',
+    JSON.stringify({ name: task.fileName }, null, 2),
+    '</tool>',
+  ].join('\n');
+}
+
 function createSpecialistToolCallExample(task: AgentExecutionTask): string[] {
   if (task.action === 'delete') {
     return [
@@ -196,8 +224,13 @@ function createSpecialistToolCallExample(task: AgentExecutionTask): string[] {
 
   if (task.action === 'modify') {
     return [
-      '<tool name="read_json">',
-      JSON.stringify({ name: task.fileName }, null, 2),
+      '<tool name="patch_json">',
+      JSON.stringify({
+        name: task.fileName,
+        operations: [
+          { op: 'set', path: '$.exampleField', value: 'example' },
+        ],
+      }, null, 2),
       '</tool>',
     ];
   }
@@ -264,6 +297,26 @@ function createDependencyFailurePrompt(task: AgentExecutionTask, failedDependenc
   return `任务 ${task.id}（${task.fileName}）因依赖失败未执行：${failedDependencies.join('、')}`;
 }
 
+function isCleanupDeleteTask(task: AgentExecutionTask): boolean {
+  return task.owner === 'cleanup-specialist' && task.action === 'delete';
+}
+
+function canBatchCleanupDeleteTask(
+  task: AgentExecutionTask,
+  currentBatch: AgentExecutionTask[],
+  failed: Map<string, string>,
+): boolean {
+  if (!isCleanupDeleteTask(task)) {
+    return false;
+  }
+  const failedDependencies = (task.dependsOn ?? []).filter((dependency) => failed.has(dependency));
+  if (failedDependencies.length > 0) {
+    return false;
+  }
+  const currentBatchIds = new Set(currentBatch.map((item) => item.id));
+  return !(task.dependsOn ?? []).some((dependency) => currentBatchIds.has(dependency));
+}
+
 function createSpecialistToolObservationPrompt(
   task: AgentExecutionTask,
   toolName: string,
@@ -271,9 +324,12 @@ function createSpecialistToolObservationPrompt(
   output: unknown,
   hasExecutedMutatingTool: boolean,
 ) {
-  const nextStepGuidance = hasExecutedMutatingTool
-    ? '如果任务已经完成，可以直接用一句简短中文说明已完成；否则继续只调用一个工具。'
-    : '你还没有真正完成任务。下一条回复必须继续输出一个 XML 工具块，不要直接总结。';
+  const nextStepGuidance =
+    toolName === 'create_json_file'
+      ? '文件已创建成功。如果还需要补内容，只能改用 read_json、patch_json、modify_json 或 replace_json，不能再次 create_json_file；如果任务已经完成，可以直接用一句简短中文说明已完成。'
+      : hasExecutedMutatingTool
+        ? '如果任务已经完成，可以直接用一句简短中文说明已完成；否则继续只调用一个工具。'
+        : '你还没有真正完成任务。下一条回复必须继续输出一个 XML 工具块，不要直接总结。';
   return [
     `工具 "${toolName}" 已执行完成。`,
     `摘要：${summary}`,
@@ -323,7 +379,7 @@ function getSpecialistToolRegistry(executionTools: ToolRegistry, role: AgentWork
     case 'page-specialist':
     case 'api-specialist':
     case 'model-specialist':
-      return executionTools.subset(['list_files', 'read_json', 'create_json_file', 'replace_json', 'modify_json']);
+      return executionTools.subset(['list_files', 'read_json', 'create_json_file', 'patch_json', 'replace_json', 'modify_json']);
     case 'cleanup-specialist':
       return executionTools.subset(['list_files', 'read_json', 'delete_json_file']);
   }
@@ -490,6 +546,8 @@ export class AgentLoop {
       type: options.thinkingEnabled ? 'enabled' : 'disabled',
     };
     let hasExecutedMutatingTool = false;
+    let attemptedPatchFallback = false;
+    let attemptedDuplicateCreateFallback = false;
 
     for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
       this.emitStatus(
@@ -575,6 +633,27 @@ export class AgentLoop {
           summary: message,
           output: { error: message },
         });
+        if (
+          parsedToolCall.name === 'patch_json'
+          && !attemptedPatchFallback
+          && /Current value does not match oldValue|patch_json .*?:|Object segment can only be used on objects|Array segment can only be used on arrays|Final object segment can only be used on objects|Final array segment can only be used on arrays|Replace target does not exist|Delete target does not exist|Insert index is out of bounds|Add index is out of bounds|Append token|Test operation failed/i.test(message)
+        ) {
+          attemptedPatchFallback = true;
+          conversation.addUserMessage(createPatchFallbackPrompt(task, message));
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
+        if (
+          parsedToolCall.name === 'create_json_file'
+          && task.action === 'create'
+          && !attemptedDuplicateCreateFallback
+          && /already exists/i.test(message)
+        ) {
+          attemptedDuplicateCreateFallback = true;
+          conversation.addUserMessage(createDuplicateCreateFallbackPrompt(task, message));
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
         throw new Error(createExecutionFailurePrompt(task, message));
       }
     }
@@ -582,18 +661,70 @@ export class AgentLoop {
     throw new Error(`任务 ${task.id}（${task.fileName}）超过最大执行轮次`);
   }
 
+  private async runCleanupBatch(
+    tasks: AgentExecutionTask[],
+    options: AgentRunOptions,
+  ): Promise<void> {
+    const tools = getSpecialistToolRegistry(this.executionTools, 'cleanup-specialist');
+    this.emitStatus(options, 'cleanup-specialist', 'Starting specialist task');
+    await this.executeTool(
+      tools,
+      'delete_json_file',
+      { names: tasks.map((task) => task.fileName) },
+      options,
+      'cleanup-specialist',
+    );
+  }
+
   private async executePlan(plan: AgentExecutionPlan, options: AgentRunOptions) {
     const orderedTasks = sortTasksByDependency(plan.tasks);
     const succeeded = new Set<string>();
     const failed = new Map<string, string>();
 
-    for (const task of orderedTasks) {
+    for (let index = 0; index < orderedTasks.length; index += 1) {
+      const task = orderedTasks[index]!;
       const failedDependencies = (task.dependsOn ?? []).filter((dependency) => failed.has(dependency));
       if (failedDependencies.length > 0) {
         const message = createDependencyFailurePrompt(task, failedDependencies);
         failed.set(task.id, message);
         options.onEvent?.({ type: 'error', message, agentRole: task.owner, taskId: task.id });
         continue;
+      }
+
+      if (isCleanupDeleteTask(task)) {
+        const batch: AgentExecutionTask[] = [task];
+        let cursor = index + 1;
+        while (cursor < orderedTasks.length) {
+          const candidate = orderedTasks[cursor]!;
+          if (!canBatchCleanupDeleteTask(candidate, batch, failed)) {
+            break;
+          }
+          batch.push(candidate);
+          cursor += 1;
+        }
+
+        if (batch.length > 1) {
+          try {
+            await this.runCleanupBatch(batch, options);
+            for (const item of batch) {
+              succeeded.add(item.id);
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : '批量删除执行失败';
+            for (const item of batch) {
+              const failureMessage = createExecutionFailurePrompt(item, message);
+              failed.set(item.id, failureMessage);
+              options.onEvent?.({
+                type: 'error',
+                message: failureMessage,
+                agentRole: item.owner,
+                taskId: item.id,
+              });
+            }
+          }
+          index = cursor - 1;
+          continue;
+        }
       }
 
       try {

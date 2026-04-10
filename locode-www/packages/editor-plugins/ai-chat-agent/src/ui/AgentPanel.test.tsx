@@ -99,7 +99,7 @@ describe('AgentPanel', () => {
       expect(text).toContain('已创建：');
       expect(text).toContain('orders.page.json.txt');
       expect(screen.getByText(/调试日志：ai-agent-turn-.*\.json/)).toBeInTheDocument();
-      expect(screen.getAllByText(/执行过程/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText('执行步骤').length).toBeGreaterThan(0);
     });
 
     expect(screen.queryByText('本轮总结')).not.toBeInTheDocument();
@@ -306,7 +306,7 @@ describe('AgentPanel', () => {
     await waitFor(() => {
       expect(screen.getAllByText('规划专家 · 思考过程')).toHaveLength(2);
       expect(screen.getAllByText('已完成思考过程，点击查看')).toHaveLength(2);
-      expect(screen.getByText('规划专家 · 执行过程')).toBeInTheDocument();
+      expect(screen.getByText('执行步骤')).toBeInTheDocument();
       expect(screen.getByText('请确认是否创建商机相关文档？')).toBeInTheDocument();
     });
   });
@@ -503,5 +503,71 @@ describe('AgentPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('已重新执行成功。')).toBeInTheDocument();
     });
+  });
+
+  it('keeps later successful actor cards completed when an earlier actor fails', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(async (name: string) => `created-${name}`),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => [
+          { label: 'orders.api.json.txt', rawValue: 'orders-api', path: 'db.orders-api' },
+        ]),
+      },
+    } satisfies PluginContext;
+    const responses = [
+      '<execution_plan>\n{"summary":"准备同时处理接口和页面文档。","tasks":[{"id":"task-api-orders","owner":"api-specialist","action":"create","docType":"api","fileName":"orders.api.json.txt","purpose":"创建订单接口文档","acceptanceCriteria":["生成 orders.api.json.txt"]},{"id":"task-page-details","owner":"page-specialist","action":"create","docType":"page","fileName":"details.page.json.txt","purpose":"创建详情页面文档","acceptanceCriteria":["生成 details.page.json.txt"]}]}\n</execution_plan>',
+      '<tool name="unknown_tool">\n{}\n</tool>',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"details","content":{"name":"details"}}\n</tool>',
+      '已完成详情页面文档创建。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '同时处理接口和页面文档' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(/任务 task-api-orders（orders\.api\.json\.txt）执行失败：Unknown tool: unknown_tool/u).length,
+      ).toBeGreaterThan(0);
+      expect(screen.getByText(/已完成创建 1 个页面文档/u)).toBeInTheDocument();
+    });
+
+    const failedApiHeader = screen
+      .getAllByText('接口专家 · orders.api.json.txt')
+      .map((element) => element.parentElement?.textContent ?? '')
+      .find((text) => text.includes('失败'));
+    expect(failedApiHeader).toBeTruthy();
+
+    const successfulPageHeader = screen
+      .getAllByText('页面专家 · details.page.json.txt')
+      .map((element) => element.parentElement?.textContent ?? '')
+      .find((text) => text.includes('已完成'));
+    expect(successfulPageHeader).toBeTruthy();
+    expect(successfulPageHeader).not.toContain('失败');
   });
 });

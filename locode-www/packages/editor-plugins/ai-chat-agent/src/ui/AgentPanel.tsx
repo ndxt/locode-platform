@@ -173,6 +173,7 @@ function describeStage(toolNameOrStatus: string, agentRole: AgentRuntimeRole): s
       return '创建文档';
     case 'delete_json_file':
       return '删除文档';
+    case 'patch_json':
     case 'modify_json':
     case 'replace_json':
       return '更新文档';
@@ -192,6 +193,7 @@ function describeToolAction(toolName: string, agentRole: AgentRuntimeRole): stri
       return `${roleText}正在创建计划中的文档`;
     case 'delete_json_file':
       return `${roleText}正在删除计划中的文档`;
+    case 'patch_json':
     case 'modify_json':
     case 'replace_json':
       return `${roleText}正在更新计划中的文档`;
@@ -266,6 +268,15 @@ function describeToolResult(
       return Array.isArray((output as { files?: unknown }).files)
         ? `已删除 ${(output as { files: Array<{ name?: string }> }).files.map((file) => file.name).filter(Boolean).join('、')}。`
         : '已删除文档。';
+    case 'patch_json': {
+      const fileName = typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
+        ? (output as { file: { name: string } }).file.name
+        : '当前文档';
+      const changeSummary = typeof (output as { changeSummary?: unknown }).changeSummary === 'string'
+        ? (output as { changeSummary: string }).changeSummary
+        : '';
+      return changeSummary ? `已局部更新 ${fileName}（${changeSummary}）。` : `已局部更新 ${fileName}。`;
+    }
     case 'modify_json':
     case 'replace_json':
       return typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
@@ -327,6 +338,41 @@ function summarizeActivity(
     : `已完成 ${completedSteps} 个动作`;
 }
 
+function resolveFinalActivityStatus(
+  turnStatus: AgentTurnStatus,
+  currentStatus: AgentTurnActivityStatus | undefined,
+  entries: AgentTurnActivityEntry[],
+): AgentTurnActivityStatus {
+  const hasFailedEntry = entries.some((entry) => entry.status === 'failed');
+  const hasRunningEntry = entries.some((entry) => entry.status === 'running');
+
+  if (turnStatus === 'failed') {
+    if (currentStatus === 'failed' || hasFailedEntry) {
+      return 'failed';
+    }
+    if (currentStatus === 'cancelled') {
+      return 'cancelled';
+    }
+    return 'completed';
+  }
+
+  if (turnStatus === 'cancelled') {
+    if (currentStatus === 'failed' || hasFailedEntry) {
+      return 'failed';
+    }
+    if (currentStatus === 'completed' && !hasRunningEntry) {
+      return 'completed';
+    }
+    return 'cancelled';
+  }
+
+  if (currentStatus === 'failed' || hasFailedEntry) {
+    return 'failed';
+  }
+
+  return 'completed';
+}
+
 function shouldExpandActivity(status: AgentTurnActivityStatus, entries: AgentTurnActivityEntry[]): boolean {
   if (status === 'failed') {
     return true;
@@ -356,7 +402,7 @@ function extractChangedFiles(toolName: string, output: unknown): AgentSummaryFil
       ? 'created'
       : toolName === 'delete_json_file'
         ? 'deleted'
-        : toolName === 'modify_json' || toolName === 'replace_json'
+        : toolName === 'modify_json' || toolName === 'replace_json' || toolName === 'patch_json'
           ? 'modified'
           : null;
   if (!change || !output || typeof output !== 'object') {
@@ -383,6 +429,11 @@ function extractChangedFiles(toolName: string, output: unknown): AgentSummaryFil
     const name = typeof (file as { name?: unknown }).name === 'string'
       ? (file as { name: string }).name
       : '';
+    const detail =
+      toolName === 'patch_json'
+      && typeof (output as { changeSummary?: unknown }).changeSummary === 'string'
+        ? (output as { changeSummary: string }).changeSummary
+        : undefined;
     if (!fileId || !name) {
       return [];
     }
@@ -391,6 +442,7 @@ function extractChangedFiles(toolName: string, output: unknown): AgentSummaryFil
       name,
       docType: inferDocType(name, (file as { docType?: unknown }).docType),
       change,
+      ...(detail ? { detail } : {}),
     }];
   });
 }
@@ -409,6 +461,7 @@ function mergeChangedFile(
   merged.set(key, {
     ...current,
     ...next,
+    ...((next.detail ?? current.detail) ? { detail: next.detail ?? current.detail } : {}),
     change:
       next.change === 'deleted'
         ? 'deleted'
@@ -575,7 +628,10 @@ function formatChangedFileLines(
   }
   return [
     title,
-    ...files.map((file) => `- ${file.name}（${describeDocType(file.docType)}）`),
+    ...files.map((file) =>
+      file.detail
+        ? `- ${file.name}（${describeDocType(file.docType)}，${file.detail}）`
+        : `- ${file.name}（${describeDocType(file.docType)}）`),
   ];
 }
 
@@ -846,13 +902,14 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       }
       for (const actorKey of Array.from(activityMessageIds.keys())) {
         const [agentRole, rawTaskId] = actorKey.split(':');
+        const entries = activityEntriesByActor.get(actorKey) ?? [];
         activityStatusByActor.set(
           actorKey,
-          status === 'failed'
-            ? 'failed'
-            : status === 'cancelled'
-              ? 'cancelled'
-              : 'completed',
+          resolveFinalActivityStatus(
+            status,
+            activityStatusByActor.get(actorKey),
+            entries,
+          ),
         );
         syncTurnActivityMessage(
           agentRole as AgentRuntimeRole,

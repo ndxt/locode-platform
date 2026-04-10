@@ -50,7 +50,7 @@ export function createSpecialistToolRegistry(
     case 'page-specialist':
     case 'api-specialist':
     case 'model-specialist':
-      return registry.subset(['list_files', 'read_json', 'create_json_file', 'replace_json', 'modify_json']);
+      return registry.subset(['list_files', 'read_json', 'create_json_file', 'patch_json', 'replace_json', 'modify_json']);
     case 'cleanup-specialist':
       return registry.subset(['list_files', 'read_json', 'delete_json_file']);
   }

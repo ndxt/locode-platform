@@ -1,5 +1,5 @@
 import type { PluginContext, PluginFileSystemService } from '@shenbi/editor-plugin-api';
-import { setJsonPathValue } from './json-path';
+import { applyJsonPatchOperations, setJsonPathValue, type JsonPatchOperationType } from './json-path';
 import type { AgentTool } from './types';
 
 export type SupportedDocType = 'page' | 'api' | 'model';
@@ -26,6 +26,13 @@ interface FileOptionLike {
 }
 
 type SupportedFileCache = Map<string, SupportedJsonFile>;
+
+interface PatchJsonOperationInput {
+  op: JsonPatchOperationType;
+  path: string;
+  value?: unknown;
+  oldValue?: unknown;
+}
 
 function requireFilesystem(context: PluginContext): PluginFileSystemService {
   if (!context.filesystem) {
@@ -154,6 +161,54 @@ async function resolveSupportedFiles(
   return resolved
     .filter((file, index, list) => list.findIndex((candidate) => candidate.fileId === file.fileId) === index)
     .sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function normalizePatchOperations(value: unknown): PatchJsonOperationInput[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') {
+      return [];
+    }
+    const op = (item as { op?: unknown }).op;
+    const path = typeof (item as { path?: unknown }).path === 'string'
+      ? (item as { path: string }).path.trim()
+      : '';
+    if (
+      (op !== 'set' && op !== 'delete' && op !== 'insert' && op !== 'replace' && op !== 'add' && op !== 'remove' && op !== 'test')
+      || !path
+    ) {
+      return [];
+    }
+    return [{
+      op,
+      path,
+      ...((item as { value?: unknown }).value !== undefined ? { value: (item as { value?: unknown }).value } : {}),
+      ...(Object.prototype.hasOwnProperty.call(item, 'oldValue') ? { oldValue: (item as { oldValue?: unknown }).oldValue } : {}),
+    }];
+  });
+}
+
+function summarizePatchOperations(operations: PatchJsonOperationInput[]): string {
+  const counts = operations.reduce<Record<JsonPatchOperationType, number>>(
+    (acc, operation) => ({
+      ...acc,
+      [operation.op]: (acc[operation.op] ?? 0) + 1,
+    }),
+    { set: 0, delete: 0, insert: 0, replace: 0, add: 0, remove: 0, test: 0 },
+  );
+
+  const pieces = [
+    counts.set + counts.add > 0 ? `设置 ${counts.set + counts.add} 处` : null,
+    counts.replace > 0 ? `替换 ${counts.replace} 处` : null,
+    counts.insert > 0 ? `插入 ${counts.insert} 处` : null,
+    counts.delete + counts.remove > 0 ? `删除 ${counts.delete + counts.remove} 处` : null,
+    counts.test > 0 ? `校验 ${counts.test} 处` : null,
+  ].filter((value): value is string => Boolean(value));
+
+  return pieces.length > 0 ? pieces.join('，') : `修改 ${operations.length} 处`;
 }
 
 export function createJsonFileTools(context: PluginContext): AgentTool[] {
@@ -319,6 +374,47 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
           output: {
             file: meta,
             path,
+          },
+        };
+      },
+    },
+    {
+      name: 'patch_json',
+      description: 'Apply multiple JSON patch operations to one supported txt document.',
+      inputSchema:
+        '{ "fileId": "..." | "name": "...", "operations": [{ "op": "set" | "delete" | "insert" | "replace" | "add" | "remove" | "test", "path": "$.field" | "$.items[0]" | "/field/0" | "/field/-", "value"?: <json>, "oldValue"?: <json> }] }',
+      async execute(input) {
+        const fileIdentifier = typeof input.fileId === 'string'
+          ? input.fileId
+          : (typeof input.name === 'string' ? input.name : '');
+        if (!fileIdentifier) {
+          throw new Error('patch_json requires fileId or name');
+        }
+
+        const operations = normalizePatchOperations(input.operations);
+        if (operations.length === 0) {
+          throw new Error('patch_json requires at least one valid operation');
+        }
+
+        const { meta, content } = await readSupportedFile(context, fileIdentifier, fileCache);
+        const nextContent = applyJsonPatchOperations(content, operations);
+        await requireFilesystem(context).writeFile(meta.fileId, nextContent);
+        const operationSummary = summarizePatchOperations(operations);
+        return {
+          summary: `Patched ${meta.name} with ${operations.length} operation(s)`,
+          output: {
+            file: meta,
+            mode: 'patch_json',
+            operations,
+            changeSummary: operationSummary,
+            stats: {
+              total: operations.length,
+              set: operations.filter((operation) => operation.op === 'set' || operation.op === 'add').length,
+              replace: operations.filter((operation) => operation.op === 'replace').length,
+              insert: operations.filter((operation) => operation.op === 'insert').length,
+              delete: operations.filter((operation) => operation.op === 'delete' || operation.op === 'remove').length,
+              test: operations.filter((operation) => operation.op === 'test').length,
+            },
           },
         };
       },

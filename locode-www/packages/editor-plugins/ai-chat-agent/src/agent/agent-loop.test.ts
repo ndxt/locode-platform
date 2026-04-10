@@ -191,6 +191,190 @@ describe('AgentLoop', () => {
     expect(createFile).toHaveBeenCalledTimes(1);
   });
 
+  it('lets specialists recover from patch_json failure by rereading and falling back to replace_json', async () => {
+    const client = createStreamingClient([
+      '<execution_plan>\n{"summary":"准备修改商机页面。","tasks":[{"id":"task-page-form","owner":"page-specialist","action":"modify","docType":"page","fileName":"opportunityForm.page.json.txt","purpose":"补合同字段","acceptanceCriteria":["表单页包含合同字段"]}]}\n</execution_plan>',
+      '<tool name="patch_json">\n{"name":"opportunityForm.page.json.txt","operations":[{"op":"replace","path":"$.fields.contract","value":{"name":"contract"}}]}\n</tool>',
+      '<tool name="read_json">\n{"name":"opportunityForm.page.json.txt"}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunityForm.page.json.txt","content":{"name":"opportunityForm","fields":[{"name":"contract"}]}}\n</tool>',
+      '页面任务已完成。',
+    ]);
+    const patchJson = vi.fn(async () => {
+      throw new Error('patch_json replace $.fields.contract: Final object segment can only be used on objects');
+    });
+    const readJson = vi.fn(async () => ({
+      summary: 'Read opportunityForm.page.json.txt',
+      output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' }, content: { name: 'opportunityForm', fields: [] } },
+    }));
+    const replaceJson = vi.fn(async () => ({
+      summary: 'Replaced opportunityForm.page.json.txt',
+      output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' } },
+    }));
+    const statuses: string[] = [];
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: readJson },
+        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: patchJson },
+        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: replaceJson },
+        { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '给商机表单补合同字段',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestExecutionConfirmation: async () => 'confirmed',
+        onEvent: (event) => {
+          if (event.type === 'status') {
+            statuses.push(event.message);
+          }
+        },
+      }),
+    ).resolves.toBe('');
+
+    expect(patchJson).toHaveBeenCalledTimes(1);
+    expect(readJson).toHaveBeenCalledTimes(1);
+    expect(replaceJson).toHaveBeenCalledTimes(1);
+    expect(statuses).toContain('Repairing specialist response');
+  });
+
+  it('lets create tasks recover from duplicate create_json_file by rereading and switching tools', async () => {
+    const client = createStreamingClient([
+      '<execution_plan>\n{"summary":"准备创建商机表单页。","tasks":[{"id":"task-page-form","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityForm.page.json.txt","purpose":"补表单页","acceptanceCriteria":["存在商机表单页文档"]}]}\n</execution_plan>',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityForm","content":{"name":"opportunityForm"}}\n</tool>',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityForm","content":{"name":"opportunityForm","title":"商机表单"}}\n</tool>',
+      '<tool name="read_json">\n{"name":"opportunityForm.page.json.txt"}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunityForm.page.json.txt","content":{"name":"opportunityForm","title":"商机表单"}}\n</tool>',
+      '页面任务已完成。',
+    ]);
+    const createFile = vi
+      .fn()
+      .mockResolvedValueOnce({
+        summary: 'Created opportunityForm.page.json.txt',
+        output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' } },
+      })
+      .mockRejectedValueOnce(
+        new Error('Supported txt JSON document already exists: opportunityForm.page.json.txt. Use replace_json or modify_json instead.'),
+      );
+    const readJson = vi.fn(async () => ({
+      summary: 'Read opportunityForm.page.json.txt',
+      output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' }, content: { name: 'opportunityForm' } },
+    }));
+    const replaceJson = vi.fn(async () => ({
+      summary: 'Replaced opportunityForm.page.json.txt',
+      output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' } },
+    }));
+    const statuses: string[] = [];
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: readJson },
+        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: createFile },
+        { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: replaceJson },
+        { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '创建商机表单页',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestExecutionConfirmation: async () => 'confirmed',
+        onEvent: (event) => {
+          if (event.type === 'status') {
+            statuses.push(event.message);
+          }
+        },
+      }),
+    ).resolves.toBe('');
+
+    expect(createFile).toHaveBeenCalledTimes(2);
+    expect(readJson).toHaveBeenCalledTimes(1);
+    expect(replaceJson).toHaveBeenCalledTimes(1);
+    expect(statuses).toContain('Repairing specialist response');
+  });
+
+  it('lets create tasks recover when the first create_json_file already conflicts with an existing file', async () => {
+    const client = createStreamingClient([
+      '<execution_plan>\n{"summary":"准备补机会审批接口。","tasks":[{"id":"task-api-approval","owner":"api-specialist","action":"create","docType":"api","fileName":"opportunity.api.json.txt","purpose":"补审批接口","acceptanceCriteria":["接口文档包含审批相关动作"]}]}\n</execution_plan>',
+      '<tool name="create_json_file">\n{"docType":"api","baseName":"opportunity","content":{"name":"opportunityApi"}}\n</tool>',
+      '<tool name="read_json">\n{"name":"opportunity.api.json.txt"}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunity.api.json.txt","content":{"name":"opportunityApi","interfaces":[{"name":"submitApproval"}]}}\n</tool>',
+      '接口任务已完成。',
+    ]);
+    const createFile = vi.fn().mockRejectedValue(
+      new Error('Supported txt JSON document already exists: opportunity.api.json.txt. Use replace_json or modify_json instead.'),
+    );
+    const readJson = vi.fn(async () => ({
+      summary: 'Read opportunity.api.json.txt',
+      output: {
+        file: { fileId: 'api-file', name: 'opportunity.api.json.txt', docType: 'api' },
+        content: { name: 'opportunityApi', interfaces: [] },
+      },
+    }));
+    const replaceJson = vi.fn(async () => ({
+      summary: 'Replaced opportunity.api.json.txt',
+      output: { file: { fileId: 'api-file', name: 'opportunity.api.json.txt', docType: 'api' } },
+    }));
+    const statuses: string[] = [];
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: readJson },
+        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: createFile },
+        { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: replaceJson },
+        { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '给商机接口补审批能力',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestExecutionConfirmation: async () => 'confirmed',
+        onEvent: (event) => {
+          if (event.type === 'status') {
+            statuses.push(event.message);
+          }
+        },
+      }),
+    ).resolves.toBe('');
+
+    expect(createFile).toHaveBeenCalledTimes(1);
+    expect(readJson).toHaveBeenCalledTimes(1);
+    expect(replaceJson).toHaveBeenCalledTimes(1);
+    expect(statuses).toContain('Repairing specialist response');
+  });
+
   it('cancels without executing writes when execution plan is rejected', async () => {
     const client = createStreamingClient([
       '<execution_plan>\n{"summary":"准备删除页面文档。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"orders.page.json.txt","purpose":"删除旧页面","acceptanceCriteria":["删除 orders.page.json.txt"]}]}\n</execution_plan>',
@@ -384,5 +568,52 @@ describe('AgentLoop', () => {
 
     expect(thoughtEvents.some((event) => event.role === 'planner' && event.delta?.includes('先看看当前有没有相关文档'))).toBe(true);
     expect(thoughtEvents.some((event) => event.role === 'page-specialist' && event.delta?.includes('先创建页面文档'))).toBe(true);
+  });
+
+  it('batches consecutive cleanup delete tasks into one delete_json_file call', async () => {
+    const client = createStreamingClient([
+      '<execution_plan>\n{"summary":"准备删除旧的 shadow docs。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"opportunityList.page.json.txt","purpose":"删除旧列表页","acceptanceCriteria":["删除 opportunityList.page.json.txt"]},{"id":"task-delete-api","owner":"cleanup-specialist","action":"delete","docType":"api","fileName":"opportunityList.api.json.txt","purpose":"删除旧接口","acceptanceCriteria":["删除 opportunityList.api.json.txt"]},{"id":"task-delete-model","owner":"cleanup-specialist","action":"delete","docType":"model","fileName":"opportunity.model.json.txt","purpose":"删除旧模型","acceptanceCriteria":["删除 opportunity.model.json.txt"]},{"id":"task-verify-empty","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"(none)","purpose":"验证工作区已清空","acceptanceCriteria":["工作区为空"]}]}\n</execution_plan>',
+    ]);
+    const deleteToolExecute = vi.fn(async () => ({
+      summary: '已删除 3 个文档',
+      output: {
+        files: [
+          { fileId: 'page-file', name: 'opportunityList.page.json.txt', docType: 'page' },
+          { fileId: 'api-file', name: 'opportunityList.api.json.txt', docType: 'api' },
+          { fileId: 'model-file', name: 'opportunity.model.json.txt', docType: 'model' },
+        ],
+      },
+    }));
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: deleteToolExecute },
+      ]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '删除全部 shadow docs',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestExecutionConfirmation: async () => 'confirmed',
+      }),
+    ).resolves.toBe('');
+
+    expect(deleteToolExecute).toHaveBeenCalledTimes(1);
+    expect(deleteToolExecute).toHaveBeenCalledWith({
+      names: [
+        'opportunityList.page.json.txt',
+        'opportunityList.api.json.txt',
+        'opportunity.model.json.txt',
+      ],
+    });
   });
 });

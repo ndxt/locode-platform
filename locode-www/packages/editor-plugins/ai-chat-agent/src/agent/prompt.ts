@@ -8,6 +8,9 @@ function buildCommonConstraints(): string[] {
     `只能操作这些后缀的文件：${getSupportedDocSuffixes().join(', ')}`,
     '不要读取或修改正式 page/api/gateway 工程文件，范围仅限这些 txt shadow docs。',
     '直接回复用户时要简洁，不要输出内部笔记、自我提醒、元话术或隐藏推理。',
+    '单文件多处变更时优先使用 patch_json；优先使用 JSON Patch 风格的 add / replace / remove / test。',
+    '对数组尾部追加时，优先使用 JSON Pointer 路径 `/path/-`。',
+    'JSON Pointer 里的 `/-` 只能出现在路径最后一段；如果要给刚追加的对象里的子数组再补内容，先追加完整对象，或先 read_json 拿到明确索引后再继续 patch。',
     'modify_json 只适合修改明确存在的对象路径或数组索引路径；如果目标结构不确定或需要大块调整数组，优先使用 replace_json。',
   ];
 }
@@ -36,6 +39,7 @@ export function buildPlannerSystemPrompt(skills: SkillRegistry, tools: ToolRegis
     ...buildExecutionPlanExample(),
     'execution_plan 中必须列出本轮准备执行的全部任务。',
     '每个任务必须包含：id、owner、action、docType、fileName、purpose、acceptanceCriteria。',
+    'fileName 必须是一个真实的 shadow docs 文件名，并且后缀要和 docType 对应；不要输出 `(none)`、`none` 这类占位任务。',
     'owner 只能是：page-specialist、api-specialist、model-specialist、cleanup-specialist。',
     'action 只能是：create、modify、delete。',
     '如果用户意图不明确，例如只说“删除”但没有说明目标，最多先用只读工具补充必要上下文，然后直接简短追问用户。',
@@ -68,17 +72,20 @@ function buildRoleConstraints(role: AgentWorkerRole): string[] {
     case 'page-specialist':
       return [
         '你只负责页面类 shadow docs 任务。',
-        '优先使用 create_json_file、modify_json、replace_json 产出或更新 .page.json.txt。',
+        '优先使用 create_json_file、patch_json 产出或更新 .page.json.txt；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
+        '如果同名 .page.json.txt 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
       ];
     case 'api-specialist':
       return [
         '你只负责接口类 shadow docs 任务。',
-        '优先使用 create_json_file、modify_json、replace_json 产出或更新 .api.json.txt。',
+        '优先使用 create_json_file、patch_json 产出或更新 .api.json.txt；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
+        '如果同名 .api.json.txt 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
       ];
     case 'model-specialist':
       return [
         '你只负责模型类 shadow docs 任务。',
-        '优先使用 create_json_file、modify_json、replace_json 产出或更新 .model.json.txt。',
+        '优先使用 create_json_file、patch_json 产出或更新 .model.json.txt；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
+        '如果同名 .model.json.txt 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
       ];
     case 'cleanup-specialist':
       return [

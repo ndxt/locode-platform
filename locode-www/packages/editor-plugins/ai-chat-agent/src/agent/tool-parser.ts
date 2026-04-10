@@ -12,6 +12,12 @@ import type {
 const TOOL_CALL_PATTERN = /<tool\s+name="([^"]+)"\s*>([\s\S]*?)<\/tool>/i;
 const EXECUTION_PLAN_PATTERN = /<execution_plan\s*>([\s\S]*?)<\/execution_plan>/i;
 
+const DOC_SUFFIXES = {
+  page: '.page.json.txt',
+  api: '.api.json.txt',
+  model: '.model.json.txt',
+} as const;
+
 function stripCodeFence(text: string): string {
   const trimmed = text.trim();
   if (!trimmed.startsWith('```')) {
@@ -212,6 +218,29 @@ function normalizeTaskOwner(
   return 'model-specialist';
 }
 
+function hasValidTaskFileName(
+  action: AgentTaskAction,
+  docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>,
+  fileName: string,
+): boolean {
+  if (!fileName) {
+    return false;
+  }
+  const normalized = fileName.trim().toLowerCase();
+  if (
+    normalized === '(none)'
+    || normalized === 'none'
+    || normalized === 'n/a'
+    || normalized === 'null'
+  ) {
+    return false;
+  }
+  if (action === 'delete' || action === 'modify' || action === 'create') {
+    return normalized.endsWith(DOC_SUFFIXES[docType]);
+  }
+  return true;
+}
+
 function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan'] {
   const parsed = parseJsonObject('execution_plan', rawInput, 'Execution plan');
   if (Array.isArray((parsed as { steps?: unknown }).steps)) {
@@ -264,7 +293,7 @@ function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan']
       || !owner
       || !action
       || (docType !== 'page' && docType !== 'api' && docType !== 'model')
-      || !fileName
+      || !hasValidTaskFileName(action, docType, fileName)
       || acceptanceCriteria.length === 0
     ) {
       return [];

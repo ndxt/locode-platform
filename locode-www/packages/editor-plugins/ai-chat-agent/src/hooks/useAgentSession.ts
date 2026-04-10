@@ -66,6 +66,9 @@ function normalizeFileChanges(value: unknown): AgentSummaryFileChange[] {
       : '';
     const docType = (item as { docType?: unknown }).docType;
     const change = (item as { change?: unknown }).change;
+    const detail = typeof (item as { detail?: unknown }).detail === 'string'
+      ? (item as { detail: string }).detail
+      : undefined;
     if (!fileId || !name) {
       return [];
     }
@@ -74,6 +77,7 @@ function normalizeFileChanges(value: unknown): AgentSummaryFileChange[] {
       name,
       docType: docType === 'page' || docType === 'api' || docType === 'model' ? docType : 'unknown',
       change: change === 'created' || change === 'modified' || change === 'deleted' ? change : 'modified',
+      ...(detail ? { detail } : {}),
     }];
   });
 }
