@@ -498,4 +498,30 @@ describe('compiler/schema', () => {
     expect((compiled as any[])[0]?.componentType).toBe('Button');
     expect((compiled as any[])[1]?.componentType).toBe('Text');
   });
+
+  it('JSFunction 对象作为 children 时编译为 childrenFn 而非 staticChildren', () => {
+    const resolver = createResolver({ Text: 'span' });
+    const schema: SchemaNode = {
+      component: 'Text',
+      children: {
+        type: 'JSFunction',
+        params: ['total'],
+        body: 'return `共 ${total} 条`',
+      } as any,
+    };
+
+    const compiled = compileSchema(schema, resolver);
+    if (Array.isArray(compiled)) {
+      throw new Error('预期编译结果为单节点');
+    }
+
+    // JSFunction children 不应该出现在 staticProps.children 中（否则会导致 React 崩溃）
+    expect(compiled.staticProps.children).toBeUndefined();
+    // 应该编译为 childrenFn
+    expect(compiled.childrenFn).toBeTruthy();
+    expect(typeof compiled.childrenFn?.fn).toBe('function');
+    // childrenFn 返回一个工厂函数（因为 JSFunction 是 (ctx, ...args) => result 形式）
+    const factory = compiled.childrenFn?.fn(createCtx());
+    expect(typeof factory).toBe('function');
+  });
 });

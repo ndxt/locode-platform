@@ -952,6 +952,28 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             }
           }
         }
+
+        // 如果文件 tab 已经打开（tab.open 会跳过已有 tab），需要刷新 session 内容。
+        // 否则 AI 修改后的文件内容不会传入画布渲染，导致画布空白。
+        if (
+          file.docType === 'page' &&
+          (file.change === 'created' || file.change === 'modified')
+        ) {
+          try {
+            const freshContent = await commands.execute('fs.readFile', {
+              fileId: file.fileId,
+            });
+            if (freshContent && typeof freshContent === 'object') {
+              await commands.execute('tab.syncState', {
+                fileId: file.fileId,
+                schema: freshContent,
+                isDirty: false,
+              });
+            }
+          } catch {
+            // 如果 readFile 或 syncState 失败，不影响主流程
+          }
+        }
       }
       return { openedFileIds };
     },

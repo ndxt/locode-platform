@@ -155,11 +155,15 @@ export function setJsonPathValue(
 
   const lastToken = tokens[tokens.length - 1]!;
   if (isAppendToken(lastToken)) {
-    if (!Array.isArray(current)) {
-      throw new Error('Append token "-" can only be used on arrays');
+    if (Array.isArray(current)) {
+      current.push(value);
+      return cloned;
     }
-    current.push(value);
-    return cloned;
+    if (isRecord(current) && isRecord(value)) {
+      Object.assign(current, value);
+      return cloned;
+    }
+    throw new Error('Append token "-" can only be used on arrays');
   }
   if (typeof lastToken === 'number') {
     if (!Array.isArray(current)) {
@@ -194,11 +198,16 @@ function addJsonPathValue(
   const lastToken = tokens[tokens.length - 1]!;
 
   if (isAppendToken(lastToken)) {
-    if (!Array.isArray(parent)) {
-      throw new Error('Append token "-" can only be used on arrays');
+    if (Array.isArray(parent)) {
+      parent.push(value);
+      return cloned;
     }
-    parent.push(value);
-    return cloned;
+    // LLM 经常误用 `/-` 追加到对象上；如果 value 本身是对象，降级为合并字段。
+    if (isRecord(parent) && isRecord(value)) {
+      Object.assign(parent, value);
+      return cloned;
+    }
+    throw new Error('Append token "-" can only be used on arrays');
   }
 
   if (typeof lastToken === 'number') {

@@ -5,7 +5,7 @@ import type {
   CompiledExpression,
   CompiledNode,
 } from '../types/contracts';
-import { compileExpression, compilePropValue, extractDeps } from './expression';
+import { compileExpression, compileJSFunction, compilePropValue, extractDeps } from './expression';
 
 type MaybeJSExpressionDef = { type?: string; __type?: string; value?: string };
 type MaybeJSFunctionDef = { type?: string; __type?: string; params?: string[]; body?: string };
@@ -382,6 +382,19 @@ function compileChildren(
     return {
       childrenFn,
       deps: [...childrenFn.deps],
+    };
+  }
+
+  // JSFunction 对象被误放在 children 位置时，编译为 childrenFn 而非透传原始对象，
+  // 避免 React "Objects are not valid as a React child" 崩溃。
+  if (isJSFunctionDef(children)) {
+    const compiled = compileFunctionToExpression(
+      children,
+      compileJSFunction(children.params ?? [], children.body ?? ''),
+    );
+    return {
+      childrenFn: compiled,
+      deps: [...compiled.deps],
     };
   }
 

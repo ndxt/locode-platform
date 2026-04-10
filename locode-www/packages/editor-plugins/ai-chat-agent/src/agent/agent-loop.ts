@@ -317,9 +317,12 @@ function createSpecialistKickoffPrompt(task: AgentExecutionTask): string {
     `当前任务是${actionText}${task.fileName}。`,
     '如果当前简报已经足够，请直接输出一个 XML 工具块开始执行，不要先写分析说明。',
     '如果信息不足，可以先只输出一个 list_files 或 read_json 工具块补充上下文。',
+    task.action === 'create'
+      ? '创建文件时，必须一次性在 create_json_file 的 content 中提供完整内容，不要先创建骨架再 patch。'
+      : '',
     '示例：',
     ...createSpecialistToolCallExample(task),
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 function describeSpecialistRole(role: AgentWorkerRole): string {
@@ -386,7 +389,7 @@ function createSpecialistToolObservationPrompt(
 ) {
   const nextStepGuidance =
     toolName === 'create_json_file'
-      ? '文件已创建成功。如果还需要补内容，只能改用 read_json、patch_json、modify_json 或 replace_json，不能再次 create_json_file；如果任务已经完成，可以直接用一句简短中文说明已完成。'
+      ? '文件已创建成功。正常情况下文件应已包含完整内容，你可以直接用一句简短中文说明已完成。如果确实遗漏了关键内容，可以改用 patch_json 或 replace_json 补充，但不能再次 create_json_file。'
       : hasExecutedMutatingTool
         ? '如果任务已经完成，可以直接用一句简短中文说明已完成；否则继续只调用一个工具。'
         : '你还没有真正完成任务。下一条回复必须继续输出一个 XML 工具块，不要直接总结。';
