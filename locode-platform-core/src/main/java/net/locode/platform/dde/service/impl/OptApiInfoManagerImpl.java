@@ -128,7 +128,8 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             apiInfo.setCreateTime(now);
             optApiInfoDao.saveNewObject(apiInfo);
         }
-
+        apiDraft.setPublishTime(now);
+        optApiDraftDao.updateObject(new String[]{"publishTime"}, apiDraft);
         return apiInfo;
     }
 

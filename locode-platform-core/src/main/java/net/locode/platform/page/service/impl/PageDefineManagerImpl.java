@@ -87,13 +87,13 @@ public class PageDefineManagerImpl implements PageDefineManager {
         pageDefine.setLastUpdator(optUser);
         pageDefine.setDeleted(false);
         pageDefine.setPublishTime(DatetimeOpt.currentUtilDate());
-
         if (existingDefine != null) {
             pageDefineDao.updateObject(pageDefine);
         } else {
             pageDefineDao.saveNewObject(pageDefine);
         }
-
+        pageDraft.setPublishTime(pageDefine.getPublishTime());
+        pageDraftDao.updateObject(new String[]{"publishTime"}, pageDraft);
         return pageDefine;
     }
 
