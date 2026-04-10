@@ -8,7 +8,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -38,6 +40,9 @@ public class PageController extends ResourceBaseController {
 
     @Autowired
     private PageDefineManager pageDefineManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
 
     @Autowired
     private ModuleManager moduleManager;
@@ -130,6 +135,21 @@ public class PageController extends ResourceBaseController {
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
         pageDefineManager.moveToRecycleBin(pageId);
+    }
+
+    @Operation(summary = "查询回收站")
+    @GetMapping("/recycle")
+    @WrapUpResponseBody
+    public PageQueryResult<PageDraft> listRecycleBin(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有应用代码applicationId");
+        }
+        applicationManager.checkApplicationDeveloper(applicationId, SessionDataUtils.assertGetSessionUserCode(request));
+        filterMap.put("deleted", true);
+        List<PageDraft> pageDrafts = pageDefineManager.listPageDrafts(filterMap, pageDesc);
+        return PageQueryResult.createResult(pageDrafts, pageDesc);
     }
 
     @Operation(summary = "从回收站恢复页面", description = "从回收站恢复页面草稿和已发布信息")

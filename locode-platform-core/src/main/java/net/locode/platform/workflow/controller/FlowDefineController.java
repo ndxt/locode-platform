@@ -3,6 +3,7 @@ package net.locode.platform.workflow.controller;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.database.utils.PageDesc;
@@ -20,6 +21,7 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.NodeInfo;
@@ -29,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -49,15 +52,20 @@ public class FlowDefineController extends BaseController {
     @Autowired
     private ApplicationManager applicationManager;
 
-    @Operation(summary = "模块流程列表")
-    @GetMapping("/module/{moduleId}")
+    @Operation(summary = "模块流程列表", description = "模块流程列表")
+    @GetMapping("/draft/query")
     @WrapUpResponseBody
-    public PageQueryResult<Object> listFlowByModule(
-            @PathVariable String moduleId,
-            String flowName, PageDesc pageDesc, HttpServletRequest request) {
+    public PageQueryResult<FlowInfo> listFlowDrafts(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
+        if (StringUtils.isBlank(moduleId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有模块代码moduleId");
+        }
+        filterMap.put("deleted", false);
+        filterMap.put("flowVersion", 0);
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
-        JSONArray listObjects = flowDefine.listFlowByModule(moduleId, flowName, pageDesc);
-        return PageQueryResult.createJSONArrayResult(listObjects, pageDesc);
+        List<FlowInfo> flowDrafts = flowDefine.listFlowInfos(filterMap, pageDesc);
+        return PageQueryResult.createResult(flowDrafts, pageDesc);
     }
 
     @Operation(summary = "模块流程下拉列表(含通用模块)")
@@ -193,6 +201,22 @@ public class FlowDefineController extends BaseController {
         FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
         flowDefine.enableFlow(flowCode);
         return ResponseData.makeSuccessResponse();
+    }
+
+    @Operation(summary = "查询回收站")
+    @GetMapping("/recycle")
+    @WrapUpResponseBody
+    public PageQueryResult<FlowInfo> listRecycleBin(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有应用代码applicationId");
+        }
+        filterMap.put("deleted", true);
+        filterMap.put("flowVersion", 0);
+        FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, true);
+        List<FlowInfo> flowDrafts = flowDefine.listFlowInfos(filterMap, pageDesc);
+        return PageQueryResult.createResult(flowDrafts, pageDesc);
     }
 
     @Operation(summary = "移入回收站")

@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -23,6 +24,8 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.controller.FlowOptAuthUtil;
+import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -38,6 +41,9 @@ public class OptApiInfoController extends ResourceBaseController {
 
     @Autowired
     private OptApiInfoManager optApiInfoManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
 
     @Autowired
     private ModuleManager moduleManager;
@@ -127,6 +133,21 @@ public class OptApiInfoController extends ResourceBaseController {
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
         return optApiInfoManager.publishOptApiDraft(optApiId, currentUser.getUserCode());
+    }
+
+    @Operation(summary = "查询回收站")
+    @GetMapping("/recycle")
+    @WrapUpResponseBody
+    public PageQueryResult<OptApiDraft> listRecycleBin(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有应用代码applicationId");
+        }
+        applicationManager.checkApplicationDeveloper(applicationId, SessionDataUtils.assertGetSessionUserCode(request));
+        filterMap.put("deleted", true);
+        List<OptApiDraft> optApiDraft = optApiInfoManager.listOptApiDrafts(filterMap, pageDesc);
+        return PageQueryResult.createResult(optApiDraft, pageDesc);
     }
 
     @Operation(summary = "移动API到回收站", description = "将API草稿和已发布信息移动到回收站")
