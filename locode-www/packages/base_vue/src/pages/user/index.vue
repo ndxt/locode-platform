@@ -85,6 +85,9 @@
         <a-descriptions-item label="邮箱">{{ userList.selected.emailId }}</a-descriptions-item>
         <a-descriptions-item label="排序">{{ userList.selected.userOrder }}</a-descriptions-item>
         <a-descriptions-item label="标签">{{ userList.selected.userTag }}</a-descriptions-item>
+        <a-descriptions-item v-if="userList.selected.userWord" label="LDAP标识">{{
+          userList.selected.userWord
+        }}</a-descriptions-item>
       </a-descriptions>
       <Empty v-else class="center" style="flex: 1" />
       <template v-if="activeLeft === 'O'">

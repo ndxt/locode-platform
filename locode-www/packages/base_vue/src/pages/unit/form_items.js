@@ -187,4 +187,3 @@ export const inviteUserItem = [
     property: { catalogCode: 'RT' },
   },
 ];
-

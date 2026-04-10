@@ -1,5 +1,6 @@
 package net.locode.platform.page.po;
 
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.database.orm.GeneratorTime;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
@@ -94,5 +95,18 @@ public class PageDefine implements Serializable {
 
     public Boolean isDeleted() {
         return deleted;
+    }
+
+    public void copyForm(PageDraft pageDraft) {
+        this.setPageName(pageDraft.getPageName());
+        this.setModuleId(pageDraft.getModuleId());
+        this.setApplicationId(pageDraft.getApplicationId());
+        this.setModelComment(pageDraft.getModelComment());
+        this.setAppPageDefinition(pageDraft.getAppPageDefinition());
+        this.setPageDefinition(pageDraft.getPageDefinition());
+        this.setDataStructure(pageDraft.getDataStructure());
+        this.setPageTag(pageDraft.getPageTag());
+        this.setSourceId(pageDraft.getSourceId());
+        this.setLastUpdateTime(DatetimeOpt.currentUtilDate());
     }
 }

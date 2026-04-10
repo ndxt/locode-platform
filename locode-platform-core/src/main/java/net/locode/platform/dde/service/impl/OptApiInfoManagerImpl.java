@@ -115,31 +115,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             apiInfo = new OptApiInfo();
             apiInfo.setOptApiId(optApiId);
         }
-
-        // 从草稿复制内容到正式定义
-        apiInfo.setOptName(apiDraft.getOptName());
-        apiInfo.setTopUnit(apiDraft.getTopUnit());
-        apiInfo.setApplicationId(apiDraft.getApplicationId());
-        apiInfo.setModuleId(apiDraft.getModuleId());
-        apiInfo.setOptDesc(apiDraft.getOptDesc());
-        apiInfo.setRouteUrl(apiDraft.getRouteUrl());
-        apiInfo.setOptOrder(apiDraft.getOptOrder());
-        apiInfo.setDataOptDescJson(apiDraft.getDataOptDescJson());
-        apiInfo.setExtProps(apiDraft.getExtProps());
-        apiInfo.setSchemaProps(apiDraft.getSchemaProps());
-        apiInfo.setTaskType(apiDraft.getTaskType());
-        apiInfo.setTaskCron(apiDraft.getTaskCron());
-        apiInfo.setOptStatus(apiDraft.getOptStatus());
-        apiInfo.setExitWhenError(apiDraft.getExitWhenError());
-        apiInfo.setBufferFreshPeriod(apiDraft.getBufferFreshPeriod());
-        apiInfo.setBufferFreshPeriodType(apiDraft.getBufferFreshPeriodType());
-        apiInfo.setLogLevel(apiDraft.getLogLevel());
-        apiInfo.setDeleted(apiDraft.isDeleted());
-        apiInfo.setRequestBodyType(apiDraft.getRequestBodyType());
-        apiInfo.setFallBackLevel(apiDraft.getFallBackLevel());
-        apiInfo.setApiTag(apiDraft.getApiTag());
-        apiInfo.setSourceId(apiDraft.getSourceId());
-
+        apiInfo.copyFrom(apiDraft);
         Date now = DatetimeOpt.currentUtilDate();
         apiInfo.setPublishTime(now);
         apiInfo.setLastUpdator(optUser);
@@ -152,7 +128,8 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             apiInfo.setCreateTime(now);
             optApiInfoDao.saveNewObject(apiInfo);
         }
-
+        apiDraft.setPublishTime(now);
+        optApiDraftDao.updateObject(new String[]{"publishTime"}, apiDraft);
         return apiInfo;
     }
 

@@ -7,7 +7,7 @@
     <Form
       ref="FormRef"
       class="inline_form"
-      :items="row ? getUserSetItem(formData.userWord) : addUserItem"
+      :items="row ? setUserItem : addUserItem"
       :data="formData"
       :disabled="loading"
       :labelCol="{ span: 8 }"
@@ -33,7 +33,7 @@ import { message } from 'ant-design-vue';
 import { userApi } from '@/api';
 import { getRandomString } from '@/utils';
 import { Modal, Form } from '@/components';
-import { addUserItem, getUserSetItem } from '../form_items';
+import { addUserItem, setUserItem } from '../form_items';
 
 const props = defineProps({
   row: Object,
