@@ -282,6 +282,9 @@ function summarizeActivity(
   changedFiles: AgentSummaryFileChange[],
   latestStage: string,
 ): string {
+  const completedToolEntries = entries.filter(
+    (entry) => entry.kind === 'tool' && entry.status === 'completed',
+  );
   const completedSteps = entries.filter((entry) => entry.kind === 'tool' && entry.status === 'completed').length;
   const failedSteps = entries.filter((entry) => entry.status === 'failed').length;
   const changedCount = changedFiles.length;
@@ -315,6 +318,9 @@ function summarizeActivity(
     return changedCount > 0
       ? `已取消 · 已变更 ${changedCount} 个文档`
       : '已取消，未执行变更';
+  }
+  if (status === 'completed' && completedToolEntries.length === 1) {
+    return completedToolEntries[0]?.detail ?? '已完成 1 个动作';
   }
   return changedCount > 0
     ? `已完成 ${completedSteps} 个动作 · 变更 ${changedCount} 个文档`

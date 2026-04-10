@@ -348,10 +348,10 @@ function ThoughtDetails({
   onToggleThought: ((messageId: string) => void) | undefined;
 }) {
   return (
-    <div className="rounded-md border border-cyan-500/15 bg-cyan-500/[0.03]">
+    <div className="pt-1">
       <button
         type="button"
-        className="flex w-full items-start gap-2 px-2.5 py-2 text-left"
+        className="flex w-full items-start gap-2 px-1 py-1.5 text-left"
         onClick={() => onToggleThought?.(message.id)}
         aria-label={message.collapsed ? '展开思考' : '收起思考'}
       >
@@ -370,7 +370,7 @@ function ThoughtDetails({
         ) : null}
       </button>
       {!message.collapsed ? (
-        <div className="border-t border-cyan-500/10 bg-bg-panel/70 px-2.5 py-2 text-[12px] leading-5 whitespace-pre-wrap text-text-secondary">
+        <div className="ml-5 rounded-md border border-cyan-500/15 bg-cyan-500/[0.03] px-2.5 py-2 text-[12px] leading-5 whitespace-pre-wrap text-text-secondary">
           {message.content}
         </div>
       ) : null}
@@ -385,16 +385,32 @@ function ActivityDetails({
   message: AgentTurnActivityMessage;
   onToggleActivity: ((messageId: string) => void) | undefined;
 }) {
+  const renderableEntries = (() => {
+    const hasCompletedTool = message.entries.some(
+      (entry) => entry.kind === 'tool' && entry.status === 'completed',
+    );
+    return message.entries.filter((entry) => {
+      if (
+        message.status === 'completed'
+        && hasCompletedTool
+        && entry.kind === 'status'
+        && /开始执行/u.test(entry.label)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  })();
   const hasRunningEntry = message.entries.some((entry) => entry.status === 'running');
   const shouldShowPendingEntry = (message.status === 'running' || message.status === 'waiting') && !hasRunningEntry;
   const pendingLabel = message.status === 'waiting' ? '等待确认' : '正在准备下一步';
   const pendingDetail = message.status === 'waiting' ? '等待你确认后继续执行后续步骤。' : '正在生成并执行下一步操作，请稍候。';
 
   return (
-    <div className="rounded-md border border-border-ide bg-bg-panel/60">
+    <div className="pt-1">
       <button
         type="button"
-        className="flex w-full items-start gap-2 px-2.5 py-2 text-left"
+        className="flex w-full items-start gap-2 px-1 py-1.5 text-left"
         onClick={() => onToggleActivity?.(message.id)}
         aria-label={message.collapsed ? '展开执行细节' : '收起执行细节'}
       >
@@ -405,13 +421,12 @@ function ActivityDetails({
         )}
         <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-emerald-400" />
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] tracking-wide text-text-secondary">{message.title}</div>
-          <div className="text-[12px] leading-5 text-text-primary">{message.summary}</div>
+          <div className="text-[10px] tracking-wide text-text-secondary">执行步骤</div>
         </div>
       </button>
       {!message.collapsed ? (
-        <div className="flex flex-col gap-1.5 border-t border-border-ide/70 px-2.5 py-2">
-          {message.entries.map((entry) => (
+        <div className="ml-5 flex flex-col gap-1.5">
+          {renderableEntries.map((entry) => (
             <div
               key={entry.id}
               className={`rounded-md border px-2.5 py-1.5 ${
