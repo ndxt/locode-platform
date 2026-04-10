@@ -106,6 +106,15 @@ function describeStatus(statusText: string | null, isRunning: boolean): string |
   return `正在执行：${statusText}`;
 }
 
+function describeInitialTurnWaitingStatus(prompt: string, attachmentCount: number): string {
+  if (attachmentCount > 0) {
+    return prompt
+      ? '正在分析需求与附件内容，请稍候。'
+      : '正在分析附件内容，请稍候。';
+  }
+  return prompt ? '正在理解需求，请稍候。' : '正在准备处理本轮请求，请稍候。';
+}
+
 function describeMessageAutoScrollSignature(message: AgentDisplayMessage | undefined): string {
   if (!message) {
     return 'none';
@@ -317,7 +326,11 @@ function summarizeActivity(
     readCount > 0
       ? `已读取 ${readCount} 个文档，等待确认`
       : listCount > 0
-        ? `已检查 ${listCount} 个文档，等待确认`
+        ? (
+          listCount === 1
+            ? '已完成文档检查，等待确认'
+            : `已完成 ${listCount} 次文档检查，等待确认`
+        )
         : '等待确认';
 
   if (status === 'running') {
@@ -998,7 +1011,11 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       }
       finalized = true;
       activeDebugRecorderRef.current = null;
-        const finalChangedFiles = Array.from(changedFiles.values());
+      if (initialStatusMessageId) {
+        removeMessage(initialStatusMessageId);
+        initialStatusMessageId = null;
+      }
+      const finalChangedFiles = Array.from(changedFiles.values());
         window.setTimeout(() => {
           const unopenedChangedFiles = finalChangedFiles.filter(
             (file) =>
@@ -1111,6 +1128,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         ...(attachmentRefs.length > 0 ? { attachments: attachmentRefs } : {}),
         ...(prompt ? { requestContent: prompt } : {}),
       });
+      let initialStatusMessageId: string | null = addMessage(
+        createStatusLogMessage(describeInitialTurnWaitingStatus(prompt, attachmentRefs.length)),
+      );
       lastSubmittedMessageIdRef.current = userMessageId;
       lastSubmittedAttachmentRefsRef.current = attachmentRefs;
       if (options?.clearDraft) {
@@ -1395,6 +1415,10 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         thinkingEnabled,
       requestExecutionConfirmation: async (plan) => {
         usedExecutionPlan = true;
+        if (initialStatusMessageId) {
+          removeMessage(initialStatusMessageId);
+          initialStatusMessageId = null;
+        }
         for (const task of plan.tasks) {
           taskTitles.set(task.id, `${describeAgentRole(task.owner)} · ${task.fileName}`);
         }
@@ -1422,6 +1446,14 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         });
       },
         onEvent: (event) => {
+          if (
+            event.type !== 'prepared_user_message'
+            && event.type !== 'status'
+            && initialStatusMessageId
+          ) {
+            removeMessage(initialStatusMessageId);
+            initialStatusMessageId = null;
+          }
           if (event.type === 'prepared_user_message') {
             recordDebugEvent('prepared_user_message', {
               length: event.content.length,

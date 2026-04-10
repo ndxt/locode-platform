@@ -456,6 +456,7 @@ export class AgentLoop {
     let responseText = '';
     let streamedAssistantText = '';
     let streamedThoughtText = '';
+    let preparedUserMessage: string | undefined;
     let responseMode: 'assistant' | 'tool' | 'undecided' = 'undecided';
     let resetAssistantText = false;
 
@@ -464,6 +465,7 @@ export class AgentLoop {
       { ...(options.signal ? { signal: options.signal } : {}) },
     )) {
       if (chunk.preparedUserMessage) {
+        preparedUserMessage = chunk.preparedUserMessage;
         options.onEvent?.({
           type: 'prepared_user_message',
           content: chunk.preparedUserMessage,
@@ -536,6 +538,7 @@ export class AgentLoop {
       responseText,
       streamedAssistantText,
       streamedThoughtText,
+      preparedUserMessage,
     };
   }
 
@@ -811,7 +814,7 @@ export class AgentLoop {
         'planner',
         iteration === 0 ? 'Planning request' : `Continuing planning after inspection ${iteration}`,
       );
-        const { responseText, streamedAssistantText, streamedThoughtText } = await this.streamResponse(
+        const { responseText, streamedAssistantText, streamedThoughtText, preparedUserMessage } = await this.streamResponse(
           {
             messages: conversation.toChatMessages(),
             model: options.model,
@@ -826,6 +829,9 @@ export class AgentLoop {
           emitAssistantDeltas: true,
           },
         );
+        if (preparedUserMessage) {
+          conversation.replaceLastUserMessage(preparedUserMessage);
+        }
         remainingTurnAttachments = undefined;
 
       if (streamedThoughtText) {

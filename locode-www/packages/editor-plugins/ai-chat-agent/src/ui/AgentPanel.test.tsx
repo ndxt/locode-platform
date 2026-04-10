@@ -140,6 +140,57 @@ describe('AgentPanel', () => {
     });
   });
 
+  it('shows an immediate waiting hint before the first real agent event arrives', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    let releaseFirstEvent: (() => void) | null = null;
+    const firstEventReady = new Promise<void>((resolve) => {
+      releaseFirstEvent = resolve;
+    });
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        await firstEventReady;
+        yield {
+          delta:
+            '<execution_plan>\n{"summary":"准备创建订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json.txt","purpose":"创建订单列表页面文档","acceptanceCriteria":["生成 orders.page.json.txt"]}]}\n</execution_plan>',
+        };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '创建订单页面文档' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('正在理解需求，请稍候。')).toBeInTheDocument();
+    });
+
+    releaseFirstEvent?.();
+
+    await waitFor(() => {
+      expect(screen.queryByText('正在理解需求，请稍候。')).not.toBeInTheDocument();
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+    });
+  });
+
   it('background-opens a changed file immediately and only once across multiple patches', async () => {
     mockModelList();
 

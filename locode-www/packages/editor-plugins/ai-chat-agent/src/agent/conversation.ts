@@ -27,6 +27,18 @@ export class Conversation {
     this.messages.push({ role: 'user', content });
   }
 
+  replaceLastUserMessage(content: string) {
+    for (let index = this.messages.length - 1; index >= 0; index -= 1) {
+      if (this.messages[index]?.role === 'user') {
+        this.messages[index] = {
+          role: 'user',
+          content,
+        };
+        return;
+      }
+    }
+  }
+
   addAssistantMessage(content: string) {
     this.messages.push({ role: 'assistant', content });
   }

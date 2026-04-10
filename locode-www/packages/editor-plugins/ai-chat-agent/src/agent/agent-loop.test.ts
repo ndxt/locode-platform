@@ -3,13 +3,19 @@ import { AgentLoop, type AgentChatClient } from './agent-loop';
 import { SkillRegistry } from '../skills/registry';
 import { ToolRegistry } from '../tools/registry';
 
-function createStreamingClient(responses: Array<string | string[]>): AgentChatClient {
+type StreamingChunk = string | { delta?: string; preparedUserMessage?: string };
+
+function createStreamingClient(responses: Array<StreamingChunk | StreamingChunk[]>): AgentChatClient {
   return {
     chatStream: vi.fn(async function* () {
       const next = responses.shift() ?? '';
       const chunks = Array.isArray(next) ? next : [next];
       for (const chunk of chunks) {
-        yield { delta: chunk };
+        if (typeof chunk === 'string') {
+          yield { delta: chunk };
+          continue;
+        }
+        yield chunk;
       }
     }),
   };
@@ -677,5 +683,71 @@ describe('AgentLoop', () => {
         'opportunity.model.json.txt',
       ],
     });
+  });
+
+  it('keeps prepared attachment user content in local planner conversation across tool rounds', async () => {
+    const capturedRequests: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* (request) {
+        capturedRequests.push({
+          messages: request.messages.map((message) => ({
+            role: message.role,
+            content: message.content,
+          })),
+        });
+        if (capturedRequests.length === 1) {
+          yield {
+            preparedUserMessage:
+              '生成附件里的工程\n\nAttached document excerpts:\n\n[Attached Document: brief.docx]\n待办事项跟踪管理系统需求描述',
+          };
+          yield {
+            delta: '<tool name="list_files">\n{}\n</tool>',
+          };
+          return;
+        }
+        yield {
+          delta: '我已根据附件里的待办事项跟踪管理系统需求继续规划。',
+        };
+      }),
+    };
+    const listFiles = vi.fn(async () => ({
+      summary: 'Found 0 supported file(s)',
+      output: { files: [] },
+    }));
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: listFiles },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '生成附件里的工程',
+        attachments: [
+          {
+            id: 'doc-1',
+            kind: 'document',
+            name: 'brief.docx',
+            mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            sizeBytes: 128,
+            dataUrl: 'data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,Zm9v',
+          },
+        ],
+        model: 'demo-model',
+        thinkingEnabled: false,
+      }),
+    ).resolves.toContain('待办事项跟踪管理系统需求');
+
+    expect(capturedRequests).toHaveLength(2);
+    expect(capturedRequests[1]?.messages.some((message) =>
+      message.role === 'user' && message.content.includes('Attached document excerpts:'),
+    )).toBe(true);
+    expect(capturedRequests[1]?.messages.some((message) =>
+      message.role === 'user' && message.content.includes('待办事项跟踪管理系统需求描述'),
+    )).toBe(true);
   });
 });
