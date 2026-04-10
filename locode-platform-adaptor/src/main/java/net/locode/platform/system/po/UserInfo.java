@@ -87,6 +87,10 @@ public class UserInfo implements Serializable {
     @Schema(title = "身份证")
     private String idCardNo;
 
+    @Column(name = "Job_Number")
+    @Schema(title = "用户工号")
+    private String jobNumber;
+
     @Column(name = "USER_WORD")
     @Schema(title = "用户自定义编码")
     private String userWord;

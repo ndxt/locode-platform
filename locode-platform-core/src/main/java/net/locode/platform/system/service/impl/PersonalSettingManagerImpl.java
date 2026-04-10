@@ -8,6 +8,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -138,6 +139,10 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
     public void applyJoinTenant(TenantMemberApply tenantMemberApply) {
         if (tenantMemberApply == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.apply_info_required"));
+        }
+        if(SecurityMetadata.isTenantUser(tenantMemberApply.getTopUnit(), tenantMemberApply.getUserCode())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.user_already_join_tenant"));
         }
         tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
         tenantMemberApply.setApplyTime(DatetimeOpt.currentUtilDate());
