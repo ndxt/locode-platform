@@ -90,14 +90,6 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
         return this.listObjectsByFilter(sql, new Object[] {moduleId}, "f");
     }
 
-    public JSONArray listFlowViewByModule(String moduleId, PageDesc pageDesc) {
-        return DatabaseOptUtils.listObjectsBySqlAsJson(this,
-                "select flow_code, flow_version, FLOW_NAME, FLOW_STATE, IS_DELETED, FLOW_DESC, " +
-                        "last_updator, last_update_time from f_flow_define " +
-                        "where module_id = ? and flow_version = 0 order by last_update_time desc",
-                new Object[]{moduleId}, pageDesc);
-    }
-
     public JSONArray listFlowMapByModules(Set<String> moduleIds) {
         return DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
                 "select flow_code, flow_version, FLOW_NAME, FLOW_STATE, IS_DELETED, FLOW_DESC, " +

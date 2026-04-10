@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -37,6 +38,9 @@ public class OptApiInfoController extends ResourceBaseController {
 
     @Autowired
     private OptApiInfoManager optApiInfoManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
 
     @Autowired
     private ModuleManager moduleManager;
@@ -103,6 +107,18 @@ public class OptApiInfoController extends ResourceBaseController {
         return optApiInfoManager.updateOptApiDraft(optApiDraft);
     }
 
+    @Operation(summary = "根据API草稿信息", description = "根据API草稿信息")
+    @Parameter(name = "optApiId", description = "API_ID", required = true)
+    @GetMapping("/draft/{optApiId}")
+    @WrapUpResponseBody
+    public OptApiDraft getOptApiDraft(@PathVariable String optApiId, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
+        SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
+                optApiDraft.getApplicationId(), currentUser.getUserCode());
+        return optApiDraft;
+    }
+
     @Operation(summary = "发布API草稿", description = "将草稿发布为正式API")
     @PostMapping("/publish/{optApiId}")
     @WrapUpResponseBody
@@ -114,6 +130,21 @@ public class OptApiInfoController extends ResourceBaseController {
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
         return optApiInfoManager.publishOptApiDraft(optApiId, currentUser.getUserCode());
+    }
+
+    @Operation(summary = "查询回收站")
+    @GetMapping("/recycle")
+    @WrapUpResponseBody
+    public PageQueryResult<OptApiDraft> listRecycleBin(PageDesc pageDesc, HttpServletRequest request) {
+        Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
+        String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少 applicationId");
+        }
+        applicationManager.checkApplicationDeveloper(applicationId, SessionDataUtils.assertGetSessionUserCode(request));
+        filterMap.put("deleted", true);
+        List<OptApiDraft> optApiDraft = optApiInfoManager.listOptApiDrafts(filterMap, pageDesc);
+        return PageQueryResult.createResult(optApiDraft, pageDesc);
     }
 
     @Operation(summary = "移动API到回收站", description = "将API草稿和已发布信息移动到回收站")
