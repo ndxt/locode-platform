@@ -3,8 +3,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aiAgentDebugLogPlugin } from '../../scripts/ai-agent-debug-log-plugin';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '../..');
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/shell/' : '/',
@@ -19,7 +21,11 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    aiAgentDebugLogPlugin(path.join(repoRoot, '.ai-debug', 'agent-turns')),
+  ],
   appType: 'spa',
   resolve: {
     alias: {
@@ -39,6 +45,6 @@ export default defineConfig(({ command }) => ({
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@shenbi/editor-plugin-gateway': path.resolve(__dirname, '../../packages/editor-plugins/gateway/src/index.ts'),
       '@shenbi/editor-plugin-page-canvas': path.resolve(__dirname, '../../packages/editor-plugins/page-canvas/src/index.ts'),
-    }
-  }
+    },
+  },
 }));

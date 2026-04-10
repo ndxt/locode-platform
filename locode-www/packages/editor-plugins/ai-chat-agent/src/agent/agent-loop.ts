@@ -219,12 +219,27 @@ function createDuplicateCreateFallbackPrompt(task: AgentExecutionTask, message: 
   ].join('\n');
 }
 
+function stripTaskFileSuffix(fileName: string): string {
+  return fileName.replace(/\.page\.json$/, '').replace(/\.(api|model)\.json\.txt$/, '');
+}
+
+function createMalformedSpecialistToolInputRepairPrompt(task: AgentExecutionTask, message: string) {
+  return [
+    `你刚刚对任务 ${task.id}（${task.fileName}）输出了工具调用，但工具输入不是合法 JSON object。`,
+    `失败原因：${message}`,
+    '请重新输出同一个任务需要的 XML 工具块；<tool> 内部必须是单个合法 JSON object。',
+    '常见错误包括：字符串值里包含未转义换行、尾随逗号、中文引号、把对象包成数组、或在 JSON 外附带解释文字。',
+    '如果 JSFunction.body 需要多行，请写成 JSON 字符串中的 \\n，或改成单行字符串。',
+    '下一条回复只输出一个 XML 工具块，不要附带解释文字。',
+  ].join('\n');
+}
+
 function createObjectContentFallbackPrompt(
   task: AgentExecutionTask,
   toolName: 'create_json_file' | 'replace_json',
   message: string,
 ) {
-  const baseName = task.fileName.replace(/\.(page|api|model)\.json\.txt$/, '');
+  const baseName = stripTaskFileSuffix(task.fileName);
   const sampleContent =
     task.docType === 'model'
       ? { name: baseName, fields: [] }
@@ -277,7 +292,7 @@ function createSpecialistToolCallExample(task: AgentExecutionTask): string[] {
     JSON.stringify(
       {
         docType: task.docType,
-        baseName: task.fileName.replace(/\.(page|api|model)\.json\.txt$/, ''),
+        baseName: stripTaskFileSuffix(task.fileName),
       },
       null,
       2,
@@ -669,7 +684,20 @@ export class AgentLoop {
         continue;
       }
 
-      const parsedToolCall = parseToolCall(responseText);
+      let parsedToolCall = null;
+      try {
+        parsedToolCall = parseToolCall(responseText);
+      } catch (error) {
+        if (/<tool\b/i.test(responseText)) {
+          const message = error instanceof Error ? error.message : 'Tool input is invalid';
+          conversation.addUserMessage(
+            createMalformedSpecialistToolInputRepairPrompt(task, message),
+          );
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
+        throw error;
+      }
       if (!parsedToolCall) {
         const finalText = extractUserFacingAssistantText(responseText);
         if (!hasExecutedMutatingTool) {

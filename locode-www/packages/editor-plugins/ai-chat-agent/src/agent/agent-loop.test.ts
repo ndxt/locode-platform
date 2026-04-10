@@ -126,6 +126,69 @@ describe('AgentLoop', () => {
     expect(events).toContain('done');
   });
 
+  it('repairs malformed specialist tool JSON before failing the task', async () => {
+    const createFile = vi.fn(async () => ({
+      summary: 'Created opportunityList.page.json',
+      output: {
+        file: { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
+      },
+    }));
+    const client = createStreamingClient([
+      '<execution_plan>\n{"summary":"准备创建商机页面。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]}]}\n</execution_plan>',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"methods":{"formatName":{"type":"JSFunction","params":["record"],"body":"return record.name;\nreturn record.code;"}}}}\n</tool>',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"methods":{"formatName":{"type":"JSFunction","params":["record"],"body":"return record.name;\\nreturn record.code;"}}}}\n</tool>',
+      '页面任务已完成。',
+    ]);
+    const loop = createLoop(
+      client,
+      new ToolRegistry([]),
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'create_json_file',
+          description: 'Create file',
+          inputSchema: '{}',
+          execute: createFile,
+        },
+        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+    );
+    const statuses: string[] = [];
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '创建商机管理系统',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestExecutionConfirmation: async () => 'confirmed',
+        onEvent: (event) => {
+          if (event.type === 'status') {
+            statuses.push(event.message);
+          }
+        },
+      }),
+    ).resolves.toBe('');
+
+    expect(statuses).toContain('Repairing specialist response');
+    expect(createFile).toHaveBeenCalledTimes(1);
+    expect(createFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        docType: 'page',
+        baseName: 'opportunityList',
+        content: expect.objectContaining({
+          methods: expect.objectContaining({
+            formatName: expect.objectContaining({
+              body: 'return record.name;\nreturn record.code;',
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
   it('lets page specialists read component contracts before creating PageSchema files', async () => {
     const client = createStreamingClient([
       '<execution_plan>\n{"summary":"准备创建商机列表页。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在符合 PageSchema 的商机列表页"]}]}\n</execution_plan>',

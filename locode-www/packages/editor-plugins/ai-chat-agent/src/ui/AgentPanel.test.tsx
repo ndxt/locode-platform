@@ -136,6 +136,16 @@ describe('AgentPanel', () => {
       { name: 'orders' },
       undefined,
     );
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        '/__shenbi_ai_agent_debug_log',
+        expect.objectContaining({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: expect.stringContaining('"name":"ai-agent-turn-'),
+        }),
+      );
+    });
     expect(execute).toHaveBeenCalledWith('tab.open', {
       fileId: 'created-orders-page',
       activate: false,

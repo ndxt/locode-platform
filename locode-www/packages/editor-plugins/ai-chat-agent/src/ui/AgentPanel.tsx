@@ -44,6 +44,8 @@ export interface AgentPanelProps {
 
 const DEBUG_LOG_NAMESPACE = 'ai-chat-agent';
 const DEBUG_LOG_KEY_PREFIX = 'debug-log:';
+const DEBUG_LOG_LOCAL_ENDPOINT = '/__shenbi_ai_agent_debug_log';
+const DEBUG_LOG_LOCAL_DIR = '.ai-debug/agent-turns';
 
 interface AgentTurnDebugLog {
   version: 2;
@@ -598,10 +600,29 @@ async function persistDebugLog(
   persistence: PluginPersistenceService | undefined,
   log: AgentTurnDebugLog,
 ): Promise<void> {
-  if (!persistence) {
+  if (persistence) {
+    await persistence.setJSON(DEBUG_LOG_NAMESPACE, `${DEBUG_LOG_KEY_PREFIX}${log.name}`, log);
+  }
+  await persistDebugLogToLocalDisk(log);
+}
+
+async function persistDebugLogToLocalDisk(log: AgentTurnDebugLog): Promise<void> {
+  if (typeof fetch !== 'function') {
     return;
   }
-  await persistence.setJSON(DEBUG_LOG_NAMESPACE, `${DEBUG_LOG_KEY_PREFIX}${log.name}`, log);
+  try {
+    await fetch(DEBUG_LOG_LOCAL_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: log.name, log }),
+    });
+  } catch {
+    // The dev-only Vite endpoint is unavailable in production and most tests.
+  }
+}
+
+function formatDebugLogReference(debugLogName: string): string {
+  return `调试日志：${debugLogName}（本地：${DEBUG_LOG_LOCAL_DIR}/${debugLogName}）`;
 }
 
 function dedupePlanTargets(targets: AgentPlanTarget[]): AgentPlanTarget[] {
@@ -676,7 +697,7 @@ function buildStructuredResultMessage(
   failureReason?: string,
 ): string {
   if (status === 'completed_no_writes') {
-    return `本轮已完成分析，但没有实际创建、修改或删除页面文件或 shadow docs。\n\n调试日志：${debugLogName}`;
+    return `本轮已完成分析，但没有实际创建、修改或删除页面文件或 shadow docs。\n\n${formatDebugLogReference(debugLogName)}`;
   }
 
   if (status === 'cancelled') {
@@ -688,9 +709,9 @@ function buildStructuredResultMessage(
           ...formatChangedFileLines(groupFilesByChange(changedFiles, 'modified'), '已修改：'),
           ...formatChangedFileLines(groupFilesByChange(changedFiles, 'deleted'), '已删除：'),
           '',
-          `调试日志：${debugLogName}`,
+          formatDebugLogReference(debugLogName),
         ].join('\n')
-      : `本轮已取消，未执行任何页面文件或 shadow docs 变更。\n\n调试日志：${debugLogName}`;
+      : `本轮已取消，未执行任何页面文件或 shadow docs 变更。\n\n${formatDebugLogReference(debugLogName)}`;
   }
 
   if (status === 'failed') {
@@ -703,7 +724,7 @@ function buildStructuredResultMessage(
       ...formatChangedFileLines(groupFilesByChange(changedFiles, 'modified'), '已修改：'),
       ...formatChangedFileLines(groupFilesByChange(changedFiles, 'deleted'), '已删除：'),
       '',
-      `调试日志：${debugLogName}`,
+      formatDebugLogReference(debugLogName),
     ].join('\n');
   }
 
@@ -717,7 +738,7 @@ function buildStructuredResultMessage(
       ? ['', '后续可以继续：', ...suggestions.map((item) => `- ${item}`)]
       : []),
     '',
-    `调试日志：${debugLogName}`,
+    formatDebugLogReference(debugLogName),
   ].join('\n');
 }
 

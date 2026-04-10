@@ -3,12 +3,18 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aiAgentDebugLogPlugin } from '../../scripts/ai-agent-debug-log-plugin';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '../..');
 
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/shenbi/' : '/',
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    aiAgentDebugLogPlugin(path.join(repoRoot, '.ai-debug', 'agent-turns')),
+  ],
   server: {
     proxy: {
       '/apis/locode': {
