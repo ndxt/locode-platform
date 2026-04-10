@@ -94,7 +94,7 @@ export const addUserItem = [
     property: { checkedValue: 'T', unCheckedValue: 'F' },
   },
 ];
-export const getUserSetItem = (userWord) => [
+export const setUserItem = [
   { key: 'userCode', label: '用户ID', readonly: true },
   { key: 'loginName', label: '登录名', readonly: true },
   { key: 'userName', label: '姓名', type: 'Input', validate: true },
@@ -105,7 +105,6 @@ export const getUserSetItem = (userWord) => [
     type: 'Switch',
     property: { checkedValue: 'T', unCheckedValue: 'F' },
   },
-  ...(userWord ? [{ key: 'userWord', label: 'LDAP标识', readonly: true }] : []),
 ];
 export const setPasswordItem = [
   { key: 'userName', label: '姓名', readonly: true },
