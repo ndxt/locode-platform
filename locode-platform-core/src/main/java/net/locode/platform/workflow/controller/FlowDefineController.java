@@ -15,13 +15,13 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.NodeInfo;
@@ -59,7 +59,8 @@ public class FlowDefineController extends BaseController {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
         if (StringUtils.isBlank(moduleId)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有模块代码moduleId");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                I18nSupport.getMessage("error.611.module_id_required"));
         }
         filterMap.put("deleted", false);
         filterMap.put("flowVersion", 0);
@@ -81,7 +82,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public PageQueryResult<FlowInfo> listFlowVersions(
             @PathVariable String flowCode, PageDesc pageDesc, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, null);
         return PageQueryResult.createResult(flowDefine.listFlowsByCode(flowCode, pageDesc), pageDesc);
     }
 
@@ -89,7 +90,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/draft/{flowCode}")
     @WrapUpResponseBody
     public FlowInfo getFlowDraft(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, null);
         return flowDefine.getFlowInfo(flowCode, 0);
     }
 
@@ -97,7 +98,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/last/{flowCode}")
     @WrapUpResponseBody
     public FlowInfo getLastFlow(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, null);
         return flowDefine.getLastVersionFlowInfo(flowCode);
     }
 
@@ -105,7 +106,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/detail/{flowCode}/{version}")
     @WrapUpResponseBody
     public FlowInfo getFlowInfo(@PathVariable String flowCode, @PathVariable int version, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, null);
         return flowDefine.getFlowInfo(flowCode, version);
     }
 
@@ -141,7 +142,7 @@ public class FlowDefineController extends BaseController {
             topUnit = "flowInfo.topUnit", projectId = "flowInfo.applicationId")
     public ResponseData updateFlowDefine(
             @PathVariable String flowCode, @RequestBody FlowInfo flowInfo, HttpServletRequest request) {
-        FlowInfo dbFlow = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
+        FlowInfo dbFlow = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowInfo.setFlowCode(flowCode);
         flowInfo.setFlowVersion(0);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
@@ -162,7 +163,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public ResponseData saveDraftFlowDefJson(
             @PathVariable String flowCode, @RequestBody JSONObject flowDefJson, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.saveDraftFlowDefJson(flowCode, flowDefJson);
         return ResponseData.makeSuccessResponse();
     }
@@ -172,7 +173,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public JSONObject getFlowDefJson(
             @PathVariable String flowCode, @PathVariable int version, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, null);
         return flowDefine.getFlowDefJson(flowCode, version);
     }
 
@@ -180,7 +181,7 @@ public class FlowDefineController extends BaseController {
     @PostMapping("/publish/{flowCode}")
     @WrapUpResponseBody
     public ResponseData publishFlow(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         int version = flowDefine.publishFlowDef(flowCode);
         return ResponseData.makeResponseData(version);
     }
@@ -189,7 +190,7 @@ public class FlowDefineController extends BaseController {
     @PutMapping("/disable/{flowCode}")
     @WrapUpResponseBody
     public ResponseData disableFlow(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.disableFlow(flowCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -198,7 +199,7 @@ public class FlowDefineController extends BaseController {
     @PutMapping("/enable/{flowCode}")
     @WrapUpResponseBody
     public ResponseData enableFlow(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.enableFlow(flowCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -210,7 +211,8 @@ public class FlowDefineController extends BaseController {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
         if (StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有应用代码applicationId");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                I18nSupport.getMessage("error.611.application_id_blank"));
         }
         filterMap.put("deleted", true);
         filterMap.put("flowVersion", 0);
@@ -223,7 +225,7 @@ public class FlowDefineController extends BaseController {
     @PutMapping("/recycle/{flowCode}")
     @WrapUpResponseBody
     public ResponseData moveToRecycleBin(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.moveToRecycleBin(flowCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -232,7 +234,7 @@ public class FlowDefineController extends BaseController {
     @PutMapping("/recover/{flowCode}")
     @WrapUpResponseBody
     public ResponseData recoverFromRecycleBin(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.recoverFromRecycleBin(flowCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -254,10 +256,11 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public ResponseData copyWorkFlow(@RequestBody JSONObject params, HttpServletRequest request) {
         String flowCode = params.getString("flowCode");
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         String newFlowCode = flowDefine.copyWorkFlow(params);
         if (StringUtils.isBlank(newFlowCode)) {
-            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程不存在");
+            return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("error.604.flow_not_found"));
         }
         JSONObject result = new JSONObject();
         result.put("flowCode", newFlowCode);
@@ -319,7 +322,7 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/flowNodes/{flowCode}")
     @WrapUpResponseBody
     public JSONArray getFlowNodes(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, "流程不存在");
+        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, null);
         JSONObject flowJson = flowDefine.getFlowDefJson(flowCode, 0);
         if (flowJson == null) {
             return null;

@@ -22,10 +22,7 @@ import net.locode.platform.framework.controller.ResourceBaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.controller.FlowOptAuthUtil;
-import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -142,7 +139,7 @@ public class OptApiInfoController extends ResourceBaseController {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
         if (StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有应用代码applicationId");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少 applicationId");
         }
         applicationManager.checkApplicationDeveloper(applicationId, SessionDataUtils.assertGetSessionUserCode(request));
         filterMap.put("deleted", true);

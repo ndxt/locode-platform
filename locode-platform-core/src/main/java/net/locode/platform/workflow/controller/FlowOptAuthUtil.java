@@ -7,6 +7,7 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
@@ -34,11 +35,13 @@ public abstract class FlowOptAuthUtil {
     public static ApplicationInfo assertApplication(ApplicationManager applicationManager, String applicationId,
                                                     HttpServletRequest request, boolean requireAdmin) {
         if (StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 applicationId");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.application_id_blank"));
         }
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("error.604.application_not_found"));
         }
         assertPermission(applicationInfo.getTopUnit(), applicationInfo.getApplicationId(), request, requireAdmin);
         return applicationInfo;
@@ -48,11 +51,13 @@ public abstract class FlowOptAuthUtil {
                                           String moduleId, HttpServletRequest request, boolean requireAdmin) {
         ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
         if (moduleInfo == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "模块不存在");
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("error.604.module_not_found"));
         }
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
         if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "应用不存在");
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("error.604.application_not_found"));
         }
         assertPermission(applicationInfo.getTopUnit(), moduleInfo.getApplicationId(), request, requireAdmin);
         if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
@@ -69,7 +74,7 @@ public abstract class FlowOptAuthUtil {
         }
         if (flowInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                StringUtils.defaultIfBlank(notFoundMessage, "流程不存在"));
+                StringUtils.defaultIfBlank(notFoundMessage, I18nSupport.getMessage("error.604.flow_not_found")));
         }
         assertPermission(flowInfo.getTopUnit(), flowInfo.getApplicationId(), request, requireAdmin);
         return flowInfo;
@@ -79,7 +84,8 @@ public abstract class FlowOptAuthUtil {
                                                   HttpServletRequest request, boolean requireAdmin) {
         FlowInstance flowInst = flowEngine.getFlowInstById(flowInstId);
         if (flowInst == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "流程实例不存在");
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("error.604.flow_instance_not_found"));
         }
         assertPermission(flowInst.getTopUnit(), flowInst.getApplicationId(), request, requireAdmin);
         return flowInst;
@@ -89,7 +95,8 @@ public abstract class FlowOptAuthUtil {
                                                         HttpServletRequest request, boolean requireAdmin) {
         NodeInstance nodeInst = flowEngine.getNodeInstById(nodeInstId);
         if (nodeInst == null) {
-            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "节点实例不存在");
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                I18nSupport.getMessage("error.604.node_instance_not_found"));
         }
         return assertFlowInstance(flowEngine, nodeInst.getFlowInstId(), request, requireAdmin);
     }

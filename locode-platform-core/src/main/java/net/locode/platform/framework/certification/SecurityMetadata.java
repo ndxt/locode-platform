@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.ICachedObject;
-import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;

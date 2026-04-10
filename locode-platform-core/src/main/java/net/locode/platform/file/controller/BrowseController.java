@@ -10,7 +10,6 @@ import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.slf4j.Logger;

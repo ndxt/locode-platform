@@ -1,6 +1,5 @@
 package net.locode.platform.framework.certification;
 
-import com.centit.support.common.LeftRightPair;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
