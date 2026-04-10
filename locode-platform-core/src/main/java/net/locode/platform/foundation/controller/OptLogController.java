@@ -45,7 +45,7 @@ public class OptLogController extends BaseController {
     @Operation(summary = "查询系统日志列表", description = "查询系统日志列表。")
     @GetMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
     public ResponseMapData list(
             @Parameter(description = "租户代码") String topUnit,
             @Parameter(description = "指需要显示的属性名") String[] field,
@@ -79,7 +79,7 @@ public class OptLogController extends BaseController {
         if (null == operationLog) {
             return ResponseData.makeErrorMessage("日志信息不存在");
         }
-        SecurityMetadata.assertTenantAdmin(operationLog.getTopUnit(), currentUser.getUserCode());
+        SecurityMetadata.assertAnyTeamMember(operationLog.getTopUnit(), currentUser.getUserCode());
         return ResponseData.makeResponseData(DictionaryMapUtils.objectToJSON(
                 operationLog.getTopUnit(), operationLog));
     }
@@ -106,7 +106,7 @@ public class OptLogController extends BaseController {
     @Operation(summary = "按应用查询日志", description = "按应用查询日志。")
     @GetMapping("/query/{moduleId}")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
     public List<OperationLog> queryOptLog(
             @Parameter(description = "租户代码") String topUnit,
             @Parameter(description = "业务系统名", required = true) @PathVariable String moduleId,
@@ -123,7 +123,7 @@ public class OptLogController extends BaseController {
     @Operation(summary = "按应用查询日志条数", description = "按应用查询日志条数。")
     @GetMapping("/count/{moduleId}")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
     public Integer countOptLog(
             @Parameter(description = "租户代码") String topUnit,
             @Parameter(description = "业务系统名", required = true) @PathVariable String moduleId,
