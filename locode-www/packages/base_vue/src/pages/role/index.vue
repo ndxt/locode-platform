@@ -48,8 +48,10 @@
         <a-tree v-if="Object.keys(roleMenu.selected).length" blockNode checkable autoExpandParent
           v-model:checkedKeys="rolePower.optIds" :selectable="false" :treeData="rolePower.power"
           @check="rolePower.check">
-          <template #title="{ title, optApiId, optScopeCode }">
-            <span :class="{ orange: optApiId, blue: optScopeCode }">{{ title }}</span>
+          <template #title="{ title, optApiId, moduleName, children }">
+            <span :class="{ orange: optApiId }">{{ title }}
+              {{ `${moduleName && children?.length ? `（${children.length}）` : ''}` }}
+            </span>
           </template>
         </a-tree>
         <Empty v-else class="center" />
@@ -188,17 +190,16 @@ const rolePower = reactive({
   handleData: (data = []) => {
     data.forEach(v => {
       const {
-        modules, optApis, dataScopes,
+        modules, optApis,
         optApiId, optName,
-        optScopeCode, scopeName,
         moduleId, moduleName,
         applicationId, appName
       } = v
-      v.key = optApiId || optScopeCode || moduleId || applicationId
-      v.title = optName || scopeName || moduleName || appName
-      if ((modules && modules.length) || (optApis && optApis.length) || (dataScopes && dataScopes.length)) {
-        modules?.forEach(v => v.disabled = !v.optApis || !v.optApis.length)
-        v.children = modules || optApis.concat(dataScopes)
+      v.checkable = !!optApiId
+      v.key = optApiId || moduleId || applicationId
+      v.title = optName || moduleName || appName
+      if ((modules && modules.length) || (optApis && optApis.length)) {
+        v.children = modules || optApis
         rolePower.handleData(v.children)
       }
     })
