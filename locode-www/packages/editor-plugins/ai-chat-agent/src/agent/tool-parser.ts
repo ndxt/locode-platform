@@ -192,6 +192,26 @@ function normalizeWorkerRole(value: unknown): AgentWorkerRole | null {
     : null;
 }
 
+function normalizeTaskOwner(
+  action: AgentTaskAction,
+  owner: AgentWorkerRole,
+  docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>,
+): AgentWorkerRole {
+  if (action === 'delete') {
+    return 'cleanup-specialist';
+  }
+  if (owner !== 'cleanup-specialist') {
+    return owner;
+  }
+  if (docType === 'page') {
+    return 'page-specialist';
+  }
+  if (docType === 'api') {
+    return 'api-specialist';
+  }
+  return 'model-specialist';
+}
+
 function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan'] {
   const parsed = parseJsonObject('execution_plan', rawInput, 'Execution plan');
   if (Array.isArray((parsed as { steps?: unknown }).steps)) {
@@ -251,7 +271,7 @@ function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan']
     }
     const normalizedTask: AgentExecutionTask = {
       id,
-      owner,
+      owner: normalizeTaskOwner(action, owner, docType),
       action,
       docType,
       fileName,
