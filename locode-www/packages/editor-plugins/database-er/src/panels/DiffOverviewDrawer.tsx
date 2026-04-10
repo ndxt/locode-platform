@@ -25,13 +25,31 @@ const FILTER_OPTIONS: Array<{ value: SchemaStatus; label: string }> = [
   { value: 'different', label: '已差异' },
 ];
 
+type DrawerTableAction = 'diff' | 'pull' | 'push';
+
+function getTableActions(status: DisplaySchemaStatus | SchemaStatus) {
+  switch (status) {
+    case 'different':
+      return ['diff', 'pull', 'push'] as DrawerTableAction[];
+    case 'local_only':
+    case 'deleted_intent':
+      return ['diff', 'push'] as DrawerTableAction[];
+    case 'remote_missing':
+    case 'remote_only':
+      return ['diff', 'pull'] as DrawerTableAction[];
+    case 'synced':
+    default:
+      return [] as DrawerTableAction[];
+  }
+}
+
 function getStatusLabel(status: DisplaySchemaStatus | SchemaStatus) {
   switch (status) {
     case 'deleted_intent':
       return '主动删除';
     case 'remote_missing':
     case 'remote_only':
-      return '真实库仅有';
+      return '远端缺失';
     case 'local_only':
       return 'ER仅有';
     case 'different':
@@ -70,8 +88,11 @@ export function DiffOverviewDrawer({
     if (!compareResult) {
       return [];
     }
-    return compareResult.tables.filter((table) => filters.includes(table.status));
-  }, [compareResult, filters]);
+    return compareResult.tables.filter((table) => (
+      filters.includes(table.status)
+      && (!focusedTableName || table.tableName === focusedTableName)
+    ));
+  }, [compareResult, filters, focusedTableName]);
 
   if (!open) {
     return null;
@@ -92,11 +113,19 @@ export function DiffOverviewDrawer({
       </div>
 
       <div className="er-diff-drawer__toolbar">
-        <button type="button" className="er-diff-drawer__action" onClick={onPullAll}>
+        <button
+          type="button"
+          className="er-diff-drawer__action er-diff-drawer__action--pull"
+          onClick={onPullAll}
+        >
           <Download size={14} />
           <span>同步全部</span>
         </button>
-        <button type="button" className="er-diff-drawer__action er-diff-drawer__action--primary" onClick={onPushAll}>
+        <button
+          type="button"
+          className="er-diff-drawer__action er-diff-drawer__action--push"
+          onClick={onPushAll}
+        >
           <Upload size={14} />
           <span>发布全部</span>
         </button>
@@ -109,7 +138,7 @@ export function DiffOverviewDrawer({
             <button
               key={option.value}
               type="button"
-              className={`er-diff-drawer__filter ${active ? 'er-diff-drawer__filter--active' : ''}`}
+              className={`er-diff-drawer__filter er-diff-drawer__filter--${option.value} ${active ? 'er-diff-drawer__filter--active' : ''}`}
               onClick={() => {
                 const nextFilters = active
                   ? filters.filter((item) => item !== option.value)
@@ -132,7 +161,7 @@ export function DiffOverviewDrawer({
           {visibleTables.map((table) => (
             <section
               key={table.tableName}
-              className={`er-diff-drawer__card ${focusedTableName === table.tableName ? 'er-diff-drawer__card--focused' : ''}`}
+              className={`er-diff-drawer__card er-diff-drawer__card--${table.displayStatus ?? table.status} ${focusedTableName === table.tableName ? 'er-diff-drawer__card--focused' : ''}`}
             >
               <div className="er-diff-drawer__card-header">
                 <div>
@@ -144,17 +173,31 @@ export function DiffOverviewDrawer({
                   </div>
                   <div className="er-diff-drawer__card-meta">{getOriginLabel(table.source)}</div>
                 </div>
-                <div className="er-diff-drawer__card-actions">
-                  <button type="button" className="er-diff-drawer__icon" title="查看差异" onClick={() => onDiffTable(table.tableName)}>
-                    <GitCompareArrows size={14} />
-                  </button>
-                  <button type="button" className="er-diff-drawer__icon" title="同步该表" onClick={() => onPullTable(table.tableName)}>
-                    <Download size={14} />
-                  </button>
-                  <button type="button" className="er-diff-drawer__icon" title="发布该表" onClick={() => onPushTable(table.tableName)}>
-                    <Upload size={14} />
-                  </button>
-                </div>
+                {(() => {
+                  const actions = getTableActions(table.displayStatus ?? table.status);
+                  if (actions.length === 0) {
+                    return null;
+                  }
+                  return (
+                    <div className="er-diff-drawer__card-actions">
+                      {actions.includes('diff') ? (
+                        <button type="button" className="er-diff-drawer__icon" title="查看差异" onClick={() => onDiffTable(table.tableName)}>
+                          <GitCompareArrows size={14} />
+                        </button>
+                      ) : null}
+                      {actions.includes('pull') ? (
+                        <button type="button" className="er-diff-drawer__icon" title="同步该表" onClick={() => onPullTable(table.tableName)}>
+                          <Download size={14} />
+                        </button>
+                      ) : null}
+                      {actions.includes('push') ? (
+                        <button type="button" className="er-diff-drawer__icon" title="发布该表" onClick={() => onPushTable(table.tableName)}>
+                          <Upload size={14} />
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })()}
               </div>
 
               <button type="button" className="er-diff-drawer__locate" onClick={() => onFocusTable(table.tableName)}>

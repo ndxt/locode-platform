@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs, Table, Button, Input, Select, Checkbox } from 'antd';
 import { X, ExternalLink, Play, Plus, Trash2 } from 'lucide-react';
-import type { TableNode, ColumnDef } from '../types';
+import type { ColumnDef, DisplaySchemaStatus, TableNode } from '../types';
+import '../styles/er.css';
 
 export interface TableManagerProps {
   node: TableNode;
@@ -10,29 +11,98 @@ export interface TableManagerProps {
   onUpdateTableName: (nodeId: string, name: string) => void;
 }
 
-export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName }: TableManagerProps) {
+const STATUS_LABEL_MAP: Record<DisplaySchemaStatus, string> = {
+  synced: '已同步',
+  local_only: 'ER仅有',
+  different: '已差异',
+  deleted_intent: '主动删除',
+  remote_missing: '远端缺失',
+};
+
+function clampDrawerHeight(nextHeight: number) {
+  const maxHeight = Math.max(420, window.innerHeight - 120);
+  return Math.min(Math.max(320, nextHeight), maxHeight);
+}
+
+function getColumnDisplayStatus(column: ColumnDef): DisplaySchemaStatus {
+  return column.displayStatus ?? 'synced';
+}
+
+function isReadonlyColumn(column: ColumnDef) {
+  const displayStatus = getColumnDisplayStatus(column);
+  return column.isProjected || displayStatus === 'deleted_intent' || displayStatus === 'remote_missing';
+}
+
+function toPersistedColumns(columns: ColumnDef[]) {
+  return columns
+    .filter((column) => !column.isProjected)
+    .map(({ isProjected: _isProjected, displayStatus: _displayStatus, ...rest }) => rest);
+}
+
+function renderReadonlyCell(text: string | undefined, extraClassName?: string) {
+  return <span className={`er-table-drawer__cell-text${extraClassName ? ` ${extraClassName}` : ''}`}>{text ?? ''}</span>;
+}
+
+export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName: _onUpdateTableName }: TableManagerProps) {
   const [activeTab, setActiveTab] = useState('structure');
   const [sqlQuery, setSqlQuery] = useState(`SELECT * FROM ${node.data.tableName} LIMIT 100;`);
+  const [drawerHeight, setDrawerHeight] = useState(() => clampDrawerHeight(Math.round(window.innerHeight * 0.52)));
+  const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
 
-  // Read columns directly from the node prop — single source of truth
   const columns = node.data.columns;
+  const persistedColumns = useMemo(() => toPersistedColumns(columns), [columns]);
 
-  // All mutations go through the parent callback
+  useEffect(() => {
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!resizeStateRef.current) {
+        return;
+      }
+      const delta = resizeStateRef.current.startY - event.clientY;
+      setDrawerHeight(clampDrawerHeight(resizeStateRef.current.startHeight + delta));
+    };
+
+    const handlePointerUp = () => {
+      resizeStateRef.current = null;
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, []);
+
+  const handleResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    resizeStateRef.current = { startY: event.clientY, startHeight: drawerHeight };
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'ns-resize';
+  };
+
   const handleUpdateColumn = (index: number, changes: Partial<ColumnDef>) => {
-    const next = [...columns];
-    next[index] = { ...next[index], ...changes } as ColumnDef;
-    onUpdateColumns(node.id, next);
+    const targetColumn = columns[index];
+    if (!targetColumn || isReadonlyColumn(targetColumn)) {
+      return;
+    }
+    const nextColumns = [...columns];
+    nextColumns[index] = { ...nextColumns[index], ...changes } as ColumnDef;
+    onUpdateColumns(node.id, toPersistedColumns(nextColumns));
   };
 
   const handleAddColumn = () => {
-    onUpdateColumns(node.id, [...columns, { name: 'new_field', type: 'VARCHAR(50)', syncState: 'added' }]);
+    onUpdateColumns(node.id, [
+      ...persistedColumns,
+      { name: 'NEW_FIELD', type: 'VARCHAR(50)', syncState: 'added', displayStatus: 'local_only' },
+    ]);
   };
 
-  const handleRemoveColumn = (name: string) => {
-    onUpdateColumns(node.id, columns.filter(c => c.name !== name));
+  const handleRemoveColumn = (columnName: string) => {
+    onUpdateColumns(node.id, persistedColumns.filter((column) => column.name !== columnName));
   };
 
-  // Data State Mockup
   const mockDataRows = [
     { id: 1, name: 'Alice', role: 'Admin' },
     { id: 2, name: 'Bob', role: 'Editor' },
@@ -40,147 +110,187 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
 
   const generateDDL = () => {
     let ddl = `CREATE TABLE ${node.data.tableName} (\n`;
-    columns.forEach((col, i) => {
-      ddl += `  ${col.name} ${col.type}`;
-      if (col.notNull || col.isPrimaryKey) ddl += ' NOT NULL';
-      if (col.autoIncrement) ddl += ' AUTO_INCREMENT';
-      if (col.defaultValue) ddl += ` DEFAULT '${col.defaultValue}'`;
-      if (col.comment) ddl += ` COMMENT '${col.comment}'`;
-
-      if (col.isPrimaryKey) ddl += ' PRIMARY KEY';
-      if (i < columns.length - 1) ddl += ',\n';
+    columns.forEach((column, index) => {
+      ddl += `  ${column.name} ${column.type}`;
+      if (column.notNull || column.isPrimaryKey) {
+        ddl += ' NOT NULL';
+      }
+      if (column.autoIncrement) {
+        ddl += ' AUTO_INCREMENT';
+      }
+      if (column.defaultValue) {
+        ddl += ` DEFAULT '${column.defaultValue}'`;
+      }
+      if (column.comment) {
+        ddl += ` COMMENT '${column.comment}'`;
+      }
+      if (column.isPrimaryKey) {
+        ddl += ' PRIMARY KEY';
+      }
+      if (index < columns.length - 1) {
+        ddl += ',\n';
+      }
     });
     ddl += '\n);';
     return ddl;
   };
 
-  const structureGridColumns = [
+  const structureGridColumns = useMemo(() => ([
     {
-      title: 'Status',
-      dataIndex: 'syncState',
-      key: 'syncState',
-      width: 70,
-      render: (val: string) => {
-        if (!val || val === 'synced') return null;
-        if (val === 'added') return <span style={{ color: '#52c41a', fontSize: '12px' }}>[+] New</span>;
-        if (val === 'modified') return <span style={{ color: '#faad14', fontSize: '12px' }}>[*] Edit</span>;
-        if (val === 'deleted') return <span style={{ color: '#f5222d', fontSize: '12px' }}>[-] Del</span>;
-        return null;
+      title: '状态',
+      dataIndex: 'displayStatus',
+      key: 'displayStatus',
+      width: 96,
+      render: (_value: DisplaySchemaStatus | undefined, record: ColumnDef) => {
+        const displayStatus = getColumnDisplayStatus(record);
+        return (
+          <span className={`er-status-badge er-status-badge--${displayStatus}`}>
+            {STATUS_LABEL_MAP[displayStatus]}
+          </span>
+        );
       },
     },
     {
-      title: 'Name',
+      title: '名称',
       dataIndex: 'name',
       key: 'name',
-      render: (text: string, _record: ColumnDef, index: number) => (
-        <Input
-          value={text}
-          size="small"
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { name: e.target.value })}
-        />
+      render: (text: string, record: ColumnDef, index: number) => (
+        isReadonlyColumn(record)
+          ? renderReadonlyCell(text)
+          : (
+            <Input
+              value={text}
+              size="small"
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { name: e.target.value })}
+            />
+          )
       ),
     },
     {
-      title: 'Type',
+      title: '类型',
       dataIndex: 'type',
       key: 'type',
-      width: 150,
-      render: (text: string, _record: ColumnDef, index: number) => (
-        <Select
-          value={text}
-          size="small"
-          style={{ width: '100%' }}
-          options={[
-            { value: 'INT', label: 'INT' },
-            { value: 'BIGINT', label: 'BIGINT' },
-            { value: 'VARCHAR(20)', label: 'VARCHAR(20)' },
-            { value: 'VARCHAR(50)', label: 'VARCHAR(50)' },
-            { value: 'VARCHAR(255)', label: 'VARCHAR(255)' },
-            { value: 'TEXT', label: 'TEXT' },
-            { value: 'DATE', label: 'DATE' },
-            { value: 'DATETIME', label: 'DATETIME' },
-            { value: 'TIMESTAMP', label: 'TIMESTAMP' },
-            { value: 'DECIMAL(10,2)', label: 'DECIMAL(10,2)' },
-            { value: 'BOOLEAN', label: 'BOOLEAN' },
-          ]}
-          onChange={(val: string) => handleUpdateColumn(index, { type: val })}
-        />
+      width: 160,
+      render: (text: string, record: ColumnDef, index: number) => (
+        isReadonlyColumn(record)
+          ? renderReadonlyCell(text)
+          : (
+            <Select
+              value={text}
+              size="small"
+              style={{ width: '100%' }}
+              options={[
+                { value: 'INT', label: 'INT' },
+                { value: 'BIGINT', label: 'BIGINT' },
+                { value: 'VARCHAR(20)', label: 'VARCHAR(20)' },
+                { value: 'VARCHAR(50)', label: 'VARCHAR(50)' },
+                { value: 'VARCHAR(255)', label: 'VARCHAR(255)' },
+                { value: 'TEXT', label: 'TEXT' },
+                { value: 'DATE', label: 'DATE' },
+                { value: 'DATETIME', label: 'DATETIME' },
+                { value: 'TIMESTAMP', label: 'TIMESTAMP' },
+                { value: 'DECIMAL(10,2)', label: 'DECIMAL(10,2)' },
+                { value: 'BOOLEAN', label: 'BOOLEAN' },
+              ]}
+              onChange={(value: string) => handleUpdateColumn(index, { type: value })}
+            />
+          )
       ),
     },
     {
-      title: 'PK',
+      title: '主键',
       dataIndex: 'isPrimaryKey',
       key: 'isPrimaryKey',
-      width: 50,
-      render: (val: boolean, _record: ColumnDef, index: number) => (
+      width: 60,
+      render: (value: boolean, record: ColumnDef, index: number) => (
         <Checkbox
-          checked={val}
-          onChange={(e: any) => handleUpdateColumn(index, { isPrimaryKey: e.target.checked })}
+          checked={value}
+          disabled={isReadonlyColumn(record)}
+          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(index, { isPrimaryKey: e.target.checked })}
         />
       ),
     },
     {
-      title: 'NN',
+      title: '非空',
       dataIndex: 'notNull',
       key: 'notNull',
-      width: 50,
-      render: (val: boolean, _record: ColumnDef, index: number) => (
+      width: 60,
+      render: (value: boolean, record: ColumnDef, index: number) => (
         <Checkbox
-          checked={val}
-          onChange={(e: any) => handleUpdateColumn(index, { notNull: e.target.checked })}
+          checked={value}
+          disabled={isReadonlyColumn(record)}
+          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(index, { notNull: e.target.checked })}
         />
       ),
     },
     {
-      title: 'AI',
+      title: '自增',
       dataIndex: 'autoIncrement',
       key: 'autoIncrement',
-      width: 50,
-      render: (val: boolean, record: ColumnDef, index: number) => (
+      width: 60,
+      render: (value: boolean, record: ColumnDef, index: number) => (
         <Checkbox
-          checked={val}
-          disabled={!record.isPrimaryKey || record.type !== 'INT'}
-          onChange={(e: any) => handleUpdateColumn(index, { autoIncrement: e.target.checked })}
+          checked={value}
+          disabled={isReadonlyColumn(record) || !record.isPrimaryKey || record.type !== 'INT'}
+          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(index, { autoIncrement: e.target.checked })}
         />
       ),
     },
     {
-      title: 'Default',
+      title: '默认值',
       dataIndex: 'defaultValue',
       key: 'defaultValue',
-      width: 100,
-      render: (text: string, _record: ColumnDef, index: number) => (
-        <Input
-          value={text}
-          size="small"
-          placeholder="NULL"
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { defaultValue: e.target.value })}
-        />
+      width: 120,
+      render: (text: string, record: ColumnDef, index: number) => (
+        isReadonlyColumn(record)
+          ? renderReadonlyCell(text || 'NULL', 'er-table-drawer__cell-text--muted')
+          : (
+            <Input
+              value={text}
+              size="small"
+              placeholder="NULL"
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { defaultValue: e.target.value })}
+            />
+          )
       ),
     },
     {
-      title: 'Comment',
+      title: '备注',
       dataIndex: 'comment',
       key: 'comment',
-      width: 160,
-      render: (text: string, _record: ColumnDef, index: number) => (
-        <Input
-          value={text}
-          size="small"
-          placeholder="备注"
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { comment: e.target.value })}
-        />
+      width: 180,
+      render: (text: string, record: ColumnDef, index: number) => (
+        isReadonlyColumn(record)
+          ? renderReadonlyCell(text)
+          : (
+            <Input
+              value={text}
+              size="small"
+              placeholder="备注"
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { comment: e.target.value })}
+            />
+          )
       ),
     },
     {
       title: '',
       key: 'action',
-      width: 40,
-      render: (_: any, record: ColumnDef) => (
-        <Button size="small" type="text" danger icon={<Trash2 size={14} />} onClick={() => handleRemoveColumn(record.name)} />
+      width: 48,
+      render: (_value: unknown, record: ColumnDef) => (
+        isReadonlyColumn(record)
+          ? null
+          : (
+            <Button
+              size="small"
+              type="text"
+              danger
+              icon={<Trash2 size={14} />}
+              onClick={() => handleRemoveColumn(record.name)}
+            />
+          )
       ),
     },
-  ];
+  ]), [columns, node.id, persistedColumns]);
 
   return (
     <div
@@ -190,53 +300,45 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
         bottom: 0,
         left: 0,
         right: 0,
-        height: '50%',
+        height: `${drawerHeight}px`,
         minHeight: '320px',
-        background: 'var(--color-surface)',
+        background: 'var(--er-drawer-bg)',
         borderTop: '1px solid var(--color-border)',
-        boxShadow: '0 -4px 12px rgba(0,0,0,0.1)',
-        zIndex: 100,
+        boxShadow: '0 -12px 32px rgba(15,23,42,0.18)',
+        zIndex: 260,
         display: 'flex',
         flexDirection: 'column',
       }}
     >
-      {/* Header */}
       <div
+        className="er-table-drawer__resize-handle"
+        onPointerDown={handleResizeStart}
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="调整抽屉高度"
+      >
+        <span className="er-table-drawer__resize-grip" />
+      </div>
+
+      <div
+        className="er-table-drawer__header"
         style={{
           padding: '8px 16px',
           borderBottom: '1px solid var(--color-border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: 'var(--color-surface-sunken)',
+          background: 'var(--er-drawer-header-bg)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '13px', fontWeight: 600 }}>
             {node.data.tableName}
           </span>
-          {node.data.syncState && (
-            <span
-              style={{
-                fontSize: '11px',
-                padding: '1px 6px',
-                borderRadius: '3px',
-                background:
-                  node.data.syncState === 'added' ? '#52c41a' :
-                  node.data.syncState === 'modified' ? '#faad14' :
-                  node.data.syncState === 'deleted' ? '#f5222d' : 'transparent',
-                color: '#fff',
-              }}
-            >
-              {node.data.syncState === 'added' ? 'NEW' :
-               node.data.syncState === 'modified' ? 'MODIFIED' :
-               node.data.syncState === 'deleted' ? 'DELETED' : ''}
-            </span>
-          )}
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
           <button
-            title="Open in Full Tab"
+            title="在标签页中打开"
             style={{ background: 'none', border: 'none', color: 'var(--color-primary)', cursor: 'pointer' }}
           >
             <ExternalLink size={16} />
@@ -250,86 +352,110 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
         </div>
       </div>
 
-      {/* Body with Antd Tabs */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '0 16px', overflow: 'hidden' }}>
+      <div
+        className="er-table-drawer__body"
+        style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '0 16px', overflow: 'hidden' }}
+      >
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}
+          className="er-table-drawer__tabs"
           style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
           items={[
             {
               key: 'structure',
-              label: '结构 (Structure)',
+              label: '结构',
               children: (
-                <div style={{ display: 'flex', gap: '16px', height: '100%', paddingBottom: '12px' }}>
-                  <div style={{ flex: 2, overflowY: 'auto' }}>
-                    <div style={{ marginBottom: '8px' }}>
-                      <Button size="small" type="primary" icon={<Plus size={14} />} onClick={handleAddColumn}>
-                        添加字段
-                      </Button>
-                    </div>
-                    <Table
-                      dataSource={columns}
-                      columns={structureGridColumns}
-                      rowKey="name"
-                      pagination={false}
-                      size="small"
-                      bordered
-                    />
+                <div className="er-table-drawer__panel er-table-drawer__panel--structure" style={{ height: '100%', paddingBottom: '12px' }}>
+                  <div style={{ marginBottom: '8px' }}>
+                    <Button size="small" type="primary" icon={<Plus size={14} />} onClick={handleAddColumn}>
+                      添加字段
+                    </Button>
                   </div>
-                  <div style={{ flex: 1, borderLeft: '1px solid var(--color-border)', paddingLeft: '16px', display: 'flex', flexDirection: 'column' }}>
-                    <h4 style={{ margin: '0 0 8px 0', fontSize: '13px' }}>DDL 预览</h4>
-                    <textarea
-                      readOnly
-                      value={generateDDL()}
-                      style={{
-                        flex: 1, width: '100%', resize: 'none',
-                        fontFamily: 'monospace', fontSize: '12px',
-                        background: 'var(--color-surface-sunken)', border: '1px solid var(--color-border)',
-                        padding: '8px', color: 'var(--color-text)',
-                      }}
-                    />
-                  </div>
+                  <Table
+                    className="er-table-drawer__table"
+                    dataSource={columns}
+                    columns={structureGridColumns}
+                    rowKey={(record) => `${record.name}-${record.displayStatus ?? 'synced'}`}
+                    pagination={false}
+                    size="small"
+                    bordered
+                    rowClassName={(record) => `er-table-drawer__row er-table-drawer__row--display-${getColumnDisplayStatus(record)}`}
+                  />
                 </div>
               ),
             },
             {
               key: 'data',
-              label: '数据 (Data)',
+              label: '数据',
               children: (
-                <div style={{ display: 'flex', flexDirection: 'column', height: '100%', paddingBottom: '12px' }}>
-                  {/* Top: SQL Area */}
+                <div className="er-table-drawer__panel er-table-drawer__panel--data" style={{ display: 'flex', flexDirection: 'column', height: '100%', paddingBottom: '12px' }}>
                   <div style={{ height: '30%', minHeight: '100px', display: 'flex', flexDirection: 'column', marginBottom: '12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                      <span style={{ fontWeight: 600, fontSize: '13px' }}>SQL 查询</span>
+                      <span style={{ fontWeight: 600, fontSize: '13px' }}>SQL查询</span>
                       <Button size="small" type="primary" icon={<Play size={12} />}>执行</Button>
                     </div>
                     <textarea
+                      className="er-table-drawer__code"
                       value={sqlQuery}
                       onChange={(e) => setSqlQuery(e.target.value)}
                       style={{
-                        flex: 1, width: '100%', resize: 'none',
-                        fontFamily: 'monospace', fontSize: '13px',
-                        background: 'var(--color-surface-hover)', border: '1px solid var(--color-border)',
-                        padding: '8px', color: 'var(--color-text)',
+                        flex: 1,
+                        width: '100%',
+                        resize: 'none',
+                        fontFamily: 'monospace',
+                        fontSize: '13px',
+                        background: 'var(--er-drawer-code-bg)',
+                        border: '1px solid var(--color-border)',
+                        padding: '8px',
+                        color: 'var(--color-text)',
                       }}
                     />
                   </div>
 
-                  {/* Bottom: Data Grid */}
-                  <div style={{ flex: 1, overflowY: 'auto', border: '1px solid var(--color-border)' }}>
+                  <div className="er-table-drawer__panel er-table-drawer__panel--grid" style={{ flex: 1, overflowY: 'auto', border: '1px solid var(--color-border)' }}>
                     <Table
                       dataSource={mockDataRows}
                       columns={[
-                        { title: 'id', dataIndex: 'id', key: 'id', filters: [{ text: '1', value: 1 }], onFilter: (value: any, record: any) => record.id === value },
-                        { title: 'name', dataIndex: 'name', key: 'name' },
-                        { title: 'role', dataIndex: 'role', key: 'role' },
+                        {
+                          title: 'ID',
+                          dataIndex: 'id',
+                          key: 'id',
+                          filters: [{ text: '1', value: 1 }],
+                          onFilter: (value: boolean | React.Key, record: { id: number }) => record.id === value,
+                        },
+                        { title: '名称', dataIndex: 'name', key: 'name' },
+                        { title: '角色', dataIndex: 'role', key: 'role' },
                       ]}
                       rowKey="id"
                       size="small"
                       pagination={false}
                     />
                   </div>
+                </div>
+              ),
+            },
+            {
+              key: 'ddl',
+              label: '建表语句',
+              children: (
+                <div className="er-table-drawer__panel er-table-drawer__panel--ddl" style={{ height: '100%', paddingBottom: '12px', display: 'flex', flexDirection: 'column' }}>
+                  <textarea
+                    className="er-table-drawer__code"
+                    readOnly
+                    value={generateDDL()}
+                    style={{
+                      flex: 1,
+                      width: '100%',
+                      resize: 'none',
+                      fontFamily: 'monospace',
+                      fontSize: '12px',
+                      background: 'var(--er-drawer-code-bg)',
+                      border: '1px solid var(--color-border)',
+                      padding: '12px',
+                      color: 'var(--color-text)',
+                    }}
+                  />
                 </div>
               ),
             },

@@ -13,6 +13,7 @@ import type {
 } from './types';
 
 const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
+const MOCK_REMOTE_SNAPSHOT_VERSION = 'mock-v2';
 const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [
   {
     kind: 'column',
@@ -321,6 +322,20 @@ export function getRemoteProjectionNodeId(tableName: string) {
   return `${REMOTE_PROJECTION_PREFIX}${tableName}`;
 }
 
+export function getCurrentMockRemoteSnapshotId(document: DatabaseERDocument) {
+  return `${document.id}-remote-${MOCK_REMOTE_SNAPSHOT_VERSION}`;
+}
+
+export function isCurrentMockRemoteSnapshot(
+  document: DatabaseERDocument,
+  remoteSnapshot: RemoteDatabaseSnapshot | undefined,
+) {
+  if (!remoteSnapshot) {
+    return false;
+  }
+  return remoteSnapshot.id === getCurrentMockRemoteSnapshotId(document);
+}
+
 export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDatabaseSnapshot {
   const remoteTables: RemoteTableSnapshot[] = document.nodes
     .map((node) => buildMockRemoteTable(node.data.tableName, node))
@@ -329,7 +344,7 @@ export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDa
   remoteTables.push(...createRemoteOnlyTables());
 
   return {
-    id: `${document.id}-remote`,
+    id: getCurrentMockRemoteSnapshotId(document),
     name: `${document.name}-remote`,
     ...(document.databaseType ? { databaseType: document.databaseType } : {}),
     tables: remoteTables.map(cloneRemoteTable),
@@ -465,7 +480,6 @@ export function buildDisplayNodes(
       id: getRemoteProjectionNodeId(table.tableName),
       type: 'table',
       position: resolveRemoteProjectionPosition(document, remoteTable, placementIndex),
-      style: { visibility: 'visible' },
       data: {
         tableName: remoteTable.tableName,
         ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),

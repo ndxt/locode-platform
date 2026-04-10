@@ -45,6 +45,7 @@ export interface TableNodeData extends Record<string, unknown> {
   isRemoteProjection?: boolean;
   highlightedColumnName?: string | null;
   onHoverColumn?: (columnName: string | null) => void;
+  onEditTable?: () => void;
   onDiffTable?: () => void;
   onPullTable?: () => void;
   onPushTable?: () => void;
@@ -119,6 +120,8 @@ export interface DatabaseERDocument {
   id: string;
   name: string;
   databaseType?: DatabaseType;
+  mockResourceKey?: string;
+  mockResourceVersion?: string;
   nodes: TableNode[];
   edges: RelationEdge[];
   groups: DatabaseGroup[];

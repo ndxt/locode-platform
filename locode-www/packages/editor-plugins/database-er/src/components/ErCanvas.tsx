@@ -35,6 +35,7 @@ import {
   compareDatabaseSchemas,
   createMockRemoteSnapshot,
   getRemoteProjectionNodeId,
+  isCurrentMockRemoteSnapshot,
 } from '../compare';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
@@ -45,6 +46,7 @@ import {
 import { TableNode } from '../nodes/TableNode';
 import { DiffOverviewDrawer } from '../panels/DiffOverviewDrawer';
 import { TableManager } from '../panels/TableManager';
+import { isMockDatabaseDocument, rehydrateMockDatabaseDocument } from '../mock-data';
 import { useDatabaseErStore } from '../store';
 import type {
   ColumnDef,
@@ -88,6 +90,7 @@ function mergeRuntimeNodes(
 
     return {
       ...node,
+      ...(node.data.isRemoteProjection ? { position: previousNode.position } : {}),
       ...(previousNode.width ? { width: previousNode.width } : {}),
       ...(previousNode.height ? { height: previousNode.height } : {}),
       ...(previousNode.measured ? { measured: previousNode.measured } : {}),
@@ -103,6 +106,38 @@ function hasPersistentNodeChanges(changes: readonly { type: string }[]) {
 
 function hasPersistentEdgeChanges(changes: readonly { type: string }[]) {
   return changes.some((change) => change.type !== 'select');
+}
+
+function syncRemoteProjectionPositions(
+  compareResult: DatabaseCompareResult,
+  nextCanvasNodes: TypedTableNode[],
+): DatabaseCompareResult {
+  const projectionNodeMap = new Map(
+    nextCanvasNodes
+      .filter((node) => node.data.isRemoteProjection)
+      .map((node) => [node.data.tableName, node.position]),
+  );
+
+  if (projectionNodeMap.size === 0) {
+    return compareResult;
+  }
+
+  return {
+    ...compareResult,
+    remoteSnapshot: {
+      ...compareResult.remoteSnapshot,
+      tables: compareResult.remoteSnapshot.tables.map((table) => {
+        const position = projectionNodeMap.get(table.tableName);
+        if (!position) {
+          return table;
+        }
+        return {
+          ...table,
+          position: { ...position },
+        };
+      }),
+    },
+  };
 }
 
 function scopeCompareResult(compareResult: DatabaseCompareResult, tableName?: string): DatabaseCompareResult {
@@ -151,6 +186,8 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const viewportRef = useRef({ x: 0, y: 0, zoom: 1 });
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const pendingCompareFitRef = useRef(false);
+  const autoDiffFileIdRef = useRef<string | null>(null);
+  const mockHydratedFileIdRef = useRef<string | null>(null);
 
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -163,6 +200,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(null);
+  const [isNodeDragging, setIsNodeDragging] = useState(false);
   const feedbackAccess = useMemo(
     () => (context.environment.pluginContext ? getPluginFeedbackAccess(context.environment.pluginContext) : undefined),
     [context.environment.pluginContext],
@@ -203,6 +241,59 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
     setDocument(fileId, normalizeDatabaseDocument(context.content, fallbackName));
   }, [context.content, fallbackName, fileId, hasFileId, setDocument]);
+
+  useEffect(() => {
+    if (!hasFileId || !currentDocument || mockHydratedFileIdRef.current === fileId) {
+      return;
+    }
+
+    mockHydratedFileIdRef.current = fileId;
+
+    if (!isMockDatabaseDocument(currentDocument)) {
+      return;
+    }
+
+    const nextDocument = rehydrateMockDatabaseDocument(currentDocument);
+    const remoteSnapshot = createMockRemoteSnapshot(nextDocument);
+    setDocument(fileId, nextDocument);
+    setCompareResult(fileId, compareDatabaseSchemas(nextDocument, remoteSnapshot));
+    setFocusedCompareTable(fileId, undefined);
+    autoDiffFileIdRef.current = fileId;
+    context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+  }, [
+    context.document,
+    currentDocument,
+    fileId,
+    hasFileId,
+    setCompareResult,
+    setDocument,
+    setFocusedCompareTable,
+  ]);
+
+  useEffect(() => {
+    if (
+      !hasFileId
+      || !currentDocument
+      || autoDiffFileIdRef.current === fileId
+    ) {
+      return;
+    }
+
+    autoDiffFileIdRef.current = fileId;
+    const currentRemoteSnapshot = compareResult?.remoteSnapshot;
+    const remoteSnapshot = currentRemoteSnapshot && isCurrentMockRemoteSnapshot(currentDocument, currentRemoteSnapshot)
+      ? currentRemoteSnapshot
+      : createMockRemoteSnapshot(currentDocument);
+    setCompareResult(fileId, compareDatabaseSchemas(currentDocument, remoteSnapshot));
+    setFocusedCompareTable(fileId, undefined);
+  }, [
+    compareResult?.remoteSnapshot,
+    currentDocument,
+    fileId,
+    hasFileId,
+    setCompareResult,
+    setFocusedCompareTable,
+  ]);
 
   useEffect(() => {
     runtimeReadyRef.current = context.canvasHost.interaction?.onRuntimeReady;
@@ -306,14 +397,19 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
   }, [context.document, fileId, hasFileId, setDocument]);
 
-  const runDiff = useCallback((tableName?: string) => {
+  const runDiff = useCallback((tableName?: string, options?: { openPanel?: boolean }) => {
     if (!hasFileId) {
       return undefined;
     }
-    const remoteSnapshot = compareResult?.remoteSnapshot ?? createMockRemoteSnapshot(document);
+    const currentRemoteSnapshot = compareResult?.remoteSnapshot;
+    const remoteSnapshot = currentRemoteSnapshot && isCurrentMockRemoteSnapshot(document, currentRemoteSnapshot)
+      ? currentRemoteSnapshot
+      : createMockRemoteSnapshot(document);
     const nextResult = compareDatabaseSchemas(document, remoteSnapshot);
     setCompareResult(fileId, nextResult);
-    setComparePanelOpen(fileId, true);
+    if (options?.openPanel) {
+      setComparePanelOpen(fileId, true);
+    }
     setFocusedCompareTable(fileId, tableName);
     if (!tableName) {
       pendingCompareFitRef.current = true;
@@ -350,7 +446,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     if (!hasFileId) {
       return;
     }
-    const baseResult = runDiff(tableName);
+    const baseResult = runDiff(tableName, { openPanel: false });
     if (!baseResult) {
       return;
     }
@@ -359,17 +455,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     replaceDocument(nextDocument);
     const refreshedResult = compareDatabaseSchemas(nextDocument, baseResult.remoteSnapshot);
     setCompareResult(fileId, refreshedResult);
-    setComparePanelOpen(fileId, true);
-    setFocusedCompareTable(fileId, tableName);
+    setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
     feedbackAccess?.notifications?.success?.(tableName ? `已同步表「${tableName}」` : '已从真实库同步 ER 结构');
   }, [
+    comparePanelOpen,
     document,
     feedbackAccess,
     fileId,
     hasFileId,
     replaceDocument,
     runDiff,
-    setComparePanelOpen,
     setCompareResult,
     setFocusedCompareTable,
   ]);
@@ -378,7 +473,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     if (!hasFileId) {
       return;
     }
-    const baseResult = runDiff(tableName);
+    const baseResult = runDiff(tableName, { openPanel: false });
     if (!baseResult) {
       return;
     }
@@ -386,31 +481,33 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     const nextRemoteSnapshot = applyPushToRemoteSnapshot(document, baseResult.remoteSnapshot, scopedResult);
     const refreshedResult = compareDatabaseSchemas(document, nextRemoteSnapshot);
     setCompareResult(fileId, refreshedResult);
-    setComparePanelOpen(fileId, true);
-    setFocusedCompareTable(fileId, tableName);
+    setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
     feedbackAccess?.notifications?.success?.(tableName ? `已发布表「${tableName}」` : '已将 ER 变更发布到真实库');
   }, [
+    comparePanelOpen,
     document,
     feedbackAccess,
     fileId,
     hasFileId,
     runDiff,
-    setComparePanelOpen,
     setCompareResult,
     setFocusedCompareTable,
   ]);
 
   const interactiveNodes = useMemo<TypedTableNode[]>(() => visibleGraph.nodes.map((node): TypedTableNode => ({
     ...node,
-    data: {
-      ...node.data,
-      highlightedColumnName: hoveredColumn?.nodeId === node.id ? hoveredColumn.columnName : null,
-      onHoverColumn: (columnName: string | null) => {
-        setHoveredColumn(columnName ? { nodeId: node.id, columnName } : null);
-      },
-      onDiffTable: () => {
-        runDiff(node.data.tableName);
-      },
+      data: {
+        ...node.data,
+        highlightedColumnName: hoveredColumn?.nodeId === node.id ? hoveredColumn.columnName : null,
+        onHoverColumn: (columnName: string | null) => {
+          setHoveredColumn(columnName ? { nodeId: node.id, columnName } : null);
+        },
+        onEditTable: () => {
+          setSelectedNodeId(node.id);
+        },
+        onDiffTable: () => {
+          runDiff(node.data.tableName, { openPanel: true });
+        },
       onPullTable: () => {
         executePull(node.data.tableName);
       },
@@ -563,11 +660,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     };
 
     setDocument(fileId, nextDocument);
+    if (compareResult) {
+      setCompareResult(fileId, syncRemoteProjectionPositions(compareResult, nextCanvasNodes));
+    }
     if (hasPersistentNodeChanges(nonSelectionChanges)) {
       context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
       context.document?.markDirty(true);
     }
-  }, [canvasNodes, context.document, document, fileId, replaceDocument, setDocument]);
+  }, [canvasNodes, compareResult, context.document, document, fileId, setCompareResult, setDocument]);
 
   const onEdgesChange: OnEdgesChange<TypedRelationEdge> = useCallback((changes) => {
     const nonSelectionChanges = getNonSelectionChanges(changes);
@@ -813,9 +913,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
   const selectedNode = useMemo(() => (
     selectedNodeId
-      ? document.nodes.find((node: TypedTableNode) => node.id === selectedNodeId) ?? null
+      ? displayDocument.nodes.find((node: TypedTableNode) => node.id === selectedNodeId) ?? null
       : null
-  ), [document.nodes, selectedNodeId]);
+  ), [displayDocument.nodes, selectedNodeId]);
 
   const pushPreviewCount = compareResult?.pushPreview.length ?? 0;
   const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
@@ -824,7 +924,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   return (
     <div
       ref={reactFlowWrapper}
-      className={`er-canvas${isViewportPanning ? ' er-canvas--panning' : effectivePan ? ' canvas-cursor-grab' : ''}`}
+      className={`er-canvas${isViewportPanning ? ' er-canvas--panning' : effectivePan ? ' canvas-cursor-grab' : ''}${isNodeDragging ? ' er-canvas--node-dragging' : ''}`}
     >
       <div className="canvas-toolbar-layer">
         <CanvasToolRail
@@ -843,7 +943,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             <PlusSquare size={16} />
             <span>新建表</span>
           </button>
-          <button type="button" className="er-canvas__secondary-button" onClick={() => runDiff()}>
+          <button type="button" className="er-canvas__secondary-button" onClick={() => runDiff(undefined, { openPanel: true })}>
             <GitCompareArrows size={16} />
             <span>Diff</span>
           </button>
@@ -867,14 +967,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
               {activeDiffCount} 项差异 / {pullPreviewCount} 项可同步 / {pushPreviewCount} 项可发布
             </span>
           ) : null}
-          <button
-            type="button"
-            className={`er-canvas__secondary-button${comparePanelOpen ? ' er-canvas__secondary-button--active' : ''}`}
-            onClick={() => setComparePanelOpen(fileId, !comparePanelOpen)}
-            disabled={!hasFileId}
-          >
-            差异面板
-          </button>
         </div>
       </div>
 
@@ -885,6 +977,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        onNodeDragStart={() => {
+          setIsNodeDragging(true);
+          if (comparePanelOpen) {
+            setComparePanelOpen(fileId, false);
+          }
+        }}
+        onNodeDragStop={() => {
+          setIsNodeDragging(false);
+        }}
         onDragOver={onDragOver}
         onDrop={onDrop}
         nodeTypes={ER_NODE_TYPES}
@@ -1019,11 +1120,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         open={comparePanelOpen}
         focusedTableName={focusedCompareTable}
         filters={compareFilters}
-        onClose={() => setComparePanelOpen(fileId, false)}
+        onClose={() => {
+          setComparePanelOpen(fileId, false);
+          setFocusedCompareTable(fileId, undefined);
+        }}
         onFiltersChange={(filters) => setCompareFilters(fileId, filters)}
         onFocusTable={focusTableOnCanvas}
         onDiffTable={(tableName) => {
-          runDiff(tableName);
+          runDiff(tableName, { openPanel: true });
           focusTableOnCanvas(tableName);
         }}
         onPullTable={(tableName) => {

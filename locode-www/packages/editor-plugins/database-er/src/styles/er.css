@@ -74,6 +74,10 @@
   --er-edge-label-border: rgba(15, 23, 42, 0.12);
   --er-edge-label-text: #334155;
   --er-edge-label-text-selected: #1d4ed8;
+  --er-drawer-bg: #ffffff;
+  --er-drawer-header-bg: #f8fafc;
+  --er-drawer-panel-bg: #ffffff;
+  --er-drawer-code-bg: #f8fafc;
 }
 
 .theme-dark .er-canvas,
@@ -154,6 +158,10 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   --er-edge-label-border: rgba(255, 255, 255, 0.1);
   --er-edge-label-text: rgba(227, 235, 248, 0.92);
   --er-edge-label-text-selected: #9fb9ff;
+  --er-drawer-bg: #1f2430;
+  --er-drawer-header-bg: #262c39;
+  --er-drawer-panel-bg: #1f2430;
+  --er-drawer-code-bg: #181d27;
 }
 
 .er-table-node {
@@ -312,6 +320,11 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-table-node--selected .er-table-node__header-actions {
   opacity: 1;
   pointer-events: auto;
+}
+
+.er-canvas--node-dragging .er-table-node__header-actions {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .er-table-node__action {
@@ -625,10 +638,6 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   height: 100%;
 }
 
-.er-canvas .react-flow__node[data-id^='__remote_projection__'] {
-  visibility: visible !important;
-}
-
 .er-canvas .react-flow__background,
 .er-canvas .react-flow__attribution {
   display: none;
@@ -919,10 +928,16 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   gap: 6px;
 }
 
-.er-diff-drawer__action--primary {
-  background: var(--er-primary-button-bg);
-  border-color: var(--er-primary-button-border);
-  color: var(--er-primary-button-text);
+.er-diff-drawer__action--pull {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 92%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-remote-missing-text) 24%, transparent);
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-diff-drawer__action--push {
+  background: var(--er-sync-active-bg);
+  border-color: var(--er-sync-active-border);
+  color: var(--er-sync-active-text);
 }
 
 .er-diff-drawer__filters {
@@ -934,10 +949,50 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   font-size: 12px;
 }
 
+.er-diff-drawer__filter--synced {
+  color: var(--er-status-synced-header-border);
+}
+
+.er-diff-drawer__filter--remote_only {
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-diff-drawer__filter--local_only {
+  color: var(--er-status-local-only-text);
+}
+
+.er-diff-drawer__filter--different {
+  color: var(--er-status-different-text);
+}
+
 .er-diff-drawer__filter--active {
   background: var(--er-hud-active-bg);
   border-color: var(--er-hud-active-border);
   color: var(--er-hud-active-text);
+}
+
+.er-diff-drawer__filter--synced.er-diff-drawer__filter--active {
+  background: color-mix(in srgb, var(--er-status-synced-header-bg) 12%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-synced-header-border) 32%, transparent);
+  color: var(--er-status-synced-header-border);
+}
+
+.er-diff-drawer__filter--remote_only.er-diff-drawer__filter--active {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 96%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-remote-missing-text) 28%, transparent);
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-diff-drawer__filter--local_only.er-diff-drawer__filter--active {
+  background: color-mix(in srgb, var(--er-status-local-only-bg) 94%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-local-only-text) 28%, transparent);
+  color: var(--er-status-local-only-text);
+}
+
+.er-diff-drawer__filter--different.er-diff-drawer__filter--active {
+  background: color-mix(in srgb, var(--er-status-different-bg) 96%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-different-text) 28%, transparent);
+  color: var(--er-status-different-text);
 }
 
 .er-diff-drawer__empty {
@@ -963,6 +1018,27 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-diff-drawer__card--focused {
   border-color: var(--er-hud-active-border);
+}
+
+.er-diff-drawer__card--synced {
+  border-color: color-mix(in srgb, var(--er-status-synced-header-border) 18%, var(--er-hud-border));
+}
+
+.er-diff-drawer__card--local_only {
+  border-color: color-mix(in srgb, var(--er-status-local-only-text) 22%, var(--er-hud-border));
+}
+
+.er-diff-drawer__card--different {
+  border-color: color-mix(in srgb, var(--er-status-different-text) 24%, var(--er-hud-border));
+}
+
+.er-diff-drawer__card--deleted_intent {
+  border-color: color-mix(in srgb, var(--er-status-deleted-intent-text) 24%, var(--er-hud-border));
+}
+
+.er-diff-drawer__card--remote_missing,
+.er-diff-drawer__card--remote_only {
+  border-color: color-mix(in srgb, var(--er-status-remote-missing-text) 22%, var(--er-hud-border));
 }
 
 .er-diff-drawer__card-title {
@@ -1043,6 +1119,192 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: color-mix(in srgb, var(--er-status-remote-missing-bg) 98%, transparent);
   border-color: color-mix(in srgb, var(--er-status-remote-missing-text) 28%, transparent);
   color: var(--er-status-remote-missing-text);
+}
+
+.er-table-drawer {
+  isolation: isolate;
+  background: var(--er-drawer-bg) !important;
+  backdrop-filter: none !important;
+}
+
+.er-table-drawer__resize-handle {
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  flex-shrink: 0;
+  background: var(--er-drawer-bg);
+}
+
+.er-table-drawer__resize-grip {
+  width: 64px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-muted) 24%, transparent);
+}
+
+.er-table-drawer__header,
+.er-table-drawer__body,
+.er-table-drawer__panel,
+.er-table-drawer__code {
+  backdrop-filter: none !important;
+}
+
+.er-table-drawer__header {
+  background: var(--er-drawer-header-bg) !important;
+}
+
+.er-table-drawer__body,
+.er-table-drawer__panel,
+.er-table-drawer__tabs,
+.er-table-drawer__tabs .ant-tabs-content-holder,
+.er-table-drawer__tabs .ant-tabs-content,
+.er-table-drawer__tabs .ant-tabs-tabpane {
+  background: var(--er-drawer-panel-bg) !important;
+}
+
+.er-table-drawer__body {
+  position: relative;
+  z-index: 1;
+}
+
+.er-table-drawer__tabs,
+.er-table-drawer__tabs .ant-tabs-content-holder,
+.er-table-drawer__tabs .ant-tabs-content,
+.er-table-drawer__tabs .ant-tabs-tabpane {
+  height: 100%;
+}
+
+.er-table-drawer__tabs .ant-tabs-nav {
+  margin-bottom: 12px;
+  background: var(--er-drawer-panel-bg) !important;
+}
+
+.er-table-drawer__tabs .ant-tabs-tab-btn {
+  font-size: 14px;
+}
+
+.er-table-drawer__panel {
+  border-radius: 10px;
+}
+
+.er-table-drawer__panel--structure,
+.er-table-drawer__panel--data,
+.er-table-drawer__panel--grid,
+.er-table-drawer__panel--ddl {
+  background: var(--er-drawer-panel-bg) !important;
+}
+
+.er-table-drawer__panel--grid,
+.er-table-drawer__panel--structure .ant-table-wrapper {
+  background: var(--er-drawer-panel-bg) !important;
+}
+
+.er-table-drawer__panel--structure .ant-table,
+.er-table-drawer__panel--structure .ant-table-container,
+.er-table-drawer__panel--structure .ant-table-thead > tr > th,
+.er-table-drawer__panel--structure .ant-table-tbody > tr > td,
+.er-table-drawer__panel--grid .ant-table,
+.er-table-drawer__panel--grid .ant-table-container,
+.er-table-drawer__panel--grid .ant-table-thead > tr > th,
+.er-table-drawer__panel--grid .ant-table-tbody > tr > td {
+  background: var(--er-drawer-panel-bg) !important;
+}
+
+.er-table-drawer__code {
+  opacity: 1;
+  background: var(--er-drawer-code-bg) !important;
+}
+
+.er-table-drawer__table .ant-table-thead > tr > th {
+  font-weight: 600;
+}
+
+.er-table-drawer__table .ant-input,
+.er-table-drawer__table .ant-select-selector {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.er-table-drawer__table .ant-select-arrow {
+  color: inherit;
+}
+
+.er-table-drawer__cell-text {
+  display: inline-block;
+  width: 100%;
+  color: inherit;
+}
+
+.er-table-drawer__cell-text--muted {
+  color: var(--color-text-muted);
+}
+
+.er-table-drawer__row > td {
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.er-table-drawer__row--display-synced > td {
+  background: var(--er-drawer-panel-bg) !important;
+}
+
+.er-table-drawer__row--display-local_only > td {
+  background: color-mix(in srgb, var(--er-status-local-only-bg) 88%, var(--er-drawer-panel-bg)) !important;
+  color: var(--er-status-local-only-text);
+}
+
+.er-table-drawer__row--display-different > td {
+  background: color-mix(in srgb, var(--er-status-different-bg) 90%, var(--er-drawer-panel-bg)) !important;
+  color: var(--er-status-different-text);
+}
+
+.er-table-drawer__row--display-deleted_intent > td {
+  background: color-mix(in srgb, var(--er-status-deleted-intent-bg) 92%, var(--er-drawer-panel-bg)) !important;
+  color: var(--er-status-deleted-intent-text);
+}
+
+.er-table-drawer__row--display-remote_missing > td {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 94%, var(--er-drawer-panel-bg)) !important;
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-table-drawer__row--display-local_only > td:first-child,
+.er-table-drawer__row--display-different > td:first-child,
+.er-table-drawer__row--display-deleted_intent > td:first-child,
+.er-table-drawer__row--display-remote_missing > td:first-child {
+  box-shadow: inset 3px 0 0 currentColor;
+}
+
+.er-table-drawer__row--display-local_only .ant-input,
+.er-table-drawer__row--display-local_only .ant-select-selector,
+.er-table-drawer__row--display-local_only .ant-checkbox-wrapper,
+.er-table-drawer__row--display-local_only .ant-btn {
+  color: var(--er-status-local-only-text) !important;
+}
+
+.er-table-drawer__row--display-different .ant-input,
+.er-table-drawer__row--display-different .ant-select-selector,
+.er-table-drawer__row--display-different .ant-checkbox-wrapper,
+.er-table-drawer__row--display-different .ant-btn {
+  color: var(--er-status-different-text) !important;
+}
+
+.er-table-drawer__row--display-deleted_intent .ant-input,
+.er-table-drawer__row--display-deleted_intent .ant-select-selector,
+.er-table-drawer__row--display-deleted_intent .ant-checkbox-wrapper,
+.er-table-drawer__row--display-deleted_intent .ant-btn,
+.er-table-drawer__row--display-deleted_intent .er-table-drawer__cell-text {
+  color: var(--er-status-deleted-intent-text) !important;
+  text-decoration: line-through;
+}
+
+.er-table-drawer__row--display-remote_missing .ant-input,
+.er-table-drawer__row--display-remote_missing .ant-select-selector,
+.er-table-drawer__row--display-remote_missing .ant-checkbox-wrapper,
+.er-table-drawer__row--display-remote_missing .ant-btn,
+.er-table-drawer__row--display-remote_missing .er-table-drawer__cell-text {
+  color: var(--er-status-remote-missing-text) !important;
 }
 
 /* Sidebar Styling */

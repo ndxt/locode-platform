@@ -353,6 +353,10 @@ export function normalizeDatabaseDocument(
       : `db-${Date.now()}`,
     name: resolvedName,
     databaseType: normalizeDatabaseType(content.databaseType, resolvedName),
+    ...(typeof content.mockResourceKey === 'string' ? { mockResourceKey: content.mockResourceKey } : {}),
+    ...(typeof content.mockResourceVersion === 'string'
+      ? { mockResourceVersion: content.mockResourceVersion }
+      : {}),
     nodes: asTableNodes(content.nodes),
     edges: asRelationEdges(content.edges),
     groups: asGroups(content.groups),

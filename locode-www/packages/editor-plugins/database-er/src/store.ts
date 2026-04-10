@@ -92,10 +92,6 @@ export const useDatabaseErStore = create<DatabaseErState>((set) => ({
         ...state.compareResultsByFileId,
         [fileId]: result,
       },
-      comparePanelOpenByFileId: {
-        ...state.comparePanelOpenByFileId,
-        [fileId]: true,
-      },
       compareFiltersByFileId: state.compareFiltersByFileId[fileId]
         ? state.compareFiltersByFileId
         : {
