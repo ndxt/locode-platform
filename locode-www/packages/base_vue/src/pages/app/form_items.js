@@ -262,12 +262,6 @@ export const developDdeItems = {
 export const developFlowItems = {
   reloadFlowItem: ({ reload }) => [
     { key: 'flowName', ...inputItem() },
-    {
-      key: 'flowState',
-      label: '类型',
-      type: 'DictSelect',
-      property: { catalogCode: 'FLOW_STATE', onChange: reload, style: { width: '180px' } },
-    },
     ...buttonItem,
   ],
   setFlowItem: ({ appInfo }) => [

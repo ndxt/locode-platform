@@ -2,7 +2,7 @@ import axios from 'axios'
 
 const define = '/apis/flow/define'
 export const flowDefineApi = {
-    list: (params = {}) => axios.get(`${define}/module/${params.moduleId}`, { params }),
+    query: (params = {}) => axios.get(`${define}/draft/query`, { params }),
     get: (flowCode = '') => axios.get(`${define}/draft/${flowCode}`),
     add: (data = {}) => axios.post(`${define}`, data),
     set: (data = {}) => axios.put(`${define}/${data.flowCode}`, data),
@@ -11,6 +11,7 @@ export const flowDefineApi = {
     publish: (flowCode = '') => axios.post(`${define}/publish/${flowCode}`),
     disable: (flowCode = '') => axios.put(`${define}/disable/${flowCode}`),
     enable: (flowCode = '') => axios.put(`${define}/enable/${flowCode}`),
+    garbage: (params = {}) => axios.get(`${define}/recycle`, { params }),
     recycle: (flowCode = '') => axios.put(`${define}/recycle/${flowCode}`),
     recover: (flowCode = '') => axios.put(`${define}/recover/${flowCode}`),
     delete: (flowCode = '') => axios.delete(`${define}/recycle/${flowCode}`),

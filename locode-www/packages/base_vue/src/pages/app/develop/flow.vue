@@ -72,7 +72,7 @@
                     <SetFlow @ok="reload" />
                 </template>
             </Form>
-            <Table ref="TableRef" column="developFlowColumn" :query="flowDefineApi.list">
+            <Table ref="TableRef" column="developFlowColumn" :query="flowDefineApi.query">
                 <template #flowName="row">
                     <a-tooltip title="查看" placement="left">
                         <div class="to" @click="to(row)">{{ row.flowName }}</div>
@@ -136,9 +136,7 @@ const varType = {
     S: '单值',
 }
 const activeKeys = ref(['variable', 'stage', 'role', 'organize'])
-const params = reactive({
-    deleted: 'F',
-})
+const params = reactive({})
 const reload = async () => {
     await nextTick()
     if (!moduleId.value) return

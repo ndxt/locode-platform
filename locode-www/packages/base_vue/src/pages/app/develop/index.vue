@@ -20,7 +20,7 @@ const tabs = [
     { key: 'flow', title: '流程', widget: Flow },
     // { key: 'data', title: '数据', widget: Data },
 ]
-const active = ref('')
+const active = ref('page')
 const Widget = computed(() => tabs.find(f => f.key === active.value)?.widget)
 const change = () => {
     setCache('appState', {

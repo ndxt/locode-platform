@@ -1,6 +1,6 @@
 <template>
     <div class="panel_div">
-        <a-tabs v-model:activeKey="active" @change="reload">
+        <a-tabs v-model:activeKey="active" @change="change">
             <a-tab-pane v-for="(v, k) in renderMode" :key="k" :tab="v.title" />
         </a-tabs>
         <Form layout="inline" :items="currentMode.formItem" :data="currentMode.params" @finish="reload"
@@ -13,7 +13,23 @@
         </Form>
         <Table ref="TableRef" :column="currentMode.column" :query="currentMode.query" :selection="{ type: 'checkbox' }"
             @select="rows => selected = rows">
-            <template #taskType="row">{{ taskType[row.taskType] }}</template>
+            <template #pageState="row">
+                <a-tag v-if="row.publishTime" :bordered="false" color="blue">已发布</a-tag>
+            </template>
+            <template #ddeState="row">
+                <a-tag v-if="row.publishTime" :bordered="false" color="blue">已发布</a-tag>
+            </template>
+            <template #taskType="row">{{ taskType(row.taskType) }}</template>
+            <template #logLevel="row">
+                <a-tag :bordered="false" :color="logLevel(row.logLevel)?.color">
+                    {{ logLevel(row.logLevel)?.dataValue }}
+                </a-tag>
+            </template>
+            <template #flowState="row">
+                <a-tag :bordered="false" :color="flowState(row.flowState)?.color">
+                    {{ flowState(row.flowState)?.dataValue }}
+                </a-tag>
+            </template>
             <template #operation="row">
                 <a-tooltip title="还原" placement="left">
                     <UndoOutlined class="orange" @click="recover(row)" />
@@ -28,27 +44,31 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
+import { getCache, setCache } from '@/utils'
 import { pageApi, ddeApi, flowDefineApi } from '@/api'
 import { Form, Table } from '@/components'
 import { recycleItems } from '../form_items'
 
 const TableRef = ref(null)
 const route = useRoute()
+const store = useStore()
 const active = ref('page')
 const selected = ref([])
-const taskType = { 1: 'GET请求', 3: 'POST方法触发', 5: 'PUT请求', 6: 'DELETE请求', 2: '定时任务', 4: '消息触发任务', 7: '子模块' }
+const taskType = computed(() => value => store.getters.getDict('DDE_TYPE').find(f => f.dataCode === value)?.dataValue)
+const logLevel = computed(() => value => store.getters.getDict('DDE_LOG_LEVEL').find(f => f.dataCode === value))
+const flowState = computed(() => value => store.getters.getDict('FLOW_STATE').find(f => f.dataCode === value))
 const currentMode = computed(() => renderMode[active.value])
 const renderMode = reactive({
     page: {
         title: '页面',
         formItem: recycleItems.reloadPageItem,
-        params: { isValid: 'T' },
-        sort: { sort: 'lastModifyDate', order: 'desc' },
+        params: {},
         column: 'recyclePageColumn',
-        query: pageApi.list,
+        query: pageApi.garbage,
         recover: ({ pageId }) => pageApi.recover(pageId),
         delete: ({ pageId }) => pageApi.delete({ pageId }),
         clear: (p, pageIds) => pageApi.clear({
@@ -59,10 +79,9 @@ const renderMode = reactive({
     dde: {
         title: '接口',
         formItem: recycleItems.reloadDdeItem,
-        params: { isDisable: 'T' },
-        sort: { sort: 'recordDate', order: 'desc' },
+        params: {},
         column: 'recycleDdeColumn',
-        query: ddeApi.list,
+        query: ddeApi.garbage,
         recover: ({ optApiId }) => ddeApi.recover(optApiId),
         delete: ({ optApiId }) => ddeApi.delete(optApiId),
         clear: (p, optApiIds) => ddeApi.clear({
@@ -73,9 +92,9 @@ const renderMode = reactive({
     flow: {
         title: '流程',
         formItem: recycleItems.reloadFlowItem,
-        params: { flowState: 'D' },
+        params: {},
         column: 'recycleFlowColumn',
-        query: flowDefineApi.list,
+        query: flowDefineApi.garbage,
         recover: ({ flowCode }) => flowDefineApi.recover(flowCode),
         delete: ({ flowCode }) => flowDefineApi.delete(flowCode),
         clear: (p, flowCodes) => flowDefineApi.clear({
@@ -84,13 +103,19 @@ const renderMode = reactive({
         }),
     },
 })
+const change = async () => {
+    await reload()
+    setCache('appState', {
+        modeTab: active.value,
+    })
+}
 const reload = async () => {
     await nextTick()
-    const { params, sort } = currentMode.value
+    const { params } = currentMode.value
     await TableRef.value.reload({
         applicationId: route.params.applicationId,
         ...params,
-    }, null, sort)
+    })
 }
 const recover = async row => {
     const { code } = await currentMode.value.recover(row)
@@ -116,8 +141,11 @@ const clear = async () => {
     }
 }
 
-onMounted(reload)
-// watch(() => route.params.menuId, async () => await reload())
+onMounted(async () => {
+    const { modeTab = 'page' } = getCache('appState') || {}
+    active.value = modeTab
+    await reload()
+})
 </script>
 
 <style scoped lang="less">

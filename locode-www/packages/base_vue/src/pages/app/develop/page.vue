@@ -5,7 +5,7 @@
       <SetPage @ok="reload" />
     </template>
   </Form>
-  <Table ref="TableRef" column="developPageColumn" :query="pageApi.list">
+  <Table ref="TableRef" column="developPageColumn" :query="pageApi.query">
     <template #pageName="row">
       <a-tooltip title="查看" placement="left">
         <div class="to" @click="to(row)">{{ row.pageName }}</div>
