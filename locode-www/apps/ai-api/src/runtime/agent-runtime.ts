@@ -45,6 +45,7 @@ import {
 import {
   buildUserMessageContent,
   buildUserMessageContentFromLines,
+  prepareChatRequest,
   prepareRunRequest,
 } from './request-attachments.ts';
 import {
@@ -2038,19 +2039,30 @@ export function createAgentRuntime(memory: AgentMemoryStore = defaultMemory): Ag
     },
 
     async chat(request: ChatRequest): Promise<ChatResponse> {
-      const chatModelRef = parseProviderModelRef(request.model);
-      const client = createClient(chatModelRef.provider);
-      const model = requireModel(chatModelRef.model ?? request.model, 'chat');
-      const messages = request.messages.map((message) => ({
-        role: message.role,
-        content: message.content,
-      }));
-      const result = await client.chat(model, messages, request.thinking);
-      return {
-        content: result.content,
-        ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
-        ...(result.inputTokens !== undefined || result.outputTokens !== undefined || result.tokensUsed !== undefined
-          ? {
+        const preparedRequest = await prepareChatRequest(request);
+        const chatModelRef = parseProviderModelRef(request.model);
+        const client = createClient(chatModelRef.provider);
+        const model = requireModel(chatModelRef.model ?? request.model, 'chat');
+        const lastUserIndex = preparedRequest.messages.reduce(
+          (latest, message, index) => (message.role === 'user' ? index : latest),
+          -1,
+        );
+        const messages = preparedRequest.messages.map((message, index) => ({
+          role: message.role,
+          content:
+            index === lastUserIndex && message.role === 'user'
+              ? buildUserMessageContent(message.content, preparedRequest.attachments)
+              : message.content,
+        }));
+        const result = await client.chat(model, messages, request.thinking);
+        return {
+          content: result.content,
+          ...(preparedRequest._preparedUserMessage
+            ? { preparedUserMessage: preparedRequest._preparedUserMessage }
+            : {}),
+          ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
+          ...(result.inputTokens !== undefined || result.outputTokens !== undefined || result.tokensUsed !== undefined
+            ? {
               tokensUsed: {
                 ...(result.inputTokens !== undefined ? { input: result.inputTokens } : {}),
                 ...(result.outputTokens !== undefined ? { output: result.outputTokens } : {}),
@@ -2061,18 +2073,31 @@ export function createAgentRuntime(memory: AgentMemoryStore = defaultMemory): Ag
       };
     },
 
-    async *chatStream(request: ChatRequest): AsyncIterable<{ delta: string }> {
-      const chatModelRef = parseProviderModelRef(request.model);
-      const client = createClient(chatModelRef.provider);
-      const model = requireModel(chatModelRef.model ?? request.model, 'chat');
-      const messages = request.messages.map((message) => ({
-        role: message.role,
-        content: message.content,
-      }));
-      for await (const chunk of client.streamChat(model, messages, request.thinking)) {
-        yield { delta: chunk.text };
-      }
-    },
+    async *chatStream(
+      request: ChatRequest,
+    ): AsyncIterable<{ delta?: string; preparedUserMessage?: string }> {
+        const preparedRequest = await prepareChatRequest(request);
+        const chatModelRef = parseProviderModelRef(request.model);
+        const client = createClient(chatModelRef.provider);
+        const model = requireModel(chatModelRef.model ?? request.model, 'chat');
+        const lastUserIndex = preparedRequest.messages.reduce(
+          (latest, message, index) => (message.role === 'user' ? index : latest),
+          -1,
+        );
+        const messages = preparedRequest.messages.map((message, index) => ({
+          role: message.role,
+          content:
+            index === lastUserIndex && message.role === 'user'
+              ? buildUserMessageContent(message.content, preparedRequest.attachments)
+              : message.content,
+        }));
+        if (preparedRequest._preparedUserMessage) {
+          yield { preparedUserMessage: preparedRequest._preparedUserMessage };
+        }
+        for await (const chunk of client.streamChat(model, messages, request.thinking)) {
+          yield { delta: chunk.text };
+        }
+      },
 
     async finalize(request: FinalizeRequest) {
       if (typeof memory.patchAssistantMessage !== 'function') {

@@ -1,0 +1,463 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PluginCommandService, PluginContext, PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import { createJsonFileTools } from './json-file-tools';
+
+function createFilesystem(): PluginFileSystemService {
+  const files = new Map<string, Record<string, unknown>>([
+    ['page-file', { name: 'orders-page' }],
+    ['api-file', { path: '/api/orders' }],
+  ]);
+
+  return {
+    createFile: vi.fn(async (name, _fileType, content) => {
+      const fileId = `created-${name}`;
+      files.set(fileId, content);
+      return fileId;
+    }),
+    readFile: vi.fn(async (fileId: string) => {
+      const content = files.get(fileId);
+      if (!content) {
+        throw new Error(`missing ${fileId}`);
+      }
+      return content;
+    }),
+    writeFile: vi.fn(async (fileId: string, content: Record<string, unknown>) => {
+      files.set(fileId, content);
+    }),
+    deleteFile: vi.fn(async (fileId: string) => {
+      files.delete(fileId);
+    }),
+    queryFileOptions: vi.fn(() => [
+      { label: 'orders.page.json.txt', rawValue: 'page-file', path: 'db.page-file' },
+      { label: 'orders.api.json.txt', rawValue: 'api-file', path: 'db.api-file' },
+      { label: 'ignore.page.json', rawValue: 'legacy-file', path: 'page.legacy-file' },
+    ]),
+  };
+}
+
+function createCommands(): PluginCommandService {
+  return {
+    execute: vi.fn(async () => undefined),
+  };
+}
+
+describe('createJsonFileTools', () => {
+  it('lists only supported txt json db files', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const listFiles = tools.find((tool) => tool.name === 'list_files');
+
+    const result = await listFiles!.execute({});
+
+    expect(result.output).toEqual({
+      files: [
+        {
+          fileId: 'api-file',
+          name: 'orders.api.json.txt',
+          path: 'db.api-file',
+          docType: 'api',
+        },
+        {
+          fileId: 'page-file',
+          name: 'orders.page.json.txt',
+          path: 'db.page-file',
+          docType: 'page',
+        },
+      ],
+    });
+  });
+
+  it('creates txt-suffixed files and modifies existing content', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+    const modifyJson = tools.find((tool) => tool.name === 'modify_json');
+
+    const created = await createFile!.execute({
+      docType: 'model',
+      baseName: 'Customer Schema',
+      content: {
+        name: 'customer',
+      },
+    });
+
+    expect(created.summary).toBe('Created Customer-Schema.model.json.txt');
+    expect(filesystem.createFile).toHaveBeenCalledWith(
+      'Customer-Schema.model.json.txt',
+      'db',
+      { name: 'customer' },
+      undefined,
+    );
+
+    const modified = await modifyJson!.execute({
+      fileId: 'page-file',
+      path: '$.title',
+      value: 'Orders',
+    });
+
+    expect(modified.summary).toBe('Updated orders.page.json.txt at $.title');
+    expect(filesystem.writeFile).toHaveBeenCalledWith('page-file', {
+      name: 'orders-page',
+      title: 'Orders',
+    });
+  });
+
+  it('can immediately read and update a freshly created file before file options refresh', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+    const readJson = tools.find((tool) => tool.name === 'read_json');
+    const replaceJson = tools.find((tool) => tool.name === 'replace_json');
+    const modifyJson = tools.find((tool) => tool.name === 'modify_json');
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    const created = await createFile!.execute({
+      docType: 'page',
+      baseName: 'opportunityList',
+      content: {
+        name: 'opportunityList',
+        title: '商机列表',
+      },
+    });
+
+    expect(created.output).toEqual({
+      file: {
+        fileId: 'created-opportunityList.page.json.txt',
+        name: 'opportunityList.page.json.txt',
+        path: 'db.created-opportunityList.page.json.txt',
+        docType: 'page',
+      },
+    });
+
+    const readResult = await readJson!.execute({
+      fileId: 'created-opportunityList.page.json.txt',
+    });
+    expect(readResult.summary).toBe('Read opportunityList.page.json.txt');
+    expect(filesystem.readFile).toHaveBeenCalledWith('created-opportunityList.page.json.txt');
+
+    const replaced = await replaceJson!.execute({
+      fileId: 'created-opportunityList.page.json.txt',
+      content: {
+        name: 'opportunityList',
+        title: '商机列表（更新）',
+      },
+    });
+    expect(replaced.summary).toBe('Replaced opportunityList.page.json.txt');
+
+    const modified = await modifyJson!.execute({
+      name: 'opportunityList.page.json.txt',
+      path: '$.description',
+      value: '列表页描述',
+    });
+    expect(modified.summary).toBe('Updated opportunityList.page.json.txt at $.description');
+    expect(filesystem.writeFile).toHaveBeenLastCalledWith(
+      'created-opportunityList.page.json.txt',
+      {
+        name: 'opportunityList',
+        title: '商机列表（更新）',
+        description: '列表页描述',
+      },
+    );
+
+    const patched = await patchJson!.execute({
+      name: 'opportunityList.page.json.txt',
+      operations: [
+        { op: 'set', path: '$.status', value: 'draft' },
+        { op: 'replace', path: '$.title', value: '商机列表（Patch）', oldValue: '商机列表（更新）' },
+      ],
+    });
+    expect(patched.summary).toBe('Patched opportunityList.page.json.txt with 2 operation(s)');
+    expect(filesystem.writeFile).toHaveBeenLastCalledWith(
+      'created-opportunityList.page.json.txt',
+      {
+        name: 'opportunityList',
+        title: '商机列表（Patch）',
+        description: '列表页描述',
+        status: 'draft',
+      },
+    );
+  });
+
+  it('applies batch patch operations for objects and arrays', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const replaceJson = tools.find((tool) => tool.name === 'replace_json');
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    await replaceJson!.execute({
+      fileId: 'page-file',
+      content: {
+        title: 'Orders',
+        fields: [
+          { name: 'code' },
+          { name: 'amount' },
+        ],
+      },
+    });
+
+    const result = await patchJson!.execute({
+      fileId: 'page-file',
+      operations: [
+        { op: 'set', path: '$.description', value: '订单页' },
+        { op: 'insert', path: '$.fields[1]', value: { name: 'status' } },
+        { op: 'replace', path: '$.fields[0].name', value: 'orderCode', oldValue: 'code' },
+        { op: 'delete', path: '$.fields[2]' },
+      ],
+    });
+
+    expect(result.output).toEqual({
+      file: {
+        fileId: 'page-file',
+        name: 'orders.page.json.txt',
+        path: 'db.page-file',
+        docType: 'page',
+      },
+      mode: 'patch_json',
+      operations: [
+        { op: 'set', path: '$.description', value: '订单页' },
+        { op: 'insert', path: '$.fields[1]', value: { name: 'status' } },
+        { op: 'replace', path: '$.fields[0].name', value: 'orderCode', oldValue: 'code' },
+        { op: 'delete', path: '$.fields[2]' },
+      ],
+      changeSummary: '设置 1 处，替换 1 处，插入 1 处，删除 1 处',
+      stats: {
+        total: 4,
+        set: 1,
+        replace: 1,
+        insert: 1,
+        delete: 1,
+        test: 0,
+      },
+    });
+    expect(filesystem.writeFile).toHaveBeenLastCalledWith('page-file', {
+      title: 'Orders',
+      description: '订单页',
+      fields: [
+        { name: 'orderCode' },
+        { name: 'status' },
+      ],
+    });
+  });
+
+  it('supports RFC 6902-style add/remove/test operations with JSON Pointer paths', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const replaceJson = tools.find((tool) => tool.name === 'replace_json');
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    await replaceJson!.execute({
+      fileId: 'page-file',
+      content: {
+        title: 'Orders',
+        fields: [
+          { name: 'code' },
+        ],
+        metadata: {},
+      },
+    });
+
+    const result = await patchJson!.execute({
+      fileId: 'page-file',
+      operations: [
+        { op: 'test', path: '/title', value: 'Orders' },
+        { op: 'add', path: '/fields/-', value: { name: 'status' } },
+        { op: 'add', path: '/metadata/title', value: '订单页' },
+        { op: 'replace', path: '/fields/0/name', value: 'orderCode', oldValue: 'code' },
+        { op: 'remove', path: '/fields/1' },
+      ],
+    });
+
+    expect(result.output).toEqual({
+      file: {
+        fileId: 'page-file',
+        name: 'orders.page.json.txt',
+        path: 'db.page-file',
+        docType: 'page',
+      },
+      mode: 'patch_json',
+      operations: [
+        { op: 'test', path: '/title', value: 'Orders' },
+        { op: 'add', path: '/fields/-', value: { name: 'status' } },
+        { op: 'add', path: '/metadata/title', value: '订单页' },
+        { op: 'replace', path: '/fields/0/name', value: 'orderCode', oldValue: 'code' },
+        { op: 'remove', path: '/fields/1' },
+      ],
+      changeSummary: '设置 2 处，替换 1 处，删除 1 处，校验 1 处',
+      stats: {
+        total: 5,
+        set: 2,
+        replace: 1,
+        insert: 0,
+        delete: 1,
+        test: 1,
+      },
+    });
+    expect(filesystem.writeFile).toHaveBeenLastCalledWith('page-file', {
+      title: 'Orders',
+      fields: [
+        { name: 'orderCode' },
+      ],
+      metadata: {
+        title: '订单页',
+      },
+    });
+  });
+
+  it('supports append semantics for legacy set and insert paths ending with dash', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const replaceJson = tools.find((tool) => tool.name === 'replace_json');
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    await replaceJson!.execute({
+      fileId: 'page-file',
+      content: {
+        fields: [],
+        actions: [],
+      },
+    });
+
+    await patchJson!.execute({
+      fileId: 'page-file',
+      operations: [
+        { op: 'set', path: '$.fields/-', value: { name: 'amount' } },
+        { op: 'insert', path: '/actions/-', value: { name: 'submit' } },
+      ],
+    });
+
+    expect(filesystem.writeFile).toHaveBeenLastCalledWith('page-file', {
+      fields: [{ name: 'amount' }],
+      actions: [{ name: 'submit' }],
+    });
+  });
+
+  it('fails clearly when append token is used in the middle of a path', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const replaceJson = tools.find((tool) => tool.name === 'replace_json');
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    await replaceJson!.execute({
+      fileId: 'page-file',
+      content: {
+        components: [],
+      },
+    });
+
+    await expect(
+      patchJson!.execute({
+        fileId: 'page-file',
+        operations: [
+          { op: 'add', path: '$.components/-/tabs/-', value: { name: 'approval' } },
+        ],
+      }),
+    ).rejects.toThrow(
+      'patch_json add $.components/-/tabs/-: Append token "-" can only be used as the final segment of a path',
+    );
+  });
+
+  it('fails safely when patch_json oldValue does not match', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    await expect(
+      patchJson!.execute({
+        fileId: 'page-file',
+        operations: [
+          { op: 'replace', path: '$.name', value: 'orders-next', oldValue: 'unexpected' },
+        ],
+      }),
+    ).rejects.toThrow('patch_json replace $.name: Current value does not match oldValue');
+
+    expect(filesystem.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('fails safely when JSON Patch test operation does not match', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    await expect(
+      patchJson!.execute({
+        fileId: 'page-file',
+        operations: [
+          { op: 'test', path: '/name', value: 'unexpected' },
+        ],
+      }),
+    ).rejects.toThrow('patch_json test /name: Test operation failed');
+
+    expect(filesystem.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('can resolve supported files by name and blocks duplicate creation', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const readJson = tools.find((tool) => tool.name === 'read_json');
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+
+    const readResult = await readJson!.execute({
+      name: 'orders.page.json.txt',
+    });
+
+    expect(readResult.summary).toBe('Read orders.page.json.txt');
+    expect(filesystem.readFile).toHaveBeenCalledWith('page-file');
+
+    await expect(
+      createFile!.execute({
+        docType: 'page',
+        baseName: 'orders',
+        content: {
+          name: 'orders',
+        },
+      }),
+    ).rejects.toThrow(
+      'Supported txt JSON document already exists: orders.page.json.txt. Use replace_json or modify_json instead.',
+    );
+  });
+
+  it('deletes through fs.deleteNode after the execution plan has already been confirmed', async () => {
+    const filesystem = createFilesystem();
+    const commands = createCommands();
+    const tools = createJsonFileTools({ filesystem, commands } satisfies PluginContext);
+    const deleteJson = tools.find((tool) => tool.name === 'delete_json_file');
+
+    const result = await deleteJson!.execute({
+      fileIds: ['api-file'],
+      names: ['orders.page.json.txt'],
+    });
+
+    expect(commands.execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'api-file' });
+    expect(commands.execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'page-file' });
+    expect(filesystem.deleteFile).not.toHaveBeenCalled();
+    expect(result.summary).toBe('已删除 2 个文档');
+    expect(result.output).toEqual({
+      files: [
+        {
+          fileId: 'api-file',
+          name: 'orders.api.json.txt',
+          path: 'db.api-file',
+          docType: 'api',
+        },
+        {
+          fileId: 'page-file',
+          name: 'orders.page.json.txt',
+          path: 'db.page-file',
+          docType: 'page',
+        },
+      ],
+    });
+  });
+
+  it('reports a clear error when command execution support is unavailable', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const deleteJson = tools.find((tool) => tool.name === 'delete_json_file');
+
+    await expect(
+      deleteJson!.execute({
+        name: 'orders.page.json.txt',
+      }),
+    ).rejects.toThrow('Plugin command service is unavailable');
+  });
+});

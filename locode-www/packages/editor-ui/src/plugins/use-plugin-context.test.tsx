@@ -53,6 +53,7 @@ describe('usePluginContext', () => {
   it('commands 和 replaceSchema 会透传到宿主实现', async () => {
     const replaceSchema = vi.fn();
     const executeCommand = vi.fn(async () => 'ok');
+    const confirm = vi.fn(async () => true);
     const { result } = renderHook(() => usePluginContext({
       schema: createSchema('initial'),
       selectedNode: undefined,
@@ -61,6 +62,7 @@ describe('usePluginContext', () => {
       patchSelectedNode: {},
       executeCommand,
       notifications: { success: vi.fn() },
+      dialogs: { confirm },
     }));
 
     act(() => {
@@ -70,5 +72,7 @@ describe('usePluginContext', () => {
 
     await expect(result.current.commands?.execute?.('file.saveSchema')).resolves.toBe('ok');
     expect(executeCommand).toHaveBeenCalledWith('file.saveSchema');
+    await expect(result.current.dialogs?.confirm?.('确认吗？')).resolves.toBe(true);
+    expect(confirm).toHaveBeenCalledWith('确认吗？');
   });
 });

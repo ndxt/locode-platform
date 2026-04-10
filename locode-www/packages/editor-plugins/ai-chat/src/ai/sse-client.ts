@@ -173,7 +173,10 @@ export class FetchAIClient implements AIClient {
     return payload.data ?? { content: '' };
   }
 
-  async *chatStream(request: ChatRequest, options: RunStreamOptions = {}): AsyncIterable<{ delta: string }> {
+  async *chatStream(
+    request: ChatRequest,
+    options: RunStreamOptions = {},
+  ): AsyncIterable<{ delta?: string; preparedUserMessage?: string }> {
     const response = await this.fetchImplementation(this.chatEndpoint, {
       method: 'POST',
       headers: {
@@ -214,12 +217,21 @@ export class FetchAIClient implements AIClient {
             .filter((line) => line.startsWith('data:'))
             .map((line) => line.slice('data:'.length).trimStart());
           if (dataLines.length > 0) {
-            const parsed = JSON.parse(dataLines.join('\n')) as { delta?: string; error?: string };
+            const parsed = JSON.parse(dataLines.join('\n')) as {
+              delta?: string;
+              preparedUserMessage?: string;
+              error?: string;
+            };
             if (parsed.error) {
               throw new Error(parsed.error);
             }
-            if (parsed.delta) {
-              yield { delta: parsed.delta };
+            if (parsed.delta !== undefined || parsed.preparedUserMessage !== undefined) {
+              yield {
+                ...(parsed.delta !== undefined ? { delta: parsed.delta } : {}),
+                ...(parsed.preparedUserMessage !== undefined
+                  ? { preparedUserMessage: parsed.preparedUserMessage }
+                  : {}),
+              };
             }
           }
           boundaryIndex = buffer.indexOf('\n\n');

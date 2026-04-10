@@ -575,6 +575,10 @@ export function PreviewShellApp({
     patchSelectedNode: canvasState.patchSelectedNode,
     executeCommand: executeAppCommand,
     notifications,
+    dialogs: {
+      confirm: dialogConfirm,
+      prompt: dialogPrompt,
+    },
     ...(workspaceState.filesystemService ? { filesystem: workspaceState.filesystemService } : {}),
   });
 
@@ -611,32 +615,27 @@ export function PreviewShellApp({
     setWelcomeInitialMode('clone');
   }, []);
   const handleClearLocalDatabases = useCallback(async () => {
-    antd.Modal.confirm({
-      title: '确认清除本地数据库？',
-      content: '这会删除所有本地 IndexedDB 项目数据和项目注册表，且不可恢复。确认后页面会自动刷新。',
-      okText: '确认清除',
-      okType: 'danger',
-      cancelText: '取消',
-      maskClosable: false,
-      centered: true,
-      async onOk() {
-        const projects = await loadProjectList();
-        const knownProjectIds = Array.from(
-          new Set(
-            projects.flatMap((project) => {
-              const ids = [project.id, project.vfsProjectId];
-              return ids.filter((value): value is string => typeof value === 'string' && value.length > 0);
-            }),
-          ),
-        );
-        await clearAllPreviewIndexedDatabases(knownProjectIds);
-        antd.message.success('本地数据库已清除，正在刷新页面');
-        window.setTimeout(() => {
-          window.location.href = window.location.pathname;
-        }, 300);
-      },
-    });
-  }, []);
+    const ok = await dialogConfirm(
+      '确认清除本地数据库？这会删除所有本地 IndexedDB 项目数据和项目注册表，且不可恢复。确认后页面会自动刷新。',
+    );
+    if (!ok) {
+      return;
+    }
+    const projects = await loadProjectList();
+    const knownProjectIds = Array.from(
+      new Set(
+        projects.flatMap((project) => {
+          const ids = [project.id, project.vfsProjectId];
+          return ids.filter((value): value is string => typeof value === 'string' && value.length > 0);
+        }),
+      ),
+    );
+    await clearAllPreviewIndexedDatabases(knownProjectIds);
+    antd.message.success('本地数据库已清除，正在刷新页面');
+    window.setTimeout(() => {
+      window.location.href = window.location.pathname;
+    }, 300);
+  }, [dialogConfirm]);
 
   return (
     <>
