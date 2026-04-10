@@ -8,6 +8,7 @@ interface AgentComposerProps {
   onCancel(): void;
   isRunning: boolean;
   disabled?: boolean;
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
 
 export function AgentComposer({
@@ -17,6 +18,7 @@ export function AgentComposer({
   onCancel,
   isRunning,
   disabled = false,
+  textareaRef,
 }: AgentComposerProps) {
   const handleKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -33,6 +35,7 @@ export function AgentComposer({
   return (
     <div className="rounded-lg border border-border-ide bg-bg-panel p-2">
       <textarea
+        ref={textareaRef}
         className="min-h-[96px] w-full resize-none border-0 bg-transparent text-[12px] leading-5 text-text-primary outline-none placeholder:text-text-muted"
         placeholder="例如：创建一个客户管理模块，先生成列表页、接口和数据模型，再补充关键字段与权限。"
         value={value}

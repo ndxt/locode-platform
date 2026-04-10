@@ -704,6 +704,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   } = useAgentSession(persistence);
   const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client);
   const endRef = React.useRef<HTMLDivElement | null>(null);
+  const composerTextareaRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const wasRunningRef = React.useRef(false);
+  const didInitialComposerFocusRef = React.useRef(false);
   const lastSubmittedPromptRef = React.useRef<string | null>(null);
   const latestMessageSignature = React.useMemo(
     () => describeMessageAutoScrollSignature(messages[messages.length - 1]),
@@ -750,6 +753,23 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
 
   const modelBlocked = !sessionHydrated || isLoading || Boolean(error) || groups.length === 0;
   const statusDescription = describeStatus(statusText, isRunning);
+
+  React.useEffect(() => {
+    if (!sessionHydrated || modelBlocked) {
+      wasRunningRef.current = isRunning;
+      return;
+    }
+
+    const hasJustFinished = wasRunningRef.current && !isRunning;
+    const shouldInitialFocus = !didInitialComposerFocusRef.current && !isRunning;
+    const shouldFocus = hasJustFinished || shouldInitialFocus;
+    if (shouldFocus) {
+      composerTextareaRef.current?.focus();
+      didInitialComposerFocusRef.current = true;
+    }
+
+    wasRunningRef.current = isRunning;
+  }, [isRunning, modelBlocked, sessionHydrated]);
 
   const handleConfirmRequest = React.useCallback((messageId: string) => {
     const resolver = confirmationResolversRef.current.get(messageId);
@@ -1592,16 +1612,17 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         <div ref={endRef} />
       </div>
 
-      <div className="shrink-0 border-t border-border-ide bg-bg-panel p-3">
-        <AgentComposer
-          value={draft}
-          onChange={setDraft}
-          onSend={handleSend}
-          onCancel={handleCancelRun}
-          isRunning={isRunning}
-          disabled={modelBlocked}
-        />
-      </div>
+        <div className="shrink-0 border-t border-border-ide bg-bg-panel p-3">
+          <AgentComposer
+            value={draft}
+            onChange={setDraft}
+            onSend={handleSend}
+            onCancel={handleCancelRun}
+            isRunning={isRunning}
+            disabled={modelBlocked}
+            textareaRef={composerTextareaRef}
+          />
+        </div>
     </div>
   );
 }

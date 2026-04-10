@@ -505,6 +505,103 @@ describe('AgentPanel', () => {
     });
   });
 
+  it('focuses the composer after a turn completes', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: '已完成。' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    const composer = screen.getByRole('textbox');
+    fireEvent.change(composer, {
+      target: { value: '测试自动聚焦' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('已完成。')).toBeInTheDocument();
+      expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    });
+  });
+
+  it('sends on Enter and keeps newline on Shift+Enter', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const client: AgentChatClient = {
+      chatStream: vi
+        .fn()
+        .mockImplementationOnce(async function* () {
+          yield { delta: '第一轮完成。' };
+        })
+        .mockImplementationOnce(async function* () {
+          yield { delta: '第二轮完成。' };
+        }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    const composer = screen.getByRole('textbox');
+    fireEvent.change(composer, {
+      target: { value: '第一条' },
+    });
+    fireEvent.keyDown(composer, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() => {
+      expect(screen.getByText('第一轮完成。')).toBeInTheDocument();
+    });
+
+    const composerAfterFirstSend = screen.getByRole('textbox');
+    fireEvent.change(composerAfterFirstSend, {
+      target: { value: '第二条' },
+    });
+    fireEvent.keyDown(composerAfterFirstSend, {
+      key: 'Enter',
+      code: 'Enter',
+      shiftKey: true,
+    });
+
+    expect(screen.getByRole('textbox')).toHaveValue('第二条');
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('第二轮完成。')).toBeInTheDocument();
+    });
+  });
+
   it('keeps later successful actor cards completed when an earlier actor fails', async () => {
     mockModelList();
 
