@@ -46,9 +46,10 @@
       </template>
       <template v-else>
         <a-tree v-if="Object.keys(roleMenu.selected).length" blockNode checkable autoExpandParent
-          v-model:checkedKeys="rolePower.dde" :selectable="false" :treeData="rolePower.power">
-          <template #title="{ title, optApiId }">
-            <span :class="{ orange: optApiId }">{{ title }}</span>
+          v-model:checkedKeys="rolePower.optIds" :selectable="false" :treeData="rolePower.power"
+          @check="rolePower.check">
+          <template #title="{ title, optApiId, optScopeCode }">
+            <span :class="{ orange: optApiId, blue: optScopeCode }">{{ title }}</span>
           </template>
         </a-tree>
         <Empty v-else class="center" />
@@ -170,7 +171,7 @@ const roleUser = reactive({
 })
 const rolePower = reactive({
   power: [],
-  dde: [],
+  optIds: [],
   init: async () => {
     const { code, data } = await ddeApi.apiTree(topUnit.value)
     if (code === 0) {
@@ -181,20 +182,44 @@ const rolePower = reactive({
   reload: async () => {
     const { code, data } = await powerApi.listRolePower(roleMenu.selected.roleCode)
     if (code === 0) {
-      rolePower.dde = data
+      rolePower.optIds = data.map(m => m.optApiId)
     }
   },
   handleData: (data = []) => {
     data.forEach(v => {
-      const { modules, optApis, optApiId, optName, moduleId, moduleName, applicationId, appName } = v
-      v.key = optApiId || moduleId || applicationId
-      v.title = optName || moduleName || appName
-      if ((modules && modules.length) || (optApis && optApis.length)) {
-        v.children = modules || optApis
+      const {
+        modules, optApis, dataScopes,
+        optApiId, optName,
+        optScopeCode, scopeName,
+        moduleId, moduleName,
+        applicationId, appName
+      } = v
+      v.key = optApiId || optScopeCode || moduleId || applicationId
+      v.title = optName || scopeName || moduleName || appName
+      if ((modules && modules.length) || (optApis && optApis.length) || (dataScopes && dataScopes.length)) {
+        modules?.forEach(v => v.disabled = !v.optApis || !v.optApis.length)
+        v.children = modules || optApis.concat(dataScopes)
         rolePower.handleData(v.children)
       }
     })
-  }
+  },
+  check: async (_, { node: { dataRef, checked } = {} }) => {
+    if (!dataRef.optApiId) return
+    if (!checked) {
+      const { code } = await powerApi.addRolePower({
+        roleCode: roleMenu.selected.roleCode,
+        optApiId: dataRef.optApiId,
+      })
+      if (code === 0) {
+        message.success('设置成功')
+      }
+    } else {
+      const { code } = await powerApi.removeRolePower(roleMenu.selected.roleCode, dataRef.optApiId)
+      if (code === 0) {
+        message.success('设置成功')
+      }
+    }
+  },
 })
 
 onMounted(() => {
@@ -243,6 +268,10 @@ onMounted(() => {
     flex-direction: column;
     margin-left: 20px;
     overflow: hidden;
+
+    :deep(.ant-tree-treenode) {
+      padding: 0 !important;
+    }
   }
 }
 </style>

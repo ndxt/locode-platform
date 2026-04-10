@@ -305,7 +305,7 @@ onMounted(reloadOrg);
       display: flex;
       flex-direction: column;
       align-items: center;
-      margin-right: 20px;
+      margin: 0 20px;
       flex-shrink: 0;
 
       .avatar-btn {
