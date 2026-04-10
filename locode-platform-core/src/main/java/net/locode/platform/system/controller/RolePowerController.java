@@ -13,6 +13,7 @@ import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -57,7 +58,7 @@ public class RolePowerController extends BaseController {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+roleInfo.getTopUnit()+"下，没有维护角色的权限！ ");
+                I18nSupport.getMessage("error.403.no_role_maintain_power", roleInfo.getTopUnit()));
     }
 
     // 角色管理接口
@@ -67,7 +68,7 @@ public class RolePowerController extends BaseController {
     public void saveRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         if(StringUtils.isBlank(roleInfo.getTopUnit())){
             throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
-                    "角色归属租户不能为空！");
+                    I18nSupport.getMessage("error.611.role_topunit_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkUserEditRolePower(roleInfo, currentUser);
@@ -135,6 +136,10 @@ public class RolePowerController extends BaseController {
     public void saveRolePower(@RequestBody RolePower rolePower, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(rolePower.getRoleCode());
+        if(roleInfo==null){
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("error.604.role_not_found"));
+        }
         checkUserEditRolePower(roleInfo, currentUser);
         rolePower.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.saveRolePower(rolePower);
