@@ -1,6 +1,6 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { CircleAlert, CircleCheck, Cloud, Download, GitCompareArrows, HardDrive, Key, LayoutGrid, Upload } from 'lucide-react';
+import { CircleAlert, CircleCheck, Download, GitCompareArrows, Key, LayoutGrid, Plus, Trash2, Upload } from 'lucide-react';
 import type { ColumnDef, TableNode as TypedTableNode } from '../types';
 import '../styles/er.css';
 
@@ -42,9 +42,9 @@ function renderStatusIcon(status: TypedTableNode['data']['schemaStatus']) {
     case 'synced':
       return <CircleCheck size={13} strokeWidth={2.4} />;
     case 'remote_only':
-      return <Cloud size={13} strokeWidth={2.15} />;
+      return <Trash2 size={13} strokeWidth={2.15} />;
     case 'local_only':
-      return <HardDrive size={13} strokeWidth={2.15} />;
+      return <Plus size={13} strokeWidth={2.4} />;
     case 'different':
       return <CircleAlert size={13} strokeWidth={2.2} />;
     default:

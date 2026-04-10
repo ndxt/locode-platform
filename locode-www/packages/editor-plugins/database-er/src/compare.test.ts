@@ -29,6 +29,24 @@ describe('database compare helpers', () => {
     ))).toBe(true);
   });
 
+  it('projects remote only fields into different tables for display', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const displayNodes = buildDisplayNodes(document, compareResult);
+    const salesOrder = displayNodes.find((node) => node.data.tableName === 'SALES_ORDER');
+    const employee = displayNodes.find((node) => node.data.tableName === 'EMPLOYEE');
+
+    const orderStatus = salesOrder?.data.columns.find((column) => column.name === 'ORDER_STATUS');
+    const phoneExt = employee?.data.columns.find((column) => column.name === 'PHONE_EXT');
+
+    expect(orderStatus).toBeDefined();
+    expect(orderStatus?.schemaStatus).toBe('remote_only');
+    expect(orderStatus?.isProjected).toBe(true);
+    expect(phoneExt).toBeDefined();
+    expect(phoneExt?.schemaStatus).toBe('remote_only');
+    expect(phoneExt?.isProjected).toBe(true);
+  });
+
   it('pull merges remote-only fields while keeping local-only fields', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));

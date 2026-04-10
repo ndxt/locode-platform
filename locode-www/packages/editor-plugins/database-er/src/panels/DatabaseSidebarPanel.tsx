@@ -11,6 +11,7 @@ import {
   normalizeDatabaseDocument,
   parseDatabaseType,
 } from '../document';
+import { createMockDatabaseResources } from '../mock-data';
 import { useDatabaseErStore } from '../store';
 import type { DatabaseERDocument, DatabaseType } from '../types';
 import '../styles/er.css';
@@ -103,6 +104,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   const fileEntriesKey = queriedFileEntries.map((item) => `${item.rawValue}:${item.label}`).join('|');
   const fileEntries = useMemo(() => queriedFileEntries, [fileEntriesKey]);
   const [databaseOptions, setDatabaseOptions] = useState<DatabaseOption[]>([]);
+  const [isBootstrappingMockDatabases, setIsBootstrappingMockDatabases] = useState(false);
 
   useEffect(() => {
     let canceled = false;
@@ -137,6 +139,66 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       canceled = true;
     };
   }, [documentsByFileId, fileEntries, fileEntriesKey, storageAccess]);
+
+  useEffect(() => {
+    let canceled = false;
+
+    const bootstrapMockDatabases = async () => {
+      if (
+        isBootstrappingMockDatabases
+        || fileEntries.length > 0
+        || databaseOptions.length > 0
+        || !commandAccess
+      ) {
+        return;
+      }
+
+      setIsBootstrappingMockDatabases(true);
+      const mockResources = createMockDatabaseResources();
+      const nextOptions: DatabaseOption[] = [];
+
+      for (const resource of mockResources) {
+        const result = await commandAccess.execute('fs.createFile', {
+          name: resource.name,
+          fileType: 'db',
+          content: resource.content,
+        }) as { id?: string } | undefined;
+
+        if (!result?.id) {
+          continue;
+        }
+
+        setDocument(result.id, resource.content);
+        nextOptions.push({
+          label: resource.name,
+          rawValue: result.id,
+          type: resource.type,
+        });
+      }
+
+      if (!canceled && nextOptions.length > 0) {
+        setDatabaseOptions(nextOptions);
+        feedbackAccess?.notifications?.success?.('已加载预置数据库数据。');
+      }
+
+      if (!canceled) {
+        setIsBootstrappingMockDatabases(false);
+      }
+    };
+
+    void bootstrapMockDatabases();
+
+    return () => {
+      canceled = true;
+    };
+  }, [
+    commandAccess,
+    feedbackAccess,
+    databaseOptions.length,
+    fileEntries.length,
+    isBootstrappingMockDatabases,
+    setDocument,
+  ]);
 
   const openDatabase = async (fileId: string) => {
     setActiveDatabaseId(fileId);
@@ -242,7 +304,11 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
 
       <div className="database-sidebar__resource-list">
         {databaseOptions.length === 0 ? (
-          <div className="database-sidebar__empty">暂无数据库，点击标题右侧加号创建。</div>
+          <div className="database-sidebar__empty">
+            {isBootstrappingMockDatabases
+              ? '正在加载预置数据库数据...'
+              : '暂无数据库，点击标题右侧加号创建。'}
+          </div>
         ) : databaseOptions.map((database) => {
           const isActive = activeDatabaseId === database.rawValue;
           return (

@@ -16,6 +16,7 @@ export interface ColumnDef {
   defaultValue?: string;
   syncState?: SyncState;
   schemaStatus?: SchemaStatus;
+  isProjected?: boolean;
 }
 
 export interface TableNodeData extends Record<string, unknown> {

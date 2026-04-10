@@ -22,6 +22,7 @@ function cloneColumn(column: ColumnDef): ColumnDef {
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(column.isProjected ? { isProjected: true } : {}),
   };
 }
 
@@ -295,19 +296,37 @@ export function buildDisplayNodes(
   const tableStateMap = new Map(compareResult.tables.map((table) => [table.tableName, table]));
   const displayNodes = document.nodes.map((node) => {
     const tableState = tableStateMap.get(node.data.tableName);
-    const columnStateMap = new Map(
-      (tableState?.columns ?? []).map((column) => [column.columnName, column.status]),
-    );
+    const localColumnMap = new Map(node.data.columns.map((column) => [column.name, column]));
+    const displayColumns: ColumnDef[] = [];
+
+    for (const columnState of tableState?.columns ?? []) {
+      const localColumn = localColumnMap.get(columnState.columnName) ?? columnState.localColumn;
+      const remoteColumn = columnState.remoteColumn;
+      const baseColumn = localColumn ?? remoteColumn;
+
+      if (!baseColumn) {
+        continue;
+      }
+
+      displayColumns.push({
+        ...cloneColumn(baseColumn),
+        schemaStatus: columnState.status,
+        ...(localColumn ? {} : { isProjected: true }),
+      });
+    }
+
     return {
       ...node,
       data: {
         ...node.data,
         schemaStatus: tableState?.status ?? 'synced',
         statusOrigin: tableState?.source ?? 'both',
-        columns: node.data.columns.map((column) => ({
-          ...column,
-          schemaStatus: columnStateMap.get(column.name) ?? 'synced',
-        })),
+        columns: displayColumns.length > 0
+          ? displayColumns
+          : node.data.columns.map((column) => ({
+              ...column,
+              schemaStatus: 'synced' as SchemaStatus,
+            })),
       },
     };
   });
@@ -335,6 +354,7 @@ export function buildDisplayNodes(
         columns: remoteTable.columns.map((column) => ({
           ...cloneColumn(column),
           schemaStatus: 'remote_only' as SchemaStatus,
+          isProjected: true,
         })),
       },
     });
