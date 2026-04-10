@@ -194,6 +194,10 @@ export const developItems = {
     { key: 'iconUri', label: '图标', type: 'IconSelect' },
     { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
   ],
+  copyChunkItem: ({ code, name, title }) => [
+    { key: code, label: `${title}代码`, readonly: true },
+    { key: name, label: `${title}名称`, type: 'Input', validate: true },
+  ],
 };
 export const developPageItems = {
   reloadPageItem: [{ key: 'pageName', ...inputItem() }, ...buttonItem],
@@ -289,10 +293,6 @@ export const developFlowItems = {
     },
     { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
     { key: 'flowDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
-  ],
-  copyFlowItem: [
-    { key: 'flowCode', label: '流程代码', readonly: true },
-    { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
   ],
   setFlowVariableItem: [
     { key: 'varName', label: '名称', type: 'Input', validate: true },

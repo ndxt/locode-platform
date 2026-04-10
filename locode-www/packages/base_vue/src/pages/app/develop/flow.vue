@@ -86,7 +86,7 @@
                 <template #operation="row">
                     <template v-if="['A', 'B'].includes(row.flowState)">
                         <SetFlow :row="row" @ok="reload" />
-                        <CopyFlow :row="row" @ok="reload" />
+                        <CopyChunk type="flow" :row="row" @ok="reload" />
                         <GetFlowInstance :row="row" />
                         <GetFlowVersion :row="row" />
                         <a-popconfirm :title="`发布（${row.flowName}）？`" placement="left" @confirm="publishFlow(row)">
@@ -117,7 +117,7 @@ import { flowDefineApi, flowModuleApi } from '@/api'
 import { Form, Table } from '@/components'
 import { developFlowItems } from '../form_items'
 import SetFlow from './operation/setFlow.vue'
-import CopyFlow from './operation/copyFlow.vue'
+import CopyChunk from './operation/copyChunk.vue'
 import GetFlowInstance from './operation/getFlowInstance.vue'
 import GetFlowVersion from './operation/getFlowVersion.vue'
 import SetFlowParams from './operation/setFlowParams.vue'
@@ -136,7 +136,9 @@ const varType = {
     S: '单值',
 }
 const activeKeys = ref(['variable', 'stage', 'role', 'organize'])
-const params = reactive({})
+const params = reactive({
+    deleted: 'F',
+})
 const reload = async () => {
     await nextTick()
     if (!moduleId.value) return

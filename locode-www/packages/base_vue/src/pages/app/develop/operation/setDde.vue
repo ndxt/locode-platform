@@ -4,8 +4,8 @@
       <EditOutlined v-if="row?.optApiId" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
-    <Form ref="FormRef" :items="developDdeItems.setDdeItem({ appInfo })" :data="formData"
-      :disabled="loading" :labelCol="{ span: 5 }" />
+    <Form ref="FormRef" :items="developDdeItems.setDdeItem({ appInfo })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 5 }" />
   </Modal>
 </template>
 
@@ -39,12 +39,10 @@ const after = async read => {
     moduleId: route.query.moduleId || '',
   })
   if (row) {
-    //   const { code, data } = await ddeApi.get(row.optApiId)
-    //   read()
-    //   if (code === 0) {
-    //     Object.assign(formData, data)
-    //   }
-    Object.assign(formData, row)
+    const { code, data } = await ddeApi.get(row.optApiId)
+    if (code === 0) {
+      Object.assign(formData, data)
+    }
   }
   read()
 }
