@@ -6,7 +6,7 @@ import {
   compareDatabaseSchemas,
   createMockRemoteSnapshot,
 } from './compare';
-import { createEmptyDatabaseDocument } from './document';
+import { ALL_DATABASE_GROUP_ID, createEmptyDatabaseDocument, getVisibleDatabaseGraph } from './document';
 
 describe('database compare helpers', () => {
   it('builds mock compare result with all schema states', () => {
@@ -27,6 +27,34 @@ describe('database compare helpers', () => {
     expect(displayNodes.some((node) => (
       node.data.tableName === 'LOCATION' && node.data.schemaStatus === 'remote_only'
     ))).toBe(true);
+  });
+
+  it('places remote only projection next to nodes in the same group', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const displayNodes = buildDisplayNodes(document, compareResult);
+    const remoteLocation = displayNodes.find((node) => node.data.tableName === 'LOCATION');
+    const tradeNodes = document.nodes.filter((node) => node.data.groupId === 'group-trade');
+    const maxTradeX = Math.max(...tradeNodes.map((node) => node.position.x));
+    const maxTradeY = Math.max(...tradeNodes.map((node) => node.position.y));
+
+    expect(remoteLocation).toBeDefined();
+    expect(remoteLocation?.position).toEqual({
+      x: maxTradeX + 360,
+      y: maxTradeY,
+    });
+  });
+
+  it('keeps remote only tables visible in the all-group graph', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const displayDocument = {
+      ...document,
+      nodes: buildDisplayNodes(document, compareResult),
+    };
+    const visibleGraph = getVisibleDatabaseGraph(displayDocument, ALL_DATABASE_GROUP_ID);
+
+    expect(visibleGraph.nodes.some((node) => node.data.tableName === 'LOCATION')).toBe(true);
   });
 
   it('projects remote only fields into different tables for display', () => {

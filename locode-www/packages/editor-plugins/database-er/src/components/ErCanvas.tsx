@@ -75,6 +75,28 @@ function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[
   return changes.filter((change) => change.type !== 'select');
 }
 
+function mergeRuntimeNodes(
+  nextNodes: TypedTableNode[],
+  previousNodes: TypedTableNode[],
+): TypedTableNode[] {
+  const previousNodeMap = new Map(previousNodes.map((node) => [node.id, node]));
+  return nextNodes.map((node) => {
+    const previousNode = previousNodeMap.get(node.id);
+    if (!previousNode) {
+      return node;
+    }
+
+    return {
+      ...node,
+      ...(previousNode.width ? { width: previousNode.width } : {}),
+      ...(previousNode.height ? { height: previousNode.height } : {}),
+      ...(previousNode.measured ? { measured: previousNode.measured } : {}),
+      ...(previousNode.dragging ? { dragging: previousNode.dragging } : {}),
+      ...(previousNode.selected ? { selected: previousNode.selected } : {}),
+    };
+  });
+}
+
 function hasPersistentNodeChanges(changes: readonly { type: string }[]) {
   return changes.some((change) => change.type !== 'select' && change.type !== 'dimensions');
 }
@@ -128,6 +150,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const runtimeReadyRef = useRef(context.canvasHost.interaction?.onRuntimeReady);
   const viewportRef = useRef({ x: 0, y: 0, zoom: 1 });
   const zoomMenuRef = useRef<HTMLDivElement>(null);
+  const pendingCompareFitRef = useRef(false);
 
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -254,6 +277,21 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
   }, [selectedNodeId, visibleGraph.nodes]);
 
+  useEffect(() => {
+    if (!pendingCompareFitRef.current || visibleGraph.nodes.length === 0) {
+      return;
+    }
+
+    pendingCompareFitRef.current = false;
+    void reactFlowInstance.current?.fitView({
+      nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
+      padding: 0.2,
+      duration: 220,
+      minZoom: 0.35,
+      maxZoom: 1.1,
+    });
+  }, [visibleGraph.nodes]);
+
   const replaceDocument = useCallback((
     nextDocument: DatabaseERDocument,
     options?: { markDirty?: boolean },
@@ -277,8 +315,19 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     setCompareResult(fileId, nextResult);
     setComparePanelOpen(fileId, true);
     setFocusedCompareTable(fileId, tableName);
+    if (!tableName) {
+      pendingCompareFitRef.current = true;
+    }
     return nextResult;
-  }, [compareResult?.remoteSnapshot, document, fileId, hasFileId, setComparePanelOpen, setCompareResult, setFocusedCompareTable]);
+  }, [
+    compareResult?.remoteSnapshot,
+    document,
+    fileId,
+    hasFileId,
+    setComparePanelOpen,
+    setCompareResult,
+    setFocusedCompareTable,
+  ]);
 
   const focusTableOnCanvas = useCallback((tableName: string) => {
     if (!hasFileId) {
@@ -378,11 +427,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       isDimmed: hasHoverFocus && !emphasizedEdgeIds.has(edge.id),
     },
   })), [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges]);
+  const [canvasNodes, setCanvasNodes] = useState<TypedTableNode[]>(interactiveNodes);
   const selectedVisibleNodes = useMemo(() => (
     selectedNodeId && visibleNodeIds.has(selectedNodeId)
-      ? interactiveNodes.filter((node) => node.id === selectedNodeId)
+      ? canvasNodes.filter((node) => node.id === selectedNodeId)
       : []
-  ), [interactiveNodes, selectedNodeId, visibleNodeIds]);
+  ), [canvasNodes, selectedNodeId, visibleNodeIds]);
+
+  useEffect(() => {
+    setCanvasNodes((previousNodes) => mergeRuntimeNodes(interactiveNodes, previousNodes));
+  }, [interactiveNodes]);
 
   useEffect(() => {
     const instance = reactFlowInstance.current;
@@ -494,8 +548,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     if (nonSelectionChanges.length === 0) {
       return;
     }
-    const nextVisibleNodes = applyNodeChanges(nonSelectionChanges, editableVisibleGraph.nodes) as TypedTableNode[];
-    const nextVisibleNodeMap = new Map(nextVisibleNodes.map((node: TypedTableNode) => [node.id, node]));
+    const nextCanvasNodes = applyNodeChanges(nonSelectionChanges, canvasNodes) as TypedTableNode[];
+    setCanvasNodes(nextCanvasNodes);
+
+    const documentNodeIds = new Set(document.nodes.map((node: TypedTableNode) => node.id));
+    const nextVisibleNodeMap = new Map(
+      nextCanvasNodes
+        .filter((node: TypedTableNode) => documentNodeIds.has(node.id))
+        .map((node: TypedTableNode) => [node.id, node]),
+    );
     const nextDocument = {
       ...document,
       nodes: document.nodes.map((node: TypedTableNode) => nextVisibleNodeMap.get(node.id) ?? node),
@@ -506,7 +567,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       context.document?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
       context.document?.markDirty(true);
     }
-  }, [context.document, document, editableVisibleGraph.nodes, fileId, replaceDocument, setDocument]);
+  }, [canvasNodes, context.document, document, fileId, replaceDocument, setDocument]);
 
   const onEdgesChange: OnEdgesChange<TypedRelationEdge> = useCallback((changes) => {
     const nonSelectionChanges = getNonSelectionChanges(changes);
@@ -819,7 +880,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
       <ReactFlow
         className="canvas-grid"
-        nodes={interactiveNodes}
+        nodes={canvasNodes}
         edges={interactiveEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}

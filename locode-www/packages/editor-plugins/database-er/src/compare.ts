@@ -168,12 +168,33 @@ function createRemoteOnlyTable(): RemoteTableSnapshot {
     id: 'remote-table-location',
     tableName: 'LOCATION',
     groupId: 'group-trade',
-    position: { x: 1120, y: 80 },
+    position: { x: 1120, y: 520 },
     columns: [
       { name: 'LOCATION_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '地区主键' },
       { name: 'LOCATION_NAME', type: 'VARCHAR(120)', notNull: true, comment: '地区名称' },
       { name: 'COUNTRY_CODE', type: 'VARCHAR(8)', comment: '国家编码' },
     ],
+  };
+}
+
+function resolveRemoteProjectionPosition(
+  document: DatabaseERDocument,
+  remoteTable: RemoteTableSnapshot,
+): { x: number; y: number } {
+  const siblingNodes = document.nodes.filter((node) => (
+    node.data.groupId === remoteTable.groupId
+  ));
+
+  if (siblingNodes.length === 0) {
+    return { ...remoteTable.position };
+  }
+
+  const maxX = Math.max(...siblingNodes.map((node) => node.position.x));
+  const maxY = Math.max(...siblingNodes.map((node) => node.position.y));
+
+  return {
+    x: maxX + 360,
+    y: maxY,
   };
 }
 
@@ -343,7 +364,7 @@ export function buildDisplayNodes(
     remoteOnlyNodes.push({
       id: getRemoteProjectionNodeId(table.tableName),
       type: 'table',
-      position: { ...remoteTable.position },
+      position: resolveRemoteProjectionPosition(document, remoteTable),
       draggable: false,
       data: {
         tableName: remoteTable.tableName,
