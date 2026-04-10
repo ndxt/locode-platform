@@ -95,3 +95,37 @@ $ pnpm gen
 
 - VSCode 安装并启用插件：ESLint、Prettier。
 - `.editorconfig` 已提供基础编辑器统一配置。
+
+## 本地开发登录绕过
+
+`apps/locode-shell` 在 Vite dev 模式下支持临时绕过乐扣后台登录，便于本地开发。该开关只在 `import.meta.env.DEV` 为 `true` 时生效，生产构建不会启用。
+
+启用方式：
+
+```text
+http://localhost:5173/?locodeDevAuth=1
+```
+
+也可以在浏览器控制台持久启用：
+
+```js
+localStorage.setItem('locode.devAuthBypass', '1');
+```
+
+可选参数：
+
+```text
+?locodeDevAuth=1&devUser=admin&devTopUnit=xxx
+```
+
+关闭方式：
+
+```text
+http://localhost:5173/?locodeDevAuth=0
+```
+
+或在浏览器控制台清理：
+
+```js
+localStorage.removeItem('locode.devAuthBypass');
+```
