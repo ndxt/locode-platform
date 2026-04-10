@@ -11,9 +11,13 @@
         <div class="to" @click="to(row)">{{ row.pageName }}</div>
       </a-tooltip>
     </template>
+    <template #pageState="row">
+      <a-tag v-if="row.publishTime" :bordered="false" color="blue">已发布</a-tag>
+    </template>
     <template #operation="row">
       <template v-if="!row.publishTime">
         <SetPage :row="row" @ok="reload" />
+        <CopyChunk type="page" :row="row" @ok="reload" />
         <a-popconfirm :title="`发布（${row.pageName}）？`" placement="left" @confirm="publish(row)">
           <a-tooltip title="发布">
             <SendOutlined class="orange" />
@@ -35,6 +39,7 @@ import { pageApi } from '@/api'
 import { Form, Table } from '@/components'
 import { developPageItems } from '../form_items'
 import SetPage from './operation/setPage.vue'
+import CopyChunk from './operation/copyChunk.vue'
 
 const route = useRoute()
 const TableRef = ref(null)

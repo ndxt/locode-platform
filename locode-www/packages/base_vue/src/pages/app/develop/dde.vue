@@ -11,6 +11,9 @@
         <div class="to" @click="to(row)">{{ row.optName }}</div>
       </a-tooltip>
     </template>
+    <template #ddeState="row">
+      <a-tag v-if="row.publishTime" :bordered="false" color="blue">已发布</a-tag>
+    </template>
     <template #taskType="row">{{ taskType(row.taskType) }}</template>
     <template #logLevel="row">
       <a-tag :bordered="false" :color="logLevel(row.logLevel)?.color">
@@ -20,6 +23,7 @@
     <template #operation="row">
       <template v-if="!row.publishTime">
         <SetDde :row="row" @ok="reload" />
+        <CopyChunk type="dde" :row="row" @ok="reload" />
         <a-popconfirm :title="`发布（${row.optName}）？`" placement="left" @confirm="publish(row)">
           <a-tooltip title="发布">
             <SendOutlined class="orange" />
@@ -42,6 +46,7 @@ import { ddeApi } from '@/api'
 import { Form, Table } from '@/components'
 import { developDdeItems } from '../form_items'
 import SetDde from './operation/setDde.vue'
+import CopyChunk from './operation/copyChunk.vue'
 
 const route = useRoute()
 const store = useStore()

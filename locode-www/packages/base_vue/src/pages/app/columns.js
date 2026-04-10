@@ -1,22 +1,24 @@
 export const developPageColumn = [
   { title: '名称', dataIndex: 'pageName' },
   { title: '代码', dataIndex: 'pageId' },
+  { title: '状态', dataIndex: 'pageState', align: 'center', width: 80 },
   { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
   { title: '更新人', dataIndex: 'lastUpdator', width: 100, align: 'center' },
-  { title: '更新时间', dataIndex: 'lastUpdateTime', align: 'center', sorter: true, width: 160 },
-  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 160 },
-  { title: '操作', dataIndex: 'operation', width: 110 },
+  { title: '更新时间', dataIndex: 'lastUpdateTime', align: 'center', sorter: true },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true },
+  { title: '操作', dataIndex: 'operation', width: 140 },
 ];
 export const developDdeColumn = [
   { title: '名称', dataIndex: 'optName' },
   { title: '代码', dataIndex: 'optApiId' },
+  { title: '状态', dataIndex: 'ddeState', align: 'center', width: 80 },
   { title: '类型', dataIndex: 'taskType', align: 'center', width: 120 },
   { title: '级别', dataIndex: 'logLevel', align: 'center', width: 80 },
   { title: '标签', dataIndex: 'apiTag', align: 'center', width: 100 },
-  { title: '上次执行时间', dataIndex: 'lastRunTime', align: 'center', sorter: true, width: 160 },
-  { title: '下次执行时间', dataIndex: 'nextRunTime', align: 'center', sorter: true, width: 160 },
-  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true, width: 160 },
-  { title: '操作', dataIndex: 'operation', width: 110 },
+  { title: '上次执行时间', dataIndex: 'lastRunTime', align: 'center', sorter: true },
+  { title: '下次执行时间', dataIndex: 'nextRunTime', align: 'center', sorter: true },
+  { title: '发布时间', dataIndex: 'publishTime', align: 'center', sorter: true },
+  { title: '操作', dataIndex: 'operation', width: 140 },
 ];
 export const developFlowColumn = [
   { title: '名称', dataIndex: 'flowName' },
