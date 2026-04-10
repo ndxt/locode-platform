@@ -15,6 +15,7 @@ import com.centit.support.security.SecurityOptUtils;
 import darabonba.core.client.ClientOverrideConfiguration;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.notification.EmailMessageSender;
 import net.locode.platform.system.dao.UserInfoDao;
@@ -89,7 +90,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
             verifyCodeDao.saveVerifyCode(verifyCode);
             return result.getCode().equals("OK") ? "OK" : result.getMessage();
         } catch (Exception e) {
-            throw new ObjectException("发送短信失败：" + e.getMessage() ,e);
+            throw new ObjectException(I18nSupport.getMessage("error.704.sms_send_fail"), e);
         }
     }
 
@@ -167,12 +168,12 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
     private void checkCurrentSession(String userCode, UserInfo currentUser) {
         if(currentUser==null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户未登录！");
+                    I18nSupport.getMessage("error.302.user_not_login"));
         }
 
         if(!StringUtils.equals(currentUser.getUserCode(), userCode)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户只能操作自己的账户！");
+                    I18nSupport.getMessage("error.403.can_only_operate_own_account"));
         }
     }
 
@@ -203,7 +204,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                 UserInfo userInfo = userInfoDao.getUserByPhoneNumber(verifyCode.getPhoneNumber());
                 if(userInfo == null) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "没有关联"+ verifyCode.getPhoneNumber() + "的注册用户，请检查！");
+                            I18nSupport.getMessage("error.611.no_user_for_phone", verifyCode.getPhoneNumber()));
                 }
                 return sendConfirmationSmsCode(verifyCode.getPhoneNumber(),
                         createVerifyCode(6, true));
@@ -211,7 +212,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                 UserInfo userInfo = userInfoDao.getUserByEmailId(verifyCode.getEmailId());
                 if(userInfo == null) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "没有关联"+ verifyCode.getEmailId() + "的注册用户，请检查！");
+                            I18nSupport.getMessage("error.611.no_user_for_email", verifyCode.getEmailId()));
                 }
                 return sendConfirmationEmailCode(verifyCode.getEmailId(),
                         createVerifyCode(6, true));
@@ -221,7 +222,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                 UserInfo userInfo = userInfoDao.getUserByPhoneNumber(verifyCode.getPhoneNumber());
                 if(userInfo != null) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "已经有关联"+ verifyCode.getPhoneNumber() + "的注册用户，请检查！");
+                            I18nSupport.getMessage("error.611.phone_already_registered", verifyCode.getPhoneNumber()));
                 }
                 return sendRegisterSmsCode(verifyCode.getPhoneNumber(),
                         createVerifyCode(6, true));
@@ -229,14 +230,14 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
                 UserInfo userInfo = userInfoDao.getUserByEmailId(verifyCode.getEmailId());
                 if(userInfo != null) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                            "已经有关联"+ verifyCode.getEmailId() + "的注册用户，请检查！");
+                            I18nSupport.getMessage("error.611.email_already_registered", verifyCode.getEmailId()));
                 }
                 return sendRegisterEmailCode(verifyCode.getEmailId(),
                         createVerifyCode(6, true));
             }
         }
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "前端传递的信息不完整，请检查！");
+                I18nSupport.getMessage("error.611.verify_request_incomplete"));
     }
 
 
@@ -253,7 +254,7 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
             }
             if(!checkVerifyCode(phoneNumber, userInfo.getVerifyCode())){
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "验证码校验失败，请检查！");
+                        I18nSupport.getMessage("error.701.invalid_check_code"));
             }
         } else if ("E".equals(userInfo.getVerifyChannel())){
             String emailId;
@@ -265,11 +266,11 @@ public class CodeVerifyManagerImpl implements CodeVerifyManager {
             }
             if(!checkVerifyCode(emailId, userInfo.getVerifyCode())){
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        "验证码校验失败，请检查！");
+                        I18nSupport.getMessage("error.701.invalid_check_code"));
             }
         } else {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "表单信息不完整，请检查！");
+                    I18nSupport.getMessage("error.701.input_not_valid"));
         }
     }
 }

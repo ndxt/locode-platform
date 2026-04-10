@@ -9,6 +9,8 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.system.dao.TenantMemberApplyDao;
 import net.locode.platform.system.dao.UnitInfoDao;
@@ -71,7 +73,8 @@ public class OrganizeManagerImpl implements OrganizeManager {
     public void deleteUnit(String unitCode) {
         // 先删除机构下的用户关系
         if(userUnitDao.countUserUnitByUnit(unitCode)>0){
-            throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED, "机构下有用户，请先删除用户关系");
+            throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED,
+                    I18nSupport.getMessage("error.610.unit_has_users"));
         }
         // 再删除机构本身
         UnitInfo unitInfo = unitInfoDao.getObjectById(unitCode);
@@ -243,7 +246,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
         if(userUnit==null) return;
         if(userUnitDao.countUserUnitByUser(userUnit.getTopUnit(), userUnit.getUserCode())<=1){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "这是该用户在本租户下最后一个单位，不能删除，如果需要删除该用户请在用户管理中删除。");
+                    I18nSupport.getMessage("error.703.cannot_delete_userunit"));
         }
         userUnitDao.deleteObjectById(userUnitId);
         //刷新缓存
@@ -268,13 +271,17 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Override
     public void inviteUserJoinTenant(TenantMemberApply tenantMemberApply) {
         if (tenantMemberApply == null) {
-            throw new ObjectException("邀请信息不能为空");
+            throw new ObjectException(I18nSupport.getMessage("error.611.invite_info_required"));
         }
         if (tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
-            throw new ObjectException("用户代码和租户代码不能为空");
+            throw new ObjectException(I18nSupport.getMessage("error.611.invite_info_incomplete"));
         }
-        tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
+        if(SecurityMetadata.isTenantUser(tenantMemberApply.getTopUnit(), tenantMemberApply.getUserCode())){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.user_already_join_tenant"));
+        }
 
+        tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
         tenantMemberApply.setApplyTime(DatetimeOpt.currentUtilDate());
         tenantMemberApply.setApplyType("T");
         tenantMemberApply.setApplyState("A");
@@ -284,7 +291,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Override
     public void cancelInviteUserJoinTenant(TenantMemberApply tenantMemberApply) {
         if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
-            throw new ObjectException("邀请信息不完整");
+            throw new ObjectException(I18nSupport.getMessage("error.611.invite_info_incomplete"));
         }
         TenantMemberApply existApply = tenantMemberApplyDao.getObjectById(tenantMemberApply);
         assert "T".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
@@ -296,11 +303,11 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Override
     public void acceptUserApplyJoinTenant(TenantMemberApply tenantMemberApply) {
         if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
-            throw new ObjectException("申请记录不存在");
+            throw new ObjectException(I18nSupport.getMessage("error.604.apply_record_not_found"));
         }
         TenantMemberApply existApply = tenantMemberApplyDao.getObjectById(tenantMemberApply);
         if (existApply == null) {
-            throw new ObjectException("申请记录不存在");
+            throw new ObjectException(I18nSupport.getMessage("error.604.apply_record_not_found"));
         }
         tenantManager.assertCanCreateResource(tenantMemberApply.getTopUnit(), "U");
         assert "U".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
@@ -318,7 +325,7 @@ public class OrganizeManagerImpl implements OrganizeManager {
     @Override
     public void rejectUserApplyJoinTenant(TenantMemberApply tenantMemberApply) {
         if (tenantMemberApply == null || tenantMemberApply.getUserCode() == null || tenantMemberApply.getTopUnit() == null) {
-            throw new ObjectException("邀请信息不完整");
+            throw new ObjectException(I18nSupport.getMessage("error.611.invite_info_incomplete"));
         }
         TenantMemberApply existApply = tenantMemberApplyDao.getObjectById(tenantMemberApply);
         assert "U".equals(existApply.getApplyType()) && "A".equals(existApply.getApplyState());
