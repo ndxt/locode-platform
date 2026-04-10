@@ -53,9 +53,10 @@ public class FlowDefineController extends BaseController {
     @GetMapping("/module/{moduleId}")
     @WrapUpResponseBody
     public PageQueryResult<Object> listFlowByModule(
-            @PathVariable String moduleId, PageDesc pageDesc, HttpServletRequest request) {
+            @PathVariable String moduleId,
+            String flowName, PageDesc pageDesc, HttpServletRequest request) {
         FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
-        JSONArray listObjects = flowDefine.listFlowByModule(moduleId, pageDesc);
+        JSONArray listObjects = flowDefine.listFlowByModule(moduleId, flowName, pageDesc);
         return PageQueryResult.createJSONArrayResult(listObjects, pageDesc);
     }
 

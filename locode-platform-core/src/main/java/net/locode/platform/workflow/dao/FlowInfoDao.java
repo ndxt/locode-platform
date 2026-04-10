@@ -9,6 +9,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.PageDesc;
+import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
@@ -90,12 +91,20 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
         return this.listObjectsByFilter(sql, new Object[] {moduleId}, "f");
     }
 
-    public JSONArray listFlowViewByModule(String moduleId, PageDesc pageDesc) {
+    public JSONArray listFlowViewByModule(String moduleId, String flowName, PageDesc pageDesc) {
+        if(StringUtils.isBlank(flowName)) {
+            return DatabaseOptUtils.listObjectsBySqlAsJson(this,
+                    "select flow_code, flow_version, FLOW_NAME, FLOW_STATE, IS_DELETED, FLOW_DESC, " +
+                            "last_updator, last_update_time from f_flow_define " +
+                            "where module_id = ? and IS_DELETED = 'F' and flow_version = 0 order by last_update_time desc",
+                    new Object[]{moduleId}, pageDesc);
+        }
         return DatabaseOptUtils.listObjectsBySqlAsJson(this,
                 "select flow_code, flow_version, FLOW_NAME, FLOW_STATE, IS_DELETED, FLOW_DESC, " +
                         "last_updator, last_update_time from f_flow_define " +
-                        "where module_id = ? and flow_version = 0 order by last_update_time desc",
-                new Object[]{moduleId}, pageDesc);
+                        "where module_id = ? and IS_DELETED = 'F' and FLOW_NAME like ?" +
+                        " and flow_version = 0 order by last_update_time desc",
+                new Object[]{moduleId, QueryUtils.getMatchString(flowName)}, pageDesc);
     }
 
     public JSONArray listFlowMapByModules(Set<String> moduleIds) {

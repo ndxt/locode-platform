@@ -143,7 +143,7 @@ public interface FlowDefine {
      * @param moduleId 业务id
      * @return 流程列表
      */
-    JSONArray listFlowByModule(String moduleId, PageDesc pageDesc);
+    JSONArray listFlowByModule(String moduleId, String flowName, PageDesc pageDesc);
 
     /**
      * 根据已知的流程业务，用于 下拉框选择，所以要包括通用模块的流程

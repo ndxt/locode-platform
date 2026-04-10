@@ -62,8 +62,8 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    public JSONArray listFlowByModule(String moduleId, PageDesc pageDesc) {
-        return flowInfoDao.listFlowViewByModule(moduleId, pageDesc);
+    public JSONArray listFlowByModule(String moduleId, String flowName, PageDesc pageDesc) {
+        return flowInfoDao.listFlowViewByModule(moduleId, flowName, pageDesc);
     }
 
     @Override

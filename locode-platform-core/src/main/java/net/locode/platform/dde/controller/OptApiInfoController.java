@@ -21,6 +21,7 @@ import net.locode.platform.framework.controller.ResourceBaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,6 +102,18 @@ public class OptApiInfoController extends ResourceBaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         optApiDraft.setLastUpdator(currentUser.getUserCode());
         return optApiInfoManager.updateOptApiDraft(optApiDraft);
+    }
+
+    @Operation(summary = "根据API草稿信息", description = "根据API草稿信息")
+    @Parameter(name = "optApiId", description = "API_ID", required = true)
+    @GetMapping("/draft/{optApiId}")
+    @WrapUpResponseBody
+    public OptApiDraft getOptApiDraft(@PathVariable String optApiId, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
+        SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
+                optApiDraft.getApplicationId(), currentUser.getUserCode());
+        return optApiDraft;
     }
 
     @Operation(summary = "发布API草稿", description = "将草稿发布为正式API")
