@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Download, GitCompareArrows, Upload, X } from 'lucide-react';
-import type { DatabaseCompareResult, SchemaStatus, TableCompareState } from '../types';
+import type { DatabaseCompareResult, DisplaySchemaStatus, SchemaStatus, TableCompareState } from '../types';
 import '../styles/er.css';
 
 export interface DiffOverviewDrawerProps {
@@ -20,13 +20,16 @@ export interface DiffOverviewDrawerProps {
 
 const FILTER_OPTIONS: Array<{ value: SchemaStatus; label: string }> = [
   { value: 'synced', label: '已同步' },
-  { value: 'remote_only', label: '真实库仅有' },
+  { value: 'remote_only', label: '远端缺失' },
   { value: 'local_only', label: 'ER仅有' },
   { value: 'different', label: '已差异' },
 ];
 
-function getStatusLabel(status: SchemaStatus) {
+function getStatusLabel(status: DisplaySchemaStatus | SchemaStatus) {
   switch (status) {
+    case 'deleted_intent':
+      return '主动删除';
+    case 'remote_missing':
     case 'remote_only':
       return '真实库仅有';
     case 'local_only':
@@ -135,7 +138,9 @@ export function DiffOverviewDrawer({
                 <div>
                   <div className="er-diff-drawer__card-title-row">
                     <strong className="er-diff-drawer__card-title">{table.tableName}</strong>
-                    <span className={`er-status-badge er-status-badge--${table.status}`}>{getStatusLabel(table.status)}</span>
+                    <span className={`er-status-badge er-status-badge--${table.displayStatus ?? table.status}`}>
+                      {getStatusLabel(table.displayStatus ?? table.status)}
+                    </span>
                   </div>
                   <div className="er-diff-drawer__card-meta">{getOriginLabel(table.source)}</div>
                 </div>
@@ -160,7 +165,9 @@ export function DiffOverviewDrawer({
                 {table.columns.map((column) => (
                   <div key={`${table.tableName}-${column.columnName}`} className="er-diff-drawer__column-row">
                     <span className="er-diff-drawer__column-name">{column.columnName}</span>
-                    <span className={`er-status-badge er-status-badge--${column.status}`}>{getStatusLabel(column.status)}</span>
+                    <span className={`er-status-badge er-status-badge--${column.displayStatus ?? column.status}`}>
+                      {getStatusLabel(column.displayStatus ?? column.status)}
+                    </span>
                   </div>
                 ))}
               </div>

@@ -3,6 +3,8 @@ import type {
   ColumnDef,
   DatabaseCompareResult,
   DatabaseERDocument,
+  DeleteIntentAction,
+  DisplaySchemaStatus,
   RemoteDatabaseSnapshot,
   RemoteTableSnapshot,
   SchemaStatus,
@@ -11,6 +13,28 @@ import type {
 } from './types';
 
 const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
+const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [
+  {
+    kind: 'column',
+    tableName: 'SALES_ORDER',
+    columnName: 'ORDER_STATUS',
+    action: 'delete',
+    timestamp: '2026-04-10T14:20:00.000Z',
+  },
+  {
+    kind: 'column',
+    tableName: 'EMPLOYEE',
+    columnName: 'LEGACY_EMP_NO',
+    action: 'delete',
+    timestamp: '2026-04-10T14:22:00.000Z',
+  },
+  {
+    kind: 'table',
+    tableName: 'ARCHIVE_LOG',
+    action: 'delete',
+    timestamp: '2026-04-10T14:25:00.000Z',
+  },
+];
 
 function cloneColumn(column: ColumnDef): ColumnDef {
   return {
@@ -52,6 +76,38 @@ function findColumn(columns: ColumnDef[], columnName: string) {
   return columns.find((column) => column.name === columnName);
 }
 
+function hasDeleteIntent(
+  actions: DeleteIntentAction[],
+  tableName: string,
+  columnName?: string,
+) {
+  if (columnName && actions.some((action) => (
+    action.action === 'delete'
+    && action.kind === 'table'
+    && action.tableName === tableName
+  ))) {
+    return true;
+  }
+  return actions.some((action) => (
+    action.action === 'delete'
+    && action.tableName === tableName
+    && action.kind === (columnName ? 'column' : 'table')
+    && (columnName ? action.columnName === columnName : true)
+  ));
+}
+
+function resolveDisplayStatus(
+  status: SchemaStatus,
+  actions: DeleteIntentAction[],
+  tableName: string,
+  columnName?: string,
+): DisplaySchemaStatus {
+  if (status !== 'remote_only') {
+    return status;
+  }
+  return hasDeleteIntent(actions, tableName, columnName) ? 'deleted_intent' : 'remote_missing';
+}
+
 function areColumnsEquivalent(localColumn: ColumnDef, remoteColumn: ColumnDef) {
   return localColumn.name === remoteColumn.name
     && localColumn.type === remoteColumn.type
@@ -67,6 +123,7 @@ function compareColumns(
   tableName: string,
   localColumns: ColumnDef[],
   remoteColumns: ColumnDef[],
+  deleteIntentActions: DeleteIntentAction[],
 ): ColumnCompareState[] {
   const seen = new Set<string>();
   const orderedNames = [
@@ -84,13 +141,15 @@ function compareColumns(
     const localColumn = findColumn(localColumns, columnName);
     const remoteColumn = findColumn(remoteColumns, columnName);
     if (localColumn && remoteColumn) {
+      const status = areColumnsEquivalent(localColumn, remoteColumn) ? 'synced' : 'different';
       return {
         tableName,
         columnName,
-        status: areColumnsEquivalent(localColumn, remoteColumn) ? 'synced' : 'different',
+        status,
         source: 'both',
         localColumn,
         remoteColumn,
+        displayStatus: resolveDisplayStatus(status, deleteIntentActions, tableName, columnName),
       };
     }
     if (localColumn) {
@@ -100,6 +159,7 @@ function compareColumns(
         status: 'local_only',
         source: 'local',
         localColumn,
+        displayStatus: 'local_only',
       };
     }
     return {
@@ -108,6 +168,7 @@ function compareColumns(
       status: 'remote_only',
       source: 'remote',
       remoteColumn: remoteColumn!,
+      displayStatus: resolveDisplayStatus('remote_only', deleteIntentActions, tableName, columnName),
     };
   });
 }
@@ -115,13 +176,20 @@ function compareColumns(
 function compareTable(
   localNode: TableNode | undefined,
   remoteTable: RemoteTableSnapshot | undefined,
+  deleteIntentActions: DeleteIntentAction[],
 ): TableCompareState {
   if (localNode && remoteTable) {
-    const columns = compareColumns(localNode.data.tableName, localNode.data.columns, remoteTable.columns);
+    const columns = compareColumns(
+      localNode.data.tableName,
+      localNode.data.columns,
+      remoteTable.columns,
+      deleteIntentActions,
+    );
     const status = columns.some((column) => column.status !== 'synced') ? 'different' : 'synced';
     return {
       tableName: localNode.data.tableName,
       status,
+      displayStatus: resolveDisplayStatus(status, deleteIntentActions, localNode.data.tableName),
       source: 'both',
       localNodeId: localNode.id,
       remoteTableId: remoteTable.id,
@@ -135,6 +203,7 @@ function compareTable(
     return {
       tableName: localNode.data.tableName,
       status: 'local_only',
+      displayStatus: 'local_only',
       source: 'local',
       localNodeId: localNode.id,
       ...(localNode.data.groupId ? { groupId: localNode.data.groupId } : {}),
@@ -144,42 +213,60 @@ function compareTable(
         status: 'local_only',
         source: 'local',
         localColumn: column,
+        displayStatus: 'local_only',
       })),
     };
   }
+  const remoteTableName = remoteTable?.tableName ?? 'UNKNOWN';
   return {
-    tableName: remoteTable?.tableName ?? 'UNKNOWN',
+    tableName: remoteTableName,
     status: 'remote_only',
+    displayStatus: resolveDisplayStatus('remote_only', deleteIntentActions, remoteTableName),
     source: 'remote',
     ...(remoteTable?.id ? { remoteTableId: remoteTable.id } : {}),
     ...(remoteTable?.groupId ? { groupId: remoteTable.groupId } : {}),
     columns: (remoteTable?.columns ?? []).map((column) => ({
-      tableName: remoteTable?.tableName ?? 'UNKNOWN',
+      tableName: remoteTableName,
       columnName: column.name,
       status: 'remote_only',
       source: 'remote',
       remoteColumn: column,
+      displayStatus: resolveDisplayStatus('remote_only', deleteIntentActions, remoteTableName, column.name),
     })),
   };
 }
 
-function createRemoteOnlyTable(): RemoteTableSnapshot {
-  return {
-    id: 'remote-table-location',
-    tableName: 'LOCATION',
-    groupId: 'group-trade',
-    position: { x: 1120, y: 520 },
-    columns: [
-      { name: 'LOCATION_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '地区主键' },
-      { name: 'LOCATION_NAME', type: 'VARCHAR(120)', notNull: true, comment: '地区名称' },
-      { name: 'COUNTRY_CODE', type: 'VARCHAR(8)', comment: '国家编码' },
-    ],
-  };
+function createRemoteOnlyTables(): RemoteTableSnapshot[] {
+  return [
+    {
+      id: 'remote-table-location',
+      tableName: 'LOCATION',
+      groupId: 'group-trade',
+      position: { x: 1120, y: 520 },
+      columns: [
+        { name: 'LOCATION_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '地区主键' },
+        { name: 'LOCATION_NAME', type: 'VARCHAR(120)', notNull: true, comment: '地区名称' },
+        { name: 'COUNTRY_CODE', type: 'VARCHAR(8)', comment: '国家编码' },
+      ],
+    },
+    {
+      id: 'remote-table-archive-log',
+      tableName: 'ARCHIVE_LOG',
+      groupId: 'group-trade',
+      position: { x: 1120, y: 700 },
+      columns: [
+        { name: 'ARCHIVE_LOG_ID', type: 'INT', isPrimaryKey: true, notNull: true, comment: '归档日志主键' },
+        { name: 'ORDER_ID', type: 'INT', isForeignKey: true, comment: '关联订单' },
+        { name: 'ARCHIVED_AT', type: 'DATETIME', notNull: true, comment: '归档时间' },
+      ],
+    },
+  ];
 }
 
 function resolveRemoteProjectionPosition(
   document: DatabaseERDocument,
   remoteTable: RemoteTableSnapshot,
+  placementIndex: number,
 ): { x: number; y: number } {
   const siblingNodes = document.nodes.filter((node) => (
     node.data.groupId === remoteTable.groupId
@@ -194,7 +281,7 @@ function resolveRemoteProjectionPosition(
 
   return {
     x: maxX + 360,
-    y: maxY,
+    y: maxY + placementIndex * 170,
   };
 }
 
@@ -211,6 +298,7 @@ function buildMockRemoteTable(tableName: string, node: TableNode): RemoteTableSn
         { name: 'JOB_ID', type: 'INT', isForeignKey: true, comment: '关联岗位' },
         { name: 'DEPARTMENT_ID', type: 'INT', isForeignKey: true, comment: '所属部门' },
         { name: 'PHONE_EXT', type: 'VARCHAR(12)', comment: '分机号' },
+        { name: 'LEGACY_EMP_NO', type: 'VARCHAR(24)', comment: '历史工号' },
       ],
     };
   }
@@ -222,6 +310,7 @@ function buildMockRemoteTable(tableName: string, node: TableNode): RemoteTableSn
         { name: 'CUSTOMER_ID', type: 'INT', isForeignKey: true, comment: '下单客户' },
         { name: 'ORDER_AMOUNT', type: 'DECIMAL(12,2)', comment: '订单金额' },
         { name: 'ORDER_STATUS', type: 'VARCHAR(20)', comment: '订单状态' },
+        { name: 'PAYMENT_CHANNEL', type: 'VARCHAR(30)', comment: '支付渠道' },
       ],
     };
   }
@@ -237,7 +326,7 @@ export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDa
     .map((node) => buildMockRemoteTable(node.data.tableName, node))
     .filter((table): table is RemoteTableSnapshot => Boolean(table));
 
-  remoteTables.push(createRemoteOnlyTable());
+  remoteTables.push(...createRemoteOnlyTables());
 
   return {
     id: `${document.id}-remote`,
@@ -293,16 +382,20 @@ export function compareDatabaseSchemas(
   document: DatabaseERDocument,
   remoteSnapshot: RemoteDatabaseSnapshot,
 ): DatabaseCompareResult {
+  const deleteIntentActions = MOCK_DELETE_INTENT_ACTIONS.map((action) => ({ ...action }));
   const localMap = new Map(document.nodes.map((node) => [node.data.tableName, node]));
   const remoteMap = new Map(remoteSnapshot.tables.map((table) => [table.tableName, table]));
   const tableNames = Array.from(new Set([...localMap.keys(), ...remoteMap.keys()]));
-  const tables = tableNames.map((tableName) => compareTable(localMap.get(tableName), remoteMap.get(tableName)));
+  const tables = tableNames.map((tableName) => (
+    compareTable(localMap.get(tableName), remoteMap.get(tableName), deleteIntentActions)
+  ));
   return {
     scannedAt: new Date().toISOString(),
     remoteSnapshot,
     tables,
     pullPreview: buildPullPreview(tables),
     pushPreview: buildPushPreview(tables),
+    deleteIntentActions,
   };
 }
 
@@ -332,6 +425,7 @@ export function buildDisplayNodes(
       displayColumns.push({
         ...cloneColumn(baseColumn),
         schemaStatus: columnState.status,
+        displayStatus: columnState.displayStatus ?? resolveDisplayStatus(columnState.status, compareResult.deleteIntentActions, tableState?.tableName ?? node.data.tableName, columnState.columnName),
         ...(localColumn ? {} : { isProjected: true }),
       });
     }
@@ -341,18 +435,21 @@ export function buildDisplayNodes(
       data: {
         ...node.data,
         schemaStatus: tableState?.status ?? 'synced',
+        displayStatus: tableState?.displayStatus ?? 'synced',
         statusOrigin: tableState?.source ?? 'both',
         columns: displayColumns.length > 0
           ? displayColumns
           : node.data.columns.map((column) => ({
               ...column,
               schemaStatus: 'synced' as SchemaStatus,
+              displayStatus: 'synced' as DisplaySchemaStatus,
             })),
       },
     };
   });
 
   const remoteOnlyNodes: TableNode[] = [];
+  const projectionCountByGroup = new Map<string, number>();
   for (const table of compareResult.tables) {
     if (table.status !== 'remote_only') {
       continue;
@@ -361,20 +458,25 @@ export function buildDisplayNodes(
     if (!remoteTable) {
       continue;
     }
+    const groupKey = remoteTable.groupId ?? '__ungrouped__';
+    const placementIndex = projectionCountByGroup.get(groupKey) ?? 0;
+    projectionCountByGroup.set(groupKey, placementIndex + 1);
     remoteOnlyNodes.push({
       id: getRemoteProjectionNodeId(table.tableName),
       type: 'table',
-      position: resolveRemoteProjectionPosition(document, remoteTable),
-      draggable: false,
+      position: resolveRemoteProjectionPosition(document, remoteTable, placementIndex),
+      style: { visibility: 'visible' },
       data: {
         tableName: remoteTable.tableName,
         ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),
         schemaStatus: 'remote_only',
+        displayStatus: table.displayStatus ?? 'remote_missing',
         statusOrigin: 'remote',
         isRemoteProjection: true,
         columns: remoteTable.columns.map((column) => ({
           ...cloneColumn(column),
           schemaStatus: 'remote_only' as SchemaStatus,
+          displayStatus: table.columns.find((item) => item.columnName === column.name)?.displayStatus ?? 'remote_missing',
           isProjected: true,
         })),
       },

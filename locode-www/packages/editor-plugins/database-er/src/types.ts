@@ -4,6 +4,20 @@ export type SyncState = 'added' | 'modified' | 'deleted' | 'synced';
 export type RelationType = '1:1' | '1:N' | 'N:1' | 'N:N';
 export type DatabaseType = 'generic' | 'mysql' | 'oracle' | 'postgresql' | 'sqlserver';
 export type SchemaStatus = 'synced' | 'remote_only' | 'local_only' | 'different';
+export type DisplaySchemaStatus =
+  | 'synced'
+  | 'local_only'
+  | 'different'
+  | 'deleted_intent'
+  | 'remote_missing';
+
+export interface DeleteIntentAction {
+  kind: 'table' | 'column';
+  tableName: string;
+  columnName?: string;
+  action: 'delete';
+  timestamp?: string;
+}
 
 export interface ColumnDef {
   name: string;
@@ -16,6 +30,7 @@ export interface ColumnDef {
   defaultValue?: string;
   syncState?: SyncState;
   schemaStatus?: SchemaStatus;
+  displayStatus?: DisplaySchemaStatus;
   isProjected?: boolean;
 }
 
@@ -25,6 +40,7 @@ export interface TableNodeData extends Record<string, unknown> {
   groupId?: string;
   syncState?: SyncState;
   schemaStatus?: SchemaStatus;
+  displayStatus?: DisplaySchemaStatus;
   statusOrigin?: 'remote' | 'local' | 'both';
   isRemoteProjection?: boolean;
   highlightedColumnName?: string | null;
@@ -76,6 +92,7 @@ export interface ColumnCompareState {
   source: 'remote' | 'local' | 'both';
   localColumn?: ColumnDef;
   remoteColumn?: ColumnDef;
+  displayStatus?: DisplaySchemaStatus;
 }
 
 export interface TableCompareState {
@@ -86,6 +103,7 @@ export interface TableCompareState {
   remoteTableId?: string;
   groupId?: string;
   columns: ColumnCompareState[];
+  displayStatus?: DisplaySchemaStatus;
 }
 
 export interface DatabaseCompareResult {
@@ -94,6 +112,7 @@ export interface DatabaseCompareResult {
   tables: TableCompareState[];
   pullPreview: string[];
   pushPreview: string[];
+  deleteIntentActions: DeleteIntentAction[];
 }
 
 export interface DatabaseERDocument {

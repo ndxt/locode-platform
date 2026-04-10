@@ -25,16 +25,21 @@
   --er-status-different-header-bg: #f59e0b;
   --er-status-different-header-border: #d97706;
   --er-status-different-header-text: #fffaf0;
-  --er-status-remote-only-header-bg: #ef4444;
-  --er-status-remote-only-header-border: #dc2626;
-  --er-status-remote-only-header-text: #fff5f5;
+  --er-status-deleted-intent-header-bg: #ef4444;
+  --er-status-deleted-intent-header-border: #dc2626;
+  --er-status-deleted-intent-header-text: #fff5f5;
+  --er-status-remote-missing-header-bg: #94a3b8;
+  --er-status-remote-missing-header-border: #64748b;
+  --er-status-remote-missing-header-text: #f8fafc;
   --er-status-local-only-bg: rgba(220, 252, 231, 0.92);
   --er-status-local-only-text: #15803d;
   --er-status-different-bg: rgba(254, 243, 199, 0.96);
   --er-status-different-text: #b45309;
-  --er-status-remote-only-bg: rgba(254, 226, 226, 0.96);
-  --er-status-remote-only-text: #b91c1c;
-  --er-status-remote-only-text-decoration: rgba(185, 28, 28, 0.9);
+  --er-status-deleted-intent-bg: rgba(254, 226, 226, 0.96);
+  --er-status-deleted-intent-text: #b91c1c;
+  --er-status-deleted-intent-text-decoration: rgba(185, 28, 28, 0.9);
+  --er-status-remote-missing-bg: rgba(241, 245, 249, 0.96);
+  --er-status-remote-missing-text: #64748b;
   --er-node-row-foreign-text: #0f172a;
   --er-node-row-foreign-type: #64748b;
   --er-node-icon-primary: #b0891f;
@@ -100,16 +105,21 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   --er-status-different-header-bg: #d97706;
   --er-status-different-header-border: #b45309;
   --er-status-different-header-text: #fff6e8;
-  --er-status-remote-only-header-bg: #dc2626;
-  --er-status-remote-only-header-border: #b91c1c;
-  --er-status-remote-only-header-text: #fff1f1;
+  --er-status-deleted-intent-header-bg: #dc2626;
+  --er-status-deleted-intent-header-border: #b91c1c;
+  --er-status-deleted-intent-header-text: #fff1f1;
+  --er-status-remote-missing-header-bg: #556173;
+  --er-status-remote-missing-header-border: #475569;
+  --er-status-remote-missing-header-text: #f8fafc;
   --er-status-local-only-bg: rgba(20, 83, 45, 0.4);
   --er-status-local-only-text: #bbf7d0;
   --er-status-different-bg: rgba(120, 53, 15, 0.44);
   --er-status-different-text: #fde68a;
-  --er-status-remote-only-bg: rgba(127, 29, 29, 0.45);
-  --er-status-remote-only-text: #fecaca;
-  --er-status-remote-only-text-decoration: rgba(254, 202, 202, 0.86);
+  --er-status-deleted-intent-bg: rgba(127, 29, 29, 0.45);
+  --er-status-deleted-intent-text: #fecaca;
+  --er-status-deleted-intent-text-decoration: rgba(254, 202, 202, 0.86);
+  --er-status-remote-missing-bg: rgba(71, 85, 105, 0.36);
+  --er-status-remote-missing-text: #cbd5e1;
   --er-node-row-foreign-text: #e7ebf2;
   --er-node-row-foreign-type: #a9b1c0;
   --er-node-icon-primary: #d0b14f;
@@ -166,24 +176,28 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
     transform 0.16s ease;
 }
 
-.er-table-node--schema-synced {
+.er-table-node--display-synced {
   border-color: var(--er-status-synced-header-border);
 }
 
-.er-table-node--schema-local_only {
+.er-table-node--display-local_only {
   border-color: var(--er-status-local-only-header-border);
 }
 
-.er-table-node--schema-different {
+.er-table-node--display-different {
   border-color: var(--er-status-different-header-border);
 }
 
-.er-table-node--schema-remote_only {
-  border-color: var(--er-status-remote-only-header-border);
+.er-table-node--display-deleted_intent {
+  border-color: var(--er-status-deleted-intent-header-border);
+}
+
+.er-table-node--display-remote_missing {
+  border-color: var(--er-status-remote-missing-header-border);
 }
 
 .er-table-node--remote-projection {
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--er-status-remote-only-header-border) 10%, transparent);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--er-status-remote-missing-header-border) 10%, transparent);
 }
 
 .er-table-node--selected {
@@ -203,32 +217,42 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   border-bottom: 1px solid var(--er-node-header-border);
 }
 
-.er-table-node--schema-synced .er-table-node__header {
+.er-table-node--display-synced .er-table-node__header {
   background: var(--er-status-synced-header-bg);
   color: var(--er-status-synced-header-text);
   border-bottom-color: var(--er-status-synced-header-border);
 }
 
-.er-table-node--schema-local_only .er-table-node__header {
+.er-table-node--display-local_only .er-table-node__header {
   background: var(--er-status-local-only-header-bg);
   color: var(--er-status-local-only-header-text);
   border-bottom-color: var(--er-status-local-only-header-border);
 }
 
-.er-table-node--schema-different .er-table-node__header {
+.er-table-node--display-different .er-table-node__header {
   background: var(--er-status-different-header-bg);
   color: var(--er-status-different-header-text);
   border-bottom-color: var(--er-status-different-header-border);
 }
 
-.er-table-node--schema-remote_only .er-table-node__header {
-  background: var(--er-status-remote-only-header-bg);
-  color: var(--er-status-remote-only-header-text);
-  border-bottom-color: var(--er-status-remote-only-header-border);
+.er-table-node--display-deleted_intent .er-table-node__header {
+  background: var(--er-status-deleted-intent-header-bg);
+  color: var(--er-status-deleted-intent-header-text);
+  border-bottom-color: var(--er-status-deleted-intent-header-border);
 }
 
-.er-table-node--schema-remote_only .er-table-node__body {
-  background: color-mix(in srgb, var(--er-status-remote-only-bg) 20%, var(--er-node-bg));
+.er-table-node--display-remote_missing .er-table-node__header {
+  background: var(--er-status-remote-missing-header-bg);
+  color: var(--er-status-remote-missing-header-text);
+  border-bottom-color: var(--er-status-remote-missing-header-border);
+}
+
+.er-table-node--display-deleted_intent .er-table-node__body {
+  background: color-mix(in srgb, var(--er-status-deleted-intent-bg) 20%, var(--er-node-bg));
+}
+
+.er-table-node--display-remote_missing .er-table-node__body {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 26%, var(--er-node-bg));
 }
 
 .er-table-node__header-main,
@@ -260,7 +284,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-node__icon--local_only,
 .er-table-node__icon--different,
-.er-table-node__icon--remote_only {
+.er-table-node__icon--deleted_intent,
+.er-table-node__icon--remote_missing {
   color: inherit;
 }
 
@@ -331,17 +356,27 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: var(--er-node-row-primary-bg);
 }
 
-.er-table-node__row--schema-remote_only {
+.er-table-node__row--display-deleted_intent {
   background:
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--er-status-remote-only-text) 82%, transparent) 0 3px,
+      color-mix(in srgb, var(--er-status-deleted-intent-text) 82%, transparent) 0 3px,
       transparent 3px
     ),
-    color-mix(in srgb, var(--er-status-remote-only-bg) 84%, var(--er-node-bg));
+    color-mix(in srgb, var(--er-status-deleted-intent-bg) 84%, var(--er-node-bg));
 }
 
-.er-table-node__row--schema-local_only {
+.er-table-node__row--display-remote_missing {
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--er-status-remote-missing-text) 82%, transparent) 0 3px,
+      transparent 3px
+    ),
+    color-mix(in srgb, var(--er-status-remote-missing-bg) 88%, var(--er-node-bg));
+}
+
+.er-table-node__row--display-local_only {
   background:
     linear-gradient(
       90deg,
@@ -351,7 +386,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
     color-mix(in srgb, var(--er-status-local-only-bg) 84%, var(--er-node-bg));
 }
 
-.er-table-node__row--schema-different {
+.er-table-node__row--display-different {
   background:
     linear-gradient(
       90deg,
@@ -380,18 +415,29 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: var(--er-node-row-foreign-bg-highlighted);
 }
 
-.er-table-node__row--schema-remote_only.er-table-node__row--highlighted {
+.er-table-node__row--display-deleted_intent.er-table-node__row--highlighted {
   background:
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--er-status-remote-only-text) 88%, transparent) 0 3px,
+      color-mix(in srgb, var(--er-status-deleted-intent-text) 88%, transparent) 0 3px,
       transparent 3px
     ),
-    color-mix(in srgb, var(--er-status-remote-only-bg) 92%, var(--er-node-bg));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-remote-only-text) 18%, transparent);
+    color-mix(in srgb, var(--er-status-deleted-intent-bg) 92%, var(--er-node-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-deleted-intent-text) 18%, transparent);
 }
 
-.er-table-node__row--schema-local_only.er-table-node__row--highlighted {
+.er-table-node__row--display-remote_missing.er-table-node__row--highlighted {
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--er-status-remote-missing-text) 90%, transparent) 0 3px,
+      transparent 3px
+    ),
+    color-mix(in srgb, var(--er-status-remote-missing-bg) 94%, var(--er-node-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-remote-missing-text) 18%, transparent);
+}
+
+.er-table-node__row--display-local_only.er-table-node__row--highlighted {
   background:
     linear-gradient(
       90deg,
@@ -402,7 +448,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-local-only-text) 18%, transparent);
 }
 
-.er-table-node__row--schema-different.er-table-node__row--highlighted {
+.er-table-node__row--display-different.er-table-node__row--highlighted {
   background:
     linear-gradient(
       90deg,
@@ -413,42 +459,56 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-different-text) 22%, transparent);
 }
 
-.er-table-node__row--schema-remote_only .er-table-node__col-name,
-.er-table-node__row--schema-remote_only .er-table-node__col-type {
-  color: color-mix(in srgb, var(--er-status-remote-only-text) 78%, var(--er-node-body-text));
+.er-table-node__row--display-deleted_intent .er-table-node__col-name,
+.er-table-node__row--display-deleted_intent .er-table-node__col-type,
+.er-table-node__row--display-deleted_intent.er-table-node__row--foreign .er-table-node__col-name,
+.er-table-node__row--display-deleted_intent.er-table-node__row--foreign .er-table-node__col-type {
+  color: color-mix(in srgb, var(--er-status-deleted-intent-text) 78%, var(--er-node-body-text));
   text-decoration: line-through;
-  text-decoration-color: var(--er-status-remote-only-text-decoration);
+  text-decoration-color: var(--er-status-deleted-intent-text-decoration);
   text-decoration-thickness: 1px;
 }
 
-.er-table-node__row--schema-local_only .er-table-node__col-name,
-.er-table-node__row--schema-local_only .er-table-node__col-type,
-.er-table-node__row--schema-local_only.er-table-node__row--foreign .er-table-node__col-name,
-.er-table-node__row--schema-local_only.er-table-node__row--foreign .er-table-node__col-type {
+.er-table-node__row--display-remote_missing .er-table-node__col-name,
+.er-table-node__row--display-remote_missing .er-table-node__col-type,
+.er-table-node__row--display-remote_missing.er-table-node__row--foreign .er-table-node__col-name,
+.er-table-node__row--display-remote_missing.er-table-node__row--foreign .er-table-node__col-type {
+  color: color-mix(in srgb, var(--er-status-remote-missing-text) 86%, var(--er-node-body-text));
+}
+
+.er-table-node__row--display-local_only .er-table-node__col-name,
+.er-table-node__row--display-local_only .er-table-node__col-type,
+.er-table-node__row--display-local_only.er-table-node__row--foreign .er-table-node__col-name,
+.er-table-node__row--display-local_only.er-table-node__row--foreign .er-table-node__col-type {
   color: color-mix(in srgb, var(--er-status-local-only-text) 74%, var(--er-node-body-text));
   font-weight: 700;
 }
 
-.er-table-node__row--schema-different .er-table-node__col-name,
-.er-table-node__row--schema-different .er-table-node__col-type,
-.er-table-node__row--schema-different.er-table-node__row--foreign .er-table-node__col-name,
-.er-table-node__row--schema-different.er-table-node__row--foreign .er-table-node__col-type {
+.er-table-node__row--display-different .er-table-node__col-name,
+.er-table-node__row--display-different .er-table-node__col-type,
+.er-table-node__row--display-different.er-table-node__row--foreign .er-table-node__col-name,
+.er-table-node__row--display-different.er-table-node__row--foreign .er-table-node__col-type {
   color: color-mix(in srgb, var(--er-status-different-text) 82%, var(--er-node-body-text));
   font-weight: 700;
 }
 
-.er-table-node__row--schema-remote_only .er-table-node__col-icon,
-.er-table-node__row--schema-remote_only .er-table-node__col-dot {
-  color: var(--er-status-remote-only-text);
+.er-table-node__row--display-deleted_intent .er-table-node__col-icon,
+.er-table-node__row--display-deleted_intent .er-table-node__col-dot {
+  color: var(--er-status-deleted-intent-text);
 }
 
-.er-table-node__row--schema-local_only .er-table-node__col-icon,
-.er-table-node__row--schema-local_only .er-table-node__col-dot {
+.er-table-node__row--display-remote_missing .er-table-node__col-icon,
+.er-table-node__row--display-remote_missing .er-table-node__col-dot {
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-table-node__row--display-local_only .er-table-node__col-icon,
+.er-table-node__row--display-local_only .er-table-node__col-dot {
   color: var(--er-status-local-only-text);
 }
 
-.er-table-node__row--schema-different .er-table-node__col-icon,
-.er-table-node__row--schema-different .er-table-node__col-dot {
+.er-table-node__row--display-different .er-table-node__col-icon,
+.er-table-node__row--display-different .er-table-node__col-dot {
   color: var(--er-status-different-text);
 }
 
@@ -563,6 +623,10 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   position: relative;
   width: 100%;
   height: 100%;
+}
+
+.er-canvas .react-flow__node[data-id^='__remote_projection__'] {
+  visibility: visible !important;
 }
 
 .er-canvas .react-flow__background,
@@ -935,6 +999,50 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
+}
+
+.er-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--er-hud-border);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.er-status-badge--synced {
+  background: color-mix(in srgb, var(--er-status-synced-header-bg) 10%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-synced-header-border) 28%, transparent);
+  color: var(--er-status-synced-header-border);
+}
+
+.er-status-badge--local_only {
+  background: color-mix(in srgb, var(--er-status-local-only-bg) 94%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-local-only-text) 28%, transparent);
+  color: var(--er-status-local-only-text);
+}
+
+.er-status-badge--different {
+  background: color-mix(in srgb, var(--er-status-different-bg) 96%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-different-text) 28%, transparent);
+  color: var(--er-status-different-text);
+}
+
+.er-status-badge--deleted_intent {
+  background: color-mix(in srgb, var(--er-status-deleted-intent-bg) 96%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-deleted-intent-text) 28%, transparent);
+  color: var(--er-status-deleted-intent-text);
+}
+
+.er-status-badge--remote_missing,
+.er-status-badge--remote_only {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 98%, transparent);
+  border-color: color-mix(in srgb, var(--er-status-remote-missing-text) 28%, transparent);
+  color: var(--er-status-remote-missing-text);
 }
 
 /* Sidebar Styling */

@@ -25,7 +25,14 @@ describe('database compare helpers', () => {
     const displayNodes = buildDisplayNodes(document, compareResult);
 
     expect(displayNodes.some((node) => (
-      node.data.tableName === 'LOCATION' && node.data.schemaStatus === 'remote_only'
+      node.data.tableName === 'LOCATION'
+      && node.data.schemaStatus === 'remote_only'
+      && node.data.displayStatus === 'remote_missing'
+    ))).toBe(true);
+    expect(displayNodes.some((node) => (
+      node.data.tableName === 'ARCHIVE_LOG'
+      && node.data.schemaStatus === 'remote_only'
+      && node.data.displayStatus === 'deleted_intent'
     ))).toBe(true);
   });
 
@@ -63,16 +70,25 @@ describe('database compare helpers', () => {
     const displayNodes = buildDisplayNodes(document, compareResult);
     const salesOrder = displayNodes.find((node) => node.data.tableName === 'SALES_ORDER');
     const employee = displayNodes.find((node) => node.data.tableName === 'EMPLOYEE');
+    const archiveLog = displayNodes.find((node) => node.data.tableName === 'ARCHIVE_LOG');
 
     const orderStatus = salesOrder?.data.columns.find((column) => column.name === 'ORDER_STATUS');
+    const paymentChannel = salesOrder?.data.columns.find((column) => column.name === 'PAYMENT_CHANNEL');
     const phoneExt = employee?.data.columns.find((column) => column.name === 'PHONE_EXT');
+    const legacyEmpNo = employee?.data.columns.find((column) => column.name === 'LEGACY_EMP_NO');
 
     expect(orderStatus).toBeDefined();
     expect(orderStatus?.schemaStatus).toBe('remote_only');
+    expect(orderStatus?.displayStatus).toBe('deleted_intent');
     expect(orderStatus?.isProjected).toBe(true);
+    expect(paymentChannel?.displayStatus).toBe('remote_missing');
     expect(phoneExt).toBeDefined();
     expect(phoneExt?.schemaStatus).toBe('remote_only');
+    expect(phoneExt?.displayStatus).toBe('remote_missing');
     expect(phoneExt?.isProjected).toBe(true);
+    expect(legacyEmpNo?.displayStatus).toBe('deleted_intent');
+    expect(archiveLog?.data.displayStatus).toBe('deleted_intent');
+    expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'deleted_intent')).toBe(true);
   });
 
   it('pull merges remote-only fields while keeping local-only fields', () => {

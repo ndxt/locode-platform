@@ -1,6 +1,17 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { CircleAlert, CircleCheck, Download, GitCompareArrows, Key, LayoutGrid, Plus, Trash2, Upload } from 'lucide-react';
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleMinus,
+  Download,
+  GitCompareArrows,
+  Key,
+  LayoutGrid,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { ColumnDef, TableNode as TypedTableNode } from '../types';
 import '../styles/er.css';
 
@@ -22,8 +33,8 @@ function getColumnRoleClass(column: ColumnDef) {
 
 function getRowClassName(column: ColumnDef) {
   const classes = ['er-table-node__row'];
-  if (column.schemaStatus) {
-    classes.push(`er-table-node__row--schema-${column.schemaStatus}`);
+  if (column.displayStatus) {
+    classes.push(`er-table-node__row--display-${column.displayStatus}`);
   }
   if (column.isPrimaryKey) {
     classes.push('er-table-node__row--primary');
@@ -37,16 +48,18 @@ function getRowClassName(column: ColumnDef) {
   return classes.join(' ');
 }
 
-function renderStatusIcon(status: TypedTableNode['data']['schemaStatus']) {
+function renderStatusIcon(status: TypedTableNode['data']['displayStatus']) {
   switch (status) {
     case 'synced':
       return <CircleCheck size={13} strokeWidth={2.4} />;
-    case 'remote_only':
-      return <Trash2 size={13} strokeWidth={2.15} />;
     case 'local_only':
       return <Plus size={13} strokeWidth={2.4} />;
     case 'different':
       return <CircleAlert size={13} strokeWidth={2.2} />;
+    case 'deleted_intent':
+      return <Trash2 size={13} strokeWidth={2.15} />;
+    case 'remote_missing':
+      return <CircleMinus size={13} strokeWidth={2.15} />;
     default:
       return <LayoutGrid size={12} strokeWidth={2.1} />;
   }
@@ -68,7 +81,7 @@ export function TableNode({
     <div
       className={[
         'er-table-node',
-        data.schemaStatus ? `er-table-node--schema-${data.schemaStatus}` : '',
+        data.displayStatus ? `er-table-node--display-${data.displayStatus}` : '',
         data.isRemoteProjection ? 'er-table-node--remote-projection' : '',
         selected ? 'er-table-node--selected' : '',
         data.syncState ? `er-table-node--sync-${data.syncState}` : '',
@@ -83,11 +96,11 @@ export function TableNode({
           <span
             className={[
               'er-table-node__icon',
-              data.schemaStatus ? `er-table-node__icon--${data.schemaStatus}` : '',
+              data.displayStatus ? `er-table-node__icon--${data.displayStatus}` : '',
             ].filter(Boolean).join(' ')}
             aria-hidden="true"
           >
-            {renderStatusIcon(data.schemaStatus)}
+            {renderStatusIcon(data.displayStatus)}
           </span>
           <span className="er-table-node__title">{data.tableName}</span>
         </div>
