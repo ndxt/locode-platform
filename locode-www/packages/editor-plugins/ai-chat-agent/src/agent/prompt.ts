@@ -8,6 +8,7 @@ function buildCommonConstraints(): string[] {
     `只能操作这些后缀的文件：${getSupportedDocSuffixes().join(', ')}`,
     '不要读取或修改正式 page/api/gateway 工程文件，范围仅限这些 txt shadow docs。',
     '直接回复用户时要简洁，不要输出内部笔记、自我提醒、元话术或隐藏推理。',
+    'modify_json 只适合修改明确存在的对象路径或数组索引路径；如果目标结构不确定或需要大块调整数组，优先使用 replace_json。',
   ];
 }
 

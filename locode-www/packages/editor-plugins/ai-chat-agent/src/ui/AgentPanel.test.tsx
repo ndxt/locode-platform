@@ -353,6 +353,50 @@ describe('AgentPanel', () => {
     expect(screen.queryByText(/^用户$/)).not.toBeInTheDocument();
   });
 
+  it('uses action-based waiting summaries instead of misleading step counts', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(async () => ({ name: 'orders' })),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => [
+          { label: 'orders.page.json.txt', rawValue: 'orders-page', path: 'db.orders-page' },
+        ]),
+      },
+    } satisfies PluginContext;
+    const responses = [
+      '<tool name="read_json">\n{"name":"orders.page.json.txt"}\n</tool>',
+      '<execution_plan>\n{"summary":"准备补订单页面。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"modify","docType":"page","fileName":"orders.page.json.txt","purpose":"补充页面字段","acceptanceCriteria":["页面字段已补充"]}]}\n</execution_plan>',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '补充订单页面字段' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('已读取 1 个文档，等待确认').length).toBeGreaterThan(0);
+    });
+
+    expect(screen.queryByText(/已完成 1 步/)).not.toBeInTheDocument();
+  });
+
   it('keeps legacy summary messages readable after session hydration', async () => {
     mockModelList();
 

@@ -7,7 +7,7 @@ import {
   LoaderCircle,
   PauseCircle,
 } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import MarkdownIt from 'markdown-it';
 import type {
   AgentAssistantTextMessage,
@@ -132,6 +132,32 @@ function PendingIndicator() {
   );
 }
 
+function ElapsedSecondsLabel({
+  startTimestamp,
+  mode,
+}: {
+  startTimestamp: number;
+  mode: 'waiting' | 'running';
+}) {
+  const [elapsedSeconds, setElapsedSeconds] = useState(() =>
+    Math.max(0, Math.floor((Date.now() - startTimestamp) / 1000)),
+  );
+
+  useEffect(() => {
+    setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startTimestamp) / 1000)));
+    const timer = window.setInterval(() => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startTimestamp) / 1000)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [startTimestamp]);
+
+  return (
+    <div className="mt-1 text-[11px] leading-4 text-text-secondary">
+      {mode === 'waiting' ? '已等待' : '已运行'} {elapsedSeconds}s
+    </div>
+  );
+}
+
 function AssistantMarkdown({ content }: { content: string }) {
   return (
     <div
@@ -249,6 +275,7 @@ function describeActorState(messages: ActorScopedMessage[]): {
   label: string;
   icon: ReactElement;
   waiting: boolean;
+  running: boolean;
 } {
   const latestActivity = [...messages]
     .reverse()
@@ -262,6 +289,7 @@ function describeActorState(messages: ActorScopedMessage[]): {
       label: '等待确认',
       icon: <PauseCircle size={14} className="text-amber-400" />,
       waiting: true,
+      running: false,
     };
   }
   if (latestActivity?.status === 'running' || latestThought?.phase === 'streaming') {
@@ -269,6 +297,7 @@ function describeActorState(messages: ActorScopedMessage[]): {
       label: '执行中',
       icon: <LoaderCircle size={14} className="animate-spin text-cyan-400" />,
       waiting: false,
+      running: true,
     };
   }
   if (latestActivity?.status === 'failed') {
@@ -276,6 +305,7 @@ function describeActorState(messages: ActorScopedMessage[]): {
       label: '失败',
       icon: <CircleAlert size={14} className="text-red-400" />,
       waiting: false,
+      running: false,
     };
   }
   if (latestActivity?.status === 'cancelled') {
@@ -283,12 +313,14 @@ function describeActorState(messages: ActorScopedMessage[]): {
       label: '已取消',
       icon: <CircleAlert size={14} className="text-slate-400" />,
       waiting: false,
+      running: false,
     };
   }
   return {
     label: '已完成',
     icon: <CheckCircle2 size={14} className="text-emerald-400" />,
     waiting: false,
+    running: false,
   };
 }
 
@@ -353,6 +385,11 @@ function ActivityDetails({
   message: AgentTurnActivityMessage;
   onToggleActivity: ((messageId: string) => void) | undefined;
 }) {
+  const hasRunningEntry = message.entries.some((entry) => entry.status === 'running');
+  const shouldShowPendingEntry = (message.status === 'running' || message.status === 'waiting') && !hasRunningEntry;
+  const pendingLabel = message.status === 'waiting' ? '等待确认' : '正在准备下一步';
+  const pendingDetail = message.status === 'waiting' ? '等待你确认后继续执行后续步骤。' : '正在生成并执行下一步操作，请稍候。';
+
   return (
     <div className="rounded-md border border-border-ide bg-bg-panel/60">
       <button
@@ -389,6 +426,15 @@ function ActivityDetails({
               <div className="mt-0.5 text-[11px] leading-4 text-text-secondary">{entry.detail}</div>
             </div>
           ))}
+          {shouldShowPendingEntry ? (
+            <div className="rounded-md border border-cyan-400/20 bg-cyan-500/5 px-2.5 py-1.5">
+              <div className="flex items-center gap-2 text-[11px] leading-4 text-text-primary">
+                <LoaderCircle size={12} className="animate-spin text-cyan-400" />
+                <span>{pendingLabel}</span>
+              </div>
+              <div className="mt-0.5 text-[11px] leading-4 text-text-secondary">{pendingDetail}</div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -407,8 +453,12 @@ function ActorTimelineNode({
   const latestTimestamp = messages[messages.length - 1]?.timestamp ?? Date.now();
   const firstTitle = messages[0]?.title ?? '执行节点';
   const actorTitle = stripActorSuffix(firstTitle);
-  const { label, icon, waiting } = describeActorState(messages);
+  const { label, icon, waiting, running } = describeActorState(messages);
   const summary = describeActorSummary(messages);
+  const latestActivity = [...messages]
+    .reverse()
+    .find((message): message is AgentTurnActivityMessage => message.kind === 'turn_activity');
+  const activeStartTimestamp = latestActivity?.timestamp ?? latestTimestamp;
 
   return (
     <section className="ml-2 border-l border-border-ide/80 pl-3">
@@ -422,6 +472,12 @@ function ActorTimelineNode({
               {waiting ? <PendingIndicator /> : null}
             </div>
             <div className="mt-0.5 text-[12px] leading-5 text-text-primary">{summary}</div>
+            {(waiting || running) ? (
+              <ElapsedSecondsLabel
+                startTimestamp={activeStartTimestamp}
+                mode={waiting ? 'waiting' : 'running'}
+              />
+            ) : null}
           </div>
           <span className="shrink-0 text-[10px] tracking-wide text-text-secondary">
             {formatTimestamp(latestTimestamp)}
@@ -498,6 +554,9 @@ function ConfirmationTimelineNode({
         </div>
         {message.note ? (
           <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.note}</div>
+        ) : null}
+        {message.state === 'pending' ? (
+          <ElapsedSecondsLabel startTimestamp={message.timestamp} mode="waiting" />
         ) : null}
         {message.resultMessage ? (
           <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.resultMessage}</div>

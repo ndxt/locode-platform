@@ -285,20 +285,30 @@ function summarizeActivity(
   const completedSteps = entries.filter((entry) => entry.kind === 'tool' && entry.status === 'completed').length;
   const failedSteps = entries.filter((entry) => entry.status === 'failed').length;
   const changedCount = changedFiles.length;
+  const readCount = entries.filter(
+    (entry) => entry.kind === 'tool' && entry.status === 'completed' && entry.label === '读取已有文档',
+  ).length;
+  const listCount = entries.filter(
+    (entry) => entry.kind === 'tool' && entry.status === 'completed' && entry.label === '检查已有文档',
+  ).length;
+  const waitingSummary =
+    readCount > 0
+      ? `已读取 ${readCount} 个文档，等待确认`
+      : listCount > 0
+        ? `已检查 ${listCount} 个文档，等待确认`
+        : '等待确认';
 
   if (status === 'running') {
     return completedSteps > 0
-      ? `${latestStage} · 已完成 ${completedSteps} 步`
+      ? `${latestStage} · 已完成 ${completedSteps} 个动作`
       : latestStage;
   }
   if (status === 'waiting') {
-    return completedSteps > 0
-      ? `${latestStage} · 已完成 ${completedSteps} 步`
-      : latestStage;
+    return waitingSummary;
   }
   if (status === 'failed') {
     return failedSteps > 0
-      ? `执行失败 · ${failedSteps} 步未完成`
+      ? `执行失败 · ${failedSteps} 个动作未完成`
       : '执行失败';
   }
   if (status === 'cancelled') {
@@ -307,8 +317,8 @@ function summarizeActivity(
       : '已取消，未执行变更';
   }
   return changedCount > 0
-    ? `已完成 ${completedSteps} 步 · 变更 ${changedCount} 个文档`
-    : `已完成 ${completedSteps} 步`;
+    ? `已完成 ${completedSteps} 个动作 · 变更 ${changedCount} 个文档`
+    : `已完成 ${completedSteps} 个动作`;
 }
 
 function shouldExpandActivity(status: AgentTurnActivityStatus, entries: AgentTurnActivityEntry[]): boolean {
@@ -1030,7 +1040,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         status,
         summary: initial?.summary ?? summarizeActivity(status, entries, [], latestActorStage),
         entries,
-        collapsed: initial?.collapsed ?? true,
+        collapsed: initial?.collapsed ?? !(status === 'running' || status === 'waiting'),
       });
       activityMessageIds.set(actorKey, messageId);
       return messageId;
@@ -1067,7 +1077,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           entries,
           collapsed:
             status === 'running' || status === 'waiting'
-              ? previous.collapsed
+              ? false
               : shouldExpandActivity(status, entries)
                 ? false
                 : previous.collapsed,
@@ -1218,6 +1228,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         }
         if (event.type === 'thought_delta') {
           const actorKey = createActorKey(event.agentRole, event.taskId);
+          activityStatusByActor.set(actorKey, 'running');
           const nextThoughtContent = `${thoughtContents.get(actorKey) ?? ''}${event.delta}`;
           thoughtContents.set(actorKey, nextThoughtContent);
           recordDebugEvent('thought_delta', {
@@ -1246,6 +1257,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           return;
         }
         if (event.type === 'thought_complete') {
+          const actorKey = createActorKey(event.agentRole, event.taskId);
           recordDebugEvent('thought_complete', {
             agentRole: event.agentRole,
             ...(event.taskId ? { taskId: event.taskId } : {}),
@@ -1257,6 +1269,13 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             'completed',
             event.summary ?? '已完成思考过程，点击查看',
           );
+          if (
+            activityStatusByActor.get(actorKey) === 'running'
+            && !activeToolEntryIds.get(actorKey)
+          ) {
+            activityStatusByActor.set(actorKey, 'completed');
+            syncTurnActivityMessage(event.agentRole, event.taskId);
+          }
           return;
         }
         if (event.type === 'assistant_delta') {
@@ -1323,6 +1342,8 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           const nextContent = describeToolResult(event.toolName, event.ok, event.summary, event.output);
           if (!event.ok) {
             activityStatusByActor.set(actorKey, 'failed');
+          } else if (activityStatusByActor.get(actorKey) !== 'waiting') {
+            activityStatusByActor.set(actorKey, 'completed');
           }
           finishToolActivity(event.agentRole, event.toolName, event.ok, nextContent, event.taskId);
           return;
@@ -1495,16 +1516,20 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             onRetryFailedTurn={handleRetryFailedTurn}
           />
         )}
+        {statusDescription ? (
+          <div className="mt-3 ml-2 border-l border-border-ide/80 pl-3">
+            <div className="rounded-lg border border-cyan-400/20 bg-cyan-500/5 px-3 py-2 text-[11px] text-text-secondary">
+              <div className="flex items-center gap-2">
+                {isRunning ? <LoaderCircle size={12} className="animate-spin text-cyan-400" /> : null}
+                <span>{statusDescription}</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
         <div ref={endRef} />
       </div>
 
       <div className="shrink-0 border-t border-border-ide bg-bg-panel p-3">
-        {statusDescription ? (
-          <div className="mb-2 flex items-center gap-2 rounded border border-border-ide bg-bg-canvas px-3 py-2 text-[11px] text-text-secondary">
-            {isRunning ? <LoaderCircle size={12} className="animate-spin text-cyan-400" /> : null}
-            <span>{statusDescription}</span>
-          </div>
-        ) : null}
         <AgentComposer
           value={draft}
           onChange={setDraft}

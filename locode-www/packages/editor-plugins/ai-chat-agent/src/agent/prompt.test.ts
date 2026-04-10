@@ -31,5 +31,7 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('只完成自己负责的单个任务');
     expect(prompt).toContain('默认第一条回复就应该是一个 XML 工具块');
     expect(prompt).toContain('PageCompositionSkill');
+    expect(prompt).toContain('`components`、`fields`、`columns` 这类节点通常是数组');
+    expect(prompt).toContain('modify_json 只适合修改明确存在的对象路径或数组索引路径');
   });
 });
