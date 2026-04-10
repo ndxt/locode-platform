@@ -8,6 +8,7 @@ import {
   PauseCircle,
 } from 'lucide-react';
 import type { ReactElement } from 'react';
+import MarkdownIt from 'markdown-it';
 import type {
   AgentAssistantTextMessage,
   AgentConfirmationRequestMessage,
@@ -19,6 +20,12 @@ import type {
   AgentUserTextMessage,
 } from '../agent/types';
 import { AgentTurnSummaryCard } from './AgentTurnSummaryCard';
+
+const markdownRenderer = new MarkdownIt({
+  html: false,
+  linkify: true,
+  breaks: true,
+});
 
 interface AgentMessageListProps {
   messages: AgentDisplayMessage[];
@@ -125,6 +132,30 @@ function PendingIndicator() {
   );
 }
 
+function AssistantMarkdown({ content }: { content: string }) {
+  return (
+    <div
+      className={[
+        'markdown-body whitespace-normal text-[12px] leading-5 text-text-primary',
+        '[&_p]:mb-2 [&_p:last-child]:mb-0',
+        '[&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5',
+        '[&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5',
+        '[&_li]:mb-0.5 [&_li:last-child]:mb-0',
+        '[&_li>p]:mb-0 [&_li>p]:leading-5',
+        '[&_strong]:font-semibold',
+        '[&_em]:italic',
+        '[&_a]:text-primary [&_a]:underline',
+        '[&_code]:rounded [&_code]:bg-bg-canvas [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[11px]',
+        '[&_pre]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-border-ide [&_pre]:bg-bg-canvas [&_pre]:p-3',
+        '[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-[11px]',
+        '[&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border-ide [&_blockquote]:pl-3 [&_blockquote]:text-text-secondary',
+        '[&_hr]:my-3 [&_hr]:border-border-ide',
+      ].join(' ')}
+      dangerouslySetInnerHTML={{ __html: markdownRenderer.render(content) }}
+    />
+  );
+}
+
 function ConversationMessageCard({
   message,
   onRetryFailedTurn,
@@ -150,9 +181,9 @@ function ConversationMessageCard({
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[92%] rounded-lg border px-3 py-2 text-[12px] leading-5 whitespace-pre-wrap ${
+        className={`max-w-[92%] rounded-lg border px-3 py-2 text-[12px] leading-5 ${
           isUser
-            ? 'border-primary/40 bg-primary/12 text-text-primary'
+            ? 'border-primary/40 bg-primary/12 text-text-primary whitespace-pre-wrap'
             : isSuccessfulAssistant
               ? 'border-emerald-400/40 bg-emerald-500/[0.08] text-text-primary'
             : isFailedAssistant
@@ -164,7 +195,7 @@ function ConversationMessageCard({
           <span>{describeConversationRole(message)}</span>
           <span>{formatTimestamp(message.timestamp)}</span>
         </div>
-        <div>{message.content}</div>
+        {isUser ? <div>{message.content}</div> : <AssistantMarkdown content={message.content} />}
         {isFailedAssistant && onRetryFailedTurn ? (
           <div className="mt-3 flex justify-end">
             <button

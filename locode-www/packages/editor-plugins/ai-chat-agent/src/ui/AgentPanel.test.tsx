@@ -92,9 +92,12 @@ describe('AgentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/已完成创建 1 个页面文档。[\s\S]*已创建：[\s\S]*orders\.page\.json\.txt/),
-      ).toBeInTheDocument();
+      const assistantCards = screen.getAllByText('AI Agent');
+      const latestAssistantCard = assistantCards[assistantCards.length - 1]?.closest('div[class*="rounded-lg"]');
+      const text = latestAssistantCard?.textContent ?? '';
+      expect(text).toContain('已完成创建 1 个页面文档。');
+      expect(text).toContain('已创建：');
+      expect(text).toContain('orders.page.json.txt');
       expect(screen.getByText(/调试日志：ai-agent-turn-.*\.json/)).toBeInTheDocument();
       expect(screen.getAllByText(/执行过程/).length).toBeGreaterThan(0);
     });
