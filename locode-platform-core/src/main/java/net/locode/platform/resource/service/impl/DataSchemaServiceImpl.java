@@ -2,6 +2,8 @@ package net.locode.platform.resource.service.impl;
 
 import com.centit.support.database.utils.*;
 import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.po.MetaColumn;
+import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.service.DataSchemaService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
@@ -31,6 +33,23 @@ public class DataSchemaServiceImpl implements DataSchemaService {
     @Override
     public Set<String> generateSqlParams(String sql) {
         return QueryUtils.getSqlTemplateParameters(sql);
+    }
+
+    @Override
+    public List<ColumnSchema> generateTableColumns(MetaTable metaTable) {
+        if(metaTable.getColumns() == null) {
+            return Collections.emptyList();
+        }
+        List<ColumnSchema> columns = new ArrayList<>();
+        for (MetaColumn col : metaTable.getColumns()){
+            ColumnSchema columnSchema = new ColumnSchema();
+            columnSchema.setColumnName(col.getColumnName());
+            columnSchema.setPropertyName(columnSchema.getPropertyName());
+            columnSchema.setFieldType(columnSchema.getFieldType());
+            columnSchema.setFieldLabelName( col.getFieldLabelName());
+            columns.add(columnSchema);
+        }
+        return columns;
     }
 
     @Override

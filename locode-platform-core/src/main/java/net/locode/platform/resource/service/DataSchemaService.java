@@ -1,5 +1,6 @@
 package net.locode.platform.resource.service;
 
+import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.vo.ColumnSchema;
 
 import java.util.List;
@@ -15,4 +16,5 @@ public interface DataSchemaService {
 
     Set<String> generateSqlParams(String sql);
 
+    List<ColumnSchema> generateTableColumns(MetaTable metaTable);
 }
