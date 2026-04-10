@@ -9,11 +9,11 @@ export { getDB, setDB, delDB, keysDB, clearDB } from './db';
 
 export function getDeviceFingerprint() {
   const ua = navigator.userAgent;
-  let os = 'Unknown';
+  let os = 'Other';
   if (/Windows/i.test(ua)) {
-    os = 'Windows';
+    os = 'Win';
   } else if (/HarmonyOS/i.test(ua)) {
-    os = 'HarmonyOS';
+    os = 'Harmony';
   } else if (/Android/i.test(ua)) {
     os = 'Android';
   } else if (/iPhone/i.test(ua)) {
@@ -24,6 +24,22 @@ export function getDeviceFingerprint() {
     os = 'macOS';
   } else if (/Linux/i.test(ua)) {
     os = 'Linux';
+  }
+  let browser = 'Other';
+  if (/Edg\//i.test(ua)) {
+    browser = 'Edge';
+  } else if (/OPR|Opera/i.test(ua)) {
+    browser = 'Opera';
+  } else if (/Firefox/i.test(ua)) {
+    browser = 'Firefox';
+  } else if (/Chrome/i.test(ua)) {
+    browser = 'Chrome';
+  } else if (/Safari/i.test(ua)) {
+    browser = 'Safari';
+  } else if (/MSIE|Trident/i.test(ua)) {
+    browser = 'IE';
+  } else if (/MicroMessenger/i.test(ua)) {
+    browser = 'WeChat';
   }
   const data = [
     ua,
@@ -38,7 +54,7 @@ export function getDeviceFingerprint() {
   for (let i = 0; i < data.length; i++) {
     hash = ((hash << 5) - hash + data.charCodeAt(i)) | 0;
   }
-  return os + '_' + Math.abs(hash).toString(36);
+  return os + '_' + browser + '_' + Math.abs(hash).toString(36);
 }
 
 export function getCache(name) {
