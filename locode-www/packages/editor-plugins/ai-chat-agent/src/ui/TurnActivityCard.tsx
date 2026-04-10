@@ -33,13 +33,22 @@ function describeEntryAccent(entry: AgentTurnActivityEntry): string {
   return 'border-border-ide bg-bg-panel';
 }
 
+function WaitingIndicator() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+      <span>等待确认中</span>
+    </span>
+  );
+}
+
 export function TurnActivityCard({ message, onToggle, embedded = false }: TurnActivityCardProps) {
   return (
     <div
       className={
         embedded
-          ? 'rounded-md border border-border-ide bg-bg-panel px-2.5 py-2 text-[12px] text-text-primary'
-          : 'max-w-[92%] rounded-lg border border-border-ide bg-bg-canvas px-3 py-2 text-[12px] text-text-primary'
+          ? 'rounded-md border border-border-ide bg-transparent px-2.5 py-2 text-[12px] text-text-primary'
+          : 'max-w-[92%] rounded-md border border-border-ide bg-transparent px-2.5 py-2 text-[12px] text-text-primary'
       }
     >
       <button
@@ -57,6 +66,7 @@ export function TurnActivityCard({ message, onToggle, embedded = false }: TurnAc
           <div className="flex items-center gap-2 text-[10px] tracking-wide text-text-secondary">
             <span>{message.title}</span>
             <span>{describeStatus(message.status)}</span>
+            {message.status === 'waiting' ? <WaitingIndicator /> : null}
           </div>
           <div className="mt-0.5 text-[12px] text-text-primary">{message.summary}</div>
         </div>
@@ -75,9 +85,9 @@ export function TurnActivityCard({ message, onToggle, embedded = false }: TurnAc
           {message.entries.map((entry) => (
             <div
               key={entry.id}
-              className={`rounded border px-2.5 py-1.5 ${describeEntryAccent(entry)}`}
+              className={`rounded-md border px-2.5 py-1.5 ${describeEntryAccent(entry)}`}
             >
-              <div className="text-[11px] text-text-primary">{entry.label}</div>
+              <div className="text-[11px] leading-4 text-text-primary">{entry.label}</div>
               <div className="mt-0.5 text-[11px] leading-4 text-text-secondary">{entry.detail}</div>
             </div>
           ))}

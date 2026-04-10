@@ -46,8 +46,15 @@ function stripThinkTags(text: string): string {
     .trim();
 }
 
+function stripControlBlocks(text: string): string {
+  return text
+    .replace(/<tool\b[\s\S]*?<\/tool>/gi, '')
+    .replace(/<execution_plan\b[\s\S]*?<\/execution_plan>/gi, '')
+    .trim();
+}
+
 function stripThinkingArtifacts(text: string): string {
-  const normalized = stripThinkTags(text);
+  const normalized = stripControlBlocks(stripThinkTags(text));
   const paragraphs = splitParagraphs(normalized);
   const firstUserFacingIndex = paragraphs.findIndex((paragraph) => !isMetaParagraph(paragraph));
   if (firstUserFacingIndex >= 0) {
@@ -64,9 +71,13 @@ function extractThinkBlocks(text: string): string[] {
 
 function extractThoughtArtifacts(text: string): string {
   const thinkBlocks = extractThinkBlocks(text);
-  const normalized = stripThinkTags(text);
-  const metaParagraphs = splitParagraphs(normalized).filter(isMetaParagraph);
-  return [...thinkBlocks, ...metaParagraphs].join('\n\n').trim();
+  const sanitizedThinkBlocks = thinkBlocks
+    .map((block) => stripControlBlocks(block))
+    .filter(Boolean);
+  const normalized = stripControlBlocks(stripThinkTags(text));
+  const metaParagraphs = splitParagraphs(normalized)
+    .filter((paragraph) => isMetaParagraph(paragraph) && !containsControlTag(paragraph));
+  return [...sanitizedThinkBlocks, ...metaParagraphs].join('\n\n').trim();
 }
 
 function containsControlTag(text: string): boolean {

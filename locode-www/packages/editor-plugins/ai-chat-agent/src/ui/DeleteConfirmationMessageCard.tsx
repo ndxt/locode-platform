@@ -62,6 +62,15 @@ function isDangerousConfirmation(message: AgentConfirmationRequestMessage): bool
   return message.targets.some((target) => target.change === 'deleted');
 }
 
+function PendingIndicator() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+      <span>等待确认中</span>
+    </span>
+  );
+}
+
 export function DeleteConfirmationMessageCard({
   message,
   onConfirm,
@@ -72,7 +81,10 @@ export function DeleteConfirmationMessageCard({
     <div className="max-w-[92%] rounded-lg border border-amber-500/30 bg-amber-500/[0.04] px-3 py-2.5 text-[12px] text-text-primary">
       <div className="mb-1 flex items-center justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
         <span>{message.title}</span>
-        <span>{describeState(message)}</span>
+        <div className="flex items-center gap-2">
+          {message.state === 'pending' ? <PendingIndicator /> : null}
+          <span>{describeState(message)}</span>
+        </div>
       </div>
       <div className="text-[12px] leading-5">{message.description}</div>
       <div className="mt-2 rounded border border-border-ide bg-bg-panel px-2 py-1.5">
